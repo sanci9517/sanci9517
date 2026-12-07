@@ -10,11 +10,13 @@ import {
   revokeTwitchConnection
 } from "../../core/twitch-oauth";
 import type { Env } from "../../types/env";
-import { hashTwitchOAuthState } from "../../core/twitch-crypto.ts";
+import {parseTwitchPermissionState} from "../../core/twitch-permission-state.ts";
+import {isManagementOAuthScopeSelection} from "../../core/twitch-tenant-oauth-policy.ts";
+import {twitchTenantManagementOAuthAllowed} from "../../core/tenant-admin-boundary.ts";
 import { assertTwitchConnectionOwnership, getOwnedTwitchConnection } from "../../core/twitch-site-ownership.ts";
 
-function redirect(request: Request, status: string, siteId: string): Response {
-  const url = new URL(siteId===DEFAULT_SITE_ID?"/admin/integrations":"/admin/chatbot", request.url);
+function redirect(request: Request, status: string, siteId: string, management=false): Response {
+  const url = new URL(siteId===DEFAULT_SITE_ID?"/admin/integrations":management?"/admin/twitch":"/admin/chatbot", request.url);
   url.searchParams.set("provider", "twitch");
   url.searchParams.set("status", status);
   return new Response(null, { status: 303, headers: { Location: url.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
@@ -38,9 +40,10 @@ export async function twitchConnectRoute(request: Request, env: Env, siteId: str
   const user = access;
 
   try {
-    const target = await createTwitchAuthorizationUrl(request, env, user.id, siteId);
+    const target = await createTwitchAuthorizationUrl(request, env, user.id, siteId,true);
     return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   } catch (err) {
+    if (err instanceof Error && err.message === "TWITCH_OAUTH_STATE_INVALID") return error("TWITCH_OAUTH_STATE_INVALID", 403);
     if (err instanceof Error && err.message === "TWITCH_PERMISSION_SELECTION_INVALID") return error("TWITCH_PERMISSION_SELECTION_INVALID", 400);
     if (err instanceof Error && ["TWITCH_PERMISSION_REDUCTION_UNSUPPORTED", "TWITCH_PERMISSION_ACCOUNT_MISMATCH"].includes(err.message)) return error(err.message, 409);
     if (err instanceof Error && err.message === "TWITCH_INTEGRATION_NOT_CONFIGURED") {
@@ -61,20 +64,18 @@ export async function twitchCallbackRoute(request: Request, env: Env, siteId: st
   const state = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
 
-  if (oauthError) return redirect(request, "denied", siteId);
-  if (!code || !state || code.length>4096 || state.length>128) return redirect(request, "invalid", siteId);
+  let management=false;
+  if(siteId!==DEFAULT_SITE_ID&&state&&state.length<=128&&twitchTenantManagementOAuthAllowed(env,siteId)){
+    try{management=isManagementOAuthScopeSelection(parseTwitchPermissionState(state)?.scopes??[]);}catch{/* invalid state cannot affect authorization */}
+  }
+  if (oauthError) return redirect(request, "denied", siteId,management);
+  if (!code || !state || code.length>4096 || state.length>128) return redirect(request, "invalid", siteId,management);
 
   try {
-    const stateHash = await hashTwitchOAuthState(state);
-    const stateOwnership = await env.DB.prepare(
-      "SELECT id FROM twitch_oauth_states WHERE state_hash=? AND user_id=? AND site_id=? " +
-      "AND julianday(expires_at)>julianday('now') AND used_at IS NULL LIMIT 1"
-    ).bind(stateHash, user.id, siteId).first<{ id: string }>();
-    if (!stateOwnership) throw new Error("TWITCH_OAUTH_STATE_INVALID");
     const connectionId = await exchangeTwitchCode(request, env, code, state, user.id, siteId, async () => {
       const current = await requireSiteAdminAccess(request,env,siteId);
       if (current instanceof Response || current.id!==user.id) throw Error("TWITCH_OAUTH_STATE_INVALID");
-    });
+    },true);
     if (!(await assertTwitchConnectionOwnership(env, siteId, user.id, connectionId))) {
       throw new Error("TWITCH_CONNECTION_SITE_BIND_FAILED");
     }
@@ -84,11 +85,11 @@ export async function twitchCallbackRoute(request: Request, env: Env, siteId: st
         .bind(crypto.randomUUID(), user.id, "integration.twitch.connect", "twitch_connection", connection.id, JSON.stringify({ broadcasterId: connection.broadcasterId }))
         .run();
     }
-    return redirect(request, "connected", siteId);
+    return redirect(request, "connected", siteId,management);
   } catch (err) {
     const codeName = err instanceof Error ? err.message : "TWITCH_OAUTH_UNKNOWN";
     const status = codeName === "TWITCH_OAUTH_STATE_INVALID" ? "invalid" : codeName === "TWITCH_PERMISSION_GRANT_MISMATCH" ? "permission-mismatch" : codeName === "TWITCH_PERMISSION_ACCOUNT_MISMATCH" ? "account-mismatch" : codeName === "TWITCH_PERMISSION_REDUCTION_UNSUPPORTED" ? "permission-reduction" : "error";
-    return redirect(request, status, siteId);
+    return redirect(request, status, siteId,management);
   }
 }
 

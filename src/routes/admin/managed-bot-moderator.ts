@@ -1,4 +1,5 @@
 import type {Env} from "../../types/env.ts";
+import {managedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access.ts";
 import {resolvedRequestSite,resolveRequestSite} from "../../core/site-domain.ts";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
@@ -32,8 +33,10 @@ export async function managedBotModeratorRoute(request:Request,env:Env,siteId:st
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
+    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?await managedLifecycleActor(request,env,siteId,actor.id):undefined;
+    if(authorization===null)return reject(403);
     const stillAuthorized=async()=>{const fresh=await requireSiteAdminAccess(request,env,siteId);return !(fresh instanceof Response)&&fresh.id===actor.id;};
-    const result=await manageCentralBotModerator(env,siteId,actor.id,action,stillAuthorized);
+    const result=await manageCentralBotModerator(env,siteId,actor.id,action,stillAuthorized,authorization);
     const status=["moderator_verified","moderator_missing"].includes(result.code)?200:result.code==="moderator_scope_required"?403:
       ["provider_unavailable","storage_unavailable","role_result_unconfirmed"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});

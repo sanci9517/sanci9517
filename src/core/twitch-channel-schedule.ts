@@ -206,10 +206,11 @@ export async function readTwitchChannelSchedule(input: { clientId: string; acces
   } catch { throw new Error("TWITCH_SCHEDULE_INVALID_RESPONSE"); }
 }
 
-async function mutate(input: { clientId: string; accessToken: string; broadcasterId: string; fetchImpl?: typeof fetch }, path: string, method: string, body?: unknown, id?: string): Promise<Response> {
+async function mutate(input: { clientId: string; accessToken: string; broadcasterId: string; fetchImpl?: typeof fetch; beforeWrite?:()=>Promise<void> }, path: string, method: string, body?: unknown, id?: string): Promise<Response> {
   const url = new URL(`${HELIX}${path}`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   if (id) url.searchParams.set("id", id);
+  await input.beforeWrite?.();
   try {
     const response = await (input.fetchImpl ?? fetch)(url, {
       method, headers: body === undefined ? providerHeaders(input.clientId, input.accessToken) : { ...providerHeaders(input.clientId, input.accessToken), "Content-Type": "application/json" },
@@ -224,19 +225,20 @@ async function mutate(input: { clientId: string; accessToken: string; broadcaste
   }
 }
 
-export async function createTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; segment: TwitchScheduleCreate; fetchImpl?: typeof fetch }): Promise<TwitchChannelScheduleSegment> {
+export async function createTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; segment: TwitchScheduleCreate; fetchImpl?: typeof fetch; beforeWrite?:()=>Promise<void> }): Promise<TwitchChannelScheduleSegment> {
   const body: Record<string, unknown> = { start_time: input.segment.startAt, timezone: input.segment.timezone, duration: input.segment.duration, is_recurring: input.segment.isRecurring };
   if (input.segment.title) body.title = input.segment.title;
   if (input.segment.categoryId) body.category_id = input.segment.categoryId;
   const response = await mutate(input, "/schedule/segment", "POST", body);
   try {
-    const payload = await response.json() as { data?: { segments?: unknown } };
-    if (!Array.isArray(payload.data?.segments) || payload.data.segments.length !== 1) throw new Error("invalid");
+    const payload = await response.json() as { data?: { segments?: unknown; broadcaster_id?:unknown } };
+    if (!Array.isArray(payload.data?.segments) || payload.data.segments.length !== 1 ||
+        (payload.data.broadcaster_id!==undefined&&payload.data.broadcaster_id!==input.broadcasterId)) throw new Error("invalid");
     return normalizeSegment(payload.data.segments[0]);
   } catch { throw new Error("TWITCH_SCHEDULE_RESULT_UNCONFIRMED"); }
 }
 
-export async function updateTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; update: TwitchScheduleUpdate; fetchImpl?: typeof fetch }): Promise<void> {
+export async function updateTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; update: TwitchScheduleUpdate; fetchImpl?: typeof fetch; beforeWrite?:()=>Promise<void> }): Promise<void> {
   const body: Record<string, unknown> = {};
   const existing=await readTwitchScheduleSegment({...input,segmentId:input.update.segmentId});
   if(existing.isRecurring&&(input.update.title!==undefined||input.update.duration!==undefined||input.update.categoryId!==undefined)&&input.update.confirmRecurringSeriesEdit!==true)throw new Error("TWITCH_SCHEDULE_RECURRING_EDIT_CONFIRM_REQUIRED");
@@ -267,11 +269,12 @@ async function readTwitchScheduleSegment(input: { clientId: string; accessToken:
   return snapshot.segments[0];
 }
 
-export async function deleteTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; segmentId: string; fetchImpl?: typeof fetch }): Promise<void> {
+export async function deleteTwitchScheduleSegment(input: { clientId: string; accessToken: string; broadcasterId: string; segmentId: string; fetchImpl?: typeof fetch; beforeWrite?:()=>Promise<void>;verifyOwnedSegment?:boolean }): Promise<void> {
+  if(input.verifyOwnedSegment)await readTwitchScheduleSegment(input);
   await mutate(input, "/schedule/segment", "DELETE", undefined, input.segmentId);
 }
 
-export async function updateTwitchScheduleVacation(input: { clientId: string; accessToken: string; broadcasterId: string; vacation: TwitchScheduleVacationUpdate; fetchImpl?: typeof fetch }): Promise<void> {
+export async function updateTwitchScheduleVacation(input: { clientId: string; accessToken: string; broadcasterId: string; vacation: TwitchScheduleVacationUpdate; fetchImpl?: typeof fetch; beforeWrite?:()=>Promise<void> }): Promise<void> {
   const url = new URL(`${HELIX}/schedule/settings`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("is_vacation_enabled", String(input.vacation.enabled));
@@ -280,6 +283,7 @@ export async function updateTwitchScheduleVacation(input: { clientId: string; ac
     url.searchParams.set("vacation_end_time", input.vacation.endAt);
     url.searchParams.set("timezone", input.vacation.timezone);
   }
+  await input.beforeWrite?.();
   let response: Response;
   try { response = await (input.fetchImpl ?? fetch)(url, { method: "PATCH", headers: providerHeaders(input.clientId, input.accessToken), redirect: "manual", signal: AbortSignal.timeout(4_000) }); }
   catch { throw new Error("TWITCH_SCHEDULE_RESULT_UNCONFIRMED"); }

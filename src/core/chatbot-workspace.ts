@@ -6,6 +6,9 @@ import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,type ChatbotL
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
 import {DEFAULT_SITE_ID,isSiteId} from "./site-context";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
+import {decodeManagedCommandConfig} from "./twitch-managed-bot-keyword-replies";
+import {resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
 export type BotIdentity={siteId:string;channelId:string;botUserId:string};
 export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy;viewerRewards:ChatbotViewerRewardsPolicy};
 export type WorkspaceRow={draft_revision:number;draft_json:string;active_revision:number|null;active_json:string|null;paused:number;updated_at:number};
@@ -42,7 +45,7 @@ export function simulateDraft(raw:unknown,siteId:string,revision:number,text:str
  const variables={"user.id":event.userId,"user.display_name":event.displayName,"channel.id":identity.channelId,"role.owner":badges.includes("broadcaster"),"role.moderator":badges.includes("moderator"),"role.vip":badges.includes("vip"),"role.subscriber":badges.includes("subscriber")||badges.includes("founder"),"role.regular":badges.includes("regular"),"platform":"twitch",...(liveStatus==="unknown"?{}:{"stream.live":liveStatus==="live"}),...(parsed?{"message.text":text.slice(0,500),"args.text":parsed.argsText}:{})};
  return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(parsed&&chatbotChoiceOptions(parsed.argsText)?{"random.choice":chatbotChoiceOptions(parsed.argsText)![0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:badges.includes("moderator")?["moderator"]:["regular"]},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
 }
-type DraftActor={userId:string;sessionHash:string};
+export type DraftActor={userId:string;sessionHash:string};
 export async function saveDraft(env:Env,siteId:string,expected:number,compiled:Draft,actor?:DraftActor){
  if(!isSiteId(siteId)||!Number.isSafeInteger(expected)||expected<0)return false;
  const now=Date.now(),json=JSON.stringify(compiled),enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
@@ -54,4 +57,138 @@ export async function saveDraft(env:Env,siteId:string,expected:number,compiled:D
  const args=enforce?[siteId,actor!.userId,actor!.sessionHash,new Date(now).toISOString()]:[];
  const result=expected===0?await env.DB.prepare(`INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,paused,updated_at) SELECT ?,1,?,1,? WHERE ${fence} ON CONFLICT(site_id) DO NOTHING`).bind(siteId,json,now,...args).run():await env.DB.prepare(`UPDATE chatbot_configs SET draft_revision=draft_revision+1,draft_json=?,updated_at=? WHERE site_id=? AND draft_revision=? AND ${fence}`).bind(json,now,siteId,expected,...args).run();
  return result.meta.changes===1;
+}
+
+/** Managed releases intentionally store a runtime projection, NOT a full
+ * workspace snapshot. Prefix and normalized commands (including disabled
+ * commands) are retained faithfully; old literal keyword graphs, draft-only
+ * moderation settings and separate timer releases cannot be reconstructed.
+ * A restore may therefore replace ONLY prefix + commands in a new draft.
+ * No release, private active snapshot, timer state or provider write. */
+type ManagedCommandReleaseRow={
+ draftRevision:number|null;draftJson:string|null;
+ activationVersion:number|null;releaseDraftRevision:number|null;releaseJson:string|null;
+ releaseAttempt:string|null;releaseChannel:string|null;releaseBot:string|null;
+ releasePaused:number|null;releaseUpdated:number|null;
+};
+type ManagedCommandProjection=Pick<ChatbotConfig,"prefix"|"commands">;
+const revisionNumber=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=1&&value<=2147483647;
+const projection=(config:ManagedCommandProjection):ManagedCommandProjection=>({prefix:config.prefix,commands:config.commands});
+const equalNormalized=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+const supportedManagedHistory=(env:Env,siteId:string)=>managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled";
+function draftAuthorization(env:Env,siteId:string,actor:DraftActor|undefined,at:number){
+ if(env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled")return siteId===DEFAULT_SITE_ID?{sql:"1",args:[]}:null;
+ if(typeof actor?.userId!=="string"||!actor.userId||typeof actor?.sessionHash!=="string"||!actor.sessionHash)return null;
+ return {sql:`EXISTS(SELECT 1 FROM site_memberships m JOIN sites st ON st.id=m.site_id JOIN users u ON u.id=m.user_id JOIN sessions sess ON sess.user_id=u.id
+  WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND st.status='active' AND u.is_active=1 AND sess.token_hash=? AND sess.expires_at>?)`,
+  args:[siteId,actor.userId,actor.sessionHash,new Date(at).toISOString()]};
+}
+async function managedReleaseWorkspace(env:Env,siteId:string,actor?:DraftActor):Promise<ManagedCommandReleaseRow>{
+ const gate=draftAuthorization(env,siteId,actor,Date.now());
+ if(!supportedManagedHistory(env,siteId)||!gate)throw Error("CHATBOT_MANAGED_HISTORY_DENIED");
+ // One atomic bounded site read; no browser-selected release or tenant IDs,
+ // no registration/credential reads, and no dependence on live Twitch.
+ const row=await env.DB.prepare(`SELECT c.draft_revision AS draftRevision,c.draft_json AS draftJson,
+  a.activation_version AS activationVersion,a.draft_revision AS releaseDraftRevision,a.compiled_commands_json AS releaseJson,
+  a.attempt_id AS releaseAttempt,a.channel_user_id AS releaseChannel,a.bot_user_id AS releaseBot,a.paused AS releasePaused,a.updated_at_ms AS releaseUpdated
+  FROM sites s LEFT JOIN chatbot_configs c ON c.site_id=s.id
+  LEFT JOIN twitch_managed_chatbot_command_activations a ON a.site_id=s.id
+  WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(siteId,...gate.args).first<ManagedCommandReleaseRow>();
+ if(!row)throw Error("CHATBOT_MANAGED_HISTORY_DENIED");
+ return row;
+}
+function decodeManagedReleaseWorkspace(row:ManagedCommandReleaseRow,siteId:string){
+ if(!revisionNumber(row.draftRevision)||!revisionNumber(row.releaseDraftRevision)||row.releaseDraftRevision>row.draftRevision||
+  !revisionNumber(row.activationVersion)||typeof row.releaseJson!=="string"||row.releaseJson.length>65536||
+  typeof row.draftJson!=="string"||row.draftJson.length>65536||!row.releaseAttempt||
+  (row.releasePaused!==0&&row.releasePaused!==1)||!Number.isSafeInteger(row.releaseUpdated))throw Error("CHATBOT_MANAGED_SNAPSHOT_INVALID");
+ try{
+  const snapshot=decodeManagedCommandConfig(JSON.parse(row.releaseJson));
+  if(!snapshot||!snapshot.config.enabled||snapshot.config.automationUserIds.length||snapshot.config.siteId!==siteId||
+   snapshot.config.channelId!==row.releaseChannel||snapshot.config.botUserId!==row.releaseBot||
+   snapshot.config.revision!==row.releaseDraftRevision)throw Error();
+  // Compile at a common revision. Timer/flow derived revision metadata is
+  // not a command difference, and the original source graph is not restored.
+  const identity=syntheticIdentity(siteId),raw=JSON.parse(row.draftJson);
+  const compiled=compileDraft(raw,identity,row.draftRevision);
+  if(!compiled.ok)throw Error();
+  return {draft:compiled.draft,release:projection(snapshot.config)};
+ }catch{throw Error("CHATBOT_MANAGED_SNAPSHOT_INVALID");}
+}
+function restoredManagedCommands(draft:Draft,release:ManagedCommandProjection,siteId:string,revision:number):Draft|null{
+ const identity=syntheticIdentity(siteId),before=compileDraft(draft,identity,revision);
+ const next=compileDraft({...draft,...release},identity,revision);
+ if(!before.ok||!next.ok||!equalNormalized(projection(next.draft),release))return null;
+ const {prefix:_prefix,commands:_commands,...other}=before.draft;
+ const {prefix:_newPrefix,commands:_newCommands,...nextOther}=next.draft;
+ if(!equalNormalized(other,nextOther))return null;
+ // Preserve existing dependencies instead of leaving a timer/flow dangling
+ // or silently removing or disabling it. Unsupported enabled references are
+ // rejected; the administrator can edit them explicitly and retry.
+ for(const timer of next.draft.timers)for(const item of timer.rotation.items){
+  if(item.kind!=="command")continue;
+  if(!next.commands.commands.some(c=>c.id===item.value)||timer.enabled&&!resolveManagedTimerRotationItem(timer,item,next.commands))return null;
+ }
+ const flowIds=new Set<unknown>();
+ for(const flow of next.draft.flows){
+  if(!record(flow)||flowIds.has(flow.id))return null;
+  flowIds.add(flow.id);
+  const trigger=flow.trigger;
+  if(record(trigger)&&trigger.kind==="chat.command"&&!next.commands.commands.some(c=>c.id===trigger.reference&&(flow.enabled!==true||c.enabled)))return null;
+ }
+ return next.draft;
+}
+type ManagedReleaseChange={id:string;label:string;kind:"added"|"removed"|"changed";fields:string[]};
+function compareManagedProjection(draft:ManagedCommandProjection,release:ManagedCommandProjection){
+ const d=new Map(draft.commands.map(c=>[c.id,c])),a=new Map(release.commands.map(c=>[c.id,c])),changes:ManagedReleaseChange[]=[];
+ for(const [id,value] of d){
+  const was=a.get(id);
+  if(!was)changes.push({id,label:value.trigger,kind:"added",fields:[]});
+  else if(!equalNormalized(value,was)){
+   const fields=(Object.keys(value) as (keyof typeof value)[]).filter(key=>!equalNormalized(value[key],was[key])).sort();
+   changes.push({id,label:value.trigger,kind:"changed",fields});
+  }
+ }
+ for(const [id,value] of a)if(!d.has(id))changes.push({id,label:value.trigger,kind:"removed",fields:[]});
+ const orderChanged=!equalNormalized(draft.commands.filter(c=>a.has(c.id)).map(c=>c.id),release.commands.filter(c=>d.has(c.id)).map(c=>c.id));
+ const prefixChanged=draft.prefix!==release.prefix;
+ return {identical:!changes.length&&!orderChanged&&!prefixChanged,sections:[{key:"commands",draftCount:d.size,activeCount:a.size,orderChanged,changes}],settings:[{key:"prefix",fields:prefixChanged?["prefix"]:[]}]};
+}
+const managedHistoryScope={scope:"managed-command-release" as const,comparedSections:["prefix","commands"],notComparedSections:["timers","moderation","flows","loyalty","viewerRewards"],fullRestoreAvailable:false as const};
+export async function readManagedConfigDiff(env:Env,siteId:string,actor?:DraftActor){
+ const row=await managedReleaseWorkspace(env,siteId,actor);
+ if(row.activationVersion===null){
+  if(row.draftRevision!==null&&!revisionNumber(row.draftRevision))throw Error("CHATBOT_MANAGED_SNAPSHOT_INVALID");
+  return {...managedHistoryScope,draftRevision:row.draftRevision??0,activationVersion:null,releaseDraftRevision:null,releasePaused:null,available:false,identical:null,sections:[],settings:[],canRestore:false,restoreBlocker:"no-release"};
+ }
+ const {draft,release}=decodeManagedReleaseWorkspace(row,siteId),diff=compareManagedProjection(draft,release);
+ const restoreBlocker=diff.identical?"identical":row.draftRevision===2147483647?"revision-limit":restoredManagedCommands(draft,release,siteId,row.draftRevision!+1)===null?"incompatible-draft":null;
+ return {...managedHistoryScope,draftRevision:row.draftRevision,activationVersion:row.activationVersion,releaseDraftRevision:row.releaseDraftRevision,releasePaused:row.releasePaused===1,available:true,...diff,canRestore:restoreBlocker===null,restoreBlocker};
+}
+export function validManagedRestoreSelection(value:unknown):value is {confirm:true;expectedDraftRevision:number;expectedActivationVersion:number;expectedReleaseDraftRevision:number}{
+ return record(value)&&Object.keys(value).length===4&&value.confirm===true&&revisionNumber(value.expectedDraftRevision)&&revisionNumber(value.expectedActivationVersion)&&revisionNumber(value.expectedReleaseDraftRevision);
+}
+export async function restoreManagedCommandsToDraft(env:Env,siteId:string,choice:{expectedDraftRevision:number;expectedActivationVersion:number;expectedReleaseDraftRevision:number},actor?:DraftActor){
+ const row=await managedReleaseWorkspace(env,siteId,actor);
+ if(!revisionNumber(choice.expectedDraftRevision)||!revisionNumber(choice.expectedActivationVersion)||!revisionNumber(choice.expectedReleaseDraftRevision)||
+  row.draftRevision!==choice.expectedDraftRevision||row.activationVersion!==choice.expectedActivationVersion||row.releaseDraftRevision!==choice.expectedReleaseDraftRevision)throw Error("CHATBOT_MANAGED_REVISION_CONFLICT");
+ if(choice.expectedDraftRevision===2147483647)throw Error("CHATBOT_REVISION_LIMIT");
+ const {draft,release}=decodeManagedReleaseWorkspace(row,siteId);
+ if(compareManagedProjection(draft,release).identical)throw Error("CHATBOT_MANAGED_COMMANDS_IDENTICAL");
+ const revision=choice.expectedDraftRevision+1,restored=restoredManagedCommands(draft,release,siteId,revision);
+ if(!restored)throw Error("CHATBOT_MANAGED_RESTORE_INCOMPATIBLE");
+ const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
+ if(!supportedManagedHistory(env,siteId)||!gate)throw Error("CHATBOT_MANAGED_HISTORY_DENIED");
+ // The exact stored release and draft JSON are required even if a future
+ // writer accidentally reuses a revision; logout/site revocation also fences
+ // the CAS. Only a NEW draft is written; never any active/private state.
+ const result=await env.DB.prepare(`UPDATE chatbot_configs SET draft_revision=draft_revision+1,draft_json=?,updated_at=?
+  WHERE site_id=? AND draft_revision=? AND draft_json=?
+  AND EXISTS(SELECT 1 FROM sites WHERE id=chatbot_configs.site_id AND status='active')
+  AND EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations a
+   WHERE a.site_id=chatbot_configs.site_id AND a.activation_version=? AND a.draft_revision=?
+   AND a.compiled_commands_json=? AND a.attempt_id=? AND a.channel_user_id=? AND a.bot_user_id=? AND a.paused=? AND a.updated_at_ms=?)
+  AND ${gate.sql}`).bind(JSON.stringify(restored),now,siteId,row.draftRevision,row.draftJson,row.activationVersion,row.releaseDraftRevision,row.releaseJson,row.releaseAttempt,row.releaseChannel,row.releaseBot,row.releasePaused,row.releaseUpdated,...gate.args).run();
+ if(result.meta.changes!==1)throw Error("CHATBOT_MANAGED_REVISION_CONFLICT");
+ return {scope:managedHistoryScope.scope,revision,activationVersion:row.activationVersion,releaseDraftRevision:row.releaseDraftRevision,draft:restored};
 }

@@ -3,6 +3,7 @@
  * https://dev.twitch.tv/docs/api/reference/moderation/#add-channel-moderator
  */
 import type {Env} from "../types/env.ts";
+import {managedLifecycleActorFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {auditStatement} from "./audit.ts";
 import {readManagedModeratorProof} from "./twitch-managed-bot-registration-preflight.ts";
 import {readTwitchChannelRoles,mutateTwitchChannelRole} from "./twitch-channel-roles.ts";
@@ -11,7 +12,7 @@ type Code="moderator_verified"|"moderator_missing"|"moderator_scope_required"|"r
 export type ManagedModeratorResult=Readonly<{code:Code;canGrant:boolean}>;
 const result=(code:Code,canGrant=false):ManagedModeratorResult=>Object.freeze({code,canGrant});
 
-export async function manageCentralBotModerator(env:Env,siteId:string,actorId:string,action:"check"|"grant",authorize?:()=>Promise<boolean>):Promise<ManagedModeratorResult>{
+export async function manageCentralBotModerator(env:Env,siteId:string,actorId:string,action:"check"|"grant",authorize?:()=>Promise<boolean>,actor?:ManagedLifecycleActor):Promise<ManagedModeratorResult>{
   const authorized=async()=>{try{return !authorize||await authorize();}catch{return false;}};
   const prepared=await readManagedModeratorProof(env,siteId);
   if(!prepared.ok)return result(prepared.code);
@@ -28,8 +29,15 @@ export async function manageCentralBotModerator(env:Env,siteId:string,actorId:st
   if(!proof.canGrant)return result("moderator_scope_required");
   // Audit intent only. A failed audit or changed site/operator proof blocks the effect.
   try{
-    const audit=await auditStatement(env,actorId,"integration.twitch.managed_bot.moderator_requested","twitch_channel",siteId+":"+proof.channelId,{kind:"moderators",operation:"add",managedBot:true}).run();
-    if(audit.meta.changes!==1)return result("storage_unavailable");
+    const action="integration.twitch.managed_bot.moderator_requested",entity=siteId+":"+proof.channelId,metadata={kind:"moderators",operation:"add",managedBot:true};
+    const fence=managedLifecycleActorFence(siteId,actor,Date.now());
+    // Strict route requests may not commit even audit intent after the
+    // initiating session has been revoked. A still valid other session or
+    // membership for the actor is not enough.
+    const audit=await (actor?env.DB.prepare("INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE "+fence.sql)
+      .bind(crypto.randomUUID(),actorId,action,"twitch_channel",entity,JSON.stringify(metadata),...fence.values):
+      auditStatement(env,actorId,action,"twitch_channel",entity,metadata)).run();
+    if(audit.meta.changes!==1)return result(!await authorized()?"connection_changed":"storage_unavailable");
   }catch{return result("storage_unavailable");}
   if(!await proof.stillCurrent()||!await authorized())return result("connection_changed");
   let rejected=false;

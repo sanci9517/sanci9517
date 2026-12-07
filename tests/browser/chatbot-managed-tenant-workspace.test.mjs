@@ -6,7 +6,7 @@ const base=new URL('../../public/',import.meta.url);
 const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false},viewerRewards:{enabled:false}});
 test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and activates only saved revisions',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
- let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,activationVersion:0},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,activationVersion:0};
+ let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,activationVersion:1,release:draft('Alice old release')},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,activationVersion:0};
  async function open(state){
   const page=await browser.newPage({viewport:{width:375,height:900}});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/*',async route=>{
@@ -18,6 +18,18 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     if(action==='managed-registration')return route.fulfill({status:200,json:{code:'not_registered',phase:'none',active:false}});
     if(action==='managed-command-runtime')return route.fulfill({status:200,json:{status:'paused',code:'ready',eligibilityCode:'ready',active:false,paused:true,activationVersion:state.activationVersion,draftRevision:state.revision,activeRevision:null,canActivate:true}});
     if(action==='save'){const body=route.request().postDataJSON();assert.equal(body.revision,state.revision);assert.equal(Object.hasOwn(body,'siteId'),false);state.draft=body.draft;state.revision++;return route.fulfill({status:200,json:{ok:true,data:{revision:state.revision,draft:state.draft}}});}
+    if(action==='managed-config-diff'){
+     const scope={scope:'managed-command-release',fullRestoreAvailable:false,draftRevision:state.revision};
+     if(!state.release)return route.fulfill({status:200,json:{ok:true,data:{...scope,available:false,activationVersion:null,releaseDraftRevision:null,releasePaused:null,identical:null,sections:[],settings:[],canRestore:false,restoreBlocker:'no-release'}}});
+     const identical=JSON.stringify(state.draft.commands)===JSON.stringify(state.release.commands)&&state.draft.prefix===state.release.prefix;
+     return route.fulfill({status:200,json:{ok:true,data:{...scope,available:true,activationVersion:1,releaseDraftRevision:1,releasePaused:true,identical,sections:[{key:'commands',draftCount:state.draft.commands.length,activeCount:state.release.commands.length,orderChanged:false,changes:identical?[]:[{id:'colliding-logical-id',label:'hello',kind:'changed',fields:['template']}]}],settings:[{key:'prefix',fields:[]}],canRestore:!identical,restoreBlocker:identical?'identical':null}}});
+    }
+    if(action==='restore-managed-commands'){
+     assert.ok(state.release);
+     assert.deepEqual(route.request().postDataJSON(),{confirm:true,expectedDraftRevision:state.revision,expectedActivationVersion:1,expectedReleaseDraftRevision:1});
+     state.draft={...state.draft,prefix:state.release.prefix,commands:structuredClone(state.release.commands)};state.revision++;
+     return route.fulfill({status:200,json:{ok:true,data:{scope:'managed-command-release',revision:state.revision,activationVersion:1,releaseDraftRevision:1,draft:state.draft}}});
+    }
     if(action==='simulate')return route.fulfill({status:200,json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message:state.draft.commands.at(-1).template}}}}});
     return route.fulfill({status:404});
    }
@@ -40,6 +52,26 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#save').click();await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false'&&document.getElementById('draft-indicator').textContent.includes('2.'));
  assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);
  await pageA.locator('#tenant-simulate').click();await pageA.waitForFunction(()=>document.getElementById('tenant-sim-result').textContent.includes('A new response'));
- assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate']]);
+ await pageA.locator('#tenant-compare-commands').click();
+ await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
+ assert.match(await pageA.locator('#tenant-history-results').textContent(),/Módosított/);
+ assert.doesNotMatch(await pageA.locator('#tenant-history-results').textContent(),/Alice private|Alice old release|Bob private/);
+ await pageB.locator('#tenant-compare-commands').click();
+ await pageB.getByText('Még nincs tárolt közös bot parancskiadás.').waitFor();
+ assert.equal(await pageB.locator('#tenant-restore-commands').isDisabled(),true);
+ // Unsaved local edits must not be overwritten by restore. Revert the
+ // local-only edit, then consciously restore just the stored commands.
+ await pageA.locator('#tenant-prefix').fill('?');await pageA.locator('#tenant-prefix').press('Tab');
+ assert.equal(await pageA.locator('#tenant-restore-commands').isDisabled(),true);
+ await pageA.locator('#tenant-prefix').fill('!');await pageA.locator('#tenant-prefix').press('Tab');
+ await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
+ await pageA.locator('#tenant-restore-commands').click();
+ await pageA.waitForFunction(()=>document.getElementById('draft-indicator').textContent.includes('3.'));
+ assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);
+ assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
+ assert.equal(b.revision,1);assert.equal(b.draft.commands[0].template,'Bob private');
+ await pageA.locator('#tenant-compare-commands').click();await pageA.getByText('A parancsok és a parancselőtag tartalma azonos.').waitFor();
+ assert.equal(await pageA.locator('#tenant-restore-commands').isDisabled(),true);
+ assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands']]);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
 });

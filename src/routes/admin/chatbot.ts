@@ -5,7 +5,7 @@ import {readChatbotHealth} from "../../core/chatbot-health";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
 import {ok,error,json} from "../../core/response";
-import {compileDraft,emptyDraft,readWorkspace,saveDraft,simulateDraft,syntheticIdentity} from "../../core/chatbot-workspace";
+import {compileDraft,emptyDraft,readWorkspace,saveDraft,simulateDraft,syntheticIdentity,readManagedConfigDiff,restoreManagedCommandsToDraft,validManagedRestoreSelection} from "../../core/chatbot-workspace";
 import {createTwitchBotAuthorizationUrl,ensureValidTwitchBotConnection,createTwitchBotChatSubscription,readTwitchBotChatSubscription,deleteTwitchBotChatSubscription,revokeTwitchBotConnection,getTwitchBotModerationToken,TWITCH_BOT_MODERATION_SCOPES,TWITCH_BOT_OAUTH_CALLBACK_PATH,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "../../core/twitch-chatbot-oauth";
 import {verifyChatbotModeratorRole} from "../../core/chatbot-moderation-dispatch";
 import {getCanonicalSiteContext} from "../../core/site-context";
@@ -26,19 +26,48 @@ export async function readChatbotBody(request:Request):Promise<Record<string,unk
  const reader=request.body.getReader(),decoder=new TextDecoder();let size=0,body="";
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();return null;}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();const parsed=JSON.parse(body);return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null;}catch{return null;}
 }
+/** Strict bounded confirmation grammar: only the three observed revisions
+ * and explicit consent; duplicate keys, site selectors and draft replacement
+ * content are not accepted by this endpoint. */
+async function readManagedRestoreBody(request:Request){
+ if(request.headers.get("Origin")!==new URL(request.url).origin||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??"")||!request.body||
+  ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return null;
+ const reader=request.body.getReader(),bytes=new Uint8Array(384);let size=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;if(value.length>bytes.length-size){void reader.cancel().catch(()=>undefined);return null;}bytes.set(value,size);size+=value.length;}
+  const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,size));
+  const match=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"expectedDraftRevision"\s*:\s*([1-9]\d{0,9})\s*,\s*"expectedActivationVersion"\s*:\s*([1-9]\d{0,9})\s*,\s*"expectedReleaseDraftRevision"\s*:\s*([1-9]\d{0,9})\s*\}\s*$/u.exec(raw);
+  if(!match)return null;
+  const selection={confirm:true,expectedDraftRevision:Number(match[1]),expectedActivationVersion:Number(match[2]),expectedReleaseDraftRevision:Number(match[3])};
+  return validManagedRestoreSelection(selection)?selection:null;
+ }catch{return null;}finally{reader.releaseLock();}
+}
 export async function adminChatbotRoute(request:Request,env:Env,siteId:string,action:string):Promise<Response>{
  const secondary=siteId!==getCanonicalSiteContext().siteId;
  // Only the managed, site-scoped surface is exposed to secondary tenants.
  // Reject legacy/private activation, credentials, overlays and reward writes
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=action==="status"||action==="health"?request.method==="GET":["save","simulate","managed-bot-verify"].includes(action)&&request.method==="POST";
+  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands"].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
  }
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
  try{
+  if(action==="managed-config-diff"||action==="restore-managed-commands"){
+   const url=new URL(request.url),compare=action==="managed-config-diff";
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return error("SITE_FEATURE_UNAVAILABLE",403);
+   if(request.method!==(compare?"GET":"POST"))return error("METHOD_NOT_ALLOWED",405);
+   const enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",session=getSessionToken(request);
+   const sessionHash=enforce&&session?await sessionLookupHash(request,env,session,siteId):null;
+   if(enforce&&!sessionHash)return error("SITE_ACCESS_DENIED",403);
+   const actor=sessionHash?{userId:user.id,sessionHash}:undefined;
+   if(compare)return ok(await readManagedConfigDiff(env,siteId,actor));
+   const selection=await readManagedRestoreBody(request);
+   if(!selection)return error("INVALID_REVISION_OR_CONFIRM",400);
+   return ok(await restoreManagedCommandsToDraft(env,siteId,selection,actor));
+  }
   if(action==="health"&&request.method==="GET")return ok(await readChatbotHealth(env,siteId));
   if(action==="managed-bot-verify"){
    if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
@@ -236,5 +265,5 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    return ok({revision:rev+1,draft:result.draft});
   }
   return error("NOT_FOUND",404);
- }catch(cause){const code=cause instanceof Error?cause.message:"";return code==="TWITCH_BOT_MANAGED_BINDING_UNAVAILABLE"?error(code,503):/^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
+ }catch(cause){const code=cause instanceof Error?cause.message:"";return code==="CHATBOT_MANAGED_HISTORY_DENIED"?error(code,403):code==="TWITCH_BOT_MANAGED_BINDING_UNAVAILABLE"?error(code,503):/^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
 }

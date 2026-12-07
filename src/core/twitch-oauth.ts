@@ -1,3 +1,8 @@
+import {getSessionToken} from "./auth/session";
+import {sessionLookupHash} from "./auth/require-auth";
+import {DEFAULT_SITE_ID} from "./site-context";
+import {tenantTwitchOAuthSelectionAllowed,tenantTwitchOAuthScopesAllowed,isManagementOAuthScopeSelection} from "./twitch-tenant-oauth-policy";
+import {managedTenantOAuthRedirectConfigured} from "./twitch-managed-bot-tenant-policy";
 import { readTwitchPermissionQuery, encodeTwitchPermissionState, parseTwitchPermissionState, assertTwitchPermissionGrant } from "./twitch-permission-state.ts";
 import { TWITCH_EXTRA_REQUESTED_SCOPES } from "./twitch-extra-scopes.ts";
 import type { Env } from "../types/env.ts";
@@ -166,27 +171,52 @@ async function permissionConnectionSnapshot(existing: PermissionConnection): Pro
   return hashTwitchOAuthState(JSON.stringify(existing ? [existing.id, existing.broadcasterId, existing.status, existing.scopesJson] : null));
 }
 
+// No migration: a tenant OAuth state is keyed by the exact initiating browser
+// session, resolved site and callback origin. Old outstanding states from
+// route callers are intentionally invalidated; direct legacy helper callers
+// are maintained until the strict tenant stage is enabled.
+async function twitchOAuthActor(request:Request,env:Env,siteId:string,userId:string,bindSession:boolean){
+  const strict=env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+  if(!strict&&!(bindSession&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"))return null;
+  const token=getSessionToken(request);
+  const hash=token?await sessionLookupHash(request,env,token,siteId):null;
+  if(!hash)throw Error("TWITCH_OAUTH_STATE_INVALID");
+  const sql="EXISTS (SELECT 1 FROM sessions ss JOIN users u ON u.id=ss.user_id JOIN site_memberships m ON m.user_id=u.id JOIN sites s ON s.id=m.site_id WHERE ss.token_hash=? AND ss.user_id=? AND julianday(ss.expires_at)>julianday('now') AND u.is_active=1 AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active')";
+  return {hash,origin:new URL(request.url).origin,sql,args:[hash,userId,siteId]};
+}
+async function assertTwitchOAuthActor(env:Env,actor:Awaited<ReturnType<typeof twitchOAuthActor>>){
+  if(actor&&!(await env.DB.prepare(`SELECT 1 AS allowed WHERE ${actor.sql}`).bind(...actor.args).first()))throw Error("TWITCH_OAUTH_STATE_INVALID");
+}
+async function twitchOAuthBoundStateHash(state:string,actor:Awaited<ReturnType<typeof twitchOAuthActor>>){
+  return hashTwitchOAuthState(actor?JSON.stringify(["twitch-oauth-session/v1",actor.hash,actor.origin,state]):state);
+}
+
 export async function createTwitchAuthorizationUrl(
   request: Request,
   env: Env,
   userId: string,
-  siteId: string
+  siteId: string,
+  bindSession=false
 ): Promise<string> {
   const { clientId } = requireConfig(env);
   const selected = readTwitchPermissionQuery(new URL(request.url));
+  const actor=await twitchOAuthActor(request,env,siteId,userId,bindSession);
+  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID&&(!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthSelectionAllowed(env,siteId,new URL(request.url))))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
+  await assertTwitchOAuthActor(env,actor);
   const nonce = randomState();
   const existing = await getTwitchConnection(env, userId, siteId);
   if (existing?.status === "revocation_pending") throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   if (selected) assertPermissionTransition(existing, selected);
   const state = selected ? encodeTwitchPermissionState(nonce, selected, await permissionConnectionSnapshot(existing)) : nonce;
-  const stateHash = await hashTwitchOAuthState(state);
+  const stateHash = await twitchOAuthBoundStateHash(state,actor);
   const expiresAt = new Date(Date.now() + TWITCH_OAUTH_STATE_TTL_SECONDS * 1000).toISOString();
 
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM twitch_oauth_states WHERE julianday(expires_at) <= julianday('now')"),
-    env.DB.prepare("INSERT INTO twitch_oauth_states (id,user_id,site_id,state_hash,expires_at) VALUES (?,?,?,?,?)")
-      .bind(crypto.randomUUID(), userId, siteId, stateHash, expiresAt)
+  const stored=await env.DB.batch([
+    actor?env.DB.prepare("DELETE FROM twitch_oauth_states WHERE site_id=? AND user_id=? AND julianday(expires_at) <= julianday('now')").bind(siteId,userId):env.DB.prepare("DELETE FROM twitch_oauth_states WHERE julianday(expires_at) <= julianday('now')"),
+    env.DB.prepare("INSERT INTO twitch_oauth_states (id,user_id,site_id,state_hash,expires_at) "+(actor?"SELECT ?,?,?,?,? WHERE "+actor.sql:"VALUES (?,?,?,?,?)"))
+      .bind(crypto.randomUUID(), userId, siteId, stateHash, expiresAt,...(actor?.args??[]))
   ]);
+  if(actor&&stored[1]?.meta.changes!==1)throw Error("TWITCH_OAUTH_STATE_INVALID");
 
   const url = new URL(AUTHORIZE_URL);
   url.searchParams.set("response_type", "code");
@@ -240,10 +270,13 @@ export async function exchangeTwitchCode(
   state: string,
   userId: string,
   siteId: string,
-  beforeSave?: () => Promise<void>
+  beforeSave?: () => Promise<void>,
+  bindSession=false
 ): Promise<string> {
   const { clientId, clientSecret, encryptionKey } = requireConfig(env);
-  const stateHash = await hashTwitchOAuthState(state);
+  const actor=await twitchOAuthActor(request,env,siteId,userId,bindSession);
+  await assertTwitchOAuthActor(env,actor);
+  const stateHash = await twitchOAuthBoundStateHash(state,actor);
 
   const stateRow = await env.DB.prepare(
     "SELECT id,user_id AS userId,site_id AS siteId FROM twitch_oauth_states " +
@@ -258,12 +291,13 @@ export async function exchangeTwitchCode(
   const claimed = await env.DB.prepare(
     "UPDATE twitch_oauth_states SET used_at=CURRENT_TIMESTAMP " +
     "WHERE id=? AND user_id=? AND site_id=? AND " +
-    "julianday(expires_at)>julianday('now') AND used_at IS NULL"
-  ).bind(stateRow.id, userId, siteId).run();
+    "julianday(expires_at)>julianday('now') AND used_at IS NULL"+(actor?" AND "+actor.sql:"")
+  ).bind(stateRow.id, userId, siteId,...(actor?.args??[])).run();
 
   if (claimed.meta.changes !== 1) throw new Error("TWITCH_OAUTH_STATE_INVALID");
   const permissionState = parseTwitchPermissionState(state);
   const selected = permissionState?.scopes ?? null;
+  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID&&(!selected||!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthScopesAllowed(env,siteId,selected,isManagementOAuthScopeSelection(selected))))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
   const existing = await getTwitchConnection(env, userId, siteId);
   if (existing?.status === "revocation_pending") throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   if (selected) {
@@ -274,6 +308,7 @@ export async function exchangeTwitchCode(
     assertPermissionTransition(existing, selected);
   }
 
+  await assertTwitchOAuthActor(env,actor);
   const response = await fetch(TOKEN_URL, {
     method: "POST", redirect: "manual", signal: AbortSignal.timeout(6000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -318,7 +353,7 @@ export async function exchangeTwitchCode(
   const enforceMembership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
   const grantGuard="EXISTS (SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)";
   const snapshotGuard="(? IS NULL OR EXISTS (SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status=? AND scopes_json=?))";
-  const predicate=[...(selected?[snapshotGuard]:[]),...(enforceMembership?[grantGuard]:[])].join(" AND ");
+  const predicate=[...(selected?[snapshotGuard]:[]),...(enforceMembership?[grantGuard]:[]),...(actor?[actor.sql]:[])].join(" AND ");
 
   const saved = await env.DB.prepare(
     "INSERT INTO site_twitch_connections " +
@@ -344,6 +379,7 @@ export async function exchangeTwitchCode(
     new Date(Date.now() + (selected ? Math.min(expiresIn, identity.expires_in) : expiresIn) * 1000).toISOString(),
     ...(selected ? [existing?.id ?? null, siteId, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : []),
     ...(enforceMembership ? [userId,siteId] : []),
+    ...(actor?.args??[]),
     ...(selected ? [existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : [])
   ).run();
   if (saved.meta.changes !== 1) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");

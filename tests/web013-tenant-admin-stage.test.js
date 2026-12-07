@@ -45,7 +45,7 @@ async function fixture(t){
  }
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
- DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
+ DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(sql.startsWith("INSERT INTO site_twitch_connections")&&env.DB.beforeConnectionWrite){const hook=env.DB.beforeConnectionWrite;env.DB.beforeConnectionWrite=null;hook();}return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
  ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
@@ -164,7 +164,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
 
 test("Twitch management stage is independent, exact GET only and bound to the tenant admin shell",async t=>{
  const {fetch,env,db,assetCalls}=await fixture(t);
- const routes=["/admin/twitch","/api/integrations/twitch/connection","/api/integrations/twitch/broadcast","/api/integrations/twitch/schedule","/api/integrations/twitch/insights"];
+ const routes=["/admin/twitch","/api/integrations/twitch/connection","/api/integrations/twitch/broadcast","/api/integrations/twitch/schedule","/api/integrations/twitch/insights",...["polls","predictions","channel-points","chat-settings","chatters","ads","moderation-bans","moderation-controls","moderation-blocked-terms","unban-requests","channel-roles","categories"].map(a=>"/api/integrations/twitch/"+a)];
  for(const path of routes)assert.equal(tenantAdministrationAllowed(env,"site-a",path,"GET"),false,path);
  env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
  for(const flag of ["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY"]){
@@ -205,4 +205,83 @@ test("Twitch management stage is independent, exact GET only and bound to the te
  db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
  for(const path of routes)assert.equal((await fetch(a,path,"alice")).status,403,path);
  assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
+});
+
+
+test("Twitch native write and managed restore stage allow only explicit paths and methods",async t=>{
+ const {env,fetch}=await fixture(t);const target="/api/integrations/twitch/broadcast";
+ env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
+ assert.equal(tenantAdministrationAllowed(env,"site-a",target,"POST"),false);
+ env.TWITCH_TENANT_MANAGEMENT_WRITE_READY="enabled";
+ assert.equal(tenantAdministrationAllowed(env,"site-a",target,"POST"),true);
+ assert.equal(tenantAdministrationAllowed(env,"site-a",target,"POST",true),false);
+ for(const method of ["PATCH","PUT","DELETE","HEAD","OPTIONS"])assert.equal(tenantAdministrationAllowed(env,"site-a",target,method),false);
+ for(const path of ["schedule","schedule-vacation","chat-settings","eventsub","chat-message","polls","predictions","channel-points","channel-roles","moderation-bans"])for(const method of ["POST","PATCH","DELETE"])assert.equal(tenantAdministrationAllowed(env,"site-a","/api/integrations/twitch/"+path,method),false);
+ for(const flag of ["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY","TWITCH_TENANT_MANAGEMENT_WRITE_READY"])assert.equal(tenantAdministrationAllowed({...env,[flag]:"disabled"},"site-a",target,"POST"),false,flag);
+ assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-twitch-write-ready="enabled"/);
+ assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-twitch-oauth-ready="disabled"/);
+ assert.equal((await fetch(a,target,"reader","POST",{})).status,403);
+ assert.equal((await fetch(a,target,"alice","POST",{},{Origin:b})).status,403);
+ for(const [path,method] of [["managed-config-diff","GET"],["restore-managed-commands","POST"]]){
+  const route="/api/admin/chatbot/"+path;
+  assert.equal(tenantAdministrationAllowed(env,"site-a",route,method),false);
+  assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"},"site-a",route,method),true);
+  assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"},"site-a",route,method==="POST"?"GET":"POST"),false);
+ }
+});
+
+test("secondary OAuth is optional, exact callback, targeted scope and initiating browser session bound",async t=>{
+ const {env,fetch,db,tokens}=await fixture(t);
+ db.exec(`CREATE TABLE twitch_oauth_states(id TEXT PRIMARY KEY,user_id TEXT,site_id TEXT,state_hash TEXT UNIQUE,expires_at TEXT,used_at TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);
+ INSERT INTO site_twitch_connections VALUES('first','site-default','first','501','first-channel','encrypted','iv','encrypted-r','iv','[]','2999-01-01','connected',NULL,CURRENT_TIMESTAMP,NULL,NULL);
+ INSERT INTO twitch_oauth_states VALUES('expired-other','bob','site-b','old','2000-01-01',NULL);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key',TWITCH_TENANT_MANAGEMENT_READ_READY:'enabled'});
+ const startPath='/api/integrations/twitch/connect?purpose=management&preset=custom&scope=channel%3Aread%3Apolls';
+ const callback=state=>'/api/integrations/twitch/callback?code=fixture-code&state='+encodeURIComponent(state);
+ assert.equal((await fetch(a,startPath,'alice')).status,403);
+ env.TWITCH_TENANT_MANAGEMENT_OAUTH_READY='enabled';
+ assert.equal((await fetch(a,startPath,'alice')).status,403);
+ env.TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS=JSON.stringify([b+'/api/integrations/twitch/callback']);
+ assert.equal((await fetch(a,startPath,'alice')).status,403);
+ env.TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS=JSON.stringify([a+'/api/integrations/twitch/callback',b+'/api/integrations/twitch/callback']);
+ assert.match(await (await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-oauth-ready="enabled"/);
+ for(const path of [startPath+'&scope=user%3Awrite%3Achat',startPath+'&scope=channel%3Aread%3Apolls',startPath+'&purpose=management',startPath+'&scope=channel%3Abot',startPath.replace('purpose=management&',''),startPath.replace('preset=custom','preset=full')])assert.equal((await fetch(a,path,'alice')).status,400,path);
+ assert.equal((await fetch(a,startPath,'reader')).status,403);
+ assert.equal((await fetch(a,startPath,'bob')).status,401);
+ const other=generateTenantSessionToken();const otherHash=await hashTenantSessionToken(other,'site-a',new Request(a));
+ db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run('alice-other','alice',otherHash,'2999-01-01');
+ const original=globalThis.fetch;let calls=0,mode='ok';
+ globalThis.fetch=async (target,init)=>{
+  const url=new URL(String(target));assert.equal(url.hostname,'id.twitch.tv');calls++;
+  if(url.pathname==='/oauth2/token'){assert.equal(init.body.get('redirect_uri'),a+'/api/integrations/twitch/callback');return Response.json({access_token:'sample-access',refresh_token:'sample-refresh',expires_in:3600});}
+  assert.equal(url.pathname,'/oauth2/validate');
+  if(mode==='logout')db.exec("DELETE FROM sessions WHERE id='alice'");
+  if(mode==='at-save')env.DB.beforeConnectionWrite=()=>db.exec("DELETE FROM sessions WHERE id='alice'");
+  return Response.json({client_id:'fixture-client',user_id:'502',login:'alice-channel',scopes:['channel:read:polls'],expires_in:3600});
+ };
+ try{
+  async function start(){const result=await fetch(a,startPath,'alice');assert.equal(result.status,302,await result.clone().text());const url=new URL(result.headers.get('Location'));assert.equal(url.hostname,'id.twitch.tv');assert.equal(url.searchParams.get('scope'),'channel:read:polls');assert.equal(url.searchParams.get('force_verify'),'true');return url.searchParams.get('state');}
+  const state=await start();assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_oauth_states WHERE id='expired-other'").get().n,1);
+  assert.equal(calls,0);
+  const wrong=await fetch(a,callback(state),'alice','GET',undefined,{Cookie:'sanci9517_session='+other});assert.match(wrong.headers.get('Location'),/status=invalid/);
+  const peer=await fetch(b,callback(state),'bob');assert.match(peer.headers.get('Location'),/status=invalid/);assert.equal(calls,0);
+  const ok=await fetch(a,callback(state),'alice');assert.match(ok.headers.get('location'),/\/admin\/twitch\?provider=twitch&status=connected/);assert.equal(calls,2);
+  const row=db.prepare("SELECT * FROM site_twitch_connections WHERE site_id='site-a'").get();assert.equal(row.broadcaster_id,'502');assert.deepEqual(JSON.parse(row.scopes_json),['channel:read:polls']);assert.notEqual(row.access_token_ciphertext,'sample-access');
+  const replay=await fetch(a,callback(state),'alice');assert.match(replay.headers.get('Location'),/status=invalid/);assert.equal(calls,2);
+  const state2=await start();mode='logout';const denied=await fetch(a,callback(state2),'alice');assert.match(denied.headers.get('Location'),/status=invalid/);assert.equal(calls,4);assert.deepEqual(db.prepare("SELECT * FROM site_twitch_connections WHERE site_id='site-a'").get(),row);
+  const originalHash=await hashTenantSessionToken(tokens.alice,'site-a',new Request(a));db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run('alice','alice',originalHash,'2999-01-01');
+  const state3=await start();mode='at-save';const late=await fetch(a,callback(state3),'alice');assert.match(late.headers.get('Location'),/status=account-mismatch/);assert.equal(calls,6);assert.deepEqual(db.prepare("SELECT * FROM site_twitch_connections WHERE site_id='site-a'").get(),row);
+  assert.equal(db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id='site-default'").get().broadcaster_id,'501');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM site_twitch_connections WHERE site_id='site-b'").get().n,0);
+  // The actual first site's authenticated route uses the same session-bound
+  // state even while secondary administration is disabled in production.
+  env.SITE_TENANT_ADMIN_ENABLED='disabled';
+  const firstStart=await fetch(first,'/api/integrations/twitch/connect?preset=custom&scope=channel%3Aread%3Apolls','first');
+  assert.equal(firstStart.status,302);const firstState=new URL(firstStart.headers.get('Location')).searchParams.get('state');
+  const firstAlternate='another-first-session';db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run('first-alternate','first',await hashSessionToken(firstAlternate),'2999-01-01');
+  const firstWrong=await fetch(first,callback(firstState),'first','GET',undefined,{Cookie:'sanci9517_session='+firstAlternate});
+  assert.match(firstWrong.headers.get('Location'),/status=invalid/);assert.equal(calls,6);
+  assert.equal(db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id='site-default'").get().broadcaster_id,'501');
+ }finally{globalThis.fetch=original;}
 });

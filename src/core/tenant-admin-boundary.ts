@@ -8,7 +8,8 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-type Flags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string};
+export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
+type Flags=TenantManagementFlags;
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
 export function twitchTenantManagementReadAllowed(env:Flags,siteId:string):boolean{
@@ -21,8 +22,19 @@ const TWITCH_MANAGEMENT_READ=new Set([
  "/api/integrations/twitch/connection",
  "/api/integrations/twitch/broadcast",
  "/api/integrations/twitch/schedule",
- "/api/integrations/twitch/insights"
+ "/api/integrations/twitch/insights",
+ ...["polls","predictions","channel-points","chat-settings","chatters","ads","moderation-bans","moderation-controls","moderation-blocked-terms","unban-requests","channel-roles","categories"].map(action=>`/api/integrations/twitch/${action}`)
 ]);
+export function twitchTenantManagementWriteAllowed(env:Flags,siteId:string):boolean{
+ return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_WRITE_READY==="enabled";
+}
+export function twitchTenantManagementOAuthAllowed(env:Flags,siteId:string):boolean{
+ return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_OAUTH_READY==="enabled";
+}
+const TWITCH_MANAGEMENT_WRITE=new Map<string,readonly string[]>([
+ ["/api/integrations/twitch/broadcast",["POST"]]
+]);
+const TWITCH_MANAGEMENT_OAUTH=new Set(["/api/integrations/twitch/connect","/api/integrations/twitch/callback"]);
 const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/admin/login",["GET"]],["/admin",["GET"]],
  ["/api/auth/login",["POST"]],["/api/auth/logout",["POST"]],["/api/auth/session",["GET"]],
@@ -48,6 +60,8 @@ const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/api/admin/chatbot/managed-command-diagnostics",["GET"]],
  ["/api/admin/chatbot/managed-moderation-diagnostics",["GET"]],
  ["/api/admin/chatbot/managed-timer-runtime",["GET","POST"]],
+ ["/api/admin/chatbot/managed-config-diff",["GET"]],
+ ["/api/admin/chatbot/restore-managed-commands",["POST"]],
  ["/api/integrations/twitch/connect",["GET"]],
  ["/api/integrations/twitch/callback",["GET"]]
 ]);
@@ -64,5 +78,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  // no alternate path, query parameter or client role can enable them.
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
-  twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname));
+  twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
+  twitchTenantManagementWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_WRITE.get(pathname)?.includes(method)||
+  twitchTenantManagementOAuthAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_OAUTH.has(pathname));
 }

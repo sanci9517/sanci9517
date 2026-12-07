@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=1">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=1"></script>
+  <script defer src="/assets/admin-tenant-chatbot.js?v=2"></script>
   <script defer src="/admin-managed-bot-registration.js?v=12"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 </head>
@@ -41,6 +41,13 @@
       <div class="bot-actions"><button type="submit" id="tenant-add-command" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-cancel-command" hidden>Mégse</button></div>
     </form>
     <details><summary>Teljes konfiguráció · JSON</summary><p class="note">Itt szerkeszthetők a haladó parancsok, szerepkörök, időzítők, próbaüzemű moderáció, virtuális pontszerzés és egyéb piszkozatbeállítások. Az éles központi bot csak az aktiváláskor ellenőrzött, támogatott funkciókat használja.</p><label for="draft">Verziózott piszkozat</label><textarea id="draft" rows="18" maxlength="65536" spellcheck="false" disabled></textarea></details>
+    <section class="tenant-simulation" id="tenant-managed-history" aria-labelledby="tenant-managed-history-title">
+      <h3 id="tenant-managed-history-title">Mentett parancsok és közös bot kiadása</h3>
+      <p class="note">Csak a parancslista (a letiltottakat is beleértve) és a parancselőtag hasonlítható össze. A tárolt kiadás nem teljes konfigurációs mentés, ezért az időzítők, moderáció, folyamatok, hűségpontok és jutalmak nem állíthatók vissza belőle. Ezek a jelenlegi piszkozatban megmaradnak.</p>
+      <div class="bot-actions"><button type="button" id="tenant-compare-commands" disabled>Mentett és tárolt parancsok összehasonlítása</button><button type="button" id="tenant-restore-commands" disabled>Tárolt parancsok visszaállítása új piszkozatként</button></div>
+      <p id="tenant-history-summary" role="status" aria-live="polite">Még nincs összehasonlítás.</p><div id="tenant-history-results" class="bot-cards"></div>
+      <p class="note">A visszaállítás nem aktiválja a botot, nem módosít élő beállításokat, és nem küld Twitch-üzenetet.</p>
+    </section>
     <section class="tenant-simulation" aria-labelledby="tenant-simulation-title"><h3 id="tenant-simulation-title">Szimulátor — nincs élő küldés</h3><label for="tenant-sim-message">Tesztüzenet</label><input id="tenant-sim-message" value="!szia" maxlength="500">
       <div class="fields"><div><label for="tenant-sim-role">Szerepkör</label><select id="tenant-sim-role"><option value="">Néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option><option value="broadcaster">Csatornatulajdonos</option></select></div><div><label for="tenant-sim-live">Adásállapot</label><select id="tenant-sim-live"><option value="unknown">Ismeretlen</option><option value="live">Élő</option><option value="offline">Offline</option></select></div></div>
       <button type="button" id="tenant-simulate" disabled>Szimuláció futtatása</button><pre id="tenant-sim-result" aria-live="polite">Nincs futtatott próba.</pre>

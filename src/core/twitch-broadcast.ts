@@ -150,10 +150,12 @@ export async function updateTwitchBroadcast(input: {
   accessToken: string;
   broadcasterId: string;
   update: TwitchBroadcastUpdate;
+  beforeWrite?:()=>Promise<void>;
 }): Promise<void> {
   const url = new URL(`${HELIX}/channels`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   const body = "title" in input.update ? { title: input.update.title } : "categoryId" in input.update ? { game_id: input.update.categoryId } : { tags: input.update.tags };
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(url, {

@@ -3,6 +3,7 @@
  * provider subscription may attest a newer pair of generations for the SAME
  * channel connection, broadcaster, client and bot. Runtime fences check the
  * paired proof, current grants and original signed correlation together. */
+import {managedLifecycleActorFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import type {Env} from "../types/env.ts";
 import {isManagedRegistrationVerified,type ManagedRegistrationRecord,type ManagedRegistrationSnapshot,type ManagedRegistrationGrant} from "./twitch-managed-bot-registration.ts";
 type DB=Env["DB"];
@@ -87,32 +88,33 @@ export async function verifyManagedRegistrationCurrentGrant(db:DB,r:ManagedRegis
  * An uncertain write is never retried automatically. Original-operator-only
  * channel drift preserves the legacy 0060 proof format; all newer operator
  * epochs require 0061's indivisible exact pair. */
-export async function attestManagedRegistrationRecovery(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now:number):Promise<"recovered"|"connection_changed"|"storage_unavailable">{
+export async function attestManagedRegistrationRecovery(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now:number,actor?:ManagedLifecycleActor):Promise<"recovered"|"connection_changed"|"storage_unavailable">{
  if(!validClock(now)||!validManagedRecoveryGrant(r,s,g,now)||!r.subscriptionId)return "connection_changed";
  try{
+  const authorization=managedLifecycleActorFence(r.siteId,actor,now);
   const common=[r.attemptId,r.siteId,r.version,r.subscriptionId,r.channelConnectionId,s.channelGeneration];
   const proof=[g.validatedAtMs,now,g.expiresAtMs];
   const fence=[...fenceValues(r,now),s.channelConnectionId,s.channelGeneration,Number(s.operatorGeneration),now,now,now];
   if(s.channelConnectionId!==r.channelConnectionId){
    const row=await db.prepare(`INSERT INTO twitch_managed_registration_reconnect_recovery_proofs(attempt_id,site_id,registration_version,subscription_id,original_channel_connection_id,current_channel_connection_id,current_channel_generation,current_operator_generation,validated_at_ms,verified_at_ms,grant_expires_at_ms)
-    SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH})
+    SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH}) AND ${authorization.sql}
     ON CONFLICT(attempt_id,current_channel_connection_id,current_channel_generation,current_operator_generation) DO NOTHING
     RETURNING current_channel_generation AS channelGeneration,CAST(current_operator_generation AS TEXT) AS operatorGeneration`)
-    .bind(r.attemptId,r.siteId,r.version,r.subscriptionId,r.channelConnectionId,s.channelConnectionId,s.channelGeneration,Number(s.operatorGeneration),...proof,...fence).first<ManagedRegistrationEpochPair>();
+    .bind(r.attemptId,r.siteId,r.version,r.subscriptionId,r.channelConnectionId,s.channelConnectionId,s.channelGeneration,Number(s.operatorGeneration),...proof,...fence,...authorization.values).first<ManagedRegistrationEpochPair>();
    return sameManagedEpochPair(row,s)?"recovered":"connection_changed";
   }
   if(s.operatorGeneration===r.operatorGeneration){
    const row=await db.prepare(`INSERT INTO twitch_managed_registration_recovery_proofs(attempt_id,site_id,registration_version,subscription_id,channel_connection_id,current_generation,validated_at_ms,verified_at_ms,grant_expires_at_ms)
-    SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH})
+    SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH}) AND ${authorization.sql}
     ON CONFLICT(attempt_id,current_generation) DO NOTHING RETURNING current_generation AS generation`)
-    .bind(...common,...proof,...fence).first<{generation:string}>();
+    .bind(...common,...proof,...fence,...authorization.values).first<{generation:string}>();
    return row?.generation===s.channelGeneration?"recovered":"connection_changed";
   }
   const row=await db.prepare(`INSERT INTO twitch_managed_registration_paired_recovery_proofs(attempt_id,site_id,registration_version,subscription_id,channel_connection_id,current_channel_generation,current_operator_generation,validated_at_ms,verified_at_ms,grant_expires_at_ms)
-   SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH})
+   SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 ${FENCE} AND t.id=? AND g.generation=? AND o.generation=? AND NOT ${MANAGED_VERIFIED_EPOCH_MATCH}) AND ${authorization.sql}
    ON CONFLICT(attempt_id,current_channel_generation,current_operator_generation) DO NOTHING
    RETURNING current_channel_generation AS channelGeneration,CAST(current_operator_generation AS TEXT) AS operatorGeneration`)
-   .bind(...common,Number(s.operatorGeneration),...proof,...fence).first<ManagedRegistrationEpochPair>();
+   .bind(...common,Number(s.operatorGeneration),...proof,...fence,...authorization.values).first<ManagedRegistrationEpochPair>();
   return sameManagedEpochPair(row,s)?"recovered":"connection_changed";
  }catch{return "storage_unavailable";}
 }

@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
-  let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null;
+  let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null;
   const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const format=value=>JSON.stringify(value,null,2);
   const integer=(value,min=0)=>Number.isSafeInteger(value)&&value>=min&&value<=maxRevision;
@@ -14,7 +14,7 @@
   const codes={disabled:'A közös bot még nincs engedélyezve.',operator_unconfigured:'A közös bot üzemeltetői engedélye hiányos.',tenant_disconnected:'A csatorna még nincs csatlakoztatva.',tenant_scope_missing:'A csatornaengedély (channel:bot) hiányzik.',tenant_token_expired:'Új Twitch-engedélyezés vagy ellenőrzés szükséges.',distinct_account_required:'A streamerfiók nem lehet azonos a központi botfiókkal.',private_bot_connected:'A munkaterületen a külön botfiók módja ütközik. Üzemeltetői ellenőrzés szükséges.',subscription_exists:'Ütköző, külön bothoz tartozó eseménykapcsolat. Üzemeltetői ellenőrzés szükséges.',verification_required:'A Twitch-engedélyek külön ellenőrizhetők.',operator_grant_invalid:'A központi bot üzemeltetői engedélye nem érvényes.',tenant_grant_invalid:'A csatornaengedély nem érvényes.',connection_changed:'A kapcsolat megváltozott. Töltsd újra az állapotot.',provider_unavailable:'A Twitch jelenleg nem elérhető.',storage_unavailable:'A tárolt állapot nem érhető el.',grants_verified:'A Twitch igazolta az engedélyeket. Ez nem aktiválás.'};
   const responseErrors=value=>{
     const issues=Array.isArray(value?.errors)?value.errors.slice(0,12).map(e=>typeof e==='string'?e:typeof e?.code==='string'?e.code+(typeof e.path==='string'?' ('+e.path+')':''):'Érvénytelen mező'):[];
-    return issues.length?'Ellenőrizd a piszkozatot: '+issues.join(', '):value?.error?.code==='REVISION_CONFLICT'?'A piszkozat vagy a jogosultság időközben változott. Újratöltés előtt másold ki a helyi változtatásokat.':value?.error?.code==='SITE_ACCESS_DENIED'?'A munkaterület jogosultsága megváltozott.':'A művelet nem érhető el.';
+    return issues.length?'Ellenőrizd a piszkozatot: '+issues.join(', '):['REVISION_CONFLICT','CHATBOT_MANAGED_REVISION_CONFLICT'].includes(value?.error?.code)?'A piszkozat vagy a jogosultság időközben változott. Újratöltés előtt másold ki a helyi változtatásokat.':['SITE_ACCESS_DENIED','CHATBOT_MANAGED_HISTORY_DENIED'].includes(value?.error?.code)?'A munkaterület jogosultsága megváltozott.':value?.error?.code==='CHATBOT_MANAGED_RESTORE_INCOMPATIBLE'?'A tárolt parancsok nem illeszkednek a jelenlegi piszkozat többi beállításához. Azok változatlanok.':value?.error?.code==='CHATBOT_MANAGED_SNAPSHOT_INVALID'?'A tárolt parancskiadás nem ellenőrizhető.':'A művelet nem érhető el.';
   };
   async function api(action,body){
     const r=await fetch('/api/admin/chatbot/'+action,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
@@ -34,6 +34,8 @@
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';
     for(const id of ['save','tenant-prefix','draft','tenant-add-command','tenant-add-timer','tenant-simulate'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
+    $('tenant-compare-commands').disabled=!loaded||busy;
+    $('tenant-restore-commands').disabled=!loaded||busy||dirty()||comparison?.canRestore!==true||comparison.draftRevision!==revision;
     const verified=loaded&&state?.tenantOAuthRedirectConfigured===true&&state?.tenantOAuthRedirect===channelRedirect;
     const expansion=verified&&state?.tenantOAuthScopeExpansionSupported===true;
     $('tenant-connect').hidden=!expansion||state?.moderatorScopeRecorded===true;
@@ -45,6 +47,37 @@
   }
   const element=(tag,content)=>{const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n;};
   const button=(label,fn)=>{const b=element('button',label);b.type='button';b.addEventListener('click',()=>{if(busy||!loaded)return;try{fn();}catch(e){notice(e.message,true);}});return b;};
+  function clearHistory(message='Még nincs összehasonlítás.'){
+    comparison=null;$('tenant-history-results').replaceChildren();$('tenant-history-summary').textContent=message;
+  }
+  function showComparison(data){
+    if(!data||data.scope!=='managed-command-release'||data.fullRestoreAvailable!==false||!integer(data.draftRevision)||typeof data.available!=='boolean'||typeof data.canRestore!=='boolean'||!Array.isArray(data.sections)||!Array.isArray(data.settings))throw Error('A tárolt kiadás összehasonlítása nem ellenőrizhető.');
+    if(data.available){
+      if(!integer(data.activationVersion,1)||!integer(data.releaseDraftRevision,1)||typeof data.releasePaused!=='boolean'||typeof data.identical!=='boolean'||data.sections.length!==1||data.sections[0]?.key!=='commands'||!Array.isArray(data.sections[0].changes)||data.sections[0].changes.length>400)throw Error('A parancskiadás nem ellenőrizhető.');
+    }else if(data.canRestore||data.activationVersion!==null||data.releaseDraftRevision!==null)throw Error('A tárolt kiadás nem ellenőrizhető.');
+    clearHistory();comparison=data;
+    const summary=$('tenant-history-summary'),results=$('tenant-history-results');
+    summary.textContent='Mentett piszkozat: '+data.draftRevision+' · Közös bot tárolt kiadása: '+(data.releaseDraftRevision??'még nincs')+(data.available?' (aktiválási verzió: '+data.activationVersion+' · '+(data.releasePaused?'szünetel':'helyileg tárolt kiadás')+')':'');
+    if(!data.available){results.append(element('p','Még nincs tárolt közös bot parancskiadás.'));return;}
+    results.append(element('p',data.identical?'A parancsok és a parancselőtag tartalma azonos.':'A parancslista vagy a parancselőtag eltér a tárolt kiadástól.'));
+    if(data.settings.some(s=>s?.key==='prefix'&&Array.isArray(s.fields)&&s.fields.includes('prefix')))results.append(element('p','A parancselőtag megváltozott.'));
+    const section=data.sections[0],card=element('article');card.className='bot-card';
+    card.append(element('strong','Parancsok · mentett '+section.draftCount+' / tárolt '+section.activeCount));
+    if(section.orderChanged===true)card.append(element('p','A meglévő parancsok sorrendje megváltozott.'));
+    const labels={added:'Új a mentett piszkozatban',removed:'Hiányzik a mentett piszkozatból',changed:'Módosított'};
+    const list=element('ul');
+    for(const c of section.changes){
+      if(!c||!Object.hasOwn(labels,c.kind)||typeof c.label!=='string'||!Array.isArray(c.fields))continue;
+      const item=element('li',labels[c.kind]+' · '+c.label);
+      if(c.fields.length)item.append(element('p','Módosított mezők: '+c.fields.filter(x=>typeof x==='string').join(', ')));
+      list.append(item);
+    }
+    if(list.children.length)card.append(list);results.append(card);
+    if(data.restoreBlocker==='incompatible-draft')results.append(element('p','A visszaállítás ütközne a jelenlegi piszkozat többi beállításával. Szerkeszd az érintett hivatkozásokat előbb.'));
+    if(data.restoreBlocker==='revision-limit')results.append(element('p','A piszkozat verziókorlátja elérve.'));
+    if(data.draftRevision!==revision)results.append(element('p','A saját mentett piszkozat időközben változott. Újratöltés szükséges.'));
+    else if(dirty())results.append(element('p','A helyi, nem mentett szerkesztések nem részei az összehasonlításnak. A visszaállításhoz előbb ments vagy töltsd újra a piszkozatot.'));
+  }
   function updateDraft(d){editor.value=format(d);render();sync();}
   function mutate(kind,id,fn){const d=readDraft(),rows=d[kind],index=rows.findIndex(x=>x?.id===id);if(index<0)throw Error('A tétel megváltozott. Ellenőrizd a piszkozatot.');fn(rows,index);updateDraft(d);}
   function clearEdit(){editing=null;$('tenant-command-form').reset();$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';}
@@ -79,7 +112,7 @@
   }
   async function load(){
     if(busy)return;if(loaded&&dirty()&&!window.confirm('A helyi, nem mentett változtatások elvesznek. Újratöltöd a mentett piszkozatot?'))return;
-    busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
+    clearHistory();busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
     try{const d=await api('status');if(!d||!integer(d.draftRevision)||!d.draft||typeof d.tenantOAuthRedirectConfigured!=='boolean')throw Error('A munkaterület állapota nem igazolható.');revision=d.draftRevision;state=d;snapshot=format(d.draft);editor.value=snapshot;readDraft();loaded=true;clearEdit();render();renderConnection();emit();notice('A saját munkaterület mentett állapota betöltve.');}
     catch(e){loaded=false;state=null;renderConnection();notice(e.message,true);}
     finally{busy=false;sync();}
@@ -100,7 +133,25 @@
   $('tenant-cancel-command').addEventListener('click',clearEdit);
   $('tenant-timer-form').addEventListener('submit',e=>{e.preventDefault();if(busy||!loaded)return;try{const d=readDraft(),minutes=Number($('tenant-timer-minutes').value);if(d.timers.length>=30||!Number.isInteger(minutes)||minutes<1||minutes>10080)throw Error('Az időzítő vagy az ismétlési idő meghaladja a korlátot.');d.timers.push({id:crypto.randomUUID(),enabled:true,timezone:'UTC',schedule:{kind:'interval',anchorAt:Date.now(),intervalSeconds:minutes*60},livePolicy:$('tenant-timer-live').value,rotation:{mode:'sequential',items:[{id:crypto.randomUUID(),kind:'text',value:$('tenant-timer-message').value,weight:1}]}});$('tenant-timer-form').reset();updateDraft(d);notice('Időzítő a helyi piszkozatban. Még nem küld üzenetet.');}catch(e){notice(e.message,true);}});
   $('reload').addEventListener('click',load);
-  $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
+  $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearHistory('A mentett piszkozat megváltozott. Kérj új összehasonlítást.');clearEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
+  $('tenant-compare-commands').addEventListener('click',async()=>{
+    if(!loaded||busy)return;clearHistory('Összehasonlítás lekérése…');busy=true;sync();
+    try{showComparison(await api('managed-config-diff'));}catch(e){clearHistory(e.message);notice(e.message,true);}finally{busy=false;sync();}
+  });
+  $('tenant-restore-commands').addEventListener('click',async()=>{
+    if($('tenant-restore-commands').disabled||!comparison||dirty()||comparison.draftRevision!==revision)return;
+    if(!window.confirm('A tárolt közös bot parancslistája és előtagja felülírja a mentett piszkozat e két részét. A többi piszkozatbeállítás és az éles kiadások változatlanok maradnak. Folytatod?'))return;
+    const selected=comparison,before=editor.value;busy=true;sync();
+    try{
+      const data=await api('restore-managed-commands',{confirm:true,expectedDraftRevision:selected.draftRevision,expectedActivationVersion:selected.activationVersion,expectedReleaseDraftRevision:selected.releaseDraftRevision});
+      if(!data||data.scope!=='managed-command-release'||data.revision!==selected.draftRevision+1||data.activationVersion!==selected.activationVersion||data.releaseDraftRevision!==selected.releaseDraftRevision||!data.draft||!Array.isArray(data.draft.commands)||!Array.isArray(data.draft.timers)||typeof data.draft.prefix!=='string')throw Error('A visszaállítás eredménye nem ellenőrizhető. Töltsd újra a mentett állapotot.');
+      const localChanged=editor.value!==before;
+      revision=data.revision;snapshot=format(data.draft);state={...state,draftRevision:revision,draft:data.draft};
+      if(!localChanged){editor.value=snapshot;clearEdit();}
+      clearHistory('A parancsok az új mentett piszkozatban vannak: '+revision+'. Az éles kiadások változatlanok.'+(localChanged?' A közben módosított helyi szerkesztéseid megmaradtak.':''));
+      render();emit();notice($('tenant-history-summary').textContent);
+    }catch(e){clearHistory(e.message+' Kérj új összehasonlítást.');notice(e.message,true);}finally{busy=false;sync();}
+  });
   $('tenant-simulate').addEventListener('click',async()=>{if(busy||!loaded)return;let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const role=$('tenant-sim-role').value,r=await api('simulate',{revision,draft,text:$('tenant-sim-message').value,badges:role?[role]:[],liveStatus:$('tenant-sim-live').value});if(r?.simulationOnly!==true)throw Error('A szimuláció eredménye nem igazolható.');$('tenant-sim-result').textContent=format(r);notice('Szimuláció elkészült. Nem történt Twitch-üzenetküldés.');}catch(e){$('tenant-sim-result').textContent='Nincs igazolt szimuláció.';notice(e.message,true);}finally{busy=false;sync();}});
   const callback=new URL(location.href).searchParams;
   if(callback.get('provider')==='twitch'&&callback.has('status')){

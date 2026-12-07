@@ -354,22 +354,91 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  const credentials=[];
  for(const [actor,siteId,origin] of [["actor-a","site-a","https://a.test"],["actor-b","site-other","https://b.test"]]){
   const cookie=generateTenantSessionToken(),url=origin+MANAGED_REGISTRATION_ADMIN_PATH;
-  sqlite.prepare("INSERT INTO sessions VALUES(?,?,?)").run(await hashTenantSessionToken(cookie,siteId,new Request(url)),actor,new Date(clock+7200000).toISOString());
-  credentials.push({cookie,url,origin,siteId});
+  const hash=await hashTenantSessionToken(cookie,siteId,new Request(url));
+  sqlite.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,actor,new Date(clock+7200000).toISOString());
+  credentials.push({cookie,url,origin,siteId,actor,hash});
  }
  const [a,b]=credentials;
- const req=(tenant,actor=tenant,method="POST",origin=tenant.origin)=>new Request(tenant.url,{method,headers:{Cookie:"sanci9517_session="+actor.cookie,Origin:origin,"Content-Type":"application/json"},...(method==="POST"?{body:'{"confirm":true,"action":"register"}'}:{})});
- const calls=stub(t,{onCreate:body=>{assert.equal(body.transport.callback,callback);const broadcaster=body.condition.broadcaster_user_id;return created("webhook_callback_verification_pending",{id:broadcaster==="100"?"sub-a":"sub-b",condition:body.condition});}});
+ const req=(tenant,actor=tenant,method="POST",origin=tenant.origin,action="register")=>new Request(tenant.url,{method,headers:{Cookie:"sanci9517_session="+actor.cookie,Origin:origin,"Content-Type":"application/json"},...(method==="POST"?{body:JSON.stringify({confirm:true,action})}:{})});
+ const restoreSession=x=>sqlite.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET expires_at=excluded.expires_at").run(x.hash,x.actor,new Date(clock+7200000).toISOString());
+ const logout=x=>sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(x.hash);
+ const altCookie=generateTenantSessionToken(),alt={...b,cookie:altCookie,hash:await hashTenantSessionToken(altCookie,b.siteId,new Request(b.url))};
+ restoreSession(alt);
+ let logoutOnProviderCreate=false;
+ const calls=stub(t,{onCreate:body=>{assert.equal(body.transport.callback,callback);const broadcaster=body.condition.broadcaster_user_id;
+  if(logoutOnProviderCreate&&broadcaster==="300")logout(b);
+  return created("webhook_callback_verification_pending",{id:broadcaster==="100"?"sub-1":"sub-b",condition:body.condition});}});
+ const baseDB=env.DB;
+ const raceWrite=(predicate,callback,kind="run")=>{
+  let raced=false;
+  env.DB={prepare(sql){
+   const stmt=baseDB.prepare(sql);
+   if(!predicate(sql))return stmt;
+   return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,[kind]:async()=>{
+    if(!raced){raced=true;callback();}
+    return bound[kind]();
+   }};}};
+  }};
+  return ()=>{env.DB=baseDB;assert.equal(raced,true,"the injected race reached the exact SQL operation");};
+ };
  assert.equal((await managedBotRegistrationRoute(req(b,a),env,b.siteId)).status,401);
  assert.equal((await managedBotRegistrationRoute(req(b,b,"POST",a.origin),env,b.siteId)).status,403);
  assert.equal((await managedBotRegistrationRoute(req(a),env,b.siteId)).status,404);
  assert.equal(count(calls,"create"),0);
  assert.equal((await managedBotRegistrationRoute(req(a),env,a.siteId)).status,200);
  assert.equal((await (await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).json()).code,"not_registered");
- assert.equal((await managedBotRegistrationRoute(req(b),env,b.siteId)).status,200);
+ // The route rechecked the actor immediately before reservation, then the
+ // initiating session is revoked at the actual atomic SQL write.
+ let endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_bot_registrations("),()=>logout(b));
+ let response=await managedBotRegistrationRoute(req(b),env,b.siteId);
+ endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record,null);
+ assert.ok(sqlite.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(alt.hash));
+ assert.equal(count(calls,"create"),1);
+ restoreSession(b);
+ // Now revoke the initiating session at the durable reserved -> submitted CAS.
+ endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>logout(b));
+ response=await managedBotRegistrationRoute(req(b),env,b.siteId);
+ endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ const reserved=(await readCurrentManagedRegistration(env.DB,b.siteId)).record;assert.equal(reserved.state,"reserved");assert.equal(count(calls,"create"),1);
+ // Expire only this pre-dispatch reservation; a new explicit register remains
+ // necessary. Reconciliation CAS must not cancel as a logged-out administrator.
+ const realNow=Date.now;Date.now=()=>reserved.expiresAtMs+1;
+ t.after(()=>Date.now=realNow);
+ endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>logout(alt));
+ response=await managedBotRegistrationRoute(req(b,alt,"POST",b.origin,"reconcile"),env,b.siteId);
+ endRace();assert.equal(response.status,409);
+ assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.state,"reserved");
+ restoreSession(b);
+ response=await managedBotRegistrationRoute(req(b,b,"POST",b.origin,"reconcile"),env,b.siteId);
+ assert.equal(response.status,200);assert.equal((await response.json()).code,"cancelled");
+ // Once the POST was issued while authorized, its provider observation MUST
+ // still be saved even if the initiating session disappears before return.
+ restoreSession(alt);logoutOnProviderCreate=true;
+ response=await managedBotRegistrationRoute(req(b),env,b.siteId);
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).phase,"pending_verification");
+ assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.subscriptionId,"sub-b");
+ assert.equal((await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).status,401);
+ restoreSession(b);Date.now=realNow;
  const createdBodies=calls.filter(c=>c.kind==="create").map(c=>c.body);
  assert.deepEqual(createdBodies.map(body=>body.condition.broadcaster_user_id),["100","300"]);
  assert.notEqual(createdBodies[0].transport.secret,createdBodies[1].transport.secret);
+ // Exact provider GET authorizes recovery of A's same account reconnect, but
+ // the initiating session is gone by the proof INSERT RETURNING operation.
+ let original=(await readCurrentManagedRegistration(env.DB,a.siteId)).record;
+ assert.equal((await signAndPersist(env,original,original.updatedAtMs+1)).ok,true);
+ sqlite.exec("UPDATE site_twitch_connections SET id='connection-a-reconnect' WHERE site_id='site-a'");
+ endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_registration_reconnect_recovery_proofs("),()=>logout(a),"first");
+ response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);
+ endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs").get().n,0);
+ restoreSession(a);
+ response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);
+ assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).code,"recovered");
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs WHERE site_id='site-a'").get().n,1);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs WHERE site_id='site-other'").get().n,0);
+ assert.equal(count(calls,"create"),2);
  sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'");
  assert.equal((await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).status,403);
  assert.equal((await managedBotRegistrationRoute(req(a,a,"GET"),env,a.siteId)).status,200);

@@ -149,10 +149,11 @@ function helixUpdate(update: TwitchChatSettingsUpdate): Record<string, unknown> 
   return Object.fromEntries(Object.entries(update).map(([key, value]) => [names[key], value]));
 }
 
-export async function updateTwitchChatSettings(input: { clientId: string; accessToken: string; broadcasterId: string; update: TwitchChatSettingsUpdate }): Promise<TwitchChatSettings> {
+export async function updateTwitchChatSettings(input: { clientId: string; accessToken: string; broadcasterId: string; update: TwitchChatSettingsUpdate;beforeWrite?:()=>Promise<void> }): Promise<TwitchChatSettings> {
   const update = normalizeTwitchChatSettingsUpdate(input.update);
   if (!update) throw new Error("TWITCH_CHAT_SETTINGS_INVALID_REQUEST");
   const body = JSON.stringify(helixUpdate(update));
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await helix(input, requestUrl(input.broadcasterId), { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
@@ -161,7 +162,7 @@ export async function updateTwitchChatSettings(input: { clientId: string; access
       ? "TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED" : "TWITCH_CHAT_SETTINGS_UNAVAILABLE");
   }
   if (!response.ok) {
-    if (response.status >= 500) throw new Error("TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED");
+    if ((response.status>=300&&response.status<400)||response.status >= 500) throw new Error("TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED");
     throw safeError(response.status);
   }
   try { return await responseSettings(response, input.broadcasterId); }

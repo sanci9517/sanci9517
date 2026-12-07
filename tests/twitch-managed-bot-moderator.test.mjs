@@ -147,3 +147,31 @@ test("membership revocation between moderator proof and provider mutation stops 
  assert.deepEqual(effects(f),[{kind:"read",broadcaster:"100"}]);
  assert.deepEqual(f.writes,[]);
 });
+test("logout at moderator audit CAS denies exact initiating session despite another live session; peer tenant unaffected",async t=>{
+ const f=await fixture(t);const otherPath="https://other.test"+MANAGED_MODERATOR_ADMIN_PATH;
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const first=generateTenantSessionToken(),second=generateTenantSessionToken(),alternate=generateTenantSessionToken();
+ let secondHash;
+ for(const [id,token,url,tenant] of [["admin",first,path,site],["outsider",second,otherPath,"site-other"],["outsider",alternate,otherPath,"site-other"]]){
+  const hash=await hashTenantSessionToken(token,tenant,new Request(url));
+  if(token===second)secondHash=hash;
+  f.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,id,"2999-01-01T00:00:00Z");
+ }
+ const rawDB=f.env.DB;let raced=false;
+ f.env.DB={prepare(sql){
+  const stmt=rawDB.prepare(sql);if(!sql.startsWith("INSERT INTO audit_log"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{
+   if(!raced){raced=true;f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(secondHash);}
+   return bound.run();
+  }};}};
+ }};
+ const peerOpts={user:second,url:otherPath,headers:{Origin:"https://other.test"}};
+ const denied=await f.route("grant",peerOpts);assert.equal(raced,true);assert.equal(denied.status,409);assert.deepEqual(await denied.json(),{code:"connection_changed",canGrant:false});
+ assert.deepEqual(effects(f),[{kind:"read",broadcaster:"300"}]);assert.equal(f.audit().length,0);
+ assert.equal(f.mods.size,0);
+ f.env.DB=rawDB;
+ const approved=await f.route("grant",{...peerOpts,user:alternate});assert.equal(approved.status,200);
+ assert.equal(f.mods.has("300"),true);assert.equal(f.mods.has("100"),false);
+ assert.equal((await f.route("grant",{user:first})).status,200);
+ assert.deepEqual(f.audit().map(row=>row.entity_id),["site-other:300","site-default:100"]);
+});

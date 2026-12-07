@@ -1,3 +1,4 @@
+import {managedLifecycleActorFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import { readManagedVerifiedEpochPair } from "./twitch-managed-bot-registration-recovery.ts";
 /**
  * Manual-only candidate 0054/0055. D1 storage for the managed bot registration
@@ -101,34 +102,36 @@ function liveValues(r:ManagedRegistrationRecord,now:number) {
 function validPersisted(r:ManagedRegistrationRecord):boolean {
   return !!r&&r.schema===1&&VALID_SITE(r.siteId)&&safeId(r.attemptId,ATTEMPT)&&safeId(r.channelGeneration,EPOCH)&&epoch(r.operatorGeneration)&&safeMs(r.version)&&r.version>=1&&safeMs(r.createdAtMs)&&safeMs(r.expiresAtMs)&&r.expiresAtMs===r.createdAtMs+120000&&safeMs(r.updatedAtMs)&&r.updatedAtMs>=r.createdAtMs&&r.updatedAtMs<=Number.MAX_SAFE_INTEGER-60000;
 }
-async function mutate(db:DB,r:ManagedRegistrationRecord,next:ManagedRegistrationRecord,requireLiveFence:boolean):Promise<Outcome>{
+async function mutate(db:DB,r:ManagedRegistrationRecord,next:ManagedRegistrationRecord,requireLiveFence:boolean,actor?:ManagedLifecycleActor):Promise<Outcome>{
   if(!validPersisted(r)||!validPersisted(next))return bad("invalid");
   try{
+    const authorization=managedLifecycleActorFence(r.siteId,actor,next.updatedAtMs);
     const result=await db.prepare(`UPDATE twitch_managed_bot_registrations SET version=?,state=?,subscription_id=?,updated_at_ms=?
       WHERE site_id=? AND attempt_id=? AND version=? AND state=? AND subscription_id IS ?
       AND channel_connection_id=? AND channel_user_id=? AND channel_generation=? AND operator_generation=? AND bot_user_id=? AND client_id=? AND callback=?
-      AND created_at_ms=? AND expires_at_ms=? AND updated_at_ms=?`+(requireLiveFence?" AND "+LIVE_FENCE:""))
-      .bind(next.version,next.state,next.subscriptionId,next.updatedAtMs,r.siteId,r.attemptId,r.version,r.state,r.subscriptionId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs,...(requireLiveFence?liveValues(r,next.updatedAtMs):[])).run();
+      AND created_at_ms=? AND expires_at_ms=? AND updated_at_ms=?`+(requireLiveFence?" AND "+LIVE_FENCE:"")+" AND "+authorization.sql)
+      .bind(next.version,next.state,next.subscriptionId,next.updatedAtMs,r.siteId,r.attemptId,r.version,r.state,r.subscriptionId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs,...(requireLiveFence?liveValues(r,next.updatedAtMs):[]),...authorization.values).run();
     return result.meta.changes===1?Object.freeze({ok:true,record:next}):bad("storage_conflict");
   }catch{return bad("storage_unavailable");}
 }
 /** Perform the exact plan and atomically reserve. Only a true insert permits
  * subsequent submission; unique collisions must not be retried automatically. */
-export async function reserveManagedRegistration(db:DB,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,attemptId:string,now=Date.now()):Promise<Outcome>{
+export async function reserveManagedRegistration(db:DB,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,attemptId:string,now=Date.now(),actor?:ManagedLifecycleActor):Promise<Outcome>{
   const plan=prepareManagedRegistration(s,g,attemptId,now);if(!plan.ok)return plan;
   const r=plan.record;if(!validPersisted(r))return bad("invalid");
   try{
+    const authorization=managedLifecycleActorFence(r.siteId,actor,now);
     const result=await db.prepare(`INSERT INTO twitch_managed_bot_registrations(attempt_id,site_id,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,version,state,created_at_ms,expires_at_ms,updated_at_ms,subscription_id)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE `+LIVE_FENCE+" ON CONFLICT DO NOTHING")
-      .bind(r.attemptId,r.siteId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.version,r.state,r.createdAtMs,r.expiresAtMs,r.updatedAtMs,r.subscriptionId,...liveValues(r,now)).run();
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE `+LIVE_FENCE+" AND "+authorization.sql+" ON CONFLICT DO NOTHING")
+      .bind(r.attemptId,r.siteId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.version,r.state,r.createdAtMs,r.expiresAtMs,r.updatedAtMs,r.subscriptionId,...liveValues(r,now),...authorization.values).run();
     return result.meta.changes===1?plan:bad("storage_conflict");
   }catch{return bad("storage_unavailable");}
 }
 type StoreSubmit=ManagedRegistrationSubmit|StorageFailure;
 /** Only the winner of the complete CAS receives the single POST intent. */
-export async function submitManagedRegistration(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now=Date.now()):Promise<StoreSubmit>{
+export async function submitManagedRegistration(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now=Date.now(),actor?:ManagedLifecycleActor):Promise<StoreSubmit>{
   const plan=prepareManagedRegistrationSubmit(r,s,g,now);if(!plan.ok)return plan;
-  const write=await mutate(db,r,plan.record,true);return write.ok?plan:write;
+  const write=await mutate(db,r,plan.record,true,actor);return write.ok?plan:write;
 }
 export async function persistManagedRegistrationObservation(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,o:ManagedRegistrationObservation,now=Date.now()):Promise<Outcome>{
   const plan=recordManagedRegistrationObservation(r,s,o,now);return plan.ok?mutate(db,r,plan.record,true):plan;
@@ -147,12 +150,12 @@ export async function freezeManagedRegistration(db:DB,r:ManagedRegistrationRecor
 }
 /** Only pre-dispatch, expired reservations may be cancelled automatically.
  * Submitted/unknown/provider-bound attempts require separate reconciliation. */
-export async function cancelExpiredManagedReservation(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<Outcome>{
+export async function cancelExpiredManagedReservation(db:DB,r:ManagedRegistrationRecord,now=Date.now(),actor?:ManagedLifecycleActor):Promise<Outcome>{
   if(!validPersisted(r)||!safeMs(now))return bad("invalid");
   if(r.state!=="reserved"||r.subscriptionId!==null)return bad("state_conflict");
   if(now<r.expiresAtMs)return bad("stale");
   const next:ManagedRegistrationRecord=Object.freeze({schema:1,attemptId:r.attemptId,siteId:r.siteId,channelConnectionId:r.channelConnectionId,channelUserId:r.channelUserId,channelGeneration:r.channelGeneration,operatorGeneration:r.operatorGeneration,botUserId:r.botUserId,clientId:r.clientId,callback:r.callback,createdAtMs:r.createdAtMs,expiresAtMs:r.expiresAtMs,subscriptionId:null,state:"cancelled",version:r.version+1,updatedAtMs:now});
-  return mutate(db,r,next,false);
+  return mutate(db,r,next,false,actor);
 }
 
 // Candidate 0057 correlation ledger. Proof insertion is fenced against the
@@ -167,10 +170,11 @@ function exactRecordValues(r:ManagedRegistrationRecord){
 }
 /** Last pre-provider POST fence, after app-token acquisition. No new
  * reservation is created and a changed connection cannot be dispatched. */
-export async function managedRegistrationSubmitStillCurrent(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<boolean>{
+export async function managedRegistrationSubmitStillCurrent(db:DB,r:ManagedRegistrationRecord,now=Date.now(),actor?:ManagedLifecycleActor):Promise<boolean>{
  if(!validPersisted(r)||!safeMs(now)||r.state!=="submitted"||now<r.updatedAtMs||now>=r.expiresAtMs)return false;
  try{
-  return Boolean(await db.prepare("SELECT 1 WHERE "+EXACT_RECORD+" AND "+LIVE_FENCE).bind(...exactRecordValues(r),...liveValues(r,now)).first());
+  const authorization=managedLifecycleActorFence(r.siteId,actor,now);
+  return Boolean(await db.prepare("SELECT 1 WHERE "+EXACT_RECORD+" AND "+LIVE_FENCE+" AND "+authorization.sql).bind(...exactRecordValues(r),...liveValues(r,now),...authorization.values).first());
  }catch{return false;}
 }
 type Evidence=Readonly<{challengeSubscriptionId:string|null;revoked:boolean;conflict:boolean}>;
