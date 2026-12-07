@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207093052-b6083fa0",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T09:30:52.854Z",
+  "finished_at": "2026-12-07T09:34:31.812Z",
+  "wall_seconds": 219,
+  "paused_seconds": 0,
+  "measured_seconds": 219,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Verified scheduled bot refresh continuity, existing signed commands and timer rotation; 865 server tests and plan checks pass",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-operator-refresh-continuity.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e99992b3f38510d806e3051622d75b861621fbd9",
+  "finished_revision": "e99992b3f38510d806e3051622d75b861621fbd9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -60,13 +60,13 @@ test("due validation re-encrypts fresh metadata only, same generation and token 
   assert.equal((await maintainStoredManagedBotGrant(env,store,q.fetcher,early+3600000)).code,"renewed");
   assert.equal(new URLSearchParams(q.calls[1].body).get("refresh_token"),"old_refresh");
 });
-test("actual 401 only triggers refresh and retains new pair in next generation; exact scope string accepted",async()=>{
+test("scheduled 401 refresh preserves authorization generation with new revision and exact scope string",async()=>{
   const {store}=await setup();
   const p=provider(auth=>auth==="OAuth old_access"?new Response("unauthorized",{status:401}):Response.json(validation),()=>Response.json({...refresh,scope:scopes.join(" ")}));
   const result=await maintainStoredManagedBotGrant(env,store,p.fetcher,due);
-  assert.equal(result.code,"renewed");assert.equal(result.generation,2);
+  assert.equal(result.code,"renewed");assert.equal(result.generation,1);
   assert.deepEqual(p.calls.map(c=>c.method),["GET","POST","GET"]);
-  const r=await store.read();assert.equal(r.generation,2);assert.equal(r.revision,3);assert.equal(r.status,"ready");
+  const r=await store.read();assert.equal(r.generation,1);assert.equal(r.revision,3);assert.equal(r.status,"ready");
   assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+1000)).code,"not_due");
   assert.equal(p.calls.length,3);
   assert.doesNotMatch(JSON.stringify(r),/new_access|new_refresh|old_access/);
@@ -132,5 +132,42 @@ test("refresh scope format remains exact and does not accept a single missing or
     const {store}=await setup(),p=provider(()=>new Response("401",{status:401}),()=>Response.json({...refresh,scope}));
     assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due)).code,"provider_uncertain");
     assert.equal((await store.read()).status,"uncertain");assert.deepEqual(p.calls.map(c=>c.method),["GET","POST"]);
+  }
+});
+
+test("scheduled refresh retains epoch but invalidates exact old proof, bars forged rollback and uses the new refresh pair",async()=>{
+  const {store}=await setup();
+  const old=await verifyStoredManagedBotGrant(env,store,provider().fetcher,early-10);
+  assert.equal(old.code,"verified");
+  let claimed;
+  const p=provider(auth=>auth==="OAuth old_access"?new Response("401",{status:401}):Response.json(validation),async()=>{
+    claimed=await store.read();
+    assert.equal(claimed.status,"refreshing");
+    assert.equal(await old.checkCurrent(),"changed");
+    assert.equal((await inspectStoredManagedBotGrant(env,store,early)).code,"operator_recovery_required");
+    // Even an otherwise well-shaped fake completion must not undo the fence.
+    assert.equal(await store.compareAndSwapExact(claimed,{...claimed,revision:claimed.revision+1,status:"ready",verifiedAt:early,expiresAt:early+7200000,nextValidationDueAt:early+3600000,ciphertext:"forged"}),false);
+    return Response.json(refresh);
+  });
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,early)).code,"renewed");
+  const current=await store.read();assert.equal(current.generation,1);assert.equal(current.revision,3);
+  assert.equal(await old.checkCurrent(),"changed");
+  assert.equal(await store.compareAndSwapExact(claimed,current),false);
+  const second=provider(auth=>auth==="OAuth new_access"?new Response("401",{status:401}):Response.json(validation),()=>Response.json({...refresh,access_token:"newer_access",refresh_token:"newer_refresh"}));
+  assert.equal((await maintainStoredManagedBotGrant(env,store,second.fetcher,current.nextValidationDueAt)).code,"renewed");
+  assert.equal(new URLSearchParams(second.calls[1].body).get("refresh_token"),"new_refresh");
+  assert.equal((await store.read()).generation,1);assert.equal((await store.read()).revision,5);
+});
+
+test("scheduled exchange with mismatched live refreshed identity or invalid refresh never preserves ready authorization",async()=>{
+  for(const [post,after,code,status] of [
+    [()=>Response.json(refresh),()=>Response.json({...validation,user_id:"777"}),"provider_uncertain","uncertain"],
+    [()=>new Response("revoked",{status:401}),()=>Response.json(validation),"reauthorization_required","reauthorization_required"]
+  ]){
+    const {store}=await setup();
+    const p=provider(auth=>auth==="OAuth old_access"?new Response("401",{status:401}):after(),post);
+    assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due)).code,code);
+    const current=await store.read();assert.equal(current.generation,1);assert.equal(current.status,status);
+    assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+60000)).code,"operator_recovery_required");
   }
 });

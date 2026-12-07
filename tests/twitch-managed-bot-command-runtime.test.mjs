@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
-import {prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,maintainStoredManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
 import {serializeManagedCommandConfig} from "../src/core/twitch-managed-bot-keyword-replies.ts";
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
@@ -379,4 +379,23 @@ test("managed dry-run storage failure does not interrupt an otherwise eligible c
  await admitted.dispatch();assert.equal(sendCount(calls),1);
  assert.equal(receipts(sqlite)[0].state,"sent");
  assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_moderation_events").get().n,0);
+});
+
+test("verified scheduled operator refresh preserves existing signed registration and active command release without recovery",async t=>{
+ const {env,registration,sqlite}=await setup();const store=createManagedBotOperatorGrantStore(env.DB);
+ const original=await store.read(),when=original.nextValidationDueAt-300000;
+ const activation=sqlite.prepare("SELECT * FROM twitch_managed_chatbot_command_activations").get();
+ const maintained=await maintainStoredManagedBotGrant({...env,TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled"},store,async(url,init)=>{
+   if(init.method==="POST"){assert.equal((await store.read()).status,"refreshing");return Response.json({access_token:"operator_access_rotated",refresh_token:"operator_refresh_rotated",expires_in:7200,scope:operator.scopes,token_type:"bearer"});}
+   return init.headers.Authorization==="OAuth operator_access"?new Response("401",{status:401}):Response.json(operator);
+ },when);
+ assert.equal(maintained.code,"renewed");assert.equal(maintained.generation,original.generation);
+ assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_chatbot_command_activations").get(),activation);
+ assert.deepEqual((await readCurrentManagedRegistration(env.DB,"site-default")).record,registration);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_paired_recovery_proofs").get().n,0);
+ const calls=stub(t);
+ const admitted=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{when:when+100}),when+100);
+ assert.equal(admitted.code,"reserved");assert.equal(sendCount(calls),0);
+ await admitted.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite)[0].state,"sent");
+ assert.ok(calls.some(c=>c.kind==="validate"&&c.token==="OAuth operator_access_rotated"));
 });

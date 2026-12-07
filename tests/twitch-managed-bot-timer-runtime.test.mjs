@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
-import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
+import {prepareInitialManagedBotGrant,maintainStoredManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {runDueManagedChatbotTimers} from "../src/core/twitch-managed-bot-timer-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
@@ -287,4 +288,23 @@ test("durable decoder rejects unsupported command reference even if snapshot was
  const timer=mkTimer({rotation:{mode:"sequential",items:[{id:"reference",kind:"command",value:"hello-id"}]}});
  const {env,sqlite}=await setup(t,{timers:[timer],commands:[{id:"hello-id",trigger:"hello",template:"Moderators only",roles:{anyOf:["moderator"]}}]}),calls=stub(t);
  assert.equal((await run(env)).sent,0);assert.equal(calls.length,0);assert.equal(receipts(sqlite).length,0);
+});
+
+test("managed scheduled timer keeps activation and rotation through verified operator refresh",async t=>{
+ const {env,sqlite}=await setup(t);const calls=stub(t,{onValidate:token=>Response.json(token.startsWith("OAuth operator_access")?operator:tenant)});
+ assert.equal((await run(env)).sent,1);assert.deepEqual(messages(calls),["Szia!"]);
+ const store=createManagedBotOperatorGrantStore(env.DB),before=await store.read();
+ const active=sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_activations").get();
+ const when=Math.ceil((before.nextValidationDueAt-300000)/60000)*60000;
+ const report=await maintainStoredManagedBotGrant({...env,TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled"},store,async(url,init)=>{
+   if(init.method==="POST"){assert.equal((await store.read()).status,"refreshing");return Response.json({access_token:"operator_access_rotated",refresh_token:"operator_refresh_rotated",expires_in:7200,scope:operator.scopes,token_type:"bearer"});}
+   return init.headers.Authorization==="OAuth operator_access"?new Response("401",{status:401}):Response.json(operator);
+ },when);
+ assert.equal(report.code,"renewed");assert.equal(report.generation,before.generation);
+ assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_activations").get(),active);
+ assert.equal((await run(env,when+100)).sent,1);
+ assert.deepEqual(messages(calls),["Szia!","Hello!"]);
+ assert.equal(receipts(sqlite).length,2);assert.equal((await run(env,when+100)).sent,0);
+ assert.ok(calls.some(c=>c.kind==="validate"&&c.token==="OAuth operator_access_rotated"));
+ noPrivateRows(sqlite);
 });

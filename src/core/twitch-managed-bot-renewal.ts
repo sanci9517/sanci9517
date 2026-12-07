@@ -1,5 +1,5 @@
-/** Platform-owned grant renewal candidate. Operator-only; no route, tenant
- * identity, scheduler, activation or production storage wiring is implied.
+/** Platform-owned grant renewal. Operator-only, no tenant credential or
+ * activation writer; scheduled maintenance uses the exact D1 row CAS.
  * https://dev.twitch.tv/docs/authentication/refresh-tokens/
  */
 import { encryptTwitchToken, decryptTwitchToken } from "./twitch-crypto.ts";
@@ -255,8 +255,15 @@ export async function renewManagedBotGrantAfter401(env:ManagedBotRenewalEnv,stor
   return renewFromRow(c,row,tokens,fetcher,now,typeof exact==="function"?(expected,next)=>exact.call(store,expected,next):(expected,next)=>store.compareAndSwap(expected.revision,next));
 }
 type ExactMutator=(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow)=>Promise<boolean>;
-async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens,fetcher:typeof fetch,now:number,mutate:ExactMutator):Promise<ManagedBotRenewalReport>{
-  if(row.revision>Number.MAX_SAFE_INTEGER-2||row.generation>=Number.MAX_SAFE_INTEGER)return report("credential_invalid",row.generation);
+// Only this module can issue a same-authorization refresh completion. The
+// exact frozen objects bind a single verified result to the original durable
+// claim; no generic CAS, OAuth re-consent or crashed refresh may reuse it.
+const verifiedRefreshClaims=new WeakMap<ManagedBotGrantRow,ManagedBotGrantRow>();
+export function isVerifiedScheduledManagedRefresh(claim:ManagedBotGrantRow,replacement:ManagedBotGrantRow):boolean{
+  return verifiedRefreshClaims.get(replacement)===claim;
+}
+async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens,fetcher:typeof fetch,now:number,mutate:ExactMutator,preserveAuthorization=false):Promise<ManagedBotRenewalReport>{
+  if(row.revision>Number.MAX_SAFE_INTEGER-2||(!preserveAuthorization&&row.generation>=Number.MAX_SAFE_INTEGER))return report("credential_invalid",row.generation);
   const claim:ManagedBotGrantRow=Object.freeze({...row,revision:row.revision+1,status:"refreshing"});
   try{if(!await mutate(row,claim))return report("storage_conflict",row.generation);}
   catch{return report("storage_uncertain",row.generation);}
@@ -277,9 +284,17 @@ async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens
   if(verified.code!=="verified"||verified.expiresAt===null||verified.nextValidationDueAt===null)return failed("uncertain","provider_uncertain");
   const expiresAt=Math.min(now+refreshed.expiresIn*1000,verified.expiresAt);
   let next:ManagedBotGrantRow;
-  try{next=await seal(c,row.generation+1,claim.revision+1,{accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,verifiedAt:now,expiresAt,nextValidationDueAt:Math.min(verified.nextValidationDueAt,expiresAt-60000)});}
+  try{
+    // A scheduled 401 followed by the exact stored refresh pair's successful
+    // exchange and independent identity/scope validation extends the SAME
+    // authorization. Keep the epoch used by existing signed registrations.
+    // The independently increasing revision still invalidates stale full-row
+    // proofs and the refreshing status blocks all sends during the exchange.
+    next=await seal(c,preserveAuthorization?row.generation:row.generation+1,claim.revision+1,{accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,verifiedAt:now,expiresAt,nextValidationDueAt:Math.min(verified.nextValidationDueAt,expiresAt-60000)});
+    if(preserveAuthorization)verifiedRefreshClaims.set(next,claim);
+  }
   catch{return failed("uncertain","provider_uncertain");}
-  return finalize(next,"renewed");
+  try{return await finalize(next,"renewed");}finally{verifiedRefreshClaims.delete(next);}
 }
 
 export type ManagedBotMaintenanceCode = ManagedBotRenewalCode | "disabled"|"not_due"|"validated"|"validation_due"|"provider_unavailable"|"provider_rate_limited";
@@ -314,7 +329,7 @@ export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv
     return maintenanceReport(code,next.generation);
   };
   const live=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},fetcher,now);
-  if(live.providerUnauthorized)return renewFromRow(c,row,tokens,fetcher,now,mutate);
+  if(live.providerUnauthorized)return renewFromRow(c,row,tokens,fetcher,now,mutate,true);
   if(live.code==="provider_unavailable"||live.code==="provider_rate_limited")return maintenanceReport(live.code,row.generation);
   if(live.code==="expires_soon"){
     // Provider confirmed a valid but almost expired token. Never refresh

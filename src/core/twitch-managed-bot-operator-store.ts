@@ -2,7 +2,7 @@
  * No table creation, migration, tenant API or activation from runtime.
  */
 import type { Env } from "../types/env.ts";
-import { isManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
+import { isManagedBotGrantRow,isVerifiedScheduledManagedRefresh } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedBotGrantMaintenanceStore,ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 
 const COLUMN_ALIASES="generation,revision,status,client_id AS clientId,bot_user_id AS botUserId,verified_at AS verifiedAt,expires_at AS expiresAt,next_validation_due_at AS nextValidationDueAt,ciphertext,iv";
@@ -30,7 +30,11 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
         ))||
         (e.status==="refreshing"&&(
           (sameGeneration&&samePayload&&(r.status==="uncertain"||r.status==="reauthorization_required"))||
-          (r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext)
+          (r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext)||
+          // Same-epoch completion is ONLY the module-issued proof from the
+          // live scheduled refresh; a copied or fabricated row cannot undo a
+          // refreshing/uncertain fence.
+          (sameGeneration&&r.status==="ready"&&r.verifiedAt>e.verifiedAt&&r.ciphertext!==e.ciphertext&&isVerifiedScheduledManagedRefresh(e,r))
         ))||
         // Explicit re-consent of a frozen failed grant, never a refreshing
         // lock takeover. Caller must independently verify a new token pair.
