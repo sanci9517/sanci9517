@@ -4,6 +4,7 @@
 import {normalizeChatbotKeyword,chatbotKeywordWords} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {compileChatbotConfig,type ChatbotConfig} from "./chatbot-commands";
+import {normalizeChatbotModerationPolicy,type ChatbotModerationPolicy} from "./chatbot-moderation";
 export const MANAGED_KEYWORD_COOLDOWN_SECONDS=60;
 const FLOW_ID=/^[A-Za-z0-9_-]{1,123}$/u;
 type RecordValue=Record<string,unknown>;
@@ -26,13 +27,19 @@ export function managedKeywordReplyFromFlow(raw:unknown):ManagedKeywordReply|nul
 }
 /** Legacy snapshots remain byte-compatible. A versioned top-level extension is used
  * only when a release explicitly contains supported enabled FAQ flows. */
-export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordReply[]):string{
- return replies.length?JSON.stringify({...config,managedKeywordRepliesV1:replies}):JSON.stringify(config);
+export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordReply[],moderation:ChatbotModerationPolicy|null=null):string{
+ return replies.length||moderation?JSON.stringify({...config,...(replies.length?{managedKeywordRepliesV1:replies}:{}),...(moderation?{managedModerationV1:moderation}:{})}):JSON.stringify(config);
 }
-export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordReply[]}|null{
- let config:unknown=raw,keywordReplies:ManagedKeywordReply[]=[];
- if(obj(raw)&&Object.hasOwn(raw,"managedKeywordRepliesV1")){
-  const {managedKeywordRepliesV1:rules,...commandConfig}=raw;
+export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordReply[];moderation:ChatbotModerationPolicy|null}|null{
+ let config:unknown=raw,keywordReplies:ManagedKeywordReply[]=[],moderation:ChatbotModerationPolicy|null=null;
+ if(obj(config)&&Object.hasOwn(config,"managedModerationV1")){
+  const {managedModerationV1:rulePolicy,...rest}=config;
+  moderation=normalizeChatbotModerationPolicy(rulePolicy);
+  if(!moderation||moderation.mode!=="dry-run"||!moderation.rules.some(r=>r.enabled))return null;
+  config=rest;
+ }
+ if(obj(config)&&Object.hasOwn(config,"managedKeywordRepliesV1")){
+  const {managedKeywordRepliesV1:rules,...commandConfig}=config;
   if(!Array.isArray(rules)||!rules.length||rules.length>20)return null;
   config=commandConfig;
   const ids=new Set<string>();
@@ -44,7 +51,8 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
  }
  const compiled=compileChatbotConfig(config);
  if(!compiled.ok||keywordReplies.some(r=>compiled.config.commands.some(c=>c.id===r.id)))return null;
- return {config:compiled.config,keywordReplies};
+ if(moderation&&(moderation.siteId!==compiled.config.siteId||moderation.broadcasterId!==compiled.config.channelId||moderation.revision!==compiled.config.revision))return null;
+ return {config:compiled.config,keywordReplies,moderation};
 }
 /** A prefixed message is never a keyword, even when the command is unknown.
  * Exactly one matching flow in saved order may consume a delivery. */

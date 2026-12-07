@@ -205,3 +205,24 @@ test('advanced read tools request only a least-privilege scope and navigate to t
  assert.ok(!calls.some(call=>/account-tools|guest-star|chat-actions|user-extras/.test(call.path)));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test("expired connected Twitch grant can be explicitly checked and renewed without requesting new scopes or exposing disconnect",async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ let renewed=false,writes=[],redirects=[];
+ const catalog={version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};
+ await page.route('https://creator.example.test/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname==='/api/integrations/twitch/connect'){redirects.push(url.href);return route.fulfill({status:200,body:'mock Twitch redirect'});}
+  if(url.pathname==='/api/integrations')return route.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{connected:true,status:'connected',account:{id:'123',name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:renewed?'2099-01-01':'2000-01-01'}}]}}});
+  if(url.pathname==='/api/integrations/twitch/validation'){writes.push({method:route.request().method(),origin:route.request().headers().origin,body:route.request().postData()});renewed=true;return route.fulfill({json:{ok:true,data:{valid:true}}});}
+  if(url.pathname.startsWith('/api/')){if(route.request().method()!=='GET')writes.push(url.pathname);return route.fulfill({status:404,json:{ok:false,error:{code:'NOT_FOUND'}}});}
+  return route.fulfill({status:200,contentType:'text/html',body:html});
+ });
+ await page.goto('https://creator.example.test/admin/integrations?provider=twitch');await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ const validate=page.getByRole('button',{name:'Kapcsolat ellenőrzése'});await validate.waitFor();
+ assert.equal(await page.locator('.provider-card .pill').getByText('Ellenőrzés szükséges',{exact:true}).count(),1);assert.equal(await page.getByRole('button',{name:'Leválasztás',exact:true}).count(),0);assert.equal(await page.locator('.twitch-chat-message,.twitch-public-catalog').count(),0);assert.equal(await page.locator('.twitch-permission-picker').count(),1);
+ assert.equal(writes.length,0);await validate.click();await page.locator('.provider-card .pill').getByText('Kapcsolva',{exact:true}).waitFor();await page.getByText(/kapcsolat ellenőrzése sikeres/).waitFor();
+ assert.deepEqual(writes,[{method:'POST',origin:'https://creator.example.test',body:null}]);assert.deepEqual(redirects,[]);assert.ok(await page.locator('.twitch-permission-picker').getByLabel('user:write:chat · már megadva').isChecked());
+});

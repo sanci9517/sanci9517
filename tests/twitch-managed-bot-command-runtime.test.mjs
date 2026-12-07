@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
-import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
+import {prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {serializeManagedCommandConfig} from "../src/core/twitch-managed-bot-keyword-replies.ts";
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
@@ -12,7 +14,7 @@ import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-ac
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const attemptId="a".repeat(32),activatedAt=now-1000,baseTime=now-5000;
@@ -20,7 +22,7 @@ const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["use
 const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:bot"],expires_in:7200};
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
-async function setup({active=true,command={}}={}){
+async function setup({active=true,command={},moderation=emptyDraft.moderation}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -30,6 +32,7 @@ async function setup({active=true,command={}}={}){
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_configs(site_id TEXT PRIMARY KEY,draft_revision INTEGER,draft_json TEXT,active_revision INTEGER,active_json TEXT,paused INTEGER,updated_at INTEGER);`);
+  const moderationSQL=migration("0044_chatbot_automation");sqlite.exec(moderationSQL.slice(moderationSQL.indexOf("CREATE TABLE IF NOT EXISTS chatbot_moderation_events"),moderationSQL.indexOf("CREATE TABLE IF NOT EXISTS chatbot_flow_runs")));
   const reads=[],writes=[];
   const DB={prepare(sql){
     const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)}),run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
@@ -53,16 +56,16 @@ async function setup({active=true,command={}}={}){
   sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attemptId,"site-default","sub-1","challenge-delivery",2,baseTime+2,baseTime+2);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-1',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attemptId);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attemptId);
-  const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-default",channelId:"100",botUserId:"200"},1);
+  const compiled=compileDraft({...emptyDraft,moderation,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-default",channelId:"100",botUserId:"200"},1);
   assert.equal(compiled.ok,true);
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-default",JSON.stringify(compiled.draft),baseTime);
-  if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,JSON.stringify(compiled.commands),activatedAt,activatedAt);
+  if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null),activatedAt,activatedAt);
   const registration=(await readCurrentManagedRegistration(DB,"site-default")).record;
   return {sqlite,env,registration,reads,writes};
 }
-async function request(registration,{messageId="msg-a",deliveryId="delivery-a",text="!hello world",userId="300",displayName="Viewer",when=now,sourceChannelId,callbackUrl=callback,sub="sub-1",secretOverride}={}){
+async function request(registration,{messageId="msg-a",deliveryId="delivery-a",text="!hello world",userId="300",displayName="Viewer",when=now,sourceChannelId,callbackUrl=callback,sub="sub-1",secretOverride,badges=[]}={}){
   const secret=secretOverride??await deriveManagedTwitchEventSubSecret(root,registration),timestamp=new Date(when).toISOString();
-  const body=JSON.stringify({subscription:{...subscription,id:sub},event:{broadcaster_user_id:"100",chatter_user_id:userId,chatter_user_name:displayName,chatter_user_login:"viewer",message_id:messageId,message:{text},badges:[],...(sourceChannelId===undefined?{}:{source_broadcaster_user_id:sourceChannelId})}});
+  const body=JSON.stringify({subscription:{...subscription,id:sub},event:{broadcaster_user_id:"100",chatter_user_id:userId,chatter_user_name:displayName,chatter_user_login:"viewer",message_id:messageId,message:{text},badges:badges.map(set_id=>({set_id,id:"1",info:""})),...(sourceChannelId===undefined?{}:{source_broadcaster_user_id:sourceChannelId})}});
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(deliveryId+timestamp+body))).toString("hex");
   return new Request(callbackUrl,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":deliveryId,"Twitch-Eventsub-Message-Timestamp":timestamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":"notification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body});
@@ -72,7 +75,7 @@ function stub(t,{onRead=()=>Response.json({data:[subscription]}),onSend=()=>Resp
   globalThis.fetch=async(url,input)=>{
     const target=new URL(url),method=input.method;assert.equal(input.redirect,"manual");assert.ok(input.signal);
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/validate"){
-      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token==="OAuth operator_access"?operator:tenant);
+      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token.startsWith("OAuth operator_access")?operator:tenant);
     }
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/token"){
       calls.push({kind:"app-token"});assert.equal(method,"POST");return Response.json({access_token:"app_access",expires_in:7200,token_type:"bearer"});
@@ -323,4 +326,45 @@ test("managed FAQ literal flows trigger only full unprefixed words, first matchi
  const pending=await ask("szabály",4,now+61000);assert.equal(pending.code,"reserved");
  sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T04:00:00Z' WHERE site_id='site-default'");
  await pending.dispatch();assert.equal(sendCount(calls),2);assert.equal(receipts(sqlite).find(r=>r.message_id==="kw-4").state,"cancelled");
+});
+
+test("managed dry-run moderation observes signed exact-source messages, private content never persisted, no provider mutation",async t=>{
+ const policy={mode:"dry-run",allowUserIds:["401"],rules:[
+  {id:"phrase",kind:"phrase",terms:["sensitive"],action:{kind:"warn"}},
+  {id:"duplicate",kind:"duplicate",minMessages:2,windowSeconds:30,action:{kind:"delete"}},
+  {id:"flood",kind:"flood",minMessages:3,windowSeconds:30,action:{kind:"timeout",durationSeconds:30}}]};
+ const {env,registration,sqlite}=await setup({moderation:policy});const calls=stub(t);
+ const send=async (i,opts={},at=now+i*1000)=>prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"mod-"+i,deliveryId:"mod-delivery-"+i,text:"sensitive secret text",when:at,...opts}),at);
+ await send(1);await send(2);await send(3,{text:"different secret text"});
+ await send(2);await send(4,{userId:"401"});await send(5,{sourceChannelId:"999"});await send(6,{userId:"200"});await send(7,{userId:"100"});await send(8,{badges:["moderator"]});await send(9,{secretOverride:"invalid"});
+ const rows=sqlite.prepare("SELECT * FROM chatbot_moderation_events ORDER BY message_id").all();
+ assert.deepEqual(rows.map(x=>[x.rule_id,x.proposed_action,x.status]),[["phrase","warn","dry_run"],["duplicate","delete","dry_run"],["flood","timeout","dry_run"]]);
+ assert.ok(rows.every(x=>/^[a-f0-9]{64}$/.test(x.user_key)&&/^[a-f0-9]{64}$/.test(x.body_digest)));
+ assert.doesNotMatch(JSON.stringify(rows),/sensitive|secret text|Viewer|"300"|operator_access/);
+ assert.equal(calls.length,0);assert.equal(receipts(sqlite).length,0);
+ // A saved draft edit alone cannot alter the immutable active observation.
+ sqlite.prepare("UPDATE chatbot_configs SET draft_json=?,draft_revision=2").run(JSON.stringify(emptyDraft));
+ await send(10,{userId:"402"});assert.equal(sqlite.prepare("SELECT status FROM chatbot_moderation_events WHERE message_id='mod-10'").get().status,"dry_run");
+ // Channel generation drift closes both moderation and future send admission.
+ sqlite.prepare("UPDATE site_twitch_connections SET last_validated_at=NULL,scopes_json='[]'").run();
+ await send(11);assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_moderation_events").get().n,4);
+ assert.equal(calls.length,0);
+});
+
+test("0061 original signed notifications remain valid after paired recovery but stale claims and revoked operator epochs never dispatch",async t=>{
+ const {env,registration,sqlite}=await setup(),calls=stub(t);
+ const store=createManagedBotOperatorGrantStore(env.DB);
+ const advance=async at=>{const previous=await store.read();const prepared=await prepareReplacementManagedBotGrant(env,previous,"operator_access_"+(previous.generation+1),"operator_refresh_"+(previous.generation+1),async()=>Response.json(operator),at);assert.equal(prepared.code,"prepared");assert.equal(await store.compareAndSwap(previous.revision,prepared.row),true);};
+ const old=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(old.code,"reserved");
+ await advance(now+50);sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T03:00:00Z' WHERE site_id='site-default'");
+ assert.equal((await recoverManagedBotRegistration(env,"site-default",now+100)).code,"recovered");assert.equal(sendCount(calls),0);
+ await old.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
+ assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-blocked",deliveryId:"delivery-blocked",when:now+200}),now+200)).code,"inactive");
+ assert.equal((await activateManagedCommands(env,"site-default",1,2,now+300)).active,true);
+ const fresh=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-new",deliveryId:"delivery-new",when:now+1000}),now+1000);
+ assert.equal(fresh.code,"reserved");await fresh.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-new").state,"sent");
+ assert.deepEqual((await readCurrentManagedRegistration(env.DB,"site-default")).record,registration);
+ const later=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-drift",deliveryId:"delivery-drift",when:now+1500}),now+1500);assert.equal(later.code,"reserved");
+ await advance(now+1510);
+ await later.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-drift").state,"cancelled");
 });

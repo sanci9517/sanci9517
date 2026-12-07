@@ -358,7 +358,7 @@ load();
  const host=$("timerStates")?.closest(".bot-panel");if(!host)return;
  const section=document.createElement("section");section.className="bot-panel";section.id="timer-editor";
  const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
- const title=make("h2","Időzítők szerkesztése"),intro=make("p","A módosítás piszkozat. Mentés után külön aktiválás szükséges. A parancshivatkozás csak statikus, korlátozás nélküli chatválaszra használható. Kategóriafeltétel esetén csak a frissen igazolt Twitch-játékkategóriában küld; ismeretlen állapotban nem küld.");
+ const title=make("h2","Időzítők szerkesztése"),intro=make("p","A módosítás piszkozat. Mentés után külön aktiválás szükséges. A központi bot időzítője azonos kiadásban lévő, nyilvános, pontköltség és parancs-cooldown nélküli chatválaszt hivatkozhat, egyező adásfeltételekkel; statikus szöveg és támogatott stream-változók használhatók. Kategóriafeltétel esetén csak a frissen igazolt Twitch-játékkategóriában küld; ismeretlen állapotban nem küld.");
  const add=make("button","Új időzítő");add.id="timer-add";add.type="button";const rows=make("div");rows.id="timer-list";
  const presets=[
   {id:"follow",label:"Közösségi emlékeztető",minutes:10,messages:5,contributors:2,window:300,items:["Ha jól érzed magad, kövesd a csatornát! Köszönöm, hogy itt vagy."]},

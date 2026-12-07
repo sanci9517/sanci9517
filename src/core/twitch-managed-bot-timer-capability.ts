@@ -1,7 +1,8 @@
 /** Independent managed timer capability. A timer may be saved in any draft;
  * admission to managed execution is deliberately narrower than private mode.
  * Both explicit gates are required, plus the parent command runtime gate. */
-import type {ChatbotTimer} from "./chatbot-timers";
+import type {ChatbotTimer,ChatbotTimerMessage} from "./chatbot-timers";
+import type {ChatbotConfig} from "./chatbot-commands";
 import {chatbotTemplateVariableNames} from "./chatbot-commands";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {chatbotCategoryFinalFence,chatbotCommandStreamFinalFence,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
@@ -31,15 +32,35 @@ function templateNames(template:string):ReadonlySet<string>|null{
  const names=chatbotTemplateVariableNames(template);
  return names.size&&[...names].every(name=>STREAM_VARIABLES.has(name))?names:null;
 }
-/** Context-free admission only. All stream conditions and actual substitutions
- * are checked after a durable occurrence claim; unsupported modes never send. */
-export function managedTimerSupported(timer:ChatbotTimer):boolean{
+/** Resolve an exact rotation item against the same normalized active command
+ * snapshot. A timer has no viewer, and its receipt cannot enforce a native
+ * command's cooldown, so role-, point-, action- and cooldown-bound commands
+ * cannot be referenced. A reference renders only a chat message; it never
+ * invokes command execution or records a synthetic user event. */
+export function resolveManagedTimerRotationItem(timer:ChatbotTimer,item:ChatbotTimerMessage,config?:ChatbotConfig):Readonly<{message:string;commandId:string|null;itemId:string}>|null{
+ let template:string|null=item.value,commandId:string|null=null;
+ if(item.kind==="command"){
+  if(!config?.enabled||config.platform!=="twitch"||config.revision!==timer.revision||
+   (timer.channelId!==null&&timer.channelId!==config.channelId))return null;
+  const command=config.commands.find(c=>c.id===item.value);
+  if(!command?.enabled||command.replyMode!=="chat"||command.actionRef!==null||command.pointsCost!==0||
+   command.globalCooldownSeconds!==0||command.userCooldownSeconds!==0||command.roles.ownerBypass||
+   command.roles.anyOf.length||command.roles.allOf.length||command.roles.noneOf.length||
+   (command.availability==="live"&&timer.livePolicy!=="live-only")||
+   (command.availability==="offline"&&timer.livePolicy!=="offline-only"))return null;
+  template=command.template;commandId=command.id;
+ }else if(item.kind!=="text")return null;
+ if(template===null)return null;
+ const names=templateNames(template),message=safeMessage(template);
+ if(!message||names===null||(names.size&&timer.livePolicy==="offline-only"))return null;
+ return Object.freeze({message,commandId,itemId:item.id});
+}
+/** All stream conditions and actual substitutions are checked after a durable
+ * occurrence claim; unsupported modes never send. */
+export function managedTimerSupported(timer:ChatbotTimer,config?:ChatbotConfig):boolean{
  return timer.enabled===true&&!(timer.livePolicy==="offline-only"&&timer.gameIds.length>0)&&
-  timer.gameIds.every(id=>/^[1-9]\d{0,31}$/u.test(id))&&timer.activity===null&&timer.rotation.items.length>0&&timer.rotation.items.every(item=>{
-   if(item.kind!=="text")return false;
-   const names=templateNames(item.value);
-   return names!==null&&!(names.size&&timer.livePolicy==="offline-only");
-  });
+  timer.gameIds.every(id=>/^[1-9]\d{0,31}$/u.test(id))&&timer.activity===null&&timer.rotation.items.length>0&&
+  timer.rotation.items.every(item=>resolveManagedTimerRotationItem(timer,item,config)!==null);
 }
 export function managedTimerNeedsStream(timer:ChatbotTimer,template:string):boolean{
  return timer.livePolicy!=="always"||timer.gameIds.length>0||DELIMITERS.test(template);

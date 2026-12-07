@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
+import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
 
 const originalFetch = globalThis.fetch;
 const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
@@ -433,4 +433,46 @@ test("chat catalog rejects invalid scope context, actor substitution, cursor, an
   ]){globalThis.fetch=async()=>Response.json(body);await assert.rejects(readTwitchChatCatalog({...input,filters}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});}
   globalThis.fetch=async()=>Response.json({data:null});
   assert.deepEqual(await readTwitchChatCatalog({...input,filters:{resource:"chat-colors"}}),{resource:"chat-colors",targetId:null,items:[],nextCursor:null});
+});
+
+test("public catalog batches exact channel IDs and projects public labels without token-specific delay",async t=>{
+  const row={broadcaster_id:"71",broadcaster_login:"channel",broadcaster_name:"Channel",broadcaster_language:"hu",game_id:"14",game_name:"Game",title:"Title",delay:44,tags:["Hungarian"],content_classification_labels:["ProfanityVulgarity"],is_branded_content:true,email:"private"};
+  const calls=mock(t,{data:[row]});
+  const result=await readTwitchPublicCatalog({...input,filters:{resource:"channels",ids:"71, 72"}});
+  assert.deepEqual(calls[0].url.searchParams.getAll("broadcaster_id"),["71","72"]);
+  assert.equal(calls[0].url.pathname,"/helix/channels");assert.equal(result.items[0].id,"71");assert.equal(result.items[0].isBrandedContent,true);assert.doesNotMatch(JSON.stringify(result),/delay|email|private/);
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"channels"}}),/INVALID_RESPONSE/);
+  assert.equal(calls[1].url.searchParams.get("broadcaster_id"),input.broadcasterId);
+});
+test("public game catalog accepts mixed exact IDs, newline-separated names and IGDB IDs",async t=>{
+  const calls=mock(t,{data:[game,{...game,id:"15",name:"Name, with comma",igdb_id:""}]});
+  const result=await readTwitchPublicCatalog({...input,filters:{resource:"games",ids:"14",igdbIds:"987",names:"Name, with comma\nOther"}});
+  assert.equal(calls[0].url.pathname,"/helix/games");assert.deepEqual(calls[0].url.searchParams.getAll("name"),["Name, with comma","Other"]);assert.equal(calls[0].url.searchParams.get("igdb_id"),"987");assert.equal(result.items[1].igdbId,null);
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"games",ids:"27,28"}}),/INVALID_RESPONSE/);
+  assert.equal(normalizeTwitchPublicCatalogQuery({resource:"games",ids:Array.from({length:100},(_,i)=>String(i+1)).join(","),names:"Excess"}),null);
+});
+test("public catalog exact page parameters and live-only guarantee",async t=>{
+  const calls=mock(t,{data:[{...search,broadcaster_language:"hu",tags:["Hungarian"],thumbnail_url:photo}],pagination:{cursor:"next"}});
+  const result=await readTwitchPublicCatalog({...input,filters:{resource:"search-channels",query:"Game & #",first:"1",liveOnly:"true",after:"a/="}});
+  assertRequest(calls,"/search/channels",{query:"Game & #",live_only:"true",first:"1",after:"a/="});assert.equal(result.nextCursor,"next");assert.equal(result.items[0].live,true);
+  globalThis.fetch=async()=>Response.json({data:[{...search,is_live:false,broadcaster_language:"hu",tags:[],thumbnail_url:photo}]});
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"search-channels",query:"Game",liveOnly:"true"}}),/INVALID_RESPONSE/);
+  globalThis.fetch=async(url)=>{assert.equal(new URL(url).pathname,"/helix/search/categories");return Response.json({data:[{id:"14",name:"Example",box_art_url:photo}],pagination:{}});};
+  assert.equal((await readTwitchPublicCatalog({...input,filters:{resource:"search-categories",query:"E"}})).items[0].id,"14");
+  globalThis.fetch=async(url)=>{assert.equal(new URL(url).pathname,"/helix/games/top");assert.equal(new URL(url).searchParams.get("first"),"100");return Response.json({data:[game],pagination:{cursor:"next"}});};
+  assert.equal((await readTwitchPublicCatalog({...input,filters:{resource:"top-games",first:"100"}})).nextCursor,"next");
+});
+test("team catalog verifies named and exact ID results and projects full member rows without team HTML",async t=>{
+  const calls=mock(t,{data:[{...team,updated_at:null,users:[{user_id:"15",user_login:"member",user_name:"Member"}]}]});
+  const result=await readTwitchPublicCatalog({...input,filters:{resource:"team",teamName:"Sanci_Team"}});
+  assertRequest(calls,"/teams",{name:"sanci_team"});assert.equal(result.items[0].memberCount,1);assert.equal(result.items[1].login,"member");assert.doesNotMatch(JSON.stringify(result),/script|unsafe/);
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"team",target:"19"}}),/INVALID_RESPONSE/);
+  assert.equal((await readTwitchPublicCatalog({...input,filters:{resource:"channel-teams"}})).items[0].broadcasterId,input.broadcasterId);
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"channel-teams",target:"22"}}),/INVALID_RESPONSE/);
+});
+test("public catalog rejects wrong resource filters and provider failures without leaking diagnostics",async t=>{
+  const invalid=[{resource:"channels",after:"cursor"},{resource:"games"},{resource:"team",target:"12",teamName:"two"},{resource:"search-channels",query:"foo",liveOnly:"1"},{resource:"search-categories",query:"\n"},{resource:"top-games",first:"101"},{resource:"team",teamName:"x&foo"},{resource:"channels",ids:"5,5"}];
+  let calls=0;t.after(()=>globalThis.fetch=originalFetch);globalThis.fetch=async()=>{calls++;return new Response("secret",{status:429});};
+  for(const filters of invalid)await assert.rejects(readTwitchPublicCatalog({...input,filters}),/INVALID_REQUEST/);
+  assert.equal(calls,0);await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"channels"}}),/RATE_LIMITED/);assert.equal(calls,1);
 });

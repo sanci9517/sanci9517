@@ -166,3 +166,50 @@ test("chat catalog uses exact target, local filters/pages, opt-in safe assets, a
   assert.deepEqual(calls.slice(2),[{method:"GET",params:{kind:"users-by-id",query:"77"}},{method:"GET",params:{kind:"chat-catalog",resource:"user-emotes",target:"77"}},{method:"GET",params:{kind:"chat-catalog",resource:"user-emotes",target:"77",after:"next/opaque=="}}]);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test("public catalog exposes native resource filters and safe team member pagination without background provider calls",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  await page.route("https://catalog.test/**",r=>r.fulfill({status:200,contentType:"text/html",body:html}));
+  await page.route("https://static-cdn.jtvnw.net/**",r=>r.fulfill({status:200,contentType:"image/png",body:""}));
+  await page.goto("https://catalog.test/admin/twitch");
+  await page.evaluate(()=>{
+    window.__catalog=[];window.__writes=[];
+    const respond=data=>Response.json({ok:true,data});
+    window.fetch=async (input,init={})=>{
+      const u=new URL(typeof input==="string"?input:input.url,location.origin);
+      if(init.method==="POST")window.__writes.push(u.pathname);
+      if(u.pathname==="/api/integrations")return respond({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:[],connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:[],accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}}]});
+      if(u.pathname==="/api/integrations/twitch/discovery"&&u.searchParams.get("kind")==="public-catalog"){
+        window.__catalog.push(Object.fromEntries(u.searchParams));const resource=u.searchParams.get("resource");
+        if(resource==="team")return respond({resource,items:[{id:"10",teamName:"team",displayName:"Safe Team",memberCount:25,imageUrl:"https://static-cdn.jtvnw.net/team.png"},...Array.from({length:25},(_,i)=>({id:String(i+1),name:"Member "+(i+1),login:"member"+(i+1),teamName:"team"}))],nextCursor:null});
+        if(resource==="search-channels")return respond({resource,items:[{id:"17",name:u.searchParams.has("after")?"Page Two":"<script>safe text</script>",live:true,imageUrl:"https://evil.test/image"}],nextCursor:u.searchParams.has("after")?null:"next/="});
+        return respond({resource,items:[{id:"14",name:"Example"}],nextCursor:null});
+      }
+      if(u.pathname==="/api/integrations/twitch/insights")return respond({videos:{items:[]},clips:{items:[]},live:{status:"not_listed"}});
+      return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
+    };
+  });
+  await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+  await page.getByRole("tab",{name:"Tartalmak és analitika"}).click();
+  const section=page.locator(".twitch-public-catalog");await section.getByRole("heading").waitFor();
+  assert.equal(await page.evaluate(()=>window.__catalog.length),0);
+  await section.getByLabel("Katalógus",{exact:true}).selectOption("games");
+  await section.getByLabel("Twitch ID-k vesszővel elválasztva (max. 100)").fill("14, 15");
+  await section.getByLabel("IGDB játékazonosítók vesszővel elválasztva").fill("987");
+  await section.getByLabel("Pontos játék- vagy kategórianevek (soronként egy)").fill("Name, comma\nOther");
+  await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("Example",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__catalog[0]),{kind:"public-catalog",resource:"games",ids:"14, 15",igdbIds:"987",names:"Name, comma\nOther"});
+  await section.getByLabel("Katalógus",{exact:true}).selectOption("team");
+  await section.getByLabel("Csapat URL-neve (a csapatazonosító helyett)").fill("team");
+  await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("Safe Team",{exact:true}).waitFor();
+  assert.equal(await section.locator("article").count(),20);assert.equal(await section.locator("img").count(),0);
+  await section.getByLabel("Képek betöltése a Twitch CDN-ről").check();assert.equal(await section.locator("img").count(),1);
+  await section.getByRole("button",{name:"További találatok"}).click();await section.getByText("Member 25",{exact:true}).waitFor();assert.equal(await page.evaluate(()=>window.__catalog.length),2);
+  await section.getByLabel("Katalógus",{exact:true}).selectOption("search-channels");
+  await section.getByLabel("Keresőkifejezés").fill("game & #");await section.getByLabel("Csak élő csatornák").check();await section.getByLabel("Találatok száma Twitch-oldalanként (1–100)").fill("5");
+  await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("<script>safe text</script>",{exact:true}).waitFor();assert.equal(await section.locator("script,img").count(),0);
+  await section.getByRole("button",{name:"Következő Twitch-oldal"}).click();await section.getByText("Page Two",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__catalog[3]),{kind:"public-catalog",resource:"search-channels",query:"game & #",first:"5",liveOnly:"true",after:"next/="});assert.equal(await page.evaluate(()=>window.__writes.length),0);
+});

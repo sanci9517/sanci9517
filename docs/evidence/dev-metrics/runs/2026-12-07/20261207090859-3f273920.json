@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207090859-3f273920",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T09:08:59.368Z",
+  "finished_at": "2026-12-07T09:12:22.984Z",
+  "wall_seconds": 204,
+  "paused_seconds": 0,
+  "measured_seconds": 204,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Merged current remote Twitch runtime updates without dropping work; fixed stale Editor structured-content cache-key assertion. Reran affected browser lifecycle on the latest merged source; 9/9 passed with loopback-enabled test permissions. D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-runtime-regression-followup-2026-12-07.md"
+  ],
+  "checks": "structured-content browser 9/9; plan 13/13 source files and 396 mappings; active cursor 77.44.7.D; plan contract 17/17; full test:editor 61/61 on prior exact runtime; web013 101/101; focused cache contracts 19/19; exact latest CI failure isolated to stale URL expectation",
+  "started_revision": "eb9af6578e1cb704277cdb8055fb013afe8efe97",
+  "finished_revision": "eb9af6578e1cb704277cdb8055fb013afe8efe97",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

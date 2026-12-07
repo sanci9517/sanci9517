@@ -429,3 +429,17 @@ test("chat catalog exposes exact public target reads without additional grants a
   await expectStatus(await read("?kind=chat-catalog&resource=user-emotes&target=77"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
   assert.equal(f.calls.length,3);assert.deepEqual(f.audit(),[]);
 });
+
+test("public catalog uses connected site-owned token, strict route filters, no writes, and stale-link fence",async t=>{
+  const f=await fixture(t);f.connect([]);
+  const read=(query,user="admin")=>f.route("discovery",{query,user});
+  for(const q of ["?kind=public-catalog&resource=channels&broadcaster_id=999","?kind=public-catalog&resource=games&after=x","?kind=public-catalog&resource=team&target=12&teamName=other","?kind=public-catalog&resource=channels&ids=12&ids=13","?kind=public-catalog&resource=search-channels&query=foo&first=101","?kind=users&query=test&teamName=foo"])await expectStatus(await read(q),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await read("?kind=public-catalog&resource=channels","viewer"),403,"SITE_ACCESS_DENIED");
+  await expectStatus(await read("?kind=public-catalog&resource=channels","outsider"),403,"SITE_ACCESS_DENIED");
+  await expectStatus(await read("?kind=public-catalog&resource=channels",null),401);assert.equal(f.calls.length,0);
+  const payload={data:[{broadcaster_id:BROADCASTER,broadcaster_login:"own",broadcaster_name:"Own",broadcaster_language:"en",game_id:"",game_name:"",title:"",tags:[],content_classification_labels:[],is_branded_content:false}]};
+  f.setRespond((url,init)=>{assert.equal(url.pathname,"/helix/channels");assert.equal(init.method,"GET");assert.deepEqual(url.searchParams.getAll("broadcaster_id"),[BROADCASTER]);return Response.json(payload);});
+  const result=await expectStatus(await read("?kind=public-catalog&resource=channels"),200);assert.equal(result.data.items[0].id,BROADCASTER);
+  f.setRespond(()=>{f.connect([],SITE,"disconnected");return Response.json(payload);});
+  await expectStatus(await read("?kind=public-catalog&resource=channels"),404,"INTEGRATION_CONNECTION_NOT_FOUND");assert.equal(f.calls.length,2);assert.deepEqual(f.audit(),[]);
+});

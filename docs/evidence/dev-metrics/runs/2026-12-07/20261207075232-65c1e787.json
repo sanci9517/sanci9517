@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207075232-65c1e787",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T07:52:32.761Z",
+  "finished_at": "2026-12-07T08:02:46.714Z",
+  "wall_seconds": 614,
+  "paused_seconds": 0,
+  "measured_seconds": 614,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Managed dry-run moderation, command timer references, proactive channel token renewal, public Twitch discovery; full acceptance open",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-moderation-timer-reference-channel-renewal-discovery.md"
+  ],
+  "checks": "618 integrations; 307 chatbot; 101 WEB013; 28 extra; tsc; canonical; dry-run",
+  "started_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "finished_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
