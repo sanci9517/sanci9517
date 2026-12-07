@@ -1,10 +1,11 @@
-/** The central bot admits only literal, one-action FAQ keyword flows. All
- * other graph types stay unavailable; no arbitrary action executor, new
- * provider scope, raw message retention, or separate quota is introduced. */
+/** Versioned immutable managed command extension. Literal V1 snapshots stay
+ * compatible; V2 can include strictly bounded, signed-event-only graphs. */
 import {normalizeChatbotKeyword,chatbotKeywordWords} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {compileChatbotConfig,type ChatbotConfig} from "./chatbot-commands";
 import {normalizeChatbotModerationPolicy,type ChatbotModerationPolicy} from "./chatbot-moderation";
+import {decodeManagedKeywordGraph,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {normalizeChatbotLoyaltyPolicy,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 export const MANAGED_KEYWORD_COOLDOWN_SECONDS=60;
 const FLOW_ID=/^[A-Za-z0-9_-]{1,123}$/u;
 type RecordValue=Record<string,unknown>;
@@ -27,32 +28,50 @@ export function managedKeywordReplyFromFlow(raw:unknown):ManagedKeywordReply|nul
 }
 /** Legacy snapshots remain byte-compatible. A versioned top-level extension is used
  * only when a release explicitly contains supported enabled FAQ flows. */
-export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordReply[],moderation:ChatbotModerationPolicy|null=null):string{
- return replies.length||moderation?JSON.stringify({...config,...(replies.length?{managedKeywordRepliesV1:replies}:{}),...(moderation?{managedModerationV1:moderation}:{})}):JSON.stringify(config);
+export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordRule[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null):string{
+ const keywordExtension=replies.length?replies.some(r=>"flow" in r)?{managedKeywordRulesV2:replies}:{managedKeywordRepliesV1:replies}:{};
+ return JSON.stringify({...config,...keywordExtension,...(moderation?{managedModerationV1:moderation}:{}),...(loyalty?{managedLoyaltyV1:loyalty}:{})});
 }
-export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordReply[];moderation:ChatbotModerationPolicy|null}|null{
- let config:unknown=raw,keywordReplies:ManagedKeywordReply[]=[],moderation:ChatbotModerationPolicy|null=null;
+function decodeLiteral(entry:unknown):ManagedKeywordReply|null{
+ if(!obj(entry)||!exact(entry,["id","keyword","message"])||typeof entry.id!=="string"||!entry.id.startsWith("flow:")||!FLOW_ID.test(entry.id.slice(5))||
+  typeof entry.keyword!=="string"||normalizeChatbotKeyword(entry.keyword)!==entry.keyword||typeof entry.message!=="string"||literal(entry.message)!==entry.message)return null;
+ return {id:entry.id,keyword:entry.keyword,message:entry.message};
+}
+export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null}|null{
+ let config:unknown=raw,keywordReplies:ManagedKeywordRule[]=[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null;
  if(obj(config)&&Object.hasOwn(config,"managedModerationV1")){
   const {managedModerationV1:rulePolicy,...rest}=config;
   moderation=normalizeChatbotModerationPolicy(rulePolicy);
   if(!moderation||moderation.mode!=="dry-run"||!moderation.rules.some(r=>r.enabled))return null;
   config=rest;
  }
- if(obj(config)&&Object.hasOwn(config,"managedKeywordRepliesV1")){
-  const {managedKeywordRepliesV1:rules,...commandConfig}=config;
+ if(obj(config)&&Object.hasOwn(config,"managedLoyaltyV1")){
+  const {managedLoyaltyV1:policy,...rest}=config;
+  loyalty=normalizeChatbotLoyaltyPolicy(policy);
+  if(!loyalty?.enabled)return null;
+  config=rest;
+ }
+ let rules:unknown=null,v2=false;
+ if(obj(config)&&(Object.hasOwn(config,"managedKeywordRepliesV1")||Object.hasOwn(config,"managedKeywordRulesV2"))){
+  if(Object.hasOwn(config,"managedKeywordRepliesV1")&&Object.hasOwn(config,"managedKeywordRulesV2"))return null;
+  const {managedKeywordRepliesV1,managedKeywordRulesV2,...rest}=config;
+  v2=Object.hasOwn(config,"managedKeywordRulesV2");rules=v2?managedKeywordRulesV2:managedKeywordRepliesV1;
   if(!Array.isArray(rules)||!rules.length||rules.length>20)return null;
-  config=commandConfig;
-  const ids=new Set<string>();
-  for(const entry of rules){
-   if(!obj(entry)||!exact(entry,["id","keyword","message"])||typeof entry.id!=="string"||!entry.id.startsWith("flow:")||!FLOW_ID.test(entry.id.slice(5))||ids.has(entry.id)||
-    typeof entry.keyword!=="string"||normalizeChatbotKeyword(entry.keyword)!==entry.keyword||typeof entry.message!=="string"||literal(entry.message)!==entry.message)return null;
-   ids.add(entry.id);keywordReplies.push({id:entry.id,keyword:entry.keyword,message:entry.message});
-  }
+  config=rest;
  }
  const compiled=compileChatbotConfig(config);
- if(!compiled.ok||keywordReplies.some(r=>compiled.config.commands.some(c=>c.id===r.id)))return null;
+ if(!compiled.ok)return null;
+ if(rules!==null){
+  const ids=new Set<string>();
+  for(const entry of rules as unknown[]){
+   const rule=decodeLiteral(entry)??(v2?decodeManagedKeywordGraph(entry,compiled.config):null);
+   if(!rule||ids.has(rule.id)||compiled.config.commands.some(c=>c.id===rule.id))return null;
+   ids.add(rule.id);keywordReplies.push(rule);
+  }
+  if(v2&&!keywordReplies.some(r=>"flow" in r))return null;
+ }
  if(moderation&&(moderation.siteId!==compiled.config.siteId||moderation.broadcasterId!==compiled.config.channelId||moderation.revision!==compiled.config.revision))return null;
- return {config:compiled.config,keywordReplies,moderation};
+ return {config:compiled.config,keywordReplies,moderation,loyalty};
 }
 /** A prefixed message is never a keyword, even when the command is unknown.
  * Exactly one matching flow in saved order may consume a delivery. */

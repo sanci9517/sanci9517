@@ -7,17 +7,21 @@ import {getCanonicalSiteContext} from './site-context';
 import {managedCommandRuntimeAvailability} from './twitch-managed-bot-command-activation';
 import {decodeManagedCommandConfig} from './twitch-managed-bot-keyword-replies';
 import {CHATBOT_MODERATION_ACTIONS,type ChatbotModerationActionKind,type ChatbotModerationRuleKind} from './chatbot-moderation';
-import {TWITCH_BOT_MODERATION_SCOPES,TWITCH_BOT_SCOPES} from './twitch-chatbot-oauth';
+import {TWITCH_BOT_MODERATION_SCOPES} from './twitch-chatbot-oauth';
+import {createManagedBotOperatorGrantStore} from './twitch-managed-bot-operator-store';
+import {inspectManagedBotGrantProfile} from './twitch-managed-bot-renewal';
+import type {ManagedBotGrantProfile} from './twitch-managed-bot-credentials';
 import {MANAGED_MODERATION_RECEIPT_VERSION_SQL,MANAGED_MODERATION_SAMPLE_DAY,MANAGED_MODERATION_SAMPLE_MINUTE} from './twitch-managed-bot-moderation-receipts';
 const DAY=86_400_000,MINUTE=60_000,MAX_ROWS=4001,MAX_RELEASES=20;
 const STATES=['allow','dryRun','cancelled','pendingRecent','pendingStale'] as const;
 type State=typeof STATES[number];
 const source='stored_managed_moderation_sample' as const;
-// The exact central grant authorizes chat, not sanctions. This is a declared
-// configuration capability gap, *not* a live token scope inspection.
-const enforcement=Object.freeze({available:false as const,code:'managed_dry_run_only' as const,
- missingOperatorScopes:Object.freeze(TWITCH_BOT_MODERATION_SCOPES.filter(s=>!(TWITCH_BOT_SCOPES as readonly string[]).includes(s))),
+// This is an encrypted stored profile inspection, never live role/consent
+// proof. A separate immutable enforcement path is intentionally unavailable.
+const enforcementFor=(profile:ManagedBotGrantProfile|null,ready:boolean)=>Object.freeze({available:false as const,code:'managed_dry_run_only' as const,
+ operatorGrantProfile:profile,operatorGrantReady:ready,missingOperatorScopes:profile===null?null:profile==='chat'?Object.freeze([...TWITCH_BOT_MODERATION_SCOPES]):Object.freeze([] as string[]),
  automaticBanAvailable:false as const});
+const enforcement=enforcementFor(null,false);
 const safeInt=(n:unknown,min=0,max=Number.MAX_SAFE_INTEGER):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=min&&n<=max;
 const blank=()=>({total:0,allow:0,dryRun:0,cancelled:0,pendingRecent:0,pendingStale:0,proposals:{warn:0,delete:0,timeout:0,ban:0}});
 type Counts=ReturnType<typeof blank>;
@@ -69,6 +73,13 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
  if(siteId!==getCanonicalSiteContext().siteId||!safeInt(now,0,Number.MAX_SAFE_INTEGER-2*DAY))return failure('invalid',runtimeGate);
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=='enabled')return failure('disabled',runtimeGate);
  try{
+  let operatorProfile:ManagedBotGrantProfile|null=null,operatorReady=false;
+  if(env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==='d1'){
+   try{const p=await inspectManagedBotGrantProfile(env,await createManagedBotOperatorGrantStore(env.DB).read(),now);operatorProfile=p.profile;operatorReady=p.ready&&p.profile==='moderation';}catch{/* Unknown profile, no claims. */}
+  }else if(env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==='env'||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE===undefined){
+   // Environment credentials are always verified using chat-only contract.
+   operatorProfile='chat';
+  }
   const row=await env.DB.prepare(`SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused,
    compiled_commands_json AS json,channel_user_id AS channel,bot_user_id AS bot
    FROM twitch_managed_chatbot_command_activations WHERE site_id=?`).bind(siteId).first<ActivationRow>();
@@ -109,7 +120,7 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
   if(sampledRows>MAX_ROWS||sampledRows!==rollup.last48h.total+futureRows+unclassifiedRows)return failure('storage_unavailable',runtimeGate);
   const complete=sampledRows<MAX_ROWS&&futureRows===0;
   const ordered=[...releases.values()].sort((a,b)=>b.activationVersion-a.activationVersion||b.draftRevision-a.draftRevision);
-  return {source,code:'ready',runtimeGate,enforcement,complete,sampledRows,futureRows,unclassifiedRows,storedActivation,windows:rollup,
+  return {source,code:'ready',runtimeGate,enforcement:enforcementFor(operatorProfile,operatorReady),complete,sampledRows,futureRows,unclassifiedRows,storedActivation,windows:rollup,
    releases:ordered.slice(0,MAX_RELEASES),omittedReleases:Math.max(0,ordered.length-MAX_RELEASES),sharedSamplingQuota:{lastMinute:quota(usedMinute,MANAGED_MODERATION_SAMPLE_MINUTE,complete),last24h:quota(usedDay,MANAGED_MODERATION_SAMPLE_DAY,complete)}};
  }catch{return failure('storage_unavailable',runtimeGate);}
 }

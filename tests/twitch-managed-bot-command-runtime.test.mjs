@@ -420,3 +420,27 @@ test("verified scheduled operator refresh preserves existing signed registration
  await admitted.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite)[0].state,"sent");
  assert.ok(calls.some(c=>c.kind==="validate"&&c.token==="OAuth operator_access_rotated"));
 });
+
+test("managed keyword graph executes only signed branch decision and uses shared one-shot receipt",async t=>{
+ const {env,sqlite,registration}=await setup({active:false});const calls=stub(t);
+ const draft=JSON.parse(sqlite.prepare("SELECT draft_json FROM chatbot_configs").get().draft_json);
+ const graph={schemaVersion:1,id:"subscriber",enabled:true,trigger:{kind:"chat.keyword",reference:"jutalom"},entry:"role",
+  nodes:[{id:"role",kind:"condition",variable:"role.subscriber",operator:"eq",value:true},{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Szia {{user.display_name}}!"}},{id:"stop",kind:"stop"}],
+  edges:[{from:"role",to:"reply",when:"true"},{from:"role",to:"stop",when:"false"}]};
+ const literal={schemaVersion:1,id:"fallback",enabled:true,trigger:{kind:"chat.keyword",reference:"jutalom"},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"Fallback"}}],edges:[]};
+ draft.flows=[graph,literal];sqlite.prepare("UPDATE chatbot_configs SET draft_json=?").run(JSON.stringify(draft));
+ const activated=await activateManagedCommands(env,"site-default",1,0,now-500);assert.equal(activated.active,true,JSON.stringify(activated));calls.length=0;
+ const persisted=JSON.parse(sqlite.prepare("SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations").get().compiled_commands_json);
+ assert.deepEqual(persisted.managedKeywordRulesV2.map(x=>x.id),["flow:subscriber","flow:fallback"]);assert.equal(persisted.managedKeywordRepliesV1,undefined);
+ const handle=async(opts={})=>prepareManagedBotCommandNotification(env,"site-default",await request(registration,{text:"jutalom",...opts}),now);
+ assert.equal((await handle({messageId:"not-subscriber",deliveryId:"not-subscriber-delivery"})).code,"ignored");
+ assert.equal((await handle({messageId:"tamper",deliveryId:"tamper-delivery",badges:["subscriber"],secretOverride:"invalid"})).code,"invalid");
+ assert.equal((await handle({messageId:"prefixed",deliveryId:"prefixed-delivery",text:"!unknown jutalom",badges:["subscriber"]})).code,"ignored");
+ assert.deepEqual(calls,[]);assert.deepEqual(receipts(sqlite),[]);
+ const eligible=await handle({messageId:"subscriber",deliveryId:"subscriber-delivery",badges:["founder"]});
+ assert.equal(eligible.code,"reserved");assert.deepEqual(calls,[]);
+ await eligible.dispatch();await eligible.dispatch();
+ assert.equal(sendCount(calls),1);assert.equal(calls.find(c=>c.kind==="send").body.message,"Szia Viewer!");
+ assert.equal(receipts(sqlite)[0].command_id,"flow:subscriber");
+ assert.equal((await handle({messageId:"subscriber",deliveryId:"subscriber-delivery",badges:["founder"]})).code,"duplicate_or_capped");
+});

@@ -12,7 +12,9 @@ import { managedRegistrationAvailability } from "./twitch-managed-bot-registrati
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
-import {selectManagedKeywordReply,MANAGED_KEYWORD_COOLDOWN_SECONDS,type ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
+import {MANAGED_KEYWORD_COOLDOWN_SECONDS,type ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
+import {resolveManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,managedLoyaltyReady} from "./twitch-managed-bot-loyalty";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
@@ -78,16 +80,19 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled"){
     try{await recordManagedTimerActivity(env,active,event,deliveryId,actualNow());}catch{/* Activity observation must never block command handling. */}
   }
+  if(active.loyalty&&managedLoyaltyReady(env)){
+    try{await awardManagedBotLoyaltyActivity(env,active,event,deliveryId,actualNow());}catch{/* Point earning must never block command handling. */}
+  }
   if(active.moderation){
     try{await observeManagedModeration(env,active,event,deliveryId,actualNow);}catch{/* Advisory moderation must never block command handling. */}
   }
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed){
-    const reply=selectManagedKeywordReply(active.keywordReplies,config.prefix,event.text);
+    const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,config,actualNow());
     return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
   }
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
-  if(!command||!command.enabled||!managedCommandSupported(command))return blocked("ignored");
+  if(!command||!command.enabled||!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env)))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
   // input; it is derived from the verified managed binding, not a private
   // bot_connections/chatbot_subscriptions record, and is never persisted.
@@ -100,7 +105,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,deferStream:needsStream});
-    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1});
+    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(context.names.has("points.balance")?{pointsBalance:0}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==0)return blocked("ignored");
   }catch{return blocked("ignored");}
   const reservedAt=actualNow();
@@ -118,7 +123,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh())return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -137,7 +142,10 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         if(count===undefined||!fresh())return;
         variables["command.count"]=count;
       }
-      const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:verifiedContext.liveStatus,variables,remainingMessageBudget:1});
+      const needsBalance=context.names.has("points.balance");
+      const pointsBalance=needsBalance?await readManagedLoyaltyBalance(env,active,event,actualNow()):undefined;
+      if(needsBalance&&(pointsBalance===undefined||!fresh()))return;
+      const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:verifiedContext.liveStatus,variables,remainingMessageBudget:1,pointsBalance});
       if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef||decision.intent.pointsCost!==0||decision.intent.commandId!==command.id)return;
       const intent=decision.intent,message=decision.intent.message;
       // No app token, provider validation or chat send on admission. The
@@ -148,6 +156,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!});
       if(provider?.status!=="enabled"||!fresh())return;
       if(verifiedContext.stillValid&&!await verifiedContext.stillValid())return;
+      if(needsBalance&&await readManagedLoyaltyBalance(env,active,event,actualNow())!==pointsBalance)return;
       // Exact activation/revision, lineage, live grants, receipt and
       // deadline fence immediately before the single provider effect.
       if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence)||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;

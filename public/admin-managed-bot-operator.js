@@ -14,14 +14,35 @@
     refreshing:"A megújítás folyamatban van, vagy a legutóbbi kísérlet nem zárult le. Nem indítható párhuzamos újrahitelesítés. Tartós állapot esetén üzemeltetői ellenőrzés szükséges.",
     configuration_mismatch:"A tárolt jogosultság nem egyezik az üzemeltetői konfigurációval. Manuális ellenőrzés szükséges."
   };
-  let busy=false,state=null;
+  const requiredScopes=["user:read:moderated_channels","moderator:manage:warnings","moderator:manage:chat_messages","moderator:manage:banned_users"];
+  const profile=document.createElement("section");profile.id="managed-operator-grant-profile";profile.className="bot-card";profile.hidden=true;
+  const add=(tag,text,id)=>{const el=document.createElement(tag);el.textContent=text;if(id)el.id=id;return el;};
+  const profileTitle=add("h3","Központi bot · engedélyprofil"),profileStatus=add("p","","managed-operator-profile-status");profileStatus.setAttribute("role","status");
+  const description=add("p","A moderációs engedélyprofil külön, négy OAuth-scope-ot kér. Az engedély megadása nem kapcsol be éles moderációt, automatikus tiltást vagy más műveletet. A váltás után új, aláírt csatornakapcsolati helyreállítás és külön parancs-/időzítőaktiválás szükséges. A chatprofilra visszaváltás nem garantálja a korábbi Twitch-engedély visszavonását: a túl széles visszaadott token elutasításakor a Twitch-kapcsolatok kézi ellenőrzése lehet szükséges.");
+  const scopes=add("ul","");for(const scope of requiredScopes)scopes.append(add("li",scope));
+  const profileConfirmLabel=add("label","");profileConfirmLabel.className="bot-check";const profileConfirm=add("input","","managed-operator-profile-confirm");profileConfirm.type="checkbox";profileConfirmLabel.append(profileConfirm,document.createTextNode("Engedélyprofil-váltás: tudom, hogy a meglévő központi botkapcsolat újraigazolása szükséges."));
+  const enable=add("button","Moderációs scope-ok engedélyezése","managed-operator-enable-moderation"),disable=add("button","Visszaváltás csak chatengedélyre","managed-operator-disable-moderation");enable.type=disable.type="button";
+  const actions=add("div","");actions.className="bot-actions";actions.append(enable,disable);
+  profile.append(profileTitle,profileStatus,description,scopes,profileConfirmLabel,actions);panel.append(profile);
+  let busy=false,state=null,canEnable=false,canDisable=false;
   const canStart=()=>["missing","uncertain","reauthorization_required"].includes(state);
-  const update=()=>{button.disabled=busy||!canStart()||!confirm.checked;refresh.disabled=busy;};
+  const update=()=>{button.disabled=busy||!canStart()||!confirm.checked;refresh.disabled=busy;enable.disabled=busy||!canEnable||!profileConfirm.checked;disable.disabled=busy||!canDisable||!profileConfirm.checked;profileConfirm.disabled=busy||(!canEnable&&!canDisable);enable.hidden=!canEnable;disable.hidden=!canDisable;profileConfirmLabel.hidden=!canEnable&&!canDisable;};
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Jogosultság állapotának frissítése";button.parentElement.append(refresh);
   const clear=()=>{confirm.checked=false;row.hidden=!canStart();button.hidden=!canStart();button.textContent=state==="missing"?"Üzemeltetői összekapcsolás":"Botfiók újrahitelesítése";update();};
-  confirm.addEventListener("change",update);
+  confirm.addEventListener("change",update);profileConfirm.addEventListener("change",()=>{confirm.checked=false;update();});confirm.addEventListener("change",()=>{profileConfirm.checked=false;update();});
   const resetSetup=()=>{setup.hidden=true;botId.textContent="";redirect.value="";copyStatus.textContent="";};
-  const hide=()=>{panel.hidden=true;state=null;resetSetup();clear();};
+  const resetProfile=()=>{canEnable=canDisable=false;profile.hidden=true;profileConfirm.checked=false;profileStatus.textContent="";};
+  const hide=()=>{panel.hidden=true;state=null;resetSetup();resetProfile();clear();};
+  function renderProfile(data){
+    resetProfile();
+    if(data.state==="setup_staged")return;
+    if(![null,"chat","moderation"].includes(data.grantProfile)||typeof data.moderationGrantReady!=="boolean"||typeof data.canEnableModeration!=="boolean"||typeof data.canDisableModeration!=="boolean"||!Array.isArray(data.moderationRequiredScopes)||data.moderationRequiredScopes.length!==requiredScopes.length||!requiredScopes.every(s=>data.moderationRequiredScopes.includes(s)))return;
+    profile.hidden=false;
+    const label=data.grantProfile==="chat"?"Csak chat":data.grantProfile==="moderation"?"Chat és moderáció":"Még nincs tárolt profil";
+    const readyText=data.moderationGrantReady&&data.grantProfile==="moderation"?"A tárolt, frissen ellenőrzött hét-scope-os profil elérhető; ez nem éles moderáció.":"A teljes moderációs profil nincs frissen igazolva.";
+    profileStatus.textContent="Tárolt engedélyprofil: "+label+". "+readyText;
+    canEnable=data.canEnableModeration===true&&data.grantProfile!=="moderation"&&state!=="refreshing";canDisable=data.canDisableModeration===true&&data.grantProfile==="moderation"&&state!=="refreshing";
+  }
   const stage=(data)=>{
     if(data.state!=="setup_staged"||data.oauthEnabled!==false||typeof data.botUserId!=="string"||!/^\d{1,32}$/.test(data.botUserId)||typeof data.redirectUri!=="string"||data.redirectUri.length>2048)return false;
     try{const u=new URL(data.redirectUri);if(u.origin!==location.origin||u.protocol!=="https:"||u.href!==u.origin+"/api/integrations/twitch/managed-bot/operator/callback")return false;}catch{return false;}
@@ -40,7 +61,7 @@
       const data=await response.json();resetSetup();
       if(data?.state==="setup_staged"){if(!stage(data)){hide();return;}}
       else if(typeof data?.configured!=="boolean"||!Object.hasOwn(messages,data.state)||typeof data.maintenanceEnabled!=="boolean"){hide();return;}
-      state=data.state;const overview=document.getElementById("bot-overview-panel");if(overview)overview.append(panel);panel.hidden=false;
+      state=data.state;renderProfile(data);const overview=document.getElementById("bot-overview-panel");if(overview)overview.append(panel);panel.hidden=false;
       const outcome=new URL(location.href).searchParams.get("managed_operator");
       status.textContent=messages[state]+(state==="setup_staged"||data.maintenanceEnabled?"":" Az ütemezett karbantartás jelenleg nincs engedélyezve.")+(outcome==="failed"?" A legutóbbi hitelesítés sikertelen; ismételt próbálkozás előtt várd meg a 10 perces kísérlet lejártát.":"");
       if(outcome){const url=new URL(location.href);url.searchParams.delete("managed_operator");history.replaceState(null,"",url);}
@@ -49,20 +70,24 @@
     finally{busy=false;update();}
   }
   refresh.addEventListener("click",load);
-  button.addEventListener("click",async()=>{
-    if(busy||!canStart()||!confirm.checked)return;
-    const recovery=state!=="missing";busy=true;update();status.textContent="Biztonságos Twitch-hitelesítés előkészítése…";
+  async function beginAuthorization(mode){
+    busy=true;update();status.textContent="Biztonságos Twitch-hitelesítés előkészítése…";
     try{
-      const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(recovery?{confirm:true,mode:"reauthorize"}:{confirm:true})});
+      const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(mode?{confirm:true,mode}:{confirm:true})});
       const data=await response.json();
       if(response.ok&&data.code==="authorization_required"&&typeof data.authorizeUrl==="string"){
         const authorize=new URL(data.authorizeUrl);
         if(authorize.origin!=="https://id.twitch.tv"||authorize.pathname!=="/oauth2/authorize"||authorize.username||authorize.password)throw Error("invalid");
         location.assign(authorize.href);return;
       }
-      status.textContent=data.code==="attempt_pending"?"Már van folyamatban lévő kísérlet. Legfeljebb 10 perc múlva próbáld újra.":data.code==="already_configured"||data.code==="recovery_not_allowed"?"Az állapot megváltozott. Frissítsd a jogosultság állapotát.":"Az üzemeltetői hitelesítés jelenleg nem elérhető.";
+      status.textContent=data.code==="attempt_pending"?"Már van folyamatban lévő kísérlet. Legfeljebb 10 perc múlva próbáld újra.":data.code==="already_configured"||data.code==="recovery_not_allowed"||data.code==="profile_change_not_allowed"?"Az állapot megváltozott. Frissítsd a jogosultság állapotát.":"Az üzemeltetői hitelesítés jelenleg nem elérhető.";
     }catch{status.textContent="A hitelesítés nem indítható. Próbáld később.";}
-    busy=false;confirm.checked=false;update();
-  });
+    busy=false;confirm.checked=false;profileConfirm.checked=false;
+    if(mode==="enable_moderation"||mode==="disable_moderation"){canEnable=canDisable=false;profileStatus.textContent="A profilváltás kimenetele nem igazolt. Az új kísérlet előtt frissítsd a tárolt jogosultság állapotát.";}
+    update();
+  }
+  button.addEventListener("click",()=>{if(busy||!canStart()||!confirm.checked)return;void beginAuthorization(state==="missing"?null:"reauthorize");});
+  enable.addEventListener("click",()=>{if(busy||!canEnable||!profileConfirm.checked)return;void beginAuthorization("enable_moderation");});
+  disable.addEventListener("click",()=>{if(busy||!canDisable||!profileConfirm.checked)return;void beginAuthorization("disable_moderation");});
   void load();
 })();

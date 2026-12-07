@@ -3,8 +3,7 @@
  * https://dev.twitch.tv/docs/authentication/refresh-tokens/
  */
 import { encryptTwitchToken, decryptTwitchToken } from "./twitch-crypto.ts";
-import { TWITCH_BOT_SCOPES } from "./twitch-chatbot-oauth.ts";
-import { verifyConfiguredManagedBotCredential } from "./twitch-managed-bot-credentials.ts";
+import { verifyManagedBotProfileCredential,isManagedBotGrantProfile,managedBotGrantProfileScopes,type ManagedBotGrantProfile } from "./twitch-managed-bot-credentials.ts";
 import type { ManagedBotCredentialBindings, ManagedBotCredentialCode } from "./twitch-managed-bot-credentials.ts";
 
 export type ManagedBotRenewalEnv = Omit<ManagedBotCredentialBindings,"TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN"> & {
@@ -35,7 +34,7 @@ export type ManagedBotMaintenanceEnv = ManagedBotRenewalEnv & {
   TWITCH_MANAGED_BOT_SCHEMA_READY?:string;
   TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE?:string;
 };
-type Tokens = {accessToken:string;refreshToken:string;verifiedAt:number;expiresAt:number;nextValidationDueAt:number};
+type Tokens = {accessToken:string;refreshToken:string;verifiedAt:number;expiresAt:number;nextValidationDueAt:number;profile:ManagedBotGrantProfile};
 type Configuration = {clientId:string;clientSecret:string;botId:string;key:string};
 const CLIENT = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACCESS = /^[A-Za-z0-9_.~-]{1,2048}$/u;
@@ -67,15 +66,15 @@ export function isManagedBotGrantRow(row:unknown):row is ManagedBotGrantRow {
 function tokenPairValid(access:unknown,refresh:unknown):boolean {
   return credential(access,ACCESS)&&credential(refresh,REFRESH)&&access!==refresh;
 }
-function importedTokensValid(value:unknown):value is Tokens {
+function importedTokensValid(value:unknown):value is Omit<Tokens,"profile"> & {profile?:ManagedBotGrantProfile} {
   if(!value||typeof value!=="object"||Array.isArray(value))return false;
   const v=value as Tokens;
-  return tokenPairValid(v.accessToken,v.refreshToken)&&clock(v.verifiedAt)&&clock(v.expiresAt)&&clock(v.nextValidationDueAt)&&
+  return (v.profile===undefined||isManagedBotGrantProfile(v.profile))&&tokenPairValid(v.accessToken,v.refreshToken)&&clock(v.verifiedAt)&&clock(v.expiresAt)&&clock(v.nextValidationDueAt)&&
     v.expiresAt>v.verifiedAt+60000&&v.nextValidationDueAt>v.verifiedAt&&v.nextValidationDueAt<=Math.min(v.verifiedAt+3600000,v.expiresAt-60000);
 }
 const keyFor=(c:Configuration,generation:number)=>JSON.stringify(["managed-twitch-bot-operator/v1",c.key,c.clientId,c.botId,generation]);
 async function seal(c:Configuration,generation:number,revision:number,tokens:Tokens):Promise<ManagedBotGrantRow>{
-  if(!importedTokensValid(tokens))throw Error("INVALID_MANAGED_BOT_GRANT");
+  if(!importedTokensValid(tokens)||!isManagedBotGrantProfile(tokens.profile))throw Error("INVALID_MANAGED_BOT_GRANT");
   const encoded=await encryptTwitchToken(keyFor(c,generation),JSON.stringify(tokens));
   const row=Object.freeze({generation,revision,status:"ready" as const,clientId:c.clientId,botUserId:c.botId,verifiedAt:tokens.verifiedAt,expiresAt:tokens.expiresAt,nextValidationDueAt:tokens.nextValidationDueAt,...encoded});
   if(!isManagedBotGrantRow(row))throw Error("INVALID_MANAGED_BOT_GRANT");
@@ -85,7 +84,15 @@ async function open(c:Configuration,row:ManagedBotGrantRow):Promise<Tokens>{
   if(!isManagedBotGrantRow(row)||row.clientId!==c.clientId||row.botUserId!==c.botId)throw Error("INVALID_MANAGED_BOT_GRANT");
   const payload:unknown=JSON.parse(await decryptTwitchToken(keyFor(c,row.generation),row.ciphertext,row.iv));
   if(!importedTokensValid(payload)||payload.verifiedAt!==row.verifiedAt||payload.expiresAt!==row.expiresAt||payload.nextValidationDueAt!==row.nextValidationDueAt)throw Error("INVALID_MANAGED_BOT_GRANT");
-  return payload;
+  // Legacy 0055 payloads omitted the profile. Never infer an upgraded
+  // profile from live scope responses or accept unknown sealed versions.
+  return Object.freeze({...payload,profile:payload.profile??"chat"});
+}
+/** Local persisted profile inspection, no provider or storage write. Only
+ * redacted metadata may leave the operator credential module. */
+export async function inspectManagedBotGrantProfile(env:ManagedBotRenewalEnv,row:ManagedBotGrantRow|null,now=Date.now()):Promise<{profile:ManagedBotGrantProfile|null;ready:boolean}>{
+  const c=config(env);if(!c||!row||!clock(now))return {profile:null,ready:false};
+  try{const tokens=await open(c,row);return {profile:tokens.profile,ready:freshStoredRow(row,now)};}catch{return {profile:null,ready:false};}
 }
 export type ManagedBotStoredCredentialCode = "configuration_invalid"|"missing_grant"|"credential_invalid"|"operator_recovery_required"|"validation_due"|"storage_unavailable"|"grant_changed"|"verification_required"|"provider_unavailable"|"verified";
 type ReadOnlyGrantStore = Pick<ManagedBotGrantStore,"read">;
@@ -146,7 +153,7 @@ export async function verifyStoredManagedBotGrant(env:ManagedBotRenewalEnv,store
   const read=await readStored(c,store,now);
   if(read.code!=="verification_required")return storedReport(read.code);
   const {row,tokens}=read.credential;
-  const live=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},fetcher,now);
+  const live=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},tokens.profile,fetcher,now);
   if(live.code!=="verified"||live.expiresAt===null)return storedReport(live.code==="provider_unavailable"||live.code==="provider_rate_limited"?"provider_unavailable":"credential_invalid",true);
   const checkCurrent:CurrentFence=async()=>{
     try{
@@ -158,7 +165,23 @@ export async function verifyStoredManagedBotGrant(env:ManagedBotRenewalEnv,store
   };
   const stillCurrent=await checkCurrent();
   if(stillCurrent!=="current")return storedReport(stillCurrent==="unavailable"?"storage_unavailable":"grant_changed",true);
-  return storedReport("verified",true,checkCurrent,Object.freeze({generation:String(row.generation),clientId:row.clientId,botUserId:row.botUserId,validatedAtMs:now,expiresAtMs:Math.min(row.expiresAt,row.nextValidationDueAt,live.expiresAt),botScopes:Object.freeze([...TWITCH_BOT_SCOPES])}));
+  return storedReport("verified",true,checkCurrent,Object.freeze({generation:String(row.generation),clientId:row.clientId,botUserId:row.botUserId,validatedAtMs:now,expiresAtMs:Math.min(row.expiresAt,row.nextValidationDueAt,live.expiresAt),botScopes:Object.freeze([...managedBotGrantProfileScopes(tokens.profile)])}));
+}
+// Durable ready-row candidates must come from this module's independent
+// validation/seal path, not caller-fabricated ciphertext. Legacy revision
+// CAS remains for same-profile callers; profile changes require exact CAS.
+const verifiedReadyCandidates=new WeakMap<ManagedBotGrantRow,{previous:ManagedBotGrantRow|null;profileChanged:boolean}>();
+const verifiedValidationUpdates=new WeakMap<ManagedBotGrantRow,ManagedBotGrantRow>();
+export function isVerifiedManagedBotReadyCandidate(replacement:ManagedBotGrantRow,previous:ManagedBotGrantRow|null):boolean{
+  const proof=verifiedReadyCandidates.get(replacement);
+  return !!proof&&proof.previous===previous;
+}
+export function isVerifiedManagedBotRevisionCandidate(replacement:ManagedBotGrantRow,expectedRevision:number|null):boolean{
+  const proof=verifiedReadyCandidates.get(replacement);
+  return !!proof&&!proof.profileChanged&&(proof.previous?.revision??null)===expectedRevision;
+}
+export function isVerifiedManagedBotValidationUpdate(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow):boolean{
+  return verifiedValidationUpdates.get(replacement)===expected;
 }
 export type ManagedBotPreparedGrant = {code:"prepared";row:ManagedBotGrantRow} | {code:"configuration_invalid"|"credential_invalid"|"storage_unavailable"|ManagedBotCredentialCode;row?:never};
 /** Prepare an encrypted first-generation grant from a trusted operator OAuth
@@ -167,30 +190,47 @@ export type ManagedBotPreparedGrant = {code:"prepared";row:ManagedBotGrantRow} |
  * later explicit operator action, not tenant authorization. No raw token is
  * returned or written anywhere, and no refresh/revoke is performed here.
  */
-export async function prepareInitialManagedBotGrant(env:ManagedBotRenewalEnv,accessToken:string,refreshToken:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotPreparedGrant>{
+export async function prepareInitialManagedBotGrant(env:ManagedBotRenewalEnv,accessToken:string,refreshToken:string,fetcher:typeof fetch=fetch,now=Date.now(),profile:ManagedBotGrantProfile="chat"):Promise<ManagedBotPreparedGrant>{
   const c=config(env);
-  if(!c||!clock(now))return {code:"configuration_invalid"};
+  if(!c||!clock(now)||!isManagedBotGrantProfile(profile))return {code:"configuration_invalid"};
   if(!tokenPairValid(accessToken,refreshToken))return {code:"credential_invalid"};
-  const result=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:accessToken},fetcher,now);
+  const result=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:accessToken},profile,fetcher,now);
   if(result.code!=="verified"||result.expiresAt===null||result.nextValidationDueAt===null)return {code:result.code};
-  try{return {code:"prepared",row:await seal(c,1,1,{accessToken,refreshToken,verifiedAt:now,expiresAt:result.expiresAt,nextValidationDueAt:result.nextValidationDueAt})};}
+  try{
+    const row=await seal(c,1,1,{accessToken,refreshToken,profile,verifiedAt:now,expiresAt:result.expiresAt,nextValidationDueAt:result.nextValidationDueAt});
+    verifiedReadyCandidates.set(row,{previous:null,profileChanged:false});
+    return {code:"prepared",row};
+  }
   catch{return {code:"storage_unavailable"};}
 }
 /** Prepare a manually obtained replacement for a known generation. Recovery
  * from a refreshing row requires separate explicit operator reconciliation;
  * do not use this helper as a timeout takeover. Candidate is not persisted.
  */
-export async function prepareReplacementManagedBotGrant(env:ManagedBotRenewalEnv,previous:ManagedBotGrantRow,accessToken:string,refreshToken:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotPreparedGrant>{
+// Only an independently verified, changed profile candidate from this module
+// may replace a ready grant through the exact-row consent CAS. Object identity
+// prevents a forged/copied row from becoming a same-request consent proof.
+const verifiedProfileChanges=new WeakMap<ManagedBotGrantRow,ManagedBotGrantRow>();
+export function isVerifiedManagedBotProfileChange(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow):boolean{
+  return verifiedProfileChanges.get(replacement)===expected;
+}
+export async function prepareReplacementManagedBotGrant(env:ManagedBotRenewalEnv,previous:ManagedBotGrantRow,accessToken:string,refreshToken:string,fetcher:typeof fetch=fetch,now=Date.now(),requestedProfile?:ManagedBotGrantProfile):Promise<ManagedBotPreparedGrant>{
   const c=config(env);
-  if(!c||!clock(now)||!isManagedBotGrantRow(previous)||previous.status==="refreshing"||previous.revision>=Number.MAX_SAFE_INTEGER||previous.generation>=Number.MAX_SAFE_INTEGER||
+  if(!c||!clock(now)||(requestedProfile!==undefined&&!isManagedBotGrantProfile(requestedProfile))||!isManagedBotGrantRow(previous)||previous.status==="refreshing"||previous.revision>=Number.MAX_SAFE_INTEGER||previous.generation>=Number.MAX_SAFE_INTEGER||
     previous.clientId!==c.clientId||previous.botUserId!==c.botId||now<previous.verifiedAt)return {code:"configuration_invalid"};
   if(!tokenPairValid(accessToken,refreshToken))return {code:"credential_invalid"};
   let old:Tokens;
   try{old=await open(c,previous);}catch{return {code:"credential_invalid"};}
   if(old.accessToken===accessToken||old.refreshToken===refreshToken)return {code:"candidate_unchanged"};
-  const result=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:accessToken},fetcher,now);
+  const profile=requestedProfile??old.profile;
+  const result=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:accessToken},profile,fetcher,now);
   if(result.code!=="verified"||result.expiresAt===null||result.nextValidationDueAt===null)return {code:result.code};
-  try{return {code:"prepared",row:await seal(c,previous.generation+1,previous.revision+1,{accessToken,refreshToken,verifiedAt:now,expiresAt:result.expiresAt,nextValidationDueAt:result.nextValidationDueAt})};}
+  try{
+    const row=await seal(c,previous.generation+1,previous.revision+1,{accessToken,refreshToken,profile,verifiedAt:now,expiresAt:result.expiresAt,nextValidationDueAt:result.nextValidationDueAt});
+    verifiedReadyCandidates.set(row,{previous,profileChanged:profile!==old.profile});
+    if(profile!==old.profile)verifiedProfileChanges.set(row,previous);
+    return {code:"prepared",row};
+  }
   catch{return {code:"storage_unavailable"};}
 }
 export type ManagedBotRenewalCode = "configuration_invalid"|"missing_grant"|"generation_changed"|"operator_recovery_required"|"credential_invalid"|"storage_unavailable"|"storage_conflict"|"storage_uncertain"|"provider_uncertain"|"reauthorization_required"|"renewed";
@@ -207,13 +247,14 @@ async function readBoundedJSON(r:Response):Promise<unknown>{
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
 type RefreshResponse = {kind:"success";accessToken:string;refreshToken:string;expiresIn:number} | {kind:"reauthorization_required"} | {kind:"provider_uncertain"};
-function exactRefreshScopes(value:unknown):boolean{
+function exactRefreshScopes(value:unknown,profile:ManagedBotGrantProfile):boolean{
   // Twitch documents scope arrays and a single-scope string. Accept only the
   // exact required set, including canonical space-delimited OAuth strings.
   const scopes=typeof value==="string"?value.split(" "):value;
-  return Array.isArray(scopes)&&scopes.length===TWITCH_BOT_SCOPES.length&&TWITCH_BOT_SCOPES.every(s=>scopes.includes(s));
+  const expected=managedBotGrantProfileScopes(profile);
+  return Array.isArray(scopes)&&scopes.length===expected.length&&expected.every(s=>scopes.includes(s));
 }
-async function exchange(c:Configuration,refreshToken:string,fetcher:typeof fetch):Promise<RefreshResponse>{
+async function exchange(c:Configuration,refreshToken:string,profile:ManagedBotGrantProfile,fetcher:typeof fetch):Promise<RefreshResponse>{
   try{
     const response=await fetcher(PROVIDER,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken,client_id:c.clientId,client_secret:c.clientSecret}),redirect:"manual",signal:AbortSignal.timeout(4000)});
     // Invalid refresh grant or client authentication requires operator
@@ -226,7 +267,7 @@ async function exchange(c:Configuration,refreshToken:string,fetcher:typeof fetch
     if(!credential(r.access_token,ACCESS)||!credential(r.refresh_token,REFRESH)||r.access_token===r.refresh_token||
       typeof r.token_type!=="string"||r.token_type.toLowerCase()!=="bearer"||
       typeof r.expires_in!=="number"||!Number.isSafeInteger(r.expires_in)||r.expires_in<=60||r.expires_in>MAX_TTL_SECONDS||
-      !exactRefreshScopes(r.scope))return {kind:"provider_uncertain"};
+      !exactRefreshScopes(r.scope,profile))return {kind:"provider_uncertain"};
     return {kind:"success",accessToken:r.access_token,refreshToken:r.refresh_token,expiresIn:r.expires_in};
   }catch{return {kind:"provider_uncertain"};}
 }
@@ -274,13 +315,13 @@ async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens
     return report(code,next.generation);
   };
   const failed=(status:"uncertain"|"reauthorization_required",code:ManagedBotRenewalCode)=>finalize(Object.freeze({...claim,revision:claim.revision+1,status}),code);
-  const refreshed=await exchange(c,tokens.refreshToken,fetcher);
+  const refreshed=await exchange(c,tokens.refreshToken,tokens.profile,fetcher);
   if(refreshed.kind==="reauthorization_required")return failed("reauthorization_required","reauthorization_required");
   if(refreshed.kind==="provider_uncertain")return failed("uncertain","provider_uncertain");
   // Twitch may return a replacement refresh token; the old token is never
   // used again. Commit the new access+refresh pair atomically only after the
   // returned access token independently proves the exact bot and app grant.
-  const verified=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:refreshed.accessToken},fetcher,now);
+  const verified=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:refreshed.accessToken},tokens.profile,fetcher,now);
   if(verified.code!=="verified"||verified.expiresAt===null||verified.nextValidationDueAt===null)return failed("uncertain","provider_uncertain");
   const expiresAt=Math.min(now+refreshed.expiresIn*1000,verified.expiresAt);
   let next:ManagedBotGrantRow;
@@ -290,8 +331,9 @@ async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens
     // authorization. Keep the epoch used by existing signed registrations.
     // The independently increasing revision still invalidates stale full-row
     // proofs and the refreshing status blocks all sends during the exchange.
-    next=await seal(c,preserveAuthorization?row.generation:row.generation+1,claim.revision+1,{accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,verifiedAt:now,expiresAt,nextValidationDueAt:Math.min(verified.nextValidationDueAt,expiresAt-60000)});
+    next=await seal(c,preserveAuthorization?row.generation:row.generation+1,claim.revision+1,{accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,profile:tokens.profile,verifiedAt:now,expiresAt,nextValidationDueAt:Math.min(verified.nextValidationDueAt,expiresAt-60000)});
     if(preserveAuthorization)verifiedRefreshClaims.set(next,claim);
+    else verifiedReadyCandidates.set(next,{previous:claim,profileChanged:false});
   }
   catch{return failed("uncertain","provider_uncertain");}
   try{return await finalize(next,"renewed");}finally{verifiedRefreshClaims.delete(next);}
@@ -328,7 +370,7 @@ export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv
     catch{return maintenanceReport("storage_uncertain",row!.generation);}
     return maintenanceReport(code,next.generation);
   };
-  const live=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},fetcher,now);
+  const live=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},tokens.profile,fetcher,now);
   if(live.providerUnauthorized)return renewFromRow(c,row,tokens,fetcher,now,mutate,true);
   if(live.code==="provider_unavailable"||live.code==="provider_rate_limited")return maintenanceReport(live.code,row.generation);
   if(live.code==="expires_soon"){
@@ -339,6 +381,7 @@ export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv
     if(now>=row.nextValidationDueAt)return maintenanceReport("validation_due",row.generation);
     try{
       const next=await seal(c,row.generation,row.revision+1,{...tokens,nextValidationDueAt:now});
+      verifiedValidationUpdates.set(next,row);
       return commit(next,"validation_due");
     }catch{return maintenanceReport("storage_unavailable",row.generation);}
   }
@@ -352,5 +395,6 @@ export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv
   let next:ManagedBotGrantRow;
   try{next=await seal(c,row.generation,row.revision+1,{...tokens,verifiedAt:now,expiresAt:live.expiresAt,nextValidationDueAt:live.nextValidationDueAt});}
   catch{return maintenanceReport("storage_unavailable",row.generation);}
+  verifiedValidationUpdates.set(next,row);
   return commit(next,"validated");
 }

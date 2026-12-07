@@ -2,7 +2,7 @@
  * No table creation, migration, tenant API or activation from runtime.
  */
 import type { Env } from "../types/env.ts";
-import { isManagedBotGrantRow,isVerifiedScheduledManagedRefresh } from "./twitch-managed-bot-renewal.ts";
+import { isManagedBotGrantRow,isVerifiedScheduledManagedRefresh,isVerifiedManagedBotProfileChange,isVerifiedManagedBotReadyCandidate,isVerifiedManagedBotRevisionCandidate,isVerifiedManagedBotValidationUpdate } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedBotGrantMaintenanceStore,ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 
 const COLUMN_ALIASES="generation,revision,status,client_id AS clientId,bot_user_id AS botUserId,verified_at AS verifiedAt,expires_at AS expiresAt,next_validation_due_at AS nextValidationDueAt,ciphertext,iv";
@@ -12,7 +12,7 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
     async read(){
       const row=await db.prepare(`SELECT ${COLUMN_ALIASES} FROM ${TABLE} WHERE id=1`).first<ManagedBotGrantRow>();
       if(row!==null&&!isManagedBotGrantRow(row))throw Error("INVALID_MANAGED_BOT_GRANT");
-      return row;
+      return row===null?null:Object.freeze(row);
     },
     async compareAndSwapExact(expected,replacement){
       const e=expected,r=replacement;
@@ -25,12 +25,15 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
       // the same pair/metadata only from ready; no stale-lock takeover.
       const permitted=
         (e.status==="ready"&&sameGeneration&&(
-          (r.status==="ready"&&((r.verifiedAt>e.verifiedAt)||(r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt<e.nextValidationDueAt))&&r.ciphertext!==e.ciphertext)||
+          (r.status==="ready"&&((r.verifiedAt>e.verifiedAt)||(r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt<e.nextValidationDueAt))&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotValidationUpdate(e,r))||
           (samePayload&&(r.status==="refreshing"||r.status==="reauthorization_required"))
         ))||
+        // A ready grant can be replaced only by the explicit independently
+        // validated profile-change consent candidate, advancing its epoch.
+        (e.status==="ready"&&r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotProfileChange(e,r))||
         (e.status==="refreshing"&&(
           (sameGeneration&&samePayload&&(r.status==="uncertain"||r.status==="reauthorization_required"))||
-          (r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext)||
+          (r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotReadyCandidate(r,e))||
           // Same-epoch completion is ONLY the module-issued proof from the
           // live scheduled refresh; a copied or fabricated row cannot undo a
           // refreshing/uncertain fence.
@@ -39,7 +42,7 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
         // Explicit re-consent of a frozen failed grant, never a refreshing
         // lock takeover. Caller must independently verify a new token pair.
         ((e.status==="uncertain"||e.status==="reauthorization_required")&&
-          r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext);
+          r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotReadyCandidate(r,e));
       if(!permitted)return false;
       const result=await db.prepare(`UPDATE ${TABLE} SET generation=?,revision=?,status=?,client_id=?,bot_user_id=?,verified_at=?,expires_at=?,next_validation_due_at=?,ciphertext=?,iv=?
         WHERE id=1 AND generation=? AND revision=? AND status=? AND client_id=? AND bot_user_id=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?`)
@@ -51,6 +54,7 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
     async compareAndSwap(expectedRevision,replacement){
       const r=replacement;
       if(!isManagedBotGrantRow(r))throw Error("INVALID_MANAGED_BOT_GRANT");
+      if(r.status==="ready"&&!isVerifiedManagedBotRevisionCandidate(r,expectedRevision))return false;
       const values=[r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv] as const;
       if(expectedRevision===null){
         if(r.generation!==1||r.revision!==1||r.status!=="ready")return false;

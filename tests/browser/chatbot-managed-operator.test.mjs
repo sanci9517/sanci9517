@@ -52,3 +52,28 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
     assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
   }
 });
+
+test("moderation profile switch is operator-only, exact scope and confirmation gated, never automatically activates",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:900}}),errors=[],posts=[];page.on("pageerror",error=>errors.push(error.message));
+ const scopes=["user:read:moderated_channels","moderator:manage:warnings","moderator:manage:chat_messages","moderator:manage:banned_users"];let state="ready",profile="chat",malformed=false,allowed=true;
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/admin/managed-bot-operator/connect"){
+   if(!allowed)return route.fulfill({status:404});
+   if(route.request().method()==="POST"){posts.push(route.request().postDataJSON());return route.fulfill({status:409,json:{code:"profile_change_not_allowed"}});}
+   return route.fulfill({status:200,json:{configured:true,state,maintenanceEnabled:true,grantProfile:profile,moderationGrantReady:profile==="moderation"&&state==="ready",canEnableModeration:profile==="chat"&&state==="ready",canDisableModeration:profile==="moderation"&&state==="ready",moderationRequiredScopes:malformed?[...scopes.slice(0,3),"UNTRUSTED_SCOPE"]:scopes}});
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
+  if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-operator|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");const panel=page.locator("#managed-operator-grant-profile"),confirm=panel.locator("#managed-operator-profile-confirm"),enable=panel.locator("#managed-operator-enable-moderation"),disable=panel.locator("#managed-operator-disable-moderation"),profileStatus=panel.locator("#managed-operator-profile-status"),refresh=page.getByRole("button",{name:"Jogosultság állapotának frissítése"});
+ await panel.waitFor({state:"visible"});assert.deepEqual(posts,[]);assert.ok(await enable.isDisabled());assert.equal(await disable.isVisible(),false);assert.match(await panel.textContent(),/nem kapcsol be éles moderációt/);assert.match(await panel.textContent(),/nem garantálja.*visszavonását/);
+ await confirm.check();assert.ok(await enable.isEnabled());await enable.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("kimenetele nem igazolt"));assert.deepEqual(posts,[{confirm:true,mode:"enable_moderation"}]);assert.ok(await enable.isDisabled());
+ profile="moderation";await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("Chat és moderáció"));assert.match(await profileStatus.textContent(),/hét-scope-os/);assert.equal(await enable.isVisible(),false);assert.ok(await disable.isDisabled());
+ await confirm.check();await disable.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("kimenetele nem igazolt"));assert.deepEqual(posts,[{confirm:true,mode:"enable_moderation"},{confirm:true,mode:"disable_moderation"}]);assert.ok(await disable.isDisabled());
+ state="refreshing";await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("Chat és moderáció"));assert.equal(await confirm.isVisible(),false);assert.equal(await disable.isVisible(),false);
+ malformed=true;await refresh.click();await panel.waitFor({state:"hidden"});assert.doesNotMatch(await panel.textContent(),/UNTRUSTED_SCOPE/);
+ malformed=false;allowed=false;await refresh.click();await page.locator("#managed-operator-panel").waitFor({state:"hidden"});assert.deepEqual(errors,[]);
+});

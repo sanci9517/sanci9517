@@ -108,3 +108,61 @@ test("content library rejects foreign ownership, mismatched exact ID and invalid
  assert.equal(normalizeTwitchContentLibraryQuery({kind:"clips",query:"ClipSlug",cursor:"same"},now),null);
  await assert.rejects(()=>readTwitchContentLibrary(base,async()=>new Response("private",{status:429})),/RATE_LIMITED/);
 });
+
+test("public media discovery supports exclusive channel/game/ID filters, exact provider parameters and site authorization",async t=>{
+  const f=await fixture(t);f.connect([]);
+  const route=opts=>f.route("discovery",opts),query=filters=>"?"+new URLSearchParams({kind:"public-media",...filters});
+  const base={resource:"videos",targetKind:"channel",target:"90001"};
+  for(const user of ["viewer","outsider",null])await expectStatus(await route({user,query:query(base)}),user?403:401);
+  for(const filters of [
+    {...base,broadcaster_id:"123"},{...base,ids:"123"},{...base,first:"101"},{...base,after:"x",before:"y"},{...base,languages:"hu,hu"},{...base,target:"abc"},
+    {resource:"clips",targetKind:"game",target:"123",languages:"en"},{resource:"clips",targetKind:"game",target:"123",before:"x"},{resource:"clips",targetKind:"ids",ids:"a,a"},{resource:"videos",targetKind:"ids",ids:"1,2",first:"2"},{resource:"videos",targetKind:"ids",ids:"1,2",target:"123"}
+  ])await expectStatus(await route({query:query(filters)}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await route({query:query(base)+"&target=123"}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await route({method:"POST",body:{},query:""}),405);
+  assert.equal(f.calls.length,0);
+  const video={id:"123",user_id:"90001",user_login:"public_channel",user_name:"<img src=x onerror=alert(1)>",title:"Public video",type:"archive",viewable:"public",language:"hu",created_at:"2026-01-01T10:00:00Z",duration:"1h2m",view_count:42,url:"https://evil.test",thumbnail_url:"https://static-cdn.jtvnw.net/thumb-%{width}x%{height}.jpg",description:"not returned",muted_segments:[{duration:20,offset:50}],private:"hidden"};
+  f.setRespond((u,i)=>{
+    assert.equal(i.method,"GET");
+    assert.equal(u.pathname,"/helix/videos");
+    assert.deepEqual(Object.fromEntries(u.searchParams),{user_id:"90001",first:"100",before:"prior",language:"hu,en",type:"archive",period:"week",sort:"views"});
+    return Response.json({data:[video],pagination:{cursor:"next"}});
+  });
+  const reply=await route({query:query({...base,first:"100",before:"prior",languages:"hu,en",type:"archive",period:"week",sort:"views"})});
+  assert.equal(reply.headers.get("cache-control"),"no-store");
+  let page=(await expectStatus(reply,200)).data;
+  assert.equal(page.target,"90001");assert.equal(page.nextCursor,"next");
+  assert.deepEqual(page.items,[{id:"123",broadcasterId:"90001",broadcasterName:video.user_name,language:"hu",title:"Public video",createdAt:"2026-01-01T10:00:00.000Z",viewCount:42,thumbnailUrl:"https://static-cdn.jtvnw.net/thumb-320x180.jpg",url:"https://www.twitch.tv/videos/123",broadcasterLogin:"public_channel",type:"archive",durationSeconds:3720}]);
+  assert.doesNotMatch(JSON.stringify(page),/private|muted_segments|evil\.test|description/);
+  f.setRespond(u=>{
+    assert.equal(u.searchParams.get("game_id"),"509658");assert.equal(u.searchParams.get("is_featured"),"true");
+    assert.equal(u.searchParams.get("started_at"),"2026-01-01T00:00:00Z");assert.equal(u.searchParams.get("ended_at"),"2026-01-04T00:00:00.000Z");
+    return Response.json({data:[{id:"ClipSlug",broadcaster_id:"90001",broadcaster_name:"Public broadcaster",game_id:"509658",language:"en",title:"Clip",created_at:"2026-01-01T10:00:00Z",duration:20,view_count:2,is_featured:true,video_id:"",vod_offset:null,thumbnail_url:"https://evil.test/thumbnail",creator_id:"private-omitted"}],pagination:{}});
+  });
+  page=(await expectStatus(await route({query:query({resource:"clips",targetKind:"game",target:"509658",featured:"true",start:"2026-01-01",end:"2026-01-03",first:"10"})}),200)).data;
+  assert.equal(page.items[0].gameId,"509658");assert.equal(page.items[0].thumbnailUrl,null);assert.doesNotMatch(JSON.stringify(page),/creator_id|private-omitted/);
+  f.setRespond(u=>{assert.deepEqual(u.searchParams.getAll("id"),["123","456","789"]);assert.equal(u.searchParams.has("first"),false);return Response.json({data:[{...video,id:"789"},{...video,id:"123"}],pagination:{}});});
+  page=(await expectStatus(await route({query:query({resource:"videos",targetKind:"ids",ids:"123,456,789"})}),200)).data;
+  assert.deepEqual(page.items.map(row=>row.id),["123","789"]);assert.equal(page.nextCursor,null);assert.equal(f.audit().length,0);
+  f.setRespond(()=>{f.connect([],"site-other");return Response.json({data:[],pagination:{}});});
+  await expectStatus(await route({query:query(base)}),404);
+});
+
+test("public media helper rejects unexpected identities, private videos, duplicate rows and malformed/oversize responses", async()=>{
+  const {normalizeTwitchPublicMediaQuery,readTwitchPublicMedia}=await import("../src/core/twitch-content-library.ts");
+  const filters={resource:"videos",targetKind:"channel",target:"90001",languages:"hu",first:"20",after:"cursor"};
+  const base={clientId:CLIENT,accessToken:ACCESS,broadcasterId:BROADCASTER,filters};
+  const row={id:"123",user_id:"90001",user_login:"public_channel",user_name:"Public broadcaster",title:"Public video",type:"archive",viewable:"public",language:"hu",created_at:"2026-01-01T10:00:00Z",duration:"1h2m",view_count:42,thumbnail_url:"https://static-cdn.jtvnw.net/thumb-%{width}x%{height}.jpg"};
+  const read=(data,changes={})=>readTwitchPublicMedia({...base,...changes},async()=>Response.json(data));
+  for(const invalid of [{...row,user_id:"12345"},{...row,viewable:"private"},{...row,language:"en"},{...row,user_login:"@unsafe"}, {...row,type:"past_premiere"}])
+    await assert.rejects(()=>read({data:[invalid],pagination:{}}),/INVALID_RESPONSE/);
+  await assert.rejects(()=>read({data:[row,row],pagination:{}}),/INVALID_RESPONSE/);
+  await assert.rejects(()=>read({data:[],pagination:{cursor:"cursor"}}),/INVALID_RESPONSE/);
+  await assert.rejects(()=>read({data:[row],pagination:{}},{filters:{resource:"videos",targetKind:"ids",ids:"456,789"}}),/INVALID_RESPONSE/);
+  await assert.rejects(()=>read({data:[row],pagination:{cursor:"unexpected"}},{filters:{resource:"videos",targetKind:"ids",ids:"123"}}),/INVALID_RESPONSE/);
+  await assert.rejects(()=>readTwitchPublicMedia(base,async()=>new Response("x".repeat(1_048_577))),/INVALID_RESPONSE/);
+  await assert.rejects(()=>readTwitchPublicMedia(base,async()=>Response.redirect("https://evil.test",302)),/UNAVAILABLE/);
+  assert.equal(normalizeTwitchPublicMediaQuery({resource:"videos",targetKind:"ids",ids:Array.from({length:101},(_,i)=>String(i+1)).join(",")}),null);
+  const max=Array.from({length:100},(_,i)=>String(i+1)).join(",");
+  assert.equal(normalizeTwitchPublicMediaQuery({resource:"videos",targetKind:"ids",ids:max}).ids.length,100);
+});

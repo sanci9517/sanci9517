@@ -262,7 +262,7 @@ test("managed draft readiness identifies every enabled blocker without disclosin
  draft(f.sqlite,raw);
  const result=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
  assert.equal(result.eligibilityCode,"unsupported_draft");
- assert.deepEqual(result.issues,[{kind:"command",id:command().id,reasons:["points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_enabled"]}]);
+ assert.deepEqual(result.issues,[{kind:"command",id:command().id,reasons:["points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_not_ready"]}]);
  assert.doesNotMatch(JSON.stringify(result),/SENSITIVE RESPONSE|points.balance|app_access|tenant_access/);
  assert.equal(result.canActivate,false);assert.equal(f.calls.length,before);
  const denied=await activateManagedCommands(f.env,SITE,1,0,now+3000);
@@ -372,4 +372,21 @@ test("0061 operator-only race after provider reconciliation cannot install a sta
  assert.equal(result.active,false);assert.equal(result.code,"revision_conflict");assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
  f.env.DB=baseDB;const newActive=await activate(f,1,0,now+4000);assert.equal(newActive.activationVersion,1);
  assert.equal(count(f.calls,"create"),1);assert.equal(count(f.calls,"read"),3);
+});
+
+test("managed loyalty readiness is opt-in and immutable; viewer rewards still require their own runtime",async t=>{
+ const f=await ready(t),loyalty={enabled:true,award:3,dailyCap:30,minIntervalSeconds:60};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],loyalty});
+ const status=()=>readManagedCommandActivationStatus(f.env,SITE,now+3000);
+ assert.deepEqual((await status()).issues,[{kind:"configuration",reasons:["loyalty_not_ready"]}]);
+ f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY="enabled";
+ assert.equal((await status()).canActivate,true);
+ const a=await activate(f);
+ assert.deepEqual(a.loyalty,loyalty);assert.ok(Object.isFrozen(a.loyalty));
+ const snapshot=JSON.parse(f.sqlite.prepare("SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations").get().compiled_commands_json);
+ assert.deepEqual(snapshot.managedLoyaltyV1,loyalty);
+ draft(f.sqlite,{...emptyDraft,commands:[command()],loyalty:{...loyalty,award:5}},2);
+ assert.deepEqual((await readManagedCommandActivation(f.env.DB,SITE,now+5000)).loyalty,loyalty);
+ draft(f.sqlite,{...emptyDraft,commands:[command()],loyalty,viewerRewards:{enabled:true}},3);
+ assert.deepEqual((await readManagedCommandActivationStatus(f.env,SITE,now+5000)).issues,[{kind:"configuration",reasons:["viewer_rewards_enabled"]}]);
 });

@@ -5,11 +5,14 @@ import { DatabaseSync } from "node:sqlite";
 import { createManagedBotOperatorGrantStore } from "../src/core/twitch-managed-bot-operator-store.ts";
 import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,MANAGED_OPERATOR_CALLBACK,MANAGED_OPERATOR_CONNECT } from "../src/core/twitch-managed-bot-operator-oauth.ts";
 import { managedBotOperatorRoute } from "../src/routes/admin/managed-bot-operator.ts";
-import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant } from "../src/core/twitch-managed-bot-renewal.ts";
-import { hashTwitchOAuthState } from "../src/core/twitch-crypto.ts";
+import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,verifyStoredManagedBotGrant,inspectManagedBotGrantProfile,maintainStoredManagedBotGrant } from "../src/core/twitch-managed-bot-renewal.ts";
+import { hashTwitchOAuthState,encryptTwitchToken } from "../src/core/twitch-crypto.ts";
 const actor="operator-123",origin="https://example.test",redirect=origin+MANAGED_OPERATOR_CALLBACK,now=Date.parse("2030-01-01T00:00:00Z");
 const base={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_OPERATOR_USER_ID:actor,TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI:redirect,TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY:"enabled"};
 const scopes=["user:read:chat","user:write:chat","user:bot"];
+const moderationScopes=["user:read:moderated_channels","moderator:manage:warnings","moderator:manage:chat_messages","moderator:manage:banned_users"];
+const enhancedScopes=[...scopes,...moderationScopes];
+const profileState=(profile,ready,enable,disable)=>({grantProfile:profile,moderationGrantReady:ready,canEnableModeration:enable,canDisableModeration:disable,moderationRequiredScopes:moderationScopes});
 function setup(){
   const sqlite=new DatabaseSync(":memory:");
   for(const name of ["0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql"]){
@@ -90,7 +93,7 @@ test("operator route requires matching authenticated admin, same-origin explicit
   }
   const route=(id,method="GET",body,extra={})=>managedBotOperatorRoute(new Request(origin+MANAGED_OPERATOR_CONNECT,{method,headers:{Cookie:"sanci9517_session="+id+"-session",Origin:origin,"Content-Type":"application/json",...extra},...(body===undefined?{}:{body})}),env,"site-default");
   assert.equal((await route("tenant")).status,404);assert.equal((await route("editor")).status,404);
-  assert.deepEqual(await (await route(actor)).json(),{configured:false,state:"missing",maintenanceEnabled:false});
+  assert.deepEqual(await (await route(actor)).json(),{configured:false,state:"missing",maintenanceEnabled:false,...profileState(null,false,true,false)});
   assert.equal((await route(actor,"POST",'{"confirm":true}',{Origin:"https://evil.test"})).status,403);
   assert.equal((await route(actor,"POST",'{"confirm":true}',{"Sec-Fetch-Site":"cross-site"})).status,403);
   for(const body of ['{"confirm":false}','{"confirm":true,"actor":"tenant"}'," ".repeat(129)+'{"confirm":true}'])assert.equal((await route(actor,"POST",body)).status,400);
@@ -135,7 +138,7 @@ async function failedGrant(env,store,status="uncertain"){
 test("explicit recovery only from frozen uncertain or reauthorization-required; stored exact generation advances",async()=>{
   for(const status of ["uncertain","reauthorization_required"]){
     const {env,store,sqlite}=setup(),old=await failedGrant(env,store,status),t=now+1000;
-    assert.deepEqual(await readManagedOperatorState(env,t),{configured:true,state:status,maintenanceEnabled:false});
+    assert.deepEqual(await readManagedOperatorState(env,t),{configured:true,state:status,maintenanceEnabled:false,...profileState("chat",false,true,false)});
     assert.equal((await beginManagedOperatorOAuth(env,actor,t)).code,"already_configured");
     const result=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(result.code,"authorization_required");
     assert.equal((await beginManagedOperatorOAuth(env,actor,t,"reauthorize")).code,"attempt_pending");
@@ -196,4 +199,156 @@ test("an intervening exact grant replacement during token exchange is never over
   const interleaved=async(url,init)=>{if(url.endsWith("/token"))assert.equal(await store.compareAndSwapExact(old,replacement.row),true);return fetcher(url,init);};
   assert.equal(await completeManagedOperatorOAuth(env,actor,p.get("state"),"testcode",interleaved,t),"failed");
   assert.deepEqual({...await store.read()},replacement.row);assert.equal(calls.length,2);
+});
+
+function profileProvider(params,grants,token='new_access',refresh='new_refresh',override={}){
+ const calls=[];
+ const fetcher=async(url,init)=>{
+  calls.push([url,init.method]);assert.equal(init.redirect,'manual');assert.ok(init.signal);
+  if(url.endsWith('/token')){
+   assert.equal(init.method,'POST');assert.equal(init.body.get('grant_type'),'authorization_code');assert.equal(init.body.get('redirect_uri'),redirect);
+   assert.equal(await hashTwitchOAuthState(init.body.get('code_verifier')),params.get('code_challenge'));
+   return Response.json({access_token:token,refresh_token:refresh,token_type:'bearer'});
+  }
+  assert.equal(url,'https://id.twitch.tv/oauth2/validate');assert.equal(init.method,'GET');assert.equal(init.headers.Authorization,'OAuth '+token);
+  return Response.json({client_id:'testclient',user_id:'1234567',login:'sanci_bot',scopes:grants,expires_in:7200,...override});
+ };
+ return {calls,fetcher};
+}
+async function profileSeed(f,profile='chat'){
+ const {env,store}=f,provider=async()=>Response.json({client_id:'testclient',user_id:'1234567',login:'sanci_bot',scopes:profile==='chat'?scopes:enhancedScopes,expires_in:7200});
+ const prepared=await prepareInitialManagedBotGrant(env,'old_access','old_refresh',provider,now,profile);
+ assert.equal(prepared.code,'prepared');assert.equal(await store.compareAndSwap(null,prepared.row),true);
+ return prepared.row;
+}
+const startMode=async(f,mode,t,grants)=>{
+ const start=await beginManagedOperatorOAuth(f.env,actor,t,mode);assert.equal(start.code,'authorization_required');
+ const u=new URL(start.authorizeUrl);assert.equal(u.origin,'https://id.twitch.tv');assert.equal(u.searchParams.get('scope'),grants.join(' '));assert.equal(u.searchParams.get('force_verify'),'true');return u.searchParams;
+};
+test('moderation is optional first consent; exact chat-only default cannot be silently elevated',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());
+ const p=await startMode(f,'enable_moderation',now,enhancedScopes),provider=profileProvider(p,enhancedScopes);
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',provider.fetcher,now),'configured');
+ assert.deepEqual(await readManagedOperatorState(f.env,now),{configured:true,state:'ready',maintenanceEnabled:false,...profileState('moderation',true,false,true)});
+ assert.equal((await f.store.read()).generation,1);assert.equal(provider.calls.length,2);
+ const live=await verifyStoredManagedBotGrant(f.env,f.store,provider.fetcher,now);
+ assert.equal(live.code,'verified');assert.deepEqual(live.verifiedGrant.botScopes,enhancedScopes);
+ assert.equal((await beginManagedOperatorOAuth(f.env,actor,now+600001,'enable_moderation')).code,'profile_change_not_allowed');
+ const g=setup();t.after(()=>g.sqlite.close());const ordinary=await startMode(g,'initial',now,scopes),unexpected=profileProvider(ordinary,enhancedScopes);
+ assert.equal(await completeManagedOperatorOAuth(g.env,actor,ordinary.get('state'),'testcode',unexpected.fetcher,now),'failed');assert.equal(await g.store.read(),null);
+});
+test('ready upgrade and explicit downgrade seal the selected exact profile, roll epoch and invalidate prior proof',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f);
+ const prior=await verifyStoredManagedBotGrant(f.env,f.store,validProvider,now);assert.equal(prior.code,'verified');
+ const p=await startMode(f,'enable_moderation',now+1000,enhancedScopes),provider=profileProvider(p,enhancedScopes);
+ // Begin only reserves encrypted consent state, never changes the grant.
+ assert.deepEqual({...await f.store.read()},old);
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',provider.fetcher,now+1000),'configured');
+ const upgraded=await f.store.read();assert.equal(upgraded.generation,2);assert.equal(upgraded.revision,2);assert.equal(upgraded.status,'ready');
+ assert.equal(await prior.checkCurrent(),'changed');assert.equal((await readManagedOperatorState(f.env,now+1000)).grantProfile,'moderation');
+ assert.doesNotMatch(JSON.stringify(upgraded),/new_access|new_refresh|moderator:manage/);
+ const proof=await verifyStoredManagedBotGrant(f.env,f.store,provider.fetcher,now+1001);assert.equal(proof.code,'verified');
+ const q=await startMode(f,'disable_moderation',now+602000,scopes),downgrade=profileProvider(q,scopes,'restricted_access','restricted_refresh');
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,q.get('state'),'testcode',downgrade.fetcher,now+602000),'configured');
+ const restricted=await f.store.read();assert.equal(restricted.generation,3);assert.equal(restricted.revision,3);assert.equal(await proof.checkCurrent(),'changed');
+ assert.deepEqual(await readManagedOperatorState(f.env,now+602000),{configured:true,state:'ready',maintenanceEnabled:false,...profileState('chat',false,true,false)});
+ const restored=await verifyStoredManagedBotGrant(f.env,f.store,downgrade.fetcher,now+602000);assert.equal(restored.code,'verified');assert.deepEqual(restored.verifiedGrant.botScopes,scopes);
+});
+test('failed upgrade/downgrade or stale ready attempt leaves original encrypted grant and cannot replay',async t=>{
+ for(const [initial,mode,grants,actual,override] of [
+  ['chat','enable_moderation',enhancedScopes,enhancedScopes.slice(0,-1),{}],
+  ['chat','enable_moderation',enhancedScopes,[...enhancedScopes,'channel:manage:broadcast'],{}],
+  ['chat','enable_moderation',enhancedScopes,enhancedScopes,{user_id:'999'}],
+  ['moderation','disable_moderation',scopes,enhancedScopes,{}],
+ ]){
+  const f=setup();const old=await profileSeed(f,initial),p=await startMode(f,mode,now+1000,grants),provider=profileProvider(p,actual,'next_access','next_refresh',override);
+  assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',provider.fetcher,now+1000),'failed');assert.deepEqual({...await f.store.read()},old);
+  assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',provider.fetcher,now+1000),'failed');assert.equal(provider.calls.length,2);f.sqlite.close();
+ }
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f),p=await startMode(f,'enable_moderation',now+1000,enhancedScopes);
+ const claim={...old,revision:2,status:'refreshing'};assert.equal(await f.store.compareAndSwap(old.revision,claim),true);
+ const provider=profileProvider(p,enhancedScopes);assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',provider.fetcher,now+1000),'failed');assert.equal(provider.calls.length,0);
+ assert.equal((await beginManagedOperatorOAuth(f.env,actor,now+601001,'enable_moderation')).code,'profile_change_not_allowed');
+ assert.equal((await readManagedOperatorState(f.env,now+601001)).canEnableModeration,false);
+});
+test('frozen profile recovery requests identical scope set; never silently downgrades or broadens',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f,'moderation');
+ const claimed={...old,revision:2,status:'refreshing'};assert.equal(await f.store.compareAndSwap(1,claimed),true);
+ const failed={...claimed,revision:3,status:'uncertain'};assert.equal(await f.store.compareAndSwap(2,failed),true);
+ const p=await startMode(f,'reauthorize',now+1000,enhancedScopes),wrong=profileProvider(p,scopes);
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',wrong.fetcher,now+1000),'failed');assert.deepEqual({...await f.store.read()},failed);
+ const again=await startMode(f,'reauthorize',now+602000,enhancedScopes),right=profileProvider(again,enhancedScopes);
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,again.get('state'),'testcode',right.fetcher,now+602000),'configured');
+ assert.equal((await f.store.read()).generation,2);assert.equal((await readManagedOperatorState(f.env,now+602000)).grantProfile,'moderation');
+});
+test('scope profile is backwards compatible with legacy encrypted payload; unknown sealed profiles and excess live scope fail closed',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f);
+ const key=JSON.stringify(['managed-twitch-bot-operator/v1',base.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY,base.TWITCH_CLIENT_ID,base.TWITCH_MANAGED_BOT_USER_ID,1]);
+ const payload={accessToken:'old_access',refreshToken:'old_refresh',verifiedAt:old.verifiedAt,expiresAt:old.expiresAt,nextValidationDueAt:old.nextValidationDueAt};
+ const install=async p=>{const sealed=await encryptTwitchToken(key,JSON.stringify(p));f.sqlite.prepare('UPDATE twitch_managed_bot_operator_grant SET ciphertext=?,iv=?').run(sealed.ciphertext,sealed.iv);};
+ await install(payload);assert.deepEqual(await inspectManagedBotGrantProfile(f.env,await f.store.read(),now),{profile:'chat',ready:true});
+ const legacy=await verifyStoredManagedBotGrant(f.env,f.store,validProvider,now);assert.equal(legacy.code,'verified');assert.deepEqual(legacy.verifiedGrant.botScopes,scopes);
+ const excess=await verifyStoredManagedBotGrant(f.env,f.store,async()=>Response.json({client_id:'testclient',user_id:'1234567',login:'sanci_bot',scopes:enhancedScopes,expires_in:7200}),now);assert.equal(excess.code,'credential_invalid');
+ await install({...payload,profile:'anything'});assert.deepEqual(await inspectManagedBotGrantProfile(f.env,await f.store.read(),now),{profile:null,ready:false});
+ assert.equal((await beginManagedOperatorOAuth(f.env,actor,now,'enable_moderation')).code,'profile_change_not_allowed');
+ assert.equal((await readManagedOperatorState(f.env,now)).state,'configuration_mismatch');
+});
+test('periodic validation and scheduled 401 renewal preserve exact seven-scope profile; lost or broadened scopes fail closed',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());await profileSeed(f,'moderation');f.env.TWITCH_MANAGED_BOT_MAINTENANCE_READY='enabled';
+ const due=now+3600000,validation={client_id:'testclient',user_id:'1234567',login:'sanci_bot',scopes:enhancedScopes,expires_in:7200},calls=[];
+ const get=async(url,init)=>{calls.push(init.method);assert.equal(init.method,'GET');return Response.json(validation);};
+ assert.equal((await maintainStoredManagedBotGrant(f.env,f.store,get,due)).code,'validated');
+ const current=await f.store.read();assert.equal(current.generation,1);assert.equal(current.revision,2);
+ assert.deepEqual(await inspectManagedBotGrantProfile(f.env,current,due),{profile:'moderation',ready:true});
+ const refresh=async(url,init)=>{
+  calls.push(init.method);
+  if(init.method==='POST'){
+   assert.equal(init.body.get('refresh_token'),'old_refresh');assert.equal((await f.store.read()).status,'refreshing');
+   return Response.json({access_token:'rotated_access',refresh_token:'rotated_refresh',expires_in:7200,scope:enhancedScopes,token_type:'bearer'});
+  }
+  return init.headers.Authorization==='OAuth old_access'?new Response(null,{status:401}):Response.json(validation);
+ };
+ assert.equal((await maintainStoredManagedBotGrant(f.env,f.store,refresh,due+3600000)).code,'renewed');
+ const rotated=await f.store.read();assert.equal(rotated.generation,1);assert.equal(rotated.revision,4);assert.deepEqual(calls,['GET','GET','POST','GET']);
+ assert.deepEqual(await inspectManagedBotGrantProfile(f.env,rotated,due+3600000),{profile:'moderation',ready:true});
+ assert.equal((await maintainStoredManagedBotGrant(f.env,f.store,async()=>Response.json({...validation,scopes}),due+7200000)).code,'reauthorization_required');
+ assert.equal((await f.store.read()).status,'reauthorization_required');assert.equal((await readManagedOperatorState(f.env,due+7200000)).moderationGrantReady,false);
+ const g=setup();t.after(()=>g.sqlite.close());await profileSeed(g);g.env.TWITCH_MANAGED_BOT_MAINTENANCE_READY='enabled';let count=0;
+ const broadened=async(url,init)=>{count++;return init.method==='GET'?new Response(null,{status:401}):Response.json({access_token:'broadened_access',refresh_token:'broadened_refresh',expires_in:7200,scope:enhancedScopes,token_type:'bearer'});};
+ assert.equal((await maintainStoredManagedBotGrant(g.env,g.store,broadened,due)).code,'provider_uncertain');assert.equal(count,2);assert.equal((await g.store.read()).status,'uncertain');
+ assert.equal((await inspectManagedBotGrantProfile(g.env,await g.store.read(),due)).profile,'chat');
+});
+test('profile-changing candidate requires exact module-issued CAS, no generic revision or forged same-epoch completion',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f),previous=await f.store.read();
+ const prepared=await prepareReplacementManagedBotGrant(f.env,previous,'upgrade_access','upgrade_refresh',async()=>Response.json({client_id:'testclient',user_id:'1234567',login:'sanci_bot',scopes:enhancedScopes,expires_in:7200}),now+1000,'moderation');
+ assert.equal(prepared.code,'prepared');assert.equal(await f.store.compareAndSwap(previous.revision,prepared.row),false);
+ assert.equal(await f.store.compareAndSwapExact(previous,{...prepared.row}),false);
+ assert.equal(await f.store.compareAndSwapExact({...previous},prepared.row),false);
+ // A forged same-generation encrypted update may not masquerade as an hourly validation.
+ assert.equal(await f.store.compareAndSwapExact(previous,{...prepared.row,generation:previous.generation}),false);
+ assert.deepEqual({...await f.store.read()},old);assert.equal(await f.store.compareAndSwapExact(previous,prepared.row),true);
+});
+test('moderator profile POST is exact operator-only same-origin consent; browser cannot supply arbitrary scopes or identity',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());f.sqlite.exec('CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT)');
+ for(const id of [actor,'tenant']){
+  f.sqlite.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run(id,id+'@test.invalid',id,'admin');
+  f.sqlite.prepare('INSERT INTO sessions VALUES (?,?,?)').run(id,await hashTwitchOAuthState(id+'-session'),'2099-01-01T00:00:00Z');
+ }
+ const post=(id,body,extra={})=>managedBotOperatorRoute(new Request(origin+MANAGED_OPERATOR_CONNECT,{method:'POST',headers:{Cookie:'sanci9517_session='+id+'-session',Origin:origin,'Content-Type':'application/json',...extra},body}),f.env,'site-default');
+ const enable='{"confirm":true,"mode":"enable_moderation"}',disable='{"confirm":true,"mode":"disable_moderation"}';
+ assert.equal((await post('tenant',enable)).status,404);assert.equal((await post(actor,enable,{Origin:'https://evil.test'})).status,403);
+ assert.equal((await post(actor,enable,{'Sec-Fetch-Site':'cross-site'})).status,403);
+ for(const body of ['{"confirm":false,"mode":"enable_moderation"}','{"confirm":true,"mode":"enable_moderation","scope":"channel:manage:broadcast"}','{"confirm":true,"mode":"enable_moderation","mode":"initial"}','{"confirm":true,"mode":"moderation"}'])assert.equal((await post(actor,body)).status,400);
+ const wrong=await post(actor,disable);assert.equal(wrong.status,409);assert.equal((await wrong.json()).code,'profile_change_not_allowed');
+ const started=await post(actor,enable);assert.equal(started.status,200);assert.equal(new URL((await started.json()).authorizeUrl).searchParams.get('scope'),enhancedScopes.join(' '));assert.equal(await f.store.read(),null);
+});
+test('scope upgrade callback cannot overwrite a concurrently claimed grant during token exchange',async t=>{
+ const f=setup();t.after(()=>f.sqlite.close());const old=await profileSeed(f),p=await startMode(f,'enable_moderation',now+1000,enhancedScopes),provider=profileProvider(p,enhancedScopes);
+ const claim={...old,revision:2,status:'refreshing'};
+ const interleave=async(url,init)=>{
+  if(init.method==='POST')assert.equal(await f.store.compareAndSwap(old.revision,claim),true);
+  return provider.fetcher(url,init);
+ };
+ assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',interleave,now+1000),'failed');
+ assert.deepEqual({...await f.store.read()},claim);assert.equal(provider.calls.length,2);
 });

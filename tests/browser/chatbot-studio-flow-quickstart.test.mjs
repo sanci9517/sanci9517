@@ -31,7 +31,7 @@ test("flow quick start validates literal keywords and event responses, previews 
  const quick=page.locator("#cb-flow-quick-start");
  await quick.locator("#cb-flow-quick-keyword").fill("több szó");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/teljes szó/);assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
  await quick.locator("#cb-flow-quick-keyword").fill("ÁRVÍZ");await quick.locator("#cb-flow-quick-text").fill("/ban valaki");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
- await quick.locator("#cb-flow-quick-text").fill("Szia {{user.display_name}}");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/változója/);
+ await quick.locator("#cb-flow-quick-text").fill("Szia {{stream.game}}");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/változója/);
  await quick.locator("#cb-flow-quick-text").fill("Hasznos szabály az árvízhez.");await quick.locator("#cb-flow-quick-preview").click();assert.equal((await parse()).flows.length,0);assert.match(await quick.locator(".cb-flow-quick-results").textContent(),/árvíz/);
  await quick.locator("#cb-flow-quick-text").fill("Új válasz.");assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
  await quick.locator("#cb-flow-quick-preview").click();await quick.locator("#cb-flow-quick-apply").click();const first=(await parse()).flows[0];assert.equal(first.enabled,false);assert.deepEqual(first.trigger,{kind:"chat.keyword",reference:"árvíz"});assert.equal(first.nodes[0].action.text,"Új válasz.");
@@ -101,7 +101,7 @@ test("FAQ batch preview is all-or-nothing, collision and stale checked, and crea
  await batch.locator("#cb-flow-faq-batch-add").click();await batch.locator("#cb-flow-faq-key-1").fill("discord");await batch.locator("#cb-flow-faq-reply-1").fill("Második.");
  await preview.click();assert.match(await status.textContent(),/2. sor.*már szerepel/);assert.ok(await apply.isDisabled());
  await batch.locator("#cb-flow-faq-key-1").fill("játék");await batch.locator("#cb-flow-faq-reply-1").fill("/ban valaki");await preview.click();assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/2. sor/);
- await batch.locator("#cb-flow-faq-reply-1").fill("Szia {{user.display_name}}!");await preview.click();assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/változója/);
+ await batch.locator("#cb-flow-faq-reply-1").fill("Szia {{stream.game}}!");await preview.click();assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/változója/);
  await batch.locator("#cb-flow-faq-reply-1").fill("A közös játék szabályai a leírásban vannak.");
  await preview.click();assert.ok(await apply.isEnabled());assert.match(await batch.locator("#cb-flow-faq-batch-preview-result").textContent(),/2 kikapcsolt folyamat/);assert.deepEqual((await parse()).flows,[existing]);
  await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});
@@ -121,4 +121,17 @@ test("FAQ batch capacity prevents partial additions",async t=>{
  await batch.locator("#cb-flow-faq-batch-preview").click();assert.ok(await batch.locator("#cb-flow-faq-batch-apply").isDisabled());
  assert.match(await batch.locator("#cb-flow-faq-batch-status").textContent(),/1 szabad folyamathely/);
  assert.deepEqual(JSON.parse(await page.locator("#draft").inputValue()).flows,existing);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("managed keyword role/chance presets are disabled drafts, template-safe, branch-limited and server-compiler valid",async t=>{
+ const {page,calls,errors}=await launch(t),quick=page.locator("#cb-flow-quick-start"),draft=page.locator("#draft"),read=async()=>JSON.parse(await draft.inputValue()),preview=quick.locator("#cb-flow-quick-preview"),apply=quick.locator("#cb-flow-quick-apply");
+ await quick.locator("#cb-flow-quick-template").selectOption("keyword-role");await quick.locator("#cb-flow-quick-role").selectOption("role.vip");await quick.locator("#cb-flow-quick-keyword").fill("VIPSEGÍTSÉG");
+ await quick.locator("#cb-flow-quick-text").fill("Szia {{user.id}}");await preview.click();assert.match(await quick.locator(".cb-flow-quick-results").textContent(),/Közös bot: nem támogatott/);
+ await quick.locator("#cb-flow-quick-text").fill("Szia {{user.display_name}}!");await preview.click();assert.ok(await apply.isEnabled());assert.equal((await read()).flows.length,0);assert.match(await quick.locator(".cb-flow-quick-results").textContent(),/Közös bot: helyi szerkezetileg támogatott/);
+ await apply.click();let f=(await read()).flows[0];assert.equal(f.enabled,false);assert.equal(f.trigger.reference,"vipsegítség");assert.equal(f.nodes[0].kind,"condition");assert.equal(f.nodes[0].variable,"role.vip");assert.equal(f.nodes[0].value,true);assert.equal(f.nodes[1].action.text,"Szia {{user.display_name}}!");assert.deepEqual(f.edges.map(e=>e.when),["true","false"]);assert.equal(f.nodes[2].kind,"stop");
+ assert.match(await page.locator("#cb-flow-faq-list").textContent(),/támogatott kulcsszavas feltétel/);assert.match(await page.locator("#chatbot-flow-editor").textContent(),/Saját bot:.*változója.*Közös bot: szerkezetileg támogatott/s);
+ await quick.locator("#cb-flow-quick-template").selectOption("keyword-chance");await quick.locator("#cb-flow-quick-chance").fill("101");await preview.click();assert.ok(await apply.isDisabled());assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/0–100/);
+ await quick.locator("#cb-flow-quick-chance").fill("25");await preview.click();assert.ok(await apply.isEnabled());await quick.locator("#cb-flow-quick-chance").fill("40");assert.ok(await apply.isDisabled());await preview.click();await apply.click();
+ const d=await read();assert.equal(d.flows.length,2);assert.equal(d.flows[1].nodes[0].kind,"chance");assert.equal(d.flows[1].nodes[0].percent,40);assert.ok(d.flows.every(f=>!f.enabled));assert.equal(compile(d).ok,true);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
 });

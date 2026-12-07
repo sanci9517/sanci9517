@@ -1,4 +1,4 @@
-import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary } from "../../core/twitch-content-library.ts";
+import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary, normalizeTwitchPublicMediaQuery, readTwitchPublicMedia, TWITCH_PUBLIC_MEDIA_KEYS } from "../../core/twitch-content-library.ts";
 import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
@@ -46,6 +46,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       route === 'content-library' ? ['kind','query','after','type','period','sort','featured','start','end'] :
       route === 'discovery' && kind === 'live-directory' ? ['kind',...liveFilterKeys] :
       route === 'discovery' && kind === 'chat-catalog' ? ['kind',...chatCatalogFilterKeys] :
+      route === 'discovery' && kind === 'public-media' ? ['kind',...TWITCH_PUBLIC_MEDIA_KEYS] :
       route === 'discovery' && kind === 'public-catalog' ? ['kind',...publicCatalogFilterKeys] :
       route === 'discovery' && kind === 'bits-leaderboard' ? ['kind',...leaderboardFilterKeys] : ['kind','query','after'];
     for (const key of url.searchParams.keys()) if (!allowedParams.includes(key) || url.searchParams.getAll(key).length !== 1) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
@@ -98,7 +99,11 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
   } else if (route === 'discovery') {
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
-    if (kind === 'public-catalog') {
+    if (kind === 'public-media') {
+      const filters = Object.fromEntries(TWITCH_PUBLIC_MEDIA_KEYS.filter(key=>url.searchParams.has(key)).map(key=>[key,url.searchParams.get(key)]));
+      if (!normalizeTwitchPublicMediaQuery(filters)) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      invoke = ctx => readTwitchPublicMedia({...ctx,filters});
+    } else if (kind === 'public-catalog') {
       const filters = Object.fromEntries(publicCatalogFilterKeys.filter(key=>url.searchParams.has(key)).map(key=>[key,url.searchParams.get(key)]));
       if (!normalizeTwitchPublicCatalogQuery(filters)) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
       invoke = ctx => readTwitchPublicCatalog({...ctx,filters});
@@ -222,7 +227,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     const privateRead = method === 'GET' && (
       route === 'audience' || route === 'developer-analytics' || route === 'content-library' ||
       (route === 'chat-actions' && kind === 'pinned') ||
-      (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory' || kind === 'chat-catalog' || kind === 'public-catalog' || kind === 'user-emotes')) ||
+      (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory' || kind === 'chat-catalog' || kind === 'public-catalog' || kind === 'public-media' || kind === 'user-emotes')) ||
       (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users' || kind === 'clip-download' || kind === 'clip-download-batch')) ||
       route === 'guest-star' || (route === 'user-extras' && kind === 'installed-extensions')
     );

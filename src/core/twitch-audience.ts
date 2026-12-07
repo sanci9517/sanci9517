@@ -32,12 +32,18 @@ function total(value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw malformed();
   return value;
 }
-export function normalizeTwitchAudienceQuery(input: { kind: unknown; query?: unknown; cursor?: unknown }): { kind: TwitchAudienceKind; userId?: string; cursor?: string } | null {
+export function normalizeTwitchAudienceQuery(input: { kind: unknown; query?: unknown; cursor?: unknown }): { kind: TwitchAudienceKind; userId?: string; userIds?: string[]; cursor?: string } | null {
   if (typeof input.kind !== "string" || !Object.hasOwn(TWITCH_AUDIENCE_SCOPES, input.kind)) return null;
-  if (input.query !== undefined && !id(input.query)) return null;
+  let userIds: string[] | undefined;
+  if (input.query !== undefined) {
+    if(typeof input.query!=="string"||input.query.length>3299)return null;
+    const ids=input.query.split(",");
+    if(!ids.every(id)||ids.length>100||new Set(ids).size!==ids.length||input.kind==="followers"&&ids.length!==1)return null;
+    userIds=ids;
+  }
   if (input.cursor !== undefined && !text(input.cursor, 4096)) return null;
-  if (input.query !== undefined && input.cursor !== undefined) return null;
-  return { kind: input.kind as TwitchAudienceKind, ...(input.query !== undefined ? {userId: input.query} : {}), ...(input.cursor !== undefined ? {cursor: input.cursor} : {}) };
+  if (userIds && input.cursor !== undefined) return null;
+  return { kind: input.kind as TwitchAudienceKind, ...(userIds?.length===1?{userId:userIds[0]}:userIds?{userIds}:{}), ...(input.cursor !== undefined ? {cursor: input.cursor} : {}) };
 }
 async function boundedBody(response: Response): Promise<Record<string, unknown>> {
   if (!response.body) throw malformed();
@@ -59,13 +65,15 @@ async function boundedBody(response: Response): Promise<Record<string, unknown>>
   } catch { try { await reader.cancel(); } catch {} throw malformed(); }
   finally { reader.releaseLock(); }
 }
-export async function readTwitchAudience(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchAudienceKind; userId?: string; cursor?: string }, fetchImpl = globalThis.fetch): Promise<TwitchAudiencePage> {
-  const request = normalizeTwitchAudienceQuery({kind:input.kind,query:input.userId,cursor:input.cursor});
+export async function readTwitchAudience(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchAudienceKind; userId?: string; userIds?: string[]; cursor?: string }, fetchImpl = globalThis.fetch): Promise<TwitchAudiencePage> {
+  if(input.userIds!==undefined&&(!Array.isArray(input.userIds)||input.userIds.some(value=>!id(value))||input.userId!==undefined))throw invalid();
+  const request = normalizeTwitchAudienceQuery({kind:input.kind,query:input.userIds?.join(",")??input.userId,cursor:input.cursor});
   if (!request || !id(input.broadcasterId) || !text(input.clientId,512) || typeof input.accessToken !== "string" || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken)) throw invalid();
   const followers = request.kind === "followers";
   const url = new URL(followers ? "https://api.twitch.tv/helix/channels/followers" : "https://api.twitch.tv/helix/subscriptions");
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  if (request.userId) url.searchParams.set("user_id", request.userId);
+  const exact=request.userIds??(request.userId?[request.userId]:null);
+  if(exact)for(const userId of exact)url.searchParams.append("user_id",userId);
   else {
     url.searchParams.set("first", String(PAGE_SIZE));
     if (request.cursor) url.searchParams.set("after", request.cursor);
@@ -81,11 +89,11 @@ export async function readTwitchAudience(input: { clientId: string; accessToken:
     throw new Error("TWITCH_AUDIENCE_"+code);
   }
   const body = await boundedBody(response);
-  if (!Array.isArray(body.data) || body.data.length > (request.userId ? 1 : PAGE_SIZE)) throw malformed();
+  if (!Array.isArray(body.data) || body.data.length > (exact ? exact.length : PAGE_SIZE)) throw malformed();
   const seen = new Set<string>();
   const items = body.data.map((value): Follower | Subscriber => {
     const row = record(value);
-    if (!id(row.user_id) || (request.userId && row.user_id !== request.userId) || seen.has(row.user_id) || typeof row.user_login !== "string" || !LOGIN.test(row.user_login) || !text(row.user_name,128)) throw malformed();
+    if (!id(row.user_id) || (exact && !exact.includes(row.user_id)) || seen.has(row.user_id) || typeof row.user_login !== "string" || !LOGIN.test(row.user_login) || !text(row.user_name,128)) throw malformed();
     seen.add(row.user_id);
     const base = {userId:row.user_id,userLogin:row.user_login,userName:row.user_name};
     if (followers) {
@@ -96,13 +104,13 @@ export async function readTwitchAudience(input: { clientId: string; accessToken:
     // Gifter identity and plan names are not required for this view; do not project them.
     return {...base,tier:Number(row.tier)/1000 as 1|2|3,isGift:row.is_gift};
   });
-  const count = request.userId && !followers ? null : total(body.total);
-  const points = followers || request.userId ? null : total(body.points);
-  const page = body.pagination === undefined && request.userId ? {} : record(body.pagination);
+  const count = exact && !followers ? null : total(body.total);
+  const points = followers || exact ? null : total(body.points);
+  const page = body.pagination === undefined && exact ? {} : record(body.pagination);
   const nextCursor = page.cursor === undefined || page.cursor === "" ? null : page.cursor;
-  if (nextCursor !== null && (!text(nextCursor,4096) || nextCursor === request.cursor || request.userId)) throw malformed();
+  if (nextCursor !== null && (!text(nextCursor,4096) || nextCursor === request.cursor || exact)) throw malformed();
   // Twitch can silently return total only if follower access is missing. On an
   // initial full-list request distinguish that response from an actual empty list.
-  if (followers && !request.userId && !request.cursor && count && !items.length && !nextCursor) throw new Error("TWITCH_AUDIENCE_FORBIDDEN");
-  return {items,total:count,points,nextCursor};
+  if (followers && !exact && !request.cursor && count && !items.length && !nextCursor) throw new Error("TWITCH_AUDIENCE_FORBIDDEN");
+  return {items:exact?exact.flatMap(id=>items.filter(item=>item.userId===id)):items,total:count,points,nextCursor};
 }

@@ -278,3 +278,71 @@ test("partial native EventSub list displays observations but blocks all mutation
   await stop.evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
   assert.equal(await page.evaluate(()=>window.__writes),0);
 });
+
+test("public media finder resolves category names, filters or exact IDs, safely previews and paginates without writes",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  await page.route("https://public-media.test/**",r=>r.fulfill({status:200,contentType:"text/html",body:html}));
+  await page.route("https://clips-media-assets.twitch.tv/**",r=>r.fulfill({status:200,contentType:"image/png",body:""}));
+  await page.goto("https://public-media.test/admin/twitch");
+  await page.evaluate(()=>{
+    window.__mediaCalls=[];window.__mediaWrites=[];
+    const respond=data=>Response.json({ok:true,data});
+    window.fetch=async (input,init={})=>{
+      const url=new URL(typeof input==="string"?input:input.url,location.origin);
+      if(init.method==="POST")window.__mediaWrites.push(url.pathname);
+      if(url.pathname==="/api/integrations")return respond({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:[],connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:[],accessTokenExpiresAt:"2099-01-01"}}]});
+      if(url.pathname==="/api/integrations/twitch/discovery"){
+        const p=Object.fromEntries(url.searchParams);window.__mediaCalls.push(p);
+        if(p.kind==="public-catalog")return respond({resource:p.resource,items:[{id:"509658",name:"Just Chatting"}],nextCursor:null});
+        if(p.kind==="public-media"){
+          const common={targetKind:p.targetKind,resource:p.resource,target:p.target||null};
+          if(p.after)return respond({...common,items:[],nextCursor:null});
+          const row={broadcasterId:"987",broadcasterName:"Public Channel",language:"hu",title:"<img src=x onerror=alert(1)>",viewCount:12,durationSeconds:30,createdAt:"2026-01-01T10:00:00.000Z"};
+          if(p.resource==="clips")return respond({...common,items:[{...row,id:"ClipSlug",featured:false,gameId:"509658",thumbnailUrl:"https://clips-media-assets.twitch.tv/clip.png",vodId:"456",vodOffset:42},{...row,id:"OtherSlug",title:"Other clip",featured:false,gameId:"509658",thumbnailUrl:"https://evil.test/image"}],nextCursor:"next/opaque=="});
+          return respond({...common,items:[{...row,id:"123",type:"archive",thumbnailUrl:null}],nextCursor:null});
+        }
+      }
+      if(url.pathname==="/api/integrations/twitch/insights")return respond({videos:{items:[]},clips:{items:[]},live:{status:"not_listed"}});
+      return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
+    };
+  });
+  await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+  await page.getByRole("tab",{name:"Tartalmak és analitika"}).click();
+  const section=page.locator(".twitch-public-media"),submit=section.getByRole("button",{name:"Nyilvános tartalom betöltése"});
+  await section.getByRole("heading",{name:"Nyilvános Twitch-videók és klipek"}).waitFor();
+  assert.ok(await submit.isDisabled());assert.deepEqual(await page.evaluate(()=>window.__mediaCalls),[]);
+  assert.equal(await section.getByRole("button",{name:"Következő 20 találat"}).isVisible(),false);
+  await section.getByLabel("Nyilvános tartalom típusa").selectOption("clips");
+  await section.getByLabel("Keresés módja").selectOption("game");
+  await section.getByLabel("Csatornanév (@login) vagy kategórianév").fill("Just Chatting");
+  await section.getByRole("button",{name:"Twitch-azonosító keresése"}).click();
+  await section.getByRole("button",{name:"Just Chatting (ID: 509658)"}).click();
+  assert.equal(await section.getByLabel("Pontos Twitch csatorna- vagy kategóriaazonosító").inputValue(),"509658");
+  await section.getByLabel("Nyilvános klipek kiemelése").selectOption("false");
+  await section.getByLabel("Nyilvános klip kezdődátuma (UTC)").fill("2026-01-01");assert.ok(await submit.isDisabled());
+  await section.getByLabel("Nyilvános klip záródátuma (UTC)").fill("2026-01-03");
+  await section.getByLabel("Twitch-oldal találatai (1–100)").fill("100");await submit.click();
+  await section.getByText("<img src=x onerror=alert(1)>",{exact:true}).waitFor();assert.equal(await section.locator("img").count(),0);
+  assert.equal(await section.getByRole("link",{name:"Nyilvános tartalom megnyitása Twitchen"}).first().getAttribute("href"),"https://clips.twitch.tv/ClipSlug");
+  assert.equal(await section.getByRole("link",{name:"Eredeti nyilvános VOD"}).getAttribute("href"),"https://www.twitch.tv/videos/456?t=42s");
+  await section.getByLabel("Képek betöltése a Twitch CDN-ről").check();
+  assert.equal(await section.locator("img").count(),1);assert.equal(await section.locator("img").getAttribute("referrerpolicy"),"no-referrer");
+  await section.getByRole("button",{name:"Következő Twitch-oldal"}).click();
+  await section.getByText("Nincs találat a megadott szűrőkkel.",{exact:true}).waitFor();
+  await section.getByRole("button",{name:"Előző Twitch-oldal"}).click();await section.getByText("Other clip",{exact:true}).waitFor();
+  const params={kind:"public-media",resource:"clips",targetKind:"game",target:"509658",first:"100",featured:"false",start:"2026-01-01",end:"2026-01-03"};
+  assert.deepEqual(await page.evaluate(()=>window.__mediaCalls),[{kind:"public-catalog",resource:"search-categories",query:"Just Chatting",first:"20"},params,{...params,after:"next/opaque=="},params]);
+  await section.getByLabel("Nyilvános tartalom típusa").selectOption("videos");
+  await section.getByLabel("Keresés módja").selectOption("ids");
+  const ids=section.getByLabel("Pontos tartalomazonosítók, vesszővel vagy új sorral (max. 100)");
+  await ids.fill("123, 123");assert.ok(await submit.isDisabled());
+  assert.equal(await section.getByLabel("Nyilvános videótípus").isVisible(),false);
+  await ids.fill("123\n456");await submit.click();await section.getByText(/1\/2 elérhető nyilvános tartalom/u).waitFor();
+  assert.deepEqual((await page.evaluate(()=>window.__mediaCalls)).at(-1),{kind:"public-media",resource:"videos",targetKind:"ids",ids:"123,456"});
+  assert.equal(await section.getByRole("button",{name:"Következő Twitch-oldal"}).isVisible(),false);
+  assert.equal(await section.getByRole("link",{name:"Nyilvános tartalom megnyitása Twitchen"}).getAttribute("href"),"https://www.twitch.tv/videos/123");
+  assert.deepEqual(await page.evaluate(()=>window.__mediaWrites),[]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

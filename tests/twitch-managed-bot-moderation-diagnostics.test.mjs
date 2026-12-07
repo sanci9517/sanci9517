@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
-import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
 import {serializeManagedCommandConfig} from "../src/core/twitch-managed-bot-keyword-replies.ts";
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
@@ -211,4 +212,22 @@ test('release history cap reports omitted releases; invalid tagged state fails c
  d=await readManagedModerationDiagnostics(f.env,SITE,now);
  assert.equal(d.code,'storage_unavailable');assert.equal(d.complete,false);assert.equal(d.windows,null);
  assert.doesNotMatch(JSON.stringify(d),/private-unknown|message-invalid|delivery-invalid/);
+});
+test('enhanced operator profile is redacted readiness only; generation change fences the existing signed runtime',async t=>{
+ const f=await fixture(t);await signed(f,'before-profile');
+ const store=createManagedBotOperatorGrantStore(f.env.DB),previous=await store.read();
+ const enhanced=[...operator.scopes,'user:read:moderated_channels','moderator:manage:warnings','moderator:manage:chat_messages','moderator:manage:banned_users'];
+ const prepared=await prepareReplacementManagedBotGrant(f.env,previous,'upgrade_access','upgrade_refresh',async()=>Response.json({...operator,scopes:enhanced}),now+1000,'moderation');
+ assert.equal(prepared.code,'prepared');assert.equal(await store.compareAndSwapExact(previous,prepared.row),true);
+ const d=await readManagedModerationDiagnostics(f.env,SITE,now+1000);
+ assert.equal(d.code,'ready');assert.equal(d.enforcement.operatorGrantProfile,'moderation');assert.equal(d.enforcement.operatorGrantReady,true);
+ assert.deepEqual(d.enforcement.missingOperatorScopes,[]);assert.equal(d.enforcement.available,false);assert.equal(d.enforcement.automaticBanAvailable,false);
+ assert.doesNotMatch(JSON.stringify(d),/upgrade_access|upgrade_refresh|operator_access|operator_refresh/);
+ // The old release is still stored but the operator epoch changed. A fresh
+ // matching signed notification cannot enter the old active moderation lane.
+ await signed(f,'stale-profile','private phrase text',now+2000);
+ assert.equal(f.sqlite.prepare('SELECT count(*) n FROM chatbot_moderation_events').get().n,1);
+ assert.equal(f.sqlite.prepare('SELECT count(*) n FROM twitch_managed_chatbot_command_receipts').get().n,0);
+ const stale=await readManagedModerationDiagnostics(f.env,SITE,now+3601000);
+ assert.equal(stale.enforcement.operatorGrantProfile,'moderation');assert.equal(stale.enforcement.operatorGrantReady,false);assert.equal(stale.enforcement.available,false);
 });

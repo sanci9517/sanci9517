@@ -4,8 +4,15 @@
  * https://dev.twitch.tv/docs/authentication/validate-tokens/
  * https://dev.twitch.tv/docs/authentication/refresh-tokens/
  */
-import { TWITCH_BOT_SCOPES } from "./twitch-chatbot-oauth.ts";
+import { TWITCH_BOT_SCOPES,TWITCH_BOT_MODERATION_SCOPES } from "./twitch-chatbot-oauth.ts";
 
+export type ManagedBotGrantProfile="chat"|"moderation";
+const CHAT_PROFILE_SCOPES=Object.freeze([...TWITCH_BOT_SCOPES]);
+const MODERATOR_PROFILE_SCOPES=Object.freeze([...CHAT_PROFILE_SCOPES,...TWITCH_BOT_MODERATION_SCOPES]);
+export const isManagedBotGrantProfile=(v:unknown):v is ManagedBotGrantProfile=>v==="chat"||v==="moderation";
+/** Exactly two approved least-privilege profiles, never arbitrary browser or
+ * provider scope lists. Environment credentials retain the chat-only default. */
+export const managedBotGrantProfileScopes=(profile:ManagedBotGrantProfile):readonly string[]=>profile==="moderation"?MODERATOR_PROFILE_SCOPES:CHAT_PROFILE_SCOPES;
 export type ManagedBotCredentialBindings = {
   TWITCH_CLIENT_ID?: string;
   TWITCH_MANAGED_BOT_USER_ID?: string;
@@ -64,9 +71,9 @@ async function readBoundedJSON(response:Response):Promise<unknown> {
   } finally {reader.releaseLock();}
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
-async function check(env:ManagedBotCredentialBindings,token:unknown,purpose:ManagedBotCredentialReport["purpose"],fetcher:typeof fetch,now:number):Promise<ManagedBotCredentialReport> {
+async function check(env:ManagedBotCredentialBindings,token:unknown,purpose:ManagedBotCredentialReport["purpose"],fetcher:typeof fetch,now:number,profile:ManagedBotGrantProfile):Promise<ManagedBotCredentialReport> {
   const status=(code:ManagedBotCredentialCode,details?:Details)=>report(purpose,code,details);
-  if(!isConfig(env))return status("operator_unconfigured");
+  if(!isConfig(env)||!isManagedBotGrantProfile(profile))return status("operator_unconfigured");
   if(!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-MAX_TTL_SECONDS*1000)return status("clock_invalid");
   if(token===undefined||token===null||token==="")return status("credential_missing");
   if(typeof token!=="string"||!CREDENTIAL.test(token))return status("credential_invalid");
@@ -86,13 +93,13 @@ async function check(env:ManagedBotCredentialBindings,token:unknown,purpose:Mana
     if(!Array.isArray(fields.scopes)||fields.scopes.length>256||!fields.scopes.every(v=>typeof v==="string"&&SCOPE.test(v))||
       typeof fields.expires_in!=="number"||!Number.isSafeInteger(fields.expires_in)||fields.expires_in<0||fields.expires_in>MAX_TTL_SECONDS)return status("provider_unavailable");
     const scopes=new Set<string>(fields.scopes);
-    const required=new Set<string>(TWITCH_BOT_SCOPES);
-    const missingScopes=Object.freeze(TWITCH_BOT_SCOPES.filter(v=>!scopes.has(v)));
+    const expected=managedBotGrantProfileScopes(profile),required=new Set<string>(expected);
+    const missingScopes=Object.freeze(expected.filter(v=>!scopes.has(v)));
     const unexpectedScopeCount=[...scopes].filter(v=>!required.has(v)).length;
     const details={missingScopes,unexpectedScopeCount};
     if(missingScopes.length)return status("scope_missing",details);
-    // Central credentials should have only shared chat scopes. Keep elevated
-    // moderation and broadcaster grants on individual tenant connections.
+    // Reject unexpected capabilities. The selected profile is bound to the
+    // encrypted operator grant/consent attempt, not inferred from Twitch.
     if(unexpectedScopeCount)return status("scope_excess",details);
     const expiresAt=now+fields.expires_in*1000;
     if(expiresAt<=now+EXPIRY_MARGIN_MS)return status("expires_soon",{...details,expiresAt});
@@ -104,7 +111,11 @@ async function check(env:ManagedBotCredentialBindings,token:unknown,purpose:Mana
  * refresh it, or certify an activation. Never expose this to a tenant.
  */
 export function verifyConfiguredManagedBotCredential(env:ManagedBotCredentialBindings,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotCredentialReport>{
-  return check(env,env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN,"configured",fetcher,now);
+  return check(env,env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN,"configured",fetcher,now,"chat");
+}
+/** Internal validation of an explicitly selected sealed D1 grant profile. */
+export function verifyManagedBotProfileCredential(env:ManagedBotCredentialBindings,profile:ManagedBotGrantProfile,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotCredentialReport>{
+  return check(env,env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN,"configured",fetcher,now,profile);
 }
 /** Validate a prospective replacement before the operator updates secret
  * bindings out-of-band. Candidate must come from a trusted secret input, never
@@ -112,7 +123,7 @@ export function verifyConfiguredManagedBotCredential(env:ManagedBotCredentialBin
  * This is not a rotation command and never revokes the existing credential.
  */
 export function verifyManagedBotRotationCandidate(env:ManagedBotCredentialBindings,candidate:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotCredentialReport>{
-  return check(env,candidate,"rotation_candidate",fetcher,now);
+  return check(env,candidate,"rotation_candidate",fetcher,now,"chat");
 }
 export type ManagedBotCredentialNextStep = "verify_now" | "check_provider_later" | "configure_operator" | "reauthorize_operator" | "review_least_privilege" | "prepare_rotation" | "candidate_ready_for_operator" | "no_action";
 /** Read-only advisory schedule for an in-process report. Never use as an

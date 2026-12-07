@@ -101,3 +101,32 @@ test("Bits leaderboard is scope-aware, provider-date bounded, on-demand, and sup
   assert.deepEqual(requests[1],{method:"GET",params:{kind:"bits-leaderboard",period:"all",count:"100"}});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test("subscriber batch validates input, sends one opt-in read, reports partial results without a global count",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  let calls=[];
+  await page.route("https://subscriber.test/**",r=>{
+    const url=new URL(r.request().url());
+    if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:["channel:read:subscriptions"],accessTokenExpiresAt:"2099-01-01"}}]}}});
+    if(url.pathname==="/api/integrations/twitch/audience"){calls.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});return r.fulfill({json:{ok:true,data:{items:[{userName:"<img src=x onerror=alert(1)>",userLogin:"test_user",userId:"234",tier:2,isGift:false}],total:null,points:null,nextCursor:null}}});}
+    if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
+    return r.fulfill({status:200,contentType:"text/html",body:html});
+  });
+  await page.goto("https://subscriber.test/admin/twitch#twitch-community");await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+  const section=page.locator(".twitch-audience"),viewer=section.getByLabel("Twitch felhasználó ID (opcionális)"),submit=section.getByRole("button",{name:"Közönség betöltése"});
+  await section.getByRole("heading",{name:"Követők és feliratkozók"}).waitFor();
+  assert.equal(await section.getByLabel("Közönség típusa").inputValue(),"subscribers");assert.deepEqual(calls,[]);
+  await viewer.fill("234,234");assert.ok(await submit.isDisabled());
+  await viewer.fill(Array.from({length:101},(_,i)=>String(i+1)).join(","));assert.ok(await submit.isDisabled());
+  await viewer.fill("234, 345");assert.ok(await submit.isEnabled());await submit.click();
+  await section.getByText(/1\/2 feliratkozó megtalálható/u).waitFor();
+  assert.equal(await section.locator("img").count(),0);
+  assert.equal(await section.getByRole("button",{name:"Következő oldal"}).isVisible(),false);
+  assert.doesNotMatch(await section.innerText(),/Feliratkozók összesen|Feliratkozói pontok/);
+  assert.deepEqual(calls,[{method:"GET",params:{kind:"subscribers",query:"234,345"}}]);
+  await section.getByLabel("Közönség típusa").selectOption("followers");
+  await viewer.fill("123,456");assert.ok(await submit.isDisabled());
+  assert.equal(await section.locator(".extra-twitch-record").count(),0);
+});

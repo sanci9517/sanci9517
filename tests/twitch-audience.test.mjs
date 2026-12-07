@@ -139,3 +139,23 @@ test("audience response validation rejects fallback counts, foreign rows and mal
   await assert.rejects(()=>readTwitchAudience(base,async()=>new Response("provider secret",{status:429})),/RATE_LIMITED/);
   await assert.rejects(()=>readTwitchAudience(base,async()=>new Response("x".repeat(262145))),/INVALID_RESPONSE/);
 });
+
+test("exact subscriber batch supports up to 100 repeated user IDs without exposing nonmatching private metadata", async t=>{
+  const f=await fixture(t);f.connect(["channel:read:subscriptions"]);
+  const route=(query,user="admin")=>f.route("audience",{query,user});
+  await expectStatus(await route("?kind=subscribers&query=1,2","viewer"),403);
+  for(const query of ["?kind=followers&query=1,2","?kind=subscribers&query=1,1","?kind=subscribers&query=1,%202","?kind=subscribers&query=1,2&after=x","?kind=subscribers&query="+Array.from({length:101},(_,i)=>String(i+1)).join(",")])await expectStatus(await route(query),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  assert.equal(f.calls.length,0);
+  const subscriber=id=>({broadcaster_id:BROADCASTER,user_id:id,user_login:"user_"+id,user_name:"Viewer",is_gift:false,tier:"1000",gifter_id:"ignored"});
+  f.setRespond((u,i)=>{assert.equal(i.method,"GET");assert.equal(u.pathname,"/helix/subscriptions");assert.equal(u.searchParams.get("broadcaster_id"),BROADCASTER);assert.deepEqual(u.searchParams.getAll("user_id"),["123","456","789"]);assert.equal(u.searchParams.has("first"),false);return Response.json({data:[subscriber("789"),subscriber("123")]});});
+  const response=await route("?kind=subscribers&query=123,456,789");assert.match(response.headers.get("cache-control"),/no-store/);
+  const result=(await expectStatus(response,200)).data;
+  assert.deepEqual(result.items.map(item=>item.userId),["123","789"]);
+  assert.equal(result.total,null);assert.equal(result.points,null);assert.equal(result.nextCursor,null);assert.doesNotMatch(JSON.stringify(result),/gifter|ignored/);assert.equal(f.calls.length,1);assert.equal(f.audit().length,0);
+  for(const data of [[subscriber("999")],[subscriber("123"),subscriber("123")],[{...subscriber("123"),broadcaster_id:"999"}]]){
+    f.setRespond(()=>Response.json({data}));
+    await expectStatus(await route("?kind=subscribers&query=123,456,789"),502,"TWITCH_EXTRA_INVALID_RESPONSE");
+  }
+  f.setRespond(()=>{f.connect([]);return Response.json({data:[subscriber("123")]});});
+  await expectStatus(await route("?kind=subscribers&query=123,456,789"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+});

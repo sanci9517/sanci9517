@@ -135,8 +135,23 @@ const activityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf
 if(createHash("sha256").update(readFileSync(resolve(root,timerActivityMigration.path))).digest("hex")!==timerActivityMigration.sha256||migrations.includes(timerActivityMigration.name))throw new Error("0064 exact hash or migration isolation mismatch");
 if(activityApplied){
  expectedNames.push(timerActivityMigration.name);expectedPaths.set(timerActivityMigration.name,timerActivityMigration.path);
- if(candidateManifest.length!==0||JSON.stringify(manualManifest.find(e=>e.name===timerActivityMigration.name))!==JSON.stringify(timerActivityMigration))throw new Error("0064 manual ledger mismatch");
-}else if(JSON.stringify(candidateManifest)!==JSON.stringify([timerActivityMigration])||activityConfig.vars?.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")throw new Error("0064 must remain review-only and runtime-gated until verified manual apply");
+ if(candidateManifest.some(e=>e.name===timerActivityMigration.name)||JSON.stringify(manualManifest.find(e=>e.name===timerActivityMigration.name))!==JSON.stringify(timerActivityMigration))throw new Error("0064 manual ledger mismatch");
+}else if(JSON.stringify(candidateManifest.find(e=>e.name===timerActivityMigration.name))!==JSON.stringify(timerActivityMigration)||activityConfig.vars?.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")throw new Error("0064 must remain review-only and runtime-gated until verified manual apply");
+// 0065 is additive and isolated from automatic migrations; its runtime flag
+// can only be enabled after exact manual application has been recorded.
+const loyaltyMigration={
+ name:"0065_twitch_managed_chatbot_loyalty.sql",
+ path:"scripts/pending/0065_twitch_managed_chatbot_loyalty.sql",
+ sha256:"9a7e9c572321a04bfb3ebf0bbf568c082cab1b4ddacd88dc89e64fe6670d084e"
+};
+if(createHash("sha256").update(readFileSync(resolve(root,loyaltyMigration.path))).digest("hex")!==loyaltyMigration.sha256||migrations.includes(loyaltyMigration.name))throw new Error("0065 exact hash or migration isolation mismatch");
+const loyaltyApplied=manualManifest.some(e=>e.name===loyaltyMigration.name);
+if(loyaltyApplied){
+ expectedNames.push(loyaltyMigration.name);expectedPaths.set(loyaltyMigration.name,loyaltyMigration.path);
+ if(JSON.stringify(manualManifest.find(e=>e.name===loyaltyMigration.name))!==JSON.stringify(loyaltyMigration)||activityConfig.vars?.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY!=="enabled")throw new Error("0065 applied ledger or flag mismatch");
+}else if(JSON.stringify(candidateManifest.find(e=>e.name===loyaltyMigration.name))!==JSON.stringify(loyaltyMigration)||activityConfig.vars?.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY==="enabled")throw new Error("0065 must remain review-only and gated until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[])];
+if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||

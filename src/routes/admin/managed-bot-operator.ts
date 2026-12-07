@@ -29,8 +29,10 @@ export async function managedBotOperatorRoute(request:Request,env:Env,siteId:str
       const body=new TextDecoder().decode(bytes.subarray(0,size));
       const initial=/^\s*\{\s*"confirm"\s*:\s*true\s*\}\s*$/u.test(body);
       const recovery=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"reauthorize"\s*\}\s*$/u.test(body);
-      if(body.length>128||(!initial&&!recovery))return reject(400);
-      const result=await beginManagedOperatorOAuth(env,actor.id,Date.now(),recovery?"reauthorize":"initial");
+      const enable=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"enable_moderation"\s*\}\s*$/u.test(body);
+      const disable=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"disable_moderation"\s*\}\s*$/u.test(body);
+      if(body.length>128||(!initial&&!recovery&&!enable&&!disable))return reject(400);
+      const result=await beginManagedOperatorOAuth(env,actor.id,Date.now(),enable?"enable_moderation":disable?"disable_moderation":recovery?"reauthorize":"initial");
       return Response.json(result,{status:result.code==="authorization_required"?200:result.code==="unavailable"?503:409,headers});
     }
     if(url.pathname===MANAGED_OPERATOR_CALLBACK){

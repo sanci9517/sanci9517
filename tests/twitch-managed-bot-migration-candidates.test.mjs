@@ -6,7 +6,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url));
 test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned applied manual and absent from review/automatic chains',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
  const names=['0054_twitch_managed_bot_registration.sql','0055_twitch_managed_bot_operator_grant.sql','0056_twitch_managed_bot_operator_oauth.sql','0057_twitch_managed_bot_registration_correlation.sql','0058_twitch_managed_chatbot_commands.sql','0059_twitch_managed_chatbot_timers.sql','0060_twitch_managed_registration_recovery.sql','0061_twitch_managed_registration_paired_recovery.sql'];
- assert.ok(review.every(x=>x.name==='0064_twitch_managed_chatbot_timer_activity_v2.sql'));
+ assert.ok(review.every(x=>['0064_twitch_managed_chatbot_timer_activity_v2.sql','0065_twitch_managed_chatbot_loyalty.sql'].includes(x.name)));
  const entries=manual.filter(x=>names.includes(x.name));assert.deepEqual(entries.map(x=>x.name),names);
  for(const entry of entries){
   assert.equal(entry.path,'scripts/pending/'+entry.name);
@@ -25,3 +25,14 @@ test('0054, 0055, 0056, 0057, 0058, 0059, 0060 and 0061 stay exact hash-pinned a
  if(candidate)assert.notEqual(config.vars.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY,'enabled');
  else assert.equal(config.vars.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY,'enabled');
  });
+
+test('0065 loyalty schema stays exact, additive and manual-only; reviewed candidates cannot enable runtime',()=>{
+ const name='0065_twitch_managed_chatbot_loyalty.sql',path='scripts/pending/'+name;
+ const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
+ const candidate=review.find(x=>x.name===name),applied=manual.find(x=>x.name===name);
+ assert.notEqual(Boolean(candidate),Boolean(applied));
+ assert.deepEqual(candidate??applied,{name,path,sha256:createHash('sha256').update(read(path)).digest('hex')});
+ assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
+ if(candidate)assert.notEqual(config.vars.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY,'enabled');
+ else assert.equal(config.vars.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY,'enabled');
+});
