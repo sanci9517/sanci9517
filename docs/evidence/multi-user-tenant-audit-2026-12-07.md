@@ -52,3 +52,20 @@ A kiadás előtti production D1 ellenőrzés kizárólag SELECT-et használt: a 
 **Határ:** ez lezárja a default-site schedule/artwork write-fence versenyhibájának kód- és célzott tesztjavítását. Nem zárja le a teljes multi-tenant acceptance-et, `77.44.7.F`-et, F4 onboarding/invitation/account recovery-t, custom template lifecycle-t, kétfiókos E2E-t, D-blokkot vagy a teljes Editort; ezek a [kanonikus tervben](../SANCI9517-CREATOR-PLATFORM-PLAN.md) továbbra is OPEN / NOT CERTIFIED.
 
 **Mérés:** a tévesen helyi `b98a908abc23b57b56afc4917f08619dea42a744` revisionre indult dev-metrics futás `20261207120804-4b4ea84c` **INTERRUPTED**, `measured_seconds=null`; az idő/ETA nincs a teljesítési mérésbe számítva.
+
+
+## Runtime javítás utókövetése — minden oldalírás tagsági verseny ellen védve (2026-12-07 13:05 UTC)
+
+Az audit következő konkrét hibája az volt, hogy az előzetes `requireSiteGrant` és az adatbázis-írási batch között visszavont vagy alacsonyabb szerepkörre váltott site-tagság még nem minden oldalkezelési ágon volt újraellenőrizve. A javítás a pontos kódcommitban található: [`375a67ac32fa26447df435280ea8738a6689802b`](https://github.com/sanci9517/sanci9517/commit/375a67ac32fa26447df435280ea8738a6689802b), szülője a `v2/foundation` akkori `68725062fdc478da488a7210e6165d91be7e4319` HEAD.
+
+A `admin/pages` POST/PATCH/DELETE írási ágai most az atomi SQL batch-ben ellenőrzik a tagság státuszát, site és user aktivitását, valamint az editor jogosultságot. Ez lefedi a lap létrehozását és másolását, metaadat/sorrend módosítását, szülő-hozzárendelést, archiválást/helyreállítást és törlést. A revision és audit írások csak akkor történnek, ha a védett elsődleges módosítás sikerült; race esetén a handler ismét ellenőrzi a jogosultságot, így 403-at ad vissza és nem hagy félkész revíziót vagy audit-eseményt. A kikapcsolt legacy enforcement viselkedése a korábbi első-site szerződés szerint marad.
+
+**Új race regresszió:** a teszt az előzetes auth és az atomi batch közé illeszt tagság-visszavonást vagy role downgrade-et. Létrehozás, metaadat-mentés, archive, duplicate, set-parent, sort-order és delete mind 403-mal tér vissza; az érintett page, revision, audit és sorrend snapshot változatlan. Az előzetes célzott teszt először 200-zal reprodukálta a létrehozási hibát; a javítás után a teljes tenant pages/editor regresszió **26/26 PASS**. A page-sort, archive és duplicate célzott regressziós fájlokkal együtt **4/4 PASS**; `npm run typecheck` és whitespace/diff ellenőrzés **PASS**. A teljes `npm run test:web013` helyben nem futott le ebben a körben.
+
+**Kiadás:** Wrangler `deploy --dry-run` **PASS**, migrációt nem alkalmazott. A kódcommit fast-forwardként a `v2/foundation` ágra került. Cloudflare deployment `b40e65d1-155d-41dc-8aa0-ed387b098735`; Worker verzió `a247fee7-d258-4402-b5bc-77b481573ab3`, **100% traffic**. Az exact-SHA Production Worker source smoke workflow `47825941525` **SUCCESS**: az éles `/api/health` HTTP **200**, és minden ellenőrzött publikus forrás SHA-256 egyezett.
+
+Exact-SHA CI rögzítéskor: F0 baseline `47825941895` **SUCCESS**; Twitch Integration Check `47825941971` **SUCCESS**; Editor Core `47825942296` még **IN_PROGRESS** a valódi Worker médiafeltöltési, izolált D1/R2 lépésnél, ezért teljes Editor CI-siker nem állítható. Két külön creator account teljes elfogadási tesztje továbbra is nyitott.
+
+**Production D1 preflight:** SELECT-only táblalista és sorszám-ellenőrzés. A szükséges `sites`, `site_memberships`, `pages`, `editor_revisions`, `audit_log` táblák jelen vannak; lekérdezett sorok: 1, 1, 27, 490, 851. Minden SQL statement `rows_written=0`, `changes=0`, `changed_db=false`. Migráció, production adatírás és R2-művelet nem történt; új költség **0 Ft**.
+
+**Határ:** ez lezárja a pages-route írási versenyhibájának kód- és race-regresszióját. Nem bizonyítja a teljes kétfiókos platform elfogadását: `77.44.7.F`, F4, sablon-életciklus, onboarding és teljes Visual Editor továbbra is **OPEN / NOT CERTIFIED**.
