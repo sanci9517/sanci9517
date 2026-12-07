@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261207141905-b36c1843",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T14:19:05.207Z",
+  "finished_at": "2026-12-07T14:32:36.233Z",
+  "wall_seconds": 811,
+  "paused_seconds": 0,
+  "measured_seconds": 811,
+  "status": "pass",
+  "kind": "code",
+  "summary": "A tenant-jogosultság végleges ellenőrzését kiterjesztettem a navigációra, beállításokra és Brand Kitre; a visszavont szerepkör tesztelvárását 403-ra igazítottam.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/ade0dd5d50e8d060525fdbb628d5a6de5152c18f",
+    "https://github.com/sanci9517/sanci9517/commit/3a4294b555817570f89e2115291db07e44ca1356"
+  ],
+  "checks": "affected tests: navigation 4/4, scoped settings 8/8, presentation 7/7; admin-stage regression 3/3 after 403 expectation; typecheck pass; Wrangler dry-run pass; production D1 SELECT preflight zero writes; Cloudflare exact-source build success and 100% deployment; exact-SHA smoke health HTTP 200/public hashes pass; Editor Core CI running, F0 baseline failed on stale 409 assertion and is corrected.",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "finished_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
