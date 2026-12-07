@@ -33,3 +33,22 @@ A két külön site legyen az alapértelmezett két külön creator izolációs 
 - A dokumentációs commit a `v2/foundation` pontos jelenlegi fájára épül, és nem módosít runtime kódot, production D1-et, R2-t, secretet vagy Worker-beállítást. Új költség nem keletkezett.
 
 **Státusz:** tenant izolációs alap van, teljes többfelhasználós platform **OPEN / NOT CERTIFIED**; 77.44.7.F és F4 nyitva marad.
+
+
+## Runtime javítás utókövetése — default-site write fence (2026-12-07 12:34 UTC)
+
+Az audit fenti nyitott hibáját a következő pontos commit javította: [`d7ba398db3e81ab931048d74c6153387d8afeac3`](https://github.com/sanci9517/sanci9517/commit/d7ba398db3e81ab931048d74c6153387d8afeac3), szülője az akkori `v2/foundation` HEAD `d1d4a0b08e1c38039e4e737afdd870382133de96`. A korábbi nyitott megállapítás az audit pillanatképére vonatkozott; ez az utókövetés azt felülírja erre a konkrét hibaszeletre.
+
+A `tenantMutationFence` most a `SITE_MEMBERSHIP_ENFORCEMENT=enabled` módban a `site-default` íróműveleteknél is az atomi SQL feltételben ellenőrzi az aktív membershipet, aktív site-ot, aktív felhasználót és megengedett szerepkört. A legacy fallback csak kikapcsolt enforcement mellett marad. A schedule route és schedule artwork route is az éles gate értékét adja át. Az új regresszió három race-esetet fed: default-site tagság-visszavonás schedule create közben, szerepkör viewerre csökkentése create közben, valamint tagság-visszavonás artwork írás közben. A visszautasított műveleteknél nincs schedule rekord és nincs sikeres artwork audit.
+
+**Ellenőrzés:** a célzott `web013-tenant-admin-stage` regresszió **3/3 PASS**; `npm run test:schedule`, `npm run typecheck`, `npm run test:web013:migration-gate`, `sanci-fixed-shell` **3/3 PASS**, `git diff --check` **PASS**. A teljes `npm run test:web013` nem zárult le: a futás több percig lógott, megszakítottuk; **nem PASS**, a célzott regressziók nem helyettesítik.
+
+**Exact-SHA kiadás:** Cloudflare Build UUID `35462f68-1314-4dba-b870-80a2f0be251f` a pontos `d7ba398db3e81ab931048d74c6153387d8afeac3` forrásból sikerült; a build `npm run typecheck`, a release `npm run deploy:safe` parancsot használt. Cloudflare deployment `9fa175de-d3fe-4e15-9f35-ebdd8ebba6b7`; Worker version `6a217e8c-11b3-4fd1-8c6f-1cdc3efa946a`, **100% traffic**. Az exact-SHA Production Worker source smoke workflow `47820784239` **SUCCESS**: `/api/health` HTTP **200** és a workflow által vizsgált publikus assetek SHA-256 egyeznek; ebben a commit-tartományban publikus fájl nem változott.
+
+**Exact-SHA hosted CI állapot rögzítésekor:** F0 baseline `47820784151` és Twitch Integration Check `47820784223` **SUCCESS**. Editor Core `47820784130` még **IN_PROGRESS** a valódi Worker media upload isolated D1/R2 lépésnél; a további browser-layout, admin mobil, schedule és scope ellenőrzések még pendingek. Ezekre PASS nem állítható. A két külön éles creator-account elfogadás továbbra sincs elvégezve.
+
+A kiadás előtti production D1 ellenőrzés kizárólag SELECT-et használt: a szükséges táblák jelen voltak, a default membership és schedule lekérdezések eredménye 1 és 7; minden statement `rows_written=0`, `changed_db=false`. Production migráció/adatírás és R2-művelet nem történt. Új költség: **0 Ft**; új függőség nincs.
+
+**Határ:** ez lezárja a default-site schedule/artwork write-fence versenyhibájának kód- és célzott tesztjavítását. Nem zárja le a teljes multi-tenant acceptance-et, `77.44.7.F`-et, F4 onboarding/invitation/account recovery-t, custom template lifecycle-t, kétfiókos E2E-t, D-blokkot vagy a teljes Editort; ezek a [kanonikus tervben](../SANCI9517-CREATOR-PLATFORM-PLAN.md) továbbra is OPEN / NOT CERTIFIED.
+
+**Mérés:** a tévesen helyi `b98a908abc23b57b56afc4917f08619dea42a744` revisionre indult dev-metrics futás `20261207120804-4b4ea84c` **INTERRUPTED**, `measured_seconds=null`; az idő/ETA nincs a teljesítési mérésbe számítva.
