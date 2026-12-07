@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207221805-fa3f24c4",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T22:18:05.235Z",
+  "finished_at": "2026-12-07T22:34:12.936Z",
+  "wall_seconds": 968,
+  "paused_seconds": 0,
+  "measured_seconds": 968,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant moderation UI, Twitch media and EventSub guards, managed chatbot dry-run editor and exact session safety; verified runtime rollout and repaired test-only hosted regression.",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-chatbot-tenant-moderation-media-eventsub.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
