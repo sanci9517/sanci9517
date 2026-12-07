@@ -54,7 +54,7 @@ function baseUrl(input: { broadcasterId: string; moderatorId: string }): URL {
 
 async function request(url: URL, clientId: string, accessToken: string, method: string): Promise<Response> {
   try {
-    return await fetch(url, { method, headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(6_000) });
+    return await fetch(url, { method, headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, ...(method === "GET" ? { redirect: "manual" as const } : {}), signal: AbortSignal.timeout(6_000) });
   } catch (cause) {
     if (method !== "GET") throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
     throw new Error(cause instanceof Error && cause.name === "TimeoutError" ? "TWITCH_UNBAN_REQUESTS_TIMEOUT" : "TWITCH_UNBAN_REQUESTS_UNAVAILABLE");

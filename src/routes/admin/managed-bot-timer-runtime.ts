@@ -1,5 +1,7 @@
 import type {Env} from "../../types/env";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
+import {getSessionToken} from "../../core/auth/session";
+import {sessionLookupHash} from "../../core/auth/require-auth";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {readManagedTimerStatus,activateManagedTimers,pauseManagedTimers} from "../../core/twitch-managed-bot-timer-store";
 export const MANAGED_TIMER_RUNTIME_ADMIN_PATH="/api/admin/chatbot/managed-timer-runtime";
@@ -38,11 +40,14 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
-  const actorId=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?actor.id:undefined,now=Date.now();
+  const enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",token=getSessionToken(request);
+  const sessionHash=enforce&&token?await sessionLookupHash(request,env,token,siteId):null;
+  if(enforce&&!sessionHash)return reject(403);
+  const authorization=sessionHash?{userId:actor.id,sessionHash}:undefined,now=Date.now();
   const result=await (action.action==="activate"
-   ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion,now,actorId)
-   :pauseManagedTimers(env,siteId,action.expectedTimerActivationVersion,now,actorId));
+   ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion,now,authorization)
+   :pauseManagedTimers(env,siteId,action.expectedTimerActivationVersion,now,authorization));
   const success=action.action==="activate"?result.active:result.code==="paused";
-  return Response.json(result,{status:success?200:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
+  return Response.json(result,{status:success?200:result.code==="authorization_changed"?403:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
  }catch{return reject(503);}
 }

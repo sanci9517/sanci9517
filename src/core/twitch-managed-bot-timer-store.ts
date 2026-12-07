@@ -26,15 +26,22 @@ type DraftRow={draftRevision:number;draftJson:string};
 type TimerRow={siteId:string;commandActivationVersion:number;timerActivationVersion:number;draftRevision:number;attemptId:string;channelUserId:string;timersJson:string;paused:number;activatedAtMs:number;updatedAtMs:number};
 type StateRow={timerId:string;lastProcessedAt:number;lastSuccessAt:number|null;rotationJson:string|null;lastResult?:string|null;lastReason?:string|null};
 const COLS="site_id AS siteId,command_activation_version AS commandActivationVersion,timer_activation_version AS timerActivationVersion,draft_revision AS draftRevision,attempt_id AS attemptId,channel_user_id AS channelUserId,timers_json AS timersJson,paused,activated_at_ms AS activatedAtMs,updated_at_ms AS updatedAtMs";
-// HTTP callers pass the authenticated admin; internal callers establish the
-// authorization boundary. Re-evaluate the exact member at the mutation CAS
-// because reconciliation awaits Twitch before activation.
-function adminFence(siteId:string,actorId?:string){
- return actorId===undefined?{sql:"1",values:[]}:{sql:"EXISTS(SELECT 1 FROM site_memberships m JOIN users u ON u.id=m.user_id AND u.is_active=1 WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active')",values:[siteId,actorId]};
+// The HTTP membership gate supplies the initiating session hash, never a
+// caller-selected actor or another session for the same user. A logout,
+// expiry, role change or site/member revocation racing provider reconciliation
+// must prevent the resulting CAS, including on the first site.
+export type ManagedTimerActor=Readonly<{userId:string;sessionHash:string}>;
+function adminFence(siteId:string,actor:ManagedTimerActor|undefined,now:number){
+ return actor===undefined?{sql:"1",values:[]}:{sql:`EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id AND s.status='active'
+ JOIN users u ON u.id=m.user_id AND u.is_active=1 JOIN sessions sess ON sess.user_id=u.id
+ WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND sess.token_hash=? AND sess.expires_at>?)`,
+ values:[siteId,actor.userId,actor.sessionHash,new Date(now).toISOString()]};
 }
-async function adminStillAllowed(env:TimerEnv,siteId:string,actorId?:string){
- if(actorId===undefined)return true;
- return !!await env.DB.prepare("SELECT 1 FROM site_memberships m JOIN users u ON u.id=m.user_id AND u.is_active=1 WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active'").bind(siteId,actorId).first();
+async function adminStillAllowed(env:TimerEnv,siteId:string,actor:ManagedTimerActor|undefined,now:number):Promise<boolean>{
+ if(actor===undefined)return env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled";
+ if(!actor||typeof actor.userId!=="string"||!actor.userId||typeof actor.sessionHash!=="string"||!actor.sessionHash)return false;
+ const authorization=adminFence(siteId,actor,now);
+ return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+authorization.sql).bind(...authorization.values).first();
 }
 const activeSite=(db:DB,siteId:string)=>db.prepare("SELECT id FROM sites WHERE id=? AND status='active'").bind(siteId).first<{id:string}>();
 const draftRead=(db:DB,siteId:string)=>db.prepare("SELECT draft_revision AS draftRevision,draft_json AS draftJson FROM chatbot_configs WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=chatbot_configs.site_id AND status='active')").bind(siteId).first<DraftRow>();
@@ -95,25 +102,29 @@ export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date
   return status(code,d,t,a?.activationVersion??0,active,canActivate,active&&!canActivate?"already_active":c.code,active?timers!.length:c.timers.length,items);
  }catch{return status("storage_unavailable");}
 }
-export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedDraftRevision:number,expectedCommandActivationVersion:number,expectedTimerActivationVersion:number,now=Date.now(),actorId?:string):Promise<ManagedTimerStatus>{
+export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedDraftRevision:number,expectedCommandActivationVersion:number,expectedTimerActivationVersion:number,now=Date.now(),actor?:ManagedTimerActor):Promise<ManagedTimerStatus>{
  if(!managedTenantRuntimeAllowed(env,siteId)||!clock(now)||!version(expectedDraftRevision)||!version(expectedCommandActivationVersion)||!version(expectedTimerActivationVersion,0))return status("invalid");
  const ready=gate(env);if(ready!=="ready")return status(ready);
  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
  try{
   if(!await activeSite(env.DB,siteId))return status("invalid");
-  if(!await adminStillAllowed(env,siteId,actorId))return status("authorization_changed");
-  const authorization=adminFence(siteId,actorId);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
   const d=await draftRead(env.DB,siteId),t=await rawRead(env.DB,siteId),a=await readManagedCommandActivation(env.DB,siteId,actualNow());
   if(!d||d.draftRevision!==expectedDraftRevision||(t?.timerActivationVersion??0)!==expectedTimerActivationVersion)return status("revision_conflict",d,t,a?.activationVersion??0);
   if(!a||!matchesEnv(env,a)||a.draftRevision!==expectedDraftRevision)return status("command_activation_required",d,t,a?.activationVersion??0);
   if(a.activationVersion!==expectedCommandActivationVersion)return status("revision_conflict",d,t,a.activationVersion);
   const c=candidate(d,a,env);
-  if(t&&bound(t,a,actualNow())&&decode(t,a.config,env)){const current=await readManagedTimerStatus(env,siteId,actualNow());return current.active&&current.timerActivationVersion===expectedTimerActivationVersion?freeze({...current,code:"already_active"}):status("revision_conflict",d,t,a.activationVersion);}
+  if(t&&bound(t,a,actualNow())&&decode(t,a.config,env)){
+   const current=await readManagedTimerStatus(env,siteId,actualNow());
+   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
+   return current.active&&current.timerActivationVersion===expectedTimerActivationVersion&&current.activeRevision===expectedDraftRevision&&current.commandActivationVersion===expectedCommandActivationVersion?freeze({...current,code:"already_active"}):status("revision_conflict",d,t,a.activationVersion);
+  }
   if(c.code!=="ready")return status(c.code,d,t,a.activationVersion);
   const reconciled=await reconcileManagedBotRegistration(env,siteId,actualNow());
   if(reconciled.code!=="provider_enabled")return status(reconciled.code,d,t,a.activationVersion);
   const at=actualNow(),f=managedCommandActivationFence(a,at);
   if(!clock(at)||!managedTenantRuntimeAllowed(env,siteId)||gate(env)!=="ready"||!matchesEnv(env,a))return status("connection_changed",d,t,a.activationVersion);
+  const authorization=adminFence(siteId,actor,at);
   const result=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_timer_activations(site_id,command_activation_version,timer_activation_version,draft_revision,attempt_id,channel_user_id,timers_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,0,?,? WHERE ${f.sql} AND ${authorization.sql}
    AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)
@@ -124,23 +135,28 @@ export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedD
    WHERE twitch_managed_chatbot_timer_activations.timer_activation_version=?`)
    .bind(siteId,a.activationVersion,expectedTimerActivationVersion+1,d.draftRevision,a.registration.attemptId,a.registration.channelUserId,JSON.stringify(c.timers),at,at,
     ...f.values,...authorization.values,siteId,d.draftRevision,d.draftJson,expectedTimerActivationVersion,siteId,siteId,expectedTimerActivationVersion,at,expectedTimerActivationVersion).run();
-  if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actorId)?status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId),a.activationVersion):status("authorization_changed");
+  if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId),a.activationVersion):status("authorization_changed");
   const read=await readManagedTimerStatus(env,siteId,actualNow());
-  return read.timerActivationVersion===expectedTimerActivationVersion+1?read:status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId),a.activationVersion);
+  return read.timerActivationVersion===expectedTimerActivationVersion+1&&read.activeRevision===expectedDraftRevision&&read.commandActivationVersion===expectedCommandActivationVersion?read:status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId),a.activationVersion);
  }catch{return status("storage_unavailable");}
 }
-export async function pauseManagedTimers(env:TimerEnv,siteId:string,expectedTimerActivationVersion:number,now=Date.now(),actorId?:string):Promise<ManagedTimerStatus>{
+export async function pauseManagedTimers(env:TimerEnv,siteId:string,expectedTimerActivationVersion:number,now=Date.now(),actor?:ManagedTimerActor):Promise<ManagedTimerStatus>{
  if(!managedTenantRuntimeAllowed(env,siteId)||!clock(now)||!version(expectedTimerActivationVersion))return status("invalid");
  if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY!=="enabled")return status("disabled");
+ const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
  try{
   if(!await activeSite(env.DB,siteId))return status("invalid");
-  if(!await adminStillAllowed(env,siteId,actorId))return status("authorization_changed");
-  const authorization=adminFence(siteId,actorId);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
   const d=await draftRead(env.DB,siteId),t=await rawRead(env.DB,siteId);
   if(!t||t.timerActivationVersion!==expectedTimerActivationVersion||now<t.updatedAtMs)return status("revision_conflict",d,t);
-  if(t.paused===1){const read=await readManagedTimerStatus(env,siteId,now);return freeze({...read,code:"paused",status:"paused",active:false,paused:true});}
+  if(t.paused===1){
+   const read=await readManagedTimerStatus(env,siteId,actualNow());
+   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
+   return read.paused&&read.timerActivationVersion===expectedTimerActivationVersion?freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
+  }
+  const authorization=adminFence(siteId,actor,actualNow());
   const result=await env.DB.prepare(`UPDATE twitch_managed_chatbot_timer_activations SET paused=1,timer_activation_version=timer_activation_version+1,updated_at_ms=? WHERE site_id=? AND timer_activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_timer_activations.site_id AND status='active') AND ${authorization.sql}`).bind(now,siteId,expectedTimerActivationVersion,t.updatedAtMs,...authorization.values).run();
-  if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actorId)?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
+  if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
   const read=await readManagedTimerStatus(env,siteId,now);
   return read.paused&&read.timerActivationVersion===expectedTimerActivationVersion+1?freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
  }catch{return status("storage_unavailable");}

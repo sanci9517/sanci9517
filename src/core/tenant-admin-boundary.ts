@@ -1,4 +1,4 @@
-import {DEFAULT_SITE_ID} from "./site-context";
+import {DEFAULT_SITE_ID,isSiteId} from "./site-context";
 import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-managed-bot-tenant-policy";
 
 /**
@@ -8,7 +8,21 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-type Flags=ManagedTenantFlags;
+type Flags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string};
+// Independent from managed bot execution. Read-only Twitch management never
+// grants OAuth, provider mutations, other providers, or platform operation.
+export function twitchTenantManagementReadAllowed(env:Flags,siteId:string):boolean{
+ return isSiteId(siteId)&&(siteId===DEFAULT_SITE_ID||
+  env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&
+  env.SITE_SCOPED_SETTINGS_ENABLED==="enabled"&&env.TWITCH_TENANT_MANAGEMENT_READ_READY==="enabled");
+}
+const TWITCH_MANAGEMENT_READ=new Set([
+ "/admin/twitch",
+ "/api/integrations/twitch/connection",
+ "/api/integrations/twitch/broadcast",
+ "/api/integrations/twitch/schedule",
+ "/api/integrations/twitch/insights"
+]);
 const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/admin/login",["GET"]],["/admin",["GET"]],
  ["/api/auth/login",["POST"]],["/api/auth/logout",["POST"]],["/api/auth/session",["GET"]],
@@ -49,5 +63,6 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  // Draft preview and broader editor/provider routes are independently gated;
  // no alternate path, query parameter or client role can enable them.
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
-  managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method)));
+  managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
+  twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname));
 }

@@ -24,7 +24,7 @@ import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwi
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
 import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS } from "../../core/twitch-eventsub.ts";
-import { twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
+import { fencedTwitchRead, twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -271,6 +271,8 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const actor = await requireSiteAdminAccess(request,env,siteId);
         if(actor instanceof Response)return actor;
         if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
+        const current=await getTwitchConnection(env,actor.id,siteId);
+        if(JSON.stringify(connection)!==JSON.stringify(current))return error("TWITCH_CONNECTION_CHANGED",409);
         return ok({ provider, configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
           connection: connection ? { connected: connection.status === "connected", status: connection.status,
             account: { id: connection.broadcasterId, name: connection.broadcasterLogin }, scopes: safeScopes(connection.scopesJson),
@@ -293,7 +295,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       let scopes = safeScopes(connection.scopesJson);
       let followerAccess: OptionalScopeAccess = { status: "permission_required" };
       let subscriptionAccess: OptionalScopeAccess = { status: "permission_required" };
@@ -318,23 +320,11 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "unavailable" };
         if (scopes.includes(TWITCH_GOALS_READ_SCOPE)) goalsAccess = { status: "unavailable" };
       }
-      const fence=async()=>{
-        const actor=await requireSiteAdminAccess(request,env,siteId);
-        if(actor instanceof Response)return actor;
-        if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
-        const now=await getTwitchConnection(env,actor.id,siteId);
-        if(!now||now.id!==connection.id||now.broadcasterId!==connection.broadcasterId||now.status!=="connected")return error("INTEGRATION_CONNECTION_NOT_FOUND",404);
-        const grant=safeScopes(now.scopesJson);
-        if(grant.length!==scopes.length||!scopes.every(scope=>grant.includes(scope)))return error("TWITCH_CONNECTION_CHANGED",409);
-        return null;
-      };
-      const before=await fence();if(before)return before;
-      const result=await twitchInsightsReader.read({
+      return await fencedTwitchRead(request,env,access,connection,connectedAccountAccessToken,()=>twitchInsightsReader.read({
         clientId: env.TWITCH_CLIENT_ID ?? "", clientSecret: env.TWITCH_CLIENT_SECRET ?? "", siteId, connectionId: connection.id,
         broadcasterId: connection.broadcasterId, connectedAccountAccessToken, followerAccess, subscriptionAccess, goalsAccess,
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
-      });
-      const after=await fence();return after??ok(result);
+      }),scopes);
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
   }
   if (action === "chat-settings") {
@@ -352,14 +342,14 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const grantedScopes = safeScopes(connection.scopesJson);
       const canManage = grantedScopes.includes(TWITCH_CHAT_SETTINGS_MANAGE_SCOPE);
       const canRead = canManage || grantedScopes.includes(TWITCH_CHAT_SETTINGS_READ_SCOPE);
       if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_CHAT_SETTINGS_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const input = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") return ok({ settings: await readTwitchChatSettings(input) });
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({settings:await readTwitchChatSettings(input)}));
       const changedFields = Object.keys(update ?? {}).sort();
       // Record only bounded field names, never chat messages, tokens, or provider responses.
       await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.chat_settings.update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { changedFields })]);
@@ -389,10 +379,10 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CHATTERS_READ_SCOPE)) return error("TWITCH_CHATTERS_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
-      return ok(await readTwitchChatters({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor }));
+      return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchChatters({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor }));
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "TWITCH_CHATTERS_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
@@ -413,7 +403,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       if (!safeScopes(connection.scopesJson).includes(requiredScope)) throw new Error("TWITCH_ADS_SCOPE_REQUIRED");
       return { connection, accessToken: await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id) };
     };
@@ -433,7 +423,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (request.method === "GET") {
       try {
         const { connection, accessToken } = await authorizeAds(TWITCH_AD_SCHEDULE_READ_SCOPE);
-        return ok({ schedule: await readTwitchAdSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId }) });
+        return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({ schedule: await readTwitchAdSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId }) }));
       } catch (cause) { return mapAdsFailure(cause); }
     }
     if (request.method === "POST") {
@@ -481,14 +471,14 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson);
       const canManage = scopes.includes(TWITCH_MODERATION_MANAGE_BANS_SCOPE);
       const canRead = canManage || scopes.includes(TWITCH_MODERATION_READ_SCOPE);
       if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_MODERATION_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchBans({ ...apiInput, cursor,userIds,first }));
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchBans({ ...apiInput, cursor,userIds,first }));
       if (body!.action === "ban") {
         const ban = normalizeTwitchBanInput(body!.ban)!;
         if (ban.userId === connection.broadcasterId) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
@@ -533,7 +523,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson);
       const canReadAutoMod = scopes.includes(TWITCH_AUTOMOD_READ_SCOPE) || scopes.includes(TWITCH_AUTOMOD_MANAGE_SCOPE);
       const canManageAutoMod = scopes.includes(TWITCH_AUTOMOD_MANAGE_SCOPE);
@@ -544,13 +534,13 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (request.method === "POST" && (body!.action === "automod-settings" ? !canManageAutoMod : body!.action === "shield-mode" ? !canManageShield : !canWarn)) return error("TWITCH_MODERATION_CONTROLS_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") {
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>{
         const [automod, shield] = await Promise.all([
           canReadAutoMod ? readTwitchAutoModSettings(apiInput) : Promise.resolve(null),
           canReadShield ? readTwitchShieldMode(apiInput) : Promise.resolve(null)
         ]);
-        return ok({ automod, shield, permissions: { canReadAutoMod, canManageAutoMod, canReadShield, canManageShield, canWarn } });
-      }
+        return { automod, shield, permissions: { canReadAutoMod, canManageAutoMod, canReadShield, canManageShield, canWarn } };
+      });
       if (body!.action === "automod-settings") {
         const update = normalizeTwitchAutoModUpdate(body!.settings)!;
         await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.automod.settings_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { mode: "overallLevel" in update ? "overall" : "categories" })]);
@@ -608,12 +598,12 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson), canManage = scopes.includes(TWITCH_BLOCKED_TERMS_MANAGE_SCOPE);
       if (request.method === "GET" ? !(canManage || scopes.includes(TWITCH_BLOCKED_TERMS_READ_SCOPE)) : !canManage) return error("TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, moderatorId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchBlockedTerms({ ...apiInput, cursor }));
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchBlockedTerms({ ...apiInput, cursor }));
       await env.DB.batch([auditStatement(env, access.user.id, `integration.twitch.blocked_terms.${request.method === "POST" ? "add" : "remove"}_requested`, "twitch_channel", `${siteId}:${connection.broadcasterId}`, {})]);
       if (request.method === "POST") return ok({ term: await addTwitchBlockedTerm({ ...apiInput, text: term }) });
       await removeTwitchBlockedTerm({ ...apiInput, id: termId });
@@ -657,12 +647,12 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson), canManage = scopes.includes(TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE);
       if (request.method === "GET" ? !(canManage || scopes.includes(TWITCH_UNBAN_REQUESTS_READ_SCOPE)) : !canManage) return error("TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, moderatorId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchUnbanRequests({ ...apiInput, cursor, status }));
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchUnbanRequests({ ...apiInput, cursor, status }));
       await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.unban_request.resolve_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { status: resolution })]);
       return ok({ result: await resolveTwitchUnbanRequest({ ...apiInput, id, status: resolution, resolutionText }) });
     } catch (cause) {
@@ -708,7 +698,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson);
       const isModerator = kind === "moderators";
       const canManage = isModerator ? scopes.includes(TWITCH_MODERATOR_MANAGE_SCOPE) : scopes.includes(TWITCH_VIP_MANAGE_SCOPE);
@@ -718,7 +708,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchChannelRoles({ ...apiInput, kind: kind!, cursor,userIds,first }));
+      if (request.method === "GET") return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchChannelRoles({ ...apiInput, kind: kind!, cursor,userIds,first }));
       if (mutation!.userId === connection.broadcasterId) return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST", 400);
       await env.DB.batch([auditStatement(env, access.user.id, `integration.twitch.channel_role.${mutation!.kind}.${mutation!.operation}_requested`, "twitch_channel", `${siteId}:${connection.broadcasterId}`, { kind: mutation!.kind, operation: mutation!.operation })]);
       await mutateTwitchChannelRole({ ...apiInput, ...mutation! });
@@ -754,7 +744,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const scopes = safeScopes(connection.scopesJson);
       if (!scopes.includes(TWITCH_CHAT_WRITE_SCOPE)) return error("TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED", 403);
       if (pin && !scopes.includes(TWITCH_CHAT_PIN_SCOPE)) return error("TWITCH_CHAT_PIN_SCOPE_REQUIRED", 403);
@@ -790,7 +780,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CHAT_ANNOUNCEMENT_SCOPE)) return error("TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Keep an intent-only audit: announcement text and tokens must never enter logs.
@@ -827,7 +817,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const grantedScopes = safeScopes(connection.scopesJson);
       const canManageRedemptions = grantedScopes.includes(TWITCH_REDEMPTIONS_MANAGE_SCOPE);
       const canReadRedemptions = canManageRedemptions || grantedScopes.includes(TWITCH_REDEMPTIONS_READ_SCOPE);
@@ -839,12 +829,12 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const query = new URL(request.url).searchParams;
         for(const key of query.keys())if(!["rewardId","status","after","sort"].includes(key)||query.getAll(key).length!==1)return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400);
         const rewardId = query.get("rewardId");
-        if (!rewardId) { if(query.size)return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400); return ok(await readTwitchChannelPoints(apiInput)); }
+        if (!rewardId) { if(query.size)return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400); return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchChannelPoints(apiInput)); }
         if(!normalizeTwitchRedemptionIds([rewardId])||(query.has("sort")&&!["OLDEST","NEWEST"].includes(query.get("sort")??"")))return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400);
         const redemptionStatus = normalizeTwitchRedemptionStatus(query.get("status") ?? "UNFULFILLED");
         if (!redemptionStatus) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
-        return ok({ redemptions: await readTwitchRewardRedemptions({ ...apiInput, rewardId, status: redemptionStatus,
-          after: query.get("after") ?? undefined, sort: query.get("sort") === "NEWEST" ? "NEWEST" : "OLDEST" }) });
+        return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({ redemptions: await readTwitchRewardRedemptions({ ...apiInput, rewardId, status: redemptionStatus,
+          after: query.get("after") ?? undefined, sort: query.get("sort") === "NEWEST" ? "NEWEST" : "OLDEST" }) }));
       }
 
       if (body?.action === "create") {
@@ -924,7 +914,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const granted=safeScopes(connection.scopesJson);
       if (!(granted.includes(TWITCH_POLL_MANAGE_SCOPE)||(request.method==="GET"&&granted.includes(TWITCH_POLL_READ_SCOPE)))) return error("TWITCH_POLL_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
@@ -938,7 +928,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const rawFirst=params.get("first");
         if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_POLL_INVALID_REQUEST",400);
         const first=rawFirst===null?undefined:Number(rawFirst);
-        return ok(await readTwitchPolls({ ...apiInput, after: cursor, ids, first }));
+        return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchPolls({ ...apiInput, after: cursor, ids, first }));
       }
 
       if (body?.action === "create") {
@@ -996,7 +986,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const granted=safeScopes(connection.scopesJson);
       if (!(granted.includes(TWITCH_PREDICTION_MANAGE_SCOPE)||(request.method==="GET"&&granted.includes(TWITCH_PREDICTION_READ_SCOPE)))) return error("TWITCH_PREDICTION_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
@@ -1010,7 +1000,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const rawFirst=params.get("first");
         if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_PREDICTION_INVALID_REQUEST",400);
         const first=rawFirst===null?undefined:Number(rawFirst);
-        return ok(await readTwitchPredictions({ ...apiInput, after: cursor, ids, first }));
+        return await fencedTwitchRead(request,env,access,connection,accessToken,()=>readTwitchPredictions({ ...apiInput, after: cursor, ids, first }));
       }
 
       if (body?.action === "create") {
@@ -1055,7 +1045,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CLIP_EDIT_SCOPE)) return error("TWITCH_CLIP_SCOPE_REQUIRED", 403);
       // Unlike the read-only insights fallback, creating a clip requires a
       // freshly validated user token and never an app token.
@@ -1090,7 +1080,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CLIP_FROM_VOD_SCOPE)) return error("TWITCH_VOD_CLIP_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.vod_clip.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { duration: clipInput.duration, vodOffset: clipInput.vodOffset })]);
@@ -1116,7 +1106,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       if (requireManageScope && !safeScopes(connection.scopesJson).includes(TWITCH_SCHEDULE_MANAGE_SCOPE)) throw new Error("TWITCH_SCHEDULE_SCOPE_REQUIRED");
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       return { connection, accessToken };
@@ -1144,7 +1134,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const rawFirst=params.get("first");
         if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_SCHEDULE_INVALID_REQUEST",400);
         const first=rawFirst===null?undefined:Number(rawFirst);
-        return ok({ schedule: await readTwitchChannelSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor,ids,startAt,first }) });
+        return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({ schedule: await readTwitchChannelSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor,ids,startAt,first }) }));
       } catch (cause) { return mapScheduleFailure(cause); }
     }
     if (action === "schedule-vacation" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -1209,7 +1199,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       }
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       if (!safeScopes(connection.scopesJson).includes(TWITCH_BROADCAST_MANAGE_SCOPE)) throw new Error("TWITCH_BROADCAST_SCOPE_REQUIRED");
       // Mutation-capable actions always perform strict user-token validation;
       // the insights-only network fallback must never authorize writes.
@@ -1238,7 +1228,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
             throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
           }
           const connection = await getTwitchConnection(env, access.user.id, siteId);
-          if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+          if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
           if (!safeScopes(connection.scopesJson).includes(TWITCH_COMMERCIAL_SCOPE)) throw new Error("TWITCH_COMMERCIAL_SCOPE_REQUIRED");
           const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
           // Record the bounded explicit intent before a visible, non-idempotent write.
@@ -1291,16 +1281,16 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
         if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
         const connection = await getTwitchConnection(env, access.user.id, siteId);
-        if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+        if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
         const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
         const query = new URL(request.url).searchParams.get("q") ?? "";
-        return ok({ items: await searchTwitchCategories({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, query }), broadcasterId: connection.broadcasterId });
+        return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({items:await searchTwitchCategories({clientId:env.TWITCH_CLIENT_ID??"",accessToken,query}),broadcasterId:connection.broadcasterId}));
       } catch (cause) { return mapBroadcastFailure(cause); }
     }
     if (request.method === "GET") {
       try {
         const { connection, accessToken } = await authorizeBroadcast();
-        return ok({ channel: await readTwitchBroadcastInfo({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId }) });
+        return await fencedTwitchRead(request,env,access,connection,accessToken,async()=>({ channel: await readTwitchBroadcastInfo({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId }) }));
       } catch (cause) { return mapBroadcastFailure(cause); }
     }
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);

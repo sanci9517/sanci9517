@@ -1,6 +1,8 @@
 import type {Env} from "../../types/env.ts";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {isSiteId} from "../../core/site-context.ts";
+import {getSessionToken} from "../../core/auth/session";
+import {sessionLookupHash} from "../../core/auth/require-auth";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access.ts";
 import {readManagedCommandActivationStatus,activateManagedCommands,pauseManagedCommands} from "../../core/twitch-managed-bot-command-activation.ts";
 
@@ -42,11 +44,14 @@ export async function managedBotCommandRuntimeRoute(request:Request,env:Env,site
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
-  const actorId=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?actor.id:undefined;
+  const enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",token=getSessionToken(request);
+  const sessionHash=enforce&&token?await sessionLookupHash(request,env,token,siteId):null;
+  if(enforce&&!sessionHash)return reject(403);
+  const authorization=sessionHash?{userId:actor.id,sessionHash}:undefined;
   const now=Date.now();
   const result=await (action.action==="activate"
-    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion,now,actorId)
-    :pauseManagedCommands(env,siteId,action.expectedActivationVersion,now,actorId));
+    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion,now,authorization)
+    :pauseManagedCommands(env,siteId,action.expectedActivationVersion,now,authorization));
   const success=action.action==="activate"?result.active:result.code==="paused";
   const status=success?200:result.code==="authorization_changed"?403:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
   return Response.json(result,{status,headers});

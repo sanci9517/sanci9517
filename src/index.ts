@@ -229,7 +229,7 @@ export default {
         // A separate minimal, honest tenant landing exposes only audited
         // modules. Never render the first creator's content or integrations.
         const page=await tenantAdminAsset(request,env,"/admin-tenant-home.html");
-        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace("__TENANT_ROLE__",escapeHtml(grant.role)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")&&grant.role==="admin"?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"'));
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace("__TENANT_ROLE__",escapeHtml(grant.role)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")&&grant.role==="admin"?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"').replace('data-twitch-management="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/twitch","GET")&&grant.role==="admin"?'data-twitch-management="enabled"':'data-twitch-management="disabled"'));
       }
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
@@ -283,6 +283,10 @@ export default {
     if (pathname === "/admin/integrations" || pathname === "/admin/twitch") {
       const access = await requireSiteAdminAccess(request, env, siteId);
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
+      if(siteId!==getCanonicalSiteContext().siteId){
+        const page=await tenantAdminAsset(request,env,"/admin-tenant-twitch.html");
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"'));
+      }
       const page = await env.ASSETS.fetch(assetRequest("/admin-integrations.html", request));
       const headers = new Headers(page.headers);
       headers.set("Cache-Control", "private, no-store");
@@ -306,7 +310,7 @@ export default {
     // let the new tenant admin backing template bypass its authenticated route.
     let decodedBackingPath=pathname;
     try{decodedBackingPath=decodeURIComponent(pathname);}catch{/* invalid encodings cannot match */}
-    if(/^\/admin-tenant-(?:home|chatbot)(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
+    if(/^\/admin-tenant-(?:home|chatbot|twitch)(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     // Retired entry points must not expose the backing HTML assets directly.
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-tenant-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });

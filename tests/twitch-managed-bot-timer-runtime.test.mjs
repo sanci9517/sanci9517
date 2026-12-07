@@ -10,7 +10,7 @@ import {runDueManagedChatbotTimers} from "../src/core/twitch-managed-bot-timer-r
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
 import {activateManagedCommands,readManagedCommandActivation} from "../src/core/twitch-managed-bot-command-activation.ts";
-import {activateManagedTimers,readManagedTimerStatus,recordManagedTimerActivity,purgeManagedTimerActivity} from "../src/core/twitch-managed-bot-timer-store.ts";
+import {activateManagedTimers,pauseManagedTimers,readManagedTimerStatus,recordManagedTimerActivity,purgeManagedTimerActivity} from "../src/core/twitch-managed-bot-timer-store.ts";
 import {managedBotTimerRuntimeRoute,MANAGED_TIMER_RUNTIME_ADMIN_PATH} from "../src/routes/admin/managed-bot-timer-runtime.ts";
 import {hashTenantSessionToken,generateTenantSessionToken} from "../src/core/auth/session.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
@@ -423,7 +423,7 @@ test("timer admin APIs bind sessions to the owning active tenant and recheck mem
   }
  });
  const activate={confirm:true,action:"activate",expectedDraftRevision:1,expectedCommandActivationVersion:1,expectedTimerActivationVersion:2};
- result=await call(b,"https://other.test","site-other",activate);assert.equal(result.status,409);
+ result=await call(b,"https://other.test","site-other",activate);assert.equal(result.status,403);
  assert.equal((await result.json()).active,false);
  assert.equal(calls.filter(c=>c.kind==="read").length,1);
  assert.equal(sqlite.prepare("SELECT timer_activation_version FROM twitch_managed_chatbot_timer_activations WHERE site_id='site-other'").get().timer_activation_version,2);
@@ -454,4 +454,69 @@ test("timer activity thresholds use only the correct tenant's hashed evidence ev
  const expiry=sqlite.prepare("SELECT expires_at_ms FROM twitch_managed_chatbot_timer_activity_v2 WHERE site_id=?").get(SITE).expires_at_ms;
  assert.equal(await purgeManagedTimerActivity(env.DB,SITE,expiry),1);
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_timer_activity_v2 WHERE site_id='site-other'").get().n,1);
+});
+
+test("timer release and pause recheck the initiating session, not a second session belonging to the same admin",async t=>{
+ const {env,sqlite}=await setup(t,{second:true});
+ sqlite.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+  INSERT INTO users VALUES('a','a@test','A','admin',1),('b','b@test','B','viewer',1);
+  CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT);
+  CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+  INSERT INTO site_memberships VALUES('a','site-default','admin','active'),('b','site-other','admin','active');`);
+ const path=MANAGED_TIMER_RUNTIME_ADMIN_PATH,siteA=SITE,siteB="site-other",originA="https://example.test",originB="https://other.test";
+ const a=generateTenantSessionToken(),b1=generateTenantSessionToken(),b2=generateTenantSessionToken(),b3=generateTenantSessionToken(),b4=generateTenantSessionToken();
+ const hashes=new Map();
+ for(const [token,user,site,origin] of [[a,"a",siteA,originA],[b1,"b",siteB,originB],[b2,"b",siteB,originB],[b3,"b",siteB,originB],[b4,"b",siteB,originB]]){
+  const hash=await hashTenantSessionToken(token,site,new Request(origin+path));
+  hashes.set(token,hash);sqlite.prepare("INSERT INTO sessions VALUES(?,?,?)").run(user,hash,"2999-01-01T00:00:00Z");
+ }
+ const oldNow=Date.now;Date.now=()=>now;t.after(()=>Date.now=oldNow);
+ const call=(token,origin,site,action)=>managedBotTimerRuntimeRoute(new Request(origin+path,{
+  method:action?"POST":"GET",headers:{Cookie:"sanci9517_session="+token,Origin:origin,"Content-Type":"application/json"},...(action?{body:JSON.stringify(action)}:{})
+ }),env,site);
+ const pause1={confirm:true,action:"pause",expectedTimerActivationVersion:1},activate2={confirm:true,action:"activate",expectedDraftRevision:1,expectedCommandActivationVersion:1,expectedTimerActivationVersion:2},pause3={confirm:true,action:"pause",expectedTimerActivationVersion:3};
+ const row=site=>sqlite.prepare("SELECT timer_activation_version,paused FROM twitch_managed_chatbot_timer_activations WHERE site_id=?").get(site);
+ // Both tenant timers use version 1 and the same logical timer ID. A copied
+ // session, another user's hash, or missing actor cannot mutate either.
+ assert.equal((await call(a,originB,siteB,pause1)).status,401);
+ assert.equal((await call(b1,originA,siteA,pause1)).status,401);
+ assert.equal((await pauseManagedTimers(env,siteB,1,now)).code,"authorization_changed");
+ assert.equal((await pauseManagedTimers(env,siteB,1,now,{userId:"b",sessionHash:hashes.get(a)})).code,"authorization_changed");
+ assert.equal((await call(b1,originB,siteB,pause1)).status,200);
+ assert.equal(row(siteB).timer_activation_version,2);assert.equal(row(siteA).timer_activation_version,1);
+ assert.equal((await activateManagedTimers(env,siteB,1,1,2,now)).code,"authorization_changed");
+ let mutation="logout";
+ const calls=stub(t,{
+  subscriptionId:"sub-2",
+  onValidate:token=>Response.json(token==="OAuth operator_access"?operator:{...tenant,user_id:"101",login:"creator2"}),
+  onRead:()=>{
+   if(mutation==="logout")sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(hashes.get(b1));
+   if(mutation==="expire")sqlite.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?").run(new Date(now).toISOString(),hashes.get(b2));
+   return Response.json({data:[{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]});
+  }
+ });
+ const denied=async(token,action)=>{
+  const response=await call(token,originB,siteB,action);
+  assert.equal(response.status,403);const result=await response.json();assert.equal(result.code,"authorization_changed");assert.equal(result.timerActivationVersion,0);
+ };
+ // Provider reconciliation leaves the old paused release intact after
+ // either deletion or expiry of ONLY the initiating browser's session.
+ await denied(b1,activate2);assert.equal(row(siteB).timer_activation_version,2);
+ mutation="expire";await denied(b2,activate2);assert.equal(row(siteB).timer_activation_version,2);
+ mutation="none";assert.equal((await call(b3,originB,siteB,activate2)).status,200);
+ assert.equal(row(siteB).timer_activation_version,3);assert.equal(row(siteB).paused,0);
+ assert.equal(calls.filter(c=>c.kind==="read").length,3);
+ // Logout immediately before execution of the atomic pause UPDATE. The
+ // active membership and b4 session deliberately remain unchanged.
+ const db=env.DB;
+ env.DB={...db,prepare(sql){
+  if(sql.includes("UPDATE twitch_managed_chatbot_timer_activations SET paused=1"))sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(hashes.get(b3));
+  return db.prepare(sql);
+ }};
+ await denied(b3,pause3);env.DB=db;
+ assert.equal(row(siteB).timer_activation_version,3);assert.equal(row(siteB).paused,0);
+ assert.equal((await call(b4,originB,siteB,pause3)).status,200);
+ assert.equal(row(siteB).timer_activation_version,4);assert.equal(row(siteB).paused,1);
+ assert.equal(row(siteA).timer_activation_version,1);assert.equal(row(siteA).paused,0);
+ assert.equal(sqlite.prepare("SELECT status FROM site_memberships WHERE site_id=?").get(siteB).status,"active");
 });

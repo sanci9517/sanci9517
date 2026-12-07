@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
+  <title>Creator Platform — Twitch Management</title>
+  <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
+  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=1">
+  <script defer src="/assets/admin-tenant-twitch.js?v=1"></script>
+</head>
+<body>
+<header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
+<main class="wrap" id="twitch-management" data-managed-chatbot="disabled">
+  <p class="eyebrow">INTEGRÁCIÓK · TWITCH</p>
+  <h1>Twitch Management</h1>
+  <p class="workspace">Munkaterület: <strong>__TENANT_SITE_NAME__</strong></p>
+  <p>A saját webhelyedhez csatlakoztatott Twitch-csatorna állapota és adatai. Ez az ellenőrzött felület csak olvasásra használható: a Twitch-en semmit nem módosít.</p>
+  <p id="chatbot-link" hidden><a href="/admin/chatbot">Saját chatbot és csatornacsatlakozás</a></p>
+  <div class="twitch-toolbar"><button type="button" id="twitch-refresh">Kapcsolat és Twitch-adatok lekérése</button><p id="twitch-status" role="status" aria-live="polite">Még nincs lekérés. A frissítés nem kér új engedélyt és nem változtat a csatornán.</p></div>
+  <nav role="tablist" aria-label="Twitch Management funkciók" class="twitch-tabs">
+    <button role="tab" type="button" aria-selected="true" aria-controls="connection-panel" id="connection-tab" tabindex="0">Kapcsolat</button>
+    <button role="tab" type="button" aria-selected="false" aria-controls="broadcast-panel" id="broadcast-tab" tabindex="-1">Adás</button>
+    <button role="tab" type="button" aria-selected="false" aria-controls="schedule-panel" id="schedule-tab" tabindex="-1">Műsorrend</button>
+    <button role="tab" type="button" aria-selected="false" aria-controls="insights-panel" id="insights-tab" tabindex="-1">Statisztika és tartalom</button>
+  </nav>
+  <section id="connection-panel" role="tabpanel" aria-labelledby="connection-tab" tabindex="0">
+    <h2>Kapcsolt Twitch-csatorna</h2><p id="connection-state" class="panel-state" role="status">Még nincs lekérés.</p>
+    <dl id="connection-details" class="data-grid"></dl>
+    <h3>Rögzített hozzáférések</h3><div id="connection-scopes" class="scope-list"></div>
+    <p class="note">A tárolt jogosultság nem igazolja önmagában a szolgáltatói művelet sikerét. A Twitch az alkalmazás és a szerepkör jogosultságait kérésenként ellenőrzi. A többi művelet engedélyezéséhez külön ellenőrzés szükséges.</p>
+  </section>
+  <section id="broadcast-panel" role="tabpanel" aria-labelledby="broadcast-tab" tabindex="0" hidden>
+    <h2>Jelenlegi adásbeállítások</h2><p id="broadcast-state" class="panel-state" role="status">Még nincs lekérés.</p><dl id="broadcast-details" class="data-grid"></dl>
+    <p class="note">A cím, kategória és címke lekérése a meglévő <code>channel:manage:broadcast</code> Twitch-engedélyhez kötött. Itt nem módosíthatod a beállításokat.</p>
+    <h3>Élő adás</h3><p id="live-state" class="panel-state" role="status">Még nincs lekérés.</p><dl id="live-details" class="data-grid"></dl>
+  </section>
+  <section id="schedule-panel" role="tabpanel" aria-labelledby="schedule-tab" tabindex="0" hidden>
+    <h2>Twitch-műsorrend</h2><p id="schedule-state" class="panel-state" role="status">Még nincs lekérés.</p><p id="schedule-vacation" class="note"></p><div id="schedule-items" class="item-list"></div>
+    <p class="note">A Twitch saját műsorrendjének első, legfeljebb 10 elemét mutatjuk. A lista nem a webhely helyi menetrendjének szerkesztője.</p>
+  </section>
+  <section id="insights-panel" role="tabpanel" aria-labelledby="insights-tab" tabindex="0" hidden>
+    <h2>Statisztika és tartalom</h2><p id="insights-state" class="panel-state" role="status">Még nincs lekérés.</p>
+    <dl id="insight-metrics" class="data-grid"></dl>
+    <h3>Aktív Twitch-célok</h3><div id="insight-goals" class="item-list"></div>
+    <h3>Legutóbbi archív adások</h3><div id="insight-videos" class="item-list"></div>
+    <h3>Kiemelt Twitch-klipek</h3><div id="insight-clips" class="item-list"></div>
+    <p class="note">A listák legfeljebb öt-öt Twitch által visszaadott elemet tartalmaznak. A mutatók csak visszaigazolt értéket jelenítenek meg; jogosultsághiány vagy szolgáltatói hiba esetén nem helyettesítjük nullával.</p>
+  </section>
+  <noscript>A Twitch-adatok lekéréséhez JavaScript szükséges.</noscript>
+</main>
+</body>
+</html>

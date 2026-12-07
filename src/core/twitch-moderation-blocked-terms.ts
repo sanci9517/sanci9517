@@ -48,6 +48,7 @@ async function request(url: URL, clientId: string, accessToken: string, method: 
       method,
       headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(method === "GET" ? { redirect: "manual" as const } : {}),
       signal: AbortSignal.timeout(6_000)
     });
   } catch (cause) {

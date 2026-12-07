@@ -9,6 +9,7 @@ import { auditStatement } from '../../core/audit.ts';
 import { error, ok } from '../../core/response.ts';
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from '../../core/twitch-site-ownership.ts';
 import { getTwitchConnection, getValidTwitchAccessToken } from '../../core/twitch-oauth.ts';
+import { decryptTwitchToken } from '../../core/twitch-crypto.ts';
 import { executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
@@ -22,6 +23,60 @@ const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 const only = (body: Record<string, unknown>, keys: string[]) => Object.keys(body).every(key => keys.includes(key));
 const required = (scope: string | null | readonly string[]): readonly string[] => typeof scope === 'string' ? [scope] : scope ?? [];
+
+type ReadConnection = NonNullable<Awaited<ReturnType<typeof getTwitchConnection>>>;
+type ReadAccess = {siteId:string;user:{id:string}};
+type ReadEpoch = {
+  id:string;broadcasterId:string;status:string;scopesJson:string;
+  accessCiphertext:string;accessIv:string;refreshCiphertext:string;refreshIv:string;
+  expiresAt:string;refreshLock:string|null;
+};
+function strictScopes(value:string):string[]|null {
+  try {
+    const parsed:unknown=JSON.parse(value);
+    return Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")?[...new Set(parsed)].sort():null;
+  } catch { return null; }
+}
+/** Read-only provider boundary. The actor/host/site are server-derived. Check
+ * membership, current channel, exact stored grant and the validated access
+ * token before I/O, then recheck the same epoch before releasing private data.
+ * No plaintext token or encrypted fields enter a response or cache key. */
+export async function fencedTwitchRead(
+  request:Request,env:Env,access:ReadAccess,connection:ReadConnection,accessToken:string|null,
+  invoke:()=>Promise<unknown>,expectedScopes?:readonly string[],requiredExtraScopes?:readonly string[]
+):Promise<Response>{
+  const {siteId,user}=access;
+  const expected=expectedScopes?[...new Set(expectedScopes)].sort():strictScopes(connection.scopesJson);
+  if(!expected)return error("TWITCH_CONNECTION_CHANGED",409);
+  const readEpoch=async():Promise<ReadEpoch|Response>=>{
+    const actor=await requireSiteAdminAccess(request,env,siteId);
+    if(actor instanceof Response)return actor;
+    if(actor.id!==user.id)return error("SITE_ACCESS_DENIED",403);
+    const current=await env.DB.prepare(
+      "SELECT id,broadcaster_id AS broadcasterId,status,scopes_json AS scopesJson,"+
+      "access_token_ciphertext AS accessCiphertext,access_token_iv AS accessIv,refresh_token_ciphertext AS refreshCiphertext,"+
+      "refresh_token_iv AS refreshIv,access_token_expires_at AS expiresAt,refresh_lock_token AS refreshLock "+
+      "FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
+    ).bind(connection.id,siteId).first<ReadEpoch>();
+    if(!current||current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
+      return error("INTEGRATION_CONNECTION_NOT_FOUND",404);
+    const scopes=strictScopes(current.scopesJson);
+    if(requiredExtraScopes?.length&&(!scopes||!requiredExtraScopes.some(scope=>scopes.includes(scope))))return error("TWITCH_EXTRA_SCOPE_REQUIRED",403);
+    if(!scopes||JSON.stringify(scopes)!==JSON.stringify(expected)||current.refreshLock!==null||
+       typeof current.accessCiphertext!=="string"||!current.accessCiphertext||typeof current.accessIv!=="string"||!current.accessIv)
+      return error("TWITCH_CONNECTION_CHANGED",409);
+    return current;
+  };
+  const before=await readEpoch();if(before instanceof Response)return before;
+  if(accessToken!==null&&(!env.TWITCH_TOKEN_ENCRYPTION_KEY||await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,before.accessCiphertext,before.accessIv)!==accessToken))
+    return error("TWITCH_CONNECTION_CHANGED",409);
+  const result=await invoke();
+  const after=await readEpoch();if(after instanceof Response)return after;
+  if(after.accessCiphertext!==before.accessCiphertext||after.accessIv!==before.accessIv||after.refreshCiphertext!==before.refreshCiphertext||
+     after.refreshIv!==before.refreshIv||after.expiresAt!==before.expiresAt)
+    return error("TWITCH_CONNECTION_CHANGED",409);
+  return ok(result);
+}
 
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
@@ -219,7 +274,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     const owned = await getOwnedTwitchConnection(env,siteId,user.id);
     if (!owned || owned.status !== 'connected' || !await assertTwitchConnectionOwnership(env,siteId,user.id,owned.id)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     const connection = await getTwitchConnection(env,user.id,siteId);
-    if (!connection || connection.id !== owned.id || connection.status !== 'connected') return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
+    if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== 'connected') return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     if (expectedBroadcasterId !== undefined && connection.broadcasterId !== expectedBroadcasterId) return error('TWITCH_EXTRA_CONNECTION_CHANGED',409);
     let granted: unknown;
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
@@ -247,6 +302,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       catch { return error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503); }
       const failure = await checkCurrentConnection(); if (failure) return failure;
     }
+    if(method==='GET')return await fencedTwitchRead(request,env,access,connection,accessToken,()=>invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId}),undefined,scopes);
     const result = await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId});
     // Do not release private provider data if the link/grant changed while
     // the provider request was in flight.

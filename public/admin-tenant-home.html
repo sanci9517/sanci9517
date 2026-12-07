@@ -8,7 +8,7 @@
 </head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/">Saját publikus webhely</a><button type="button" id="logout">Kilépés</button></div></header>
-<main class="wrap" data-site-role="__TENANT_ROLE__" data-managed-chatbot="disabled">
+<main class="wrap" data-site-role="__TENANT_ROLE__" data-managed-chatbot="disabled" data-twitch-management="disabled">
   <p class="eyebrow">ÖNÁLLÓ ALKOTÓI MUNKATERÜLET</p>
   <h1 id="site-name">__TENANT_SITE_NAME__</h1>
   <p>Ennek a webhelynek a beállításait és adásait kezeled. Más alkotók tartalma nem jelenik meg itt.</p>
@@ -37,6 +37,9 @@
     </form>
     <h3>Rögzített adások</h3><div id="events" aria-live="polite"></div>
   </section>
+  <section id="twitch-panel" hidden aria-labelledby="twitch-heading">
+    <h2 id="twitch-heading">Twitch Management</h2><p>A saját csatlakoztatott Twitch-csatornád adatai, adásrendje és áttekintése. Ebben a szakaszban csak olvasás érhető el.</p><a href="/admin/twitch">Twitch áttekintés</a>
+  </section>
   <section id="chatbot-panel" hidden aria-labelledby="chatbot-heading">
     <h2 id="chatbot-heading">Saját chatbot</h2><p>A platform közös botjának saját csatornádra vonatkozó beállításai. A csatlakozás, a mentés és az aktiválás külön lépés.</p><a href="/admin/chatbot">Chatbot kezelése</a>
   </section>
@@ -46,5 +49,5 @@
     <ul class="availability"><li>Webhelybeállítások — admin szerepkörrel</li><li>Kézi menetrend — szerkesztő vagy admin szerepkörrel</li><li>Visual Editor, médiatár, további integrációk és sablonmegosztás — további többfelhasználós ellenőrzés szükséges</li></ul>
   </section>
 </main>
-<script src="/assets/admin-tenant-home.js?v=2" defer></script>
+<script src="/assets/admin-tenant-home.js?v=3" defer></script>
 </body></html>

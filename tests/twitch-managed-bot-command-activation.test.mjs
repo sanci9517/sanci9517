@@ -18,9 +18,13 @@ const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:
 let seedCounter=0;
 async function setup({correlation=true,activation=true}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-default'),('other');
-    CREATE TABLE users(id TEXT PRIMARY KEY,is_active INTEGER);
-    INSERT INTO users VALUES('admin-a',1),('admin-b',1);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active',name TEXT NOT NULL DEFAULT 'Fixture');INSERT INTO sites(id) VALUES('site-default'),('other');
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+    INSERT INTO site_domains VALUES('first.example.test','site-default','verified','2029-01-01'),('second.example.test','other','verified','2029-01-01');
+    CREATE TABLE users(id TEXT PRIMARY KEY,is_active INTEGER,email TEXT NOT NULL DEFAULT 'test@example.test',display_name TEXT NOT NULL DEFAULT 'Fixture',role TEXT NOT NULL DEFAULT 'admin');
+    INSERT INTO users(id,is_active) VALUES('admin-a',1),('admin-b',1);
+    CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL UNIQUE,expires_at TEXT NOT NULL);
+    INSERT INTO sessions VALUES('session-a','admin-a','hash-a','2031-01-01T00:00:00Z'),('session-b','admin-b','hash-b','2031-01-01T00:00:00Z'),('session-b-2','admin-b','hash-b-2','2031-01-01T00:00:00Z');
     CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
     INSERT INTO site_memberships VALUES('admin-a','site-default','admin','active'),('admin-b','other','admin','active');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
@@ -424,14 +428,14 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
  assert.equal((await startManagedBotRegistration(f.env,"other",now)).phase,"pending_verification");
  const otherRegistration=(await readCurrentManagedRegistration(f.env.DB,"other")).record;
  assert.equal((await signAndPersist(f.env,otherRegistration,now+2000,secondSub("webhook_callback_verification_pending"))).ok,true);
- assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3000,"admin-a")).active,true);
+ assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3000,{userId:"admin-a",sessionHash:"hash-a"})).active,true);
  const a=await readManagedCommandActivation(f.env.DB,SITE,now+3500);
- assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4000,"admin-a")).code,"authorization_changed","first tenant admin cannot mutate second");
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4000,{userId:"admin-a",sessionHash:"hash-a"})).code,"authorization_changed","first tenant admin cannot mutate second");
  revokeOnGet=true;
- assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4100,"admin-b")).code,"authorization_changed","revocation racing provider GET fences activation");
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4100,{userId:"admin-b",sessionHash:"hash-b"})).code,"authorization_changed","revocation racing provider GET fences activation");
  revokeOnGet=false;
  f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE user_id='admin-b'");
- assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4200,"admin-b")).active,true);
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4200,{userId:"admin-b",sessionHash:"hash-b"})).active,true);
  const b=await readManagedCommandActivation(f.env.DB,"other",now+5000);
  assert.equal(b.config.commands[0].id,a.config.commands[0].id);
  assert.notEqual(b.config.commands[0].template,a.config.commands[0].template);
@@ -441,18 +445,131 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,br.reservation,at+1),false);
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,ar.reservation,at+1),true);
  assert.equal(await finalizeManagedCommandSend(f.env.DB,ar.reservation,"sent",at+2),true);
- assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,"admin-a")).code,"authorization_changed");
- assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,"admin-b")).code,"paused");
+ assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-a",sessionHash:"hash-a"})).code,"authorization_changed");
+ assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-b",sessionHash:"hash-b"})).code,"paused");
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b,br.reservation,at+4),false);
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+5)).active,true);
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+5)).paused,true);
- assert.equal((await activateManagedCommands(f.env,"other",1,2,at+6,"admin-b")).active,true);
+ assert.equal((await activateManagedCommands(f.env,"other",1,2,at+6,{userId:"admin-b",sessionHash:"hash-b"})).active,true);
  const b2=await readManagedCommandActivation(f.env.DB,"other",at+100);
  const r=await reserveManagedCommandSend(f.env.DB,b2,evt(b2,778,"300",at+100),cmd(b2),at+100);assert.ok(r.ok);
  f.sqlite.exec("UPDATE sites SET status='archived' WHERE id='other'");
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b2,r.reservation,at+101),false);
  assert.equal(await readManagedCommandActivation(f.env.DB,"other",at+101),null);
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+101)).code,"invalid");
- assert.equal((await pauseManagedCommands(f.env,"other",3,at+101,"admin-b")).code,"invalid");
+ assert.equal((await pauseManagedCommands(f.env,"other",3,at+101,{userId:"admin-b",sessionHash:"hash-b"})).code,"invalid");
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+101)).active,true);
+});
+
+import {managedBotCommandRuntimeRoute,MANAGED_COMMAND_RUNTIME_ADMIN_PATH} from "../src/routes/admin/managed-bot-command-runtime.ts";
+import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from "../src/core/auth/session.ts";
+test("managed command HTTP CAS rechecks the exact host-bound session across grant checks and the final write",async t=>{
+ const secondSub=status=>subscription(status,{id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}});
+ let fixture,changeSession=null;
+ const f=await ready(t,{
+  onCreate:body=>Response.json({data:[body.condition.broadcaster_user_id==="101"?secondSub("webhook_callback_verification_pending"):subscription()]},{status:202}),
+  onGet:id=>{
+   if(changeSession)changeSession(fixture.sqlite);
+   return Response.json({data:[id==="sub-2"?secondSub("enabled"):subscription("enabled")]});
+  }
+ });fixture=f;
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"first.example.test":SITE,"second.example.test":"other"})});
+ const cipher=await encryptTwitchToken(f.env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
+ f.sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-b","other","101","connected",'["channel:bot"]',cipher.ciphertext,cipher.iv,"refresh","iv","2030-01-01T02:00:00.000Z",null,null,null);
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"Only second tenant"})]},1,"other");
+ assert.equal((await startManagedBotRegistration(f.env,"other",now)).phase,"pending_verification");
+ const otherRegistration=(await readCurrentManagedRegistration(f.env.DB,"other")).record;
+ assert.equal((await signAndPersist(f.env,otherRegistration,now+2000,secondSub("webhook_callback_verification_pending"))).ok,true);
+ const firstOrigin="https://first.example.test",secondOrigin="https://second.example.test";
+ const firstToken="old-first-session",secondToken=generateTenantSessionToken(),alternateToken=generateTenantSessionToken();
+ const firstHash=await hashSessionToken(firstToken),secondHash=await hashTenantSessionToken(secondToken,"other",new Request(secondOrigin)),alternateHash=await hashTenantSessionToken(alternateToken,"other",new Request(secondOrigin));
+ const setSession=(id,user,hash,expires="2031-01-01T00:00:00.000Z")=>f.sqlite.prepare("INSERT INTO sessions VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET token_hash=excluded.token_hash,expires_at=excluded.expires_at").run(id,user,hash,expires);
+ // Keep another session for both users; losing just the initiating session
+ // must deny even if the actor still has an active admin role and another login.
+ setSession("first-http","admin-a",firstHash);
+ setSession("second-http","admin-b",secondHash);
+ setSession("second-alternate","admin-b",alternateHash);
+ const origNow=Date.now;
+ let at=now+3000;Date.now=()=>at;t.after(()=>Date.now=origNow);
+ const request=(origin,siteId,token,body)=>managedBotCommandRuntimeRoute(new Request(origin+MANAGED_COMMAND_RUNTIME_ADMIN_PATH,{method:"POST",headers:{Cookie:"sanci9517_session="+token,Origin:origin,"Content-Type":"application/json","Sec-Fetch-Site":"same-origin"},body:JSON.stringify(body)}),f.env,siteId);
+ const activation={confirm:true,action:"activate",expectedDraftRevision:1,expectedActivationVersion:0};
+ assert.equal((await request(secondOrigin,"other",firstToken,activation)).status,401);
+ assert.equal((await request(firstOrigin,SITE,secondToken,activation)).status,401);
+ assert.equal((await request(firstOrigin,SITE,firstToken,activation)).status,200,"first-site legacy session remains compatible");
+ at+=1000;
+ changeSession=db=>db.prepare("DELETE FROM sessions WHERE token_hash=?").run(secondHash);
+ let response=await request(secondOrigin,"other",secondToken,activation);
+ assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations WHERE site_id='other'").get().n,0);
+ assert.ok(f.sqlite.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(alternateHash));
+ setSession("second-http","admin-b",secondHash);
+ at+=1000;changeSession=db=>db.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?").run(new Date(at).toISOString(),secondHash);
+ response=await request(secondOrigin,"other",secondToken,activation);
+ assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations WHERE site_id='other'").get().n,0);
+ changeSession=null;at+=1000;
+ response=await request(secondOrigin,"other",alternateToken,activation);assert.equal(response.status,200,await response.clone().text());
+ assert.equal((await response.json()).activationVersion,1);
+ // Race specifically at the pause mutation after the route and core checks.
+ const rawDB=f.env.DB;
+ f.env.DB={prepare(sql){
+  const stmt=rawDB.prepare(sql);
+  if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{
+   f.sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(alternateHash);
+   return bound.run();
+  }};}};
+ }};
+ at+=1000;
+ response=await request(secondOrigin,"other",alternateToken,{confirm:true,action:"pause",expectedActivationVersion:1});
+ assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
+ f.env.DB=rawDB;
+ const statuses=await Promise.all([readManagedCommandActivationStatus(f.env,SITE,at),readManagedCommandActivationStatus(f.env,"other",at)]);
+ assert.deepEqual(statuses.map(s=>[s.active,s.activationVersion]),[[true,1],[true,1]]);
+ assert.equal((await readManagedCommandActivation(f.env.DB,"other",at)).config.commands[0].template,"Only second tenant");
+});
+
+test("activation and idempotent pause cannot report success for a newer concurrent release",async t=>{
+ const f=await ready(t);
+ const original=f.env.DB;
+ let installed=false;
+ const updateSnapshot=()=>{
+  const existing=f.sqlite.prepare("SELECT activation_version,compiled_commands_json FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(SITE);
+  const updated=JSON.parse(existing.compiled_commands_json);updated.revision=2;updated.commands[0].template="Concurrent release";
+  draft(f.sqlite,{...emptyDraft,commands:[command({template:"Concurrent release"})]},2);
+  f.sqlite.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=activation_version+1,draft_revision=2,compiled_commands_json=?,paused=0,activated_at_ms=updated_at_ms WHERE site_id=?").run(JSON.stringify(updated),SITE);
+ };
+ f.env.DB={prepare(sql){
+  const stmt=original.prepare(sql);
+  if(!sql.startsWith("INSERT INTO twitch_managed_chatbot_command_activations("))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{
+   const result=await bound.run();
+   if(result.meta.changes===1){installed=true;updateSnapshot();}
+   return result;
+  }};}};
+ }};
+ const requested=await activateManagedCommands(f.env,SITE,1,0,now+3000);
+ assert.equal(installed,true);
+ assert.equal(requested.code,"revision_conflict");assert.equal(requested.active,false);
+ f.env.DB=original;
+ const current=await readManagedCommandActivation(f.env.DB,SITE,now+4000);
+ assert.equal(current.activationVersion,2);assert.equal(current.draftRevision,2);assert.equal(current.config.commands[0].template,"Concurrent release");
+ assert.equal((await pauseManagedCommands(f.env,SITE,2,now+5000)).code,"paused");
+ // Simulate recovery from a legitimate pause by another admin just after
+ // the idempotent pause request captured its old version.
+ let changed=false;
+ f.env.DB={prepare(sql){
+  const stmt=original.prepare(sql);
+  if(!sql.startsWith("SELECT a.site_id AS siteId")||!sql.includes("JOIN sites s ON s.id=a.site_id"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>{
+   const row=await bound.first();
+   if(!changed&&row?.paused===1){changed=true;updateSnapshot();}
+   return row;
+  }};}};
+ }};
+ const repeated=await pauseManagedCommands(f.env,SITE,3,now+6000);
+ assert.equal(changed,true);
+ assert.equal(repeated.code,"revision_conflict");
+ f.env.DB=original;
+ assert.deepEqual(await readManagedCommandActivationStatus(f.env,SITE,now+7000).then(r=>[r.active,r.activationVersion,r.activeRevision]),[true,4,2]);
 });

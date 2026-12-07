@@ -46,7 +46,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -159,4 +159,50 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
  assert.equal((await fetch(a,"/admin/chatbot","alice")).status,403);
  assert.equal((await fetch(a,"/api/integrations/twitch/connect?preset=custom&scope=channel:bot","alice")).status,403);
+});
+
+
+test("Twitch management stage is independent, exact GET only and bound to the tenant admin shell",async t=>{
+ const {fetch,env,db,assetCalls}=await fixture(t);
+ const routes=["/admin/twitch","/api/integrations/twitch/connection","/api/integrations/twitch/broadcast","/api/integrations/twitch/schedule","/api/integrations/twitch/insights"];
+ for(const path of routes)assert.equal(tenantAdministrationAllowed(env,"site-a",path,"GET"),false,path);
+ env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
+ for(const flag of ["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY"]){
+  const off={...env,[flag]:"disabled"};
+  for(const path of routes)assert.equal(tenantAdministrationAllowed(off,"site-a",path,"GET"),false,flag+path);
+ }
+ for(const path of routes){
+  assert.equal(tenantAdministrationAllowed(env,"site-a",path,"GET"),true,path);
+  assert.equal(tenantAdministrationAllowed(env,"site-a",path,"GET",true),false,path+" preview");
+  for(const method of ["POST","PATCH","PUT","DELETE","HEAD","OPTIONS"])assert.equal(tenantAdministrationAllowed(env,"site-a",path,method),false,method+path);
+  assert.equal((await fetch(a,path,"reader")).status,403,path);
+  assert.equal((await fetch(a,path,"editor")).status,403,path);
+  assert.equal((await fetch(a,path,"bob")).status,path==="/admin/twitch"?302:401,path);
+  assert.equal((await fetch(a,path,"first")).status,path==="/admin/twitch"?302:401,path);
+ }
+ for(const path of ["/api/integrations","/admin/integrations","/admin/chatbot","/api/integrations/twitch/connect","/api/integrations/twitch/callback","/api/integrations/twitch/disconnect","/api/integrations/twitch/eventsub","/api/integrations/twitch/chat-message","/api/integrations/youtube/connection","/api/integrations/twitch/connection/unknown","/admin-tenant-twitch.html"]){
+  assert.equal((await fetch(a,path,"alice")).status,403,path);
+ }
+ const html=await fetch(a,"/admin/twitch","alice","GET",undefined,{"Range":"bytes=1-7","If-None-Match":"shared","X-Site-ID":"site-b"});
+ assert.equal(html.status,200);assert.equal(html.headers.get("Cache-Control"),"private, no-store");assert.equal(html.headers.get("ETag"),null);
+ const aHtml=await html.text();assert.match(aHtml,/Creator &lt;A&gt;/);assert.doesNotMatch(aHtml,/Creator B|Sanci9517|__TENANT_/i);assert.match(aHtml,/data-managed-chatbot="disabled"/);
+ assert.equal(assetCalls.at(-1).headers.get("Cookie"),null);assert.equal(assetCalls.at(-1).headers.get("Range"),null);
+ assert.match(await (await fetch(b,"/admin/twitch","bob")).text(),/Creator B/);
+ const aHome=await (await fetch(a,"/admin","alice")).text();assert.match(aHome,/data-twitch-management="enabled"/);assert.match(aHome,/data-managed-chatbot="disabled"/);
+ for(const who of ["reader","editor"])assert.match(await (await fetch(a,"/admin",who)).text(),/data-twitch-management="disabled"/);
+ env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="enabled";
+ assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-managed-chatbot="enabled"/);
+ env.TWITCH_TENANT_MANAGEMENT_READ_READY="disabled";
+ assert.equal((await fetch(a,"/admin/twitch","alice")).status,403);
+ assert.equal((await fetch(a,"/admin/chatbot","alice")).status,200);
+ env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
+ for(const alias of ["/admin-tenant-twitch","/admin-tenant-twitch/","/admin-tenant-twitch.html","/admin-tenant-twitch.html/","/admin-tenant%2Dtwitch"]){
+  assert.equal((await fetch(first,alias,"first")).status,410,alias);
+  assert.equal((await fetch(first,alias)).status,410,alias);
+ }
+ assert.equal((await fetch("https://pending.example.test","/admin/twitch","alice")).status,421);
+ assert.equal((await fetch("https://a2.example.test","/admin/twitch","alice")).status,302);
+ db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+ for(const path of routes)assert.equal((await fetch(a,path,"alice")).status,403,path);
+ assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
 });
