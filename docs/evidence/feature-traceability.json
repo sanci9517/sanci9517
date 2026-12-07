@@ -338,7 +338,7 @@
     "tests/browser/editor-responsive-layout.test.js": "da410df558727f13ddfe9ccbdc5e21a2a35e0717edd69efb5a12d1ead622c2e6",
     "tests/browser/editor-selection-breadcrumb.test.js": "f82906da903850d40198ce9d2e08cf8d7036301bf78175639f4997cb49beeafc",
     "tests/browser/editor-selection-draft-guard.test.js": "90eacfd9996a288e402f583bbceb919c69266861479311986dab9f7e065642aa",
-    "tests/browser/editor-structured-content.test.js": "023d98dc03c5288278e9861a556f5f5e049bb80e914f289fa2f75512422f7758",
+    "tests/browser/editor-structured-content.test.js": "5fcf50bc35d1e00e3d996bccba291bf612ae7d753910c62bb4c83d7db468aca1",
     "tests/browser/editor-template-start.test.js": "36dd9fd8eff8b08d0318fdd223fbbde58658943114e48becd5d34f2c1d50555d",
     "tests/browser/editor-workspace-appearance.test.js": "67a70513d85ebd41d8b81cb78833f3d8f240cea6e1b4861465cdba058b72077c",
     "tests/editor-action-catalog.test.js": "05e5f1b1d4c237c1e2880e738319e3687d470fac69bfab41ac8621781fffc2c2",

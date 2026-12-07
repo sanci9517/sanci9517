@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207080132-b70cac84",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T08:01:32.566Z",
+  "finished_at": "2026-12-07T08:02:31.083Z",
+  "wall_seconds": 59,
+  "paused_seconds": 0,
+  "measured_seconds": 59,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Kijavítottam az exact-SHA CI által jelzett elavult Editor cache-key tesztelvárásokat; releváns unit, web013 és browser tesztek, traceability, plan contract zöld. D-06 teljes elfogadása nyitott.",
+  "evidence": [
+    "docs/evidence/editor-runtime-regression-followup-2026-12-07.md"
+  ],
+  "checks": "test:editor 61/61; test:web013 101/101; browser structured 9/9; cache contracts 19/19; plan 13 files/396; plan contract 17/17; exact-SHA CI parent had two stale-fixture failures; production smoke pass",
+  "started_revision": "8a79ca34adf6e08a733f45641746a9480523024d",
+  "finished_revision": "8a79ca34adf6e08a733f45641746a9480523024d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
