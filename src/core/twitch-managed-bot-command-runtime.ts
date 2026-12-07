@@ -74,7 +74,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const config=compiled.config;
   if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
   if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
-  if(active.moderation)await observeManagedModeration(env,active,event,deliveryId,actualNow);
+  if(active.moderation){
+    try{await observeManagedModeration(env,active,event,deliveryId,actualNow);}catch{/* Advisory moderation must never block command handling. */}
+  }
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed){
     const reply=selectManagedKeywordReply(active.keywordReplies,config.prefix,event.text);
@@ -167,8 +169,10 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
  * No general-purpose flow executor or retained raw input is involved. */
 async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,reply:ManagedKeywordReply,actualNow:()=>number):Promise<ManagedCommandAdmission>{
  const registration=active.registration,reservedAt=actualNow();
- const r=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
-  {commandId:reply.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);
+ let r:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
+ try{r=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
+  {commandId:reply.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);}
+ catch{return blocked("storage_unavailable");}
  if(!r.ok)return blocked(r.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
  const reservation=r.reservation;
  let used=false;

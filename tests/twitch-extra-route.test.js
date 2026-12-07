@@ -440,6 +440,9 @@ test("public catalog uses connected site-owned token, strict route filters, no w
   const payload={data:[{broadcaster_id:BROADCASTER,broadcaster_login:"own",broadcaster_name:"Own",broadcaster_language:"en",game_id:"",game_name:"",title:"",tags:[],content_classification_labels:[],is_branded_content:false}]};
   f.setRespond((url,init)=>{assert.equal(url.pathname,"/helix/channels");assert.equal(init.method,"GET");assert.deepEqual(url.searchParams.getAll("broadcaster_id"),[BROADCASTER]);return Response.json(payload);});
   const result=await expectStatus(await read("?kind=public-catalog&resource=channels"),200);assert.equal(result.data.items[0].id,BROADCASTER);
+  f.setRespond((url,init)=>{assert.equal(url.pathname,"/helix/users");assert.equal(init.method,"GET");assert.deepEqual(url.searchParams.getAll("login"),["creator","other"]);return Response.json({data:[{id:"71",login:"creator",display_name:"Creator",broadcaster_type:"",created_at:"2020-01-01T00:00:00Z",profile_image_url:"",email:"private"}]});});
+  const users=await expectStatus(await read("?kind=public-catalog&resource=users&logins=Creator,other"),200);assert.equal(users.data.items[0].login,"creator");assert.doesNotMatch(JSON.stringify(users),/private|email/);
+  await expectStatus(await read("?kind=public-catalog&resource=users&logins=creator","outsider"),403,"SITE_ACCESS_DENIED");
   f.setRespond(()=>{f.connect([],SITE,"disconnected");return Response.json(payload);});
-  await expectStatus(await read("?kind=public-catalog&resource=channels"),404,"INTEGRATION_CONNECTION_NOT_FOUND");assert.equal(f.calls.length,2);assert.deepEqual(f.audit(),[]);
+  await expectStatus(await read("?kind=public-catalog&resource=channels"),404,"INTEGRATION_CONNECTION_NOT_FOUND");assert.equal(f.calls.length,3);assert.deepEqual(f.audit(),[]);
 });

@@ -476,3 +476,19 @@ test("public catalog rejects wrong resource filters and provider failures withou
   for(const filters of invalid)await assert.rejects(readTwitchPublicCatalog({...input,filters}),/INVALID_REQUEST/);
   assert.equal(calls,0);await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"channels"}}),/RATE_LIMITED/);assert.equal(calls,1);
 });
+
+test("public user batch mixes exact logins and IDs, excludes private fields and rejects mismatched or duplicate results",async t=>{
+  const row={id:"71",login:"example",display_name:"Example",broadcaster_type:"affiliate",created_at:"2020-01-01T00:00:00Z",profile_image_url:photo,email:"private@example.test",description:"private fixture"};
+  const calls=mock(t,{data:[row,{...row,id:"72",login:"other"}]});
+  const result=await readTwitchPublicCatalog({...input,filters:{resource:"users",ids:"72",logins:"EXAMPLE"}});
+  assertRequest(calls,"/users",{id:"72",login:"example"});
+  assert.equal(result.items.length,2);assert.equal(result.items[0].login,"example");
+  assert.doesNotMatch(JSON.stringify(result),/email|private|description/);
+  for(const filters of [{resource:"users"},{resource:"users",logins:"a,A"},{resource:"users",logins:"a&b"},{resource:"users",ids:"71",after:"cursor"},{resource:"users",ids:Array.from({length:100},(_,i)=>String(i+1)).join(","),logins:"a"}]){
+    await assert.rejects(readTwitchPublicCatalog({...input,filters}),/INVALID_REQUEST/);
+  }
+  assert.equal(calls.length,1);
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"users",ids:"99,100"}}),/INVALID_RESPONSE/);
+  globalThis.fetch=async()=>Response.json({data:[row,row]});
+  await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"users",ids:"71",logins:"example"}}),/INVALID_RESPONSE/);
+});

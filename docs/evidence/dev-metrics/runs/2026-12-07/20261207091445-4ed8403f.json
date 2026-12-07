@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207091445-4ed8403f",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T09:14:45.704Z",
+  "finished_at": "2026-12-07T09:17:03.654Z",
+  "wall_seconds": 138,
+  "paused_seconds": 0,
+  "measured_seconds": 138,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch exact user batch and bot failure containment; focused tests pass, browser unavailable",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-batch-user-lookup.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "finished_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

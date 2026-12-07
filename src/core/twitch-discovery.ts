@@ -519,17 +519,18 @@ export async function readTwitchChatCatalog(input:{clientId:string;accessToken:s
 // Public creator catalog: documented Get Channel Information, Get Games,
 // Get Top Games, Search Categories/Channels, and Get Teams/Channel Teams.
 // A separate lane preserves the narrower legacy discovery contracts.
-const PUBLIC_CATALOG_PATHS = Object.freeze({channels:"/channels",games:"/games","top-games":"/games/top","search-categories":"/search/categories","search-channels":"/search/channels",team:"/teams","channel-teams":"/teams/channel"} as const);
+const PUBLIC_CATALOG_PATHS = Object.freeze({users:"/users",channels:"/channels",games:"/games","top-games":"/games/top","search-categories":"/search/categories","search-channels":"/search/channels",team:"/teams","channel-teams":"/teams/channel"} as const);
 type PublicCatalogResource = keyof typeof PUBLIC_CATALOG_PATHS;
-type PublicCatalogQuery = {resource:PublicCatalogResource; ids:string[]; igdbIds:string[]; names:string[]; query:string|null; target:string|null; teamName:string|null; first:string; liveOnly:boolean; after:string|null};
+type PublicCatalogQuery = {resource:PublicCatalogResource; ids:string[]; logins:string[]; igdbIds:string[]; names:string[]; query:string|null; target:string|null; teamName:string|null; first:string; liveOnly:boolean; after:string|null};
 export function normalizeTwitchPublicCatalogQuery(value:unknown):PublicCatalogQuery|null {
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
   const row=value as Record<string,unknown>,resource=row.resource;
   if(typeof resource!=="string"||!Object.hasOwn(PUBLIC_CATALOG_PATHS,resource))return null;
-  const allowed:Record<PublicCatalogResource,string[]>={channels:["ids"],games:["ids","igdbIds","names"],"top-games":["first","after"],"search-categories":["query","first","after"],"search-channels":["query","first","after","liveOnly"],team:["target","teamName"],"channel-teams":["target"]};
+  const allowed:Record<PublicCatalogResource,string[]>={users:["ids","logins"],channels:["ids"],games:["ids","igdbIds","names"],"top-games":["first","after"],"search-categories":["query","first","after"],"search-channels":["query","first","after","liveOnly"],team:["target","teamName"],"channel-teams":["target"]};
   if(Object.keys(row).some(key=>key!=="resource"&&!allowed[resource as PublicCatalogResource].includes(key)))return null;
   const ids=streamFilterList(row.ids,ID),igdbIds=streamFilterList(row.igdbIds,ID);
-  if(!ids||!igdbIds)return null;
+  const logins=streamFilterList(row.logins,LOGIN,value=>value.toLowerCase());
+  if(!ids||!igdbIds||!logins)return null;
   let names:string[]=[];
   // Newline delimiter allows exact names containing a comma. Other control
   // characters are prohibited. The entire URL and aggregate count are bounded.
@@ -538,7 +539,8 @@ export function normalizeTwitchPublicCatalogQuery(value:unknown):PublicCatalogQu
     names=row.names.split("\n").map(name=>name.trim());
     if(!names.length||names.some(name=>!name||name.length>256||CONTROL.test(name))||new Set(names.map(x=>x.toLowerCase())).size!==names.length)return null;
   }
-  if(ids.length+igdbIds.length+names.length>100)return null;
+  if(ids.length+igdbIds.length+names.length+logins.length>100)return null;
+  if(resource==="users"&&!ids.length&&!logins.length)return null;
   if(resource==="games"&&ids.length+igdbIds.length+names.length===0)return null;
   const query=row.query===undefined?null:typeof row.query==="string"&&!CONTROL.test(row.query)&&row.query.trim().length>0&&row.query.length<=256?row.query.trim():null;
   if((resource==="search-categories"||resource==="search-channels")&&!query)return null;
@@ -547,15 +549,16 @@ export function normalizeTwitchPublicCatalogQuery(value:unknown):PublicCatalogQu
   if((row.target!==undefined&&!target)||(row.teamName!==undefined&&!teamName)||(resource==="team"&&Boolean(target)===Boolean(teamName)))return null;
   const first=row.first===undefined?String(FIRST):row.first,after=cursor(row.after);
   if(typeof first!=="string"||!/^(?:[1-9]|[1-9]\d|100)$/u.test(first)||after===undefined||(row.after!==undefined&&!after)||(row.liveOnly!==undefined&&row.liveOnly!=="true"&&row.liveOnly!=="false"))return null;
-  return {resource:resource as PublicCatalogResource,ids,igdbIds,names,query,target,teamName,first,liveOnly:row.liveOnly==="true",after};
+  return {resource:resource as PublicCatalogResource,ids,logins,igdbIds,names,query,target,teamName,first,liveOnly:row.liveOnly==="true",after};
 }
 export async function readTwitchPublicCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;filters:unknown}):Promise<TwitchDiscoveryResult & {resource:PublicCatalogResource}> {
   const filters=normalizeTwitchPublicCatalogQuery(input.filters);
   if(!filters||!ID.test(input.broadcasterId))return invalidRequest();
-  const {resource,ids,igdbIds,names,query,target,teamName,first,liveOnly,after}=filters;
+  const {resource,ids,logins,igdbIds,names,query,target,teamName,first,liveOnly,after}=filters;
   const url=new URL(HELIX+PUBLIC_CATALOG_PATHS[resource]);
   const channelIds=ids.length?ids:[input.broadcasterId],channelTarget=target??input.broadcasterId;
   const paginated=["top-games","search-categories","search-channels"].includes(resource);
+  if(resource==="users"){for(const userId of ids)url.searchParams.append("id",userId);for(const login of logins)url.searchParams.append("login",login);}
   if(resource==="channels")for(const channelId of channelIds)url.searchParams.append("broadcaster_id",channelId);
   if(resource==="games")for(const [key,values] of [["id",ids],["igdb_id",igdbIds],["name",names]] as const)for(const value of values)url.searchParams.append(key,value);
   if(resource==="channel-teams")url.searchParams.set("broadcaster_id",channelTarget);
@@ -567,14 +570,18 @@ export async function readTwitchPublicCatalog(input:{clientId:string;accessToken
   try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}catch{throw new Error("TWITCH_DISCOVERY_UNAVAILABLE");}
   if(!response.ok)throw new Error(errorCode(response.status));
   const body=record(await boundedBody(response));
-  const limit=resource==="channels"?channelIds.length:resource==="games"?ids.length+igdbIds.length+names.length:resource==="team"?1:paginated?Number(first):MAX_ROWS;
+  const limit=resource==="users"?ids.length+logins.length:resource==="channels"?channelIds.length:resource==="games"?ids.length+igdbIds.length+names.length:resource==="team"?1:paginated?Number(first):MAX_ROWS;
   const data=array(body.data,limit),nextCursor=cursor(body.pagination===undefined?undefined:record(body.pagination).cursor);
   if(nextCursor===undefined||(!paginated&&nextCursor))return invalidResponse();
   const items:Record<string,unknown>[]=[],seen=new Set<string>();
   const append=(key:string,item:Record<string,unknown>)=>{if(items.length>=MAX_ROWS||seen.has(key))return invalidResponse();seen.add(key);items.push(item);};
   for(const raw of data){
     const row=record(raw);
-    if(resource==="channels"){
+    if(resource==="users"){
+      const userId=id(row.id),login=id(row.login,LOGIN);
+      if(!ids.includes(userId)&&!logins.includes(login.toLowerCase()))return invalidResponse();
+      append(userId,{id:userId,login,name:str(row.display_name,100),broadcasterType:str(row.broadcaster_type,32,true),createdAt:date(row.created_at),imageUrl:image(row.profile_image_url)});
+    }else if(resource==="channels"){
       const channelId=id(row.broadcaster_id);
       if(!channelIds.includes(channelId))return invalidResponse();
       append(channelId,{id:channelId,login:id(row.broadcaster_login,LOGIN),name:str(row.broadcaster_name,100),language:str(row.broadcaster_language,32,true),gameId:row.game_id===""?null:id(row.game_id),gameName:str(row.game_name,256,true),title:paragraph(row.title,512),tags:textList(row.tags,100,128),contentClassificationLabels:textList(row.content_classification_labels,100,128),isBrandedContent:bool(row.is_branded_content)});

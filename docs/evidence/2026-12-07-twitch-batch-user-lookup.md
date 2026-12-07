@@ -1,0 +1,10 @@
+# INT-011 / 49.7.A — exact mixed user lookups and managed bot failure containment
+
+OPEN / NOT CERTIFIED overall. Base `b98a908abc23b57b56afc4917f08619dea42a744`, verified against remote v2/foundation.
+
+- Public catalog now supports explicit mixed exact Twitch user IDs and case-normalized login names (combined maximum 100). Strict filter allowlist, duplicate and foreign-response rejection, no automatic fetch, no pagination for Get Users; projects only bounded public identity metadata and opt-in Twitch CDN avatar, no email or description. Existing single-user and other discovery routes unchanged. Connected site admin and current-grant fences unchanged, no extra permission, audit write, provider mutation, or dependency. Official API: https://dev.twitch.tv/docs/api/reference/users.
+- Managed bot now explicitly contains advisory moderation exceptions and FAQ reservation exceptions; uncertain storage state cannot authorize a provider send. A simulated moderation-ledger failure regression verifies valid command admission and one acknowledged mocked send; no real chat sent.
+- Focused discovery, route, admin contracts and bot runtime: PASS. Full server integration 603/603 and chatbot 258/258 PASS; tsc and migration safety gate / Wrangler dry-run PASS; git diff check PASS. Default local Chromium wrapper was missing its binary; temporary test-only Chromium 158 supplied via npm package outside the repository, focused catalog Chromium 4/4 PASS. No committed dependency.
+- Read-only D1 preflight: 65 migrations, changes=0, changed_db=false, rows_written=0. Current UTC-day Cloudflare GraphQL account usage 28,581 rows read, 102 written; well below included daily 5M and 100k. No production D1 mutations, migrations, R2 operation or paid infrastructure.
+- Overall integration and bot acceptance remain OPEN. No authenticated production chat send or moderator assignment performed by this block.
+- Full browser regression using temporary Chromium: integration 22/22 and chatbot 49/49 PASS (932 distinct server + browser tests across suites). The metric block ended partial before the alternate browser validation; no timing backfill.

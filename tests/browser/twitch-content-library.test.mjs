@@ -212,4 +212,10 @@ test("public catalog exposes native resource filters and safe team member pagina
   await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("<script>safe text</script>",{exact:true}).waitFor();assert.equal(await section.locator("script,img").count(),0);
   await section.getByRole("button",{name:"Következő Twitch-oldal"}).click();await section.getByText("Page Two",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__catalog[3]),{kind:"public-catalog",resource:"search-channels",query:"game & #",first:"5",liveOnly:"true",after:"next/="});assert.equal(await page.evaluate(()=>window.__writes.length),0);
+  await section.getByLabel("Katalógus",{exact:true}).selectOption("users");
+  await section.getByLabel("Twitch ID-k vesszővel elválasztva (max. 100)").fill("71");
+  await section.getByLabel("Twitch loginnevek vesszővel elválasztva").fill("sanci9517, twitch");
+  await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("Example",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__catalog[4]),{kind:"public-catalog",resource:"users",ids:"71",logins:"sanci9517, twitch"});
+  assert.equal(await page.evaluate(()=>window.__writes.length),0);
 });

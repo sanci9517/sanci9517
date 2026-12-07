@@ -368,3 +368,15 @@ test("0061 original signed notifications remain valid after paired recovery but 
  await advance(now+1510);
  await later.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-drift").state,"cancelled");
 });
+
+test("managed dry-run storage failure does not interrupt an otherwise eligible command",async t=>{
+ const policy={mode:"dry-run",allowUserIds:[],rules:[{id:"phrase",kind:"phrase",terms:["hello"],action:{kind:"warn"}}]};
+ const {env,registration,sqlite}=await setup({moderation:policy});const calls=stub(t);
+ const original=env.DB.prepare.bind(env.DB);
+ env.DB.prepare=sql=>{if(sql.includes("INSERT INTO chatbot_moderation_events"))throw new Error("simulated advisory ledger failure");return original(sql);};
+ const admitted=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
+ assert.equal(admitted.code,"reserved");assert.equal(sendCount(calls),0);
+ await admitted.dispatch();assert.equal(sendCount(calls),1);
+ assert.equal(receipts(sqlite)[0].state,"sent");
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM chatbot_moderation_events").get().n,0);
+});

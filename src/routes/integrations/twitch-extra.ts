@@ -40,7 +40,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   const liveFilterKeys = ['userIds','logins','gameIds','languages','first','type','after','before'];
   const leaderboardFilterKeys = ['period','count','start','userId'];
   const chatCatalogFilterKeys = ['resource','target','ids','after'];
-  const publicCatalogFilterKeys = ['resource','ids','igdbIds','names','query','target','teamName','first','liveOnly','after'];
+  const publicCatalogFilterKeys = ['resource','ids','logins','igdbIds','names','query','target','teamName','first','liveOnly','after'];
   if (method === 'GET') {
     const allowedParams = route === 'developer-analytics' ? ['kind','query','after','start','end'] :
       route === 'content-library' ? ['kind','query','after','type','period','sort','featured','start','end'] :
