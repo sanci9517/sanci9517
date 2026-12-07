@@ -308,7 +308,7 @@
     "src/core/twitch-site-ownership.ts": "10129f5e9960e075fbd964c187d2508335dcdb38255104e8ce4b186cade063e5",
     "src/core/twitch-unban-requests.ts": "5ae26ca51f83387730982c7a05e02fc3af47755be7106f49c6e4ff3bcfaf91dd",
     "src/core/twitch-user-extras.ts": "563a23558c734ef89fd0650bcf890d9bc2f786eea953d5bc818cf24024502ebb",
-    "src/index.ts": "5d012830ccc29e846d57663591848a035faf6fd7a9e6ffcc44dca5e21723f3a4",
+    "src/index.ts": "8ba7b3edcdf081c57644a8a84aa1d0ffd547ac22090173948291ed8ed843ba4d",
     "src/routes/admin/chatbot.ts": "e855a933046bf68280a10afd071e066b14984bbcd60f93b3e700a8f97e9d883f",
     "src/routes/admin/community-participation.ts": "c4c9d262a9e87c0766446ef8cc709ae1bc1a01ffda14e6b0603b0e3c33698e61",
     "src/routes/admin/editor-components.ts": "d354e2b4e22083747fa41454509e4557be76cca34d755fe3107eb2a3444d3d4b",

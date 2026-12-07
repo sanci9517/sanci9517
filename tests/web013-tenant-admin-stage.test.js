@@ -57,7 +57,10 @@ test('secondary site admin stage is exact opt-in, not blanket route authorizatio
  for(const route of ['/api/integrations','/api/integrations/twitch/connect','/api/auth/bootstrap','/api/admin/editor','/api/admin/media','/admin/editor','/admin/chatbot','/api/admin/forms','/api/public/pages?preview=1','/admin-tenant-home.html']){
   assert.equal((await fetch(a,route,'alice')).status,403,route);
  }
- assert.equal((await fetch(first,'/admin-tenant-home.html','first')).status,410);
+ for(const alias of ['/admin-tenant-home','/admin-tenant-home/','/admin-tenant-home.html','/admin-tenant-home.html/','/admin-tenant%2Dhome']){
+  assert.equal((await fetch(first,alias,'first')).status,410);
+  assert.equal((await fetch(first,alias)).status,410);
+ }
  assert.equal((await fetch('https://pending.example.test','/admin','alice')).status,421);
  assert.equal((await fetch('https://unknown.example.test','/admin','alice')).status,421);
  assert.equal((await fetch(a,'/api/admin/settings','alice','POST',{})).status,403);

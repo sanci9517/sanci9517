@@ -271,6 +271,11 @@ export default {
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
       return env.ASSETS.fetch(assetRequest("/editor-v2/index.html", request));
     }
+    // Static Assets also resolves extensionless and slash variants. Do not
+    // let the new tenant admin backing template bypass its authenticated route.
+    let decodedBackingPath=pathname;
+    try{decodedBackingPath=decodeURIComponent(pathname);}catch{/* invalid encodings cannot match */}
+    if(/^\/admin-tenant-home(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     // Retired entry points must not expose the backing HTML assets directly.
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-tenant-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
