@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207094035-40d12b35",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T09:40:35.541Z",
+  "finished_at": "2026-12-07T09:55:03.193Z",
+  "wall_seconds": 868,
+  "paused_seconds": 0,
+  "measured_seconds": 868,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Five parallel Twitch and managed bot feature slices delivered; 1076 local regression tests pass, production 100%, canonical gates repaired; full live/tenant/platform acceptance remains open.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/59a0192d50d2a6f3a4f7930b529f5922598d62d1"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "011d965ff0d1f1c746844d45b112ba54b38eb0ed",
+  "finished_revision": "fb3fd8e35cbeea0e6d8030224508771e765b9444",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
