@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "20261207164258-9ff3d6c7",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T16:42:58.702Z",
+  "finished_at": "2026-12-07T17:01:48.924Z",
+  "wall_seconds": 1130,
+  "paused_seconds": 0,
+  "measured_seconds": 1130,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Hardened Editor template instantiation to require verified siteId; deployed runtime commit and verified Worker/source smoke. Exact-SHA CI exposed stale test assertions and a missing siteId in a backend fixture; corrected and locally revalidated in a docs/test-only follow-up.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/3536965445e274433b23565f62a3c5896ad3b5bd",
+    "tests/f0-3-route-integration.test.js",
+    "tests/integrations-admin-contract.test.js",
+    "tests/browser/editor-structured-content.test.js"
+  ],
+  "checks": "Editor unit 61/61 files; focused F0/admin integration 2/2; browser structured content 9/9; typecheck/migration gate/plan contract 17/17; production smoke PASS; CI initial exact-SHA had test-only failures su
