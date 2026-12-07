@@ -5,7 +5,8 @@
 import type { Env } from "../types/env.ts";
 import { getCanonicalSiteContext } from "./site-context.ts";
 import { decideChatbotTimerRun, resolveChatbotTimerMessage } from "./chatbot-timers.ts";
-import { managedTimerFeatureReady, managedTimerSupported } from "./twitch-managed-bot-timer-capability.ts";
+import { managedTimerFeatureReady, managedTimerSupported, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText } from "./twitch-managed-bot-timer-capability.ts";
+import { readChatbotStreamContext, isFreshChatbotStreamContext, type ChatbotStreamContext } from "./chatbot-stream-context.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
@@ -42,17 +43,18 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
     if (!ready() || !claim.message) return "skipped";
     // The store consumes both misses and legitimate claims, but a successful
     // claim alone isn't permission to send after time/quiet hours/rotation drift.
-    const currentMessage = () => {
-      const decision = decideChatbotTimerRun(row.timer, {
-        now: actualNow(), activeRevision: row.activation.draftRevision, killSwitch: false,
-        channelId: registration.channelUserId, liveState: "unknown", lastProcessedScheduledAt: row.lastProcessedAt,
+    const currentTemplate = (stream?:ChatbotStreamContext, provisional=false) => {
+      const now=actualNow(),evidence=stream&&isFreshChatbotStreamContext(stream,now)?stream:undefined;
+      const decision = decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):row.timer, {
+        now, activeRevision: row.activation.draftRevision, killSwitch: false,
+        channelId: registration.channelUserId, liveState: evidence?.liveState??"unknown",gameId:evidence?.gameId??null, lastProcessedScheduledAt: row.lastProcessedAt,
         lastSuccessAt: row.lastSuccessAt, remainingMessages: 1, rotationState: row.rotationState, random,
       });
       if (decision.decision !== "run" || decision.occurrence.scheduledAt !== reservation.scheduledAt || decision.occurrence.occurrenceKey !== reservation.occurrenceKey || decision.message.kind !== "text") return null;
       const resolved = resolveChatbotTimerMessage(row.timer, decision.message, row.activation.config);
       return resolved.ok && resolved.commandId === null && resolved.globalCooldownSeconds === 0 && resolved.message === claim.message ? resolved.message : null;
     };
-    if (!currentMessage()) return "skipped";
+    if (!currentTemplate(undefined,true)) return "skipped";
     // Give preflight and the final POST the same monotonic scheduler deadline.
     // The shared OAuth helpers have their own bounded request timeouts; if one
     // finishes too late the checks below prevent any subsequent chat effect.
@@ -68,12 +70,20 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
     if (!ready()) return "skipped";
     const provider = await readTwitchBotChatSubscription({ env, broadcasterId: registration.channelUserId, botUserId: registration.botUserId,
       callback: registration.callback, subscriptionId: registration.subscriptionId });
-    if (provider?.status !== "enabled" || !ready() || !currentMessage()) return "skipped";
-    if (!await verifyManagedRegistrationCurrentGrant(env.DB, registration, proof.snapshot, proof.grant, actualNow()) ||
-      !await confirmManagedTimerSendCurrent(env, row, reservation, actualNow()) || !ready() ||
-      !await verifyManagedRegistrationCurrentGrant(env.DB, registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
-    const message = currentMessage();
-    if (!message || !ready()) return "skipped";
+    if (provider?.status !== "enabled" || !ready() || !currentTemplate(undefined,true)) return "skipped";
+    // Exactly one bounded, cache-aware stream observation after reservation
+    // and current identity/permission checks. Omission is not offline proof.
+    const needsStream=managedTimerNeedsStream(row.timer,claim.message);
+    const stream=needsStream?Object.freeze(await readChatbotStreamContext(env,siteId,registration.channelUserId,{now:actualNow,verifyCategory:true})):undefined;
+    const template=currentTemplate(stream);
+    if(!ready()||!template||(needsStream&&(!stream||!isFreshChatbotStreamContext(stream,actualNow()))))return "skipped";
+    const message=renderManagedTimerText(template,stream,actualNow());
+    if(!message||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!ready())return "skipped";
+    // The local activation+receipt+stream contradiction gate is the LAST
+    // awaited operation before POST; never send if the sample aged during it.
+    if(!await confirmManagedTimerSendCurrent(env,row,reservation,actualNow(),stream)||!ready()||
+      currentTemplate(stream)!==template||renderManagedTimerText(template,stream,actualNow())!==message||
+      (needsStream&&(!stream||!isFreshChatbotStreamContext(stream,actualNow()))))return "skipped";
     // One source-channel-only POST (sender sets for_source_only). Never replay
     // uncertainty, never interpret timer text as an action/command/reply.
     status = "uncertain";

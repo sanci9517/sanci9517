@@ -225,7 +225,7 @@ test("timer-compatible draft is gated and command activation never creates timer
  f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
  f.env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
- for(const changed of [{livePolicy:"live-only"},{gameIds:["33214"]},{activity:{windowSeconds:60,minMessages:1,minContributors:0}},{rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}},{rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{channel.name}}"}]}}]){
+ for(const changed of [{livePolicy:"offline-only",gameIds:["33214"]},{activity:{windowSeconds:60,minMessages:1,minContributors:0}},{rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}},{rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{channel.name}}"}]}}]){
    draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[{...timer,...changed}]});
    assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
  }
@@ -279,4 +279,39 @@ test("0060 concurrent recovered generation after exact provider check fences eve
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_recovery_proofs").get().n,1);
  assert.equal(count(f.calls,"create"),1);assert.equal(count(f.calls,"read"),2);
  f.env.DB=baseDB;const fresh=await activate(f,1,0,now+4000);assert.equal(fresh.activationVersion,1);assert.equal(count(f.calls,"read"),3);assert.equal(count(f.calls,"create"),1);
+});
+
+const keywordFlow=(id="faq1",keyword="szabály",text="A szabály: légy kedves.",changes={})=>({schemaVersion:1,id,enabled:true,trigger:{kind:"chat.keyword",reference:keyword},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text}}],edges:[],...changes});
+test("managed static FAQ snapshot is explicit, backward compatible, immutable and bounded by existing command receipt budget",async t=>{
+ const f=await ready(t);draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[keywordFlow(),keywordFlow("faq2","játék","Játsszunk!")]});
+ const before=f.calls.length,read=await readManagedCommandActivationStatus(f.env,SITE,now+3000);assert.equal(read.canActivate,true,JSON.stringify(read));assert.equal(f.calls.length,before);
+ const a=await activate(f);assert.deepEqual(a.keywordReplies,[{id:"flow:faq1",keyword:"szabály",message:"A szabály: légy kedves."},{id:"flow:faq2",keyword:"játék",message:"Játsszunk!"}]);assert.ok(Object.isFrozen(a.keywordReplies[0]));
+ const snapshot=JSON.parse(f.sqlite.prepare("SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations").get().compiled_commands_json);assert.equal(snapshot.siteId,SITE);assert.equal(snapshot.revision,1);assert.deepEqual(snapshot.managedKeywordRepliesV1,a.keywordReplies);assert.equal(snapshot.commands.length,1);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a),{commandId:"flow:faq1",globalCooldownSeconds:0,userCooldownSeconds:0},now+4000)).ok,false);
+ const reserved=await reserveManagedCommandSend(f.env.DB,a,evt(a,2),{commandId:"flow:faq1",globalCooldownSeconds:60,userCooldownSeconds:60},now+4000);assert.equal(reserved.ok,true);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,reserved.reservation,now+4100),true);assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,reserved.reservation,now+4200),false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,3,"301"),{commandId:"flow:faq1",globalCooldownSeconds:60,userCooldownSeconds:60},now+5000)).ok,false);
+ draft(f.sqlite,{...emptyDraft,commands:[command()],flows:[keywordFlow("faq1","szabály","Új draft")]},2);
+ assert.equal((await readManagedCommandActivation(f.env.DB,SITE,now+6000)).keywordReplies[0].message,"A szabály: légy kedves.");
+ assert.equal(f.sqlite.prepare("SELECT active_json FROM chatbot_configs").get().active_json,"private-untouched");
+});
+test("managed keyword activation rejects variables, slash actions, graph expansions and identity collisions without provider reads",async t=>{
+ const f=await ready(t);const before=f.calls.length;
+ const invalid=[
+  [keywordFlow("faq","szabály","{{user.id}}")],
+  [keywordFlow("faq","szabály","/ban user")],
+  [keywordFlow("faq","szabály","hello",{trigger:{kind:"chat.command",reference:"hello"}})],
+  [keywordFlow("faq","szabály","hello",{nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text:"hello"}},{id:"stop",kind:"stop"}],edges:[{from:"reply",to:"stop",when:"success"}]})],
+  [keywordFlow("faq"),keywordFlow("faq","játék")],
+  [keywordFlow("x".repeat(124))]
+ ];
+ for(const flows of invalid){
+  draft(f.sqlite,{...emptyDraft,commands:[command()],flows});
+  const result=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
+  assert.equal(result.canActivate,false,JSON.stringify(result));assert.equal(result.eligibilityCode,"unsupported_draft",JSON.stringify(result));
+  assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3000)).active,false);
+ }
+ draft(f.sqlite,{...emptyDraft,commands:[command({id:"flow:faq"})],flows:[keywordFlow("faq")]});
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,false);
+ assert.equal(f.calls.length,before);
 });

@@ -10,6 +10,7 @@ import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-reg
 import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
 import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
 import {activateManagedTimers} from "../src/core/twitch-managed-bot-timer-store.ts";
+import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
 const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0059_twitch_managed_chatbot_timers","0060_twitch_managed_registration_recovery"].map(migration);
@@ -27,6 +28,7 @@ async function setup(t,{active=true,timers=[mkTimer()]}={}){
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,received_at TEXT,occurred_at TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
@@ -193,4 +195,70 @@ test("0060 recovered connection requires separate current command and timer rele
  const a=await activateManagedTimers(env,SITE,1,3,1,now+500);assert.equal(a.active,true,JSON.stringify(a));assert.equal(sendCount(calls),0);
  assert.equal((await run(env,now+60000)).sent,1);assert.deepEqual(messages(calls),["Szia!"]);assert.equal(receipts(sqlite)[0].state,"sent");
  assert.equal((await run(env,now+60000)).sent,0);assert.equal(sendCount(calls),1);noPrivateRows(sqlite);
+});
+
+function timerStreamReader(t,db,{sample=()=>({live:true,gameId:"123"}),clock=()=>now}={}){
+ const calls=[],original=creatorLiveReader.read;
+ const reader=createCreatorLiveReader({now:clock,fetchImpl:async(url,input)=>{
+  const u=new URL(url);calls.push(u.pathname);assert.equal(input.redirect,"manual");
+  // This includes the app-token request. No read can precede the durable claim.
+  assert.ok(receipts(db).some(r=>r.state==="reserved"));
+  if(u.hostname==="id.twitch.tv")return Response.json({access_token:"stream-app-token",expires_in:3600,token_type:"bearer"});
+  assert.equal(u.pathname,"/helix/streams");assert.equal(u.searchParams.get("user_id"),"100");assert.equal(input.headers.Authorization,"Bearer stream-app-token");
+  const current=sample();if(current.unavailable)return new Response("private failure",{status:503});
+  return Response.json({data:current.live?[{user_id:current.wrongBroadcaster?"999":"100",type:"live",game_id:current.gameId,game_name:"Fortnite",viewer_count:4,started_at:new Date(clock()-5400000).toISOString()}]:[]});
+ }});
+ creatorLiveReader.read=reader.read;t.after(()=>{creatorLiveReader.read=original;});return calls;
+}
+const ev=(db,type,{site=SITE,broadcaster="100",when=now,event={}}={})=>db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)").run(site,broadcaster,type,JSON.stringify(event),new Date(when).toISOString(),new Date(when).toISOString());
+
+test("managed live category timer reserves before stream reads and sends one exact contextual message",async t=>{
+ const timer=mkTimer({livePolicy:"live-only",gameIds:["123"],rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"}]}});
+ const {env,sqlite}=await setup(t,{timers:[timer]}),live=timerStreamReader(t,sqlite),calls=stub(t);
+ ev(sqlite,"stream.offline",{site:"site-other"});ev(sqlite,"channel.update",{broadcaster:"999",event:{category_id:"456"}});
+ assert.equal((await run(env)).sent,1);assert.deepEqual(messages(calls),["Fortnite · 5400 · 1 óra 30 perc"]);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+ assert.equal(receipts(sqlite)[0].state,"sent");assert.doesNotMatch(JSON.stringify(receipts(sqlite)),/Fortnite|stream-app-token|5400/);
+ assert.equal((await run(env)).sent,0);assert.equal(sendCount(calls),1);assert.equal(live.length,2);
+});
+for(const [label,config,sample,evidence,expected] of [
+ ["offline without signed proof",{livePolicy:"offline-only"},{live:false},null,0],
+ ["signed offline proof",{livePolicy:"offline-only"},{live:false},"offline",1],
+ ["signed offline from another site",{livePolicy:"offline-only"},{live:false},"foreign",0],
+ ["newer signed online transition",{livePolicy:"offline-only"},{live:false},"contradiction",0],
+ ["live game mismatch",{gameIds:["123"]},{live:true,gameId:"999"},null,0],
+ ["live required while not listed",{livePolicy:"live-only"},{live:false},null,0],
+ ["foreign broadcaster",{livePolicy:"live-only"},{live:true,wrongBroadcaster:true,gameId:"123"},null,0],
+ ["provider unavailable",{livePolicy:"live-only"},{unavailable:true},null,0],
+]){
+ test("managed timer stream policy: "+label,async t=>{
+  const {env,sqlite}=await setup(t,{timers:[mkTimer(config)]}),live=timerStreamReader(t,sqlite,{sample:()=>sample}),calls=stub(t);
+  if(evidence)ev(sqlite,"stream.offline",{site:evidence==="foreign"?"site-other":SITE,when:now-1000});
+  if(evidence==="contradiction")ev(sqlite,"stream.online",{when:now});
+  assert.equal((await run(env)).sent,expected);assert.equal(sendCount(calls),expected);assert.equal(receipts(sqlite)[0].state,expected?"sent":"cancelled");assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+  assert.equal((await run(env)).sent,0);assert.equal(receipts(sqlite).length,1);assert.equal(sendCount(calls),expected);
+ });
+}
+for(const [type,config,sample,event] of [
+ ["channel.update",{gameIds:["123"]},{live:true,gameId:"123"},{category_id:"456"}],
+ ["stream.offline",{livePolicy:"live-only"},{live:true,gameId:"123"},{}],
+ ["stream.online",{livePolicy:"offline-only"},{live:false},{}],
+]){
+ test("signed "+type+" during final timer claim prevents chat POST",async t=>{
+  const f=await setup(t,{timers:[mkTimer(config)]}),live=timerStreamReader(t,f.sqlite,{sample:()=>sample}),calls=stub(t),db=f.env.DB;
+  if(config.livePolicy==="offline-only")ev(f.sqlite,"stream.offline",{when:now-1000});
+  f.env.DB={...db,prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))ev(f.sqlite,type,{when:now+1,event});return db.prepare(sql);}};
+  assert.equal((await run(f.env)).sent,0);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);assert.equal(live.length,2);
+ });
+}
+test("a missed live condition consumes only that occurrence and never advances rotation",async t=>{
+ let clock=now,gameId="456";const f=await setup(t,{timers:[mkTimer({gameIds:["123"]})]}),live=timerStreamReader(t,f.sqlite,{clock:()=>clock,sample:()=>({live:true,gameId})}),calls=stub(t);
+ assert.equal((await run(f.env,clock)).sent,0);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(f.sqlite.prepare("SELECT rotation_json FROM twitch_managed_chatbot_timer_states").get().rotation_json,null);
+ assert.equal((await run(f.env,clock)).sent,0);clock+=60000;gameId="123";
+ assert.equal((await run(f.env,clock)).sent,1);assert.deepEqual(messages(calls),["Szia!"]);assert.equal(receipts(f.sqlite).length,2);assert.equal(live.filter(x=>x==="/helix/streams").length,2);
+});
+test("stream proof aging during the final timer SQL claim blocks send despite a durable reservation",async t=>{
+ const f=await setup(t,{timers:[mkTimer({livePolicy:"live-only"})]}),calls=stub(t),live=timerStreamReader(t,f.sqlite,{clock:()=>now-27000}),db=f.env.DB;
+ const realNow=Date.now.bind(Date);let offset=0;Date.now=()=>realNow()+offset;t.after(()=>{Date.now=realNow;});
+ f.env.DB={...db,prepare(sql){const stmt=db.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'"))return stmt;return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{const r=await bound.run();offset=4000;return r;}};}};}};
+ assert.equal((await run(f.env)).sent,0);assert.equal(offset,4000);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
 });

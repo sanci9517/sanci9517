@@ -409,3 +409,23 @@ test("live directory is a scope-free connected admin read with strict discovery-
   await expectStatus(await read(),404,"INTEGRATION_CONNECTION_NOT_FOUND");
   assert.equal(f.calls.length,2);assert.deepEqual(f.audit(),[]);
 });
+
+test("chat catalog exposes exact public target reads without additional grants and fences private current-user emotes",async t=>{
+  const f=await fixture(t);
+  const read=(query,user="admin")=>f.route("discovery",{query,user});
+  f.connect([]);
+  assert.equal((await read("?kind=chat-catalog&resource=user-emotes&target=77")).status,403);
+  for(const query of ["?kind=chat-catalog&resource=user-emotes&userId=99","?kind=chat-catalog&resource=global-badges&target=77","?kind=chat-catalog&resource=global-emotes&after=cursor","?kind=chat-catalog&resource=channel-emotes&target=77&target=88","?kind=users&query=test&resource=global-badges"])await expectStatus(await read(query),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await read("?kind=chat-catalog&resource=channel-emotes&target=77","viewer"),403,"SITE_ACCESS_DENIED");assert.equal(f.calls.length,0);
+  const data={id:"emote-1",name:"Sample",emote_type:"subscriptions",emote_set_id:"22",owner_id:"77",format:["static"],scale:["1.0","2.0"],theme_mode:["dark","light"]};
+  f.setRespond((url,init)=>{assert.equal(init.method,"GET");assert.equal(url.pathname,"/helix/chat/emotes");assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:"77"});return Response.json({data:[data]});});
+  const publicResult=await expectStatus(await read("?kind=chat-catalog&resource=channel-emotes&target=77"),200);
+  assert.equal(publicResult.data.targetId,"77");
+  f.connect(["user:read:emotes"]);
+  f.setRespond((url,init)=>{assert.equal(init.method,"GET");assert.equal(url.pathname,"/helix/chat/emotes/user");assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:"77",user_id:BROADCASTER,after:"old/opaque=="});return Response.json({data:[{...data,emote_type:"follower"}],pagination:{cursor:"next"}});});
+  const personal=await expectStatus(await read("?kind=chat-catalog&resource=user-emotes&target=77&after=old%2Fopaque%3D%3D"),200);
+  assert.equal(personal.data.nextCursor,"next");assert.equal(personal.data.items[0].emoteType,"follower");
+  f.setRespond(()=>{f.connect([]);return Response.json({data:[{...data,emote_type:"follower"}]});});
+  await expectStatus(await read("?kind=chat-catalog&resource=user-emotes&target=77"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.equal(f.calls.length,3);assert.deepEqual(f.audit(),[]);
+});

@@ -48,6 +48,8 @@
     ["blocked-users-read","content","Blokkolt felhasználók listája",".twitch-account-extra-read","read-tools",[["user:read:blocked_users","user:manage:blocked_users"]],"read","blocked-users"],
     ["creator-goals","content","Creator Goals megtekintése",".twitch-insights","insights",[["channel:read:goals"]],"read"],
     ["chat-pinned-read","chat","Rögzített chatüzenet megtekintése",".twitch-chat-extra-read","read-tools",[["moderator:read:chat_messages","moderator:manage:chat_messages"]],"read","pinned"],
+    ["public-chat-assets","chat","Nyilvános emote-ok, jelvények és chatszínek",".twitch-chat-assets",null,[],"read","channel-emotes"],
+    ["user-emotes-catalog","chat","Saját elérhető és követői emote-ok",".twitch-chat-assets","chat",[["user:read:emotes"]],"read","user-emotes"],
     ["chatters","chat","Chat résztvevőinek listája",".twitch-chatters","chat",[["moderator:read:chatters"]],"read"],
     ["chat-send","chat","Nyilvános üzenet küldése",".twitch-chat-message","chat",[["user:write:chat"]],"write"],
     ["chat-pin","chat","Üzenet küldése és rögzítése",".twitch-chat-message","chat",[["user:write:chat"],["moderator:manage:chat_messages"]],"write"],
@@ -461,7 +463,7 @@
       }
       const tasks=workspaceTasks.filter(task=>task.module===definition.id);
       if(tasks.length){
-        const directory=element("details","twitch-task-directory");directory.open=tasks.length<=8;
+        const directory=element("details","twitch-task-directory");directory.open=definition.id==="chat"||tasks.length<=8;
         directory.append(element("summary","",`Feladatok és engedélyek · ${tasks.length} művelet`),element("p","card-help","A jelzések a tárolt OAuth-jogosultságokra vonatkoznak. A Twitch külön ellenőrzi a fiókszerepet, a csatorna állapotát és az egyéb feltételeket. A navigáció nem indít Twitch-műveletet."));
         const list=element("ul","twitch-task-list");
         for(const task of tasks){
@@ -1876,6 +1878,119 @@
     });
     sync();
   }
+
+  function renderTwitchChatCatalog(card, granted, source) {
+    const section=element("section","twitch-chat-assets twitch-extra-tools");
+    section.append(element("h3","","Twitch emote-, jelvény- és chatszínkatalógus"),element("p","card-help","Nyilvános Twitch-adatok önálló lekérdezése. A saját elérhető emote-listához külön olvasási engedély kell. A követői emote-ok csak a Twitch által biztosított jogosultság esetén jelennek meg; a katalógus nem küld üzenetet vagy Bits-et."));
+    const choices={"channel-emotes":"Csatorna emote-ok","global-emotes":"Globális emote-ok","user-emotes":"Saját elérhető emote-ok (követői opcióval)","emote-sets":"Emote-készletek","channel-badges":"Csatornajelvények","global-badges":"Globális jelvények","channel-cheermotes":"Csatorna és globális Cheermote-ok","global-cheermotes":"Csak globális Cheermote-ok","chat-colors":"Chatszínek"};
+    const form=element("form","extra-twitch-form"),resourceLabel=element("label","","Katalógus"),resource=element("select");resource.setAttribute("aria-label","Katalógus");
+    for(const [key,name] of Object.entries(choices)){const option=element("option","",name);option.value=key;resource.append(option);}resourceLabel.append(resource);
+    const targetLabel=element("label","","Célcsatorna @felhasználóneve vagy Twitch ID-ja (opcionális)"),target=element("input");target.type="text";target.maxLength=32;target.autocomplete="off";target.spellcheck=false;target.placeholder="@csatorna vagy 12345";targetLabel.append(target);
+    const lookup=element("button","action","Célcsatorna azonosítása");lookup.type="button";
+    const targetState=element("p","card-help","Üresen a kapcsolt csatornához tartozó nyilvános elemek jelennek meg.");targetState.setAttribute("role","status");
+    const idsLabel=element("label"),idsText=element("span","","Emote-készlet ID-k (vesszővel)"),ids=element("input");ids.type="text";ids.maxLength=3600;ids.autocomplete="off";idsLabel.append(idsText,ids);
+    const permission=element("a","action","Saját emote-ok olvasási engedélye");permission.href=taskPermissionHref(taskById("user-emotes-catalog"));
+    const submit=element("button","action","Katalógus betöltése");submit.type="submit";
+    const more=element("button","action","Következő Twitch-oldal");more.type="button";more.hidden=true;
+    const state=element("p","card-help","Válassz katalógust a lekérdezéshez.");state.setAttribute("role","status");state.setAttribute("aria-live","polite");
+    form.append(resourceLabel,targetLabel,lookup,targetState,idsLabel,permission,submit,more);section.append(form,state);
+    const options=element("div","extra-twitch-form"),filterLabel=element("label","","Keresés a lekért oldalon"),filter=element("input");filter.type="search";filter.maxLength=100;filterLabel.append(filter);
+    const previewLabel=element("label","","Kép-előnézet (Twitch CDN)"),preview=element("input");preview.type="checkbox";previewLabel.append(preview);
+    function selectField(label,values){const outer=element("label","",label),select=element("select");select.setAttribute("aria-label",label);for(const [v,t] of values){const option=element("option","",t);option.value=v;select.append(option);}outer.append(select);return {outer,select};}
+    const theme=selectField("Kép háttér",[["dark","Sötét"],["light","Világos"]]),format=selectField("Képformátum",[["static","Statikus"],["animated","Animált"]]),size=selectField("Képméret",[]);
+    const localStatus=element("p","card-help","");localStatus.setAttribute("role","status");
+    const back=element("button","action","Előző megjelenítési lap");back.type="button";
+    const next=element("button","action","Következő megjelenítési lap");next.type="button";
+    options.append(filterLabel,previewLabel,theme.outer,format.outer,size.outer,localStatus,back,next);const controls=element("div");controls.append(options);section.append(controls);
+    const results=element("div","extra-twitch-results");section.append(results);card.append(section);
+    let busy=false,lookupBusy=false,verified=null,items=[],cursor=null,localPage=0,twitchPage=0,loaded=false;
+    const isTarget=()=>["channel-emotes","channel-badges","channel-cheermotes","user-emotes"].includes(resource.value);
+    const isIds=()=>["emote-sets","chat-colors"].includes(resource.value);
+    const isPrivate=()=>resource.value==="user-emotes";
+    const allowed=()=>!isPrivate()||granted.includes("user:read:emotes");
+    const targetQuery=()=>{const value=target.value.trim();if(/^\d{1,32}$/.test(value))return {kind:"users-by-id",query:value};const login=value.replace(/^@/,"").toLowerCase();return /^[a-z0-9_]{1,25}$/.test(login)?{kind:"users",query:login}:null;};
+    const parsedIds=()=>ids.value.trim()===""?[]:ids.value.split(",").map(value=>value.trim());
+    const validIds=()=>{const list=parsedIds(),sets=resource.value==="emote-sets";return (!sets||list.length>=1)&&list.length<=(sets?25:100)&&new Set(list).size===list.length&&list.every(value=>(sets?/^[A-Za-z0-9._:-]{1,128}$/:/^\d{1,32}$/).test(value));};
+    const eligible=()=>allowed()&&(!isTarget()||!target.value.trim()||!!verified)&&(!isIds()||validIds());
+    function sync(){
+      targetLabel.hidden=lookup.hidden=targetState.hidden=!isTarget();idsLabel.hidden=!isIds();idsText.textContent=resource.value==="chat-colors"?"Felhasználó ID-k (vesszővel; üresen saját)":"Emote-készlet ID-k (vesszővel; legfeljebb 25)";
+      permission.hidden=allowed();resource.disabled=target.disabled=ids.disabled=busy||lookupBusy;lookup.disabled=busy||lookupBusy||!allowed()||!targetQuery();
+      submit.disabled=busy||lookupBusy||!eligible();more.hidden=!cursor;more.disabled=busy||lookupBusy||!eligible();
+      controls.hidden=!loaded;
+      if(!allowed())state.textContent="A saját fiók elérhető emote-listájához user:read:emotes engedély szükséges.";
+    }
+    function clear(){items=[];cursor=null;localPage=0;twitchPage=0;loaded=false;results.replaceChildren();state.textContent="Változtak a lekérdezési feltételek. Töltsd be a katalógust.";sync();}
+    function clearTarget(){verified=null;targetState.textContent=target.value.trim()?"Azonosítsd a célcsatornát a lekérdezés előtt.":isPrivate()?"Üresen nincs extra csatorna-követői emote-kérés.":"Üresen a kapcsolt saját csatorna nyilvános elemei jelennek meg.";clear();}
+    resource.addEventListener("change",()=>{target.value="";ids.value="";filter.value="";preview.checked=false;clearTarget();});
+    target.addEventListener("input",clearTarget);ids.addEventListener("input",clear);
+    lookup.addEventListener("click",async()=>{
+      const requested=targetQuery();if(busy||lookupBusy||!requested||!allowed())return;
+      lookupBusy=true;verified=null;sync();targetState.textContent="Célcsatorna ellenőrzése…";
+      try{
+        const data=await extraApi("discovery",requested.kind,requested.query);if(!section.isConnected)return;
+        const item=Array.isArray(data?.items)&&data.items.length===1?data.items[0]:null;
+        if(!item||typeof item.id!=="string"||!/^\d{1,32}$/.test(item.id)||typeof item.login!=="string"||!/^[a-zA-Z0-9_]{1,25}$/.test(item.login)||typeof item.name!=="string"||
+          (requested.kind==="users-by-id"?item.id!==requested.query:item.login.toLowerCase()!==requested.query)){targetState.textContent="Nem található pontos célcsatorna.";return;}
+        verified={id:item.id,login:item.login,name:item.name};targetState.textContent="Azonosított csatorna: "+item.name+" · @"+item.login+" · "+item.id;
+      }catch(cause){targetState.textContent=extraError(cause);}finally{lookupBusy=false;sync();}
+    });
+    function updateSize(){
+      const kind=resource.value,values=kind.includes("badges")?["1","2","4"]:kind.includes("cheermotes")?["1","1.5","2","3","4"]:["1.0","2.0","3.0"];
+      size.select.replaceChildren();for(const value of values){const option=element("option","",value+"×");option.value=value;size.select.append(option);}size.select.value=values.includes("2.0")?"2.0":"2";
+      theme.outer.hidden=format.outer.hidden=kind.includes("badges")||kind==="chat-colors";size.outer.hidden=previewLabel.hidden=kind==="chat-colors";
+    }
+    function safePreview(url,cheer=false){
+      if(typeof url!=="string")return null;
+      try{const parsed=new URL(url);if(parsed.protocol==="https:"&&!parsed.username&&!parsed.password&&!parsed.port&&!parsed.search&&!parsed.hash&&(parsed.hostname==="static-cdn.jtvnw.net"||(cheer&&parsed.hostname==="d3aqoihi2n8ty8.cloudfront.net"&&parsed.pathname.startsWith("/actions/"))))return parsed.href;}catch{}return null;
+    }
+    function previewUrl(item){
+      if(item.kind==="emote"&&/^[A-Za-z0-9_-]{1,128}$/.test(item.id)&&item.formats.includes(format.select.value)&&item.themes.includes(theme.select.value)&&item.scales.includes(size.select.value))return safePreview("https://static-cdn.jtvnw.net/emoticons/v2/"+item.id+"/"+format.select.value+"/"+theme.select.value+"/"+size.select.value);
+      if(item.kind==="badge")return safePreview(item.images?.[size.select.value]);
+      if(item.kind==="cheermote")return safePreview(item.images?.[theme.select.value]?.[format.select.value]?.[size.select.value],true);
+      return null;
+    }
+    function draw(){
+      if(!loaded)return;
+      const needle=searchKey(filter.value.trim()),list=items.filter(item=>!needle||searchKey([item.name,item.id,item.setId,item.emoteSetId,item.emoteType,item.ownerId,item.type,item.login].join(" ")).includes(needle));
+      const pageCount=Math.max(1,Math.ceil(list.length/24));localPage=Math.min(localPage,pageCount-1);
+      results.replaceChildren();
+      for(const item of list.slice(localPage*24,localPage*24+24)){
+        const row=element("article","extra-twitch-record");row.append(element("strong","",item.name),element("p","card-help","Azonosító: "+item.id));
+        if(item.kind==="emote"){
+          row.append(element("p","card-help","Típus: "+(item.emoteType||"globális / nincs megadva")+(item.emoteSetId?" · Készlet: "+item.emoteSetId:"")+(item.ownerId?" · Tulajdonos: "+item.ownerId:"")));
+          row.append(element("p","card-help","Formátum: "+item.formats.join(", ")+" · Háttér: "+item.themes.join(", ")+" · Méret: "+item.scales.join(", ")));
+        }else if(item.kind==="badge")row.append(element("p","card-help","Készlet: "+item.setId),element("p","",item.description));
+        else if(item.kind==="cheermote")row.append(element("p","card-help",item.minBits+" Bits · "+item.type+" · "+(item.canCheer?"Használható":"Nem használható")+(item.showInBitsCard?" · Bits-kártyán megjelenik":"")+(item.isCharitable?" · Jótékonysági":"")));
+        else if(item.kind==="color")row.append(element("p","card-help","@"+item.login+" · "+(item.color||"Nincs beállított chatszín")));
+        if(preview.checked&&item.kind!=="color"){
+          const url=previewUrl(item);if(url){const img=element("img");img.src=url;img.alt=item.name;img.loading="lazy";img.referrerPolicy="no-referrer";img.width=56;img.height=56;row.append(img);}
+          else row.append(element("p","card-help","A kiválasztott képváltozat nem elérhető."));
+        }results.append(row);
+      }
+      localStatus.textContent=list.length?(localPage+1)+". / "+pageCount+" megjelenítési lap · "+list.length+" találat a lekért Twitch-oldalon.":"Nincs találat a lekért Twitch-oldalon.";
+      back.hidden=localPage===0;next.hidden=localPage+1>=pageCount;
+    }
+    filter.addEventListener("input",()=>{localPage=0;draw();});
+    for(const input of [preview,theme.select,format.select,size.select])input.addEventListener("change",draw);
+    back.addEventListener("click",()=>{if(localPage>0){localPage--;draw();}});next.addEventListener("click",()=>{localPage++;draw();});
+    async function load(nextPage){
+      if(busy||lookupBusy||!eligible()||(nextPage&&!cursor))return;
+      const selected=resource.value,params=new URLSearchParams({kind:"chat-catalog",resource:selected});
+      if(isTarget()&&verified)params.set("target",verified.id);
+      if(isIds()&&parsedIds().length)params.set("ids",parsedIds().join(","));
+      if(nextPage)params.set("after",cursor);
+      const previousCursor=cursor;busy=true;loaded=false;cursor=null;items=[];results.replaceChildren();sync();state.textContent="Twitch katalógus lekérdezése…";
+      try{
+        const data=await api("/api/integrations/twitch/discovery?"+params);if(!section.isConnected)return;
+        const expectedTarget=isTarget()?(verified?.id||(isPrivate()?null:source?.id)):null;
+        if(data?.resource!==selected||(expectedTarget!==undefined&&data.targetId!==expectedTarget)||!Array.isArray(data.items)||data.items.length>4096||data.items.some(item=>!item||typeof item.id!=="string"||typeof item.name!=="string"||!["emote","badge","cheermote","color"].includes(item.kind)||(item.kind==="emote"&&(!Array.isArray(item.formats)||!Array.isArray(item.themes)||!Array.isArray(item.scales)))))throw new Error("TWITCH_EXTRA_INVALID_RESPONSE");
+        items=data.items;cursor=selected==="user-emotes"&&typeof data.nextCursor==="string"&&data.nextCursor!==previousCursor&&data.nextCursor?data.nextCursor:null;localPage=0;twitchPage=nextPage?twitchPage+1:1;
+        if(!nextPage){filter.value="";preview.checked=false;updateSize();}
+        loaded=true;state.textContent="Lekért Twitch-oldal: "+twitchPage+" · "+items.length+" elem. A képek csak külön előnézet-kérésre töltődnek.";draw();
+      }catch(cause){state.textContent=extraError(cause);}finally{busy=false;sync();}
+    }
+    form.addEventListener("submit",event=>{event.preventDefault();void load(false);});more.addEventListener("click",()=>void load(true));sync();updateSize();
+  }
   function renderTwitchExtraTools(card, granted, source) {
     renderTwitchContentLibrary(card, granted);
     renderTwitchLiveDirectory(card, source);
@@ -1900,10 +2015,7 @@
       {action:"check-automod",label:"AutoMod szöveg kipróbálása",scope:"moderation:read",simulate:true,note:"Csak szimuláció: a szöveg nem jelenik meg a chatben.",fields:[{key:"message",label:"Próbaszöveg",multiline:true,maxLength:500}]},
       {action:"suspicious-status",label:"Gyanús felhasználó állapota",scope:"moderator:manage:suspicious_users",fields:[user,{key:"status",label:"Twitch állapot",options:[["ACTIVE_MONITORING","Megfigyelés"],["RESTRICTED","Korlátozás"],["NO_TREATMENT","Feloldás"]]}]}
     ],granted);
-    extraReadSection(card,"twitch-chat-assets","Emote, badge és chatszín", "discovery",[
-      {kind:"channel-emotes",label:"Csatorna emote-ok"},{kind:"global-emotes",label:"Globális emote-ok"},{kind:"user-emotes",label:"Fiók számára elérhető emote-ok",scopes:["user:read:emotes"]},
-      {kind:"emote-sets",label:"Emote-készletek",query:"Készletazonosítók, vesszővel"},{kind:"channel-badges",label:"Csatornajelvények"},{kind:"global-badges",label:"Globális jelvények"},{kind:"chat-color",label:"Saját chatszín"}, {kind:"cheermotes",label:"Bits Cheermote-ok"}
-    ],granted);
+    renderTwitchChatCatalog(card,granted,source);
     extraReadSection(card,"twitch-discovery","Csatornák, játékok, csapatok és közösségi adatok", "discovery",[
       {kind:"search-channels",label:"Csatornakeresés",query:"Csatornanév"},{kind:"top-games",label:"Legnézettebb játékok"},{kind:"games",label:"Játékadatok",query:"Játékazonosító"},
       {kind:"channel-teams",label:"Saját Twitch-csapatok"},{kind:"team",label:"Twitch-csapat",query:"Csapatazonosító"},{kind:"channel-editors",label:"Csatornaszerkesztők",scopes:["channel:read:editors"]},

@@ -415,3 +415,103 @@ export async function readTwitchLiveDirectory(input: {clientId:string;accessToke
   // Response is a current page, not evidence that omitted channels are offline.
   return {items,nextCursor};
 }
+
+// Native Twitch chat cosmetics. Public catalog lookups never impersonate a
+// target. The optional target for user-emotes is only a follower-emote context:
+// the user_id is always derived from the connected token's broadcaster.
+const CHAT_CATALOG_PATHS = {
+  "channel-emotes":"/chat/emotes","global-emotes":"/chat/emotes/global","user-emotes":"/chat/emotes/user","emote-sets":"/chat/emotes/set",
+  "channel-badges":"/chat/badges","global-badges":"/chat/badges/global","channel-cheermotes":"/bits/cheermotes","global-cheermotes":"/bits/cheermotes",
+  "chat-colors":"/chat/color"
+} as const;
+type TwitchChatCatalogResource=keyof typeof CHAT_CATALOG_PATHS;
+const TARGET_CATALOG_RESOURCES=new Set<TwitchChatCatalogResource>(["channel-emotes","channel-badges","channel-cheermotes"]);
+type TwitchChatCatalogQuery={resource:TwitchChatCatalogResource;target:string|null;ids:string[];after:string|null};
+export function normalizeTwitchChatCatalogQuery(value:unknown):TwitchChatCatalogQuery|null {
+  if(!value||typeof value!=="object"||Array.isArray(value))return null;
+  const row=value as Record<string,unknown>;
+  if(Object.keys(row).some(key=>!["resource","target","ids","after"].includes(key))||typeof row.resource!=="string"||!Object.hasOwn(CHAT_CATALOG_PATHS,row.resource))return null;
+  const resource=row.resource as TwitchChatCatalogResource, target=row.target===undefined?null:row.target;
+  if(row.target!==undefined&&(typeof target!=="string"||!ID.test(target)||(!TARGET_CATALOG_RESOURCES.has(resource)&&resource!=="user-emotes")))return null;
+  const ids=streamFilterList(row.ids,resource==="emote-sets"?OPAQUE_ID:ID);
+  if(!ids||(resource==="emote-sets"&&(ids.length<1||ids.length>25))||(row.ids!==undefined&&resource!=="emote-sets"&&resource!=="chat-colors"))return null;
+  const after=cursor(row.after);
+  if(after===undefined||(row.after!==undefined&&(!after||resource!=="user-emotes")))return null;
+  return {resource,target:target as string|null,ids,after};
+}
+function catalogImages(value:unknown,sizes:readonly string[],cheer=false):Record<string,string>{
+  if(value===undefined||value===null)return {};
+  const raw=record(value),result:Record<string,string>={};
+  for(const size of sizes){
+    if(raw[size]===undefined||raw[size]===null||raw[size]==="")continue;
+    const url=image(raw[size],false,cheer);if(url)result[size]=url;
+  }
+  return result;
+}
+function cheerCatalogImages(value:unknown):Record<string,Record<string,Record<string,string>>>{
+  const raw=record(value),result:Record<string,Record<string,Record<string,string>>>={};
+  for(const theme of ["dark","light"]){
+    if(raw[theme]===undefined||raw[theme]===null)continue;
+    const types=record(raw[theme]),formats:Record<string,Record<string,string>>={};
+    for(const format of ["static","animated"]){
+      const images=catalogImages(types[format],["1","1.5","2","3","4"],true);
+      if(Object.keys(images).length)formats[format]=images;
+    }
+    if(Object.keys(formats).length)result[theme]=formats;
+  }
+  return result;
+}
+export async function readTwitchChatCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;filters:unknown}):Promise<TwitchDiscoveryResult&{resource:TwitchChatCatalogResource;targetId:string|null}>{
+  const {broadcasterId}=input,filters=normalizeTwitchChatCatalogQuery(input.filters);
+  if(typeof broadcasterId!=="string"||!ID.test(broadcasterId)||!filters)return invalidRequest();
+  const {resource,ids,after}=filters,targetId=TARGET_CATALOG_RESOURCES.has(resource)?filters.target??broadcasterId:filters.target;
+  const url=new URL(HELIX+CHAT_CATALOG_PATHS[resource]);
+  if(targetId)url.searchParams.set("broadcaster_id",targetId);
+  if(resource==="user-emotes")url.searchParams.set("user_id",broadcasterId);
+  if(resource==="emote-sets")for(const set of ids)url.searchParams.append("emote_set_id",set);
+  const colorIds=resource==="chat-colors"?(ids.length?ids:[broadcasterId]):[];
+  for(const id of colorIds)url.searchParams.append("user_id",id);
+  if(after)url.searchParams.set("after",after);
+  let response:Response;
+  try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}
+  catch{throw new Error("TWITCH_DISCOVERY_UNAVAILABLE");}
+  if(!response.ok)throw new Error(errorCode(response.status));
+  const body=record(await boundedBody(response));
+  const rows=body.data===null&&resource==="chat-colors"?[]:array(body.data,resource==="chat-colors"?colorIds.length:MAX_ROWS);
+  const nextCursor=cursor(body.pagination===undefined?undefined:record(body.pagination).cursor);
+  if(nextCursor===undefined||(nextCursor&&resource!=="user-emotes"))return invalidResponse();
+  const items:Record<string,unknown>[]=[],keys=new Set<string>();
+  const append=(key:string,item:Record<string,unknown>)=>{if(items.length>=MAX_ROWS||keys.has(key))return invalidResponse();keys.add(key);items.push(item);};
+  for(const raw of rows){
+    const row=record(raw);
+    if(resource==="chat-colors"){
+      const userId=id(row.user_id);
+      if(!colorIds.includes(userId))return invalidResponse();
+      append(userId,{kind:"color",id:userId,name:str(row.user_name,100),login:id(row.user_login,LOGIN),color:row.color===""?null:id(row.color,/^#[0-9a-f]{6}$/iu)});
+    }else if(resource==="channel-badges"||resource==="global-badges"){
+      const setId=str(row.set_id,128);
+      for(const value of array(row.versions,MAX_ROWS)){
+        const version=record(value),versionId=str(version.id,128),name=str(version.title,256,true)||setId;
+        const images=catalogImages({"1":version.image_url_1x,"2":version.image_url_2x,"4":version.image_url_4x},["1","2","4"]);
+        append(JSON.stringify([setId,versionId]),{kind:"badge",id:versionId,name,setId,description:paragraph(version.description,4096),images});
+      }
+    }else if(resource==="channel-cheermotes"||resource==="global-cheermotes"){
+      const type=str(row.type,64);
+      if(type==="display_only")continue;
+      if(!["global_first_party","global_third_party","channel_custom","sponsored"].includes(type)||(resource==="global-cheermotes"&&type==="channel_custom"))return invalidResponse();
+      const prefix=str(row.prefix,128),order=number(row.order),lastUpdated=date(row.last_updated),isCharitable=bool(row.is_charitable);
+      for(const value of array(row.tiers,20)){
+        const tier=record(value),tierId=id(tier.id),minBits=number(tier.min_bits);
+        if(minBits<1)return invalidResponse();
+        append(JSON.stringify([prefix,type,tierId]),{kind:"cheermote",id:tierId,name:prefix+String(minBits),prefix,type,minBits,order,lastUpdated,isCharitable,color:id(tier.color,/^#[0-9a-f]{6}$/iu),canCheer:bool(tier.can_cheer),showInBitsCard:bool(tier.show_in_bits_card),images:cheerCatalogImages(tier.images)});
+      }
+    }else{
+      const emoteRow=emote(row,resource);
+      if((resource==="emote-sets"&&!ids.includes(String(emoteRow.emoteSetId)))||
+        (resource==="channel-emotes"&&emoteRow.ownerId!==undefined&&emoteRow.ownerId!==null&&emoteRow.ownerId!==targetId)||
+        (resource==="user-emotes"&&emoteRow.emoteType==="follower"&&(!targetId||emoteRow.ownerId!==targetId)))return invalidResponse();
+      append(emoteRow.id,{kind:"emote",...emoteRow});
+    }
+  }
+  return {resource,targetId,items,nextCursor};
+}

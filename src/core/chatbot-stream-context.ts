@@ -45,7 +45,7 @@ export function chatbotCategoryFinalFence(context: ChatbotStreamContext, siteId:
 
 /** Recheck signed transitions in the very same SQL claim as a managed chat
  * send. Empty Get Streams alone is never offline proof. */
-export function chatbotCommandStreamFinalFence(context: ChatbotStreamContext|undefined, command: ChatbotCommand, siteId: string, broadcasterId: string, now: number): {sql:string;args:string[]} {
+export function chatbotCommandStreamFinalFence(context: ChatbotStreamContext|undefined, command: Pick<ChatbotCommand,"availability"|"template">, siteId: string, broadcasterId: string, now: number): {sql:string;args:string[]} {
   const deny={sql:"0",args:[]};
   if(!context||context.observedAt===null||!isFreshChatbotStreamContext(context,now))return deny;
   const names=chatbotTemplateVariableNames(command.template);

@@ -265,6 +265,10 @@ EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-command-activation.ts'
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-command-activation.test.mjs','tests/twitch-managed-bot-command-runtime.test.mjs','tests/twitch-managed-bot-command-runtime-route.test.mjs','tests/browser/chatbot-studio-onboarding.test.mjs','tests/browser/chatbot-managed-command-runtime.test.mjs']
 
 
+# 2026-12-07 managed static FAQ, stream-aware scheduled replies and Twitch chat catalog.
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-keyword-replies.ts','src/core/twitch-managed-bot-timer-capability.ts','src/core/twitch-managed-bot-timer-runtime.ts','src/core/twitch-managed-bot-timer-store.ts','src/routes/integrations/twitch-extra.ts','scripts/pending/0059_twitch_managed_chatbot_timers.sql']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-timer-capability.test.mjs','tests/twitch-managed-bot-timer-runtime.test.mjs','tests/twitch-managed-bot-timer-store.test.mjs','tests/twitch-extra-route.test.js','tests/browser/chatbot-managed-timer-runtime.test.mjs','tests/browser/chatbot-studio-flow-quickstart.test.mjs','tests/browser/twitch-content-library.test.mjs']
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

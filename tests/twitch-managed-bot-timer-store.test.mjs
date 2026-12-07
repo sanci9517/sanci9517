@@ -21,6 +21,7 @@ async function setup({correlation=true,activation=true}={}){
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,received_at TEXT,occurred_at TEXT);
     CREATE TABLE chatbot_configs(site_id TEXT PRIMARY KEY,draft_revision INTEGER NOT NULL,draft_json TEXT NOT NULL,active_revision INTEGER,active_json TEXT,paused INTEGER NOT NULL DEFAULT 1,updated_at INTEGER NOT NULL);`);
   const reads=[],writes=[];
   const DB={prepare(sql){
@@ -267,4 +268,21 @@ test("0060 recovery atomically pauses previous commands and fences existing time
  assert.equal(timerActivation.active,true,JSON.stringify(timerActivation));assert.equal(timerActivation.commandActivationVersion,3);assert.equal(timerActivation.timerActivationVersion,2);
  assert.equal((await due(f,at+60000)).length,1);assert.equal(count(f.calls,"create"),1);
  assert.equal(await confirmManagedTimerSendCurrent(f.env,row,timerRun.reservation,at+800),false);
+});
+
+test("conditional managed timer activates separately, reserves provisional budget and requires fresh matching evidence on final claim",async t=>{
+ const f=await ready(t,{timers:[timer({livePolicy:"live-only",gameIds:["123"],rotation:{mode:"sequential",items:[{id:"one",kind:"text",value:"Playing {{stream.game}}"}]}})]});
+ f.command=await activate(f);const active=await activateManagedTimers(f.env,SITE,1,1,0,now+4000);assert.equal(active.active,true,JSON.stringify(active));
+ const before=f.calls.length,at=now+60000,row=(await due(f,at))[0],claim=await reserve(f,at,row);
+ assert.ok(claim.reservation);assert.equal(claim.message,"Playing {{stream.game}}");assert.equal(f.calls.length,before);
+ const stream={liveState:"live",observedAt:at,gameId:"123",gameName:"Fortnite",startedAt:new Date(at-60000).toISOString()};
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1),false);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1,{...stream,observedAt:at-30000}),false);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1,{...stream,gameId:"456"}),false);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1,{...stream,gameName:null}),false);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1,stream),true);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1,stream),false);
+ assert.equal(await finalizeManagedTimerSend(f.env,row,claim.reservation,"sent",at+2),true);
+ assert.equal(f.calls.length,before);
+ assert.doesNotMatch(JSON.stringify(f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_receipts").all()),/Fortnite|Playing/);
 });

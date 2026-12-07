@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTwitchDiscovery, readTwitchLiveDirectory, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
+import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
 
 const originalFetch = globalThis.fetch;
 const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
@@ -367,4 +367,70 @@ test("live directory permits the official per-filter maximum without unbounded p
   await readTwitchLiveDirectory({...input,filters:{userIds:ids.join(","),logins:names.join(","),gameIds:ids.join(","),languages:languages.join(","),first:"100"}});
   assert.equal(calls.length,1);const url=calls[0].url;
   for(const [key,expected] of [["user_id",ids],["user_login",names],["game_id",ids],["language",languages]])assert.deepEqual(url.searchParams.getAll(key),expected);
+});
+
+test("chat catalog uses explicit public targets and owner-bound personal emotes with optional follower context",async t=>{
+  const calls=mock(t,{data:[{...emote,owner_id:"77"}]});
+  const result=await readTwitchChatCatalog({...input,filters:{resource:"channel-emotes",target:"77"}});
+  assertRequest(calls,"/chat/emotes",{broadcaster_id:"77"});
+  assert.equal(result.targetId,"77");assert.equal(result.items[0].kind,"emote");assert.equal(result.items[0].ownerId,"77");
+  assert.deepEqual(result.items[0].formats,["static","animated"]);assert.ok(result.items[0].imageUrl.startsWith("https://static-cdn.jtvnw.net/"));
+  calls.length=0;
+  await readTwitchChatCatalog({...input,filters:{resource:"global-emotes"}});
+  assertRequest(calls,"/chat/emotes/global",{});
+  calls.length=0;
+  await readTwitchChatCatalog({...input,filters:{resource:"emote-sets",ids:"2,other_set"}});
+  assert.equal(calls[0].url.pathname,"/helix/chat/emotes/set");
+  assert.deepEqual(calls[0].url.searchParams.getAll("emote_set_id"),["2","other_set"]);
+  globalThis.fetch=async (target,options)=>{calls.push({url:new URL(String(target)),options});return Response.json({data:[{...emote,emote_type:"follower",owner_id:"77"}],pagination:{cursor:"next/opaque=="}});};
+  calls.length=0;
+  const personal=await readTwitchChatCatalog({...input,filters:{resource:"user-emotes",target:"77",after:"old/opaque=="}});
+  assertRequest(calls,"/chat/emotes/user",{broadcaster_id:"77",user_id:"12345",after:"old/opaque=="});
+  assert.equal(personal.nextCursor,"next/opaque==");assert.equal(personal.items[0].emoteType,"follower");
+});
+
+test("chat catalog flattens badge and Cheermote variants, excludes unsafe URLs and display-only entries, supports exact public color IDs",async t=>{
+  const safe="https://static-cdn.jtvnw.net/badges/v1/test/1",safeCheer="https://d3aqoihi2n8ty8.cloudfront.net/actions/test/dark/static/2.gif";
+  const badgeRows=[{set_id:"subscriber",versions:[{...badge.versions[0],image_url_1x:safe,image_url_2x:"https://evil.example/x",image_url_4x:"https://static-cdn.jtvnw.net/badges/v1/test/3",description:"A badge",click_url:"https://private.example",click_action:"visit_url"}]}];
+  const calls=mock(t,{data:badgeRows});
+  const badges=await readTwitchChatCatalog({...input,filters:{resource:"channel-badges",target:"88"}});
+  assertRequest(calls,"/chat/badges",{broadcaster_id:"88"});
+  assert.deepEqual(badges.items,[{kind:"badge",id:"12",name:"One year",setId:"subscriber",description:"A badge",images:{"1":safe,"4":"https://static-cdn.jtvnw.net/badges/v1/test/3"}}]);
+  assert.doesNotMatch(JSON.stringify(badges),/evil|private|click_action/);
+  calls.length=0;
+  await readTwitchChatCatalog({...input,filters:{resource:"global-badges"}});
+  assertRequest(calls,"/chat/badges/global",{});
+  const cheerRows=[{...cheer,tiers:[{...cheer.tiers[0],images:{dark:{static:{"2":safeCheer,"3":"https://evil.example/x"},animated:{"2":safeCheer}},light:{animated:{"4":"https://static-cdn.jtvnw.net/actions/test.gif"}}}}]},{type:"display_only"}];
+  globalThis.fetch=async(target,options)=>{calls.push({url:new URL(String(target)),options});return Response.json({data:cheerRows});};
+  calls.length=0;
+  const global=await readTwitchChatCatalog({...input,filters:{resource:"global-cheermotes"}});
+  assertRequest(calls,"/bits/cheermotes",{});
+  assert.equal(global.targetId,null);assert.equal(global.items.length,1);assert.equal(global.items[0].name,"Cheer1");
+  assert.deepEqual(global.items[0].images,{dark:{static:{"2":safeCheer},animated:{"2":safeCheer}},light:{animated:{"4":"https://static-cdn.jtvnw.net/actions/test.gif"}}});
+  calls.length=0;
+  await readTwitchChatCatalog({...input,filters:{resource:"channel-cheermotes",target:"87"}});
+  assertRequest(calls,"/bits/cheermotes",{broadcaster_id:"87"});
+  globalThis.fetch=async(target,options)=>{calls.push({url:new URL(String(target)),options});return Response.json({data:[{user_id:"11",user_name:"One",user_login:"one",color:""},{user_id:"12",user_name:"Two",user_login:"two",color:"#9146FF"}]});};
+  calls.length=0;
+  const colors=await readTwitchChatCatalog({...input,filters:{resource:"chat-colors",ids:"11,12"}});
+  assert.deepEqual(calls[0].url.searchParams.getAll("user_id"),["11","12"]);
+  assert.deepEqual(colors.items,[{kind:"color",id:"11",name:"One",login:"one",color:null},{kind:"color",id:"12",name:"Two",login:"two",color:"#9146FF"}]);
+});
+
+test("chat catalog rejects invalid scope context, actor substitution, cursor, and mismatched resource rows before release",async t=>{
+  const calls=mock(t,{data:[]});
+  for(const filters of [null,{}, {resource:"unknown"},{resource:"user-emotes",userId:"88"},{resource:"global-emotes",target:"7"},{resource:"channel-emotes",target:"x"},{resource:"global-badges",after:"x"},{resource:"user-emotes",after:""},{resource:"chat-colors",ids:"1,1"},{resource:"chat-colors",ids:Array.from({length:101},(_,i)=>String(i)).join(",")},{resource:"emote-sets"},{resource:"emote-sets",ids:Array.from({length:26},(_,i)=>String(i)).join(",")}])await assert.rejects(readTwitchChatCatalog({...input,filters}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  assert.equal(calls.length,0);
+  for(const [filters,body] of [
+    [{resource:"channel-emotes",target:"99"},{data:[emote]}],
+    [{resource:"user-emotes",target:"99"},{data:[{...emote,emote_type:"follower"}]}],
+    [{resource:"user-emotes"},{data:[{...emote,emote_type:"follower"}]}],
+    [{resource:"emote-sets",ids:"3"},{data:[emote]}],
+    [{resource:"global-emotes"},{data:[emote,emote]}],
+    [{resource:"global-emotes"},{data:[],pagination:{cursor:"x"}}],
+    [{resource:"global-cheermotes"},{data:[{...cheer,type:"channel_custom"}]}],
+    [{resource:"chat-colors",ids:"1"},{data:[{user_id:"2",user_name:"X",user_login:"x",color:""}]}]
+  ]){globalThis.fetch=async()=>Response.json(body);await assert.rejects(readTwitchChatCatalog({...input,filters}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});}
+  globalThis.fetch=async()=>Response.json({data:null});
+  assert.deepEqual(await readTwitchChatCatalog({...input,filters:{resource:"chat-colors"}}),{resource:"chat-colors",targetId:null,items:[],nextCursor:null});
 });

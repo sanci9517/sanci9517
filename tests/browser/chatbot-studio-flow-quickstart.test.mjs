@@ -58,9 +58,9 @@ test("FAQ inventory matches whole NFC words, shows configuration priority, prese
  const disabled=keywordFlow("later","árvíz",false,"Másik válasz.");
  const {page,calls,errors}=await launch(t,[schedule,event,flood,disabled]);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const faq=page.locator("#cb-flow-faq"),list=faq.locator("#cb-flow-faq-list"),match=faq.locator("#cb-flow-faq-match");
- assert.match(await faq.textContent(),/központi bothoz tartsd kikapcsolva/i);
+ assert.match(await faq.textContent(),/A központi bot egylépéses, változó nélküli szöveges kulcsszóválaszokat támogat/i);
  assert.match(await faq.locator("#cb-flow-faq-count").textContent(),/3 \/ 3.*2 engedélyezve/);
- assert.equal(await list.locator("article").count(),3);assert.match(await list.locator('[data-flow-id="later"]').textContent(),/Azonos kulcsszó/);
+ assert.equal(await list.locator("article").count(),3);assert.match(await list.locator("article").first().textContent(),/Központi bot: támogatott statikus válasz/);assert.match(await list.locator('[data-flow-id="later"]').textContent(),/Azonos kulcsszó/);
  await faq.locator("#cb-flow-faq-search").fill("másik");assert.equal(await list.locator("article").count(),1);
  assert.equal(await list.locator("article").getAttribute("data-flow-id"),"later");
  await faq.locator("#cb-flow-faq-search").fill("");await faq.locator("#cb-flow-faq-filter").selectOption("enabled");assert.equal(await list.locator("article").count(),2);await faq.locator("#cb-flow-faq-filter").selectOption("all");

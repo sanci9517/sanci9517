@@ -1,3 +1,4 @@
+import {managedKeywordReplyFromFlow,serializeManagedCommandConfig,decodeManagedCommandConfig,MANAGED_KEYWORD_COOLDOWN_SECONDS,type ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
 import { MANAGED_VERIFIED_EPOCH_MATCH } from "./twitch-managed-bot-registration-recovery.ts";
 /** Review-only 0058 managed command-mode activation and durable send fence.
  * No private active fields, Twitch chat writes, provider retries or runtime
@@ -5,7 +6,7 @@ import { MANAGED_VERIFIED_EPOCH_MATCH } from "./twitch-managed-bot-registration-
 import type {Env} from "../types/env";
 import {getCanonicalSiteContext} from "./site-context";
 import {compileDraft} from "./chatbot-workspace";
-import {compileChatbotConfig,chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
+import {chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
 import {managedRegistrationAvailability,reconcileManagedBotRegistration,managedReconciledEpoch,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
@@ -43,18 +44,23 @@ export function managedCommandNeedsStream(command:ChatbotCommand):boolean{
 /** One shared policy for the read-only compatibility report and the write gate.
  * Return only draft item IDs and fixed reason codes, never response text, tokens
  * or provider payloads. Disabled draft features do not block activation. */
-function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv):{config:ChatbotConfig|null;issues:ManagedDraftIssue[]}{
+function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv) :{config:ChatbotConfig|null;keywordReplies:ManagedKeywordReply[];issues:ManagedDraftIssue[]}{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
- if(!compiled.ok)return {config:null,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
+ if(!compiled.ok)return {config:null,keywordReplies:[],issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
  const d=compiled.draft,issues:ManagedDraftIssue[]=[];
  for(const c of compiled.commands.commands){const reasons=commandReasons(c);if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t)))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":"unsupported_timer"]});
- for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){const flowId=(f as {id?:unknown}|null)?.id;issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});}}
+ const keywordReplies:ManagedKeywordReply[]=[];
+ for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){
+  const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f);
+  if(!reply||keywordReplies.some(x=>x.id===reply.id)||compiled.commands.commands.some(x=>x.id===reply.id))issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});
+  else keywordReplies.push(reply);
+ }}
  if(d.moderation.mode==="enforce")issues.push({kind:"configuration",reasons:["moderation_enforce"]});
  if(d.loyalty.enabled)issues.push({kind:"configuration",reasons:["loyalty_enabled"]});
  if(d.viewerRewards.enabled)issues.push({kind:"configuration",reasons:["viewer_rewards_enabled"]});
- if(JSON.stringify(compiled.commands).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
- return {config:issues.length?null:compiled.commands,issues};
+ if(serializeManagedCommandConfig(compiled.commands,keywordReplies).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
+ return {config:issues.length?null:compiled.commands,keywordReplies,issues};
 }
 /** Identical durable registration identity, grants, correlation and lease-
  * independent verified state; verified records can outlive setup lease.
@@ -85,7 +91,7 @@ const COLS=`a.site_id AS siteId,a.attempt_id AS attemptId,a.subscription_id AS s
  a.channel_generation AS channelGeneration,a.operator_generation AS operatorGeneration,a.bot_user_id AS botUserId,a.client_id AS clientId,a.callback,a.registration_version AS registrationVersion,
  a.activation_version AS activationVersion,a.draft_revision AS draftRevision,a.compiled_commands_json AS configJson,a.paused,a.activated_at_ms AS activatedAtMs,a.updated_at_ms AS updatedAtMs`;
 type ActiveRow=ActivationRow&{createdAtMs:number;expiresAtMs:number;registrationUpdatedAtMs:number};
-export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;activatedAtMs:number;updatedAtMs:number}>;
+export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordReply[];activatedAtMs:number;updatedAtMs:number}>;
 const trusted=new WeakMap<ManagedCommandActivation,string>();
 function deepFreeze<T>(value:T):T{
  if(value&&typeof value==="object"){for(const child of Object.values(value))deepFreeze(child);Object.freeze(value);}return value;
@@ -93,10 +99,10 @@ function deepFreeze<T>(value:T):T{
 function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
  try{
   if(a.paused!==0||!version(a.activationVersion)||!version(a.draftRevision)||!version(a.registrationVersion)||!clock(a.activatedAtMs)||a.activatedAtMs!==a.updatedAtMs||typeof a.configJson!=="string"||a.configJson.length>65536)return null;
-  const compiled=compileChatbotConfig(JSON.parse(a.configJson));
-  if(!compiled.ok||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c))||compiled.config.automationUserIds.length!==0)return null;
+  const compiled=decodeManagedCommandConfig(JSON.parse(a.configJson));
+  if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c))||compiled.config.automationUserIds.length!==0)return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
-  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
+  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   trusted.set(result,a.configJson);return result;
  }catch{return null;}
 }
@@ -168,7 +174,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
   const inspected=inspectCommandConfig(raw,r,d.draftRevision,env),config=inspected.config;
   if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
-  const configJson=JSON.stringify(config);
+  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
   // No provider subscription mutation: exact fresh provider GET and both
   // validated grants are independently checked by the registration service.
@@ -266,8 +272,10 @@ export async function recordManagedCommandReceipt(db:DB,a:ManagedCommandActivati
 }
 export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation,e:EventMeta,c:CommandMeta,now=Date.now()):Promise<ReserveResult>{
  if(!eventValid(a,e,now)||!c)return deny("invalid");
- const command=a.config.commands.find(x=>x.id===c.commandId&&x.enabled);
- if(!command||!managedCommandSupported(command)||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
+ const native=a.config.commands.find(x=>x.id===c.commandId&&x.enabled);
+ const keyword=a.keywordReplies.find(x=>x.id===c.commandId);
+ const command=native&&managedCommandSupported(native)?native:keyword?{id:keyword.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS}:null;
+ if(!command||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
  const r=a.registration,key=nonce();
  try{
   // Atomic reservation serializes every cooldown/budget/dedup check across
@@ -301,8 +309,8 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
  if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return false;
  try{
   const command=a.config.commands.find(c=>c.id===r.commandId);
-  if(!command)return false;
-  const fence=managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
+  if(!command&&!a.keywordReplies.some(k=>k.id===r.commandId))return false;
+  const fence=command&&managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
   const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql)
    .bind(...reservationValues(r),now,...exactActivationValues(a,now),...fence.args).run();
   return result.meta.changes===1;

@@ -10,6 +10,8 @@ import { managedRegistrationAvailability } from "./twitch-managed-bot-registrati
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
+import {selectManagedKeywordReply,MANAGED_KEYWORD_COOLDOWN_SECONDS,type ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
+import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand } from "./chatbot-commands.ts";
@@ -19,7 +21,7 @@ import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registrat
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+  type ManagedCommandActivation,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
@@ -72,7 +74,10 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
   if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
   const parsed=parseChatbotCommand(event.text,config.prefix);
-  if(!parsed)return blocked("ignored");
+  if(!parsed){
+    const reply=selectManagedKeywordReply(active.keywordReplies,config.prefix,event.text);
+    return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
+  }
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
   if(!command||!command.enabled||!managedCommandSupported(command))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
@@ -152,4 +157,37 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     }
   };
   return Object.freeze({code:"reserved",dispatch});
+}
+
+
+/** Literal FAQ reply uses exactly the same durable command receipt, quota,
+ * cooldown, verified OAuth/EventSub and one-shot final activation fence.
+ * No general-purpose flow executor or retained raw input is involved. */
+async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,reply:ManagedKeywordReply,actualNow:()=>number):Promise<ManagedCommandAdmission>{
+ const registration=active.registration,reservedAt=actualNow();
+ const r=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
+  {commandId:reply.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);
+ if(!r.ok)return blocked(r.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
+ const reservation=r.reservation;
+ let used=false;
+ return Object.freeze({code:"reserved",dispatch:async()=>{
+  if(used)return;used=true;
+  const fresh=()=>enabled(env)&&actualNow()<reservation.leaseUntilMs;
+  let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
+  try{
+   if(!fresh())return;
+   const proof=await readManagedRegistrationPreflight(env,registration.siteId,fetch,actualNow());
+   if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+   const appToken=await getTwitchBotAppToken(env);
+   const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!});
+   if(provider?.status!=="enabled"||!fresh()||!env.TWITCH_CLIENT_ID)return;
+   if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow())||!fresh())return;
+   status="uncertain";
+   const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
+    botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message:reply.message});
+   status=sent.status;
+   if(sent.status==="dropped")console.warn("Managed chatbot keyword reply dropped: "+sent.dropCode);
+  }catch{/* no replay or logging of private provider data */}
+  finally{try{await finalizeManagedCommandSend(env.DB,reservation,status,actualNow());}catch{/* durable one-shot receipt remains */}}
+ }});
 }

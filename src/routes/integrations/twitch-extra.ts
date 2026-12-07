@@ -10,7 +10,7 @@ import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from '../..
 import { getTwitchConnection, getValidTwitchAccessToken } from '../../core/twitch-oauth.ts';
 import { executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
-import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
+import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
 import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
 import type { Env } from '../../types/env.ts';
 
@@ -39,10 +39,12 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   const kind = url.searchParams.get('kind') ?? '';
   const liveFilterKeys = ['userIds','logins','gameIds','languages','first','type','after','before'];
   const leaderboardFilterKeys = ['period','count','start','userId'];
+  const chatCatalogFilterKeys = ['resource','target','ids','after'];
   if (method === 'GET') {
     const allowedParams = route === 'developer-analytics' ? ['kind','query','after','start','end'] :
       route === 'content-library' ? ['kind','query','after','type','period','sort','featured','start','end'] :
       route === 'discovery' && kind === 'live-directory' ? ['kind',...liveFilterKeys] :
+      route === 'discovery' && kind === 'chat-catalog' ? ['kind',...chatCatalogFilterKeys] :
       route === 'discovery' && kind === 'bits-leaderboard' ? ['kind',...leaderboardFilterKeys] : ['kind','query','after'];
     for (const key of url.searchParams.keys()) if (!allowedParams.includes(key) || url.searchParams.getAll(key).length !== 1) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
   }
@@ -94,7 +96,13 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
   } else if (route === 'discovery') {
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
-    if (kind === 'live-directory') {
+    if (kind === 'chat-catalog') {
+      const filters = Object.fromEntries(chatCatalogFilterKeys.filter(key=>url.searchParams.has(key)).map(key=>[key,url.searchParams.get(key)]));
+      const normalized = normalizeTwitchChatCatalogQuery(filters);
+      if (!normalized) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      scopes = normalized.resource === 'user-emotes' ? ['user:read:emotes'] : [];
+      invoke = ctx => readTwitchChatCatalog({...ctx,filters});
+    } else if (kind === 'live-directory') {
       const filters = Object.fromEntries(liveFilterKeys.filter(key=>url.searchParams.has(key)).map(key=>[key,url.searchParams.get(key)]));
       if (!normalizeTwitchLiveDirectoryQuery(filters)) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
       invoke = ctx => readTwitchLiveDirectory({...ctx,filters});
@@ -207,7 +215,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     const privateRead = method === 'GET' && (
       route === 'audience' || route === 'developer-analytics' || route === 'content-library' ||
       (route === 'chat-actions' && kind === 'pinned') ||
-      (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory')) ||
+      (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory' || kind === 'chat-catalog' || kind === 'user-emotes')) ||
       (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users')) ||
       route === 'guest-star' || (route === 'user-extras' && kind === 'installed-extensions')
     );

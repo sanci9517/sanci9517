@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207072959-29252d23",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T07:29:59.315Z",
+  "finished_at": "2026-12-07T07:39:43.433Z",
+  "wall_seconds": 584,
+  "paused_seconds": 0,
+  "measured_seconds": 584,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011 bounded FAQ, timers and Twitch catalog, full live acceptance open",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-faq-timers-twitch-chat-catalog.md"
+  ],
+  "checks": "600 integration, 307 chatbot, 101 WEB013, 17 plan, typecheck, dry-run; deployment pending",
+  "started_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "finished_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

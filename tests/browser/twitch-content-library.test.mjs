@@ -111,3 +111,58 @@ test("live directory offers scope-free explicit category lookup, filtered pages,
   assert.equal(await section.getByRole("button",{name:"Következő lap"}).isVisible(),false);
   assert.equal(calls.length,4);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+test("chat catalog uses exact target, local filters/pages, opt-in safe assets, and scoped personal pagination",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  let scopes=[],calls=[];
+  await page.route("https://static-cdn.jtvnw.net/**",r=>r.fulfill({status:200,contentType:"image/png",body:""}));
+  await page.route("https://chat-catalog.test/**",r=>{
+    const url=new URL(r.request().url()),kind=url.searchParams.get("kind"),resource=url.searchParams.get("resource");
+    if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes,accessTokenExpiresAt:"2099-01-01"}}]}}});
+    if(url.pathname==="/api/integrations/twitch/discovery"){
+      calls.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});
+      if(kind==="users"||kind==="users-by-id")return r.fulfill({json:{ok:true,data:{items:[{id:"77",login:"target",name:"Target"}]}}});
+      if(kind==="chat-catalog"){
+        const base={kind:"emote",emoteType:"subscriptions",emoteSetId:"2",ownerId:"77",formats:["static","animated"],themes:["dark","light"],scales:["1.0","2.0","3.0"],imageUrl:"https://evil.example/unsafe"};
+        const items=resource==="channel-emotes"?Array.from({length:30},(_,i)=>({...base,id:"e"+i,name:i===0?"<img src=x onerror=alert(1)>":"Emote "+i})):url.searchParams.has("after")?[]:[{...base,id:"f1",name:"Follower emote",emoteType:"follower"}];
+        return r.fulfill({json:{ok:true,data:{resource,targetId:url.searchParams.get("target"),items,nextCursor:resource==="user-emotes"&&!url.searchParams.has("after")?"next/opaque==":null}}});
+      }
+    }
+    if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
+    return r.fulfill({status:200,contentType:"text/html",body:html});
+  });
+  async function load(){await page.goto("https://chat-catalog.test/admin/twitch#twitch-chat");await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});}
+  const section=page.locator(".twitch-chat-assets"),submit=section.getByRole("button",{name:"Katalógus betöltése"}),select=section.getByLabel("Katalógus",{exact:true});
+  await load();await section.getByRole("heading",{name:"Twitch emote-, jelvény- és chatszínkatalógus"}).waitFor();
+  assert.deepEqual(calls,[]);assert.ok(await submit.isEnabled());
+  const target=section.getByLabel("Célcsatorna @felhasználóneve vagy Twitch ID-ja (opcionális)",{exact:true});
+  await target.fill("@Target");assert.ok(await submit.isDisabled());
+  await section.getByRole("button",{name:"Célcsatorna azonosítása"}).click();
+  await section.getByText("Azonosított csatorna: Target · @target · 77",{exact:true}).waitFor();
+  await submit.click();
+  await section.getByText("<img src=x onerror=alert(1)>",{exact:true}).waitFor();
+  assert.equal(await section.locator("img").count(),0);
+  assert.equal(await section.locator(".extra-twitch-record").count(),24);
+  await section.getByRole("button",{name:"Következő megjelenítési lap"}).click();assert.equal(await section.locator(".extra-twitch-record").count(),6);
+  await section.getByLabel("Keresés a lekért oldalon").fill("Emote 29");assert.equal(await section.locator(".extra-twitch-record").count(),1);
+  await section.getByLabel("Kép-előnézet (Twitch CDN)").check();
+  await section.getByLabel("Képformátum",{exact:true}).selectOption("animated");
+  await section.getByLabel("Kép háttér",{exact:true}).selectOption("light");
+  await section.getByLabel("Képméret",{exact:true}).selectOption("3.0");
+  assert.equal(await section.locator("img").count(),1);
+  assert.equal(await section.locator("img").getAttribute("src"),"https://static-cdn.jtvnw.net/emoticons/v2/e29/animated/light/3.0");
+  assert.equal(await section.locator("img").getAttribute("referrerpolicy"),"no-referrer");
+  assert.deepEqual(calls,[{method:"GET",params:{kind:"users",query:"target"}},{method:"GET",params:{kind:"chat-catalog",resource:"channel-emotes",target:"77"}}]);
+  await select.selectOption("user-emotes");assert.ok(await submit.isDisabled());
+  assert.match(await section.getByRole("link",{name:"Saját emote-ok olvasási engedélye"}).getAttribute("href"),/permission=chat&task=user-emotes-catalog/);
+  assert.equal(await section.locator(".extra-twitch-record").count(),0);
+  scopes=["user:read:emotes"];await load();await select.selectOption("user-emotes");
+  await target.fill("77");await section.getByRole("button",{name:"Célcsatorna azonosítása"}).click();await submit.click();
+  await section.getByText("Follower emote",{exact:true}).waitFor();
+  await section.getByRole("button",{name:"Következő Twitch-oldal"}).click();
+  await section.getByText("Nincs találat a lekért Twitch-oldalon.",{exact:true}).waitFor();
+  assert.deepEqual(calls.slice(2),[{method:"GET",params:{kind:"users-by-id",query:"77"}},{method:"GET",params:{kind:"chat-catalog",resource:"user-emotes",target:"77"}},{method:"GET",params:{kind:"chat-catalog",resource:"user-emotes",target:"77",after:"next/opaque=="}}]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

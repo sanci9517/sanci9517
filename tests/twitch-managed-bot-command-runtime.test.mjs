@@ -301,3 +301,26 @@ test("0060 original per-attempt HMAC still authenticates after recovery, but onl
  sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T04:00:00Z' WHERE site_id='site-default'");
  await later.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-drift").state,"cancelled");
 });
+
+test("managed FAQ literal flows trigger only full unprefixed words, first matching flow, source-channel-only, one-shot and shared quotas",async t=>{
+ const f=await setup({active:false});const {env,sqlite,registration}=f;const calls=stub(t);
+ const flow=(id,word,text)=>({schemaVersion:1,id,enabled:true,trigger:{kind:"chat.keyword",reference:word},entry:"reply",nodes:[{id:"reply",kind:"action",action:{kind:"chat.reply",text}}],edges:[]});
+ const draft=JSON.parse(sqlite.prepare("SELECT draft_json FROM chatbot_configs").get().draft_json);
+ draft.flows=[flow("rules","szabály","Kérlek, légy tiszteletteljes."),flow("game","játék","Üdv a játékban!")];
+ sqlite.prepare("UPDATE chatbot_configs SET draft_json=?").run(JSON.stringify(draft));
+ const activated=await activateManagedCommands(env,"site-default",1,0,now-500);assert.equal(activated.active,true,JSON.stringify(activated));calls.length=0;
+ const ask=async(text,n,time=now,userId="300",extra={})=>prepareManagedBotCommandNotification(env,"site-default",await request(registration,{text,messageId:"kw-"+n,deliveryId:"delivery-kw-"+n,when:time,userId,...extra}),time);
+ for(const [text,n] of [["szabaly","accent"],["szabályzat","substring"],["!unknown szabály","prefixed"],[" ! szabály","prefix-invalid"]])assert.equal((await ask(text,n)).code,"ignored");
+ assert.equal((await ask("SZABÁLY", "self",now,"200")).code,"ignored");
+ assert.equal((await ask("szabály","shared",now,"300",{sourceChannelId:"999"})).code,"ignored");
+ assert.deepEqual(calls,[]);
+ const hit=await ask("Játék! SZABÁLY?",1);assert.equal(hit.code,"reserved");assert.deepEqual(calls,[]);assert.equal(receipts(sqlite)[0].command_id,"flow:rules");
+ await hit.dispatch();await hit.dispatch();assert.equal(sendCount(calls),1);assert.deepEqual(calls.find(c=>c.kind==="send").body,{broadcaster_id:"100",sender_id:"200",message:"Kérlek, légy tiszteletteljes.",for_source_only:true});
+ assert.equal((await ask("Játék! SZABÁLY?",1)).code,"duplicate_or_capped");
+ assert.equal((await ask("szabály",2,now+1000,"301")).code,"duplicate_or_capped");
+ const other=await ask("játék",3,now+2000);assert.equal(other.code,"reserved");await other.dispatch();assert.equal(sendCount(calls),2);
+ assert.ok(receipts(sqlite).every(r=>!JSON.stringify(r).includes("Kérlek")&&!JSON.stringify(r).includes("SZABÁLY")));
+ const pending=await ask("szabály",4,now+61000);assert.equal(pending.code,"reserved");
+ sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T04:00:00Z' WHERE site_id='site-default'");
+ await pending.dispatch();assert.equal(sendCount(calls),2);assert.equal(receipts(sqlite).find(r=>r.message_id==="kw-4").state,"cancelled");
+});
