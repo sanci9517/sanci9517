@@ -46,7 +46,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -141,6 +141,13 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  }
  const shell=await fetch(a,"/admin/chatbot","alice");assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"private, no-store");
  assert.doesNotMatch(await shell.text(),/SANCI9517|Bob-only|__TENANT_SITE_NAME__/);
+ for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js"]){
+  const res=await fetch(a,asset+"?v=12","alice");assert.equal(res.status,200,asset);
+  assert.equal(await res.text(),file("public"+asset));
+  assert.equal((await fetch(a,asset,"alice","POST",{})).status,403);
+ }
+ assert.equal((await fetch(a,"/admin-managed-bot-operator.js","alice")).status,403);
+
  assert.equal((await fetch(a,"/api/admin/chatbot/save","alice","POST",{},{Origin:b})).status,403);
  for(const path of ["/api/admin/chatbot/connect","/api/admin/chatbot/activate","/api/admin/chatbot/provider-events-list","/api/admin/managed-bot-operator/connect","/api/integrations/twitch/chatbot/callback","/admin/integrations","/admin-tenant-chatbot.html"])assert.equal((await fetch(a,path,"alice")).status,403);
  assert.equal((await fetch(first,"/admin-tenant-chatbot.html","first")).status,410);

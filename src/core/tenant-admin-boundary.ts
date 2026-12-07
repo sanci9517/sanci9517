@@ -19,6 +19,10 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
 ]);
 // Managed-only slice; private bot OAuth, legacy live sends, provider-event
 // registration, and platform operator controls remain explicitly unavailable.
+// Shared immutable presentation/code assets have no tenant data. The
+// backing HTML and operator assets are deliberately not included.
+const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js"]);
+export const isManagedChatbotStatic=(pathname:string,method:string):boolean=>MANAGED_CHATBOT_ASSETS.has(pathname)&&["GET","HEAD"].includes(method);
 const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/admin/chatbot",["GET"]],
  ["/api/admin/chatbot/status",["GET"]],["/api/admin/chatbot/health",["GET"]],
@@ -45,5 +49,5 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  // Draft preview and broader editor/provider routes are independently gated;
  // no alternate path, query parameter or client role can enable them.
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
-  managedTenantRuntimeAllowed(env,siteId)&&!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method));
+  managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method)));
 }

@@ -1,4 +1,4 @@
-import {tenantAdministrationAllowed,isTenantAdministrationSurface} from "./core/tenant-admin-boundary";
+import {isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
 import {runManagedTenantTimers,maintainManagedTenantRetention} from "./core/twitch-managed-bot-tenant-cron";
 import {managedTenantOAuthRedirectConfigured} from "./core/twitch-managed-bot-tenant-policy";
@@ -156,6 +156,7 @@ export default {
     let tenantDenial:Response|null;
     try{tenantDenial=await enforceAdminTenantGate(request, env, siteId, pathname);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503}));throw cause;}
     if (tenantDenial) return previewFailure(tenantDenial);
+    if(siteId!==getCanonicalSiteContext().siteId&&isManagedChatbotStatic(pathname,request.method))return env.ASSETS.fetch(request);
     if (pathname === "/sitemap.xml") return sitemapRoute(request, env, siteId);
     if (pathname === "/robots.txt") return robotsRoute(request);
     if (pathname === "/api/db-health") return dbHealthRoute(env);
