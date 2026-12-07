@@ -8,6 +8,7 @@ const empty=JSON.stringify({schemaVersion:1,items:[]});
 
 async function fixture(t,{enabled=true}={}) {
   const db=new DatabaseSync(':memory:');
+  let beforeRun=null;
   t.after(()=>db.close());
   db.exec(`
     PRAGMA foreign_keys=ON;
@@ -44,7 +45,7 @@ async function fixture(t,{enabled=true}={}) {
         return {bind(...values){params=values;return this;},
           async first(){return stmt.get(...params)??null;},
           async all(){return {results:stmt.all(...params)};},
-          run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}
+          run(){if(beforeRun){const hook=beforeRun;beforeRun=null;hook(sql,params);}return {meta:{changes:Number(stmt.run(...params).changes)}};}
         };
       },
       async batch(statements){
@@ -61,7 +62,7 @@ async function fixture(t,{enabled=true}={}) {
       ...(method!=='GET'?{body:JSON.stringify(body)}:{})
     }),env,siteId
   );
-  return {db,call};
+  return {db,call,setBeforeRun(hook){beforeRun=hook;}};
 }
 
 test('the navigation API denies a global admin on unrelated sites',async t=>{
@@ -90,6 +91,24 @@ test('site editor can edit/publish only the authorized site despite a legacy vie
   f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='other' AND user_id='viewer'").run();
   assert.equal((await f.call('viewer','other','PUT',{tree,expectedRevision:2})).status,403);
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id='other'").get().n,2);
+});
+
+test('navigation save and publish fence the editor grant in the atomic D1 batch',async t=>{
+  const f=await fixture(t);
+  const tree={schemaVersion:1,items:[{id:'safe-link',type:'external',label:'Community',url:'https://example.org/',children:[]}]};
+  const before=f.db.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id='site-default'").get();
+  f.setBeforeRun(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='owner'").run());
+  const save=await f.call('owner','site-default','PUT',{tree,expectedRevision:1});
+  assert.equal(save.status,403);
+  assert.deepEqual(f.db.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id='site-default'").get(),before);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
+
+  f.db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id='site-default' AND user_id='owner'").run();
+  f.setBeforeRun(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='owner'").run());
+  const publish=await f.call('owner','site-default','POST',{action:'publish',expectedRevision:1});
+  assert.equal(publish.status,403);
+  assert.deepEqual(f.db.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id='site-default'").get(),before);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
 });
 
 test('missing membership table fails closed and legacy grants apply only to default site',async t=>{

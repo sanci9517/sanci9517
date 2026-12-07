@@ -33,14 +33,15 @@ export async function loadScopedSiteSettings(
 export function scopedSettingsUpsert(
   env: Env,
   siteId: string,
-  settings: SiteDisplaySettings
+  settings: SiteDisplaySettings,
+  writeFence: { sql: string; args: string[] } = { sql: "1=1", args: [] }
 ): D1PreparedStatement {
   if (!siteId || !siteId.trim()) throw new Error("SITE_CONTEXT_INVALID");
   return env.DB.prepare(`
     INSERT INTO site_scoped_settings (site_id,key,value_json,updated_at)
-    VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    SELECT ?, ?, ?, CURRENT_TIMESTAMP WHERE ${writeFence.sql}
     ON CONFLICT(site_id,key) DO UPDATE SET
       value_json=excluded.value_json,
       updated_at=CURRENT_TIMESTAMP
-  `).bind(siteId, SITE_SETTINGS_KEY, JSON.stringify(settings));
+  `).bind(siteId, SITE_SETTINGS_KEY, JSON.stringify(settings), ...writeFence.args);
 }

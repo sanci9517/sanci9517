@@ -2,6 +2,7 @@ import { error, ok } from "../../core/response";
 import { auditStatement } from "../../core/audit";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 
@@ -77,7 +78,8 @@ function parseTree(value: string): NavTree | null {
 async function adminNavigationRouteImpl(request: Request, env: Env, siteId: string): Promise<Response> {
   if (!siteId || !siteId.trim()) return error("SITE_CONTEXT_INVALID", 403);
   let user: AuthUser;
-  if (env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled") {
+  const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
+  if (membershipEnforced) {
     const grant = await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
     user = grant.user;
@@ -89,6 +91,12 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     if (!hasRole(legacyUser, "editor")) return error("FORBIDDEN", 403, "Editor role required");
     user = legacyUser;
   }
+  const writeFence = tenantMutationFence(siteId, user.id, "editor", membershipEnforced);
+  const membershipDeniedAfterRace = async (): Promise<Response | null> => {
+    if (!membershipEnforced) return null;
+    const current = await requireSiteGrant(request, env, siteId, "editor");
+    return current instanceof Response ? current : null;
+  };
 
   if (request.method === "GET") {
     const row = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
@@ -123,10 +131,11 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     const nextRevision = expectedRevision + 1;
     if (JSON.stringify(checked.tree).length > 180_000) return error("NAVIGATION_TOO_LARGE", 400, "A navigációs fa túl nagy a mentéshez.");
     const result = await env.DB.batch([
-      env.DB.prepare("UPDATE site_navigation SET draft_json=?,revision=?,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=?").bind(JSON.stringify(checked.tree), nextRevision, siteId, expectedRevision),
-      env.DB.prepare("INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(), user.id, "navigation.update", "site", siteId, JSON.stringify({ oldRevision: expectedRevision, revision: nextRevision, itemCount: checked.pageIds.length }))
+      env.DB.prepare(`UPDATE site_navigation SET draft_json=?,revision=?,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}`).bind(JSON.stringify(checked.tree), nextRevision, siteId, expectedRevision, ...writeFence.args),
+      env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${writeFence.sql}`).bind(crypto.randomUUID(), user.id, "navigation.update", "site", siteId, JSON.stringify({ oldRevision: expectedRevision, revision: nextRevision, itemCount: checked.pageIds.length }), ...writeFence.args)
     ]);
-    if (Number(result[0]?.meta?.changes ?? 0) !== 1) return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót.");
+    if (Number(result[0]?.meta?.changes ?? 0) !== 1) { const denied = await membershipDeniedAfterRace(); if (denied) return denied; return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót."); }
+    const denied = await membershipDeniedAfterRace(); if (denied) return denied;
     return ok({ draft: checked.tree, revision: nextRevision, publishedRevision: row.published_revision });
   }
 
@@ -140,10 +149,11 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
   if (references.some(id => !byId.get(id)?.is_published || !byId.get(id)?.published_slug)) return error("NAVIGATION_TARGET_UNPUBLISHED", 409, "Csak létező és publikált oldal tehető közzétett navigációba.");
 
   const result = await env.DB.batch([
-    env.DB.prepare("UPDATE site_navigation SET published_json=draft_json,published_revision=revision,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=?").bind(siteId, expectedRevision),
-    env.DB.prepare("INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(), user.id, "navigation.publish", "site", siteId, JSON.stringify({ revision: expectedRevision }))
+    env.DB.prepare(`UPDATE site_navigation SET published_json=draft_json,published_revision=revision,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}`).bind(siteId, expectedRevision, ...writeFence.args),
+    env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${writeFence.sql}`).bind(crypto.randomUUID(), user.id, "navigation.publish", "site", siteId, JSON.stringify({ revision: expectedRevision }), ...writeFence.args)
   ]);
-  if (Number(result[0]?.meta?.changes ?? 0) !== 1) return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót.");
+  if (Number(result[0]?.meta?.changes ?? 0) !== 1) { const denied = await membershipDeniedAfterRace(); if (denied) return denied; return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót."); }
+  const denied = await membershipDeniedAfterRace(); if (denied) return denied;
   return ok({ published: true, revision: expectedRevision, publishedRevision: expectedRevision });
 }
 

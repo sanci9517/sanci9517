@@ -10,6 +10,7 @@ const migration = readFileSync(new URL('../scripts/pending/0027_site_scoped_sett
 
 async function fixture(t, { installed = true, enabled = true } = {}) {
   const db = new DatabaseSync(':memory:');
+  let beforeRun = null;
   t.after(() => db.close());
   db.exec(`
     PRAGMA foreign_keys=ON;
@@ -41,7 +42,7 @@ async function fixture(t, { installed = true, enabled = true } = {}) {
         return {
           bind(...v) { args = v; return this; },
           async first() { return stmt.get(...args) ?? null; },
-          run() { return { meta: { changes: Number(stmt.run(...args).changes) } }; }
+          run() { if (beforeRun) { const hook=beforeRun; beforeRun=null; hook(sql,args); } return { meta: { changes: Number(stmt.run(...args).changes) } }; }
         };
       },
       async batch(statements) {
@@ -54,8 +55,8 @@ async function fixture(t, { installed = true, enabled = true } = {}) {
   const get = (id='admin',siteId='site-default',siteName='Sanci9517') => adminSettingsRoute(new Request('https://example.test/api/admin/settings',
     { headers: id ? { Cookie:`sanci9517_session=${id}` } : {} }),env,siteId,siteName);
   const put = (settings,id='admin',siteId='site-default',siteName='Sanci9517') => adminSettingsRoute(new Request('https://example.test/api/admin/settings',
-    { method:'PUT',headers:{'Content-Type':'application/json',Origin:'https://example.test',...(id?{Cookie:`sanci9517_session=${id}`}:{})},body:JSON.stringify(settings) }),env,siteId,siteName);
-  return {db,env,get,put};
+    { method:'PUT',headers:{'Content-Type':'application/json',...(id?{Cookie:`sanci9517_session=${id}`}:{})},body:JSON.stringify(settings) }),env,siteId,siteName);
+  return {db,env,get,put,setBeforeRun(hook){beforeRun=hook;}};
 }
 
 test('additive migration copies legacy default settings and leaves all existing data', async t => {
@@ -98,6 +99,17 @@ test('authenticated settings writes update only tenant storage and do not auto-p
   assert.equal((await put({siteName:'Denied',tagline:''},'viewer')).status,403);
   assert.equal((await put({siteName:'',tagline:'Invalid'})).status,400);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,1);
+});
+
+test('settings update and audit are fenced against membership revocation at commit time', async t => {
+  const {db,get,put,setBeforeRun}=await fixture(t);
+  const before=db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='site'").get();
+  setBeforeRun(()=>db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'").run());
+  const response=await put({siteName:'Must not leak',tagline:'Denied'});
+  assert.equal(response.status,403);
+  assert.deepEqual(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='site'").get(),before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,0);
+  assert.equal((await get()).status,403);
 });
 
 test('enabled mode fails closed on missing schema while disabled mode keeps legacy behavior', async t => {

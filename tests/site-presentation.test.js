@@ -7,14 +7,14 @@ import {publicPresentationRoute} from '../src/routes/public/presentation.ts';
 import {defaultTokens} from '../public/editor-v2/core/design-tokens.js';
 
 async function fixture(t,{scoped=true,memberships=true}={}){
-  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const db=new DatabaseSync(':memory:');let beforeRun=null;t.after(()=>db.close());
   db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT,PRIMARY KEY(site_id,user_id));CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT,updated_at TEXT);CREATE TABLE site_scoped_settings(site_id TEXT,key TEXT,value_json TEXT,updated_at TEXT,PRIMARY KEY(site_id,key));CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);INSERT INTO sites VALUES('site-default','active'),('other','active');INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('other-admin','other@test','Other','admin',1),('editor','editor@test','Editor','editor',1),('viewer','viewer@test','Viewer','viewer',1);INSERT INTO site_memberships VALUES('site-default','admin','admin','active'),('other','other-admin','admin','active'),('site-default','editor','editor','active'),('site-default','viewer','viewer','active');INSERT INTO site_settings VALUES('site','{"siteName":"Untouched"}','2026-10-18');`);
   for(const id of ['admin','other-admin','editor','viewer'])db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashSessionToken(id),id,'2999-01-01T00:00:00Z');
-  const env={...(scoped?{SITE_SCOPED_SETTINGS_ENABLED:'enabled'}:{}),...(memberships?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{prepare(sql){const statement=db.prepare(sql);let args=[];return {bind(...values){args=values;return this},async first(){return statement.get(...args)||null},run(){return {meta:{changes:Number(statement.run(...args).changes)}}}}},async batch(statements){db.exec('BEGIN');try{const result=statements.map(statement=>statement.run());db.exec('COMMIT');return result}catch(error){db.exec('ROLLBACK');throw error}}}};
+  const env={...(scoped?{SITE_SCOPED_SETTINGS_ENABLED:'enabled'}:{}),...(memberships?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{prepare(sql){const statement=db.prepare(sql);let args=[];return {bind(...values){args=values;return this},async first(){return statement.get(...args)||null},run(){if(beforeRun){const hook=beforeRun;beforeRun=null;hook(sql,args)}return {meta:{changes:Number(statement.run(...args).changes)}}}}},async batch(statements){db.exec('BEGIN');try{const result=statements.map(statement=>statement.run());db.exec('COMMIT');return result}catch(error){db.exec('ROLLBACK');throw error}}}};
   const request=(path,method='GET',body,user='admin')=>new Request('https://creator.test'+path,{method,headers:{...(user?{Cookie:'sanci9517_session='+user}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
   const admin=(body,user='admin',site='site-default')=>adminPresentationRoute(request('/api/admin/presentation',body?'PUT':'GET',body,user),env,site);
   const live=(preview=false,user='',site='site-default')=>publicPresentationRoute(request('/api/public/presentation'+(preview?'?preview=1':''),'GET',undefined,user),env,site);
-  return {db,env,admin,live};
+  return {db,env,admin,live,setBeforeRun(hook){beforeRun=hook;}};
 }
 
 test('Brand Kit draft, published snapshot and restoration remain separate and revision guarded',async t=>{
@@ -52,6 +52,16 @@ test('the first-write race commits one version and one audit, while unsafe token
   invalid.colors.primary='var(--creator-colors-text)';assert.equal((await admin({expectedRevision:1,tokens:invalid})).status,400,'token references cannot form cycles');
   assert.equal((await admin({tokens})).status,428);
   assert.equal((await (await admin()).json()).data.revision,1);
+});
+
+test('Brand Kit save and audit require the active admin grant at the write boundary',async t=>{
+  const {db,admin,setBeforeRun}=await fixture(t),tokens=defaultTokens();
+  const before=db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='design-system'").get();
+  setBeforeRun(()=>db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-default' AND user_id='admin'").run());
+  const response=await admin({expectedRevision:0,tokens,publish:true});
+  assert.equal(response.status,403);
+  assert.deepEqual(db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id='site-default' AND key='design-system'").get(),before);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
 });
 
 test('legacy default-site storage works without a migration and never falls back for another site',async t=>{

@@ -2,10 +2,9 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import type { Env } from "../../types/env";
-import { auditStatement } from "../../core/audit";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
-import { readAuthJson } from "../../core/auth/auth-route-context";
 import { loadScopedSiteSettings, scopedSettingsUpsert } from "../../core/site-scoped-settings";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 
 type SettingsBody = {
   siteName?: unknown;
@@ -28,7 +27,8 @@ export async function adminSettingsRoute(
 ): Promise<Response> {
   if (!siteId || !siteId.trim()) return error("SITE_CONTEXT_INVALID", 403);
   let user: AuthUser;
-  if (env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled") {
+  const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
+  if (membershipEnforced) {
     const grant = await requireSiteGrant(request, env, siteId, "admin");
     if (grant instanceof Response) return grant;
     user = grant.user;
@@ -40,6 +40,12 @@ export async function adminSettingsRoute(
     if (!hasRole(legacyUser, "admin")) return error("FORBIDDEN", 403, "Admin role required");
     user = legacyUser;
   }
+  const writeFence = tenantMutationFence(siteId, user.id, "admin", membershipEnforced);
+  const membershipDeniedAfterRace = async (): Promise<Response | null> => {
+    if (!membershipEnforced) return null;
+    const current = await requireSiteGrant(request, env, siteId, "admin");
+    return current instanceof Response ? current : null;
+  };
   if (siteId !== DEFAULT_SITE_ID && env.SITE_SCOPED_SETTINGS_ENABLED !== "enabled") {
     return error("SITE_SETTINGS_UNAVAILABLE", 503);
   }
@@ -71,14 +77,12 @@ export async function adminSettingsRoute(
   if (request.method !== "PUT") return error("METHOD_NOT_ALLOWED", 405);
 
   let body: SettingsBody;
-  if(siteId!==DEFAULT_SITE_ID&&(request.headers.get("Origin")!==new URL(request.url).origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))))return error("INVALID_ORIGIN",403);
   try {
-    body = (siteId!==DEFAULT_SITE_ID?await readAuthJson(request):await request.json()) as SettingsBody;
+    body = (await request.json()) as SettingsBody;
   } catch {
     return error("INVALID_JSON", 400);
   }
 
-  if(!body||typeof body!=="object"||Array.isArray(body))return error("INVALID_SETTINGS",400);
   const siteName = typeof body.siteName === "string" ? body.siteName.trim() : "";
   const tagline = typeof body.tagline === "string" ? body.tagline.trim() : "";
 
@@ -88,25 +92,12 @@ export async function adminSettingsRoute(
 
   if (env.SITE_SCOPED_SETTINGS_ENABLED === "enabled") {
     try {
-      if(siteId!==DEFAULT_SITE_ID){
-        // Recheck the membership at commit time, so revocation between the
-        // advisory grant and mutation cannot modify this tenant's settings.
-        const result=await env.DB.batch([
-          env.DB.prepare(`INSERT INTO site_scoped_settings(site_id,key,value_json,updated_at)
-            SELECT ?,'site',?,CURRENT_TIMESTAMP WHERE EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id
-            WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)
-            ON CONFLICT(site_id,key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP`)
-            .bind(siteId,JSON.stringify({siteName,tagline}),siteId,user.id),
-          env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1")
-            .bind(crypto.randomUUID(),user.id,"settings.update","site_scoped_settings",siteId,JSON.stringify({siteId,siteName,tagline}))
-        ]);
-        if(result[0]?.meta.changes!==1||result[1]?.meta.changes!==1)return error("SITE_ACCESS_CHANGED",409);
-        return ok({siteName,tagline});
-      }
       await env.DB.batch([
-        scopedSettingsUpsert(env, siteId, { siteName, tagline }),
-        auditStatement(env, user.id, "settings.update", "site_scoped_settings", siteId, { siteName, tagline })
+        scopedSettingsUpsert(env, siteId, { siteName, tagline }, writeFence),
+        env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE ${writeFence.sql}`)
+          .bind(crypto.randomUUID(), user.id, "settings.update", "site_scoped_settings", siteId, JSON.stringify({ siteName, tagline }), ...writeFence.args)
       ]);
+      const denied = await membershipDeniedAfterRace(); if (denied) return denied;
       return ok({ siteName, tagline });
     } catch {
       return error("SITE_SETTINGS_UNAVAILABLE", 503);
@@ -116,12 +107,13 @@ export async function adminSettingsRoute(
   const valueJson = JSON.stringify({ siteName, tagline });
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO site_settings (key, value_json, updated_at)
-     VALUES (?, ?, CURRENT_TIMESTAMP)
+     SELECT ?, ?, CURRENT_TIMESTAMP WHERE ${writeFence.sql}
      ON CONFLICT(key) DO UPDATE SET
        value_json = excluded.value_json,
-       updated_at = CURRENT_TIMESTAMP`).bind(SETTINGS_KEY, valueJson),
-    auditStatement(env, user.id, "settings.update", "site_settings", SETTINGS_KEY, { siteName, tagline })
+       updated_at = CURRENT_TIMESTAMP`).bind(SETTINGS_KEY, valueJson, ...writeFence.args),
+    env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE ${writeFence.sql}`)
+      .bind(crypto.randomUUID(), user.id, "settings.update", "site_settings", SETTINGS_KEY, JSON.stringify({ siteName, tagline }), ...writeFence.args)
   ]);
-
+  const denied = await membershipDeniedAfterRace(); if (denied) return denied;
   return ok({ siteName, tagline });
 }
