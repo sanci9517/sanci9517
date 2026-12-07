@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207213945-58268868",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T21:39:45.758Z",
+  "finished_at": "2026-12-07T21:54:12.765Z",
+  "wall_seconds": 867,
+  "paused_seconds": 0,
+  "measured_seconds": 867,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant-native Twitch and managed chatbot safety slice; deployed and focused CI PASS. INT-011 OPEN.",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-chatbot-tenant-native-settings-and-interactions.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
