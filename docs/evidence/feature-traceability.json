@@ -313,7 +313,7 @@
     "src/core/twitch-moderation-blocked-terms.ts": "36fed173f55d871d5d46e96cfe472ea0b1add46c5cb366445fa5c7b3500a0ecc",
     "src/core/twitch-moderation-extra.ts": "d0d6dd2205a91a55de47dac7d5366953e9d09b3b511bf0dd3aac3cf8c6ec5e17",
     "src/core/twitch-moderation.ts": "8ad165ea8d918eec03b1fe837706501f11b4540707becce080046a224550a752",
-    "src/core/twitch-oauth.ts": "45a2422cbebe3278a8a08fa6c61cd6c116ce2c048c50a6973d8b18ef0614de93",
+    "src/core/twitch-oauth.ts": "d3420346da3b82dd474747355c7003d38a98f1280d2b11492aba79f046e3478e",
     "src/core/twitch-polls.ts": "d9a8bf715ef05cb82e5a17a84d382bc354b086d906fe257fb797857a8167888d",
     "src/core/twitch-predictions.ts": "f3bf2be917c9fd68b04a9932aa8c7d72639745437395b67612133f807ddd5eef",
     "src/core/twitch-recent-videos.ts": "28b93ffd637ffa41c51422ec5cb8b87fa2498e2005e1e785c1bc4de501e9c8f3",

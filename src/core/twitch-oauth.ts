@@ -1,8 +1,5 @@
-import {getSessionToken} from "./auth/session";
-import {sessionLookupHash} from "./auth/require-auth";
-import {DEFAULT_SITE_ID} from "./site-context";
-import {tenantTwitchOAuthSelectionAllowed,tenantTwitchOAuthScopesAllowed,isManagementOAuthScopeSelection} from "./twitch-tenant-oauth-policy";
-import {managedTenantOAuthRedirectConfigured} from "./twitch-managed-bot-tenant-policy";
+import {getSessionToken} from "./auth/session.ts";
+import {DEFAULT_SITE_ID} from "./site-context.ts";
 import { readTwitchPermissionQuery, encodeTwitchPermissionState, parseTwitchPermissionState, assertTwitchPermissionGrant } from "./twitch-permission-state.ts";
 import { TWITCH_EXTRA_REQUESTED_SCOPES } from "./twitch-extra-scopes.ts";
 import type { Env } from "../types/env.ts";
@@ -178,6 +175,9 @@ async function permissionConnectionSnapshot(existing: PermissionConnection): Pro
 async function twitchOAuthActor(request:Request,env:Env,siteId:string,userId:string,bindSession:boolean){
   const strict=env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
   if(!strict&&!(bindSession&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"))return null;
+  // The token lifecycle core is also used by public schedule jobs without a
+  // browser session. Keep the route-only authorization graph out of that path.
+  const {sessionLookupHash}=await import("./auth/require-auth.ts");
   const token=getSessionToken(request);
   const hash=token?await sessionLookupHash(request,env,token,siteId):null;
   if(!hash)throw Error("TWITCH_OAUTH_STATE_INVALID");
@@ -201,7 +201,11 @@ export async function createTwitchAuthorizationUrl(
   const { clientId } = requireConfig(env);
   const selected = readTwitchPermissionQuery(new URL(request.url));
   const actor=await twitchOAuthActor(request,env,siteId,userId,bindSession);
-  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID&&(!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthSelectionAllowed(env,siteId,new URL(request.url))))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
+  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID){
+    const {tenantTwitchOAuthSelectionAllowed}=await import("./twitch-tenant-oauth-policy.ts");
+    const {managedTenantOAuthRedirectConfigured}=await import("./twitch-managed-bot-tenant-policy.ts");
+    if(!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthSelectionAllowed(env,siteId,new URL(request.url)))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
+  }
   await assertTwitchOAuthActor(env,actor);
   const nonce = randomState();
   const existing = await getTwitchConnection(env, userId, siteId);
@@ -297,7 +301,11 @@ export async function exchangeTwitchCode(
   if (claimed.meta.changes !== 1) throw new Error("TWITCH_OAUTH_STATE_INVALID");
   const permissionState = parseTwitchPermissionState(state);
   const selected = permissionState?.scopes ?? null;
-  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID&&(!selected||!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthScopesAllowed(env,siteId,selected,isManagementOAuthScopeSelection(selected))))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
+  if(env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&actor&&siteId!==DEFAULT_SITE_ID){
+    const {tenantTwitchOAuthScopesAllowed,isManagementOAuthScopeSelection}=await import("./twitch-tenant-oauth-policy.ts");
+    const {managedTenantOAuthRedirectConfigured}=await import("./twitch-managed-bot-tenant-policy.ts");
+    if(!selected||!managedTenantOAuthRedirectConfigured(env,request)||!tenantTwitchOAuthScopesAllowed(env,siteId,selected,isManagementOAuthScopeSelection(selected)))throw Error("TWITCH_PERMISSION_SELECTION_INVALID");
+  }
   const existing = await getTwitchConnection(env, userId, siteId);
   if (existing?.status === "revocation_pending") throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   if (selected) {
