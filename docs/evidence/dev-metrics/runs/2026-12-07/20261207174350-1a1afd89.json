@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207174350-1a1afd89",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T17:43:50.263Z",
+  "finished_at": "2026-12-07T18:24:07.063Z",
+  "wall_seconds": 2417,
+  "paused_seconds": 0,
+  "measured_seconds": 2417,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-041 tenant-scoped template library shipped; production schema 0066 and Worker assets verified; Editor/D acceptance remains open.",
+  "evidence": [
+    "docs/evidence/editor-custom-template-library-2026-12-07.md"
+  ],
+  "checks": "Editor unit 61/61 files; browser template 1/1; WEB-013 116/116; typecheck PASS; migration gate PASS; Wrangler dry-run PASS; exact-SHA F0/Twitch PASS; Editor Core pending layout; health 200 and 4 asset hashes match; PRAGMA integrity_check SQLITE_AUTH/unverified.",
+  "started_revision": "d75be556fe391ca54a494743f234969e57bbfa89",
+  "finished_revision": "860c37010b856c639955982964055a34729f914d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
