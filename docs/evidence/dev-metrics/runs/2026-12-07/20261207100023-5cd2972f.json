@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207100023-5cd2972f",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T10:00:23.584Z",
+  "finished_at": "2026-12-07T10:15:18.832Z",
+  "wall_seconds": 895,
+  "paused_seconds": 0,
+  "measured_seconds": 895,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: five parallel feature lanes; 1116/1116 relevant regression tests, exact D1 0065 apply and Worker release verified; broader acceptance OPEN and Editor CI pending",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-loyalty-branches-moderator-public-media.md"
+  ],
+  "checks": "typecheck, integration+chatbot+WEB013 local 1116 PASS, deploy dry-run PASS, plan/crosswalk PASS; exact runtime 4da6d9a7f9cdb9a7313aa912b3e83e8f38ccd5b9, Worker c7cf66d2-abb7-43fd-a6d5-84d781ee7e0f, Twitch CI PASS, Editor CI pending",
+  "started_revision": "e55a83985b2203dfa432484af66ce3a4fe21dfde",
+  "finished_revision": "2b7869f6488832eb94a559fe0b30e574ee5eda83",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
