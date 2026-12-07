@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207132324-1f5dd4ff",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T13:23:24.125Z",
+  "finished_at": "2026-12-07T13:36:37.085Z",
+  "wall_seconds": 793,
+  "paused_seconds": 0,
+  "measured_seconds": 793,
+  "status": "pass",
+  "kind": "code",
+  "summary": "Admin Forms tenant write fences and revocation race regressions; test:forms and typecheck pass.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/9cdf0ad3f7248b3a8def75b4a95144e71badea27"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "finished_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
