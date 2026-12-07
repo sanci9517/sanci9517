@@ -11,7 +11,7 @@ export async function adminScheduleMediaRoute(request:Request,env:Env,siteId:str
   const access=await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
-  const fence=tenantMutationFence(siteId,user.id,"editor");
+  const fence=tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
   if(request.method!=="PUT")return error("METHOD_NOT_ALLOWED",405);
   const url=new URL(request.url);
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")

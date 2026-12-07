@@ -41,7 +41,7 @@ export async function adminScheduleRoute(request: Request, env: Env, siteId: str
   const access=await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
-  const fence=tenantMutationFence(siteId,user.id,"editor");
+  const fence=tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
   const audit=(action:string,id:string,metadata:unknown)=>env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),user.id,action,"schedule_item",id,JSON.stringify(metadata));
   const committed=(results:D1Result[])=>results[0]?.meta.changes===1&&results[1]?.meta.changes===1;
   if (request.method === "GET") {
