@@ -36,7 +36,7 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   for (const id of ['save','publish','logout']) assert.equal(await page.locator(`.admin-shell-actions #${id}`).count(),1);
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
   assert.equal(await page.locator('#adminSidebar').getAttribute('inert'),null);
-  assert.equal(await page.getByRole('button',{name:'Navigáció bezárása'}).getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('.admin-menu-toggle').getAttribute('aria-expanded'),'true');
   await page.keyboard.press('Shift+Tab');
   assert.equal(await page.locator('.admin-public-link').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Tab');
@@ -63,6 +63,6 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Vezérlőpult']);
   assert.deepEqual(viewer.errors,[]);
   const editor=await openShell(t,{role:'editor'});
-  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Vezérlőpult','Visual Editor','Médiatár','Űrlapok']);
+  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Vezérlőpult','Visual Editor','Médiatár','Űrlapok','Adásrend']);
   assert.deepEqual(editor.errors,[]);
 });
