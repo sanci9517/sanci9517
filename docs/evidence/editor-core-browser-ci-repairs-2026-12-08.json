@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-08",
+  "branch": "v2/foundation",
+  "base_sha": "173b0162e27310e0723cabad43942e3378da9605",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "active_item": "77.44.7.D / D-06",
+  "status": "OPEN / NOT CERTIFIED",
+  "changes": [
+    {
+      "path": "public/admin-shell.css",
+      "detail": "Mobile Admin shell action buttons now retain a 44px minimum touch target."
+    },
+    {
+      "path": "tests/browser/editor-template-start.test.js",
+      "detail": "Wait for the asynchronously refreshed template dialog to open before asserting its state."
+    },
+    {
+      "path": "tests/browser/editor-structured-content.test.js",
+      "detail": "Select the current editor-v2 app asset without hard-coding an obsolete cache-bust version; retain the assertion that a version query exists."
+    }
+  ],
+  "checks": {
+    "editor_template_start_browser": "PASS (7.33s)",
+    "editor_design_tokens_browser": "PASS (8.77s)",
+    "editor_structured_content_browser": "PASS (9/9; approximately 77s)",
+    "admin_shell_contract": "PASS",
+    "admin_shell_browser_local": "BLOCKED by this Cloud runner's Chromium sandbox syscall restriction; the exact browser suite remains required in GitHub CI",
+    "editor_template_contracts": "PASS (2/2)",
+    "typecheck": "PASS",
+    "git_diff_check": "PASS",
+    "wrangler_deploy_dry_run": "PASS; package built and 489 public assets were read; Wrangler emitted an EROFS warning when attempting to write its default debug log outside the writable workspace, but exited successfully without deployment"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 query API",
+    "database": "sanci9517-db",
+    "queries": [
+      "SELECT COUNT(*) AS schema_objects FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'",
+      "SELECT COUNT(*) AS migration_rows, MAX(name) AS latest_migration FROM d1_migrations"
+    ],
+    "results": {
+      "schema_objects": 349,
+      "migration_rows": 70,
+      "latest_migration": "0068_twitch_managed_global_send_budget.sql",
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false
+    }
+  },
+  "release": {
+    "runtime_change": true,
+    "worker_deployment_performed": false,
+    "required_next_checks": [
+      "Push as a normal fast-forward to the exact v2/foundation head.",
+      "Wait for exact-SHA GitHub Editor Core browser CI and required checks.",
+      "Verify the Cloudflare production build, 100% traffic version, health response, and deployed admin-shell.css hash."
+    ]
+  },
+  "limitations": [
+    "The full D-06 acceptance, complete D block, and Visual Editor acceptance remain open.",
+    "No production D1 migration, data write, R2 mutation, or paid service was performed."
+  ]
+}

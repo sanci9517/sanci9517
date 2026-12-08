@@ -151,6 +151,8 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   editorWrites.length = 0;
 
   await editor.locator('#newPage').click();
+  await editor.waitForFunction(() => document.querySelector('#newPageDialog')?.open === true,
+    'template dialog opens after its asynchronous saved-template refresh finishes');
   assert.equal(await dialog.evaluate(element => element.open), true);
   assert.equal(await editor.locator('#newPageTemplates [role="radio"][aria-checked="true"]').getAttribute('data-template-id'), 'blank-page');
   await editor.locator('#cancelNewPage').click();
