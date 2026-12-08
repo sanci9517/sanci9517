@@ -34,11 +34,11 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     }
     if(action==='managed-points-read'){
      assert.equal(method,'POST');assert.equal(url.search,'');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{userId:'12345'});
-     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false}}});
+     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,held:state.points===43?13:7,available:state.points-(state.points===43?13:7),recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false}}});
     }
     if(action==='points-leaderboard'){
      assert.equal(method,'POST');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{});
-     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points}],hasMore:false}}});
+     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points,held:state.points===43?13:7,available:state.points-(state.points===43?13:7)}],hasMore:false}}});
     }
     if(action==='points-adjust'){
      const body=route.request().postDataJSON();assert.equal(method,'POST');assert.equal(state.pointsReady,true);assert.deepEqual(Object.keys(body),['userId','delta','reason','sourceId','confirm']);
@@ -244,8 +244,8 @@ const lifecycle=new Map();let nextId=0;
    const response=(status,j)=>({status,ok:status===200,json:async()=>structuredClone(j)});
    if(state.revoked)return response(403,{ok:false,error:{code:'SITE_ACCESS_DENIED'}});
    if(path.endsWith('/status')){const captured=structuredClone(state.draft);if(state.holdStatus)await state.holdStatus;return response(200,{ok:true,data:{draftRevision:state.revision,draft:captured,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:true}});}
-   if(path.endsWith('/points-leaderboard')){assert.deepEqual(JSON.parse(options.body),{});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points}],hasMore:false}});}
-   if(path.endsWith('/managed-points-read')){assert.deepEqual(JSON.parse(options.body),{userId:'12345'});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:1796550000000}],hasMore:false}});}
+   if(path.endsWith('/points-leaderboard')){assert.deepEqual(JSON.parse(options.body),{});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points,held:state.points===43?13:7,available:state.points-(state.points===43?13:7)}],hasMore:false}});}
+   if(path.endsWith('/managed-points-read')){assert.deepEqual(JSON.parse(options.body),{userId:'12345'});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,held:state.points===43?13:7,available:state.points-(state.points===43?13:7),recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:1796550000000}],hasMore:false}});}
    if(path.endsWith('/points-adjust')){
     const value=JSON.parse(options.body);assert.deepEqual(Object.keys(value),['userId','delta','reason','sourceId','confirm']);assert.equal(value.userId,'12345');assert.equal(value.confirm,true);assert.equal(value.reason,'Javítás');
     if(state.adjustFail)return response(503,{ok:false,error:{code:'CHATBOT_STORAGE_UNAVAILABLE'}});
@@ -354,7 +354,7 @@ const lifecycle=new Map();let nextId=0;
  assert.deepEqual(b.state.calls,['status','save','status']);
  // Separate exact managed points controls with confirmed writes and no retry.
  const c=fixture('site-a'),d=fixture('site-b');await new Promise(setImmediate);
- for(const f of [c,d]){await f.set('tenant-points-user','12345','input');await f.$('tenant-points-rank').fire('click');assert.match(f.$('tenant-points-results').textContent,new RegExp(f.state.points+' pont'));}
+ for(const f of [c,d]){await f.set('tenant-points-user','12345','input');await f.$('tenant-points-rank').fire('click');assert.match(f.$('tenant-points-results').textContent,new RegExp(f.state.points+' pont'));assert.match(f.$('tenant-points-results').textContent,new RegExp('elkölthető: '+(f.state.points-(f.state.points===43?13:7))+' pont'));}
  await c.set('tenant-points-delta','5');await c.set('tenant-points-reason','Javítás');c.state.confirm=false;await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.points,20);assert.equal(c.state.calls.at(-1),'points-leaderboard');
  c.state.confirm=true;await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.points,25);assert.equal(d.state.points,43);assert.match(c.$('tenant-points-summary').textContent,/25 virtuális/);assert.equal(c.$('tenant-points-reason').value,'');
  await c.set('tenant-points-delta','1');await c.set('tenant-points-reason','Javítás');c.state.adjustFail=true;await c.$('tenant-points-adjust').fire('click');assert.equal(c.$('tenant-points-adjust').disabled,true);const count=c.state.calls.length;

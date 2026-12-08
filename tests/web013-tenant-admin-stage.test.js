@@ -905,6 +905,76 @@ test('tenant Shoutout exact public target lookup and confirmed own-channel dispa
   for(const [m,status] of [['cooldown',429],['uncertain',502],['revoke-write',502]]){mode=m;const r=await fetch(a,path,'alice','POST',payload('501'));assert.equal(r.status,status);assert.doesNotMatch(await r.text(),/PRIVATE-/);}
   assert.deepEqual(effects,['501','502','501','501','501']);assert.equal(auditCount(),5);
   assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,403);mode='ready';assert.deepEqual(await data(await fetch(b,path,'bob','POST',payload('502'))),{ok:true});assert.equal(auditCount(),6);
-  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit_log').all()),/friend|900|PRIVATE-|token-|refresh-/);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT user_id,action,entity_type,entity_id,metadata_json FROM audit_log').all()),/friend|900|PRIVATE-|token-|refresh-/);
+ }finally{globalThis.fetch=original;}
+});
+
+test('tenant Raid start and own current pending cancellation have exact target, account, grant and effect fences',async t=>{
+ const {env,fetch,db}=await fixture(t),path='/api/integrations/twitch/raid',read=path+'?kind=target&query=friend';
+ const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY'];
+ const scope='channel:manage:raids',start=(id,extra={})=>({confirmed:true,expectedBroadcasterId:id,action:'start-raid',targetLogin:'friend',targetBroadcasterId:'900',...extra}),cancel=(id,extra={})=>({confirmed:true,expectedBroadcasterId:id,action:'cancel-raid',confirmation:'RAID TÖRLÉSE',...extra});
+ for(const flag of flags.slice(0,-1))env[flag]='enabled';
+ assert.equal((await fetch(a,read,'alice')).status,403);assert.equal((await fetch(a,path,'alice','POST',start('501'))).status,403);
+ env.TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY='enabled';
+ for(const flag of flags){
+  const disabled={...env,[flag]:'disabled'};assert.equal(tenantAdministrationAllowed(disabled,'site-a',path,'GET',false,new URL(read,a).searchParams),false,flag);assert.equal(tenantAdministrationAllowed(disabled,'site-a',path,'POST'),false,flag);
+  assert.equal(tenantTwitchOAuthScopesAllowed({...disabled,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},'site-a',[scope],true),false,flag);
+ }
+ assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'},'site-a',[scope],true),true);
+ assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),false);
+ for(const q of ['','kind=target','kind=active&query=friend','kind=target&query=Friend','kind=target&query=a%20b','kind=target&query=friend&query=friend','kind=target&query=friend&after=x','kind=target&query=friend&broadcaster_id=502'])assert.equal((await fetch(a,path+'?'+q,'alice')).status,403,q);
+ for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]]){assert.equal((await fetch(a,read,who)).status,status);assert.equal((await fetch(a,path,who,'POST',start('501'))).status,status);assert.equal((await fetch(a,path,who,'POST',cancel('501'))).status,status);}
+ assert.equal((await fetch(b,read,'alice')).status,401);
+ assert.equal((await fetch(a,path+'?x=1','alice','POST',start('501'))).status,403);
+ assert.equal((await fetch(a,path,'alice','POST',cancel('501'),{Origin:b})).status,403);
+ for(const form of [start('501',{confirmed:false}),start('501',{expectedBroadcasterId:undefined}),start('501',{action:'shoutout'}),start('501',{targetLogin:'Friend'}),start('501',{targetLogin:'https://evil.test'}),start('501',{targetBroadcasterId:'wrong'}),start('501',{from_broadcaster_id:'502'}),cancel('501',{confirmation:undefined}),cancel('501',{confirmation:'yes'}),cancel('501',{targetBroadcasterId:'900'}),cancel('501',{expectedBroadcasterId:undefined})])assert.equal((await fetch(a,path,'alice','POST',form)).status,400);
+ db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
+ const now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString();
+ for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502']]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify([scope]),expiry,now);
+ }
+ const original=globalThis.fetch,calls=[],effects=[];let mode='ready';const auditCount=()=>db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ globalThis.fetch=async (target,init={})=>{
+  const u=new URL(String(target)),id=init.headers.Authorization.slice('Bearer token-'.length);assert.ok(['501','502'].includes(id));assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');calls.push({path:u.pathname,id,method:init.method});
+  if(u.pathname==='/helix/users'){
+   assert.equal(init.method,'GET');assert.deepEqual(Object.fromEntries(u.searchParams),{login:'friend'});
+   if(mode==='revoke-read')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+   if(mode==='scope-read')db.exec("UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id='site-a'");
+   const targetId=mode==='changed'?'901':mode==='self'?id:'900';
+   return Response.json({data:mode==='empty'?[]:[{id:targetId,login:mode==='foreign-login'?'wrong':'friend',display_name:'Friend seen by '+id,broadcaster_type:'affiliate',created_at:now,profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/friend.png',email:'PRIVATE-EMAIL'}]});
+  }
+  if(u.pathname==='/helix/shared_chat/session'){assert.equal(init.method,'GET');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});return Response.json({data:mode==='shared'?[{session_id:'shared-1',host_broadcaster_id:id,participants:[{broadcaster_id:id},{broadcaster_id:'900'}],created_at:now,updated_at:now}]:[]});}
+  assert.equal(u.pathname,'/helix/raids');assert.ok(['POST','DELETE'].includes(init.method));assert.deepEqual(Object.fromEntries(u.searchParams),init.method==='POST'?{from_broadcaster_id:id,to_broadcaster_id:'900'}:{broadcaster_id:id});assert.equal(init.body,undefined);effects.push({id,method:init.method});
+  if(mode==='revoke-write')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+  if(mode==='uncertain')throw Error('PRIVATE-PROVIDER-FAILURE');
+  if(mode==='cooldown')return new Response('PRIVATE-PROVIDER-REJECTED',{status:429});
+  if(mode==='already-pending')return new Response('PRIVATE-ALREADY-PENDING',{status:409});
+  if(mode==='no-pending')return new Response('PRIVATE-NONE',{status:404});
+  return init.method==='POST'?Response.json({data:[{created_at:mode==='malformed'?'December 2026':now,is_mature:false,private:'PRIVATE-PROVIDER'}]}):new Response(null,{status:204});
+ };
+ try{
+  for(const [host,user,id] of [[a,'alice','501'],[b,'bob','502']]){
+   const target=await data(await fetch(host,read,user));assert.deepEqual(target,{id:'900',login:'friend',name:'Friend seen by '+id});assert.equal(auditCount(),id==='501'?0:2);
+   const before=calls.length;assert.deepEqual(await data(await fetch(host,path,user,'POST',start(id),{'X-Site-ID':id==='501'?'site-b':'site-a'})),{ok:true,status:'pending',createdAt:now});
+   assert.deepEqual(calls.slice(before),[{path:'/helix/users',id,method:'GET'},{path:'/helix/shared_chat/session',id,method:'GET'},{path:'/helix/raids',id,method:'POST'}]);assert.deepEqual(effects.at(-1),{id,method:'POST'});
+   const beforeCancel=calls.length;assert.deepEqual(await data(await fetch(host,path,user,'POST',cancel(id))),{ok:true,status:'canceled'});assert.deepEqual(calls.slice(beforeCancel),[{path:'/helix/raids',id,method:'DELETE'}]);assert.deepEqual(effects.at(-1),{id,method:'DELETE'});
+  }
+  assert.equal(auditCount(),4);const before=calls.length;
+  assert.equal((await fetch(a,path,'alice','POST',start('502'))).status,409);assert.equal((await fetch(a,path,'alice','POST',cancel('502'))).status,409);assert.equal((await fetch(a,path,'alice','POST',start('501',{targetBroadcasterId:'501'}))).status,400);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run('[]');
+  assert.equal((await fetch(a,read,'alice')).status,403);assert.equal((await fetch(a,path,'alice','POST',start('501'))).status,403);assert.equal((await fetch(a,path,'alice','POST',cancel('501'))).status,403);assert.equal(calls.length,before);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify([scope]));
+  for(const [m,status] of [['changed',409],['empty',409],['self',409],['foreign-login',502],['shared',409],['scope-read',403],['revoke-read',403]]){
+   mode=m;const r=await fetch(a,path,'alice','POST',start('501'));assert.equal(r.status,status,m+': '+await r.text());assert.equal(effects.length,4,m);assert.equal(auditCount(),4,m);
+   if(m==='scope-read')db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify([scope]));
+  }
+  db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
+  mode='self';assert.equal(await data(await fetch(a,read,'alice')),null);mode='empty';assert.equal(await data(await fetch(a,read,'alice')),null);
+  for(const [m,form,status] of [['already-pending',start('501'),409],['no-pending',cancel('501'),404],['cooldown',start('501'),429],['malformed',start('501'),502],['uncertain',cancel('501'),502],['revoke-write',cancel('501'),502]]){mode=m;const r=await fetch(a,path,'alice','POST',form);assert.equal(r.status,status,m);assert.doesNotMatch(await r.text(),/PRIVATE-/);}
+  assert.equal(effects.length,10);assert.equal(auditCount(),10);
+  assert.equal((await fetch(a,path,'alice','POST',cancel('501'))).status,403);mode='ready';assert.deepEqual(await data(await fetch(b,path,'bob','POST',cancel('502'))),{ok:true,status:'canceled'});assert.equal(auditCount(),11);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT user_id,action,entity_type,entity_id,metadata_json FROM audit_log').all()),/friend|900|PRIVATE-|token-|refresh-|RAID TÖRLÉSE/);
  }finally{globalThis.fetch=original;}
 });

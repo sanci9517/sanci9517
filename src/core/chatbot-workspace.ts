@@ -1,6 +1,6 @@
 import {compileChatbotConfig,evaluateChatbotCommand,parseChatbotCommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
-import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,type ChatbotModerationPolicy} from "./chatbot-moderation";
+import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,chatbotModerationRolesFromBadges,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
 import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,adjustChatbotPoints,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
@@ -10,8 +10,9 @@ import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {decodeManagedCommandConfig} from "./twitch-managed-bot-keyword-replies";
 import {resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
+import {managedCostHoldStoragePresent} from "./twitch-managed-bot-cost-command-capability";
 export type BotIdentity={siteId:string;channelId:string;botUserId:string};
-export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy;viewerRewards:ChatbotViewerRewardsPolicy};
+export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"regularUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy;viewerRewards:ChatbotViewerRewardsPolicy};
 export type WorkspaceRow={draft_revision:number;draft_json:string;active_revision:number|null;active_json:string|null;paused:number;updated_at:number};
 export const emptyDraft:Draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:disabledChatbotLoyaltyPolicy,viewerRewards:disabledChatbotViewerRewardsPolicy};
 export const syntheticIdentity=(siteId:string):BotIdentity=>({siteId,channelId:"100",botUserId:"101"});
@@ -34,7 +35,7 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  const viewerRewards=normalizeChatbotViewerRewardsPolicy(raw.viewerRewards);
  if(!viewerRewards||viewerRewards.enabled&&!loyalty.enabled)return {ok:false,errors:["INVALID_VIEWER_REWARDS"]};
  if(viewerRewards.enabled&&command.config.prefix==="!"&&command.config.commands.some(c=>[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(x))))return {ok:false,errors:["VIEWER_REWARD_COMMAND_COLLISION"]};
- const draft:Draft={loyalty,viewerRewards,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,rules:moderation.rules},flows};
+ const draft:Draft={loyalty,viewerRewards,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,...(moderation.regularUserIds?{regularUserIds:moderation.regularUserIds}:{}),rules:moderation.rules},flows};
  if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};
  return {ok:true,draft,commands:command.config,moderation};
 }
@@ -44,7 +45,7 @@ export function simulateDraft(raw:unknown,siteId:string,revision:number,text:str
  const event:ChatbotCommandEvent={verified:true,siteId,platform:"twitch",channelId:identity.channelId,messageId:"simulation",userId:"102",text,badges,displayName:"TesztNéző",occurredAtMs:now};
  const parsed=parseChatbotCommand(text,compiled.commands.prefix);
  const variables={"user.id":event.userId,"user.display_name":event.displayName,"channel.id":identity.channelId,"role.owner":badges.includes("broadcaster"),"role.moderator":badges.includes("moderator"),"role.vip":badges.includes("vip"),"role.subscriber":badges.includes("subscriber")||badges.includes("founder"),"role.regular":badges.includes("regular"),"platform":"twitch",...(liveStatus==="unknown"?{}:{"stream.live":liveStatus==="live"}),...(parsed?{"message.text":text.slice(0,500),"args.text":parsed.argsText}:{})};
- return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(parsed&&chatbotChoiceOptions(parsed.argsText)?{"random.choice":chatbotChoiceOptions(parsed.argsText)![0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:badges.includes("moderator")?["moderator"]:["regular"]},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
+ return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(parsed&&chatbotChoiceOptions(parsed.argsText)?{"random.choice":chatbotChoiceOptions(parsed.argsText)![0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:chatbotModerationRolesFromBadges(badges,true)},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
 }
 export type DraftActor=ManagedLifecycleActor;
 export async function saveDraft(env:Env,siteId:string,expected:number,compiled:Draft,actor?:DraftActor){
@@ -209,42 +210,70 @@ function validManagedPointsEntry(value:unknown,now:number):value is ManagedPoint
   (value.kind==="earn"?value.delta>=1&&value.delta<=100:value.kind==="spend"?value.delta<0:value.kind==="refund"?value.delta>0:true)&&
   pointBalance(value.balanceAfter)&&pointBalance(value.balanceAfter-value.delta)&&typeof value.createdAtMs==="number"&&Number.isSafeInteger(value.createdAtMs)&&value.createdAtMs>=0&&value.createdAtMs<=now;
 }
+/** Holds are a property of the canonical ledger, not the current runtime
+ * toggle. An unreadable schema is not evidence that no points are held. */
+async function hasCostHolds(env:Env){
+ const present=await managedCostHoldStoragePresent(env.DB);
+ if(typeof present!=="boolean")throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return present;
+}
+function heldProjection(balance:unknown,held:unknown){
+ if(!pointBalance(balance)||!pointBalance(held)||held>balance)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {held,available:balance-held};
+}
+/** First-site legacy reads keep their public history/level shape and use the
+ * same exact actor/site fence and atomic canonical/spendable balance math. */
+export async function readLegacyPointsBalance(env:Env,siteId:string,userId:string,actor:DraftActor){
+ const gate=draftAuthorization(env,siteId,actor,Date.now());
+ if(siteId!==DEFAULT_SITE_ID||!gate||!/^\d{1,32}$/.test(userId))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ const withHolds=await hasCostHolds(env);
+ const row=await env.DB.prepare(`SELECT COALESCE((SELECT balance FROM chatbot_loyalty_balances WHERE site_id=s.id AND platform='twitch' AND user_id=?),0) AS balance,
+  ${withHolds?"(SELECT COALESCE(sum(h.cost),0) FROM twitch_managed_chatbot_cost_holds h WHERE h.site_id=s.id AND h.user_id=? AND h.state IN ('held','review_required'))":"0"} AS held
+  FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),siteId,...gate.args).first<{balance:number;held:number}>();
+ if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ return {balance:row.balance,...heldProjection(row.balance,row.held)};
+}
 export async function readManagedPointsAccount(env:Env,siteId:string,userId:string,actor:DraftActor|undefined){
  const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
  if(!managedPointsReadAvailable(env,siteId)||!gate||!actor||!validManagedPointsViewerId(userId))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ const withHolds=await hasCostHolds(env);
  // The outer SELECT must return an active authorized site row before any
  // private projection. A bounded indexed subquery gives one consistent read
  // of the exact viewer's latest 20 entries plus a truncation sentinel. No
  // other viewer or other site's balance/history is inspected.
  const row=await env.DB.prepare(`SELECT (SELECT b.balance FROM chatbot_loyalty_balances b
     WHERE b.site_id=s.id AND b.platform='twitch' AND b.user_id=?) AS balance,
+   ${withHolds?"(SELECT COALESCE(sum(h.cost),0) FROM twitch_managed_chatbot_cost_holds h WHERE h.site_id=s.id AND h.user_id=? AND h.state IN ('held','review_required'))":"0"} AS held,
    (SELECT json_group_array(json_object('kind',h.kind,'delta',h.delta,'balanceAfter',h.balance_after,'createdAtMs',h.created_at_ms))
     FROM (SELECT e.kind,e.delta,e.balance_after,e.created_at_ms FROM chatbot_loyalty_ledger e
       WHERE e.site_id=s.id AND e.platform='twitch' AND e.user_id=? ORDER BY e.created_at_ms DESC,e.source_key DESC LIMIT 21) h) AS recent_json
-   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,userId,siteId,...gate.args).first<{balance:number|null;recent_json:string}>();
+   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,...(withHolds?[userId]:[]),userId,siteId,...gate.args).first<{balance:number|null;held:number;recent_json:string}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
  const known=row.balance!==null;
  if(known&&!pointBalance(row.balance)||typeof row.recent_json!=="string"||row.recent_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
+ if(!known&&row.held!==0)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,...(known?heldProjection(row.balance,row.held):{held:null,available:null}),recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
 }
 
 
 /** Explicit manager-only leaderboard of the canonical virtual ledger. One
  * bounded indexed query, never a provider viewer directory or watch metric. */
-export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor){
+export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor,legacyFirstSite=false){
  const gate=draftAuthorization(env,siteId,actor,Date.now());
- if(!managedPointsReadAvailable(env,siteId)||!gate||!actor)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
- const row=await env.DB.prepare(`SELECT (SELECT json_group_array(json_object('user_id',r.user_id,'balance',r.balance))
+ if(!(managedPointsReadAvailable(env,siteId)||legacyFirstSite&&siteId===DEFAULT_SITE_ID)||!gate||!actor)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ const withHolds=await hasCostHolds(env);
+ const row=await env.DB.prepare(`SELECT (SELECT json_group_array(json_object('user_id',r.user_id,'balance',r.balance,'held',
+   ${withHolds?"(SELECT COALESCE(sum(h.cost),0) FROM twitch_managed_chatbot_cost_holds h WHERE h.site_id=s.id AND h.user_id=r.user_id AND h.state IN ('held','review_required'))":"0"}))
    FROM (SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance>0
      ORDER BY b.balance DESC,b.user_id ASC LIMIT 51) r) AS entries_json FROM sites s
    WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(siteId,...gate.args).first<{entries_json:string}>();
  if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
- if(typeof row.entries_json!=="string"||row.entries_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ if(typeof row.entries_json!=="string"||row.entries_json.length>12288)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  let entries:unknown;try{entries=JSON.parse(row.entries_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
- if(!Array.isArray(entries)||entries.length>51||!entries.every(x=>record(x)&&Object.keys(x).length===2&&validManagedPointsViewerId(x.user_id)&&pointBalance(x.balance)&&x.balance>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
- return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:entries.slice(0,50),hasMore:entries.length>50};
+ if(!Array.isArray(entries)||entries.length>51||!entries.every(x=>record(x)&&Object.keys(x).length===3&&(validManagedPointsViewerId(x.user_id)||legacyFirstSite&&typeof x.user_id==="string"&&/^\d{1,32}$/.test(x.user_id))&&pointBalance(x.balance)&&x.balance>0&&pointBalance(x.held)&&x.held<=x.balance))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:entries.slice(0,50).map(x=>({user_id:x.user_id,balance:x.balance,...heldProjection(x.balance,x.held)})),hasMore:entries.length>50};
 }
 export async function adjustManagedPointsAccount(env:Env,siteId:string,actor:DraftActor,input:{userId:string;sourceId:string;delta:number;reason:string}){
  const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);

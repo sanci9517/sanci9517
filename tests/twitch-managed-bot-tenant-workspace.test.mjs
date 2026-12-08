@@ -214,6 +214,10 @@ test('managed viewer rewards status projects actual local capability and indepen
  const a=await data(await request('a','alice','status')),b=await data(await request('b','bob','status'));
  assert.deepEqual(a.managedViewerRewards,{ready:true,releaseKnown:true,storedActivation:{activationVersion:9,draftRevision:1,paused:false,enabled:false}});
  assert.deepEqual(b.managedViewerRewards,{ready:true,releaseKnown:true,storedActivation:{activationVersion:3,draftRevision:1,paused:true,enabled:true}});
+ assert.deepEqual(a.managedCostCommands,{ready:false,releaseKnown:true,storedActivation:{activationVersion:9,draftRevision:1,paused:false,enabled:false}});
+ const paidDraft={...createDraft('Cost sample'),loyalty,commands:[{id:'same-command',trigger:'hello',template:'Paid sample',enabled:true,pointsCost:5}]},pc=compileDraft(paidDraft,syntheticIdentity('site-a'),1);assert.ok(pc.ok);
+ db.prepare("UPDATE twitch_managed_chatbot_command_activations SET compiled_commands_json=? WHERE site_id='site-a'").run(serializeManagedCommandConfig(pc.commands,[],null,loyalty,false,true));
+ const paidStatus=await data(await request('a','alice','status'));assert.equal(paidStatus.managedCostCommands.ready,false);assert.equal(paidStatus.managedCostCommands.storedActivation.enabled,true);assert.equal(paidStatus.draft.commands[0].pointsCost,0);
  assert.equal(b.draft.viewerRewards.enabled,false);assert.doesNotMatch(JSON.stringify(a.managedViewerRewards),/confidential|site-b|channel|botUserId/);
  env.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY='disabled';assert.equal((await data(await request('a','alice','status'))).managedViewerRewards.ready,false);assert.equal((await data(await request('b','bob','status'))).managedViewerRewards.storedActivation.enabled,true);
  db.exec("UPDATE twitch_managed_chatbot_command_activations SET compiled_commands_json='{}' WHERE site_id='site-a'");

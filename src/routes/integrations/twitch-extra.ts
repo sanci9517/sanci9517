@@ -15,12 +15,12 @@ import { decryptTwitchToken } from '../../core/twitch-crypto.ts';
 import { normalizeTwitchShoutoutLogin, normalizeTwitchShoutoutTarget, readTwitchShoutoutTarget, sendTwitchConfirmedShoutout, twitchChatTimestamp, executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES, readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
-import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
-import { twitchTenantManagementChatWriteAllowed, twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
+import { executeTwitchConfirmedRaid, normalizeTwitchConfirmedRaidAction, TWITCH_RAID_SCOPE, readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
+import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWriteAllowed, twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'shoutout', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -221,6 +221,21 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       if(!expectedBroadcasterId||!action)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
       intent='chat.shoutout';
       invoke=ctx=>sendTwitchConfirmedShoutout({...ctx,...action});
+    }
+  } else if(route === 'raid'){
+    if(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||!twitchTenantManagementMediaWriteAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
+    scopes=[TWITCH_RAID_SCOPE];
+    if(method==='GET'){
+      const targetLogin=normalizeTwitchShoutoutLogin(query);
+      if(kind!=='target'||!targetLogin||cursor!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      invoke=ctx=>readTwitchShoutoutTarget({...ctx,targetLogin});
+    }else{
+      if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+      const {confirmed:_confirmed,...input}=body!;
+      const action=normalizeTwitchConfirmedRaidAction(input);
+      if(!expectedBroadcasterId||!action)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      intent='account.'+action.action;
+      invoke=ctx=>executeTwitchConfirmedRaid({...ctx,action});
     }
   } else if (route === 'pinned-chat-actions') {
     // Separate exact route: legacy broad chat actions remain closed to tenants.
@@ -481,6 +496,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if(cause instanceof ExtraWriteDenied)return cause.response;
     const code = cause instanceof Error ? cause.message : '';
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
+    if(code==='TWITCH_RAID_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SHOUTOUT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_PINNED_CHAT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);

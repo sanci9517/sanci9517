@@ -206,6 +206,7 @@ if(createHash("sha256").update(readFileSync(resolve(root,costEscrowCandidate.pat
 // readiness flag or manual/automatic ledger entry is authorized yet.
 const costHoldReviewCandidate={"name":"0072_twitch_managed_cost_hold_review.sql","path":"scripts/pending/0072_twitch_managed_cost_hold_review.sql","sha256":"bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"};
 if(createHash("sha256").update(readFileSync(resolve(root,costHoldReviewCandidate.path))).digest("hex")!==costHoldReviewCandidate.sha256||migrations.includes(costHoldReviewCandidate.name)||manualManifest.some(e=>e.name===costHoldReviewCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled")throw new Error("0072 must stay exact review-only and disabled");
+if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY==="enabled")throw new Error("Managed cost command runtime must stay disabled until reviewed 0071-0072 exact installation and independent release acceptance");
 const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate,costHoldReviewCandidate];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(

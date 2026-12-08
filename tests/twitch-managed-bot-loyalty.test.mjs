@@ -14,6 +14,7 @@ import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,purgeManagedLoyaltyReceipts} from "../src/core/twitch-managed-bot-loyalty.ts";
 import {saveChatbotReward,reserveChatbotReward,resolveChatbotReward,listChatbotRedemptions} from "../src/core/chatbot-rewards.ts";
 import {managedViewerRewardsReady} from "../src/core/twitch-managed-bot-viewer-rewards-capability.ts";
+import {managedCostCommandsReady} from "../src/core/twitch-managed-bot-cost-command-capability.ts";
 import {managedCostHoldReviewReady,listManagedCostHolds,readManagedCostAvailability,resolveManagedCostHold} from "../src/core/twitch-managed-bot-cost-hold-review.ts";
 import {readChatbotPoints,readChatbotPointsHistory,readChatbotPointsLeaderboard} from "../src/core/chatbot-loyalty.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
@@ -543,8 +544,8 @@ test("0071 cost escrow candidate bounds unresolved per-viewer holds separately i
  assert.equal(costBalance(f,SITE),100);assert.equal(costBalance(f,"site-other"),100);
 });
 
-async function reviewFixture(t,applyReview=true){
- const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true});
+async function reviewFixture(t,applyReview=true,extra={}){
+ const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true,...extra});
  f.sqlite.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT,is_active INTEGER);
   CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
   INSERT INTO users VALUES('admin-a','admin',1),('admin-b','admin',1),('editor-b','admin',1);
@@ -640,4 +641,109 @@ test("0072 cost review rejects held/unverified result, preserves 0071 settlement
  const blocked=await deliver(f,{text:"!hello PRIVATE_VIEWER_ARGUMENT",messageId:"still-paid-blocked",deliveryId:"still-paid-blocked-delivery"});
  assert.notEqual(blocked.code,"reserved");
  assert.doesNotMatch(JSON.stringify(reviewRows(f)),/PRIVATE_VIEWER_ARGUMENT|operator_access|session-a|tenant_access/);
+});
+
+test("signed managed paid command atomically holds on exact final claim then settles once; two tenants with colliding IDs",async t=>{
+ const f=await reviewFixture(t);f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ assert.equal(await managedCostCommandsReady(f.env),true);
+ const other=(await readCurrentManagedRegistration(f.env.DB,"site-other")).record;
+ costAdjust(f,SITE,"300",100,"initial-a");costAdjust(f,"site-other","300",50,"initial-b");
+ let count=0;
+ const calls=provider(t,{onRead:id=>Response.json({data:[id==="sub-2"?{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}:subscription]}),onSend:()=>{
+  count++;const h=costHoldRows(f).filter(x=>x.state==="held");assert.equal(h.length,1);assert.equal(h[0].cost,30);
+  assert.equal(costBalance(f,h[0].site_id),h[0].site_id===SITE?105:57);
+  return count===1?Response.json({data:[{is_sent:true,message_id:"sent-msg",drop_reason:null}]}):Response.json({data:[{is_sent:false,drop_reason:{code:"msg_rejected"}}]});
+ }});
+ const opts={text:"!hello PRIVATE_ARGUMENT",messageId:"same-paid",deliveryId:"same-paid-delivery"};
+ const a=await deliver(f,opts),b=await prepareManagedBotCommandNotification(f.env,"site-other",await request(other,opts),now);
+ assert.equal(a.code,"reserved");assert.equal(b.code,"reserved");assert.equal(calls.length,0);assert.equal(costHoldRows(f).length,0);
+ assert.notEqual((await prepareManagedBotCommandNotification(f.env,"site-other",await request(f.registration,opts),now)).code,"reserved");
+ await a.dispatch();await a.dispatch();await b.dispatch();
+ assert.equal(count,2);assert.equal(costBalance(f,SITE),75);assert.equal(costBalance(f,"site-other"),57);
+ assert.deepEqual(costHoldRows(f).map(x=>[x.site_id,x.state]),[[SITE,"settled"],["site-other","released"]]);
+ assert.equal(ledger(f).filter(x=>x.kind==="spend").length,1);assert.equal(ledger(f).filter(x=>x.kind==="refund").length,0);
+ assert.notEqual((await deliver(f,opts)).code,"reserved");
+ assert.doesNotMatch(JSON.stringify(costHoldRows(f)),/PRIVATE_ARGUMENT|operator_access|tenant_access/);
+});
+
+test("signed paid command uncertainty retains held points; stage-off preserves held availability and prevents replay",async t=>{
+ const f=await reviewFixture(t);f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ costAdjust(f,SITE,"300",100,"initial");
+ const calls=provider(t,{onSend:()=>{throw Error("transport uncertain");}});
+ const a=await deliver(f,{text:"!hello first",messageId:"unknown-one",deliveryId:"unknown-one"});assert.equal(a.code,"reserved");await a.dispatch();await a.dispatch();
+ assert.equal(calls.filter(x=>x.kind==="send").length,1);assert.equal(costBalance(f,SITE),105);
+ assert.equal(costHoldRows(f)[0].state,"review_required");
+ const active=await readManagedCommandActivation(f.env.DB,SITE,now+1000);
+ // Flag changes never make outstanding holds spendable.
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="disabled";
+ const before=calls.length;
+ assert.equal(await readManagedLoyaltyBalance(f.env,active,event("self","300",now+1000),now+1000),75);
+ assert.notEqual((await deliver(f,{text:"!hello again",messageId:"next-paid",deliveryId:"next-paid",when:now+1000})).code,"reserved");assert.equal(calls.length,before);
+ const review=await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(costHoldRows(f)[0].receipt_nonce,"confirmed_not_sent",costHoldRows(f)[0].updated_at_ms),now+2000);
+ assert.equal(review.ok,true);assert.equal(costBalance(f,SITE),105);assert.equal(costHoldRows(f)[0].state,"released");
+});
+
+test("signed paid command fails closed on insufficient balance, final atomic balance drift, revocation and stage removal",async t=>{
+ const f=await reviewFixture(t);f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";const calls=provider(t);
+ const poor=await deliver(f,{text:"!hello poor",messageId:"poor-id",deliveryId:"poor-delivery",userId:"301"});assert.equal(poor.code,"reserved");await poor.dispatch();assert.equal(calls.length,0);
+ costAdjust(f,SITE,"300",40,"initial");
+ const a=await deliver(f,{text:"!hello drift",messageId:"drift-id",deliveryId:"drift-delivery",when:now+1000});assert.equal(a.code,"reserved");
+ const real=f.env.DB;f.env.DB={prepare(sql){
+  if(sql.includes("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")){costAdjust(f,SITE,"300",-20,"final-drift",now+1001);}
+  return real.prepare(sql);
+ }};
+ await a.dispatch();assert.equal(calls.filter(x=>x.kind==="send").length,0);assert.equal(costHoldRows(f).length,0);f.env.DB=real;
+ costAdjust(f,SITE,"300",100,"restored");
+ const b=await deliver(f,{text:"!hello revoke",messageId:"revoke-id",deliveryId:"revoke-delivery",when:now+2000});assert.equal(b.code,"reserved");
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="disabled";await b.dispatch();assert.equal(calls.filter(x=>x.kind==="send").length,0);
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ const c=await deliver(f,{text:"!hello revoke",messageId:"channel-revoke",deliveryId:"channel-revoke-delivery",when:now+3000});assert.equal(c.code,"reserved");
+ f.sqlite.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").run(SITE);await c.dispatch();
+ assert.equal(calls.filter(x=>x.kind==="send").length,0);assert.equal(costHoldRows(f).length,0);
+});
+
+test("managed paid command activation requires separate flags, complete review schema, loyalty and no same-command balance variable",async t=>{
+ const f=await reviewFixture(t);const calls=provider(t);
+ const a=await readManagedCommandActivation(f.env.DB,SITE,now);assert.equal(a.costCommands,true);
+ const draft={...emptyDraft,loyalty:policy,commands:[{id:"greet",trigger:"hello",template:"Points reward",pointsCost:30}]};
+ f.sqlite.prepare("UPDATE chatbot_configs SET draft_revision=2,draft_json=? WHERE site_id=?").run(JSON.stringify(draft),SITE);
+ const off=await activateManagedCommands(f.env,SITE,2,1,now+1000,f.a);assert.equal(off.code,"unsupported_draft");assert.equal(calls.length,0);
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled"; const on=await activateManagedCommands(f.env,SITE,2,1,now+1000,f.a);assert.equal(on.active,true);
+ const published=await readManagedCommandActivation(f.env.DB,SITE,now+2000);assert.equal(published.costCommands,true);assert.equal(published.draftRevision,2);
+ f.sqlite.prepare("UPDATE chatbot_configs SET draft_revision=3,draft_json=? WHERE site_id=?").run(JSON.stringify({...draft,commands:[{...draft.commands[0],template:"{{points.balance}}"}]}),SITE);
+ assert.equal((await activateManagedCommands(f.env,SITE,3,2,now+2000,f.a)).code,"unsupported_draft");
+});
+
+test("managed viewer reward availability never spends an unresolved paid-command hold",async t=>{
+ const f=await reviewFixture(t,true,{viewerRewards:true,viewerGate:true});
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ let sends=0;const calls=provider(t,{onSend:()=>{if(++sends===1)throw Error("uncertain paid command");return Response.json({data:[{is_sent:true,message_id:"sent-msg",drop_reason:null}]});}});
+ costAdjust(f,SITE,"300",45,"initial");await saveManagedReward(f,SITE,{cost:25});
+ const paid=await deliver(f,{text:"!hello paid",messageId:"paid-unresolved",deliveryId:"paid-unresolved"});assert.equal(paid.code,"reserved");await paid.dispatch();
+ assert.equal(costBalance(f,SITE),50);assert.equal(costHoldRows(f)[0].state,"review_required");
+ const unavailable=await deliver(f,{text:"!bevalt gift",messageId:"reward-unavailable",deliveryId:"reward-unavailable",when:now+1000});assert.equal(unavailable.code,"reserved");await unavailable.dispatch();
+ assert.equal(rewardRows(f).length,0);assert.equal(costBalance(f,SITE),50);
+ assert.match(postCalls(calls).at(-1).body.message,/most nem váltható be/);
+ await saveManagedReward(f,SITE,{cost:20,expectedRevision:1,nowMs:now+2000});
+ const available=await deliver(f,{text:"!bevalt gift",messageId:"reward-available",deliveryId:"reward-available",when:now+17000});assert.equal(available.code,"reserved");await available.dispatch();
+ assert.equal(rewardRows(f).length,1);assert.equal(rewardRows(f)[0].cost,20);assert.equal(costBalance(f,SITE),30);
+ assert.match(postCalls(calls).at(-1).body.message,/lefoglalva/);
+ assert.equal(ledger(f).filter(x=>x.kind==="spend").length,1);assert.equal(costHoldRows(f)[0].state,"review_required");
+});
+
+test("paid stage refuses incomplete schema and revocation immediately after hold claim releases without POST",async t=>{
+ const incomplete=await reviewFixture(t,false);incomplete.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ const f=await reviewFixture(t);f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY="enabled";
+ const calls=provider(t);
+ assert.equal(await managedCostCommandsReady(incomplete.env),false);
+ assert.notEqual((await deliver(incomplete,{text:"!hello incomplete"})).code,"reserved");assert.equal(calls.length,0);
+ costAdjust(f,SITE,"300",100,"initial");
+ const pending=await deliver(f,{text:"!hello revoked",messageId:"post-claim-revoked",deliveryId:"post-claim-revoked"});assert.equal(pending.code,"reserved");
+ const real=f.env.DB;let raced=false;f.env.DB={prepare(sql){
+  if(sql.startsWith("SELECT 1 AS held FROM twitch_managed_chatbot_cost_holds")){assert.equal(costHoldRows(f)[0].state,"held");raced=true;f.sqlite.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").run(SITE);}
+  return real.prepare(sql);
+ }};
+ await pending.dispatch();
+ assert.equal(raced,true);assert.equal(postCalls(calls).length,0);assert.equal(costHoldRows(f)[0].state,"released");assert.equal(costBalance(f,SITE),105);
+ assert.equal(ledger(f).filter(x=>x.kind==="spend"||x.kind==="refund").length,0);
 });

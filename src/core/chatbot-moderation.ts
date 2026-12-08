@@ -5,6 +5,13 @@
 // never pass untrusted browser claims to the enforcement gate.
 export const CHATBOT_MODERATION_ROLES = ["broadcaster", "moderator", "vip", "subscriber", "regular"] as const;
 export type ChatbotModerationRole = typeof CHATBOT_MODERATION_ROLES[number];
+/** Provider badges prove only Twitch roles; regular is a site-defined fact.
+ * Simulation can explicitly select its synthetic regular role, never infer it. */
+export function chatbotModerationRolesFromBadges(badges: readonly string[],simulation=false):ChatbotModerationRole[]{
+ return [...(badges.includes("broadcaster")?["broadcaster" as const]:[]),...(badges.includes("moderator")?["moderator" as const]:[]),
+  ...(badges.includes("vip")?["vip" as const]:[]),...(badges.includes("subscriber")||badges.includes("founder")?["subscriber" as const]:[]),
+  ...(simulation&&badges.includes("regular")?["regular" as const]:[])];
+}
 export const CHATBOT_MODERATION_ACTIONS = ["warn", "delete", "timeout", "ban"] as const;
 export type ChatbotModerationActionKind = typeof CHATBOT_MODERATION_ACTIONS[number];
 export type ChatbotModerationAction =
@@ -36,6 +43,8 @@ export type ChatbotModerationPolicy = {
   revision: number;
   mode: "dry-run" | "enforce";
   allowUserIds: string[];
+  /** Explicit tenant-authored Twitch IDs; grants only rule-specific regular exemptions. */
+  regularUserIds?: string[];
   rules: ChatbotModerationRule[];
 };
 export type ChatbotModerationEvent = {
@@ -259,13 +268,14 @@ function normalizeRule(raw: unknown): ChatbotModerationRule | null {
 
 export function normalizeChatbotModerationPolicy(raw: unknown): ChatbotModerationPolicy | null {
   const r = record(raw);
-  if (!r || !exactKeys(r, ["siteId", "broadcasterId", "revision", "mode", "allowUserIds", "rules"]) ||
+  if (!r || !exactKeys(r, ["siteId", "broadcasterId", "revision", "mode", "allowUserIds", "regularUserIds", "rules"]) ||
     !id(r.siteId) || !userId(r.broadcasterId) || !integer(r.revision, 1, Number.MAX_SAFE_INTEGER) ||
     !Array.isArray(r.rules) || r.rules.length > MAX_RULES) return null;
   const mode = r.mode === undefined ? "dry-run" : r.mode;
   if (mode !== "dry-run" && mode !== "enforce") return null;
   const allowUserIds = boundedList(r.allowUserIds, 200, value => userId(value) ? value : null);
-  if (!allowUserIds) return null;
+  const regularUserIds = boundedList(r.regularUserIds, 200, value => userId(value) ? value : null);
+  if (!allowUserIds || !regularUserIds) return null;
   const rules: ChatbotModerationRule[] = [];
   const ids = new Set<string>();
   for (const rawRule of r.rules) {
@@ -274,7 +284,7 @@ export function normalizeChatbotModerationPolicy(raw: unknown): ChatbotModeratio
     ids.add(rule.id);
     rules.push(rule);
   }
-  return { siteId: r.siteId, broadcasterId: r.broadcasterId, revision: r.revision, mode, allowUserIds, rules };
+  return { siteId: r.siteId, broadcasterId: r.broadcasterId, revision: r.revision, mode, allowUserIds, ...(regularUserIds.length?{regularUserIds}:{}), rules };
 }
 
 type NormalizedEvent = ChatbotModerationEvent & { normalizedText: string };
@@ -418,6 +428,9 @@ export function evaluateChatbotModeration(input: ChatbotModerationInput): Chatbo
   if (event.userId === event.broadcasterId || event.userId === event.botUserId) return blank("skip", "self_or_bot", policy.revision);
   if (event.roles.includes("broadcaster") || event.roles.includes("moderator")) return blank("skip", "protected_role", policy.revision);
   if (policy.allowUserIds.includes(event.userId)) return blank("skip", "allowlisted_user", policy.revision);
+  // Rule-specific regular status is derived only after exact site/channel and
+  // hard safety checks; unlike the global allowlist it never skips other rules.
+  if(policy.regularUserIds?.includes(event.userId)&&!event.roles.includes("regular"))event.roles.push("regular");
   const prior = input.priorConfirmedViolations === undefined ? 0 : input.priorConfirmedViolations;
   if (!integer(prior, 0, 1000)) return blank("skip", "invalid_context", policy.revision);
 

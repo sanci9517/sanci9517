@@ -1,6 +1,8 @@
 // Site-owned Twitch account helpers. The caller must enforce site-admin access,
 // current granted scopes, same-origin writes, explicit confirmation and audit.
 // This layer never retries mutations or forwards provider response metadata.
+import { normalizeTwitchShoutoutLogin, readTwitchShoutoutTarget, readTwitchSharedChatSession, twitchChatTimestamp } from "./twitch-chat-actions.ts";
+
 const HELIX = "https://api.twitch.tv/helix";
 const USER_ID = /^\d{1,32}$/u;
 const CLIP_ID = /^[A-Za-z0-9_-]{1,120}$/u;
@@ -257,6 +259,44 @@ export async function executeTwitchAccountAction(input: Context & { action: unkn
       await request(input, "raids", "DELETE", { broadcaster_id: input.broadcasterId }, 204);
       return { ok: true, status: "canceled" };
   }
+}
+
+// A distinct secondary-tenant route admits only manually confirmed own
+// raids. Twitch provides no raid-status GET or target-specific cancel token.
+// Cancel therefore means *any currently pending raid on this own channel*;
+// it cannot be represented as canceling a previously observed target.
+export const TWITCH_RAID_SCOPE = "channel:manage:raids";
+export const TWITCH_RAID_CANCEL_CONFIRMATION = "RAID TÖRLÉSE";
+export type TwitchConfirmedRaidAction =
+  | {action:"start-raid";targetLogin:string;targetBroadcasterId:string}
+  | {action:"cancel-raid";confirmation:typeof TWITCH_RAID_CANCEL_CONFIRMATION};
+export function normalizeTwitchConfirmedRaidAction(value:unknown):TwitchConfirmedRaidAction|null{
+  const row=record(value);if(!row)return null;
+  if(row.action==="start-raid"){
+    const login=normalizeTwitchShoutoutLogin(row.targetLogin);
+    return Object.keys(row).length===3&&login&&id(row.targetBroadcasterId)?{action:row.action,targetLogin:login,targetBroadcasterId:row.targetBroadcasterId}:null;
+  }
+  return row.action==="cancel-raid"&&Object.keys(row).length===2&&row.confirmation===TWITCH_RAID_CANCEL_CONFIRMATION?{action:row.action,confirmation:TWITCH_RAID_CANCEL_CONFIRMATION}:null;
+}
+export async function executeTwitchConfirmedRaid(input:Context&{action:unknown}):Promise<{ok:true;status:"pending";createdAt:string}|{ok:true;status:"canceled"}>{
+  validateContext(input);
+  const action=normalizeTwitchConfirmedRaidAction(input.action);
+  if(!action)invalid();
+  if(action.action==="cancel-raid"){
+    // The provider independently checks whether the own-channel pending
+    // raid still exists. Do not query or invent another raid's target or ID.
+    await executeTwitchAccountAction({...input,action:{action:"cancel-raid"}});
+    return {ok:true,status:"canceled"};
+  }
+  if(action.targetBroadcasterId===input.broadcasterId)invalid();
+  const current=await readTwitchShoutoutTarget({...input,targetLogin:action.targetLogin});
+  if(!current||current.id!==action.targetBroadcasterId)throw Error("TWITCH_RAID_PRECONDITION_FAILED");
+  // Shared Chat behavior and cross-channel effects are not guaranteed by
+  // the raid contract. Refuse an active session before a new raid request.
+  if(await readTwitchSharedChatSession(input))throw Error("TWITCH_RAID_PRECONDITION_FAILED");
+  const result=await executeTwitchAccountAction({...input,action:{action:"start-raid",targetBroadcasterId:current.id}});
+  if(result.status!=="pending"||!twitchChatTimestamp(result.createdAt))malformed(true);
+  return {ok:true,status:"pending",createdAt:result.createdAt};
 }
 
 const MAX_CALENDAR_BYTES = 524_288;

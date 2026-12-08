@@ -535,3 +535,27 @@ test("app binding changes during provider verification after ACK cannot send usi
  assert.equal(admitted.code,"reserved");await admitted.dispatch();
  assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
 });
+
+test("site-defined regular exemptions are rule-specific, signed badge regular is not privileged, active policy is immutable",async t=>{
+ const policy={mode:"dry-run",allowUserIds:[],regularUserIds:["401"],rules:[
+  {id:"exempt-regular",kind:"phrase",terms:["sensitive"],exemptRoles:["regular"],action:{kind:"warn"}},
+  {id:"other-rule",kind:"phrase",terms:["sensitive"],action:{kind:"delete"}}]};
+ const {env,registration,sqlite}=await setup({moderation:policy});const calls=stub(t);
+ const send=async(i,userId,badges=[])=>{const at=now+i*1000;return prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"regular-"+i,deliveryId:"regular-delivery-"+i,text:"sensitive secret text",userId,badges,when:at}),at);};
+ await send(1,"401");await send(2,"402",["regular"]);
+ // A draft-only edit removing the regular list cannot alter the active rule.
+ sqlite.prepare("UPDATE chatbot_configs SET draft_revision=2,draft_json=?").run(JSON.stringify({...emptyDraft,moderation:{...policy,regularUserIds:[]}}));
+ await send(3,"401");
+ const rows=sqlite.prepare("SELECT message_id,rule_id,status FROM chatbot_moderation_events ORDER BY message_id").all();
+ assert.deepEqual(rows.map(x=>[x.message_id,x.rule_id,x.status]),[["regular-1","other-rule","dry_run"],["regular-2","other-rule","dry_run"],["regular-3","other-rule","dry_run"]]);
+ // On forged badge the earlier rule must be eligible. A more severe delete
+ // may win final projection, therefore assert explicitly using a policy with
+ // only the rule-specific exemption in the separate signed activation.
+ const first=await setup({moderation:{...policy,rules:[policy.rules[0]]}});
+ const firstSend=async(i,userId,badges)=>{const at=now+i*1000;return prepareManagedBotCommandNotification(first.env,"site-default",await request(first.registration,{messageId:"regular-only-"+i,deliveryId:"regular-only-delivery-"+i,text:"sensitive",userId,badges,when:at}),at);};
+ await firstSend(1,"401",[]);await firstSend(2,"402",["regular"]);
+ first.sqlite.prepare("UPDATE chatbot_configs SET draft_revision=2,draft_json=?").run(JSON.stringify(emptyDraft));
+ await firstSend(3,"401",[]);
+ assert.deepEqual(first.sqlite.prepare("SELECT message_id,rule_id FROM chatbot_moderation_events ORDER BY message_id").all().map(x=>[x.message_id,x.rule_id]),[["regular-only-1",null],["regular-only-2","exempt-regular"],["regular-only-3",null]]);
+ assert.equal(calls.length,0);
+});

@@ -3,17 +3,13 @@
  * but keyed history is scoped to the exact managed activation and registration.
  * Incomplete or unavailable data is never a sanction or a command blocker. */
 import type {Env} from "../types/env";
-import {evaluateChatbotModeration,normalizeChatbotModerationText,type ChatbotModerationEvent,type ChatbotModerationRole} from "./chatbot-moderation";
+import {evaluateChatbotModeration,normalizeChatbotModerationText,chatbotModerationRolesFromBadges,type ChatbotModerationEvent} from "./chatbot-moderation";
 import {managedCommandActivationFence,type ManagedCommandActivation} from "./twitch-managed-bot-command-activation";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {managedModerationReceiptNonce,MANAGED_MODERATION_SAMPLE_MINUTE,MANAGED_MODERATION_SAMPLE_DAY} from "./twitch-managed-bot-moderation-receipts";
 const WINDOW=300_000,DAY=86_400_000,ID=/^[A-Za-z0-9_-]{1,128}$/u,USER=/^[1-9]\d{0,31}$/u,HEX=/^[a-f0-9]{64}$/u;
 type Digest={userKey:string;bodyDigest:string|null};
 type HistoryRow={message_id:string;user_key:string;body_digest:string|null;received_at:number};
-function roles(badges:readonly string[]):ChatbotModerationRole[]{
- return [...(badges.includes("broadcaster")?["broadcaster" as const]:[]),...(badges.includes("moderator")?["moderator" as const]:[]),
- ...(badges.includes("vip")?["vip" as const]:[]),...(badges.includes("subscriber")||badges.includes("founder")?["subscriber" as const]:[])];
-}
 async function digests(secret:string,a:ManagedCommandActivation,e:ChatbotModerationEvent,text:string,duplicate:boolean):Promise<[Digest,Digest]>{
  const encoder=new TextEncoder(),key=await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const hash=async(parts:unknown[])=>Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode(JSON.stringify(parts)))),x=>x.toString(16).padStart(2,"0")).join("");
@@ -34,7 +30,7 @@ export async function observeManagedModeration(env:Env,a:ManagedCommandActivatio
  if(typeof deliveryId!=="string"||deliveryId.length>128||!/^[A-Za-z0-9_+=\/-]+$/u.test(deliveryId))return;
  const normalized=normalizeChatbotModerationText(evt.text);if(!normalized)return;
  const e:ChatbotModerationEvent={siteId:r.siteId,broadcasterId:r.channelUserId,sourceBroadcasterId:evt.sourceChannelId??undefined,botUserId:r.botUserId,
- userId:evt.userId,messageId:evt.messageId,text:evt.text,receivedAt:now,roles:roles(evt.badges),...(evt.emoteCount===undefined?{}:{emoteCount:evt.emoteCount})};
+ userId:evt.userId,messageId:evt.messageId,text:evt.text,receivedAt:now,roles:chatbotModerationRolesFromBadges(evt.badges),...(evt.emoteCount===undefined?{}:{emoteCount:evt.emoteCount})};
  const preliminary=evaluateChatbotModeration({policy:p,event:e});if(preliminary.status==="skip")return;
  // History is a bounded sample. A quota miss is never reported as a complete
  // chat stream or used for actual enforcement. Existing retention scrubs

@@ -4,6 +4,7 @@
  * provider effect, spend or public user listing. Existing Community virtual
  * balances remain canonical and all successful earns use the same ledger.
  */
+import {managedCostHoldStoragePresent,managedSpendableBalanceSql,managedSpendableBalanceArgs} from "./twitch-managed-bot-cost-command-capability";
 import type {Env} from "../types/env";
 import {isSiteId} from "./site-context";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
@@ -87,8 +88,9 @@ export async function readManagedLoyaltyBalance(env:LoyaltyEnv,a:ManagedCommandA
  if(!validEvent(env,a,event,now)||!normalizeManagedLoyaltyPolicy(a.loyalty))return undefined;
  try{
   const f=managedCommandActivationFence(a,now);if(f.sql==="0")return undefined;
-  const row=await env.DB.prepare(`SELECT COALESCE((SELECT b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=? AND b.platform='twitch' AND b.user_id=?),0) AS balance WHERE ${f.sql}`)
-   .bind(a.registration.siteId,event.userId,...f.values).first<{balance:number}>();
+  const holds=await managedCostHoldStoragePresent(env.DB);if(holds===undefined)return undefined;
+  const row=await env.DB.prepare(`SELECT (${managedSpendableBalanceSql(holds)}) AS balance WHERE ${f.sql}`)
+   .bind(...managedSpendableBalanceArgs(holds,a.registration.siteId,event.userId),...f.values).first<{balance:number}>();
   return row&&Number.isSafeInteger(row.balance)&&row.balance>=0&&row.balance<=CHATBOT_POINTS_BALANCE_LIMIT?row.balance:undefined;
  }catch{return undefined;}
 }

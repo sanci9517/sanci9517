@@ -30,17 +30,17 @@ export function managedKeywordReplyFromFlow(raw:unknown):ManagedKeywordReply|nul
 }
 /** Legacy snapshots remain byte-compatible. A versioned top-level extension is used
  * only when a release explicitly contains supported enabled FAQ flows. */
-export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordRule[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null,viewerRewards=false):string{
+export function serializeManagedCommandConfig(config:ChatbotConfig,replies:readonly ManagedKeywordRule[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null,viewerRewards=false,costCommands=false):string{
  const keywordExtension=replies.length?replies.some(r=>"flow" in r)?{managedKeywordRulesV2:replies}:{managedKeywordRepliesV1:replies}:{};
- return JSON.stringify({...config,...keywordExtension,...(moderation?{managedModerationV1:moderation}:{}),...(loyalty?{managedLoyaltyV1:loyalty}:{}),...(viewerRewards?{managedViewerRewardsV1:{enabled:true}}:{})});
+ return JSON.stringify({...config,...keywordExtension,...(moderation?{managedModerationV1:moderation}:{}),...(loyalty?{managedLoyaltyV1:loyalty}:{}),...(viewerRewards?{managedViewerRewardsV1:{enabled:true}}:{}),...(costCommands?{managedCostCommandsV1:{enabled:true}}:{})});
 }
 function decodeLiteral(entry:unknown):ManagedKeywordReply|null{
  if(!obj(entry)||!exact(entry,["id","keyword","message"])||typeof entry.id!=="string"||!entry.id.startsWith("flow:")||!FLOW_ID.test(entry.id.slice(5))||
   typeof entry.keyword!=="string"||normalizeChatbotKeyword(entry.keyword)!==entry.keyword||typeof entry.message!=="string"||literal(entry.message)!==entry.message)return null;
  return {id:entry.id,keyword:entry.keyword,message:entry.message};
 }
-export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean}|null{
- let config:unknown=raw,keywordReplies:ManagedKeywordRule[]=[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null,viewerRewards=false;
+export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean}|null{
+ let config:unknown=raw,keywordReplies:ManagedKeywordRule[]=[],moderation:ChatbotModerationPolicy|null=null,loyalty:ChatbotLoyaltyPolicy|null=null,viewerRewards=false,costCommands=false;
  if(obj(config)&&Object.hasOwn(config,"managedModerationV1")){
   const {managedModerationV1:rulePolicy,...rest}=config;
   moderation=normalizeChatbotModerationPolicy(rulePolicy);
@@ -58,6 +58,11 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
   if(!loyalty||!obj(policy)||!exact(policy,["enabled"])||policy.enabled!==true)return null;
   viewerRewards=true;config=rest;
  }
+ if(obj(config)&&Object.hasOwn(config,"managedCostCommandsV1")){
+  const {managedCostCommandsV1:policy,...rest}=config;
+  if(!loyalty||!obj(policy)||!exact(policy,["enabled"])||policy.enabled!==true)return null;
+  costCommands=true;config=rest;
+ }
  let rules:unknown=null,v2=false;
  if(obj(config)&&(Object.hasOwn(config,"managedKeywordRepliesV1")||Object.hasOwn(config,"managedKeywordRulesV2"))){
   if(Object.hasOwn(config,"managedKeywordRepliesV1")&&Object.hasOwn(config,"managedKeywordRulesV2"))return null;
@@ -67,7 +72,7 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
   config=rest;
  }
  const compiled=compileChatbotConfig(config);
- if(!compiled.ok)return null;
+ if(!compiled.ok||costCommands!==compiled.config.commands.some(c=>c.enabled&&c.pointsCost>0))return null;
  if(viewerRewards&&compiled.config.commands.some(c=>managedViewerRewardCommandId(c.id)||compiled.config.prefix==="!"&&[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(x))))return null;
  if(rules!==null){
   const ids=new Set<string>();
@@ -79,7 +84,7 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
   if(v2&&!keywordReplies.some(r=>"flow" in r))return null;
  }
  if(moderation&&(moderation.siteId!==compiled.config.siteId||moderation.broadcasterId!==compiled.config.channelId||moderation.revision!==compiled.config.revision))return null;
- return {config:compiled.config,keywordReplies,moderation,loyalty,viewerRewards};
+ return {config:compiled.config,keywordReplies,moderation,loyalty,viewerRewards,costCommands};
 }
 /** A prefixed message is never a keyword, even when the command is unknown.
  * Exactly one matching flow in saved order may consume a delivery. */

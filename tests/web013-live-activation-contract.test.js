@@ -73,6 +73,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.deepEqual(JSON.parse(read("../scripts/d1/review-only-candidates.json")).find(e=>e.name===reviewName),{name:reviewName,path:reviewPath,sha256:createHash("sha256").update(read("../"+reviewPath)).digest("hex")});
   assert.ok(!manual.some(e=>e.name===reviewName));assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(reviewName));
   assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,"enabled");
+  assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,"enabled");
   const recoverName = "0061_twitch_managed_registration_paired_recovery.sql";
   const recoverPath = "scripts/pending/" + recoverName;
   assert.deepEqual(manual.find(e=>e.name===recoverName), { name: recoverName, path: recoverPath, sha256: createHash("sha256").update(read("../" + recoverPath)).digest("hex") });

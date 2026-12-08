@@ -103,7 +103,7 @@ const TWITCH_MANAGEMENT_MODERATION_WRITE=new Map<string,readonly string[]>([
 // content/account/guest actions remain closed to secondary tenants.
 const TWITCH_MANAGEMENT_CHAT_WRITE=new Set(["chat-message","chat-announcement"].map(action=>`/api/integrations/twitch/${action}`));
 const COST_HOLD_REVIEW_PATHS=new Set(['managed-cost-holds','managed-cost-availability','managed-cost-review'].map(action=>`/api/admin/chatbot/${action}`));
-function shoutoutQueryAllowed(method:string,query:URLSearchParams|undefined):boolean{
+function exactTargetQueryAllowed(method:string,query:URLSearchParams|undefined):boolean{
  if(method==='POST')return !query||query.size===0;
  return method==='GET'&&!!query&&query.size===2&&query.getAll('kind').length===1&&query.get('kind')==='target'&&query.getAll('query').length===1&&/^[a-z0-9_]{1,25}$/.test(query.get('query')??'');
 }
@@ -156,7 +156,8 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&COST_HOLD_REVIEW_PATHS.has(pathname)&&method==="POST"&&(!query||query.size===0)||
-  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&shoutoutQueryAllowed(method,query)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
   (twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/automod-check"&&(!query||query.size===0))||

@@ -5,7 +5,9 @@ import {isSiteId} from "./site-context";
 import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {managedLoyaltyReady} from "./twitch-managed-bot-loyalty-capability";
 
-type ReviewEnv=Env&{TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string};
+export type ManagedCostHoldReviewFlags={TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string};
+type ReviewCapabilityEnv=Pick<Env,"DB"|"SITE_MEMBERSHIP_ENFORCEMENT"|"TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY"|"TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY">&ManagedCostHoldReviewFlags;
+type ReviewEnv=Env&ManagedCostHoldReviewFlags;
 type Decision="confirmed_sent"|"confirmed_not_sent";
 type State="held"|"review_required"|"settled"|"released";
 export type ManagedCostHold=Readonly<{receiptNonce:string;userId:string;commandId:string;cost:number;state:State;createdAtMs:number;updatedAtMs:number;decision?:Decision;reviewedBy?:string;reason?:string}>;
@@ -15,7 +17,7 @@ export type ResolveCostHoldResult={ok:true;code:"resolved"|"duplicate";hold:Mana
 const nonce=/^[0-9a-f]{64}$/u,user=/^[1-9][0-9]{0,31}$/u,actorId=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
 const integer=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
 const clock=(n:unknown):n is number=>integer(n)&&n<=8_640_000_000_000_000;
-const readyFlag=(env:ReviewEnv)=>env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&managedLoyaltyReady(env)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+const readyFlag=(env:ReviewCapabilityEnv)=>env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&managedLoyaltyReady(env)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
 const requiredObjects=[
  ["table","twitch_managed_chatbot_cost_holds"],["table","twitch_managed_chatbot_cost_reviews"],["view","twitch_managed_cost_eligible"],
  ["trigger","twitch_managed_cost_ledger_guard"],["trigger","twitch_managed_cost_ledger_proof"],["trigger","twitch_managed_cost_hold_insert"],
@@ -24,7 +26,7 @@ const requiredObjects=[
  ["trigger","twitch_managed_cost_review_no_update"],["trigger","twitch_managed_cost_review_no_delete"],["trigger","twitch_managed_cost_review_apply"],
  ["trigger","twitch_managed_cost_hold_update_v2"]
 ] as const;
-export async function managedCostHoldReviewReady(env:ReviewEnv):Promise<boolean>{
+export async function managedCostHoldReviewReady(env:ReviewCapabilityEnv):Promise<boolean>{
  if(!readyFlag(env))return false;
  try{
   const row=await env.DB.prepare("SELECT 1 AS ready WHERE "+requiredObjects.map(()=>"(EXISTS(SELECT 1 FROM sqlite_master WHERE type=? AND name=? AND sql IS NOT NULL))").join(" AND ")+

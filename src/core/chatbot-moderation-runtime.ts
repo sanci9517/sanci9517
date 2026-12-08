@@ -11,8 +11,8 @@ import type { TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub";
 import type { SubscriptionRow } from "./chatbot-runtime";
 import { compileDraft } from "./chatbot-workspace";
 import {
-  evaluateChatbotModeration, normalizeChatbotModerationText,
-  type ChatbotModerationEvent, type ChatbotModerationRole, type ChatbotModerationActionKind, type ChatbotModerationAction,
+  evaluateChatbotModeration, normalizeChatbotModerationText, chatbotModerationRolesFromBadges,
+  type ChatbotModerationEvent, type ChatbotModerationActionKind, type ChatbotModerationAction,
 } from "./chatbot-moderation";
 import { getTwitchBotModerationToken, hasTwitchBotScopes } from "./twitch-chatbot-oauth";
 import { CHATBOT_AUTOMOD_ACTION_SCOPES, CHATBOT_MODERATED_CHANNELS_SCOPE, CHATBOT_AUTOMOD_MAX_TIMEOUT_SECONDS,
@@ -91,16 +91,6 @@ function numericId(value: unknown): value is string {
 }
 function providerId(value: unknown): value is string {
   return typeof value === "string" && ID.test(value);
-}
-function projectRoles(badges: readonly string[]): ChatbotModerationRole[] {
-  return [
-    ...(badges.includes("broadcaster") ? ["broadcaster" as const] : []),
-    ...(badges.includes("moderator") ? ["moderator" as const] : []),
-    ...(badges.includes("vip") ? ["vip" as const] : []),
-    ...(badges.includes("subscriber") || badges.includes("founder") ? ["subscriber" as const] : []),
-  ];
-  // "Regular" is not inferred from Twitch badges; it needs a separate trusted
-  // site-defined membership/loyalty fact. Emote counts likewise are not inferred.
 }
 function eventValid(evt: TwitchChatbotInboundEvent, sub: SubscriptionRow, deliveryId: string, now: number): boolean {
   return !!evt && !!sub && evt.verified === true && evt.platform === "twitch" && sub.status === "enabled" &&
@@ -257,7 +247,7 @@ export async function handleChatbotModeration(
     const event: ChatbotModerationEvent = {
       siteId: evt.siteId, broadcasterId: evt.channelId, sourceBroadcasterId: evt.sourceChannelId ?? undefined,
       botUserId: sub.bot_id, userId: evt.userId, messageId: evt.messageId, text: evt.text,
-      roles: projectRoles(evt.badges), receivedAt: now,
+      roles: chatbotModerationRolesFromBadges(evt.badges), receivedAt: now,
       // Only a verified ingress-projected fragment count is accepted;
       // emoji-looking or emote-looking text is never inferred.
       ...(evt.emoteCount === undefined ? {} : { emoteCount: evt.emoteCount }),

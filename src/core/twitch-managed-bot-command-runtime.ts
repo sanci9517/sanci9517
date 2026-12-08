@@ -5,6 +5,7 @@
  * At-most-once deliberately means a crash before or during dispatch may
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
+import {managedCostCommandsReady,managedCostCommandFlag} from "./twitch-managed-bot-cost-command-capability";
 import {parseChatbotViewerRewardCommand,formatCatalog,type ViewerCommand} from "./chatbot-viewer-rewards";
 import {listChatbotPublicRewards} from "./chatbot-rewards";
 import {managedViewerRewardsReady,managedViewerRewardFlag,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN} from "./twitch-managed-bot-viewer-rewards-capability";
@@ -31,7 +32,7 @@ import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registrat
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  type ManagedCommandActivation,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+  type ManagedCommandActivation,managedCostCommandEpochOriginal,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
@@ -114,7 +115,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
   }
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
-  if(!command||!command.enabled||!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env)))return blocked("ignored");
+  if(!command||!command.enabled)return blocked("ignored");
+  const paid=command.pointsCost>0;
+  if(!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env),active.costCommands)||paid&&(!active.costCommands||!managedCostCommandEpochOriginal(active)||!await managedCostCommandsReady(env)))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
   // input; it is derived from the verified managed binding, not a private
   // bot_connections/chatbot_subscriptions record, and is never persisted.
@@ -127,8 +130,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
     context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream});
-    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(context.names.has("points.balance")?{pointsBalance:0}:{})});
-    if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==0)return blocked("ignored");
+    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(paid||context.names.has("points.balance")?{pointsBalance:command.pointsCost}:{})});
+    if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==command.pointsCost)return blocked("ignored");
   }catch{return blocked("ignored");}
   const reservedAt=actualNow();
   let reserved:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
@@ -145,8 +148,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
-      if(!fresh())return;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
       // Resolve the actual counted receipts after durable quota/cooldown
@@ -164,11 +167,11 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
         if(count===undefined||!fresh())return;
         variables["command.count"]=count;
       }
-      const needsBalance=context.names.has("points.balance");
+      const needsBalance=paid||context.names.has("points.balance");
       const pointsBalance=needsBalance?await readManagedLoyaltyBalance(env,active,event,actualNow()):undefined;
       if(needsBalance&&(pointsBalance===undefined||!fresh()))return;
       const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:verifiedContext.liveStatus,variables,remainingMessageBudget:1,pointsBalance});
-      if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef||decision.intent.pointsCost!==0||decision.intent.commandId!==command.id)return;
+      if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef||decision.intent.pointsCost!==command.pointsCost||decision.intent.commandId!==command.id)return;
       const intent=decision.intent,message=decision.intent.message;
       // No app token, provider validation or chat send on admission. The
       // exact current operator and tenant grants are checked after ACK.
@@ -185,7 +188,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const siteBindingCurrent=()=>!needsSite||!!host&&requestHostSiteBinding(new Request("https://"+host+"/"),env)?.siteId===siteId;
       // Exact activation/revision, lineage, live grants, receipt and
       // deadline fence immediately before the single provider effect.
-      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid?env:undefined)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});

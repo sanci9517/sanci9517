@@ -34,7 +34,7 @@
   }else if(isDirty)msg="Mentetlen helyi piszkozat: nincs hozzá igazolt központi kompatibilitási állapot.";
   localRows.push(["Közös bot",msg]);
   for(const [title,detail] of localRows){const row=make("div","","bot-card");row.append(make("strong",title),make("p",detail,"note"));box.append(row);}
-  box.append(make("p","Közös bot: a pontszerzés és a {{points.balance}} (a hitelesített küldő saját egyenlege) külön szolgáltatási kapuhoz és aktív kiadáshoz kötött. A közös botnál site-onként UTC-naponta legfeljebb 500 pontszerzési kísérlet nyugtázható (az elutasítottak is számíthatnak); ez nem garantált díjazás. Általános költséges parancs közös botnál nem támogatott. A rögzített !pont / !jutalmak / !bevált / !bevalt külön engedélyezett nézői funkció; az igényeket a kezelő kézzel teljesíti vagy visszatéríti. A válasz nyilvános lehet.","note"));
+  box.append(make("p","Közös bot: a pontszerzés és a {{points.balance}} (a hitelesített küldő saját elkölthető egyenlege) külön szolgáltatási kapuhoz és aktív kiadáshoz kötött. A közös botnál site-onként UTC-naponta legfeljebb 500 pontszerzési kísérlet nyugtázható (az elutasítottak is számíthatnak); ez nem garantált díjazás. Általános költséges parancs közös botnál külön szerveroldali kapu hiányában nem támogatott. Az igazolt küldés levonást, igazolt sikertelen küldés feloldást, bizonytalan eredmény kézi vizsgálatot jelent. A rögzített !pont / !jutalmak / !bevált / !bevalt külön engedélyezett nézői funkció; az igényeket a kezelő kézzel teljesíti vagy visszatéríti. A válasz nyilvános lehet.","note"));
   const p=privateState?.managedViewerRewards,a=p?.storedActivation,flag=v=>v===true?"engedélyezve":"letiltva";
   if(p){
    const row=make("div","","bot-card");row.append(make("strong","Közös bot · nézői jutalomparancsok"),
@@ -43,6 +43,12 @@
     make("p",int(rev,1,2147483647)?"Mentett "+rev+". piszkozat: "+flag(privateState.draft?.viewerRewards?.enabled===true)+".":"Még nincs mentett piszkozat."),
     make("p",p.releaseKnown===true&&a===null?"Nincs tárolt közös bot-kiadás.":p.releaseKnown===true&&a&&int(a.activationVersion,1,2147483647)&&int(a.draftRevision,1,2147483647)&&typeof a.enabled==="boolean"&&typeof a.paused==="boolean"?"Tárolt "+a.activationVersion+". kiadás, "+a.draftRevision+". piszkozat · "+flag(a.enabled)+(a.paused?" · szüneteltetve.":"."):"A tárolt kiadás nem ellenőrizhető; töltsd újra az állapotot."))
    ;box.append(row);
+  }
+  const cost=privateState?.managedCostCommands,ca=cost?.storedActivation;
+  if(cost){
+   const count=x=>Array.isArray(x?.commands)?x.commands.filter(c=>c.enabled&&c.pointsCost>0).length:0,row=make("div","","bot-card");
+   row.append(make("strong","Közös bot · virtuális pontköltség"),make("p",cost.ready===true?"A szerver kapuja kész; külön mentés és aktiválás szükséges.":"A költséges közös bot-parancsok futtatási kapuja zárva.","note"),make("p","Helyi: "+count(d)+" · mentett "+(rev??0)+". piszkozat: "+count(privateState.draft)),make("p",cost.releaseKnown===true&&ca===null?"Nincs tárolt kiadás.":cost.releaseKnown===true&&ca&&int(ca.activationVersion,1,2147483647)&&int(ca.draftRevision,1,2147483647)&&typeof ca.enabled==="boolean"&&typeof ca.paused==="boolean"?"Tárolt "+ca.activationVersion+". kiadás / "+ca.draftRevision+". piszkozat · "+(ca.enabled?"pontköltséget tartalmaz":"pontköltség nélkül")+(ca.paused?" · szünetel":""):"A tárolt kiadás nem ellenőrizhető."));
+   box.append(row);
   }
   const collision=rewardCollision(d);if(d.viewerRewards?.enabled===true&&collision.length)box.append(make("p","Ütköző, rögzített !pont / !jutalmak / !bevalt / !bevált parancs, alias vagy belső azonosító. A nézői parancs nem menthető így.","warn"));
  }
@@ -113,9 +119,9 @@
   run("overlay-test",{confirm:true,kind:byId("overlayTestKind").value,...(text?{text}:{}),...(amount!==""?{amount:Number(amount)}:{})},()=>notice("Tesztjelzés létrejött; OBS visszajelzése külön ellenőrzendő."));};
  for(const id of ["loyaltyEnabled","loyaltyAward","loyaltyCap","loyaltyInterval","viewerRewardEnabled"])byId(id).addEventListener("change",changeLoyalty);
  byId("draft").addEventListener("change",()=>{invalidatePreset();renderLoyalty();});byId("draft").addEventListener("chatbot-draft-changed",()=>{invalidatePreset();renderLoyalty();});byId("draft").addEventListener("input",()=>{invalidatePreset();try{capability(draft());}catch{};});
- const clearRelease=()=>{if(privateState?.managedViewerRewards)privateState.managedViewerRewards={...privateState.managedViewerRewards,releaseKnown:false,storedActivation:null};};
+ const clearRelease=()=>{if(privateState?.managedViewerRewards)privateState.managedViewerRewards={...privateState.managedViewerRewards,releaseKnown:false,storedActivation:null};if(privateState?.managedCostCommands)privateState.managedCostCommands={...privateState.managedCostCommands,releaseKnown:false,storedActivation:null};};
  document.addEventListener("managed-command-state-changed",()=>{clearRelease();if(ready)renderLoyalty();});
- document.addEventListener("managed-command-state",e=>{managedState=e.detail;const a=privateState?.managedViewerRewards?.storedActivation;if(a&&(a.activationVersion!==managedState?.activationVersion||a.draftRevision!==managedState?.activeRevision||a.paused!==managedState?.paused))clearRelease();if(ready)try{capability(draft());}catch{}});
+ document.addEventListener("managed-command-state",e=>{managedState=e.detail;const a=privateState?.managedViewerRewards?.storedActivation??privateState?.managedCostCommands?.storedActivation;if(a&&(a.activationVersion!==managedState?.activationVersion||a.draftRevision!==managedState?.activeRevision||a.paused!==managedState?.paused))clearRelease();if(ready)try{capability(draft());}catch{}});
  const revoke=()=>{ready=false;privateState=null;managedState=null;overlayReady=false;loadedSettings=false;byId("loyaltyPolicyFields").disabled=true;byId("viewerRewardEnabled").checked=false;byId("viewerRewardEnabled").disabled=true;byId("loyaltyCapability").replaceChildren();};
  document.addEventListener("chatbot-workspace-invalidated",revoke);
  window.addEventListener("pagehide",()=>{suspended=true;revoke();});

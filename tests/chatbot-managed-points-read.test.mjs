@@ -60,7 +60,7 @@ test('private exact viewer lookup is site-scoped, bounded, and redacts identifie
   assert.doesNotMatch(JSON.stringify(d),/PRIVATE|source_key|actor_id|reason|12345|site-default|site-other/);
  }
  const missing=(await (await f.call(B,'b',{userId:'98765'})).json()).data;
- assert.deepEqual(missing,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:false,balance:null,recent:[],hasMore:false});
+ assert.deepEqual(missing,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:false,balance:null,held:null,available:null,recent:[],hasMore:false});
  const zero=(await (await f.call(A,'a',{userId:'98765'})).json()).data;assert.equal(zero.known,true);assert.equal(zero.balance,0);assert.equal(zero.recent.length,2);assert.equal(zero.hasMore,false);
  assert.deepEqual(f.snapshot(),before);
  const {sql,args}=f.privateQueries[0],plan=f.db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(r=>r.detail).join('\n');
@@ -108,8 +108,8 @@ test('two tenant point rankings and exact atomic corrections use independent led
  for(let i=100;i<151;i++)f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(A,'twitch',String(i),'adjust:rank','adjust',1,1,at,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
  const ranksA=(await (await f.call(A,'a',{},ranked)).json()).data;
  const ranksB=(await (await f.call(B,'b',{},ranked)).json()).data;
- assert.equal(ranksA.hasMore,true);assert.equal(ranksA.entries.length,50);assert.deepEqual(ranksA.entries[0],{user_id:'12345',balance:20});
- assert.deepEqual(ranksB,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:43}],hasMore:false});
+ assert.equal(ranksA.hasMore,true);assert.equal(ranksA.entries.length,50);assert.deepEqual(ranksA.entries[0],{user_id:'12345',balance:20,held:0,available:20});
+ assert.deepEqual(ranksB,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:43,held:0,available:43}],hasMore:false});
  for(const [site,actor,delta,expected] of [[A,'a',5,25],[B,'b',-5,38]]){
   const body=adjustment(delta,'same-operation','Érvényes "idézet" \\ ok');
   const r=await f.call(site,actor,body,adjusted);assert.equal(r.status,200);const d=(await r.json()).data;
@@ -143,4 +143,20 @@ test('points adjust exact browser confirmation, target, limits and tenant bindin
  f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A),true);
  assert.equal((await f.call(A,'a',{},ranked)).status,403);
  assert.deepEqual(f.snapshot(),before);
+});
+
+test('canonical total, outstanding holds and available points remain exact across two tenants even when cost runtime and review gates are disabled',async t=>{
+ const f=await fixture(t);const nonce='a'.repeat(64);
+ f.db.exec("CREATE TABLE twitch_managed_chatbot_cost_holds(site_id TEXT,receipt_nonce TEXT,user_id TEXT,command_id TEXT,cost INTEGER,state TEXT,PRIMARY KEY(site_id,receipt_nonce)); CREATE INDEX twitch_managed_cost_active_account ON twitch_managed_chatbot_cost_holds(site_id,user_id) WHERE state IN ('held','review_required')");
+ const insert=f.db.prepare('INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,?)');
+ for(const [site,cost,state] of [[A,7,'review_required'],[B,13,'held']]){insert.run(site,nonce,'12345','same-command',cost,state);insert.run(site,'b'.repeat(64),'12345','same-command',2,'settled');}
+ f.env.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY='disabled';f.env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY='disabled';
+ for(const [site,actor,balance,held] of [[A,'a',20,7],[B,'b',43,13]]){
+  const read=await f.call(site,actor);assert.equal(read.status,200);const d=(await read.json()).data;assert.equal(d.balance,balance);assert.equal(d.held,held);assert.equal(d.available,balance-held);
+  const rank=(await (await f.call(site,actor,{},ranked)).json()).data;assert.deepEqual(rank.entries[0],{user_id:'12345',balance,held,available:balance-held});
+ }
+ const plan=f.privateQueries[0];assert.match(f.db.prepare('EXPLAIN QUERY PLAN '+plan.sql).all(...plan.args).map(x=>x.detail).join('\n'),/twitch_managed_cost_active_account/);
+ assert.equal((await f.call(B,'a')).status,401);
+ f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A),true);
+ const denied=await f.call(A,'a');assert.equal(denied.status,403);assert.doesNotMatch(await denied.text(),/available|held/);
 });

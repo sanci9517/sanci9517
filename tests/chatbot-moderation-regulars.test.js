@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,chatbotModerationRolesFromBadges} from '../src/core/chatbot-moderation.ts';
+import {compileDraft,emptyDraft,simulateDraft,syntheticIdentity} from '../src/core/chatbot-workspace.ts';
+const rules=[{id:'phrase',kind:'phrase',terms:['notice'],exemptRoles:['regular'],action:{kind:'warn'}},{id:'caps',kind:'caps',minLetters:4,minPercent:100,action:{kind:'delete'}}];
+const policy=(site='site-a',fields={})=>({siteId:site,broadcasterId:'100',revision:4,mode:'dry-run',rules,allowUserIds:[],...fields});
+const event=(site='site-a',fields={})=>({siteId:site,broadcasterId:'100',botUserId:'200',userId:'303',messageId:'same',text:'notice',receivedAt:1000,roles:[],...fields});
+const evaluate=(policy,event)=>evaluateChatbotModeration({policy,event,enforcementEnabled:true,grantedActions:['warn','delete']});
+test('regular status derives from exact site-authored IDs, scoped to only rules selecting it',()=>{
+ const a=policy('site-a',{regularUserIds:['303']}),b=policy('site-b',{regularUserIds:['404']});
+ assert.equal(evaluate(a,event('site-a')).reason,'no_match');
+ assert.equal(evaluate(b,event('site-b')).selectedRuleId,'phrase');
+ assert.equal(evaluate(a,event('site-b')).reason,'tenant_mismatch');
+ const d=evaluate(a,event('site-a',{text:'NOTICE'}));assert.deepEqual(d.matches.map(x=>x.ruleId),['caps']);assert.equal(d.eligibleAction,null);
+ assert.equal(evaluate(a,event('site-a',{userId:'404'})).selectedRuleId,'phrase');
+ assert.equal(evaluate({...b,allowUserIds:['303']},event('site-b',{text:'NOTICE'})).reason,'allowlisted_user');
+ assert.equal(evaluate(a,event('site-a',{sourceBroadcasterId:'999'})).reason,'shared_chat');
+ assert.equal(evaluate(a,event('site-a',{roles:['moderator']})).reason,'protected_role');
+ const revised=policy('site-a',{revision:5,regularUserIds:['404']});assert.equal(evaluate(revised,event('site-a')).selectedRuleId,'phrase');assert.equal(evaluate(a,event('site-a')).reason,'no_match');
+});
+test('regular list strict validation, absence/empty backwards compatible, no fabricated provider badge',()=>{
+ const legacy=normalizeChatbotModerationPolicy(policy());assert.ok(legacy);assert.equal(Object.hasOwn(legacy,'regularUserIds'),false);
+ assert.deepEqual(normalizeChatbotModerationPolicy(policy('site-a',{regularUserIds:[]})),legacy);
+ for(const ids of [['303','303'],['0'],['0303'],[303],['@viewer'],null,Array.from({length:201},(_,i)=>String(i+1))])assert.equal(normalizeChatbotModerationPolicy(policy('site-a',{regularUserIds:ids})),null);
+ const normalized=normalizeChatbotModerationPolicy(policy('site-a',{regularUserIds:['303','404']}));assert.deepEqual(normalizeChatbotModerationPolicy(normalized),normalized);
+ assert.deepEqual(chatbotModerationRolesFromBadges(['regular','founder','vip','subscriber']),['vip','subscriber']);
+ assert.deepEqual(chatbotModerationRolesFromBadges(['regular'],true),['regular']);
+ assert.deepEqual(chatbotModerationRolesFromBadges([]),[]);
+ assert.equal(evaluate(policy(),event('site-a',{roles:chatbotModerationRolesFromBadges(['regular'])})).selectedRuleId,'phrase');
+});
+test('draft saved normalization and synthetic role preview agree; ordinary viewers are not regulars',()=>{
+ const draft={...emptyDraft,moderation:{mode:'dry-run',rules,allowUserIds:[],regularUserIds:['102']}};
+ const compiled=compileDraft(draft,syntheticIdentity('site-a'),4);assert.ok(compiled.ok);assert.deepEqual(compiled.draft.moderation.regularUserIds,['102']);
+ assert.equal(simulateDraft(draft,'site-a',4,'notice',[],'unknown',1000).moderation.reason,'no_match');
+ const ordinary={...draft,moderation:{...draft.moderation,regularUserIds:['303']}};
+ assert.equal(simulateDraft(ordinary,'site-a',4,'notice',[],'unknown',1000).moderation.selectedRuleId,'phrase');
+ assert.equal(simulateDraft(ordinary,'site-a',4,'notice',['regular'],'unknown',1000).moderation.reason,'no_match');
+ assert.equal(simulateDraft(ordinary,'site-a',4,'notice',['moderator'],'unknown',1000).moderation.reason,'protected_role');
+ assert.equal(simulateDraft(ordinary,'site-a',4,'notice',['broadcaster'],'unknown',1000).moderation.reason,'protected_role');
+ assert.equal(compileDraft({...draft,moderation:{...draft.moderation,regularUserIds:['bad']}},syntheticIdentity('site-b'),4).ok,false);
+});
