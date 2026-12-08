@@ -17,6 +17,10 @@
     {
       "path": "tests/browser/editor-structured-content.test.js",
       "detail": "Select the current editor-v2 app asset without hard-coding an obsolete cache-bust version; retain the assertion that a version query exists."
+    },
+    {
+      "path": "docs/evidence/feature-traceability.json",
+      "detail": "Regenerate the source crosswalk after the referenced test changed; only its reviewed source fingerprint changed, with all 396 feature IDs and acceptance states preserved."
     }
   ],
   "checks": {
@@ -27,6 +31,8 @@
     "admin_shell_browser_local": "BLOCKED by this Cloud runner's Chromium sandbox syscall restriction; the exact browser suite remains required in GitHub CI",
     "editor_template_contracts": "PASS (2/2)",
     "typecheck": "PASS",
+    "plan_contract": "PASS (17/17 after regenerating the source fingerprint)",
+    "feature_traceability": "PASS (396 mappings; acceptance remains NOT_CERTIFIED)",
     "git_diff_check": "PASS",
     "wrangler_deploy_dry_run": "PASS; package built and 489 public assets were read; Wrangler emitted an EROFS warning when attempting to write its default debug log outside the writable workspace, but exited successfully without deployment"
   },
@@ -49,6 +55,11 @@
   "release": {
     "runtime_change": true,
     "worker_deployment_performed": false,
+    "initial_ci": {
+      "commit": "2b814d2a895e6fd6ffdcd4c6206da76617e416bc",
+      "canonical_plan": "FAIL because the changed browser-test source hash was stale in the generated crosswalk; the crosswalk has since been regenerated and all canonical-plan local checks pass",
+      "editor_core": "IN_PROGRESS at last read; earlier local reproductions of the three identified browser failures pass"
+    },
     "required_next_checks": [
       "Push as a normal fast-forward to the exact v2/foundation head.",
       "Wait for exact-SHA GitHub Editor Core browser CI and required checks.",
