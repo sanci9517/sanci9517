@@ -236,3 +236,16 @@ test("group field plans remap every condition edge and clear a dependent whole g
   assert.equal(getFormConditionError(groupInvalid).code,normalizeFormDefinition(groupInvalid).code);
   assert.ok(compareFormDefinitions(def,groupInvalid).some(change=>change.label.includes("feltételcsoport")));
 });
+
+test("v14 field copying and dependency remapping retain the exact negative predicate",()=>{
+  const def={...legacyDefinition(),schemaVersion:14,fields:[
+    {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"]},
+    {id:"target",type:"text",label:"Cél",required:false,condition:{fieldId:"topic",equals:"A",operator:"not_equals"}}
+  ]};
+  const before=structuredClone(def),plan=planFormFieldGroupAction(def,["topic","target"],"duplicate");
+  assert.ok(plan);
+  assert.deepEqual(plan.fields.find(f=>f.id==="target-copy").condition,{fieldId:"topic-copy",equals:"A",operator:"not_equals"});
+  assert.deepEqual(def,before);
+  assert.equal(normalizeFormDefinition({...def,fields:plan.fields}).ok,true);
+  assert.deepEqual(planFormFieldGroupAction(def,["topic"],"delete").clearedConditions,["target"]);
+});

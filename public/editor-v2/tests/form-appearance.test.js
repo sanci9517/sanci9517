@@ -75,3 +75,19 @@ test('canvas visual preview uses the same default ALL/ANY visibility and safely 
  const invalid=structuredClone(definition);invalid.fields[1].conditionGroup.rules[1].equals='ismeretlen';assert.doesNotMatch(formAppearancePreviewMarkup(invalid),/Egy teljesül/);
  definition.fields[2].defaultValue=true;assert.match(formAppearancePreviewMarkup(definition),/Mind teljesül/);
 });
+
+test('v14 visual preview respects explicit negative choice predicates without treating an absent single-choice value as a match',()=>{
+ const definition={schemaVersion:14,name:'Teszt',consent:{text:'Elfogadom'},fields:[
+   {id:'topic',type:'radio',label:'Téma',options:['A','B']},
+   {id:'choices',type:'checkbox_group',label:'Témák',options:['C','D']},
+   {id:'neg',type:'text',label:'Eltérő téma',condition:{fieldId:'topic',equals:'A',operator:'not_equals'}},
+   {id:'multi',type:'text',label:'Kizárt választás',condition:{fieldId:'choices',equals:'D',operator:'not_equals'}}
+ ]};
+ const initial=formAppearancePreviewMarkup(definition);assert.doesNotMatch(initial,/Eltérő téma/);assert.match(initial,/Kizárt választás/);
+ definition.fields[0].defaultValue='B';definition.fields[1].defaultValue=['D'];
+ const next=formAppearancePreviewMarkup(definition);assert.match(next,/Eltérő téma/);assert.doesNotMatch(next,/Kizárt választás/);
+ definition.fields[0].defaultValue='unknown';definition.fields[1].defaultValue=['unknown'];
+ const malformed=formAppearancePreviewMarkup(definition);assert.doesNotMatch(malformed,/Eltérő téma|Kizárt választás/);
+ definition.fields[0].defaultValue='B';definition.fields[1].defaultValue=[];definition.schemaVersion=13;
+ assert.doesNotMatch(formAppearancePreviewMarkup(definition),/Eltérő téma|Kizárt választás/);
+});

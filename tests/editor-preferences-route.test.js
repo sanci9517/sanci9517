@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { editorPreferencesRoute } from '../src/routes/admin/editor-preferences.ts';
-import { hashSessionToken } from '../src/core/auth/session.ts';
+import { hashSessionToken, hashTenantSessionToken } from '../src/core/auth/session.ts';
 
-async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
+async function fixture(t, { barrierConcurrentPreferenceReads = false, beforePreferenceWrite = null, beforePreferenceRead = null } = {}) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`
@@ -12,6 +12,7 @@ async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
     CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT,name TEXT,status TEXT);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT,PRIMARY KEY(site_id,user_id));
     CREATE TABLE editor_preferences(user_id TEXT PRIMARY KEY,preferences_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
@@ -29,6 +30,7 @@ async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
   }
   db.exec("INSERT INTO sites VALUES ('site-default','default','Default','active')");
   db.exec("INSERT INTO site_memberships VALUES ('site-default','user-a','editor','active'),('site-default','user-b','editor','active'),('site-default','viewer','viewer','active')");
+  db.exec("INSERT INTO sites VALUES ('site-second','second','Second','active'); INSERT INTO site_memberships VALUES ('site-second','user-b','editor','active')");
   const env = {
     SITE_MEMBERSHIP_ENFORCEMENT: 'enabled',
     DB: {
@@ -38,6 +40,7 @@ async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
         return {
           bind(...args) { values = args; return this; },
           async first() {
+            if (beforePreferenceRead && sql.includes('SELECT preferences_json, updated_at FROM editor_preferences')) beforePreferenceRead(db);
             const row = statement.get(...values) ?? null;
             if (barrierConcurrentPreferenceReads && sql.includes('SELECT preferences_json FROM editor_preferences') && preferenceReadCount < 2) {
               preferenceReadCount += 1;
@@ -46,7 +49,7 @@ async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
             }
             return row;
           },
-          async run() { return { meta: { changes: Number(statement.run(...values).changes) } }; }
+          async run() { if (beforePreferenceWrite && sql.includes("INSERT INTO editor_preferences")) beforePreferenceWrite(db); return { meta: { changes: Number(statement.run(...values).changes) } }; }
         };
       }
     }
@@ -73,7 +76,7 @@ test('editor favorites persist only under the authenticated user account and rou
   assert.equal(first.status, 200);
   assert.match(first.headers.get('Cache-Control'), /no-store/u);
   assert.deepEqual((await first.json()).data.paletteFavoriteTypes, []);
-  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0 });
+  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 });
 
   const saved = await f.call('PUT', 'user-a', { paletteFavoriteTypes: ['heading', 'text', 'heading'], baseRevisions: { paletteFavoriteTypes: 0 } });
   assert.equal(saved.status, 200);
@@ -220,7 +223,7 @@ test('concurrent account preference writes preserve independent workspace and pa
     panelMode: 'separate', panelSide: 'right', floatingPosition: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }
   });
   assert.deepEqual(stored.paletteFavoriteTypes, ['heading', 'text']);
-  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0 });
+  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0, canvasAlignment: 0 });
 });
 
 test('template favorites and recents persist per account with bounded, revision-guarded independent lists', async t => {
@@ -232,7 +235,7 @@ test('template favorites and recents persist per account with bounded, revision-
   const body = (await saved.json()).data;
   assert.deepEqual(body.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual(body.recentTemplateIds, recent);
-  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0 });
+  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 });
   assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.templateFavoriteIds, [], 'template favorites never cross accounts');
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.recentTemplateIds, [], 'template recents never cross accounts');
@@ -345,7 +348,8 @@ test('preference route denies anonymous and viewer access and returns safe defau
     recentTemplateIds: [],
     workspace: null,
     layerTreeByPage: {},
-    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0 },
+    canvasAlignment: null, ownerUserId: 'user-a',
+    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 },
     updatedAt: f.db.prepare('SELECT updated_at FROM editor_preferences WHERE user_id = ?').get('user-a').updated_at
   });
   assert.doesNotThrow(() => JSON.parse(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id = ?').get('user-a').preferences_json));
@@ -379,4 +383,147 @@ test('custom breakpoint widths round-trip as account-only preferences; invalid s
   assert.deepEqual((await b.json()).data.workspace.viewport.widths,{desktop:1440,tablet:768,mobile:390});
   const stored=(await (await f.call('GET','user-a')).json()).data;
   assert.deepEqual(stored.workspace.viewport.widths,workspace.viewport.widths);
+});
+
+const defaultAlignment={version:1,gridVisible:false,snapEnabled:true,guidesVisible:true,gridSpacing:8};
+const alignmentA={...defaultAlignment,gridVisible:true,snapEnabled:false,gridSpacing:16};
+const alignmentB={...defaultAlignment,guidesVisible:false,gridSpacing:24};
+test('canvas alignment account preferences are owner-verified, versioned, and independent across sites, users and Page Model',async t=>{
+  const f=await fixture(t);
+  const callSite=(method,userId,siteId,body)=>editorPreferencesRoute(f.request(method,userId,body),f.env,siteId);
+  const importAlignment=(ownerUserId,canvasAlignment,revision)=>({ownerUserId,canvasAlignment,baseRevisions:{canvasAlignment:revision}});
+  const init=(await (await f.call()).json()).data;assert.equal(init.canvasAlignment,null);assert.equal(init.revisions.canvasAlignment,0);assert.equal(init.ownerUserId,'user-a');
+  assert.equal((await callSite('GET','user-a','site-second')).status,403);
+  const [a,b]=await Promise.all([f.call('PUT','user-a',importAlignment('user-a',alignmentA,0)),callSite('PUT','user-b','site-second',importAlignment('user-b',alignmentB,0))]);
+  assert.equal(a.status,200);assert.equal(b.status,200);
+  assert.deepEqual((await a.json()).data.canvasAlignment,alignmentA);assert.deepEqual((await b.json()).data.canvasAlignment,alignmentB);
+  const [own,other]=await Promise.all([f.call('GET','user-a'),callSite('GET','user-b','site-second')]);assert.equal((await own.json()).data.ownerUserId,'user-a');assert.equal((await other.json()).data.ownerUserId,'user-b');
+  const stale=await f.call('PUT','user-a',importAlignment('user-a',alignmentB,0));assert.equal(stale.status,409);assert.equal((await stale.json()).data.revisions.canvasAlignment,1);
+  const switched=await f.call('PUT','user-b',importAlignment('user-a',alignmentA,1));assert.equal(switched.status,409);assert.equal((await switched.json()).error.code,'PREFERENCES_OWNER_CHANGED');
+  const favorite=f.call('PUT','user-a',{paletteFavoriteTypes:['text'],baseRevisions:{paletteFavoriteTypes:0}});
+  const reset=f.call('PUT','user-a',importAlignment('user-a',defaultAlignment,1));assert.equal((await favorite).status,200);assert.equal((await reset).status,200);
+  const latest=(await (await f.call()).json()).data;assert.deepEqual(latest.canvasAlignment,defaultAlignment);assert.deepEqual(latest.paletteFavoriteTypes,['text']);assert.equal(latest.revisions.canvasAlignment,2);
+  assert.deepEqual((await (await callSite('GET','user-b','site-second')).json()).data.canvasAlignment,alignmentB);
+  for(const canvasAlignment of [null,{...alignmentA,version:2},{...alignmentA,gridVisible:'true'},{...alignmentA,gridSpacing:3},{...alignmentA,gridSpacing:65},{...alignmentA,gridSpacing:8.5},{...alignmentA,pageId:'forged'},{version:1}])assert.equal((await f.call('PUT','user-a',importAlignment('user-a',canvasAlignment,2))).status,400);
+  assert.deepEqual((await (await f.call()).json()).data.canvasAlignment,defaultAlignment);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions').get().n,0);
+  f.db.exec("UPDATE site_memberships SET status='inactive' WHERE user_id='user-b' AND site_id='site-second'");
+  assert.equal((await callSite('PUT','user-b','site-second',importAlignment('user-b',defaultAlignment,1))).status,403);assert.equal((await callSite('GET','user-b','site-second')).status,403);
+});
+test('preference write SQL fence rejects mid-flight role/session revocation atomically',async t=>{
+  const f=await fixture(t,{beforePreferenceWrite:db=>db.exec("UPDATE site_memberships SET role='viewer' WHERE user_id='user-a' AND site_id='site-default'")});
+  const result=await f.call('PUT','user-a',{canvasAlignment:alignmentA,baseRevisions:{canvasAlignment:0}});
+  assert.equal(result.status,403);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
+});
+test('preference write SQL fence rejects mid-flight deleted session atomically',async t=>{
+  const f=await fixture(t,{beforePreferenceWrite:db=>db.exec("DELETE FROM sessions WHERE user_id='user-a'")});
+  const result=await f.call('PUT','user-a',{canvasAlignment:alignmentA,baseRevisions:{canvasAlignment:0}});
+  assert.equal(result.status,401);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
+});
+
+async function strictSiteFixture(t,options={}){
+  const f=await fixture(t,options);
+  f.env.SITE_TENANT_ADMIN_ENABLED='enabled';f.env.SITE_HOST_BINDINGS=JSON.stringify({'first.test':'site-default','second.test':'site-second'});
+  f.db.exec("INSERT INTO site_domains VALUES ('first.test','site-default','verified','2026-01-01'),('second.test','site-second','verified','2026-01-01'); INSERT INTO site_memberships VALUES ('site-second','user-a','editor','active')");
+  const tokenA='v2.'+'A'.repeat(43),tokenB='v2.'+'B'.repeat(43);
+  const request=(host,method,token,body)=>new Request('https://'+host+'/api/admin/editor/preferences',{method,headers:{Cookie:'sanci9517_session='+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  for(const [id,host,siteId,token] of [['user-a','first.test','site-default',tokenA],['user-b','second.test','site-second',tokenB]]){
+    const hash=await hashTenantSessionToken(token,siteId,request(host,'GET',token));assert.ok(hash);
+    f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash,id,'2999-01-01T00:00:00.000Z');
+  }
+  const route=(host,siteId,token,method='GET',body)=>editorPreferencesRoute(request(host,method,token,body),f.env,siteId);
+  return {...f,route,tokenA,tokenB};
+}
+test('strict preference route rejects copied and forged tenant-host sessions with real v2 session hashes',async t=>{
+  const f=await strictSiteFixture(t),payload=(id,value)=>({ownerUserId:id,canvasAlignment:value,baseRevisions:{canvasAlignment:0}});
+  assert.equal((await f.route('first.test','site-default',f.tokenA,'PUT',payload('user-a',alignmentA))).status,200);
+  assert.equal((await f.route('second.test','site-second',f.tokenB,'PUT',payload('user-b',alignmentB))).status,200);
+  for(const [host,siteId,token] of [['second.test','site-second',f.tokenA],['first.test','site-default',f.tokenB],['forged.test','site-default',f.tokenA],['first.test','site-second',f.tokenA],['second.test','site-second','session-user-a']]){
+    assert.equal((await f.route(host,siteId,token)).status,401);
+    assert.equal((await f.route(host,siteId,token,'PUT',payload('user-a',defaultAlignment))).status,401);
+  }
+  assert.deepEqual((await (await f.route('first.test','site-default',f.tokenA)).json()).data.canvasAlignment,alignmentA);
+  assert.deepEqual((await (await f.route('second.test','site-second',f.tokenB)).json()).data.canvasAlignment,alignmentB);
+});
+test('strict preference SQL fence rejects verification withdrawn from host mid-flight',async t=>{
+  const f=await strictSiteFixture(t,{beforePreferenceWrite:db=>db.exec("UPDATE site_domains SET status='pending' WHERE hostname='second.test'")});
+  const result=await f.route('second.test','site-second',f.tokenB,'PUT',{ownerUserId:'user-b',canvasAlignment:alignmentB,baseRevisions:{canvasAlignment:0}});
+  assert.equal(result.status,403);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
+});
+
+test('all six preference fields round-trip together, commute independently, and reject partial stale multi-field writes', async t => {
+  const f = await fixture(t);
+  const oldWorkspace={version:1,appearance:{theme:'ocean'},dock:{},viewport:{device:'tablet',zoom:0.8,widths:{desktop:1440,tablet:900,mobile:390}}};
+  const firstWrites = {
+    paletteFavoriteTypes: ['text'], templateFavoriteIds: ['factory:creator-home'],
+    recentTemplateIds: ['saved:same-logical-id'], workspace: oldWorkspace,
+    layerTreeByPage: {'same-page-id':['same-node-id']}, canvasAlignment: alignmentA
+  };
+  // Preserve data from both the original account alignment release and the
+  // later independent template favorite release; no field may disappear.
+  const values = Object.entries(firstWrites);
+  const concurrent = await Promise.all(values.map(([field, value]) => f.call('PUT', 'user-a', {[field]: value, baseRevisions:{[field]:0}})));
+  assert.deepEqual(concurrent.map(response=>response.status),values.map(()=>200));
+  const read = (await (await f.call()).json()).data;
+  assert.equal(read.ownerUserId, 'user-a');
+  assert.deepEqual(read.revisions, Object.fromEntries(values.map(([field])=>[field,1])));
+  for(const [field,value] of values) {
+    if(field==='workspace')assert.deepEqual(read.workspace.viewport,value.viewport);
+    else assert.deepEqual(read[field],value);
+  }
+  const rejected = await f.call('PUT','user-a',{canvasAlignment:alignmentB,templateFavoriteIds:['factory:other'],baseRevisions:{canvasAlignment:0,templateFavoriteIds:1}});
+  assert.equal(rejected.status,409);
+  const conflict=(await rejected.json()).data;
+  assert.equal(conflict.ownerUserId,'user-a');
+  assert.deepEqual(conflict.revisions,read.revisions);
+  assert.deepEqual(conflict.templateFavoriteIds,firstWrites.templateFavoriteIds);
+  assert.deepEqual(conflict.canvasAlignment,firstWrites.canvasAlignment);
+  const b = await f.call('PUT','user-b',{canvasAlignment:alignmentB,templateFavoriteIds:['saved:same-logical-id'],layerTreeByPage:{'same-page-id':[]},baseRevisions:{canvasAlignment:0,templateFavoriteIds:0,layerTreeByPage:0}});
+  assert.equal(b.status,200);
+  const other=(await b.json()).data;
+  assert.equal(other.ownerUserId,'user-b');
+  assert.deepEqual(other.canvasAlignment,alignmentB);assert.deepEqual(other.templateFavoriteIds,['saved:same-logical-id']);
+  assert.deepEqual(other.layerTreeByPage,{'same-page-id':[]});
+  assert.deepEqual((await (await f.call()).json()).data.canvasAlignment,alignmentA);
+  assert.deepEqual((await (await f.call()).json()).data.layerTreeByPage,firstWrites.layerTreeByPage);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions').get().n,0);
+});
+
+test('workspace replacement clears old optional viewport widths/dock metadata and keeps all independently revised atomics', async t => {
+  const f=await fixture(t);
+  const workspace={version:1,appearance:{theme:'aurora'},dock:{},viewport:{device:'desktop',zoom:1,widths:{desktop:1440,tablet:850,mobile:390}}};
+  const initial=await f.call('PUT','user-a',{workspace,canvasAlignment:alignmentA,templateFavoriteIds:['factory:creator-home'],baseRevisions:{workspace:0,canvasAlignment:0,templateFavoriteIds:0}});
+  assert.equal(initial.status,200);
+  const row=f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a');
+  const stored=JSON.parse(row.preferences_json);
+  stored.workspace.appearance.legacyUnknown='should disappear';
+  stored.workspace.viewport.legacyUnknown='should disappear';
+  f.db.prepare('UPDATE editor_preferences SET preferences_json=? WHERE user_id=?').run(JSON.stringify(stored),'user-a');
+  const replacement={version:1,appearance:{theme:'ocean'},dock:{},viewport:{device:'mobile',zoom:0.75}};
+  const response=await f.call('PUT','user-a',{workspace:replacement,baseRevisions:{workspace:1}});
+  assert.equal(response.status,200);
+  const raw=JSON.parse(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a').preferences_json);
+  assert.deepEqual(raw.workspace.viewport,replacement.viewport);
+  assert.equal(raw.workspace.appearance.legacyUnknown,undefined);
+  assert.equal(raw.revisions.workspace,2);
+  assert.equal(raw.revisions.canvasAlignment,1);
+  assert.equal(raw.revisions.templateFavoriteIds,1);
+  assert.deepEqual(raw.templateFavoriteIds,['factory:creator-home']);
+  assert.deepEqual(raw.canvasAlignment,alignmentA);
+});
+
+test('read fence does not return preference data after membership revocation at final lookup', async t=>{
+  const f=await fixture(t,{beforePreferenceRead:db=>db.exec("UPDATE site_memberships SET role='viewer' WHERE user_id='user-a' AND site_id='site-default'")});
+  f.db.prepare('INSERT INTO editor_preferences(user_id,preferences_json) VALUES (?,?)').run('user-a',JSON.stringify({version:1,canvasAlignment:alignmentA,templateFavoriteIds:['saved:private'],revisions:{canvasAlignment:1,templateFavoriteIds:1}}));
+  const response=await f.call();
+  assert.equal(response.status,403);
+  const body=await response.json();
+  assert.equal(Object.hasOwn(body,'data'),false);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,1);
+});
+
+test('preference write rejects the last safe revision rather than producing an unsafe successor',async t=>{
+  const f=await fixture(t);
+  const response=await f.call('PUT','user-a',{canvasAlignment:alignmentA,baseRevisions:{canvasAlignment:Number.MAX_SAFE_INTEGER}});
+  assert.equal(response.status,428);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
 });

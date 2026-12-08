@@ -566,3 +566,111 @@ test('structural merge refuses local hierarchy conflicts, deleted overrides, for
  const foreign=stateAtSite('other-site'),foreignEntry={...entry,snapshot:{...entry.snapshot,clipboard:{...entry.snapshot.clipboard,siteId:'other-site'}}},foreignId=linked(foreign,foreignEntry);
  assert.throws(()=>compareLibraryInstance(foreign.document,foreignId,next,foreignEntry),/webhelyen/);
 });
+
+test('explicit field-conflict choices preserve local values or take the master atomically, retaining exact IDs and separate Save/Publish',()=>{
+ const entry=libraryEntry(source().snapshot),state=stateAtSite(),id=linked(state,entry),other=linked(state,entry);
+ const title=below(activePage(state),id).find(n=>n.type==='heading'),sourceId=Object.values(entry.snapshot.clipboard.nodes).find(n=>n.type==='heading').id;
+ const localText='Helyi érték '+ '🚀'.repeat(100);
+ command(state,'content.properties.set',{nodeId:title.id,patch:{text:localText}});
+ command(state,'responsive.set',{nodeId:title.id,device:'mobile',patch:{fontSize:'32px'}});
+ command(state,'responsive.set',{nodeId:title.id,device:'tablet',patch:{fontSize:'45px'}});
+ command(state,'selection.set',{ids:[id],primaryId:id});
+ const latest=libraryEntry(mutate(entry.snapshot,s=>{const target=s.clipboard.nodes[sourceId];target.props.text='Mester érték';target.responsive.mobile.fontSize='38px';}),2,entry.id);
+ const original=structuredClone({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence});
+ const preview=compareLibraryInstance(state.document,id,latest,entry);
+ assert.equal(preview.canRefresh,false);assert.equal(preview.conflictCount,2);assert.equal(preview.conflictOptions.length,2);
+ const text=preview.conflictOptions.find(item=>item.label.endsWith('.props.text')),font=preview.conflictOptions.find(item=>item.label.endsWith('.responsive.mobile.fontSize'));
+ assert.ok(text&&font);assert.deepEqual(JSON.parse(text.id),[title.id,'props','text']);
+ assert.deepEqual(JSON.parse(font.id),[title.id,'responsive','mobile','fontSize']);
+ assert.ok(text.local.length<=180&&text.local.endsWith('…'));assert.equal(text.master,'"Mester érték"');
+ assert.equal(font.local,'"32px"');assert.equal(font.master,'"38px"');
+ assert.deepEqual({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence},original);
+ const choose=[{id:text.id,choice:'local'},{id:font.id,choice:'master'}];
+ for(const invalid of [[],[choose[0]],[choose[0],choose[0]], [...choose,{id:'unknown',choice:'local'}], [{id:'wrong',choice:'local'},choose[1]], [{...choose[0],choice:'guess'},choose[1]], [{...choose[0],extra:true},choose[1]]]){
+  const rejected=compareLibraryInstance(state.document,id,latest,entry,invalid);assert.equal(rejected.canRefresh,false);
+  unchanged(state,()=>command(state,'block.refresh-library',{nodeId:id,entry:latest,baseEntry:entry,confirm:true,expectedSource:{...preview.expectation,conflictResolutions:invalid}}),/választás/);
+ }
+ const resolution=compareLibraryInstance(state.document,id,latest,entry,choose);
+ assert.equal(resolution.canRefresh,true,resolution.reason);assert.deepEqual(resolution.resolutionSummary,{local:1,master:1});
+ assert.deepEqual(resolution.expectation,compareLibraryInstance(state.document,id,latest,entry,choose.toReversed()).expectation);
+ assert.deepEqual(resolution.mergeSummary,{preserved:2,masterApplied:1,agreed:0});
+ const action={nodeId:id,entry:latest,baseEntry:entry,expectedSource:resolution.expectation,confirm:true};
+ unchanged(state,()=>command(state,'block.refresh-library',{...action,confirm:false}),/megerősítés/);
+ const changedMaster=libraryEntry(mutate(latest.snapshot,s=>{s.clipboard.nodes[sourceId].props.text='Időközben változott mester';}),latest.revision,latest.id);
+ unchanged(state,()=>command(state,'block.refresh-library',{...action,entry:changedMaster}),/változott/);
+ let getterReads=0;const accessor={get id(){getterReads++;return text.id;},choice:'local'};
+ assert.equal(compareLibraryInstance(state.document,id,latest,entry,[accessor,choose[1]]).canRefresh,false);assert.equal(getterReads,0);
+ // New same-field local edit still creates the same conflict ID, but the
+ // exact local tree CAS refuses the old decisions.
+ command(state,'content.properties.set',{nodeId:title.id,patch:{text:'Új helyi érték'}});
+ command(state,'selection.set',{ids:[id],primaryId:id});
+ unchanged(state,()=>command(state,'block.refresh-library',action),/változott/);
+ command(state,'history.undo');command(state,'selection.set',{ids:[id],primaryId:id});
+ const actual=compareLibraryInstance(state.document,id,latest,entry,choose);
+ const before=structuredClone(state.document),otherBefore=structuredClone(below(activePage(state),other)),priorHistory=state.history.past.length;
+ command(state,'block.refresh-library',{...action,expectedSource:actual.expectation});
+ const after=activePage(state).nodes[title.id];
+ assert.equal(after.props.text,localText);assert.equal(after.responsive.mobile.fontSize,'38px');assert.equal(after.responsive.tablet.fontSize,'45px');
+ assert.equal(after.metadata.inspectorStyleContract.fields.includes('mobile:fontSize'),false,'selected master value also takes its strict marker provenance');
+ assert.equal(after.metadata.inspectorStyleContract.fields.includes('tablet:fontSize'),true);
+ assert.equal(activePage(state).nodes[id].component.revision,2);
+ assert.equal(getLibraryInstanceState(state.document,id).locallyModified,true);
+ assert.deepEqual(below(activePage(state),other),otherBefore);assert.equal(state.history.past.length,priorHistory+1);
+ assert.equal(activePage(state).status,'draft');assert.equal(state.persistence.dirty,true);assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
+ command(state,'history.undo');assert.deepEqual(state.document,before);command(state,'history.redo');
+ assert.equal(activePage(state).nodes[title.id].responsive.mobile.fontSize,'38px');
+ const latest3=libraryEntry(mutate(latest.snapshot,s=>{s.clipboard.nodes[sourceId].props.text='Új mester érték';}),3,entry.id);
+ const conflict3=compareLibraryInstance(state.document,id,latest3,latest);assert.equal(conflict3.canRefresh,false);
+ assert.equal(conflict3.conflictOptions[0].base,'"Mester érték"','the new base is the actual master, not the retained override');
+});
+
+test('field decisions cannot resolve structural conflicts, nonconflicts, wrong site or more than twenty field conflicts',()=>{
+ const {entry,next,title,discard}=structuralFixture(),state=stateAtSite(),id=linked(state,entry);
+ const ref=activePage(state).nodes[id].component,localTitle=ref.sourceMap[title],localDiscard=ref.sourceMap[discard];
+ command(state,'content.properties.set',{nodeId:localTitle,patch:{text:'Helyi cím'}});
+ command(state,'selection.set',{ids:[id],primaryId:id});
+ const conflict=libraryEntry(mutate(next.snapshot,s=>{s.clipboard.nodes[title].props.text='Mester cím v2'}),next.revision,entry.id);
+ const preview=compareLibraryInstance(state.document,id,conflict,entry);assert.equal(preview.conflictOptions.length,1);
+ const choices=[{id:preview.conflictOptions[0].id,choice:'master'}];
+ command(state,'content.properties.set',{nodeId:localDiscard,patch:{text:'Helyileg módosított, törlendő gyermek'}});
+ command(state,'selection.set',{ids:[id],primaryId:id});
+ const structural=compareLibraryInstance(state.document,id,conflict,entry);
+ assert.equal(structural.canRefresh,false);assert.equal(structural.conflictCount,2);assert.equal(structural.conflictOptions,undefined);
+ unchanged(state,()=>command(state,'block.refresh-library',{nodeId:id,entry:conflict,baseEntry:entry,confirm:true,expectedSource:{...structural.expectation,conflictResolutions:choices}}),/választás/);
+ assert.equal(compareLibraryInstance(state.document,id,next,entry,choices).canRefresh,false);
+ const foreign={...entry,snapshot:{...entry.snapshot,clipboard:{...entry.snapshot.clipboard,siteId:'foreign'}}};
+ assert.equal(compareLibraryInstance(state.document,id,conflict,foreign,choices).canRefresh,false);
+ const clean=stateAtSite(),cleanId=linked(clean,entry);
+ assert.equal(compareLibraryInstance(clean.document,cleanId,next,entry,choices).canRefresh,false);
+ const master=stateAtSite();command(master,'element.add',{type:'section',parentId:activePage(master).rootId,name:'Sok mező'});const root=master.selection.primaryId;
+ for(let i=0;i<21;i++)command(master,'element.add',{type:'text',name:'Mező '+i,parentId:root,authored:true,props:{text:'Alap '+i}});
+ const large=libraryEntry(captureEditorBlock(master.document,root)),largeState=stateAtSite(),largeId=linked(largeState,large);
+ const ids=activePage(largeState).nodes[largeId].component.sourceMap;
+ const masterTexts=Object.values(large.snapshot.clipboard.nodes).filter(n=>n.type==='text');
+ for(const n of masterTexts)command(largeState,'content.properties.set',{nodeId:ids[n.id],patch:{text:'Helyi '+n.name}});
+ command(largeState,'selection.set',{ids:[largeId],primaryId:largeId});
+ const changed=libraryEntry(mutate(large.snapshot,s=>{for(const n of masterTexts)s.clipboard.nodes[n.id].props.text='Mester '+n.name;}),2,large.id);
+ const many=compareLibraryInstance(largeState.document,largeId,changed,large);
+ assert.equal(many.canRefresh,false);assert.equal(many.conflictCount,21);assert.equal(many.conflicts.length,20);assert.equal(many.conflictOptions,undefined);
+});
+
+test('conflicting strict Inspector markers follow the explicitly selected value, not the other side',()=>{
+ const entry=libraryEntry(source().snapshot),state=stateAtSite(),id=linked(state,entry);
+ const title=below(activePage(state),id).find(n=>n.type==='heading'),sourceId=Object.values(entry.snapshot.clipboard.nodes).find(n=>n.type==='heading').id;
+ // Simulate a valid retained legacy style not written by the strict Inspector.
+ title.responsive.mobile.fontSize='xx-large';
+ assert.equal(Boolean(title.metadata.inspectorStyleContract?.fields?.includes('mobile:fontSize')),false);
+ const latest=libraryEntry(mutate(entry.snapshot,s=>{const target=s.clipboard.nodes[sourceId];target.responsive.mobile.fontSize='38px';
+  target.metadata.inspectorStyleContract={version:1,fields:[...new Set([...(target.metadata.inspectorStyleContract?.fields??[]),'mobile:fontSize'])].sort()};
+ }),2,entry.id);
+ const preview=compareLibraryInstance(state.document,id,latest,entry);
+ assert.equal(preview.canRefresh,false);assert.equal(preview.conflictOptions.length,1,preview.reason);const conflictId=preview.conflictOptions[0].id;
+ const local=compareLibraryInstance(state.document,id,latest,entry,[{id:conflictId,choice:'local'}]);
+ assert.equal(local.canRefresh,true,local.reason);
+ const master=compareLibraryInstance(state.document,id,latest,entry,[{id:conflictId,choice:'master'}]);
+ assert.equal(master.canRefresh,true,master.reason);
+ command(state,'block.refresh-library',{nodeId:id,entry:latest,baseEntry:entry,confirm:true,expectedSource:master.expectation});
+ assert.equal(activePage(state).nodes[title.id].responsive.mobile.fontSize,'38px');
+ assert.ok(activePage(state).nodes[title.id].metadata.inspectorStyleContract.fields.includes('mobile:fontSize'));
+ assert.equal(getLibraryInstanceState(state.document,id).locallyModified,false,'all-master resolution advances to the true master baseline');
+});

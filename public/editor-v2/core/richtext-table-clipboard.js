@@ -1,10 +1,10 @@
 /* Native table clipboard bridge: allowlisted model -> detached DOM and
  * quoted TSV; external HTML -> existing bounded Rich Text sanitizer. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v2';
-import {renderRichTextEditor} from './richtext-engine.js?v=20261208-editor-d-deep-v2';
-import {importRichTextClipboard} from './richtext-import.js?v=20261208-editor-d-deep-v2';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-native-v1';
+import {renderRichTextEditor} from './richtext-engine.js?v=20261208-editor-d-native-v1';
+import {importRichTextClipboard} from './richtext-import.js?v=20261208-editor-d-native-v1';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import {parseTableTsv,serializeTableTsv} from './table-tsv.js?v=20261208-editor-d-deep-v2';
+import {parseTableTsv,serializeTableTsv} from './table-tsv.js?v=20261208-editor-d-native-v1';
 
 const MAX_CLIPBOARD_CHARS=250_000;
 const bounded=value=>{

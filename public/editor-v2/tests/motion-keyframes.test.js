@@ -564,6 +564,78 @@ test('EDT-040 exact visual retiming preserves anchored order, tracks and curves,
   assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,before);
 });
 
+test('EDT-040 bounded selected-frame shift/duplicate/delete keeps exact gaps, endpoints, curves and finite timing',async()=>{
+  const {motionFrameBatchOffsetBounds,editMotionFrameBatch,motionTimelineMarkers}=await import('../core/motion-keyframes.js');
+  const value={...defaultMotionKeyframes(),duration:500,playback:{iterations:3,direction:'alternate'},
+    frames:[defaultMotionKeyframes().frames[0],{...neutralMotionFrame(20),x:16,segment:{easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}}},
+      {...neutralMotionFrame(30),opacity:.8,segment:{easing:'linear'}},neutralMotionFrame(70),neutralMotionFrame(100)]};
+  const before=structuredClone(value);
+  assert.deepEqual(motionFrameBatchOffsetBounds(value,[2,1]),{min:-19,max:39});
+  assert.deepEqual(motionFrameBatchOffsetBounds(value,[1,3]),{min:-19,max:9});
+  assert.deepEqual(motionFrameBatchOffsetBounds(value,[1,2,3]),{min:-19,max:29});
+  const shifted=editMotionFrameBatch(value,[2,1],'shift',10);
+  assert.deepEqual(shifted.indices,[1,2]);assert.deepEqual(shifted.timeline.frames.map(x=>x.offset),[0,30,40,70,100]);
+  assert.deepEqual(shifted.timeline.frames[1],{...value.frames[1],offset:30});
+  assert.notEqual(shifted.timeline.frames[1].segment.curve,value.frames[1].segment.curve);
+  assert.deepEqual(motionTimelineMarkers(shifted.timeline).filter(x=>x.offset===30).map(x=>x.time),[150,850,1150]);
+  const copy=editMotionFrameBatch(value,[2,1],'duplicate',45);
+  assert.deepEqual(copy.indices,[3,4]);assert.deepEqual(copy.timeline.frames.map(x=>x.offset),[0,20,30,45,55,70,100]);
+  assert.deepEqual(copy.timeline.frames[3],{...value.frames[1],offset:45});
+  assert.deepEqual(copy.timeline.frames[4],{...value.frames[2],offset:55});
+  assert.notEqual(copy.timeline.frames[3].segment.curve,copy.timeline.frames[1].segment.curve);
+  assert.deepEqual(editMotionFrameBatch(copy.timeline,copy.indices,'remove'),{timeline:value,indices:[]});
+  const allRemoved=editMotionFrameBatch(value,[1,2,3],'remove');
+  assert.deepEqual(allRemoved.timeline.frames,[value.frames[0],value.frames.at(-1)]);
+  assert.deepEqual(allRemoved.indices,[]);assert.equal(validateMotionTimeline(allRemoved.timeline),true);
+  for(const delta of [0,40,-20,9.5,NaN,'2',Infinity])assert.equal(editMotionFrameBatch(value,[1,2],'shift',delta),null);
+  for(const anchor of [0,20,60,90,100,NaN,'45',45.5])assert.equal(editMotionFrameBatch(value,[1,2],'duplicate',anchor),null);
+  assert.equal(editMotionFrameBatch(copy.timeline,[1,2],'duplicate',1),null,'8-frame cap');
+  assert.equal(editMotionFrameBatch(value,[1],'remove',1),null);
+  assert.equal(editMotionFrameBatch(value,[1],'unsafe',1),null);
+  const malformedIndices=[1,2];Object.defineProperty(malformedIndices,'0',{get(){throw Error('must not read accessor');}});
+  const extraIndices=[1];extraIndices.unknown=true;
+  for(const invalid of [[],[0],[4],[1,1],[1.5],['1'],[null],Array(1),malformedIndices,extraIndices,null,{0:1,length:1}]){
+    assert.equal(motionFrameBatchOffsetBounds(value,invalid),null);
+    assert.equal(editMotionFrameBatch(value,invalid,'remove'),null);
+  }
+  const invalid=structuredClone(value);invalid.frames[2].offset=20;
+  assert.equal(editMotionFrameBatch(invalid,[1],'shift',3),null);
+  assert.equal(editMotionFrameBatch(invalid,[1],'duplicate',45),null);
+  const scroll={...scrollTimeline(),frames:[neutralMotionFrame(0),{...neutralMotionFrame(20),opacity:.3},neutralMotionFrame(40),neutralMotionFrame(100)]};
+  const scrollCopy=editMotionFrameBatch(scroll,[1,2],'duplicate',50);
+  assert.equal(validateMotionTimeline(scrollCopy.timeline),true);
+  assert.deepEqual(scrollCopy.timeline.scrollRange,scroll.scrollRange);
+  assert.notEqual(scrollCopy.timeline.scrollRange,scroll.scrollRange);
+  assert.equal(scrollCopy.timeline.frames[3].opacity,.3);
+  assert.equal(Object.hasOwn(scrollCopy.timeline,'playback'),false);
+  assert.deepEqual(value,before,'all structural transforms stay detached');
+});
+
+test('EDT-040 selected-frame draft applies as one responsive command; undo/redo, locks and colliding node IDs stay isolated',async()=>{
+  const {editMotionFrameBatch}=await import('../core/motion-keyframes.js');
+  const {createEditorState,activePage}=await import('../core/state.js');
+  const {execute}=await import('../core/commands.js');
+  const state=createEditorState();
+  execute(state,{type:'element.add',payload:{type:'heading'}});
+  const nodeId=state.selection.primaryId,read=()=>activePage(state).nodes[nodeId],send=(device,value)=>execute(state,{type:'motion.keyframes.set',payload:{nodeId,device,value}});
+  const value={...defaultMotionKeyframes(),frames:[defaultMotionKeyframes().frames[0],neutralMotionFrame(20),neutralMotionFrame(60),neutralMotionFrame(100)]};
+  send('desktop',value);
+  const otherState=createEditorState(structuredClone(state.document)),before=structuredClone(state.document),other=structuredClone(otherState.document);
+  const shift=editMotionFrameBatch(value,[1,2],'shift',10);
+  const copy=editMotionFrameBatch(shift.timeline,[1,2],'duplicate',20),final=editMotionFrameBatch(copy.timeline,[1],'remove');
+  assert.deepEqual(state.document,before,'batch draft is not model state');
+  const count=state.history.past.length;
+  send('mobile',final.timeline);
+  assert.equal(state.history.past.length,count+1);
+  assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,value);
+  assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,final.timeline);
+  assert.deepEqual(otherState.document,other,'same node ID in another document remains isolated');
+  execute(state,{type:'history.undo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,value);
+  execute(state,{type:'history.redo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,final.timeline);
+  execute(state,{type:'element.lock.set',payload:{nodeId,locked:true}});assert.throws(()=>send('desktop',final.timeline));
+  assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,value);
+});
+
 test('EDT-040 real Inspector marker controller preserves focus and local drafts, clamps pointer/keyboard, and cancels all transient gestures',async t=>{
   const {renderMotionKeyframesInspector}=await import('../ui/motion-keyframes.js');
   class Surface extends MotionSurface{
@@ -579,6 +651,19 @@ test('EDT-040 real Inspector marker controller preserves focus and local drafts,
     hasPointerCapture(id){return this.captured===id;}
     releasePointerCapture(id){if(this.captured===id)this.captured=null;}
     focus(){this.ownerDocument.activeElement=this;}
+    querySelector(selector){
+      const match=selector.match(/^\[data-([\w-]+)(?:="([^"]*)")?\](.*)$/);if(!match)return null;
+      const key=match[1].replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());
+      const find=element=>{
+        for(const child of element.children){
+          if(Object.hasOwn(child.dataset,key)&&(match[2]===undefined||child.dataset[key]===match[2])&&
+            (!match[3].includes(':checked')||child.checked)&&(!match[3].includes(':not(:disabled)')||!child.disabled))return child;
+          const nested=find(child);if(nested)return nested;
+        }
+        return null;
+      };
+      return find(this);
+    }
   }
   const doc=new MotionSurface(),win=new MotionSurface();doc.defaultView=win;doc.hidden=false;
   doc.createElement=tag=>new Surface(tag,doc);doc.createElementNS=(ns,tag)=>new Surface(tag,doc);
@@ -625,4 +710,30 @@ test('EDT-040 real Inspector marker controller preserves focus and local drafts,
   assert.equal(one(panel,'motionKeyframeMarker','1').attrs['aria-valuenow'],'20');assert.equal(patches.length,1,'discard is local');
   apply.onclick();assert.equal(patches.length,1,'old draw generation cannot commit');
   panel.disconnect();marker.onpointerdown(evt());one(panel,'motionKeyframesAction','apply').onclick();assert.equal(patches.length,1,'stale detached inspector cannot commit matching logical ID');
+  // The actual Inspector checkbox handlers, local batch drafts and Apply
+  // callback run against the same directly rendered DOM adapter.
+  const batchPatches=[],batchPanel=renderMotionKeyframesInspector(original,'desktop',{onSet:x=>batchPatches.push(x)});
+  const control=key=>one(batchPanel,'motionKeyframesAction',key),batchField=key=>one(batchPanel,'motionKeyframeField',key);
+  const select=index=>one(batchPanel,'motionKeyframeSelect',String(index)),batchBody=walk(batchPanel,el=>el.className==='motion-keyframes-body')[0];
+  const offsets=()=>walk(batchPanel,el=>el.dataset?.motionKeyframeField==='offset').map(el=>Number(el.value));
+  assert.equal(walk(batchPanel,el=>Object.hasOwn(el.dataset,'motionKeyframeSelect')).length,2);
+  assert.equal(control('batch-shift').disabled,true);
+  select(1).checked=true;batchBody.oninput({target:select(1)});select(1).onchange();assert.equal(select(1).checked,true,'native input then change must not clear the checked state');
+  control('batch-all').onclick();assert.equal(select(1).checked,true);assert.equal(select(2).checked,true);
+  assert.equal(one(batchPanel,'motionKeyframeMarker','1').dataset.motionBatchSelected,'true');
+  assert.equal(batchField('batchShift').min,'-19');assert.equal(batchField('batchShift').max,'39');
+  const oldBatchApply=control('apply');
+  batchField('batchShift').value='10';batchBody.oninput({target:batchField('batchShift')});assert.equal(control('batch-shift').disabled,false);
+  control('batch-shift').onclick();assert.deepEqual(offsets(),[0,30,70,100]);assert.equal(select(1).checked,true);
+  assert.equal(doc.activeElement,batchField('batchShift'),'focus returns to the exact numeric operation control after redraw');
+  oldBatchApply.onclick();assert.equal(batchPatches.length,0,'old controls from a replaced draw are fenced');
+  batchField('batchAnchor').value='30';batchBody.oninput({target:batchField('batchAnchor')});assert.equal(control('batch-duplicate').disabled,true);
+  batchField('batchAnchor').value='20';batchBody.oninput({target:batchField('batchAnchor')});assert.equal(control('batch-duplicate').disabled,false);
+  control('batch-duplicate').onclick();assert.deepEqual(offsets(),[0,20,30,60,70,100]);assert.equal(select(1).checked,true);assert.equal(select(3).checked,true);assert.equal(select(2).checked,false);
+  assert.equal(doc.activeElement,batchField('batchAnchor'));
+  control('batch-remove').onclick();assert.deepEqual(offsets(),[0,30,70,100]);
+  assert.equal(batchPatches.length,0);assert.deepEqual(original,before);assert.equal(otherPatches.length,0);
+  control('apply').onclick();assert.equal(batchPatches.length,1);assert.deepEqual(batchPatches[0].frames.map(x=>x.offset),[0,30,70,100]);
+  assert.equal(one(locked,'motionKeyframeSelect','1').disabled,true);assert.equal(one(locked,'motionKeyframesAction','batch-all').disabled,true);
+  const beforeDetach=control('apply');batchPanel.disconnect();beforeDetach.onclick();assert.equal(batchPatches.length,1);
 });

@@ -4484,8 +4484,21 @@ test('EDT-044 canvas alignment account sync round-trips on two sites and clean d
   const a=first.accountPreferencesByUser.get('alignment-a');
   assert.deepEqual(a.canvasAlignment,{...defaults,gridVisible:true,snapEnabled:false,guidesVisible:false});
   assert.equal(a.revisions.canvasAlignment,3);
+  const spacing=first.page.locator('#canvasGridSpacingInput');
+  assert.equal(await spacing.getAttribute('aria-invalid'),null);
+  await spacing.fill('65');await first.page.locator('#applyCanvasGridSpacing').click();
+  assert.equal(await spacing.getAttribute('aria-invalid'),'true');
+  assert.match(await first.page.locator('#canvasGridSpacingError').textContent(),/4 és 64/);
+  assert.equal(a.revisions.canvasAlignment,3,'invalid grid spacing is never persisted');
+  await spacing.fill('24');await spacing.press('Enter');await waitStored(first.page);
+  assert.equal(await spacing.getAttribute('aria-invalid'),null);
+  assert.equal(a.canvasAlignment.gridSpacing,24);assert.equal(a.revisions.canvasAlignment,4);
+  assert.equal(await first.page.locator('#canvasGridSpacingLabel').textContent(),'24');
+  assert.equal(await first.page.locator('.page-canvas').evaluate(el=>el.style.getPropertyValue('--canvas-grid-spacing')),'24px');
+  await first.page.locator('#applyCanvasGridSpacing').click();assert.equal(a.revisions.canvasAlignment,4,'applying the same spacing is a no-op');
   assert.equal(other.accountPreferencesByUser.get('alignment-b').canvasAlignment,null,'another tenant does not inherit A’s choices');
   assert.equal(await other.page.locator('#canvasGridToggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await other.page.locator('#canvasGridSpacingInput').inputValue(),'8');
   const browser=await getBrowser(),clean=await browser.newContext({viewport:{width:1366,height:900}});t.after(()=>clean.close());
   const cleanPage=await clean.newPage();cleanPage.setDefaultTimeout(8000);
   await cleanPage.goto(`http://127.0.0.1:${first.server.address().port}/editor-v2/index.html`,{waitUntil:'load'});
@@ -4493,16 +4506,20 @@ test('EDT-044 canvas alignment account sync round-trips on two sites and clean d
   assert.equal(await cleanPage.locator('#canvasGridToggle').getAttribute('aria-pressed'),'true');
   assert.equal(await cleanPage.locator('#canvasSnapToggle').getAttribute('aria-pressed'),'false');
   assert.equal(await cleanPage.locator('#canvasGuidesToggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await cleanPage.locator('#canvasGridSpacingInput').inputValue(),'24');
   await first.page.locator('#resetCanvasAlignment').click();await waitStored(first.page);
-  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,4);
+  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,5);
+  assert.equal(await first.page.locator('#canvasGridSpacingInput').inputValue(),'8');
   await cleanPage.locator('#canvasGridToggle').click();
   await cleanPage.waitForFunction(()=>document.querySelector('#canvasAlignmentStatus')?.textContent.includes('másik munkamenet'));
-  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,4);
+  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,5);
   await cleanPage.locator('#canvasSnapToggle').click();
-  assert.equal(a.revisions.canvasAlignment,4,'an unresolved stale client never silently retries');
+  assert.equal(a.revisions.canvasAlignment,5,'an unresolved stale client never silently retries');
   first.switchAccountUser('alignment-b');
   await first.page.locator('#canvasGridToggle').click();
   await first.page.waitForFunction(()=>document.querySelector('#canvasGridToggle')?.disabled&&document.querySelector('#canvasAlignmentStatus')?.textContent.includes('megváltozott'));
+  assert.equal(await first.page.locator('#canvasGridSpacingInput').isDisabled(),true);
+  assert.equal(await first.page.locator('#canvasGridSpacingInput').inputValue(),'8');
   assert.equal(first.accountPreferencesByUser.get('alignment-b').canvasAlignment,null);
   assert.deepEqual(a.canvasAlignment,defaults);
   other.revokePreferences();await other.page.locator('#canvasGridToggle').click();
@@ -4510,4 +4527,26 @@ test('EDT-044 canvas alignment account sync round-trips on two sites and clean d
   assert.equal(other.accountPreferencesByUser.get('alignment-b').canvasAlignment,null);
   assert.deepEqual(first.writes,[]);assert.deepEqual(other.writes,[]);
   assert.deepEqual(first.errors,[]);assert.deepEqual(other.errors,[]);
+});
+
+test('EDT-044 grid spacing input and Apply remain reachable on a narrow touch workspace',async t=>{
+  const editor=await openEditor(t,{width:390,height:844,isMobile:true,hasTouch:true,accountUser:'alignment-mobile'});
+  const {page}=editor;
+  await page.locator('#canvasAlignmentMenu').tap();
+  await page.waitForFunction(()=>document.querySelector('.canvas-alignment-popover')?.style.position==='fixed'&&document.querySelector('#canvasGridSpacingInput')?.disabled===false);
+  for(const id of ['canvasGridSpacingInput','applyCanvasGridSpacing']){
+    const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const geometry=await control.evaluate(el=>{
+      const r=el.getBoundingClientRect(),menu=el.closest('.canvas-alignment-popover').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      return {width:r.width,height:r.height,inside:r.left>=menu.left-1&&r.right<=menu.right+1&&r.top>=menu.top-1&&r.bottom<=menu.bottom+1,noActionBar:menu.bottom<=bar.top,reachable:!!hit&&(hit===el||el.contains(hit))};
+    });
+    assert.ok(geometry.width>=44&&geometry.height>=44&&geometry.inside&&geometry.noActionBar&&geometry.reachable,`${id} remains reachable: ${JSON.stringify(geometry)}`);
+  }
+  await page.locator('#canvasGridSpacingInput').fill('32');
+  await page.locator('#applyCanvasGridSpacing').tap();
+  await page.waitForFunction(()=>document.querySelector('#canvasAlignmentStatus')?.textContent.includes('fiókodhoz mentve'));
+  assert.equal(editor.accountPreferences.canvasAlignment.gridSpacing,32);
+  assert.equal(editor.accountPreferences.revisions.canvasAlignment,1);
+  assert.deepEqual(editor.writes,[]);assert.deepEqual(editor.errors,[]);
 });

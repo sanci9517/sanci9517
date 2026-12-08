@@ -9,7 +9,7 @@ import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-e
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 const types=['gallery','carousel'];
-async function fixture(t,width){
+async function fixture(t,width,{touch=false}={}){
  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={};
  const items=['center','top','bottom','left','right'].map((focalPoint,index)=>({src:'/fixture-old.svg',alt:'Kép '+index,caption:'Felirat '+index,focalPoint}));
  items.push({src:'/fixture-old.svg',alt:'Vegyes X',focalPoint:'top',focalX:24},{src:'/fixture-old.svg',alt:'Vegyes Y',focalPoint:'right',focalY:68});
@@ -42,10 +42,11 @@ async function fixture(t,width){
   try{const contents=await readFile(file);res.writeHead(200,{'content-type':{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream'});res.end(contents);}catch{res.writeHead(404).end();}
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
- t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+ let browser;
+ t.after(async()=>{await browser?.close();if(server.listening){server.closeAllConnections();await new Promise(done=>server.close(done));}});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const base='http://127.0.0.1:'+server.address().port;
- const editor=await browser.newPage({viewport:{width,height:900}}),live=await browser.newPage({viewport:{width,height:900}});
+ const editor=await browser.newPage({viewport:{width,height:900}}),live=await browser.newPage({viewport:{width,height:900},hasTouch:touch});
  // This two-page lifecycle reloads the full editor after exercising both
  // gallery types. Match the established Inspector browser-test budgets so a
  // slow local Chromium startup is reported as a real failure, not an 8s
@@ -147,4 +148,80 @@ for(const width of [390,1366])test(`gallery source switching and legacy crop edi
  }
  assert.deepEqual(f.errors,[]);
  assert.ok(f.requests.every(r=>r.method==='GET'||(r.method==='POST'&&r.path==='/api/admin/editor')));
+});
+
+test('authored gallery device columns and isolated thumbnail lightbox follow Save, reload and explicit Publish',async t=>{
+ const f=await fixture(t,1366,{touch:true});
+ const control=key=>f.editor.locator('.element-content-controls [data-content-key="'+key+'"] select');
+ const wrap=()=>f.editor.locator('.element-content-controls [data-content-key="lightboxWrap"] input[type=checkbox]');
+ const columns=(page)=>f.node(page,'gallery').locator('.creator-gallery');
+ const expectedColumn=async(page,count)=>{await page.waitForFunction(({id,count})=>document.querySelector('[data-node-id="'+id+'"] .creator-gallery')?.style.gridTemplateColumns.startsWith('repeat('+count+','),{id:f.ids.gallery,count});assert.match(await columns(page).getAttribute('style'),new RegExp('repeat\\('+count+','));};
+ const device=async(device)=>{await f.editor.locator('.canvas-device-btn[data-device="'+device+'"]').evaluate(el=>el.click());await f.editor.locator('.page-canvas[data-device="'+device+'"]').waitFor();};
+ await f.select('gallery');
+ assert.equal(await control('columnsTablet').inputValue(),'2');
+ assert.equal(await control('columnsMobile').inputValue(),'1');
+ assert.equal(await control('lightboxMode').inputValue(),'arrows');
+ assert.equal(await wrap().isChecked(),true);
+ await control('columns').selectOption('4');
+ await control('columnsTablet').selectOption('3');
+ await control('columnsMobile').selectOption('2');
+ await control('lightboxMode').selectOption('thumbnails');
+ await wrap().uncheck();
+ assert.equal(f.posts.length,0);
+ await device('desktop');await expectedColumn(f.editor,4);
+ await device('tablet');await expectedColumn(f.editor,3);
+ await device('mobile');await expectedColumn(f.editor,2);
+ assert.equal(await columns(f.editor).getAttribute('data-lightbox-mode'),'thumbnails');
+ assert.equal(await columns(f.editor).getAttribute('data-lightbox-no-wrap'),'1');
+ await f.save(false);
+ // The unchanged published image grid and its old arrow dialog are still live.
+ await f.live.setViewportSize({width:390,height:900});await f.live.reload();
+ await expectedColumn(f.live,1);
+ assert.equal(await columns(f.live).getAttribute('data-lightbox-mode'),null);
+ await f.editor.reload();await f.select('gallery');
+ assert.equal(await control('columnsTablet').inputValue(),'3');
+ assert.equal(await control('columnsMobile').inputValue(),'2');
+ assert.equal(await control('lightboxMode').inputValue(),'thumbnails');
+ assert.equal(await wrap().isChecked(),false);
+ await f.select('carousel');await control('lightboxMode').selectOption('disabled');
+ assert.equal(await f.node(f.editor,'carousel').locator('.creator-image-zoom').count(),0);
+ await f.save(false);await f.live.reload();
+ assert.ok(await f.node(f.live,'carousel').locator('.creator-image-zoom').count()>0,'draft disable does not publish');
+ await f.save(true);await f.live.reload();
+ await expectedColumn(f.live,2);
+ assert.equal(await f.node(f.live,'carousel').locator('.creator-image-zoom').count(),0);
+ assert.equal(await f.node(f.live,'carousel').locator('.creator-carousel figure img').count(),7,'disabling modal never removes images');
+ const previous=f.node(f.live,'gallery').locator('.creator-image-zoom').first();
+ await previous.focus();await previous.tap();
+ const dialog=f.live.getByRole('dialog',{name:'Kép előnézete'});
+ const status=dialog.locator('.creator-lightbox-nav [role=status]'),image=dialog.locator('.creator-lightbox-image'),thumbs=dialog.locator('.creator-lightbox-thumbnails button');
+ await dialog.waitFor();
+ assert.equal(await thumbs.count(),7,'the adjacent carousel never enters gallery navigation');
+ assert.equal(await status.textContent(),'1 / 7');
+ assert.equal(await dialog.getByRole('button',{name:'Előző kép'}).getAttribute('aria-disabled'),'true');
+ assert.equal(await dialog.getByRole('button',{name:'Bezárás'}).evaluate(el=>document.activeElement===el),true);
+ await thumbs.nth(4).tap();
+ assert.equal(await image.getAttribute('alt'),'Kép 4');
+ assert.equal(await status.textContent(),'5 / 7');
+ assert.equal(await thumbs.nth(4).getAttribute('aria-current'),'true');
+ await thumbs.nth(4).press('End');
+ assert.equal(await status.textContent(),'7 / 7');
+ assert.equal(await dialog.getByRole('button',{name:'Következő kép'}).getAttribute('aria-disabled'),'true');
+ assert.equal(await thumbs.nth(6).evaluate(el=>document.activeElement===el),true);
+ await thumbs.nth(6).press('ArrowRight');assert.equal(await status.textContent(),'7 / 7');
+ await thumbs.nth(6).press('Home');assert.equal(await status.textContent(),'1 / 7');
+ assert.equal(await thumbs.nth(0).evaluate(el=>document.activeElement===el),true);
+ // All native touch targets are usable and the horizontal chooser stays in its own scroll region.
+ assert.equal(await thumbs.first().evaluate(el=>el.getBoundingClientRect().height>=44),true);
+ assert.equal(await dialog.evaluate(el=>el.getBoundingClientRect().width<=innerWidth),true);
+ await f.live.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+ assert.equal(await previous.evaluate(el=>document.activeElement===el),true);
+ // Responsive redraw retires the old lightbox, not the next viewport's new nodes.
+ await previous.tap();await dialog.waitFor();
+ await f.live.setViewportSize({width:900,height:900});
+ await dialog.waitFor({state:'detached'});await expectedColumn(f.live,3);
+ await f.live.setViewportSize({width:1366,height:900});
+ await expectedColumn(f.live,4);
+ assert.ok(f.requests.every(r=>r.method==='GET'||(r.method==='POST'&&r.path==='/api/admin/editor')));
+ assert.deepEqual(f.errors,[]);
 });

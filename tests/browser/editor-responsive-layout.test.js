@@ -509,9 +509,25 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const editable=canvas(children[0]).locator('.plain-text-inline-surface');await editable.waitFor();
   assert.equal(await editable.textContent(),exactText);assert.notEqual((await css(editable,presentationKeys)).webkitLineClamp,'2','full content remains editable');
   await select(container);assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'});
+  const logicalSizeKeys=['writingMode','inlineSize','blockSize','width','height','minBlockSize','maxBlockSize'];
+  const setDimension=async(id,value)=>{
+    const f=field(id),title=f.locator('xpath=ancestor::section[contains(@class, "inspector-group")][1]').locator(':scope > .inspector-group-title');
+    if(await title.getAttribute('aria-expanded')==='false')await title.click();
+    const number=f.locator('.dimension-controls input[type="number"]');await number.fill(String(value));await number.press('Tab');
+    assert.equal(await number.inputValue(),String(value));
+  };
+  await select(children[1]);await change('typography.writingMode','vertical-rl');
+  for(const [id,value] of [['size.inlineSize',110],['size.blockSize',140],['size.minBlockSize',80],['size.maxBlockSize',200]])await setDimension(id,value);
+  assert.deepEqual(await css(canvas(children[1]),logicalSizeKeys),{writingMode:'vertical-rl',inlineSize:'110px',blockSize:'140px',width:'140px',height:'110px',minBlockSize:'80px',maxBlockSize:'200px'});
+  const resize=canvas(children[1]).locator('.canvas-resize-handle');await resize.press('ArrowRight');
+  const resized=await css(canvas(children[1]),logicalSizeKeys);assert.equal(resized.blockSize,'141px');assert.equal(resized.inlineSize,'110px');
+  await editor.locator('#undo').click();assert.equal((await css(canvas(children[1]),logicalSizeKeys)).blockSize,'140px');
+  await editor.locator('#redo').click();assert.deepEqual(await css(canvas(children[1]),logicalSizeKeys),resized);
+  assert.equal(posts.length,0,'logical geometry remains a local edit until Save');
+
 
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
-  assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[container].responsive.mobile.scrollSnapType,'x mandatory');
+  assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[container].responsive.mobile.scrollSnapType,'x mandatory');assert.equal(draft.pages[pageId].nodes[children[1]].responsive.mobile.blockSize,'141px');assert.equal(draft.pages[pageId].nodes[children[1]].style.width,'240px');
   await live.reload();assert.deepEqual(await css(publicNode(container),containerKeys),original);
   await editor.reload();await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await select(container);
   assert.deepEqual(await css(canvas(container),containerKeys),{gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x mandatory',scrollPaddingLeft:'16px',paddingInlineStart:'12px',paddingBlockStart:'8px',gridAutoColumns:'240px',gridAutoRows:'120px',alignContent:'center',justifyItems:'center'});
@@ -521,6 +537,7 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   assert.deepEqual(await css(publicNode(children[0]),logicalKeys),await css(canvas(children[0]),logicalKeys));
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),await css(textSurface,presentationKeys));
   assert.equal(await publicNode(children[0]).textContent(),exactText);
+  assert.deepEqual(await css(publicNode(children[1]),logicalSizeKeys),await css(canvas(children[1]),logicalSizeKeys));
 
   assert.ok(await publicNode(container).evaluate(el=>el.scrollWidth>el.clientWidth),'horizontally scrollable card layout');
   assert.deepEqual(await publicNode(container).evaluate(el=>Array.from(el.children).filter(el=>el.matches('.visual-editor-node')).map(el=>el.dataset.nodeId)),children,'CSS flow preserves semantic order');

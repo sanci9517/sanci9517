@@ -88,16 +88,35 @@ export function readCanvasResizeSize(element){
   return {width:(cssPx(style.width)??Math.max(0,element.offsetWidth-extras.width))+extras.width,
     height:(cssPx(style.height)??Math.max(0,element.offsetHeight-extras.height))+extras.height};
 }
+/** Map the physical handle axes to the active authored CSS size declarations.
+ * A logical overriding declaration resolves through computed (including inherited)
+ * writing-mode. Untouched physical-only nodes retain their original contract.
+ */
+export function canvasResizePropertyKeys(element){
+  const writingMode=element.ownerDocument.defaultView.getComputedStyle(element).writingMode;
+  const vertical=/^(?:vertical|sideways)-/.test(writingMode||'');
+  const widthKey=vertical?'blockSize':'inlineSize',heightKey=vertical?'inlineSize':'blockSize';
+  return {width:element.style[widthKey]?widthKey:'width',height:element.style[heightKey]?heightKey:'height'};
+}
+export function captureCanvasResizeStyles(element){
+  const keys=canvasResizePropertyKeys(element);
+  return Object.fromEntries(Object.values(keys).map(key=>[key,element.style[key]||'']));
+}
+export function restoreCanvasResizeStyles(element,snapshot){
+  for(const [key,value] of Object.entries(snapshot||{}))element.style[key]=value;
+}
 /** Apply a border-box preview and report the browser's actual used size. */
 export function applyCanvasResizePreview(element,{width,height}){
   const extras=canvasResizeBoxExtras(element.ownerDocument.defaultView.getComputedStyle(element));
-  element.style.width=`${rounded(Math.max(0,width-extras.width))}px`;
-  element.style.height=`${rounded(Math.max(0,height-extras.height))}px`;
+  const keys=canvasResizePropertyKeys(element);
+  element.style[keys.width]=`${rounded(Math.max(0,width-extras.width))}px`;
+  element.style[keys.height]=`${rounded(Math.max(0,height-extras.height))}px`;
   const actual=readCanvasResizeSize(element);
   return {width:rounded(actual.width),height:rounded(actual.height)};
 }
 /** Persist the CSS width/height that yield the measured border box. */
 export function canvasResizePatch(element,{width,height}){
   const extras=canvasResizeBoxExtras(element.ownerDocument.defaultView.getComputedStyle(element));
-  return {width:`${rounded(Math.max(0,width-extras.width))}px`,height:`${rounded(Math.max(0,height-extras.height))}px`};
+  const keys=canvasResizePropertyKeys(element);
+  return {[keys.width]:`${rounded(Math.max(0,width-extras.width))}px`,[keys.height]:`${rounded(Math.max(0,height-extras.height))}px`};
 }

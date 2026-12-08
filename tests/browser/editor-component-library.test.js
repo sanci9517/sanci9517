@@ -300,23 +300,45 @@ test('persistent component library multi-entry management, search, import/export
  assert.notEqual(newPinnedChild,newMasterChild);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(libraryWrites.length,structuralWrites);assert.equal(pageWrites.length,0);
  await editor.locator('#undo').click();assert.equal(await node(newPinnedChild).count(),0);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
  await editor.locator('#redo').click();await node(newPinnedChild).waitFor();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(pageWrites.length,0);
+ // A retained field changed both locally and in the same historical
+ // master. A fresh comparison requires a deliberate per-field decision;
+ // cancellation and preview are read-only, and confirmed refresh is local.
+ await layer(first.heading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Mester új címe');
+ await layer(first.id);await palette();await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(mergeBaseRevision+3);
+ await layer(mergePin);await palette();await choose(master);await action('compare').click();
+ const conflictBox=ui.locator('#componentLibraryConflictChoices');await conflictBox.waitFor();
+ assert.match(await conflictBox.innerText(),/Megőrzött helyi felülírás/);assert.match(await conflictBox.innerText(),/Mester új címe/);
+ assert.equal(await action('update').isDisabled(),true);assert.equal(await action('resolve-conflicts').isDisabled(),true);
+ const conflictChoice=conflictBox.getByLabel('Ütközés 1 feloldása',{exact:true});
+ await conflictChoice.selectOption('local');await action('resolve-conflicts').click();assert.equal(await action('update').isEnabled(),true);
+ await instance.getByText(/Kifejezett választások: 1 helyi és 0 mesterérték/).waitFor();
+ await action('update').click();await action('cancel').click();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(pageWrites.length,0);
+ await action('compare').click();await conflictBox.waitFor();assert.equal(await conflictChoice.inputValue(),'','new comparison never reuses a previous decision');
+ await conflictChoice.selectOption('master');await action('resolve-conflicts').click();
+ await instance.getByText(/Kifejezett választások: 0 helyi és 1 mesterérték/).waitFor();assert.equal(await action('update').isEnabled(),true);
+ const conflictWrites=libraryWrites.length;await action('update').click();await action('confirm').click();
+ await node(mergeHeading).filter({hasText:'Mester új címe'}).waitFor();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision+3}\\. verzió`));
+ assert.equal(await node(newPinnedChild).count(),1);assert.equal(libraryWrites.length,conflictWrites);assert.equal(pageWrites.length,0);
+ await editor.locator('#undo').click();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
+ await editor.locator('#redo').click();assert.match(await node(mergeHeading).innerText(),/Mester új címe/);
  const batchA=await insertBatchPin(),batchB=await insertBatchPin(),unselectedBatchPin=await insertBatchPin(),batchOldRevision=entries.get(master).revision;
  await layer(second.id);await palette();await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(batchOldRevision+1);
  const batchSelected=async()=>{await layer(batchA);await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).click({modifiers:['Control']});assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchA}"]`).getAttribute('aria-selected'),'true');assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).getAttribute('aria-selected'),'true');await palette();await choose(master);await ui.locator('#componentLibraryBatch').waitFor();};
  await batchSelected();assert.equal(await action('batch-refresh').isDisabled(),true);
  await action('batch-preview').click();await ui.locator('#componentLibraryBatchReport').filter({hasText:/Frissíthető/}).waitFor();assert.equal(await ui.locator('#componentLibraryBatchReport li').count(),2);
- const assertOldBatch=async()=>{for(const id of [batchA,batchB,unselectedBatchPin])assert.match(await node(id).innerText(),/Első tartalom/)};
+ const assertOldBatch=async()=>{for(const id of [batchA,batchB,unselectedBatchPin])assert.match(await node(id).innerText(),/Mester új címe/)};
  await action('batch-refresh').click();await action('cancel').click();await assertOldBatch();
  batchCheckpointMode='dependency';await action('batch-refresh').click();await action('confirm').click();await ui.getByRole('alert').filter({hasText:/erőforrása.*nem érhető el/}).waitFor();await assertOldBatch();assert.equal(await action('batch-refresh').isDisabled(),true);
  await action('batch-preview').click();batchCheckpointMode='stale';await action('batch-refresh').click();await action('confirm').click();await ui.getByRole('alert').filter({hasText:/időközben változott/}).waitFor();await assertOldBatch();
  await action('batch-preview').click();await action('batch-refresh').click();const libraryWritesBeforeBatch=libraryWrites.length;await action('confirm').click();
- for(const id of [batchA,batchB])await node(id).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await node(unselectedBatchPin).innerText(),/Első tartalom/);
+ for(const id of [batchA,batchB])await node(id).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await node(unselectedBatchPin).innerText(),/Mester új címe/);
  assert.equal(libraryWrites.length,libraryWritesBeforeBatch,'batch refresh fetches an authoritative checkpoint but never mutates the library master');
  await editor.locator('#undo').click();await assertOldBatch();await editor.locator('#redo').click();for(const id of [batchA,batchB])await node(id).getByText('Frissített tartalom',{exact:true}).waitFor();
  assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
  assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
  assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[pinnedId].component,null);assert.equal(published.pages[pageId].nodes[pinnedId],undefined);
+ assert.equal(draft.pages[pageId].nodes[mergeHeading].props.text,'Mester új címe');assert.equal(draft.pages[pageId].nodes[mergePin].component.revision,mergeBaseRevision+3);
  assert.equal(draft.pages[pageId].nodes[batchA].component.revision,batchOldRevision+1);assert.equal(draft.pages[pageId].nodes[batchB].component.revision,batchOldRevision+1);assert.equal(draft.pages[pageId].nodes[unselectedBatchPin].component.revision,batchOldRevision);
  assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.libraryId,alternative);assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.revision,1);assert.equal(published.pages[pageId].nodes[variantPinnedId],undefined);
  // A report points to the exact saved pin; it must never change selection
@@ -331,13 +353,14 @@ test('persistent component library multi-entry management, search, import/export
  await viewer.goto(`${fixture.base}/p/components`);assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).count(),0);
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).waitFor();assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).innerText(),/Helyben átírt szöveg/);
  assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${variantPinnedId}"]`).innerText(),/Első tartalom/);
+ assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${mergeHeading}"]`).innerText(),/Mester új címe/);
  assert.deepEqual(errors,[]);
 });
 
 test('component library discards stale account/site/list/detail responses, blocks owner mismatch and disables mutations on unavailable list',async t=>{
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
-   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1"><div id="host"></div><script type="module">
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-native-v1"><div id="host"></div><script type="module">
     import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-public-parity-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;window.switchCalls=[];

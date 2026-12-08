@@ -59,10 +59,15 @@ export interface LibraryInstanceComparison extends LibraryInstanceSnapshotCompar
   structuralSummary?:LibraryInstanceStructuralSummary;
   conflictCount?:number;
   conflicts?:string[];
+  conflictOptions?:LibraryInstanceConflictOption[];
+  resolutionSummary?:{local:number;master:number};
   updateAvailable: boolean;
   expectation: LibraryAlternativeSwitchExpectation | null;
 }
 export interface LibraryInstanceStructuralSummary {added:number;removed:number;reparented:number;reorderedParents:number}
+export interface LibraryInstanceConflictOption {id:string;label:string;base:string;local:string;master:string}
+export interface LibraryInstanceConflictResolution {id:string;choice:'local'|'master'}
+export const COMPONENT_FIELD_CONFLICT_LIMIT:number;
 export interface LibraryAlternativeSwitchExpectation {
   siteId: string;
   pageId: string;
@@ -82,6 +87,7 @@ export interface LibraryAlternativeSwitchExpectation {
   baseRevision?: number;
   baseSnapshot?: string;
   mergedSourceMap?: Record<string,string>;
+  conflictResolutions?: LibraryInstanceConflictResolution[];
 }
 export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSnapshotComparison {
   targetLibraryId: string;
@@ -89,8 +95,8 @@ export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSna
   expectation: LibraryAlternativeSwitchExpectation | null;
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
-export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown,baseEntry?:unknown): LibraryInstanceComparison;
-export function planLibraryInstanceMerge(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown):{nodes?:Record<string,any>;removedNodeIds?:string[];reference?:LinkedComponentReference;summary:{preserved:number;masterApplied:number;agreed:number};structuralSummary:LibraryInstanceStructuralSummary;conflictCount:number;conflicts:string[]};
+export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown,baseEntry?:unknown,resolutions?:LibraryInstanceConflictResolution[]): LibraryInstanceComparison;
+export function planLibraryInstanceMerge(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown,resolutions?:LibraryInstanceConflictResolution[]):{nodes?:Record<string,any>;removedNodeIds?:string[];reference?:LinkedComponentReference;summary:{preserved:number;masterApplied:number;agreed:number};structuralSummary:LibraryInstanceStructuralSummary;conflictCount:number;conflicts:string[];conflictOptions?:LibraryInstanceConflictOption[];resolutionChoices?:LibraryInstanceConflictResolution[];resolutionSummary?:{local:number;master:number}};
 export function assertLibraryInstanceReplacementExpectation(comparison:LibraryInstanceComparison|LibraryInstanceAlternativeComparison,expected:unknown):void;
 export const COMPONENT_BATCH_REFRESH_LIMIT:number;
 export interface LibraryBatchRefreshSource {nodeId:string;libraryId:string;revision:number;baseline:string;parentId:string;index:number;lineage:string[];sourceTree:string}

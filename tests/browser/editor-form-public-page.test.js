@@ -1085,3 +1085,24 @@ test('v13 public ALL/ANY visibility uses defaults, clears hidden edits and never
  await region.getByRole('button',{name:'Küldés'}).click();await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
  assert.deepEqual(f.submissions[0].values,{topic:'A',flag:false,interests:['C']});
 });
+
+test('v14 public negative choice predicates keep unselected single choices hidden and empty optional groups explicit',async t=>{
+ const definition={...formDefinition,schemaVersion:14,fields:[
+  {id:'topic',type:'select',label:'Téma',required:false,options:['A','B']},
+  {id:'choices',type:'checkbox_group',label:'Válaszok',required:false,options:['C','D']},
+  {id:'details',type:'text',label:'Eltérő téma',required:true,condition:{fieldId:'topic',equals:'A',operator:'not_equals'}},
+  {id:'other',type:'text',label:'Nincs kizárt opció',required:true,defaultValue:'Kezdő',condition:{fieldId:'choices',equals:'D',operator:'not_equals'}}
+ ]};
+ const f=await fixture(t,{definitionOverride:definition,touch:true});await f.page.goto(f.base+'/p/forms-test');
+ const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),topic=region.getByLabel('Téma',{exact:true}),choice=region.getByLabel('Válaszok: D'),details=region.getByLabel('Eltérő téma',{exact:true}),other=region.getByLabel('Nincs kizárt opció',{exact:true});
+ await topic.waitFor();assert.equal(await topic.inputValue(),'');assert.equal(await details.isVisible(),false);assert.equal(await details.isDisabled(),true);
+ assert.equal(await other.isVisible(),true);assert.equal(await other.inputValue(),'Kezdő');
+ await topic.selectOption('B');assert.equal(await details.isVisible(),true);await details.fill('Látható mező');
+ await topic.selectOption('A');assert.equal(await details.isVisible(),false);assert.equal(await details.inputValue(),'');
+ await other.fill('Nem kerülhet rejtett válaszként mentésre');await choice.check();assert.equal(await other.isVisible(),false);assert.equal(await other.inputValue(),'');
+ await choice.uncheck();assert.equal(await other.isVisible(),true);assert.equal(await other.inputValue(),'Kezdő');
+ await choice.check();await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+ assert.equal(await region.locator('form').evaluate(form=>form.checkValidity()),true);
+ await region.getByRole('button',{name:'Küldés'}).click();await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
+ assert.deepEqual(f.submissions[0].values,{topic:'A',choices:['D']});
+});

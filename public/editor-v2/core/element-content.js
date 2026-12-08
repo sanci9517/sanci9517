@@ -1,7 +1,7 @@
 /* WEB-011 77.44 — canonical, versioned static content for Editor and public renderer.
    Normalization remains DOM-free; interaction controllers activate only in a renderer. */
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-deep-v2';
-import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-deep-v2';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-native-v1';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-native-v1';
 export const STRUCTURED_TYPES=Object.freeze(['list','table','tabs','accordion','gallery','carousel']);
 export const isStructuredType=type=>STRUCTURED_TYPES.includes(type);
 const text=(v,max=2000)=>(v===null||v===undefined||typeof v==='object'?'':String(v)).slice(0,max);

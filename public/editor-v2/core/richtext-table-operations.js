@@ -1,9 +1,9 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v2';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-native-v1';
 import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v2';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-native-v1';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS,MAX_RICH_TEXT_TABLE_CELLS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const emptyCell=(header=false,align)=>({header,...(align?{align}:{}),children:[{type:'text',text:'',marks:[]}]});
@@ -391,6 +391,55 @@ export function richTextTableCopyState(documentModel,start,end){
     const plan=planTableRectangle(documentModel,start,end);
     return {allowed:true,rows:plan.bottom-plan.top,columns:plan.right-plan.left,cells:plan.cells.length,targets:plan.cells.map(origin=>physicalTarget(start.blockIndex,origin))};
   }catch(error){return {allowed:false,reason:error instanceof Error?error.message:String(error)}}
+}
+
+/** A range action uses the exact same complete-rectangle admission as
+ * clipboard copy. Mixed roles/alignment are accepted so they can be
+ * deliberately unified; partial merged origins are never expanded. */
+const RANGE_CELL_ACTIONS=Object.freeze({
+  'range-header':{field:'header',value:true},
+  'range-data':{field:'header',value:false},
+  ...Object.fromEntries(Object.entries(CELL_FORMAT_ALIGNMENTS).map(([action,value])=>[
+    action.replace('cell-','range-'),{field:'align',value}
+  ])),
+  'range-clear':{field:'children',value:null}
+});
+const needsRangeCellChange=(cell,action)=>{
+  const {field,value}=RANGE_CELL_ACTIONS[action];
+  if(field==='children')return cell.children.length!==1||cell.children.some(run=>run.text!==''||run.marks?.length||run.styles||run.link);
+  return cell[field]!==value;
+};
+export function richTextTableRangeActionState(documentModel,start,end){
+  try{
+    const plan=planTableRectangle(documentModel,start,end);
+    return Object.fromEntries(Object.keys(RANGE_CELL_ACTIONS).map(action=>[
+      action,plan.cells.some(origin=>needsRangeCellChange(origin.cell,action))
+    ]));
+  }catch{return {}}
+}
+
+/** Change only complete physical cells of the selected rectangle, once per
+ * origin even when a cell spans multiple logical slots. Header/align edits
+ * retain every existing inline run; clear retains the full table structure,
+ * cell semantic role and alignment. The result is a detached, canonical
+ * single-document transaction, not a series of per-cell history writes. */
+export function editRichTextTableRange(documentModel,start,end,action){
+  if(!Object.hasOwn(RANGE_CELL_ACTIONS,action))throw new Error('Ismeretlen tartományművelet.');
+  const document=normalizeRichText(documentModel),plan=planTableRectangle(document,start,end);
+  const {field,value}=RANGE_CELL_ACTIONS[action];
+  let changed=false;
+  for(const origin of plan.cells){
+    if(!needsRangeCellChange(origin.cell,action))continue;
+    changed=true;
+    if(field==='children')origin.cell.children=emptyCell().children;
+    else if(value===undefined)delete origin.cell[field];
+    else origin.cell[field]=value;
+  }
+  return {
+    document:normalizeRichText(document),
+    target:field==='children'?physicalTarget(start.blockIndex,plan.anchor):{blockIndex:end.blockIndex,rowIndex:end.rowIndex,cellIndex:end.cellIndex},
+    preserveSelection:field!=='children',changed
+  };
 }
 
 function checkedFragment(fragment){

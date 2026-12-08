@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261208-editor-d-deep-v2';
+import {auditPageDesign} from '../core/design-audit.js?v=20261208-editor-d-native-v1';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

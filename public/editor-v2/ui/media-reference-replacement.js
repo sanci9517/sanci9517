@@ -1,7 +1,7 @@
-import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261208-editor-d-deep-v2';
-import {mediaAssetPicker} from './element-content-controls.js?v=20261208-editor-d-deep-v2';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-deep-v2';
-import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261208-editor-d-deep-v2';
+import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261208-editor-d-native-v1';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261208-editor-d-native-v1';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-native-v1';
+import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261208-editor-d-native-v1';
 
 // A single page-scoped, explicitly confirmed change; the canonical command is
 // supplied by the editor. Opening, listing, verifying and cancelling do not

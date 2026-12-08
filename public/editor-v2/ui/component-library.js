@@ -1,5 +1,5 @@
-import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-deep-v2';
-import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-deep-v2';
+import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-native-v1';
+import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-native-v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
@@ -141,9 +141,14 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const instanceText=note(''),instanceReason=note(''),comparison=note('');comparison.hidden=true;
  const openInstance=button('Forráskomponens megnyitása','open-instance'),compare=button('Verziók összehasonlítása','compare'),update=button('Frissítés erre a verzióra','update'),detach=button('Kapcsolat leválasztása','detach');
  const compareAlternative=button('Másik komponens összehasonlítása','compare-alternative'),switchAlternative=button('Példány cseréje erre a komponensre','switch-alternative');
+ const conflictBox=el('section',undefined,'component-library-box');conflictBox.id='componentLibraryConflictChoices';conflictBox.hidden=true;
+ conflictBox.setAttribute('aria-label','Mezőütközések feloldása');
+ const conflictHint=note('Minden ütköző mezőhöz válassz külön. Az értékek rövidített, csak olvasható előnézetek. A választás ellenőrzése még nem változtatja meg az oldalt.');
+ const conflictRows=el('div',undefined,'component-library-conflict-rows'),conflictCheck=button('Választások ellenőrzése','resolve-conflicts');
+ conflictBox.append(el('h4','Mezőütközések feloldása'),conflictHint,conflictRows,conflictCheck);
  comparison.setAttribute('aria-live','polite');comparison.id='componentLibraryComparison';
  for(const control of [compare,update,compareAlternative,switchAlternative])control.setAttribute('aria-describedby',comparison.id);
- instanceBox.append(el('h4','Kapcsolt példány'),instanceText,instanceReason,openInstance,compare,compareAlternative,comparison,update,switchAlternative,detach);
+ instanceBox.append(el('h4','Kapcsolt példány'),instanceText,instanceReason,openInstance,compare,compareAlternative,comparison,conflictBox,update,switchAlternative,detach);
  const batchBox=el('section',undefined,'component-library-box');batchBox.id='componentLibraryBatch';batchBox.hidden=true;
  const batchHint=note(''),batchPreview=button('Kijelölt példányok összehasonlítása','batch-preview'),batchApply=button('Kijelölt példányok együttes frissítése','batch-refresh');
  const batchReport=el('ul',undefined,'component-library-list');batchReport.id='componentLibraryBatchReport';batchReport.setAttribute('aria-label','A kijelölt példányok összehasonlítása');batchReport.setAttribute('aria-live','polite');batchReport.hidden=true;
@@ -169,7 +174,9 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const scopeValid=(stamp,key)=>!disposed&&scopeGeneration===stamp&&scope?.key===key&&scopeOf(ctx())?.key===key;
  const selectedInstance=(context=ctx())=>context.selection?.instance?.linked===true?context.selection.instance:null;
  const clearConfirmation=({restoreFocus=false}={})=>{const trigger=pendingConfirm?.trigger;pendingConfirm=null;confirmBox.hidden=true;confirmText.textContent='';if(restoreFocus&&trigger?.isConnected&&!trigger.disabled)trigger.focus()};
- const clearSingleComparison=()=>{compared=null;comparison.hidden=true;comparison.textContent=''};
+ let conflictControls=[];
+ const clearConflictChoices=()=>{conflictControls=[];conflictRows.replaceChildren();conflictBox.hidden=true;conflictCheck.disabled=true};
+ const clearSingleComparison=()=>{compared=null;comparison.hidden=true;comparison.textContent='';clearConflictChoices()};
  const clearBatchComparison=()=>{batchCompared=null;batchReport.replaceChildren();batchReport.hidden=true;};
  const clearComparison=()=>{clearSingleComparison();clearBatchComparison();};
  const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.'};
@@ -230,7 +237,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   const allowed=record.kind==='switch'?record.canSwitch:record.canRefresh;
   if(!allowed&&!record.previewExpectation)return true;
   try{
-   const fresh=(record.kind==='switch'?onCompareAlternative:onCompare)?.(value,record.baseEntry);
+   const fresh=(record.kind==='switch'?onCompareAlternative:onCompare)?.(value,record.baseEntry,record.expectation?.conflictResolutions);
    const freshAllowed=Boolean(record.kind==='switch'?fresh?.canSwitch:fresh?.canRefresh);
    return freshAllowed===Boolean(allowed)&&sameExpectation(fresh?.expectation,allowed?record.expectation:record.previewExpectation);
   }catch{return false;}
@@ -282,6 +289,9 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   compare.disabled=!usable||!sameEntry||typeof onCompare!=='function';
   const comparedMatches=comparisonMatches(context,value,instance);
   if(!comparedMatches)clearSingleComparison();
+  conflictCheck.disabled=!usable||!newer||!comparedMatches||!compared?.previewExpectation||!conflictControls.length||
+    conflictControls.some(({select})=>!['local','master'].includes(select.value));
+  for(const {select} of conflictControls)select.disabled=!usable||!newer||!comparedMatches;
   update.disabled=!usable||!newer||!comparedMatches||compared?.kind!=='update'||compared?.canRefresh!==true||!matchesExpectation(compared.expectation,context,value,instance)||!(instance?.canRefresh||instance?.canMerge)||typeof onUpdate!=='function';
   compareAlternative.hidden=switchAlternative.hidden=!alternativeEntry;
   compareAlternative.disabled=!usable||!alternativeEntry||typeof onCompareAlternative!=='function';
@@ -483,13 +493,34 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   }
   renderComparison(kind,value,context,instance);
  }
- function renderComparison(kind,value,context,instance,baseEntry){
+ function renderConflictChoices(options){
+  clearConflictChoices();
+  if(!Array.isArray(options)||!options.length||options.length>COMPONENT_FIELD_CONFLICT_LIMIT||
+    new Set(options.map(option=>option?.id)).size!==options.length||
+    options.some(option=>!object(option)||typeof option.id!=='string'||!option.id||!['label','base','local','master'].every(key=>typeof option[key]==='string')))
+    throw new Error('Az ütköző mezők listája nem ellenőrizhető.');
+  for(const [index,option] of options.entries()){
+   const box=el('section',undefined,'component-library-box');
+   const description=note(`Alapverzió: ${option.base} · Helyi: ${option.local} · Mester: ${option.master}`);
+   description.id=`componentLibraryConflictValue${index}`;
+   const select=el('select');select.setAttribute('aria-label',`Ütközés ${index+1} feloldása`);select.setAttribute('aria-describedby',description.id);
+   for(const [key,label] of [['','Válassz…'],['local','Helyi érték megtartása'],['master','Mester értékének átvétele']]){
+    const choice=el('option',label);choice.value=key;select.append(choice);
+   }
+   select.value='';select.addEventListener('change',()=>{clearConfirmation();refreshControls()});
+   box.append(el('strong',option.label),description,field('Megtartandó érték',select));conflictRows.append(box);conflictControls.push({id:option.id,select});
+  }
+  conflictBox.hidden=false;
+ }
+ function renderComparison(kind,value,context,instance,baseEntry,resolutions){
   const isSwitch=kind==='switch';
+  clearConflictChoices();
   compared={kind,target:targetOf(context),id:value.id,revision:value.revision,instanceLibraryId:instance.libraryId,instanceRevision:instance.revision,baseline:instance.baseline,locallyModified:instance.locallyModified,instanceCanRefresh:instance.canRefresh,instanceCanMerge:instance.canMerge,canRefresh:instance.canRefresh,baseEntry};
-  let additional='';try{const result=(isSwitch?onCompareAlternative:onCompare)?.(value,baseEntry);
+  let additional='';try{const result=(isSwitch?onCompareAlternative:onCompare)?.(value,baseEntry,resolutions);
    if(!object(result)||typeof result.then==='function')throw new Error('A példány összehasonlítása nem ellenőrizhető.');
    const allowed=isSwitch?result.canSwitch===true:result.canRefresh===true;
    if(allowed&&!matchesExpectation(result.expectation,context,value,instance))throw new Error('Az összehasonlítás kijelölése vagy verziója megváltozott.');
+   if(resolutions!==undefined&&(!allowed||!Array.isArray(result.expectation?.conflictResolutions)))throw new Error(result.reason||'A mezőütközések választásai nem ellenőrizhetők.');
    compared.canSwitch=isSwitch&&allowed;compared.expectation=allowed?structuredClone(result.expectation):null;
    compared.previewExpectation=!allowed&&matchesExpectation(result.expectation,context,value,instance)?structuredClone(result.expectation):null;
    if(object(result)){
@@ -502,9 +533,23 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    if(result.mergeSummary)additional+=` Megőrzött helyi mezők: ${result.mergeSummary.preserved}; mester változtatásai: ${result.mergeSummary.masterApplied}; azonos változtatások: ${result.mergeSummary.agreed}.`;
    if(result.structuralSummary){const s=result.structuralSummary;additional+=` Mester szerkezeti változásai: ${s.added} új, ${s.removed} törölt, ${s.reparented} áthelyezett elem, ${s.reorderedParents} újrarendezett szülő.`;}
    if(Number.isSafeInteger(result.conflictCount)&&result.conflictCount>0)additional+=` Ütköző mezők (${result.conflictCount}): ${(result.conflicts||[]).join(', ')}.`;
+   if(result.resolutionSummary)additional+=` Kifejezett választások: ${result.resolutionSummary.local} helyi és ${result.resolutionSummary.master} mesterérték.`;
+   if(!isSwitch&&!allowed&&compared.previewExpectation&&baseEntry&&Array.isArray(result.conflictOptions)&&result.conflictOptions.length===result.conflictCount)
+    renderConflictChoices(result.conflictOptions);
   }}catch(err){clearComparison();showError(err.message);refreshControls();return;}
   comparison.textContent=`${isSwitch?`Jelenlegi példány: ${context.selection.name||'Kapcsolt példány'} (${instance.revision}. verzió) → másik komponens: ${value.name} (${value.revision}. verzió).`:`Rögzített verzió: ${instance.revision} → könyvtári verzió: ${value.revision}.`} Könyvtári elemek: ${Object.keys(value.snapshot.clipboard.nodes).length}. ${instance.locallyModified?'A példány helyi módosításokat tartalmaz; automatikus felülírás nem engedélyezett.':'A példány nincs helyben módosítva.'}${additional}`;comparison.hidden=false;refreshControls();
  }
+ conflictCheck.addEventListener('click',()=>{
+  const context=ctx(),instance=selectedInstance(context),value=currentDetail(),record=compared;
+  // Re-evaluate the *unresolved* original exact context before accepting
+  // explicit choices; a same-baseline local edit invalidates the old preview.
+  if(conflictCheck.disabled||!record?.previewExpectation||!value||!instance||!canOperate(context))return;
+  if(!comparisonMatches(context,value,instance,record)){clearSingleComparison();clearConfirmation();showError('A mezőütközések időközben változtak. Hasonlítsd össze újra.');refreshControls();return;}
+  const choices=conflictControls.map(({id,select})=>({id,choice:select.value}));
+  if(choices.some(item=>!['local','master'].includes(item.choice)))return;
+  clearConfirmation();clearError();renderComparison('update',value,context,instance,record.baseEntry,choices);
+  if(compared?.canRefresh&&!update.disabled)update.focus({preventScroll:true});
+ });
  batchPreview.addEventListener('click',()=>{
   const context=ctx(),value=currentDetail(),ids=[...batchIds(context)];if(batchPreview.disabled||!value||!canOperate(context))return;
   clearConfirmation();clearComparison();clearError();
@@ -554,7 +599,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    const point=validateComponentCheckpoint(response?.checkpoint,s.siteId);
    if(response.id!==value.id||response.revision!==value.revision||point.componentId!==value.id||point.sourceRevision!==value.revision||point.snapshot.name!==value.name)
     throw new LibraryError('COMPONENT_REVISION_CONFLICT',409);
-   const fresh={...value,snapshot:point.snapshot},isSwitch=record.kind==='switch',checked=(isSwitch?onCompareAlternative:onCompare)?.(fresh,base);
+   const fresh={...value,snapshot:point.snapshot},isSwitch=record.kind==='switch',checked=(isSwitch?onCompareAlternative:onCompare)?.(fresh,base,record.expectation.conflictResolutions);
    if(!(isSwitch?checked?.canSwitch:checked?.canRefresh)||!sameExpectation(checked.expectation,record.expectation))
     throw new LibraryError('COMPONENT_REVISION_CONFLICT',409);
    // No await after the final checkpoint/expectation validation; the local
@@ -562,7 +607,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    busy=false;clearSingleComparison();
    localCommand(isSwitch?onSwitch:onUpdate,isSwitch?[fresh,record.expectation]:[fresh,record.expectation,base],isSwitch?
     'A kijelölt példány a másik komponens verziójához kötve. Az oldal mentése és publikálása külön szükséges.':
-    base?'Példány frissítve; a helyi módosítások megmaradtak. Az oldal mentése és publikálása külön szükséges.':'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
+    record.expectation.conflictResolutions?'Példány frissítve a kifejezett mezőválasztások szerint. Az oldal mentése és publikálása külön szükséges.':base?'Példány frissítve; a helyi módosítások megmaradtak. Az oldal mentése és publikálása külön szükséges.':'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
   }catch(err){
    if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){clearSingleComparison();showError(err.message);announce('A példányművelet megszakadt; az oldal változatlan.');}
   }finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
@@ -573,7 +618,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   refreshControls();const value=currentDetail();
   if(!switchAlternative.disabled&&value)ask('switch',`A kijelölt példányt lecseréled erre: ${value.name}, ${value.revision}. verzió? A helye megmarad, de belső rétegei és könyvtári kapcsolata kicserélődnek. Más példányok nem változnak. A művelet visszavonható; külön Save / Publish szükséges.`);
  });
- update.addEventListener('click',()=>{if(!update.disabled)ask('update',compared?.baseEntry?'Egyesíted a mester ütközésmentes mező- és szerkezeti változásait a helyi módosítások megtartásával? A művelet visszavonható; külön Save / Publish szükséges.':'Frissíted a kijelölt példányt a megnyitott könyvtári verzióra? A művelet a Page Modelben történik; külön Save / Publish szükséges.')});
+ update.addEventListener('click',()=>{if(!update.disabled)ask('update',compared?.expectation?.conflictResolutions?'A kiválasztott helyi vagy mesterértékekkel oldod fel a mezőütközéseket? A többi ütközésmentes helyi módosítás megmarad. A művelet visszavonható; külön Save / Publish szükséges.':compared?.baseEntry?'Egyesíted a mester ütközésmentes mező- és szerkezeti változásait a helyi módosítások megtartásával? A művelet visszavonható; külön Save / Publish szükséges.':'Frissíted a kijelölt példányt a megnyitott könyvtári verzióra? A művelet a Page Modelben történik; külön Save / Publish szükséges.')});
  detach.addEventListener('click',()=>{if(!detach.disabled)ask('detach','Leválasztod a kijelölt példányt a könyvtárról? Ez megtartja az összes réteget és vizuális beállítást, de megszünteti a verziókapcsolatot.')});
  cancelButton.addEventListener('click',()=>{clearConfirmation({restoreFocus:true});refreshControls()});
  confirmButton.addEventListener('click',()=>{

@@ -1671,3 +1671,49 @@ test("v13 Form groups preserve scoped revisions and reject hidden/foreign upload
   assert.equal((await publicFormRoute(publicRequest("GET",undefined,{requestFormId:foreignForm,requestPageId:foreignPage}),env,siteId)).status,404);
   assert.equal((await publicFormRoute(publicRequest("GET",undefined,{requestFormId:foreignForm,requestPageId:foreignPage}),env,foreignSite)).status,200);
 });
+
+test("v14 choice negation stays tenant-scoped and unpublished until explicit publish; forged hidden values and uploads fail",async t=>{
+  const {db,env}=makeDb();t.after(()=>db.close());await addSession(db,editorToken,"editor");
+  const original=definition(30,"legacy-v1"),foreignSite="site-second",foreignForm="31111111-1111-4111-8111-111111111111",foreignPage="32222222-2222-4222-8222-222222222222";
+  bindPublishedForm(db,{publishedDefinition:original});db.prepare("INSERT INTO sites(id,name) VALUES (?,?)").run(foreignSite,"Másik alkotó");
+  const advanced={...definition(30,"v14"),schemaVersion:14,fields:[...definition().fields,
+    {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"]},
+    {id:"details",type:"text",label:"Részletek",required:true,condition:{fieldId:"topic",equals:"A",operator:"not_equals"}},
+    {id:"attachment",type:"file",label:"Fájl",required:false,condition:{fieldId:"topic",equals:"A",operator:"not_equals"}}
+  ]};
+  bindPublishedForm(db,{publishedDefinition:advanced,draftDefinition:advanced,boundSiteId:foreignSite,boundFormId:foreignForm,boundPageId:foreignPage});
+  const foreignSnapshot=db.prepare("SELECT * FROM forms WHERE id=?").get(foreignForm);
+  const save=(value,scope=siteId)=>adminFormsRoute(adminJsonRequest(editorToken,"POST",{action:"save",formId,expectedVersion:2,definition:value,expectedOwnerId:"editor",expectedSiteId:scope}),env,siteId);
+  assert.equal((await save({...advanced,schemaVersion:13})).status,400);
+  assert.equal((await save(advanced,foreignSite)).status,409);
+  assert.equal((await save(advanced)).status,200);
+  const get=async()=> (await (await publicFormRoute(publicRequest("GET"),env,siteId)).json()).data;
+  assert.equal((await get()).version,1);assert.deepEqual((await get()).definition,original);
+  assert.equal((await adminFormsRoute(adminJsonRequest(editorToken,"POST",{action:"publish",formId,expectedVersion:3,expectedOwnerId:"editor",expectedSiteId:siteId}),env,siteId)).status,200);
+  assert.equal((await get()).version,3);assert.equal((await get()).definition.schemaVersion,14);
+  assert.deepEqual((await get()).definition.fields.at(-1).condition,advanced.fields.at(-1).condition);
+  const pendingId="10000000-0000-4000-8000-000000000001",token="a".repeat(32);
+  const tokenHash=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))).toString("hex");
+  db.prepare(`INSERT INTO form_submission_uploads
+    (id,token_hash,site_id,form_id,form_version,page_id,page_revision_id,field_id,object_key,original_name,mime_type,size_bytes,expires_at)
+    VALUES(?,?,?,?,?,?,?,'attachment',?,'safe.pdf','application/pdf',12,'2999-01-01 00:00:00')`).run(pendingId,tokenHash,siteId,formId,3,pageId,"page-revision-v1",`form-uploads/${pendingId}`);
+  const ref={fieldId:"attachment",uploadId:pendingId,uploadToken:token};
+  const send=(values,uploads=[])=>publicFormRoute(publicRequest("POST",{values:{email:"alice@example.test",message:"Teszt",...values},uploads,consentAccepted:true},{loadedVersion:3,headers:{"CF-Connecting-IP":"203.0.113.91"}}),env,siteId);
+  for(const [values,uploads,code] of [
+    [{topic:"A",details:"hidden"},[],"HIDDEN_FORM_FIELD_SUBMITTED"],
+    [{details:"hidden"},[],"HIDDEN_FORM_FIELD_SUBMITTED"],
+    [{topic:"A"},[ref],"HIDDEN_FORM_FIELD_SUBMITTED"],
+    [{topic:"unknown",details:"forged"},[],null],
+    [{topic:"B"},[],"FORM_FIELD_REQUIRED"]
+  ]){
+    const response=await send(values,uploads),payload=await response.json();assert.equal(response.status,400,JSON.stringify(payload));if(code)assert.equal(payload.error.code,code);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n,0);
+    assert.equal(db.prepare("SELECT submission_id FROM form_submission_uploads WHERE id=?").get(pendingId).submission_id,null);
+  }
+  const accepted=await send({topic:"B",details:"Látható",attachment:[pendingId]},[ref]);assert.equal(accepted.status,200,JSON.stringify(await accepted.clone().json()));
+  const row=db.prepare("SELECT site_id,form_version,values_json FROM form_submissions").get();
+  assert.equal(row.site_id,siteId);assert.equal(row.form_version,3);assert.equal(JSON.parse(row.values_json).details,"Látható");
+  assert.deepEqual(db.prepare("SELECT * FROM forms WHERE id=?").get(foreignForm),foreignSnapshot);
+  assert.equal((await publicFormRoute(publicRequest("GET",undefined,{requestFormId:foreignForm,requestPageId:foreignPage}),env,siteId)).status,404);
+});

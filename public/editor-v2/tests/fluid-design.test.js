@@ -15,7 +15,8 @@ const width='min(80vw, 600px)';
 const gap='clamp(8px, 2vw, 24px)';
 test('fluid dimension controls are finite, bounded, canonical and restricted to relevant properties',()=>{
  const eligible=listProperties().filter(p=>p.fluidUnits?.length);
- assert.equal(eligible.length,11);
+ assert.equal(eligible.length,17);
+ for(const key of ['inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize'])assert.ok(eligible.some(property=>property.key===key),key);
  for(const property of eligible){
   const contract=getInspectorValueContract(property);
   assert.deepEqual(contract.fluidFunctions,['clamp','min','max']);assert.ok(Object.isFrozen(property.fluidUnits));

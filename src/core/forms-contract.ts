@@ -6,8 +6,8 @@
  * editor binding, and submission handling must all consume this same schema.
  */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../../public/editor-v2/core/form-field-validation.js";
-import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,getFormConditionError,evaluateFormFieldVisibility,hasFormCondition} from "../../public/editor-v2/core/form-conditions.js";
-export {MAX_FORM_EMAIL_LENGTH,MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION};
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION,getFormConditionError,evaluateFormFieldVisibility,hasFormCondition} from "../../public/editor-v2/core/form-conditions.js";
+export {MAX_FORM_EMAIL_LENGTH,MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION};
 export const FORM_SCHEMA_VERSION = 1 as const;
 export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
@@ -29,7 +29,7 @@ export const MAX_FORM_DEFINITION_BYTES = 16_384;
 export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
 export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider" | "file";
-export type FormFieldCondition = { fieldId: string; equals: string | boolean };
+export type FormFieldCondition = { fieldId: string; equals: string | boolean; operator?: "not_equals" };
 export type FormFieldConditionGroup = { mode: "all" | "any"; rules: FormFieldCondition[] };
 
 export type FormFieldDefaultValue = string | number | boolean | string[];
@@ -53,7 +53,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION | typeof FORM_SUBMIT_LABEL_SCHEMA_VERSION | typeof MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION | typeof FORM_SUBMIT_LABEL_SCHEMA_VERSION | typeof MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION | typeof NEGATED_FORM_CONDITIONS_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -114,7 +114,7 @@ const normalizeNumberFieldValue = (value: unknown): number | null => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "submitLabel", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION && input.schemaVersion !== FORM_SUBMIT_LABEL_SCHEMA_VERSION && input.schemaVersion !== MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION && input.schemaVersion !== FORM_SUBMIT_LABEL_SCHEMA_VERSION && input.schemaVersion !== MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION && input.schemaVersion !== NEGATED_FORM_CONDITIONS_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -277,9 +277,10 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   // forward/chained reference must never become valid due to field order.
   const conditionError = getFormConditionError({schemaVersion,fields});
   if (conditionError) return {ok:false,...conditionError};
+  const normalizeRule = (rule:FormFieldCondition):FormFieldCondition => ({fieldId:rule.fieldId,equals:rule.equals,...(rule.operator==="not_equals"?{operator:rule.operator}:{})});
   for (const field of fields) {
-    if (field.condition) field.condition = {fieldId:field.condition.fieldId,equals:field.condition.equals};
-    if (field.conditionGroup) field.conditionGroup = {mode:field.conditionGroup.mode,rules:field.conditionGroup.rules.map(rule=>({fieldId:rule.fieldId,equals:rule.equals}))};
+    if (field.condition) field.condition = normalizeRule(field.condition);
+    if (field.conditionGroup) field.conditionGroup = {mode:field.conditionGroup.mode,rules:field.conditionGroup.rules.map(normalizeRule)};
   }
   if (!isRecord(input.consent) || !hasOnlyKeys(input.consent, ["text", "version", "privacyUrl"]) || !boundedText(input.consent.text, 2_000) ||
       !boundedText(input.consent.version, 64) || !validPrivacyUrl(input.consent.privacyUrl)) {

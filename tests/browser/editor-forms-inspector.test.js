@@ -1339,4 +1339,32 @@ test("Scoped Forms authoring converts one rule into bounded AND/OR groups, rewir
   await controls.getByRole("button",{name:"Feltétel 2 törlése"}).click();assert.equal(await details.getByLabel("Feltétel forrása",{exact:true}).inputValue(),"topic");assert.equal(await publishButton.isDisabled(),true);
   await page.evaluate(()=>window.mountConditions(true));await add.waitFor();assert.equal(await add.isDisabled(),true);
   assert.equal(actions.length,2,"local group edit, removal and locked remount never issue a mutation");
+
+  // Extend the same verified legacy -> v13 workflow with a v14 predicate.
+  // Remount the scoped draft; no new Save/Publish is implied.
+  await page.evaluate(()=>window.mountConditions());
+  const singleOperator=details.getByLabel("Feltétel operátora",{exact:true});
+  await singleOperator.waitFor();assert.equal(await singleOperator.inputValue(),"equals");
+  await singleOperator.selectOption("not_equals");
+  assert.match(await preview.textContent(),/Téma ≠ A.*Kezdetben látható/);
+  assert.equal(await publishButton.isDisabled(),true);assert.equal(actions.length,2);
+  await add.click();
+  const firstOperator=controls.getByLabel("Feltétel 1 operátora");
+  assert.equal(await firstOperator.inputValue(),"not_equals");
+  assert.equal(await controls.getByLabel("Feltétel 2 operátora").isDisabled(),true,"Boolean checkbox uses the existing checked/unchecked choice");
+  await firstOperator.selectOption("equals");assert.equal(await firstOperator.inputValue(),"equals");
+  await firstOperator.selectOption("not_equals");
+  assert.equal(await firstOperator.inputValue(),"not_equals");
+  await controls.getByLabel("Feltétel 1 értéke").selectOption("B");
+  assert.equal(await firstOperator.inputValue(),"not_equals","changing a value keeps its authored predicate");
+  await saveButton.click();await page.getByRole("status").filter({hasText:"Űrlap piszkozat mentve: v3"}).waitFor();
+  assert.equal(version,3);assert.equal(publishedVersion,2);assert.equal(stored.schemaVersion,14);
+  assert.deepEqual(stored.fields.at(-1).conditionGroup.rules,[{fieldId:"topic",equals:"B",operator:"not_equals"},{fieldId:"verified",equals:true}]);
+  await publishButton.click();await page.getByRole("status").filter({hasText:"Űrlap v3 publikálva"}).waitFor();
+  assert.deepEqual(actions.map(action=>action.action),["save","publish","save","publish"]);
+  await controls.getByRole("button",{name:"Feltétel 2 törlése"}).click();
+  assert.equal(await singleOperator.inputValue(),"not_equals","collapsing a group preserves the operator");
+  assert.equal(await publishButton.isDisabled(),true);
+  await page.evaluate(()=>window.mountConditions(true));await singleOperator.waitFor();assert.equal(await singleOperator.isDisabled(),true);
+  assert.equal(actions.length,4);
 });

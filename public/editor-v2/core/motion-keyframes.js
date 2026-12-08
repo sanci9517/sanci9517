@@ -171,6 +171,76 @@ export function retimeMotionFrame(timeline,index,offset) {
   return next;
 }
 
+// Batch authoring is an editor-only transformation on a validated draft.
+// The endpoints are immutable, selections are bounded unique interior frame
+// indices, and invalid input never gets sorted/coerced into a mutation.
+function batchFrameIndices(timeline,indices) {
+  try { validateMotionTimeline(timeline); } catch { return null; }
+  if(!Array.isArray(indices)||indices.length<1||indices.length>timeline.frames.length-2||
+      Reflect.ownKeys(indices).length!==indices.length+1)return null;
+  const selected=[];
+  for(let i=0;i<indices.length;i++){
+    const descriptor=Object.getOwnPropertyDescriptor(indices,String(i));
+    if(!descriptor?.enumerable||!own(descriptor,'value')||!integer(descriptor.value,1,timeline.frames.length-2)||selected.includes(descriptor.value))return null;
+    selected.push(descriptor.value);
+  }
+  return selected.sort((a,b)=>a-b);
+}
+function batchOffsetBounds(frames,indices){
+  const selected=new Set(indices);
+  let min=-99,max=99;
+  for(const index of indices){
+    const offset=frames[index].offset;
+    // At every boundary of each selected run, leave at least one integer
+    // percentage point to the stationary neighbour. No crossing or clamping.
+    if(!selected.has(index-1))min=Math.max(min,frames[index-1].offset+1-offset);
+    if(!selected.has(index+1))max=Math.min(max,frames[index+1].offset-1-offset);
+  }
+  return {min,max};
+}
+export function motionFrameBatchOffsetBounds(timeline,indices){
+  const selected=batchFrameIndices(timeline,indices);
+  return selected?batchOffsetBounds(timeline.frames,selected):null;
+}
+
+// Move a group by one exact shared delta, duplicate it at an explicit first
+// percentage, or remove it. Each successful operation returns a detached
+// timeline and the new local selection; callers apply that timeline via the
+// existing motion.keyframes.set command (one history/undo entry).
+export function editMotionFrameBatch(timeline,indices,operation,value){
+  const selected=batchFrameIndices(timeline,indices);
+  if(!selected)return null;
+  const frames=timeline.frames;
+  let resultIndices=selected;
+  if(operation==='shift'){
+    const {min,max}=batchOffsetBounds(frames,selected);
+    if(!integer(value,min,max)||value===0)return null;
+  }else if(operation==='duplicate'){
+    if(frames.length+selected.length>MOTION_KEYFRAME_LIMITS.maxFrames)return null;
+    const first=frames[selected[0]].offset,span=frames[selected.at(-1)].offset-first;
+    if(!integer(value,1,99-span))return null;
+    const occupied=new Set(frames.map(frame=>frame.offset));
+    if(selected.some(index=>occupied.has(value+frames[index].offset-first)))return null;
+  }else if(operation==='remove'){
+    if(value!==undefined)return null;
+  }else return null;
+  const next=clone(timeline);
+  if(operation==='shift')for(const index of selected)next.frames[index].offset+=value;
+  else if(operation==='duplicate'){
+    const offset=frames[selected[0]].offset,duplicates=selected.map(index=>({...clone(frames[index]),offset:value+frames[index].offset-offset}));
+    const inserted=new Set(duplicates.map(frame=>frame.offset));
+    next.frames.push(...duplicates);
+    next.frames.sort((a,b)=>a.offset-b.offset);
+    resultIndices=next.frames.flatMap((frame,index)=>inserted.has(frame.offset)?[index]:[]);
+  }else{
+    const removing=new Set(selected);
+    next.frames=next.frames.filter((_,index)=>!removing.has(index));
+    resultIndices=[];
+  }
+  validateMotionTimeline(next);
+  return {timeline:next,indices:resultIndices};
+}
+
 function validateScopes(value) {
   if (!record(value) || !own(value, 'version') ||
       Reflect.ownKeys(value).some(key => !SCOPE_KEYS.includes(key) || !own(Object.getOwnPropertyDescriptor(value, key), 'value')) || value.version !== 1) fail('ismeretlen verzió vagy eszköz.');

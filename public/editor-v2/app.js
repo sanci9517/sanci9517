@@ -1,94 +1,94 @@
-import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-deep-v2';
+import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-native-v1';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-deep-v2';
+import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-native-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-deep-v2';
-import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-deep-v2';
-import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-deep-v2';
-import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-deep-v2';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-deep-v2';
-import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-deep-v2';
-import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-deep-v2';
-import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-deep-v2';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-deep-v2';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-deep-v2';
+import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-native-v1';
+import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-native-v1';
+import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-native-v1';
+import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-native-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-native-v1';
+import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-native-v1';
+import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-native-v1';
+import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-native-v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-native-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-native-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-deep-v2';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-deep-v2';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-deep-v2';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-deep-v2';
+import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-native-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-native-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-native-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-native-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
-import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-deep-v2';
-import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-deep-v2';
-import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-deep-v2';
-import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-deep-v2';
+import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-native-v1';
+import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-native-v1';
+import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-native-v1';
+import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-native-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
-import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-deep-v2';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-deep-v2';
+import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-native-v1';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-native-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-deep-v2';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-deep-v2';
-import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-deep-v2';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-deep-v2';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-native-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-native-v1';
+import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-native-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-native-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-deep-v2';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-native-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTemplatePreferenceIds,rememberTemplatePreferenceId,templatePreferenceId,toggleTemplatePreferenceId} from './ui/template-preferences.js?v=20261208-edt041-template-preferences-v1';
-import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-deep-v2';
+import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-native-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-deep-v2';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-deep-v2';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-deep-v2';
-import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-deep-v2';
-import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-deep-v2';
-import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-deep-v2';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-deep-v2';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-deep-v2';
-import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261208-editor-d-deep-v2';
-import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-deep-v2';
-import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-deep-v2';
-import {richTextTableClipboardPayload,importRichTextTableClipboard} from './core/richtext-table-clipboard.js?v=20261208-editor-d-deep-v2';
+import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-native-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-native-v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-native-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-native-v1';
+import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-native-v1';
+import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-native-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-native-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-native-v1';
+import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261208-editor-d-native-v1';
+import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,richTextTableRangeActionState,editRichTextTableRange,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-native-v1';
+import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-native-v1';
+import {richTextTableClipboardPayload,importRichTextTableClipboard} from './core/richtext-table-clipboard.js?v=20261208-editor-d-native-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-deep-v2';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-deep-v2';
-import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-deep-v2';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-native-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-native-v1';
+import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-native-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
-import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-deep-v2';
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-deep-v2';
-import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-deep-v2';
+import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-native-v1';
+import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-native-v1';
+import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-native-v1';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
-import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261208-editor-d-deep-v2';
+import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261208-editor-d-native-v1';
 import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from './core/countdown-content.js?v=20261114-next-stream-clock-v1';
 import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-deep-v2';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-deep-v2';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-native-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-native-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
-import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261208-editor-d-deep-v2';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-deep-v2';
+import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261208-editor-d-native-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-native-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-deep-v2';
+import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-native-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-deep-v2';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-native-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-deep-v2';
-import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-deep-v2';
-import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
-import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-deep-v2';
-import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-native-v1';
+import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-native-v1';
+import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261208-editor-d-native-v1';
+import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-native-v1';
+import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize,captureCanvasResizeStyles,restoreCanvasResizeStyles} from './core/canvas-resize-geometry.js?v=20261208-editor-d-native-v1';
 
 const reducedMotionQuery=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
 const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -756,7 +756,7 @@ async function navigateLibraryUsage(target){
 function renderPersistentComponentLibrary(root,query){
  const relevant=!query||['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom'].some(label=>normalizePaletteSearch(label).includes(query));
  if(!relevant){persistentComponentLibrary?.hide();return;}
- if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onNavigateUsage:navigateLibraryUsage,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:(entry,baseEntry)=>compareLibraryInstance(state.document,state.selection.primaryId,entry,baseEntry),onUpdate:refreshLibraryComponent,onCompareBatch:(entry,nodeIds)=>compareLibraryInstanceBatch(state.document,nodeIds,entry),onRefreshBatch:refreshLibraryComponentBatch,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
+ if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onNavigateUsage:navigateLibraryUsage,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:(entry,baseEntry,resolutions)=>compareLibraryInstance(state.document,state.selection.primaryId,entry,baseEntry,resolutions),onUpdate:refreshLibraryComponent,onCompareBatch:(entry,nodeIds)=>compareLibraryInstanceBatch(state.document,nodeIds,entry),onRefreshBatch:refreshLibraryComponentBatch,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
  const expanded=persistentComponentLibraryExpanded||Boolean(query),section=document.createElement('section');
  section.className='element-group persistent-component-library'+(expanded?'':' collapsed');section.id='editorPersistentComponentLibrary';
  const title=document.createElement('button');title.type='button';title.className='element-group-title';title.textContent='Saját komponenskönyvtár';title.setAttribute('aria-expanded',String(expanded));title.setAttribute('aria-controls','componentLibrary');
@@ -1009,6 +1009,11 @@ function syncCanvasAlignmentControls(){
  }
  const alignmentReset=$('#resetCanvasAlignment');if(alignmentReset)alignmentReset.disabled=canvasAlignmentAccount.disabled;
  const gridSpacing=$('#canvasGridSpacingLabel');if(gridSpacing)gridSpacing.textContent=String(canvasAlignmentPreferences.gridSpacing);
+ const spacingInput=$('#canvasGridSpacingInput'),spacingApply=$('#applyCanvasGridSpacing');
+ if(spacingInput){spacingInput.value=String(canvasAlignmentPreferences.gridSpacing);spacingInput.disabled=canvasAlignmentAccount.disabled;spacingInput.removeAttribute('aria-invalid')}
+ if(spacingApply)spacingApply.disabled=canvasAlignmentAccount.disabled;
+ const spacingError=$('#canvasGridSpacingError');if(spacingError){spacingError.hidden=true;spacingError.textContent=''}
+
  const aspect=$('#canvasAspectLockToggle');if(aspect){aspect.setAttribute('aria-pressed',String(canvasAspectRatioLocked));aspect.classList.toggle('active',canvasAspectRatioLocked)}
  const canvasPage=canvas.querySelector('.page-canvas');if(canvasPage)syncCanvasAlignmentView(canvasPage);
 }
@@ -1169,7 +1174,7 @@ function renderCanvasAlignmentGuides(guides,target=canvas.querySelector('.page-c
 function cancelCanvasGeometryInteraction(){
  let cancelled=false;
  if(canvasDrag){const drag=canvasDrag;canvasDrag=null;drag.element.style.position=drag.original.position;drag.element.style.left=drag.original.left;drag.element.style.top=drag.original.top;drag.element.style.cursor=drag.original.cursor;cancelled=true}
- if(canvasResize){const resize=canvasResize;canvasResize=null;resize.element.style.width=resize.original.width;resize.element.style.height=resize.original.height;cancelled=true}
+ if(canvasResize){const resize=canvasResize;canvasResize=null;restoreCanvasResizeStyles(resize.element,resize.original);cancelled=true}
  clearCanvasAlignmentGuides();
  return cancelled;
 }
@@ -1235,7 +1240,7 @@ function beginCanvasResize(id,event,element){
   const size=readCanvasResizeSize(element);
   canvasResize={nodeId:id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startWidth:size.width,startHeight:size.height,
     width:size.width,height:size.height,ratio:size.height>0?size.width/size.height:null,constraints:readCanvasResizeConstraints(element),
-    element,device:state.viewport.device,moved:false,handle:event.currentTarget,original:{width:element.style.width,height:element.style.height}};
+    element,device:state.viewport.device,moved:false,handle:event.currentTarget,original:captureCanvasResizeStyles(element)};
   try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}
   event.preventDefault();event.stopPropagation();
 }
@@ -1262,7 +1267,7 @@ function finishCanvasResize(id,event,cancelled=false){
   try{r.handle.releasePointerCapture(event.pointerId)}catch{}
   const changed=Math.abs(r.width-r.startWidth)>.01||Math.abs(r.height-r.startHeight)>.01;
   const restoreFocus=document.activeElement===r.handle;
-  if(cancelled||!changed){r.element.style.width=r.original.width;r.element.style.height=r.original.height}
+  if(cancelled||!changed)restoreCanvasResizeStyles(r.element,r.original)
   if(!cancelled&&r.moved&&changed){
     try{command('responsive.set',{nodeId:id,device:r.device,patch:canvasResizePatch(r.element,r)},{render:false})}catch(error){showError(error);return}
   }
@@ -1293,9 +1298,9 @@ function resizeCanvasNodeByKeyboard(id,event){
   const ratio=canvasAspectRatioLocked&&size.height>0?size.width/size.height:null,axis=direction.width?'width':'height';
   const proposal=constrainCanvasResize({width:size.width+direction.width*step,height:size.height+direction.height*step,
     constraints:readCanvasResizeConstraints(element),ratio,axis});
-  const original={width:element.style.width,height:element.style.height};
+  const original=captureCanvasResizeStyles(element);
   const actual=applyCanvasResizePreview(element,proposal),patch=canvasResizePatch(element,actual);
-  element.style.width=original.width;element.style.height=original.height;
+  restoreCanvasResizeStyles(element,original);
   if(Math.abs(actual.width-size.width)<=.01&&Math.abs(actual.height-size.height)<=.01)return;
   // Keyboard uses exact 1/10px increments rather than grid snapping; both paths
   // share the authored bounds and the same aspect-ratio policy.
@@ -2607,7 +2612,22 @@ function renderInspector(){
         const pasteRangeButton=document.createElement('button');pasteRangeButton.type='button';pasteRangeButton.disabled=true;pasteRangeButton.dataset.richtextTableAction='range-paste';pasteRangeButton.textContent='Beillesztés cellatartományba';pasteRangeButton.setAttribute('aria-pressed','false');pasteRangeButton.style.whiteSpace='normal';
         const clipboardHint=document.createElement('small');clipboardHint.className='richtext-table-clipboard-feedback';clipboardHint.id='richtext-table-clipboard-feedback';clipboardHint.setAttribute('role','status');clipboardHint.style.cssText='flex:1 1 100%;overflow-wrap:anywhere';
         for(const button of [copyRangeButton,pasteRangeButton])button.setAttribute('aria-describedby',clipboardHint.id);
-        tableToolContent.append(rangeStartButton,rangeCancelButton,rangeHint,copyRangeButton,pasteRangeButton,clipboardHint);
+        const rangeEditTools=document.createElement('div');rangeEditTools.style.cssText='display:flex;flex:1 1 100%;flex-wrap:wrap;gap:6px;min-width:0';rangeEditTools.setAttribute('role','group');rangeEditTools.setAttribute('aria-label','A kijelölt tartomány szerkesztése');
+        const rangeEditSelect=document.createElement('select');rangeEditSelect.setAttribute('aria-label','Tartomány szerkesztési művelete');rangeEditSelect.style.cssText='flex:1 1 130px;min-width:0;max-width:100%;min-height:44px';
+        const rangeEditLabels={
+          'range-header':'Minden cella fejléc',
+          'range-data':'Minden cella adatcella',
+          'range-align-default':'Igazítás: alapértelmezett',
+          'range-align-left':'Igazítás: balra',
+          'range-align-center':'Igazítás: középre',
+          'range-align-right':'Igazítás: jobbra',
+          'range-align-justify':'Igazítás: sorkizárt',
+          'range-clear':'Cellák tartalmának törlése'
+        };
+        for(const [action,label] of Object.entries(rangeEditLabels)){const option=document.createElement('option');option.value=action;option.textContent=label;rangeEditSelect.append(option)}
+        const rangeEditButton=document.createElement('button');rangeEditButton.type='button';rangeEditButton.disabled=true;rangeEditButton.dataset.richtextTableAction='range-edit';rangeEditButton.textContent='Tartomány módosítása';rangeEditButton.style.cssText='min-height:44px;white-space:normal';
+        rangeEditTools.append(rangeEditSelect,rangeEditButton);
+        tableToolContent.append(rangeStartButton,rangeCancelButton,rangeHint,rangeEditTools,copyRangeButton,pasteRangeButton,clipboardHint);
         let tableRangeStart=null,rangeNotice='',inspectedTableModel=null,tablePasteRequest=null,clipboardNotice='';
         const sameTableCell=(a,b)=>Boolean(a&&b&&a.blockIndex===b.blockIndex&&a.rowIndex===b.rowIndex&&a.cellIndex===b.cellIndex);
         const snapshotTableTarget=(target,model)=>({target:{...target},savedModel:getNode(page(),node.id)?.props?.richText,snapshot:JSON.stringify(model)});
@@ -2626,6 +2646,10 @@ function renderInspector(){
           const insertion=richTextTableInsertState(model,savedTableInsertBlockIndex,tableOptions());
           const rangeState=tableRangeStart?richTextTableRangeState(model,tableRangeStart.target,savedTableTarget):{allowed:false};
           const copyState=tableRangeStart?richTextTableCopyState(model,tableRangeStart.target,savedTableTarget):{allowed:false};
+          const rangeEditState=copyState.allowed?richTextTableRangeActionState(model,tableRangeStart.target,savedTableTarget):{};
+          rangeEditSelect.disabled=blocked||!copyState.allowed;
+          for(const option of rangeEditSelect.options)option.disabled=!rangeEditState[option.value];
+          rangeEditButton.disabled=blocked||!rangeEditState[rangeEditSelect.value];
           if(tablePasteRequest&&(!matchesTableSnapshot(tablePasteRequest,model)||!sameTableCell(tablePasteRequest.target,savedTableTarget)))tablePasteRequest.stale=true;
           previewRichTextTableRange(editor,blocked?null:tableRangeStart?.target,copyState.targets);
           for(const [action,button] of tableButtons)button.disabled=blocked||(action==='insert-table'?!insertion.allowed:action==='merge-range'?!rangeState.allowed:!actionStates[action]);
@@ -2641,7 +2665,7 @@ function renderInspector(){
           rangeCancelButton.disabled=blocked||!tableRangeStart;
           rangeHint.textContent=tableRangeStart
             ?`Kezdőcella: ${tableRangeStart.target.rowIndex+1}. sor, ${tableRangeStart.target.cellIndex+1}. cella. ${copyState.allowed?`${copyState.rows} × ${copyState.columns}, ${copyState.cells} cella másolható. ${rangeState.allowed?'Összevonáskor az összes tartalom soronként egy cellába kerül.':rangeState.reason}`:copyState.reason}`
-            :rangeNotice||'Jelöld meg a kezdőcellát, majd válaszd ki az átellenes cellát a teljes téglalap másolásához vagy összevonásához. Csak azonos típusú és igazítású, teljes cellák vonhatók össze.';
+            :rangeNotice||'Jelöld meg a kezdőcellát, majd válaszd ki az átellenes cellát a teljes téglalap módosításához, másolásához vagy összevonásához. Csak azonos típusú és igazítású, teljes cellák vonhatók össze.';
           copyRangeButton.disabled=blocked||!copyState.allowed;
           pasteRangeButton.disabled=blocked||(!tablePasteRequest&&!cellFormat);
           pasteRangeButton.setAttribute('aria-pressed',String(Boolean(tablePasteRequest)));
@@ -2766,10 +2790,17 @@ function renderInspector(){
             const surface=formattingSurface?.isConnected?formattingSurface:editor;
             const model=richTextEditorToDocument(surface);
             clearStaleTableRange(model);
-            if(action==='merge-range'&&!tableRangeStart)throw new Error('A tartomány már nem aktuális. Jelöld ki újra a kezdőcellát.');
+            const rangeEdit=Object.hasOwn(rangeEditLabels,action);
+            if((action==='merge-range'||rangeEdit)&&!tableRangeStart)throw new Error('A tartomány már nem aktuális. Jelöld ki újra a kezdőcellát.');
             const result=action==='insert-table'?insertRichTextTable(model,savedTableInsertBlockIndex,tableOptions())
-              :action==='merge-range'?mergeRichTextTableRange(model,tableRangeStart.target,savedTableTarget):editRichTextTable(model,savedTableTarget,action);
-            commitTableResult(result);
+              :action==='merge-range'?mergeRichTextTableRange(model,tableRangeStart.target,savedTableTarget)
+              :rangeEdit?editRichTextTableRange(model,tableRangeStart.target,savedTableTarget,action):editRichTextTable(model,savedTableTarget,action);
+            if(action==='range-clear'&&result.changed){
+              const {cells}=richTextTableCopyState(model,tableRangeStart.target,savedTableTarget);
+              if(!window.confirm(`Törlöd a kijelölt ${cells} cella szövegét és inline formázását? A cellák, szerepük, igazításuk és összevonásaik megmaradnak. Egy Visszavonással visszaállíthatod a piszkozatot. A nyilvános oldal nem változik.`))return;
+              if(!sameTableScope()||!matchesTableSnapshot(tableRangeStart,model)||isNodeEffectivelyLocked(page(),getNode(page(),node.id)))return;
+            }
+            commitTableResult(result,rangeEdit?'Cellatartomány módosítva. Egy Visszavonás visszaállítja; a Mentés nem publikál.':undefined);
           }catch(error){formatStatus.textContent=error instanceof Error?error.message:String(error);refreshTableControls(inspectedTableModel)}
         };
         const checkTableClipboardScope=()=>{
@@ -2851,6 +2882,9 @@ function renderInspector(){
           }catch(error){copyFeedback(error instanceof Error?error.message:String(error))}
         };
         for(const input of [tableRowsInput,tableColumnsInput,tableHeaderInput])input.oninput=()=>refreshTableControls(inspectedTableModel);
+        rangeEditSelect.onchange=()=>refreshTableControls(inspectedTableModel);
+        rangeEditButton.onpointerdown=event=>{rememberSelection(false);event.preventDefault()};
+        rangeEditButton.onclick=()=>applyTableAction(rangeEditSelect.value);
         rangeStartButton.onpointerdown=rangeCancelButton.onpointerdown=copyRangeButton.onpointerdown=pasteRangeButton.onpointerdown=event=>{rememberSelection(false);event.preventDefault()};
         rangeStartButton.onclick=()=>{
           const fresh=getNode(page(),node.id);
@@ -4447,6 +4481,20 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#copyNodes').onclick=copySelectedNodes;$('#pasteNodes').onclick=()=>pasteSelectedNodes();$('#mobileCopyNodes').onclick=copySelectedNodes;$('#mobilePasteNodes').onclick=()=>pasteSelectedNodes();if($('#pasteInsideNodes'))$('#pasteInsideNodes').onclick=()=>pasteSelectedNodes(true);if($('#duplicateSelection'))$('#duplicateSelection').onclick=duplicateSelectedNodes;
  $('#zoomIn').onclick=()=>changeCanvasZoom(Math.min(1.5,zoom+.1));$('#zoomOut').onclick=()=>changeCanvasZoom(Math.max(.35,zoom-.1));$('#fitCanvas').onclick=fitCanvasToViewport;
  $('#canvasGridToggle').onclick=()=>updateCanvasAlignmentPreferences({gridVisible:!canvasAlignmentPreferences.gridVisible});$('#canvasSnapToggle').onclick=()=>updateCanvasAlignmentPreferences({snapEnabled:!canvasAlignmentPreferences.snapEnabled});$('#canvasGuidesToggle').onclick=()=>updateCanvasAlignmentPreferences({guidesVisible:!canvasAlignmentPreferences.guidesVisible});$('#canvasAspectLockToggle').onclick=()=>{canvasAspectRatioLocked=!canvasAspectRatioLocked;syncCanvasAlignmentControls()};$('#resetCanvasAlignment').onclick=()=>{canvasAspectRatioLocked=false;updateCanvasAlignmentPreferences({},{reset:true})};syncCanvasAlignmentControls();
+ const gridSpacingInput=$('#canvasGridSpacingInput'),gridSpacingError=$('#canvasGridSpacingError');
+ const clearGridSpacingError=()=>{gridSpacingInput.removeAttribute('aria-invalid');gridSpacingError.hidden=true;gridSpacingError.textContent='';};
+ const applyGridSpacing=()=>{
+  if(canvasAlignmentAccount.disabled)return false;
+  const spacing=parseCanvasGridSpacing(gridSpacingInput.value);
+  if(spacing===null){gridSpacingInput.setAttribute('aria-invalid','true');gridSpacingError.hidden=false;gridSpacingError.textContent='A rácsköz 4 és 64 közötti egész képpontérték legyen.';gridSpacingInput.focus();requestAnimationFrame(positionCanvasAlignmentPopover);return false;}
+  clearGridSpacingError();gridSpacingInput.value=String(spacing);
+  if(spacing!==canvasAlignmentPreferences.gridSpacing)updateCanvasAlignmentPreferences({gridSpacing:spacing});
+  requestAnimationFrame(positionCanvasAlignmentPopover);return true;
+ };
+ $('#applyCanvasGridSpacing').onclick=applyGridSpacing;
+ gridSpacingInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();applyGridSpacing()}});
+ gridSpacingInput.addEventListener('input',()=>{clearGridSpacingError();requestAnimationFrame(positionCanvasAlignmentPopover)});
+
  const alignmentMenu=$('.canvas-alignment-menu');alignmentMenu?.addEventListener('toggle',()=>{if(alignmentMenu.open){const sizeMenu=$('#canvasViewportMenu');if(sizeMenu)sizeMenu.open=false;requestAnimationFrame(positionCanvasAlignmentPopover)}else resetCanvasAlignmentPopoverPosition()});window.addEventListener('resize',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{passive:true});window.addEventListener('scroll',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{capture:true,passive:true});
  $('#selectTool').onclick=()=>syncCanvasToolButtons('select');$('#groupSelection').onclick=()=>{if(!$('#groupSelection').disabled)command('hierarchy.group')};$('#ungroupSelection').onclick=()=>{if(!$('#ungroupSelection').disabled)command('hierarchy.ungroup')};$('#moveLayerUp').onclick=()=>{if(!$('#moveLayerUp').disabled)moveSelectedLayer('up')};$('#moveLayerDown').onclick=()=>{if(!$('#moveLayerDown').disabled)moveSelectedLayer('down')};$('#indentLayer').onclick=()=>{if(!$('#indentLayer').disabled)moveSelectedLayer('indent')};$('#outdentLayer').onclick=()=>{if(!$('#outdentLayer').disabled)moveSelectedLayer('outdent')};$('#mobileGroup').onclick=()=>{if(!$('#mobileGroup').disabled)command('hierarchy.group')};$('#mobileUngroup').onclick=()=>{if(!$('#mobileUngroup').disabled)command('hierarchy.ungroup')};$('#mobileMultiDone').onclick=()=>finishMobileMultiSelect();$('#mobileMultiCancel').onclick=()=>cancelMobileMultiSelect();$('#panTool').onclick=()=>syncCanvasToolButtons('pan');
  document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>b.onclick=()=>setDevice(b.dataset.device));

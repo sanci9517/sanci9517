@@ -45,5 +45,8 @@ export function canEditMotionFrame(timeline:unknown,operation:MotionFrameEditOpe
 export function editMotionFrame(timeline:MotionTimeline,operation:MotionFrameEditOperation,index?:number):{timeline:MotionTimeline;index:number}|null;
 export function motionFrameOffsetBounds(timeline:unknown,index:number):{min:number;max:number}|null;
 export function retimeMotionFrame(timeline:MotionTimeline,index:number,offset:number):MotionTimeline|null;
+export type MotionFrameBatchOperation = 'shift'|'duplicate'|'remove';
+export function motionFrameBatchOffsetBounds(timeline:unknown,indices:readonly number[]):{min:number;max:number}|null;
+export function editMotionFrameBatch(timeline:MotionTimeline,indices:readonly number[],operation:MotionFrameBatchOperation,value?:number):{timeline:MotionTimeline;indices:number[]}|null;
 export function seekMotionKeyframeAnimation(animation:unknown,timeline:MotionTimeline,percent:number):boolean;
 export function motionKeyframeProgress(animation:unknown,timeline:MotionTimeline):number;

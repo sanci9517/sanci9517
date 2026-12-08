@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {normalizeRichText} from '../core/schema.js';
 import {richTextTableGrid} from '../core/richtext-table-grid.js';
-import {editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,copyRichTextTableRange,pasteRichTextTableRange,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
+import {editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,richTextTableRangeActionState,editRichTextTableRange,copyRichTextTableRange,pasteRichTextTableRange,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
 import {richTextToPlainText} from '../core/richtext-engine.js';
 import {richTextTableClipboardText,importRichTextTableClipboard} from '../core/richtext-table-clipboard.js';
 import {createEditorState} from '../core/state.js';
@@ -143,6 +143,87 @@ test('Copy supports complete mixed-role/align ranges, preserves spans, styles, l
   assert.equal(richTextTableCopyState(original,target(1,2),g).allowed,true);
   assert.throws(()=>copyRichTextTableRange(original,target(0,2),target(2,1)),/részben/);
   assert.throws(()=>copyRichTextTableRange(original,a,{...g,blockIndex:9}),/ugyanabban/);
+});
+
+test('Whole rectangle role/alignment editing preserves complete merged geometry, rich runs, outside cells and neighbor blocks',()=>{
+  const rich=[{type:'text',text:'A',marks:['bold','italic'],styles:{color:'#123456',fontSize:'24px'},link:{href:'/p/a',target:'_self'}}];
+  const source=doc(table([cell('outside',{align:'justify'}),cell('A',{header:true,colSpan:2,align:'right',children:rich}),cell('B')],
+    [cell('outside'),cell('C',{rowSpan:2}),cell('D',{align:'center'}),cell('E')],
+    [cell('outside'),cell('F'),cell('G')]),{type:'paragraph',children:[run('Stay here')]});
+  const before=structuredClone(source),start=target(0,1),end=target(2,2);
+  assert.equal(richTextTableRangeState(source,start,end).allowed,false,'mixed roles cannot merge');
+  const available=richTextTableRangeActionState(source,start,end);
+  assert.equal(available['range-header'],true);assert.equal(available['range-data'],true);
+  assert.equal(available['range-align-center'],true);assert.equal(available['range-clear'],true);
+  const headers=editRichTextTableRange(source,end,start,'range-header');
+  assert.equal(headers.changed,true);assert.equal(headers.preserveSelection,true);
+  assert.deepEqual(headers.target,start);assert.deepEqual(source,before);
+  for(const [rowIndex,row] of headers.document.blocks[0].rows.entries()){
+    assert.deepEqual(row.cells[0],source.blocks[0].rows[rowIndex].cells[0],'outside cell is unchanged');
+    assert.ok(row.cells.slice(1).every(cell=>cell.header===true),'all complete origins get role');
+  }
+  assert.equal(editRichTextTableRange(headers.document,start,end,'range-header').changed,false);
+  assert.equal(richTextTableRangeActionState(headers.document,start,end)['range-header'],false);
+  const aligned=editRichTextTableRange(headers.document,start,end,'range-align-center').document;
+  assert.ok(aligned.blocks[0].rows.every(row=>row.cells.slice(1).every(cell=>cell.align==='center')));
+  assert.deepEqual(logicalMatrix(aligned.blocks[0]),logicalMatrix(source.blocks[0]));
+  const geometry=table=>richTextTableGrid(table.rows).origins.map(({row,index,column,rowSpan,colSpan})=>({row,index,column,rowSpan,colSpan}));
+  assert.deepEqual(geometry(source.blocks[0]),geometry(aligned.blocks[0]));
+  assert.deepEqual(aligned.blocks[0].rows[0].cells[1].children,rich);
+  assert.deepEqual(aligned.blocks[1],source.blocks[1]);
+  const defaulted=editRichTextTableRange(aligned,start,end,'range-align-default').document;
+  assert.ok(defaulted.blocks[0].rows.every(row=>row.cells.slice(1).every(cell=>!Object.hasOwn(cell,'align'))));
+  assert.equal(defaulted.blocks[0].rows[0].cells[0].align,'justify');
+});
+
+test('Range clear preserves every cell role, span and alignment, canonicalizes empty contents and rejects partial/cross-table/forged addresses',()=>{
+  const source=doc(table([cell('A',{header:true,colSpan:2,align:'left',children:[run('A',['bold'])]}),cell('B')],
+    [cell('C',{rowSpan:2,align:'right'}),cell('D'),cell('E')],
+    [cell('F'),cell('G')]),legacy.blocks[0]);
+  const before=structuredClone(source),start=target(0,0),end=target(2,0);
+  // A span intersects a rectangle selected from B and F only partially.
+  for(const [a,b] of [[target(0,1),target(2,0)],[start,{...end,blockIndex:1}],[target(99,0),end],[null,end]]){
+    assert.deepEqual(richTextTableRangeActionState(source,a,b),{});
+    for(const action of ['range-clear','range-header','range-align-justify']){
+      assert.throws(()=>editRichTextTableRange(source,a,b,action));
+      assert.deepEqual(source,before);
+    }
+  }
+  assert.throws(()=>editRichTextTableRange(source,start,end,'__proto__'),/Ismeretlen/);
+  const clear=editRichTextTableRange(source,start,end,'range-clear');
+  assert.equal(clear.changed,true);assert.equal(clear.preserveSelection,false);
+  assert.deepEqual(clear.target,start);
+  const expected=structuredClone(source);
+  expected.blocks[0].rows[0].cells[0].children=[run('')];
+  for(const cell of expected.blocks[0].rows[1].cells.slice(0,2))cell.children=[run('')];
+  expected.blocks[0].rows[2].cells[0].children=[run('')];
+  assert.deepEqual(clear.document,expected);
+  assert.deepEqual(source,before);
+  assert.equal(richTextTableRangeActionState(clear.document,start,end)['range-clear'],false);
+  assert.equal(editRichTextTableRange(clear.document,start,end,'range-clear').changed,false);
+  const emptyStyles=doc(table([cell('',{children:[run('',['bold']),run('')]})]));
+  const emptyClear=editRichTextTableRange(emptyStyles,target(0,0),target(0,0),'range-clear');
+  assert.deepEqual(emptyClear.document,doc(table([cell('')])));
+  assert.equal(emptyClear.changed,true);
+});
+
+test('Range editing is one discrete Page Model history operation and cannot write through a locked node',()=>{
+  const state=createEditorState();
+  execute(state,{type:'element.add',payload:{type:'richtext'}});const nodeId=state.selection.primaryId;
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:legacy}});
+  const current=()=>state.document.pages[state.document.activePageId].nodes[nodeId].props.richText;
+  const aligned=editRichTextTableRange(current(),target(0,0),target(1,1),'range-align-justify').document;
+  const cleared=editRichTextTableRange(aligned,target(0,0),target(1,1),'range-clear').document;
+  for(const document of [aligned,cleared])execute(state,{type:'richtext.content.set',payload:{nodeId,document}});
+  assert.deepEqual(current(),cleared);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),aligned);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),legacy);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),aligned);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),cleared);
+  execute(state,{type:'element.lock.set',payload:{nodeId,locked:true}});
+  const lockedBefore=structuredClone(state.document);
+  assert.throws(()=>execute(state,{type:'richtext.content.set',payload:{nodeId,document:aligned}}));
+  assert.deepEqual(state.document,lockedBefore);
 });
 
 test('Rich clipboard overlay preserves source metadata and exact geometry, leaves all non-target cells and blocks intact',()=>{

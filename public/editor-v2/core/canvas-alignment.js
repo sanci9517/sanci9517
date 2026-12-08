@@ -1,4 +1,4 @@
-import {constrainCanvasResize} from './canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
+import {constrainCanvasResize} from './canvas-resize-geometry.js?v=20261208-editor-d-native-v1';
 
 export const CANVAS_ALIGNMENT_DEFAULTS=Object.freeze({
   version:1,
@@ -14,6 +14,14 @@ export const CANVAS_ALIGNMENT_PREFERENCE_KEY='sanci-editor-canvas-alignment-v1';
 
 export function canvasAlignmentPreferencesKey(userId){
   return `${CANVAS_ALIGNMENT_PREFERENCE_KEY}:user:${typeof userId==='string'&&OWNER_ID.test(userId)?encodeURIComponent(userId):'anonymous'}`;
+}
+
+/** Strict authoring input: do not silently clamp or round an invalid value. */
+export function parseCanvasGridSpacing(value){
+  const text=typeof value==='number'?String(value):typeof value==='string'?value:null;
+  if(!text||!/^\d{1,2}$/u.test(text))return null;
+  const spacing=Number(text);
+  return spacing>=4&&spacing<=64?spacing:null;
 }
 
 export function normalizeCanvasAlignmentPreferences(value){

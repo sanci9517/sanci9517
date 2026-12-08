@@ -1,5 +1,5 @@
 import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-deep-v2';
+  canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-native-v1';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -122,6 +122,9 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   panel.append(controls, body, status);
   let draft = resolved.timeline ? structuredClone(resolved.timeline) : null;
   let cancelMarkerDrag=()=>{},generation=0;
+  // Selection is deliberately local to this exact panel/element/device.
+  // It is never persisted, transferred across sites or applied automatically.
+  let selectedFrameIndices=new Set();
   const disabled = locked || typeof onSet !== 'function';
   const commit = value => {
     if(disabled||panel.isConnected===false)return;
@@ -131,12 +134,12 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   };
   controls.append(action('Új idővonal', 'new', () => {
     if(disabled||panel.isConnected===false)return;
-    draft = defaultMotionKeyframes(); draw(); report('Új, még nem alkalmazott idővonal.');
+    draft = defaultMotionKeyframes(); selectedFrameIndices.clear(); draw(); report('Új, még nem alkalmazott idővonal.');
   }, disabled), action('Kikapcsolás ezen az eszközön', 'off', () => commit(null), disabled),
   action('Öröklés visszaállítása', 'reset', () => commit(undefined), disabled),
   action('Helyi módosítások elvetése','discard',()=>{
     if(disabled||panel.isConnected===false)return;
-    cancelMarkerDrag();draft=resolved.timeline?structuredClone(resolved.timeline):null;draw();
+    cancelMarkerDrag();draft=resolved.timeline?structuredClone(resolved.timeline):null;selectedFrameIndices.clear();draw();
     report('A nem alkalmazott módosítások elvetve.');
   },disabled));
   if (locked) panel.append(create('p', 'A zárolt elem mozgása nem szerkeszthető.', 'content-field-help'));
@@ -193,6 +196,28 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     body.append(create('p','Az egyes belső kulcskockákat a saját sávjukban húzhatod. A nyilak 1, a Shift+nyíl és a PageUp/PageDown 10 százalékponttal lép; Home/End a szabad tartomány szélére visz. Escape megszakítja az éppen folyó húzást. A 0% és 100% végpont rögzített; az alkalmazásig a változás helyi. Érvénytelen idővonalnál előbb javítsd a számmezőket.','content-field-help'),timeline);
     const rows = [], frameActions = [], segmentControls=[];
     const frames = create('ol', '', 'motion-keyframes-frames');
+    const batch=create('fieldset','','motion-keyframes-batch');
+    batch.hidden=draft.frames.length<=2;
+    batch.append(create('legend','Kijelölt kulcskockák'),create('p','Jelöld be a belső kulcskockákat lent. Az eltolás az egész kijelölést azonos százalékponttal mozgatja, a sorrend változatlan. A másolat megtartja az értékeket, a szegmensgörbéket és a relatív távolságokat; az új pozíciók legyenek szabadok. A 0% és 100% nem jelölhető ki. Minden módosítás az alkalmazásig helyi.','content-field-help'));
+    const batchSelect=create('div','','motion-keyframes-actions');
+    const selectAll=action('Összes belső', 'batch-all',()=>{
+      if(disabled||!current())return;cancelMarkerDrag();
+      selectedFrameIndices=new Set(rows.flatMap((row,index)=>row.checkbox?[index]:[]));refreshBatch();
+    },disabled);
+    const clearSelection=action('Kijelölés törlése','batch-clear',()=>{
+      if(disabled||!current())return;cancelMarkerDrag();selectedFrameIndices.clear();refreshBatch();
+    },disabled);
+    batchSelect.append(selectAll,clearSelection);batch.append(batchSelect);
+    const shiftInput=numeric(5,-99,99,1,disabled),anchorInput=numeric(50,1,99,1,disabled);
+    shiftInput.dataset.motionBatchControl='1';anchorInput.dataset.motionBatchControl='1';
+    const shiftButton=action('Eltolás','batch-shift',()=>editBatch('shift',shiftInput.valueAsNumber),disabled);
+    const duplicateButton=action('Másolat beszúrása','batch-duplicate',()=>editBatch('duplicate',anchorInput.valueAsNumber),disabled);
+    const deleteButton=action('Kijelölt kockák törlése','batch-remove',()=>editBatch('remove'),disabled);
+    const shiftRow=create('div','','motion-keyframes-batch-row'),duplicateRow=create('div','','motion-keyframes-batch-row');
+    shiftRow.append(field('Eltolás · százalékpont (+ / −)',shiftInput,'batchShift'),shiftButton);
+    duplicateRow.append(field('A másolat első pozíciója · %',anchorInput,'batchAnchor'),duplicateButton);
+    const batchStatus=create('p','','content-field-help');batchStatus.dataset.motionKeyframeBatchStatus='1';batchStatus.setAttribute('role','status');
+    batch.append(shiftRow,duplicateRow,deleteButton,batchStatus);body.append(batch);
     // Keep marker elements stable during input and gestures to preserve
     // keyboard focus/pointer capture; every interior frame has its own rail.
     const refreshMarkers = () => {
@@ -228,9 +253,32 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       validateMotionTimeline(next);
       return next;
     };
+    const refreshBatch=()=>{
+      const selected=[...selectedFrameIndices],value=read(),bounds=motionFrameBatchOffsetBounds(value,selected);
+      for(const [index,row] of rows.entries()){
+        if(!row.checkbox)continue;
+        const checked=selectedFrameIndices.has(index);row.checkbox.checked=checked;
+        row.item.dataset.motionBatchSelected=String(checked);
+        if(row.marker)row.marker.dataset.motionBatchSelected=String(checked);
+      }
+      selectAll.disabled=disabled||rows.length<=2||selected.length===rows.length-2;
+      clearSelection.disabled=disabled||!selected.length;
+      shiftInput.disabled=anchorInput.disabled=disabled||!bounds;
+      shiftInput.min=String(bounds?.min??-99);shiftInput.max=String(bounds?.max??99);
+      // The exact duplicate operation additionally checks every occupied
+      // offset and the original frame count; a range input alone is not a guard.
+      shiftButton.disabled=disabled||!editMotionFrameBatch(value,selected,'shift',shiftInput.valueAsNumber);
+      duplicateButton.disabled=disabled||!editMotionFrameBatch(value,selected,'duplicate',anchorInput.valueAsNumber);
+      deleteButton.disabled=disabled||!editMotionFrameBatch(value,selected,'remove');
+      const detail=!selected.length?'Jelölj ki legalább egy belső kockát.':!bounds?'Előbb javítsd az érvénytelen idővonalértékeket.':
+        `Eltolható: ${bounds.min} – ${bounds.max} százalékpont. ${rows.length+selected.length>MOTION_KEYFRAME_LIMITS.maxFrames?'A másolat nem fér el a 8 kockás határon belül.':duplicateButton.disabled?'A másolat kezdőpozíciója vagy valamelyik új pozíció foglalt/tartományon kívüli.':'A másolat beilleszthető.'}`;
+      const message=`Kijelölve: ${selected.length}. ${detail}`;
+      if(batchStatus.textContent!==message)batchStatus.textContent=message;
+    };
     const refreshActions = () => {
       const current = read();
       for (const { button, operation, index } of frameActions) button.disabled = disabled || !canEditMotionFrame(current, operation, index);
+      refreshBatch();
     };
     const syncOptions=()=>{
       syncCurve();
@@ -326,17 +374,38 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       try {
         const result = editMotionFrame(readValidated(), operation, index);
         if (!result) throw new Error('Ez a művelet a kiválasztott kulcskockán nem végezhető el.');
-        draft = result.timeline; draw(); report('Nem alkalmazott módosítások.');
+        draft = result.timeline; selectedFrameIndices.clear(); draw(); report('Nem alkalmazott módosítások.');
         const target = body.querySelector(`[data-motion-keyframe-index="${result.index}"] [data-motion-keyframe-field="offset"]:not(:disabled)`);
         (target || body.querySelector('[data-motion-keyframes-action="add"]:not(:disabled)') || body.querySelector('[data-motion-keyframes-action="apply"]'))?.focus({ preventScroll: true });
       } catch (error) { report(error.message, true); }
+    };
+    const editBatch=(operation,value)=>{
+      if(disabled||!current())return;
+      cancelMarkerDrag();
+      try{
+        const result=editMotionFrameBatch(readValidated(),[...selectedFrameIndices],operation,value);
+        if(!result)throw new Error('A kijelölt kockák művelete nem végezhető el ezen a pozíción.');
+        draft=result.timeline;selectedFrameIndices=new Set(result.indices);
+        draw();report('Nem alkalmazott módosítások.');
+        const target=(operation==='shift'?body.querySelector('[data-motion-keyframe-field="batchShift"]:not(:disabled)'):
+          operation==='duplicate'?body.querySelector('[data-motion-keyframe-field="batchAnchor"]:not(:disabled)'):body.querySelector('[data-motion-keyframes-action="batch-all"]:not(:disabled)'))||
+          body.querySelector('[data-motion-keyframe-select]:checked:not(:disabled)')||
+          body.querySelector('[data-motion-keyframes-action="add"]:not(:disabled)')||
+          body.querySelector('[data-motion-keyframes-action="apply"]');
+        target?.focus({preventScroll:true});
+      }catch(error){report(error.message,true);}
     };
     const frameAction = (label, operation, index, key = operation) => {
       const button = action(label, key, () => edit(operation, index), disabled || !canEditMotionFrame(draft, operation, index));
       if (Number.isInteger(index)) button.setAttribute('aria-label', `${index + 1}. kulcskocka: ${label}`);
       frameActions.push({ button, operation, index }); return button;
     };
-    body.oninput = ()=>{cancelMarkerDrag();changed();};
+    body.oninput = event=>{
+      // Native checkbox input fires before change. Its own change handler
+      // must capture the new checked value before refreshing selection.
+      if(event?.target?.dataset?.motionKeyframeSelect!==undefined)return;
+      cancelMarkerDrag();if(event?.target?.dataset?.motionBatchControl==='1'){refreshBatch();return;}changed();
+    };
     trigger.onchange=()=>{cancelMarkerDrag();syncTrigger();changed();};easing.onchange=()=>{cancelMarkerDrag();changed();};
     for (const [index, frame] of draft.frames.entries()) {
       const first = index === 0, last = index === draft.frames.length - 1;
@@ -344,9 +413,19 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       const headline = create('div', '', 'motion-keyframes-frame-heading');
       headline.append(create('strong', first ? 'Kezdő állapot' : last ? 'Eredeti állapot' : `Kulcskocka ${index + 1}`));
       const offset = numeric(frame.offset, first ? 0 : last ? 100 : 1, first ? 0 : last ? 100 : 99, 1, disabled || first || last);
-      const row = { offset }; rows.push(row);
+      const row = { offset,item }; rows.push(row);
       headline.append(field('Idővonal · %', offset, 'offset'));
       if (!first && !last) {
+        const label=create('label','','motion-keyframes-batch-choice');
+        const checkbox=create('input');checkbox.type='checkbox';checkbox.disabled=disabled;
+        checkbox.dataset.motionKeyframeSelect=String(index);checkbox.dataset.motionBatchControl='1';
+        checkbox.setAttribute('aria-label',`${index+1}. kulcskocka kijelölése`);
+        checkbox.onchange=()=>{
+          if(disabled||!current())return;const checked=checkbox.checked;cancelMarkerDrag();
+          if(checked)selectedFrameIndices.add(index);else selectedFrameIndices.delete(index);
+          refreshBatch();
+        };
+        label.append(checkbox,create('span','Kijelölés'));headline.append(label);row.checkbox=checkbox;
         const remove = frameAction('Törlés', 'remove', index);
         remove.setAttribute('aria-label', `${index + 1}. kulcskocka törlése`); headline.append(remove);
       }

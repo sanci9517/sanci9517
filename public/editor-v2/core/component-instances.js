@@ -4,25 +4,25 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v2';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-deep-v2';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-deep-v2';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-deep-v2';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-native-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-native-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-native-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-native-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-deep-v2';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-deep-v2';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-deep-v2';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-native-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-native-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-native-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-deep-v2';
+import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-native-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-deep-v2';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-native-v1';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v2';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-deep-v2';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-deep-v2';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v2';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-native-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-native-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-native-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-native-v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -705,6 +705,35 @@ const mapFields=(object,label)=>{
   return object;
 };
 const fieldNames=new Set(['name','props','style','responsive','states','visibility','accessibility','metadata']);
+// Never infer a decision from a display label. IDs encode the exact local
+// node and field segments without ambiguity (including dotted property keys).
+// Only an explicit complete set of decisions for at most 20 atomic fields can
+// authorize a merge; structural conflicts stay non-resolvable in this flow.
+export const COMPONENT_FIELD_CONFLICT_LIMIT=20;
+const CONFLICT_ID_LIMIT=1024;
+const conflictResolutionError='A mezőütközésekhez pontosan az összehasonlított mezőkre vonatkozó, teljes választás szükséges.';
+function readConflictResolutions(resolutions){
+  if(resolutions===undefined)return null;
+  if(!Array.isArray(resolutions)||resolutions.length<1||resolutions.length>COMPONENT_FIELD_CONFLICT_LIMIT)
+    fail(conflictResolutionError);
+  const choices=new Map();
+  for(const item of resolutions){
+    if(!plain(item)||Object.getOwnPropertySymbols(item).length)fail(conflictResolutionError);
+    const descriptors=Object.getOwnPropertyDescriptors(item);
+    if(Object.keys(descriptors).length!==2||['id','choice'].some(key=>!descriptors[key]?.enumerable||!Object.hasOwn(descriptors[key],'value')))fail(conflictResolutionError);
+    const id=descriptors.id.value,choice=descriptors.choice.value;
+    if(typeof id!=='string'||!id||id.length>CONFLICT_ID_LIMIT||!['local','master'].includes(choice)||choices.has(id))fail(conflictResolutionError);
+    choices.set(id,choice);
+  }
+  return choices;
+}
+function conflictValuePreview(value){
+  if(value===undefined)return 'Nincs megadva';
+  // This is an inert, bounded presentation of the current same-site editor
+  // content, never a stored resolution, URL, HTML fragment or server payload.
+  const text=canonicalJson(value);
+  return text.length<=180?text:text.slice(0,177).replace(/[\uD800-\uDBFF]$/,'')+'…';
+}
 /**
  * Deterministic three-way merge. No stored raw base content and no guessed
  * positional identity. Objects like Rich Text trees are atomic at their
@@ -713,7 +742,8 @@ const fieldNames=new Set(['name','props','style','responsive','states','visibili
  * Deleting an overridden node or changing a retained node's type is a conflict.
  * All existing local hierarchy/lock/anchor/action admission remains in force.
  */
-export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
+export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry,resolutions){
+  const choices=readConflictResolutions(resolutions);
   const page=getPage(document),node=getNode(page,nodeId),status=getLibraryInstanceState(document,nodeId);
   if(!status.canMerge)fail(status.reason||'A példány nem alkalmas mezőfrissítésre.');
   const ref=node.component,latest=validateLibraryEntry(entry,document?.siteId),base=validateLibraryEntry(baseEntry,document?.siteId);
@@ -724,20 +754,35 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
   const removedNodeIds=Object.keys(before.nodes).filter(id=>!Object.hasOwn(target.nodes,id));
   const addedNodeIds=Object.keys(target.nodes).filter(id=>!Object.hasOwn(before.nodes,id));
   const structuralSummary={added:addedNodeIds.length,removed:removedNodeIds.length,reparented:0,reorderedParents:0};
-  const merged={},conflicts=[],summary={preserved:0,masterApplied:0,agreed:0};
-  const mergeValue=(old,local,next,path)=>{
+  const merged={},conflicts=[],conflictOptions=[],summary={preserved:0,masterApplied:0,agreed:0};
+  const resolutionSummary={local:0,master:0},usedChoices=new Set(),conflictingFieldSources=new Map();
+  let structuralConflicts=0,fieldConflicts=0,oversizedConflictId=false;
+  const mergeValue=(old,local,next,nodeId,segments,path)=>{
     const l=!sameValue(old,local),r=!sameValue(old,next);
-    if(l&&r&&!sameValue(local,next)){conflicts.push(path);return local;}
+    if(l&&r&&!sameValue(local,next)){
+      fieldConflicts++;
+      const id=JSON.stringify([nodeId,...segments]),choice=choices?.get(id);
+      conflictingFieldSources.set(id,choice||'local');
+      if(id.length>CONFLICT_ID_LIMIT)oversizedConflictId=true;
+      if(conflictOptions.length<COMPONENT_FIELD_CONFLICT_LIMIT)
+        conflictOptions.push({id,label:path,base:conflictValuePreview(old),local:conflictValuePreview(local),master:conflictValuePreview(next)});
+      if(choice){
+        usedChoices.add(id);resolutionSummary[choice]++;
+        if(choice==='local'){summary.preserved++;return local;}
+        summary.masterApplied++;return next;
+      }
+      conflicts.push(path);return local;
+    }
     if(l&&r){summary.agreed++;return local;}
     if(l){summary.preserved++;return local;}
     if(r)summary.masterApplied++;
     return next;
   };
-  const mergeMap=(old,local,next,path)=>{
+  const mergeMap=(old,local,next,nodeId,segments,path)=>{
     old=mapFields(old,path);local=mapFields(local,path);next=mapFields(next,path);
     const keys=new Set([...Object.keys(old),...Object.keys(local),...Object.keys(next)]),result={};
     for(const key of keys){
-      const value=mergeValue(old[key],local[key],next[key],path+'.'+key);
+      const value=mergeValue(old[key],local[key],next[key],nodeId,[...segments,key],path+'.'+key);
       if(value!==undefined)result[key]=structuredClone(value);
     }
     return result;
@@ -752,10 +797,10 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
       fail('A példány helyi szerkezete vagy kapcsolatai változtak; a frissítés leállt.');
     const path=old.name+' ('+id+')';
     if(!next){
-      if(!sameValue(old,local))conflicts.push(path+'.szerkezet.törölt');
+      if(!sameValue(old,local)){conflicts.push(path+'.szerkezet.törölt');structuralConflicts++;}
       continue;
     }
-    if(old.type!==next.type){conflicts.push(path+'.szerkezet.típus');continue;}
+    if(old.type!==next.type){conflicts.push(path+'.szerkezet.típus');structuralConflicts++;continue;}
     if(old.parentId!==next.parentId)structuralSummary.reparented++;
     // Count only relative order changes among children retained by this same
     // parent. Additions/removals and reparenting are reported separately.
@@ -763,26 +808,35 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
     const nextOrder=next.children.filter(child=>before.nodes[child]?.parentId===id);
     if(!sameValue(oldOrder,nextOrder))structuralSummary.reorderedParents++;
     const output=structuredClone(next);
-    output.name=mergeValue(old.name,local.name,next.name,path+'.name');
+    output.name=mergeValue(old.name,local.name,next.name,id,['name'],path+'.name');
     for(const key of ['props','style','states','visibility','accessibility'])
-      output[key]=mergeMap(old[key],local[key],next[key],path+'.'+key);
-    output.responsive=Object.fromEntries(devices.map(d=>[d,mergeMap(old.responsive[d],local.responsive[d],next.responsive[d],path+'.responsive.'+d)]));
+      output[key]=mergeMap(old[key],local[key],next[key],id,[key],path+'.'+key);
+    output.responsive=Object.fromEntries(devices.map(d=>[d,mergeMap(old.responsive[d],local.responsive[d],next.responsive[d],id,['responsive',d],path+'.responsive.'+d)]));
     // Style marker is a per-field companion to Inspector values. Keep both
     // disjoint memberships, not a whole-map overwrite when devices differ.
     const markers=item=>new Set(item.metadata?.inspectorStyleContract?.fields??[]);
     const sansMarkers=item=>Object.fromEntries(Object.entries(item.metadata??{}).filter(([key])=>key!=='inspectorStyleContract'));
-    output.metadata=mergeMap(sansMarkers(old),sansMarkers(local),sansMarkers(next),path+'.metadata');
+    output.metadata=mergeMap(sansMarkers(old),sansMarkers(local),sansMarkers(next),id,['metadata'],path+'.metadata');
     const [b,l,r]=[old,local,next].map(markers),fields=[];
     for(const marker of new Set([...b,...l,...r])){
-      const bool=l.has(marker)!==b.has(marker)?l.has(marker):r.has(marker);
-      const [scope,key]=marker.split(':');const value=scope==='style'?output.style[key]:output.responsive[scope]?.[key];
+      const [scope,key]=marker.split(':');
+      const fieldId=JSON.stringify(scope==='style'?[id,'style',key]:[id,'responsive',scope,key]);
+      const choice=conflictingFieldSources.get(fieldId);
+      // A chosen conflicting style value carries its own strict validation
+      // membership. Otherwise retain the existing independent marker merge.
+      const bool=choice==='local'?l.has(marker):choice==='master'?r.has(marker):l.has(marker)!==b.has(marker)?l.has(marker):r.has(marker);
+      const value=scope==='style'?output.style[key]:output.responsive[scope]?.[key];
       if(bool&&value!==undefined&&value!==null&&value!=='')fields.push(marker);
     }
     if(fields.length)output.metadata.inspectorStyleContract={version:1,fields:fields.sort()};
     if(!validateInspectorStyleContract(output))fail('Az egyesített Inspector-érték nem érvényes.');
     merged[id]=output;
   }
-  if(conflicts.length)return {conflicts:conflicts.slice(0,20),conflictCount:conflicts.length,summary,structuralSummary};
+  const canResolve=fieldConflicts>0&&fieldConflicts<=COMPONENT_FIELD_CONFLICT_LIMIT&&!structuralConflicts&&!oversizedConflictId;
+  if(choices&&(!canResolve||conflicts.length||usedChoices.size!==choices.size||usedChoices.size!==fieldConflicts))
+    fail(conflictResolutionError);
+  if(conflicts.length)return {conflicts:conflicts.slice(0,COMPONENT_FIELD_CONFLICT_LIMIT),conflictCount:conflicts.length,summary,structuralSummary,
+    ...(canResolve?{conflictOptions}: {})};
   for(const id of addedNodeIds)merged[id]=structuredClone(target.nodes[id]);
   const reference={...ref,sourceMap,revision:latest.revision,baseline:libraryInstanceFingerprint(target,nodeId)};
   merged[nodeId].component=reference;
@@ -791,9 +845,13 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
   const projected=structuredClone(document),projectedPage=getPage(projected);
   for(const id of removedNodeIds)delete projectedPage.nodes[id];
   Object.assign(projectedPage.nodes,merged);assertValidEditorDocument(projected);
-  return {nodes:merged,removedNodeIds,reference,summary,structuralSummary,conflicts:[],conflictCount:0};
+  // Canonical key order avoids accidental UI selection-order changes while
+  // the exact base/local/master bytes remain fenced by the command.
+  const resolutionChoices=choices?[...choices].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([id,choice])=>({id,choice})):undefined;
+  return {nodes:merged,removedNodeIds,reference,summary,structuralSummary,conflicts:[],conflictCount:0,
+    ...(resolutionChoices?{resolutionChoices,resolutionSummary}: {})};
 }
-export function compareLibraryInstance(document,nodeId,entry,baseEntry){
+export function compareLibraryInstance(document,nodeId,entry,baseEntry,resolutions){
   const status=getLibraryInstanceState(document,nodeId);
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
   const latest=validateLibraryEntry(entry,document?.siteId);
@@ -804,13 +862,17 @@ export function compareLibraryInstance(document,nodeId,entry,baseEntry){
     canRefresh:status.canRefresh&&updateAvailable&&!fence.reason,
     expectation:fence.expectation,
     reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':fence.reason)};
-  if(!status.canMerge||!updateAvailable||fence.reason||!baseEntry)return result;
+  if(!status.canMerge||!updateAvailable||fence.reason||!baseEntry)
+    return resolutions===undefined?result:{...result,canRefresh:false,reason:conflictResolutionError};
   try{
-    const plan=planLibraryInstanceMerge(document,nodeId,latest,baseEntry);
-    if(plan.conflictCount)return {...result,reason:'A helyi módosítás és a mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary,structuralSummary:plan.structuralSummary};
-    const base=validateLibraryEntry(baseEntry,document.siteId);
-    return {...result,canRefresh:true,reason:'Ütközésmentes háromutas frissítés; a helyi változtatások megmaradnak.',mergeSummary:plan.summary,structuralSummary:plan.structuralSummary,
-      expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot:canonicalJson(base.snapshot),mergedSourceMap:plan.reference.sourceMap}};
+    const base=validateLibraryEntry(baseEntry,document.siteId),baseSnapshot=canonicalJson(base.snapshot);
+    const plan=planLibraryInstanceMerge(document,nodeId,latest,base,resolutions);
+    if(plan.conflictCount)return {...result,reason:'A helyi módosítás és a mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary,structuralSummary:plan.structuralSummary,
+      ...(plan.conflictOptions?{conflictOptions:plan.conflictOptions,expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot}}: {})};
+    return {...result,canRefresh:true,reason:plan.resolutionChoices?'Minden mezőütközéshez kifejezett választás tartozik; külön megerősítés szükséges.':'Ütközésmentes háromutas frissítés; a helyi változtatások megmaradnak.',mergeSummary:plan.summary,structuralSummary:plan.structuralSummary,
+      ...(plan.resolutionSummary?{resolutionSummary:plan.resolutionSummary}: {}),
+      expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot,mergedSourceMap:plan.reference.sourceMap,
+        ...(plan.resolutionChoices?{conflictResolutions:plan.resolutionChoices}: {})}};
   }catch(error){return {...result,reason:String(error.message||error)};}
 
 }

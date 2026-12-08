@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208171837-cd959339",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T17:18:37.463Z",
+  "finished_at": "2026-12-08T17:30:22.662Z",
+  "wall_seconds": 705,
+  "paused_seconds": 0,
+  "measured_seconds": 705,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Seven native Editor workflows and canonical plan progress; full D remains open",
+  "evidence": [
+    "docs/evidence/editor-d-native-integrated-2026-12-08.md"
+  ],
+  "checks": "1232/1232 local tests, typecheck, migration gate, safe dry-run; Chromium executable unavailable locally",
+  "started_revision": "b1c51367eb63155638c41b843e1ea8aa5c377148",
+  "finished_revision": "b1c51367eb63155638c41b843e1ea8aa5c377148",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

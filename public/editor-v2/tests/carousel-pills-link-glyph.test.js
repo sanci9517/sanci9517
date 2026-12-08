@@ -296,3 +296,137 @@ test('a click on the thumbnail image is resolved to the shared button, not a sec
  assert.equal(h.status.textContent,'3 / 3');
  assert.equal(h.focused,h.buttons[2]);
 });
+
+test('authored gallery columns use bounded per-device choices and preserve the previous defaults',()=>{
+ const gallery=make('gallery',{items:carousel.props.items});
+ const html=(props={},device='desktop',editor=false)=>authoredNodeHtml({...gallery,props:{...gallery.props,...props}},{device,editor});
+ for(const [device,count] of [['desktop',3],['tablet',2],['mobile',1]]){
+  assert.match(html({},device),new RegExp('grid-template-columns:repeat\\('+count+','));
+  assert.equal(html({},device),html({},device,true),'public and canvas resolve exactly the same columns');
+ }
+ const props=normalizeElementContent(gallery,{columns:'4',columnsTablet:'3',columnsMobile:'2'});
+ for(const [device,count] of [['desktop',4],['tablet',3],['mobile',2]])assert.match(html(props,device),new RegExp('repeat\\('+count+',minmax'));
+ assert.doesNotMatch(html({columnsMobile:'40'},'mobile'),/repeat\(40/);
+ assert.match(html({columnsTablet:{toString(){throw Error('must not coerce malformed props')}}},'tablet'),/repeat\(2,/);
+ for(const patch of [{columnsTablet:'5'},{columnsMobile:'3'},{columnsMobile:'2; color:red'},{columnsTablet:{}}])assert.throws(()=>normalizeElementContent(gallery,patch));
+});
+
+test('both authored picture families use typed opt-in lightbox choices; old defaults remain identical',()=>{
+ for(const type of ['gallery','carousel']){
+  const node=make(type,{items:carousel.props.items,slidePicker:true,pickerStyle:'thumbnails',wrapNavigation:false});
+  assert.equal(contentProperties(node).lightboxMode,'arrows');
+  assert.equal(contentProperties(node).lightboxWrap,true);
+  assert.equal(authoredNodeHtml(node),authoredNodeHtml({...node,props:{...node.props,lightboxMode:'arrows',lightboxWrap:true}}));
+  assert.doesNotMatch(authoredNodeHtml(node),/data-lightbox-mode|data-lightbox-no-wrap/);
+  const props=normalizeElementContent(node,{lightboxMode:'thumbnails',lightboxWrap:false});
+  validateElementContent({...node,props});
+  const html=authoredNodeHtml({...node,props});
+  assert.match(html,/data-lightbox-mode="thumbnails" data-lightbox-no-wrap="1"/);
+  assert.match(html,/aria-haspopup="dialog"/);
+  assert.equal(html,authoredNodeHtml({...node,props},{editor:true}));
+  const disabled=authoredNodeHtml({...node,props:{...props,lightboxMode:'disabled'}});
+  assert.doesNotMatch(disabled,/data-lightbox-(src|mode|no-wrap)|creator-image-zoom|aria-haspopup="dialog"/);
+  assert.match(disabled,/alt="Hoodie front"/);
+  assert.match(disabled,/<figcaption>Elölnézet/);
+  if(type==='carousel')assert.match(disabled,/data-carousel-pill-index="1"/,'turning off modal zoom cannot disable slide selection');
+  for(const patch of [{lightboxMode:'anything'},{lightboxMode:'<svg>'},{lightboxMode:{}},{lightboxWrap:'false'}])assert.throws(()=>normalizeElementContent(node,patch));
+ }
+});
+
+test('gallery and lightbox authoring is undoable, round-trips and validates without mutating locked or invalid nodes',()=>{
+ const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'gallery',parentId:activePage(state).rootId,authored:true}});
+ const id=state.selection.primaryId,read=()=>activePage(state).nodes[id];
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{items:carousel.props.items}}});
+ const before=structuredClone(read().props);
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{columnsTablet:'4',columnsMobile:'2',lightboxMode:'thumbnails',lightboxWrap:false}}});
+ const after=structuredClone(read().props);
+ assert.equal(after.columnsTablet,'4');assert.equal(after.columnsMobile,'2');assert.equal(after.lightboxMode,'thumbnails');assert.equal(after.lightboxWrap,false);
+ assert.equal(JSON.parse(JSON.stringify(state.document)).pages[state.document.activePageId].nodes[id].props.lightboxWrap,false);
+ validateElementContent(read());
+ execute(state,{type:'history.undo'});assert.deepEqual(read().props,before);
+ execute(state,{type:'history.redo'});assert.deepEqual(read().props,after);
+ assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{columnsMobile:'20',lightboxMode:'disabled'}}}));
+ assert.deepEqual(read().props,after);
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});
+ assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{lightboxMode:'disabled'}}}),/locked/);
+ assert.equal(read().props.lightboxMode,'thumbnails');
+});
+
+function lightboxHarness({wrap=false,mode='thumbnails',single=false,editor=false}={}){
+ const doc={defaultView:null,activeElement:null};
+ const makeElement=(tag,selectors=[])=>{
+  const handlers=new Map();
+  const element={tagName:tag.toUpperCase(),selectors,dataset:{},attrs:{},children:[],parentElement:null,disabled:false,
+   matches:s=>selectors.includes(s),
+   closest(s){return this.matches(s)?this:this.parentElement?.closest?.(s)??null},
+   contains(el){return this===el||this.children.some(child=>child.contains(el))},
+   append(...children){for(const child of children){child.remove?.();child.parentElement=this;this.children.push(child)}},
+   remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(x=>x!==this);this.parentElement=null},
+   setAttribute(key,value){this.attrs[key]=String(value)},getAttribute(key){return this.attrs[key]??null},removeAttribute(key){delete this.attrs[key]},
+   querySelectorAll:()=>[],
+   focus(){doc.activeElement=this},
+   addEventListener(type,listener){if(!handlers.has(type))handlers.set(type,[]);handlers.get(type).push(listener)},
+   dispatch(type,options={}){const event={target:this,defaultPrevented:false,preventDefault(){this.defaultPrevented=true},stopPropagation(){},...options};for(const handler of handlers.get(type)||[])handler(event);if(type==='click')this.onclick?.(event);return event},
+   getBoundingClientRect:()=>({left:0,right:88}),scrollBy(){},
+   showModal(){this.open=true},close(){this.open=false;this.dispatch('close')},
+   get isConnected(){return doc.body?.contains(this)===true}
+  };
+  return element;
+ };
+ doc.createElement=tag=>makeElement(tag);
+ doc.body=makeElement('body');doc.documentElement=doc.body;
+ const root=makeElement('section',editor?['.node-content']:[]);root.ownerDocument=doc;doc.body.append(root);
+ const makeGallery=(name,sources)=>{
+  const gallery=makeElement('div',['.creator-gallery,.creator-carousel','.creator-gallery']);
+  gallery.dataset.lightboxMode=mode;if(!wrap)gallery.dataset.lightboxNoWrap='1';
+  const buttons=sources.map((src,i)=>{
+   const figure=makeElement('figure',['figure']);const button=makeElement('button',['.creator-image-zoom[data-lightbox-src]','.creator-image-zoom','[data-lightbox-src]']);
+   button.dataset.lightboxSrc=src;button.dataset.lightboxAlt=name+' '+i;button.dataset.lightboxCaption='<b>'+name+' '+i+'</b>';
+   figure.append(button);gallery.append(figure);return button;
+  });
+  gallery.querySelectorAll=selector=>selector===':scope > figure > .creator-image-zoom[data-lightbox-src]'?buttons:[];
+  root.append(gallery);return {gallery,buttons};
+ };
+ const a=makeGallery('Első',single?['/first.webp']:['/first.webp','/second.webp','/api/admin/media?id=private','/third.webp']);
+ const b=makeGallery('Második',['/foreign.webp','/foreign2.webp']);
+ initContentInteractions(root);
+ const open=(target)=>{target.focus();root.dispatch('click',{target});return doc.body.children.find(el=>el.tagName==='DIALOG')};
+ const read=dialog=>({dialog,img:dialog.children.find(el=>el.tagName==='IMG'),caption:dialog.children.find(el=>el.className==='creator-lightbox-caption'),
+  nav:dialog.children.find(el=>el.className==='creator-lightbox-nav'),thumbs:dialog.children.find(el=>el.className==='creator-lightbox-thumbnails')?.children??[]});
+ return {doc,root,a,b,open,read};
+}
+
+test('lightbox native thumbnail controller stays gallery-scoped, bounded and accessible without private public sources',()=>{
+ const h=lightboxHarness(),d=h.open(h.a.buttons[0]),r=h.read(d),[prev,count,next]=r.nav.children;
+ assert.equal(r.thumbs.length,3,'invalid private source omitted; other galleries never leak into this dialog');
+ assert.deepEqual(r.thumbs.map(button=>button.children[0].src),['/first.webp','/second.webp','/third.webp']);
+ assert.equal(r.img.src,'/first.webp');assert.equal(r.caption.textContent,'<b>Első 0</b>','caption remains literal text');
+ assert.equal(count.textContent,'1 / 3');assert.equal(prev.getAttribute('aria-disabled'),'true');assert.equal(next.getAttribute('aria-disabled'),'false');
+ prev.dispatch('click');assert.equal(count.textContent,'1 / 3','bounded backward click cannot wrap');
+ r.thumbs[2].dispatch('click');assert.equal(r.img.src,'/third.webp');assert.equal(next.getAttribute('aria-disabled'),'true');
+ assert.deepEqual(r.thumbs.map(button=>button.getAttribute('aria-current')),['false','false','true']);
+ assert.deepEqual(r.thumbs.map(button=>button.tabIndex),[-1,-1,0]);
+ d.dispatch('keydown',{target:r.thumbs[2],key:'ArrowRight'});assert.equal(count.textContent,'3 / 3');
+ assert.equal(d.dispatch('keydown',{target:r.thumbs[2],key:'Home'}).defaultPrevented,true);
+ assert.equal(h.doc.activeElement,r.thumbs[0]);assert.equal(count.textContent,'1 / 3');
+ assert.equal(d.dispatch('keydown',{target:r.thumbs[0],key:'ArrowRight',ctrlKey:true}).defaultPrevented,false);
+ assert.equal(count.textContent,'1 / 3');
+ d.dispatch('keydown',{target:r.thumbs[0],key:'ArrowRight'});assert.equal(h.doc.activeElement,r.thumbs[1]);assert.equal(count.textContent,'2 / 3');
+ d.close();assert.equal(h.doc.activeElement,h.a.buttons[0]);assert.equal(d.isConnected,false);
+ const second=h.read(h.open(h.b.buttons[1]));assert.equal(second.img.src,'/foreign2.webp');assert.equal(second.thumbs.length,2);
+ // A detached source may not continue to operate in the old dialog.
+ h.b.gallery.remove();second.nav.children[0].dispatch('click');assert.equal(second.dialog.isConnected,false);
+});
+
+test('legacy modal wrapping and single-image keyboard behavior are unchanged; editor can preview its private source',()=>{
+ const h=lightboxHarness({mode:'arrows',wrap:true}),r=h.read(h.open(h.a.buttons[0]));
+ assert.equal(r.thumbs.length,0);r.nav.children[0].dispatch('click');assert.equal(r.img.src,'/third.webp');
+ r.dialog.close();
+ const single=lightboxHarness({single:true}),one=single.read(single.open(single.a.buttons[0]));
+ assert.equal(one.nav.hidden,true);assert.equal(one.thumbs.length,0);
+ assert.equal(one.dialog.dispatch('keydown',{key:'ArrowRight'}).defaultPrevented,false);
+ one.dialog.close();
+ const editor=lightboxHarness({editor:true}),own=editor.read(editor.open(editor.a.buttons[2]));
+ assert.equal(own.img.src,'/api/admin/media?id=private');assert.equal(own.thumbs.length,4);
+ own.dialog.close();
+});

@@ -50,6 +50,8 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.goto(base+'/editor-v2/index.html');await openEditor();
     const editor=page.locator('.richtext-editor-surface'),canvas=page.locator(`.node[data-node-id="${nodeId}"] > .richtext-content`);
     const action=name=>page.locator(`[data-richtext-table-action="${name}"]`);
+    const rangeEditControl=page.getByRole('combobox',{name:'Tartomány szerkesztési művelete'});
+
     const caret=async(selector,surface=editor)=>surface.evaluate((el,selector)=>{const target=el.querySelector(selector);el.focus();const range=document.createRange();range.selectNodeContents(target);range.collapse(true);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))},selector);
     const click=async name=>{await page.waitForFunction(name=>!document.querySelector(`[data-richtext-table-action="${name}"]`)?.disabled,name);await action(name).click()};
     const matrix=async locator=>locator.evaluate(el=>Array.from(el.rows,row=>Array.from(row.cells,cell=>({text:cell.textContent,rows:cell.rowSpan,columns:cell.colSpan,tag:cell.tagName,align:cell.style.textAlign}))));
@@ -104,7 +106,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // Physical-cell keyboard traversal must skip spans, avoid changing the
     // model, and leave the normal browser Tab action at both table edges.
     const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
-      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-deep-v2');
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-native-v1');
       return getRichTextTableCellSelection(el);
     });
     const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{
@@ -241,6 +243,8 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // A cross-table endpoint is rejected; cancellation is only UI state.
     await caret('table:last-of-type tr:first-child th:first-child');
     assert.equal(await action('merge-range').isDisabled(),true);
+    assert.equal(await rangeEditControl.isDisabled(),true,'cross-table selection cannot be formatted');
+    assert.equal(await action('range-edit').isDisabled(),true);
     await click('range-cancel');
     assert.equal(await editor.locator('[data-richtext-table-range]').count(),0);
     // Dirty text makes a saved range stale. Never merge against that old
@@ -249,6 +253,8 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.keyboard.insertText('Q');
     await page.waitForFunction(()=>document.querySelector('[data-richtext-table-action="range-start"]')?.getAttribute('aria-pressed')==='false');
     assert.equal(await action('merge-range').isDisabled(),true);
+    assert.equal(await rangeEditControl.isDisabled(),true,'typing invalidates the range operation');
+    assert.equal(await action('range-edit').isDisabled(),true);
     assert.equal(await firstTable().locator('td').first().textContent(),'Q');
     await caret('table:first-of-type tr:last-child td:last-child');await page.keyboard.insertText('Z');
     await page.waitForFunction(()=>document.querySelector('.richtext-editor-surface table:first-of-type tr:last-child td:last-child')?.textContent==='Z');
@@ -261,6 +267,33 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     assert.equal(await editor.locator('[data-richtext-table-range]').count(),12);
     assert.equal(await canvas.locator('[data-richtext-table-range]').count(),0);
     assert.match(await page.locator('.richtext-table-range-feedback').textContent(),/3 × 4, 12 cella/);
+    assert.equal(await rangeEditControl.isDisabled(),false);
+    // Bulk alignment through keyboard activation is a single native command.
+    await rangeEditControl.selectOption('range-align-center');
+    await action('range-edit').focus();await action('range-edit').press('Enter');
+    const alignedRange=beforeRange.map(row=>row.map(cell=>({...cell,align:'center'})));
+    assert.deepEqual(await matrix(firstTable()),alignedRange);
+    assert.deepEqual(await matrix(firstCanvasTable()),alignedRange);
+    assert.equal(await editor.locator('[data-richtext-table-range]').count(),0);
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
+    await page.locator('#redo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),alignedRange);
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
+    const selectFirstRange=async()=>{
+      await caret('table:first-of-type tr:last-child td:last-child');await click('range-start');
+      await caret('table:first-of-type tr:first-child td:first-child');
+    };
+    await selectFirstRange();await rangeEditControl.selectOption('range-clear');
+    page.once('dialog',async dialog=>{assert.match(dialog.message(),/12 cella/);await dialog.dismiss()});
+    await click('range-edit');assert.deepEqual(await matrix(firstTable()),beforeRange,'cancellation does not mutate');
+    assert.equal(await action('range-start').getAttribute('aria-pressed'),'true');
+    page.once('dialog',dialog=>dialog.accept());await click('range-edit');
+    const clearedRange=beforeRange.map(row=>row.map(cell=>({...cell,text:''})));
+    assert.deepEqual(await matrix(firstTable()),clearedRange);
+    assert.deepEqual(await matrix(firstCanvasTable()),clearedRange);
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
+    await page.locator('#redo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),clearedRange);
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
+    await selectFirstRange();
     await click('merge-range');
     const mergedRange=await matrix(firstTable());
     assert.deepEqual(await physicalText(firstTable()),[['Q\nZ'],[],[]]);
@@ -273,8 +306,25 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // merge still refuses that same selection. Test both a native copy event
     // and the toolbar's ClipboardItem path (stub only the OS write boundary).
     const expected=await matrix(table());
+    const selectSourceRange=async()=>{
+      await caret('table:last-of-type tr:first-child th:first-child');await click('range-start');
+      await caret('table:last-of-type tr:last-child td:first-child');
+    };
+    // This rectangle ends before the merged vertical origin finishes.
     await caret('table:last-of-type tr:first-child th:first-child');await click('range-start');
-    await caret('table:last-of-type tr:last-child td:first-child');
+    await caret('table:last-of-type tr:nth-child(2) td:last-child');
+    assert.equal(await rangeEditControl.isDisabled(),true);
+    assert.equal(await action('range-edit').isDisabled(),true);
+    assert.match(await page.locator('.richtext-table-range-feedback').textContent(),/részben/);
+    await click('range-cancel');
+    await selectSourceRange();
+    await rangeEditControl.selectOption('range-header');await click('range-edit');
+    const allHeaders=expected.map(row=>row.map(cell=>({...cell,tag:'TH'})));
+    assert.deepEqual(await matrix(table()),allHeaders,'mixed roles can be unified without loss of spans or text');
+    assert.deepEqual(await matrix(canvasTable()),allHeaders);
+    assert.equal(await table().locator('strong').textContent(),'A');
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(table()),expected);
+    await selectSourceRange();
     assert.equal(await action('range-copy').isDisabled(),false);
     assert.equal(await action('merge-range').isDisabled(),true);
     assert.match(await page.locator('.richtext-table-range-feedback').textContent(),/3 × 2/);
@@ -346,7 +396,13 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     assert.equal(await firstTable().locator('tr').nth(1).locator('td').last().textContent(),'Safe');
     assert.equal(await firstTable().locator('a,script,[onclick]').count(),0);
     assert.equal(await page.evaluate(()=>Boolean(window.unsafeClipboard)),false);
+    // Persist one bulk format applied to complete destination cells.
+    await caret('table:first-of-type tr:nth-child(2) td:last-child');await click('range-start');
+    await caret('table:first-of-type tr:last-child td:last-child');
+    await rangeEditControl.selectOption('range-align-center');await click('range-edit');
     const clipboardExpected=await matrix(firstTable());
+    assert.equal(clipboardExpected[1].at(-1).align,'center');
+    assert.equal(clipboardExpected[2].at(-1).align,'center');
     assert.deepEqual(await matrix(firstCanvasTable()),clipboardExpected);
     assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
     await page.locator('#save').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
@@ -359,6 +415,8 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     assert.equal(saved.blocks[1].rows[1].cells[0].align,'right');
     assert.deepEqual(saved.blocks[1].rows[0].cells[0].children[0],{type:'text',text:'A',marks:['bold']});
     assert.equal(saved.blocks[1].rows[0].cells[2].children[0].text,'Two\nlines');
+    assert.equal(saved.blocks[1].rows[1].cells.at(-1).align,'center');
+    assert.equal(saved.blocks[1].rows[2].cells.at(-1).align,'center');
     assert.equal(saved.blocks[2].rows[0].cells[0].colSpan,2);assert.equal(saved.blocks[2].rows[1].cells[0].rowSpan,2);
     assert.equal(saved.blocks[2].rows[1].cells[0].header,true);
     assert.equal(saved.blocks[2].rows[1].cells[0].align,'right');

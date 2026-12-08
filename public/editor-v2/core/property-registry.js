@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261208-editor-d-deep-v2';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-deep-v2';
+import { NODE_TYPES } from './schema.js?v=20261208-editor-d-native-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-native-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -62,6 +62,14 @@ const properties = [
   { id: 'size.maxWidth', key: 'maxWidth', group: 'size', label: 'Max. szélesség', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], intrinsicKeywords: ['min-content', 'max-content', 'fit-content', 'none'], units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'size.minHeight', key: 'minHeight', group: 'size', label: 'Min. magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'size.maxHeight', key: 'maxHeight', group: 'size', label: 'Max. magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
+  // Logical sizes use the element's computed writing mode; they override the
+  // corresponding physical declaration in the shared renderer and resize UI.
+  ...[['inlineSize','Sorirányú méret'],['blockSize','Blokkirányú méret'],['minInlineSize','Min. sorirányú méret'],['maxInlineSize','Max. sorirányú méret'],['minBlockSize','Min. blokkirányú méret'],['maxBlockSize','Max. blokkirányú méret']].map(([key,label])=>({
+    id:'size.'+key,key,group:'size',label,type:'dimension',fluidUnits:['px','%','vw','rem'],units:[...(!/^(?:min|max)/.test(key)?['auto']:[]),'px','%','vw','vh','rem'],intrinsicKeywords:['min-content','max-content','fit-content',...(key.startsWith('max')?['none']:[])],appliesTo:nonRootNodeTypes,responsive:true,command:'responsive.set',
+    help:'A méret az írásirány tengelyéhez igazodik. Ha meg van adva, a megfelelő fizikai szélességet vagy magasságot felülírja. A vászon átméretezése ezt a logikai mezőt követi; ellenőrizd a töréspontokat.'
+  })),
+  designControl('typography.writingMode','writingMode','typography','Szöveg és elrendezés tengelye',['horizontal-tb','vertical-rl','vertical-lr'],'A sorok és blokkok tengelyét állítja át, például függőleges szöveghez. A logikai méretek és térközök követik az irányt; a fizikai vászonfogantyúk továbbra is vízszintesen és függőlegesen működnek.'),
+
   { id: 'spacing.margin', key: 'margin', group: 'spacing', label: 'Külső térköz', type: 'box', responsive: true, command: 'responsive.set' },
   { id: 'spacing.padding', key: 'padding', group: 'spacing', label: 'Belső térköz', type: 'box', responsive: true, command: 'responsive.set' },
   { id: 'layout.display', key: 'display', group: 'layout', label: 'Megjelenítés', type: 'select', options: ['block', 'flex', 'grid', 'inline', 'inline-block', 'none'], responsive: true, command: 'responsive.set' },
@@ -309,7 +317,8 @@ const strictDesignControlIds=Object.freeze([
   'border.topColor','border.rightColor','border.bottomColor','border.leftColor',
   ...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['spacing.margin'+side,'spacing.padding'+side]),
   'typography.direction','typography.fontOpticalSizing','typography.fontVariantCaps','typography.fontVariantLigatures',
-  'typography.textAlignLast','typography.whiteSpace','typography.textOverflow','typography.lineClamp'
+  'typography.textAlignLast','typography.whiteSpace','typography.textOverflow','typography.lineClamp',
+  'size.inlineSize','size.blockSize','size.minInlineSize','size.maxInlineSize','size.minBlockSize','size.maxBlockSize','typography.writingMode'
 ]);
 const strictDesignControls=new Map(strictDesignControlIds.map(id=>[getProperty(id).key,getProperty(id)]));
 export const STRICT_DESIGN_STYLE_KEYS=Object.freeze([...strictDesignControls.keys()]);
@@ -317,6 +326,14 @@ export function isAllowlistedDesignControlStyle(key,value,nodeType){
   const property=strictDesignControls.get(key);
   if(!property)return true;
   if((nodeType&&!property.appliesTo.includes(nodeType))||typeof value!=='string')return false;
+  if(property.type==='dimension'){
+    // An imported raw declaration must cross exactly the same typed parser as
+    // an Inspector edit. Reject unitless nonzero lengths and noncanonical CSS.
+    try{
+      const normalized=normalizeInspectorValue(property,value);
+      return normalized===value&&(value==='0'||property.intrinsicKeywords?.includes(value)||value==='auto'||/^(?:clamp|min|max)\(/.test(value)||/^(?:\d+(?:\.\d+)?|\.\d+)(?:px|%|vw|vh|rem)$/.test(value));
+    }catch{return false;}
+  }
   if(property.type==='color'){
     // New edge colors accept only typed color literals, not arbitrary CSS/token references.
     return /^(?:#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})|transparent)$/i.test(value);

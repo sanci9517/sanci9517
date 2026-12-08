@@ -1,8 +1,10 @@
 export const MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION:13;
+export const NEGATED_FORM_CONDITIONS_SCHEMA_VERSION:14;
 export const MAX_FORM_CONDITION_RULES:4;
 export const hasFormCondition:(field:any)=>boolean;
-export function formConditionRules(field:any):Array<{fieldId:string;equals:string|boolean}>;
+export function formConditionRules(field:any):Array<{fieldId:string;equals:string|boolean;operator?:"not_equals"}>;
 export function validFormConditionSource(field:any,source:any):boolean;
+export function canNegateFormCondition(source:any):boolean;
 export function validFormConditionValue(source:any,value:unknown):boolean;
 export function getFormFieldConditionError(definition:any,field:any):{fieldId:string;code:string}|null;
 export function getFormConditionError(definition:any):{fieldId:string;code:string}|null;

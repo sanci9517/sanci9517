@@ -1,7 +1,7 @@
 /* One-page, draft-only media reference replacement plan. Not a binary repair,
  * cross-page migration, string search/replace, or publishing operation. */
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v2';
-import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261208-editor-d-deep-v2';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-native-v1';
+import {IMAGE_MIMES,PLAYABLE_MEDIA_MIMES} from './authored-content.js?v=20261208-editor-d-native-v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 const MAX_VISITS=20000,MAX_DEPTH=24,MAX_REFERENCES=200,MAX_SOURCES=200;

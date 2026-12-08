@@ -191,7 +191,7 @@ test('professional flow, scroll snap, logical spacing and typography controls ar
  const page=()=>activePage(state),node=id=>page().nodes[id],write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
  const layout={display:'grid',gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x proximity',scrollPadding:'24px',paddingInline:'32px',paddingBlock:'16px'};
  const appearance={scrollSnapAlign:'center',scrollSnapStop:'always',scrollMargin:'8px',marginInline:'auto',marginBlock:'12px',wordBreak:'break-all',hyphens:'manual',borderStyle:'solid',borderWidth:'1px',borderTopWidth:'4px',borderRightWidth:'3px',borderBottomWidth:'8px',borderLeftWidth:'0'};
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,53);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,60);
  write(container,'desktop',layout);write(child,'desktop',appearance);
  write(container,'tablet',{gridAutoFlow:'row',scrollSnapType:'y proximity',paddingInline:'16px'});
  write(child,'mobile',{wordBreak:'normal',hyphens:'auto',scrollSnapAlign:'start',borderTopWidth:'2px'});
@@ -275,7 +275,7 @@ test('grid alignment, implicit tracks, edge decoration and numeric typography us
  assert.equal(validatePublishDocument(forged,page().id),'INVALID_INSPECTOR_STYLE');
  invalid.responsive.mobile.borderTopColor='#123';invalid.style.gridAutoRows='80px';
  assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,53);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,60);
 });
 
 test('logical side spacing and plain-text truncation are responsive, lossless, typed and isolated from rich text/containers',async()=>{
@@ -314,4 +314,38 @@ test('logical side spacing and plain-text truncation are responsive, lossless, t
  write(id,'mobile',{lineClamp:'none',textOverflow:undefined,whiteSpace:'break-spaces'});assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'mobile')),{whiteSpace:'break-spaces'});
  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
  execute(state,{type:'history.redo'});assert.equal(node().props.text,full);
+});
+
+test('logical sizing and writing mode use strict responsive fields, preserve physical fallback, and reject forged styles',async()=>{
+ const {validateDraftStructure,validatePublishDocument}=await import('../../../src/core/editor-validation.ts');
+ const state=createEditorState(createDocument()),root=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'section',parentId:root,authored:true}});
+ const id=state.selection.primaryId,read=()=>activePage(state).nodes[id];
+ const write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
+ write(id,'desktop',{width:'240px',height:'100px',inlineSize:'220px',blockSize:'120px',minInlineSize:'0',maxInlineSize:'none',minBlockSize:'80px',maxBlockSize:'240px',writingMode:'horizontal-tb'});
+ write(id,'tablet',{writingMode:'vertical-rl',inlineSize:'150px'});
+ write(id,'mobile',{blockSize:'clamp(80px, 30vw, 160px)'});
+ const resolved=resolveNodeStyle(read(),'mobile');
+ assert.equal(resolved.width,'240px');assert.equal(resolved.inlineSize,'150px');assert.equal(resolved.writingMode,'vertical-rl');
+ const canvas={style:{}};applyNodeStyle(canvas,read(),'mobile');
+ assert.equal(canvas.style.blockSize,'clamp(80px, 30vw, 160px)');
+ assert.ok(Object.keys(canvas.style).indexOf('height')<Object.keys(canvas.style).indexOf('blockSize'));
+ assert.equal(canvas.style.minBlockSize,'80px');assert.equal(canvas.style.maxInlineSize,'none');
+ assert.equal(validateDraftStructure(state.document,activePage(state).id),null);
+ assert.equal(validatePublishDocument(state.document,activePage(state).id),null);
+ const before=structuredClone(state.document);
+ for(const patch of [{inlineSize:'22'},{inlineSize:'-1px'},{maxBlockSize:'url(x)'},{writingMode:'initial'},{minInlineSize:'auto'},{blockSize:'calc(1px + 1%)'},{blockSize:'20px;position:fixed'}]){
+   assert.throws(()=>write(id,'mobile',patch));assert.deepEqual(state.document,before);
+ }
+ assert.throws(()=>write(root,'mobile',{inlineSize:'10px'}));
+ const invalid=structuredClone(state.document),invalidNode=invalid.pages[activePage(state).id].nodes[id];
+ delete invalidNode.metadata.inspectorStyleContract;invalidNode.responsive.mobile.inlineSize='22';
+ assert.equal(resolveNodeStyle(invalidNode,'mobile').inlineSize,'150px');
+ assert.equal(validateDraftStructure(invalid,activePage(state).id),'INVALID_INSPECTOR_STYLE');
+ const snapshot=captureStyleSnapshot(read());
+ for(const key of ['inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize','writingMode']){
+   assert.equal(snapshot.responsive.desktop[key],undefined,'appearance clipboard never changes layout axes');
+ }
+ execute(state,{type:'history.undo'});assert.equal(resolveNodeStyle(read(),'mobile').blockSize,'120px');
+ execute(state,{type:'history.redo'});assert.equal(resolveNodeStyle(read(),'mobile').blockSize,resolved.blockSize);
 });

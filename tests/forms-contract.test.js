@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, FORM_SUBMIT_LABEL_SCHEMA_VERSION, MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, FORM_SUBMIT_LABEL_SCHEMA_VERSION, MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION, NEGATED_FORM_CONDITIONS_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -174,7 +174,7 @@ test("submission defaults apply only to omitted fields, including conditional va
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION + 1; },
+    value => { value.schemaVersion = NEGATED_FORM_CONDITIONS_SCHEMA_VERSION + 1; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -995,4 +995,56 @@ test("v13 rejects malformed, mixed, duplicate, stale and chained condition group
   const def=multipleConditionsDefinition();def.fields[0].conditionGroup={mode:"all",rules:[{fieldId:"interests",equals:"A"},{fieldId:"interests",equals:"B"}]};
   const normalized=normalizeFormDefinition(def);assert.equal(normalized.ok,true,"distinct same-source options are valid typed rules");
   assert.equal(normalizeFormSubmission(normalized.value,{values:{interests:["A","B"]},consentAccepted:true}).code,"FORM_FIELD_REQUIRED");
+});
+
+test("v14 choice negation is explicit and fail-closed on missing, foreign, malformed or duplicate choices",()=>{
+  const raw={...multipleConditionsDefinition(),schemaVersion:14,fields:[
+    {id:"target",type:"text",label:"Érvényes eltérő választás",required:true,condition:{fieldId:"topic",equals:"A",operator:"not_equals"}},
+    {id:"attachment",type:"file",label:"Fájl",required:false,conditionGroup:{mode:"all",rules:[{fieldId:"topic",equals:"A",operator:"not_equals"},{fieldId:"checked",equals:"D",operator:"not_equals"}]}},
+    {id:"topic",type:"radio",label:"Téma",required:false,options:["A","B","C"]},
+    {id:"checked",type:"checkbox_group",label:"Válaszok",required:false,options:["C","D"]},
+    {id:"flag",type:"checkbox",label:"Jelölés",required:false},
+    {id:"legacy",type:"text",label:"Régi",required:false,condition:{fieldId:"flag",equals:false}}
+  ]};
+  assert.equal(normalizeFormDefinition({...raw,schemaVersion:13}).code,"FORM_NEGATED_CONDITIONS_SCHEMA_VERSION_REQUIRED");
+  for(const fields of [raw.fields,[...raw.fields].reverse()]){
+    const normalized=normalizeFormDefinition({...raw,fields});assert.equal(normalized.ok,true);
+    const def=normalized.value;
+    assert.deepEqual(def.fields.find(f=>f.id==="target").condition,raw.fields[0].condition);
+    assert.deepEqual(def.fields.find(f=>f.id==="attachment").conditionGroup,raw.fields[1].conditionGroup);
+    assert.deepEqual(def.fields.find(f=>f.id==="legacy").condition,raw.fields.at(-1).condition);
+    const submit=(values,uploads=[])=>normalizeFormSubmission(def,{values,uploads,consentAccepted:true});
+    assert.equal(submit({}).ok,true,"absent single-choice source never becomes a negative match");
+    assert.equal(submit({topic:""}).ok,true,"blank optional single-choice source hides the target");
+    assert.equal(submit({topic:"A",target:"forged"}).ok,false);
+    assert.equal(submit({topic:"B"}).code,"FORM_FIELD_REQUIRED");
+    assert.equal(submit({topic:" B ",target:"visible"}).ok,true);
+    for(const topic of ["unknown",42,["B"],null,""]){
+      assert.equal(submit({topic,target:"forged"}).ok,false,JSON.stringify(topic));
+    }
+    const uploadId="10000000-0000-4000-8000-000000000001",ref={fieldId:"attachment",uploadId,uploadToken:"a".repeat(32)};
+    for(const checked of [["D"],["C","C"],["unknown"],"C",null]){
+      assert.equal(submit({topic:"B",target:"valid",checked,attachment:[uploadId]},[ref]).ok,false);
+    }
+    for(const checked of [[],[" C "],undefined]){
+      const values={topic:"B",target:"valid",attachment:[uploadId],...(checked===undefined?{}:{checked})};
+      assert.equal(submit(values,[ref]).ok,true,"an empty optional group is a real absence of the excluded choice");
+    }
+  }
+  for(const [mutate,code] of [
+    [v=>v.fields[0].condition.operator="equals","INVALID_FORM_CONDITION_OPERATOR"],
+    [v=>v.fields[0].condition.operator="eval()","INVALID_FORM_CONDITION_OPERATOR"],
+    [v=>v.fields[0].condition={fieldId:"flag",equals:true,operator:"not_equals"},"INVALID_FORM_CONDITION_OPERATOR"],
+    [v=>v.fields[0].condition.equals="stale","INVALID_FORM_CONDITION_VALUE"],
+    [v=>v.fields[1].conditionGroup.rules.push({...v.fields[1].conditionGroup.rules[0]}),"DUPLICATE_FORM_CONDITION_RULE"]
+  ]){
+    const value=structuredClone(raw);mutate(value);assert.equal(normalizeFormDefinition(value).code,code);
+  }
+  const both=structuredClone(raw);both.fields[1].conditionGroup.rules[0]={fieldId:"checked",equals:"D"};
+  // Positive and negative predicates over the same choice are distinct rules.
+  assert.equal(normalizeFormDefinition(both).ok,true);
+  const requiredGroup=structuredClone(raw);requiredGroup.fields.find(f=>f.id==="checked").required=true;
+  const required=normalizeFormDefinition(requiredGroup);assert.equal(required.ok,true);
+  const requiredValues={topic:"B",target:"valid",checked:[]};
+  assert.equal(normalizeFormSubmission(required.value,{values:requiredValues,consentAccepted:true}).code,"FORM_FIELD_REQUIRED");
 });

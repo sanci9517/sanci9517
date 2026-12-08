@@ -1,7 +1,7 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
-import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261208-editor-d-deep-v2';
-import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-deep-v2';
+import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261208-editor-d-native-v1';
+import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-native-v1';
 const focusRequests=new WeakMap();
 const typeLabels={list:'Lista',table:'Táblázat',tabs:'Fülek',accordion:'Lenyitható blokkok',gallery:'Galéria',carousel:'Tartalom-carousel'};
 function recoverAndRestoreFocus(section,nodeId,button,update){

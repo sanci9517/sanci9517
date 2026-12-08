@@ -29,6 +29,18 @@
 .motion-keyframes-frame-heading strong {flex:1 1 80px;font-size:11px;}
 .motion-keyframes-frame-heading .motion-keyframes-field {flex:0 1 68px;}
 .motion-keyframes-frame-heading button {flex:0 1 auto;}
+.motion-keyframes-batch{display:grid;min-inline-size:0;gap:6px;margin:0;padding:7px;border:1px solid var(--border,rgb(140 140 140 / .25));border-radius:5px}
+.motion-keyframes-batch[hidden]{display:none!important}
+.motion-keyframes-batch legend{font-size:12px;font-weight:600;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.motion-keyframes-batch-row{display:flex;flex-wrap:wrap;align-items:end;gap:6px;min-width:0}
+.motion-keyframes-batch-row .motion-keyframes-field{flex:1 1 100px}
+.motion-keyframes-batch-row input,.motion-keyframes-batch button{min-height:44px}
+.motion-keyframes-batch button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.motion-keyframes-batch-choice{display:flex;align-items:center;gap:4px;min-height:44px;padding-inline:4px;cursor:pointer;font-size:11px}
+.motion-keyframes-batch-choice input{width:18px;height:18px;margin:0;accent-color:var(--accent,currentColor)}
+.motion-keyframes-batch-choice:focus-within{outline:2px solid currentColor;outline-offset:1px;border-radius:4px}
+.motion-keyframes-frame[data-motion-batch-selected='true']{border-color:var(--accent,currentColor);box-shadow:inset 3px 0 0 var(--accent,currentColor)}
+.motion-keyframes-marker-handle[data-motion-batch-selected='true']{border-width:2px;border-color:var(--accent,currentColor)}
 /* Native, keyboard-operable timeline scrubber and finger-sized controls. */
 .motion-keyframes-scrub[hidden] {display:none!important;}
 .motion-keyframes-scrub {display:grid;min-width:0;gap:4px;padding-block:6px;}

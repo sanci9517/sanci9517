@@ -6,6 +6,7 @@ import {
   findCanvasAlignment,
   hasValidCanvasParent,
   normalizeCanvasAlignmentPreferences,
+  parseCanvasGridSpacing,
   readCanvasAlignmentPreferences,
   resolveCanvasDragPosition,
   resolveCanvasResizeSize,
@@ -136,4 +137,36 @@ test('proportional snapping uses only the driving axis and bounded guide matches
   assert.equal(locked.snapSource.x,'guide');assert.equal(locked.snapSource.y,null);assert.equal(locked.guides.y,null);
   const bounded=resolveCanvasResizeSize({width:149,height:99,targetRect:{left:0,top:0,right:149,bottom:99},candidates,constraints:{maxWidth:150},ratio:1.5,axis:'width'});
   assert.deepEqual([bounded.width,bounded.height],[150,100]);assert.equal(bounded.guides.x,null);assert.equal(bounded.snapSource.x,null,'a guide beyond author max cannot be reached');
+});
+
+test('physical handle axes preserve authored logical size keys and exact preview rollback across writing modes',async()=>{
+ const {canvasResizePropertyKeys,captureCanvasResizeStyles,restoreCanvasResizeStyles,canvasResizePatch,applyCanvasResizePreview}=await import('../core/canvas-resize-geometry.js');
+ const fake=(writingMode,inlineStyle)=>{const style={...inlineStyle};return {style,offsetWidth:100,offsetHeight:120,ownerDocument:{defaultView:{getComputedStyle:()=>({
+   writingMode,boxSizing:'border-box',width:style[writingMode.startsWith('vertical')?(style.blockSize?'blockSize':'width'):(style.inlineSize?'inlineSize':'width')],height:style[writingMode.startsWith('vertical')?(style.inlineSize?'inlineSize':'height'):(style.blockSize?'blockSize':'height')]
+ })}}}};
+ const horizontal=fake('horizontal-tb',{width:'180px',height:'80px',inlineSize:'150px'});
+ assert.deepEqual(canvasResizePropertyKeys(horizontal),{width:'inlineSize',height:'height'});
+ const initial=captureCanvasResizeStyles(horizontal);
+ assert.deepEqual(applyCanvasResizePreview(horizontal,{width:155,height:90}),{width:155,height:90});
+ assert.deepEqual(canvasResizePatch(horizontal,{width:155,height:90}),{inlineSize:'155px',height:'90px'});
+ assert.equal(horizontal.style.width,'180px','physical fallback remains untouched');
+ restoreCanvasResizeStyles(horizontal,initial);assert.deepEqual(horizontal.style,{width:'180px',height:'80px',inlineSize:'150px'});
+ const vertical=fake('vertical-rl',{width:'180px',height:'80px',inlineSize:'150px',blockSize:'120px'});
+ assert.deepEqual(canvasResizePropertyKeys(vertical),{width:'blockSize',height:'inlineSize'});
+ const saved=captureCanvasResizeStyles(vertical);applyCanvasResizePreview(vertical,{width:140,height:100});
+ assert.deepEqual(canvasResizePatch(vertical,{width:140,height:100}),{blockSize:'140px',inlineSize:'100px'});
+ restoreCanvasResizeStyles(vertical,saved);assert.equal(vertical.style.blockSize,'120px');assert.equal(vertical.style.inlineSize,'150px');
+ const legacy=fake('horizontal-tb',{width:'100px',height:'80px'});
+ assert.deepEqual(canvasResizePropertyKeys(legacy),{width:'width',height:'height'});
+ assert.deepEqual(canvasResizePatch(legacy,{width:110,height:81}),{width:'110px',height:'81px'});
+});
+
+
+test('grid-spacing authoring validates before applying, including integer bounds and exact native input',()=>{
+  for(const [input,expected] of [['4',4],['8',8],['16',16],['64',64],[24,24],['08',8]]){
+    assert.equal(parseCanvasGridSpacing(input),expected,JSON.stringify(input));
+  }
+  for(const invalid of ['',null,undefined,true,{},'3','65','100','4.5','16.0','2e1',' 16 ','-8','+8',Infinity,NaN,7.5]){
+    assert.equal(parseCanvasGridSpacing(invalid),null,String(invalid));
+  }
 });

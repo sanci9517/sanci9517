@@ -202,3 +202,13 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 @media(forced-colors:active){
   .creator-carousel-pills[data-carousel-picker-style=thumbnails]>button[aria-current=true]{border:3px double Highlight;box-shadow:none}
 }
+
+/* Author-selected, native image chooser confined to its open lightbox. It
+   consumes no Page Model state and uses the same resolved image sources. */
+.creator-lightbox button:focus-visible{outline:3px solid #d5c8ff;outline-offset:3px}
+.creator-lightbox-nav button[aria-disabled=true]{opacity:.5;cursor:default}
+.creator-lightbox-thumbnails{display:flex;align-items:stretch;gap:8px;overflow-x:auto;max-width:100%;margin-top:12px;padding:5px;scroll-padding-inline:5px;overscroll-behavior-inline:contain}
+.creator-lightbox-thumbnails button{flex:0 0 88px;min-width:0;padding:5px;display:grid;grid-template-rows:48px auto;gap:4px;line-height:1.1;text-align:center}
+.creator-lightbox-thumbnails button[aria-current=true]{border:2px solid #dacdff;box-shadow:0 0 0 1px #dacdff;background:#4a3971}
+.creator-lightbox-thumbnails button img{width:100%;height:48px;max-height:48px;object-fit:cover;margin:0;border-radius:4px}
+.creator-lightbox-thumbnails button span{font-size:12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
