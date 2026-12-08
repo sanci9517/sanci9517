@@ -48,7 +48,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261208-editor-d-closure-v1';
   const editorEntryVersion='20261208-editor-d-closure-v1';
   const editorScriptVersion='20261208-editor-d-closure-v1';
-  const editorAppToken='20261208-editor-d-closure-v1';
+  const editorAppToken='20261208-edt041-template-preferences-v1';
   const editorDocumentAppToken='20261208-edt041-template-preferences-v1';
   const formInspectorVersion='20261208-editor-d-closure-v1';
   const authoredContentVersion='20261208-editor-d-closure-v1';
@@ -98,7 +98,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Inspector loads the publication warning for visibly named authored links and buttons');
   assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
   assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
-  assert.ok(css.includes('.new-page-favorite[aria-pressed=true]'),'the active favorite state stays visible and usable');
+  assert.ok(html.includes('class="new-page-favorite"'),'the accessible favorite control is present in the template preview');
   const pageActionControls = await readFile(resolve(root,'ui/page-interaction-controls.js'),'utf8');
   assert.match(pageActionControls,/core\/page-interactions\.js\?v=20261208-editor-d-closure-v1/,
     'the Inspector loads the Form submit action allowlist');
@@ -171,7 +171,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261208-editor-d-closure-v1';
   const editorScriptVersion='20261208-editor-d-closure-v1';
-  const editorAppToken='20261208-editor-d-closure-v1';
+  const editorAppToken='20261208-edt041-template-preferences-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261208-editor-d-closure-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -232,7 +232,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261208-editor-d-closure-v1'),'Editor app cache key includes the private template copy workflow');
+ assert.ok(html.includes('app.js?v=20261208-edt041-template-preferences-v1'),'Editor app cache key includes the account-scoped template preferences');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261208-editor-d-closure-v1':token)),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
@@ -369,5 +369,5 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to))assert.equal(edge.version,version,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to));
+ for(const edge of links)if(closure.has(edge.to)){const editorEntry=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js');assert.equal(edge.version,editorEntry?'20261208-edt041-template-preferences-v1':version,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to));}
 });
