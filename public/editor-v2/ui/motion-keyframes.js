@@ -1,5 +1,5 @@
-import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS,
-  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
+import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY,
+  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-closure-v1';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -98,13 +98,31 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     body.replaceChildren();
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
-    const trigger = select([['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor']], draft.trigger, disabled);
+    const trigger = select([['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']], draft.trigger, disabled);
     const duration = numeric(draft.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration, 1, disabled);
     const delay = numeric(draft.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay, 1, disabled);
     const easing = select(MOTION_KEYFRAME_EASINGS.map(value => [value, EASING_LABELS[value]]), draft.easing, disabled);
-    timing.append(field('Indítás', trigger, 'trigger'), field('Időtartam · ms', duration, 'duration'),
-      field('Késleltetés · ms', delay, 'delay'), field('Időzítési görbe', easing, 'easing'));
-    body.append(timing);
+    const durationField=field('Időtartam · ms', duration, 'duration'),delayField=field('Késleltetés · ms', delay, 'delay');
+    const start=numeric(draft.scrollRange?.start??MOTION_SCROLL_RANGE_DEFAULTS.start,0,100,1,disabled),
+      end=numeric(draft.scrollRange?.end??MOTION_SCROLL_RANGE_DEFAULTS.end,0,100,1,disabled);
+    const startField=field('Görgetés kezdete · nézet %',start,'scrollStart'),endField=field('Görgetés vége · nézet %',end,'scrollEnd');
+    const scrollHelp=create('p','Az elem elrendezési felső éle halad át a nézet tetejétől mért kezdő és végső ponton (0–100%, legalább '+MOTION_SCROLL_MIN_SPAN+' százalékpont különbség). A tartományon kívül vagy fókuszban álló az elem; a görgetés visszafelé is követhető. A ms érték csak a külön indított szerkesztői előnézet időtartama, nincs késleltetés. Rögzített vagy sticky környezetben statikus marad. A görgetési átlátszóság legalább 0,25×, hogy tartalom ne váljon teljesen láthatatlanná egy megtartott görgetési pozíción.','content-field-help');
+    scrollHelp.dataset.motionScrollHelp='1';
+    timing.append(field('Indítás', trigger, 'trigger'), durationField,delayField, field('Időzítési görbe', easing, 'easing'),startField,endField);
+    body.append(timing,scrollHelp);
+    let scrollMode=draft.trigger==='scroll-progress',legacyDelay=scrollMode?0:draft.delay;
+    const opacityInputs=[];
+    const syncTrigger=()=>{
+      const nextScroll=trigger.value==='scroll-progress';
+      if(nextScroll&&!scrollMode){legacyDelay=delay.valueAsNumber;delay.value='0';}
+      else if(!nextScroll&&scrollMode)delay.value=String(Number.isFinite(legacyDelay)?legacyDelay:0);
+      scrollMode=nextScroll;
+      delay.disabled=disabled||scrollMode;start.disabled=disabled||!scrollMode;end.disabled=disabled||!scrollMode;
+      for(const input of opacityInputs)input.min=String(scrollMode?MOTION_SCROLL_MIN_OPACITY:0);
+      durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Időtartam · ms';
+      for(const field of [startField,endField,scrollHelp]){field.hidden=!scrollMode;field.style.display=scrollMode?'':'none';}
+    };
+    syncTrigger();
     const timeline = create('div', '', 'motion-keyframes-timeline');
     timeline.setAttribute('aria-hidden', 'true');
     const strip = create('div', '', 'motion-keyframes-strip');
@@ -122,8 +140,8 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
         strip.append(marker);
       }
     };
-    const read = () => ({ trigger: trigger.value, duration: duration.valueAsNumber, delay: delay.valueAsNumber,
-      easing: easing.value, frames: rows.map(row => ({ offset: row.offset.valueAsNumber,
+    const read = () => ({ trigger: trigger.value, duration: duration.valueAsNumber, delay: trigger.value==='scroll-progress'?0:delay.valueAsNumber,
+      ...(trigger.value==='scroll-progress'?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing: easing.value, frames: rows.map(row => ({ offset: row.offset.valueAsNumber,
         ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, row[track.key].valueAsNumber])) })) });
     const readValidated = () => {
       const next = read();
@@ -150,6 +168,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       frameActions.push({ button, operation, index }); return button;
     };
     body.oninput = changed;
+    trigger.onchange=()=>{syncTrigger();changed();};
     for (const [index, frame] of draft.frames.entries()) {
       const first = index === 0, last = index === draft.frames.length - 1;
       const item = create('li', '', 'motion-keyframes-frame'); item.dataset.motionKeyframeIndex = String(index);
@@ -165,7 +184,8 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       item.append(headline);
       const tracks = create('div', '', 'motion-keyframes-tracks');
       for (const track of MOTION_KEYFRAME_TRACKS) {
-        const input = numeric(frame[track.key], track.min, track.max, track.step, disabled || last);
+        const input = numeric(frame[track.key], scrollMode&&track.key==='opacity'?MOTION_SCROLL_MIN_OPACITY:track.min, track.max, track.step, disabled || last);
+        if(track.key==='opacity')opacityInputs.push(input);
         row[track.key] = input;
         tracks.append(field(track.label, input, track.key));
       }

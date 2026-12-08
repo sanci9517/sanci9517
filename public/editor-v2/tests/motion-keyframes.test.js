@@ -185,3 +185,146 @@ test('EDT-040 M2 scrub uses native paused time over the validated active interva
   animation.currentTime = NaN;
   assert.equal(motionKeyframeProgress(animation, timeline), 0);
 });
+
+const scrollTimeline = () => ({ ...defaultMotionKeyframes(), trigger:'scroll-progress', scrollRange:{start:90,end:20}, duration:1000, easing:'linear' });
+
+test('EDT-040 scroll-progress schema is strict, detached and compatible with existing responsive timelines', async () => {
+  const {editMotionFrame,seekMotionKeyframeAnimation,motionScrollProgress}=await import('../core/motion-keyframes.js');
+  const timeline=scrollTimeline(), before=structuredClone(timeline),node=set(sampleNode(),'desktop',timeline);
+  assert.equal(validateMotionTimeline(timeline),true);
+  assert.deepEqual(resolveMotionKeyframes(node,'mobile').timeline,timeline);
+  assert.equal(resolveMotionKeyframes(set(node,'mobile',null),'mobile').timeline,null);
+  assert.deepEqual(resolveMotionKeyframes(set(set(node,'mobile',null),'mobile',undefined),'mobile').timeline,timeline);
+  assert.notEqual(node.metadata.motionKeyframes.desktop.scrollRange,timeline.scrollRange);
+  const added=editMotionFrame(timeline,'insert-after',0);
+  assert.deepEqual(added.timeline.scrollRange,timeline.scrollRange);
+  assert.notEqual(added.timeline.scrollRange,timeline.scrollRange);
+  const animation={currentTime:null,pause(){this.paused=true;}};
+  assert.equal(seekMotionKeyframeAnimation(animation,timeline,50),true);
+  assert.equal(animation.currentTime,500);
+  assert.equal(animation.paused,true);
+  assert.deepEqual(timeline,before);
+  for(const mutate of [
+    t=>delete t.scrollRange,t=>t.delay=1,t=>t.scrollRange={start:10,end:20},
+    t=>t.scrollRange={start:30,end:21},t=>t.scrollRange={start:101,end:20},
+    t=>t.scrollRange={start:90,end:-1},t=>t.scrollRange={start:90.5,end:20},
+    t=>t.scrollRange={start:'90',end:20},t=>t.scrollRange.extra=0,
+    t=>Object.defineProperty(t.scrollRange,'start',{get(){throw Error('accessor executed');}}),
+    t=>t.frames[0].opacity=.249,t=>t.trigger='on-load'
+  ]) {
+    const bad=structuredClone(timeline);mutate(bad);
+    assert.throws(()=>validateMotionTimeline(bad),/^Error: Kulcskockás animáció:/);
+  }
+  const legacy=defaultMotionKeyframes();legacy.frames[0].opacity=0;
+  assert.equal(validateMotionTimeline(legacy),true);
+  const range=timeline.scrollRange;
+  assert.equal(motionScrollProgress(900,1000,range),0);
+  assert.equal(motionScrollProgress(550,1000,range),.5);
+  assert.equal(motionScrollProgress(200,1000,range),1);
+  assert.equal(motionScrollProgress(550,1000,range),.5);
+  assert.equal(motionScrollProgress(275,500,range),.5);
+  assert.equal(motionScrollProgress(901,1000,range),null);
+  assert.equal(motionScrollProgress(199,1000,range),null);
+  assert.equal(motionScrollProgress(0,0,range),null);
+  assert.equal(motionScrollProgress(10,100,{start:20,end:20}),null);
+});
+
+class MotionSurface {
+  constructor(){this.listeners=new Map();}
+  addEventListener(name,fn){if(!this.listeners.has(name))this.listeners.set(name,new Set());this.listeners.get(name).add(fn);}
+  removeEventListener(name,fn){this.listeners.get(name)?.delete(fn);}
+  fire(name,event={}){for(const fn of this.listeners.get(name)||[])fn(event);}
+  count(){return Array.from(this.listeners.values()).reduce((sum,list)=>sum+list.size,0);}
+}
+function scrollFixture() {
+  const queue=new Map(),win=new MotionSurface(),media=new MotionSurface(),doc=new MotionSurface();
+  let next=0,resize;
+  Object.assign(win,{innerHeight:1000,innerWidth:1000,matchMedia:()=>media,getComputedStyle:node=>node.style,
+    requestAnimationFrame:fn=>{queue.set(++next,fn);return next;},cancelAnimationFrame:id=>queue.delete(id),
+    ResizeObserver:class{constructor(fn){resize=this;this.fn=fn;this.observed=[];}observe(el){this.observed.push(el);}disconnect(){this.closed=true;}}});
+  media.matches=false;
+  Object.assign(doc,{defaultView:win,hidden:false,activeElement:null});
+  const make=(parent,top=0,height=100,width=1000)=>{
+    const el=new MotionSurface();
+    Object.assign(el,{ownerDocument:doc,isConnected:true,parentElement:parent,offsetParent:parent,offsetTop:top,offsetLeft:0,offsetWidth:width,offsetHeight:height,
+      clientHeight:height,clientWidth:width,clientTop:0,clientLeft:0,scrollTop:0,scrollLeft:0,dataset:{},
+      style:{display:'block',position:'static',visibility:'visible',overflowX:'visible',overflowY:'visible',opacity:'.6',transform:'matrix(1, 0, 0, 1, 12, 0)'},
+      getBoundingClientRect(){throw Error('transformed viewport rect must not be sampled');},
+      contains(child){for(let x=child;x;x=x.parentElement)if(x===el)return true;return false;},
+      closest(){for(let x=el;x;x=x.parentElement)if(x.hidden)return x;return null;}});
+    return el;
+  };
+  const html=make(null,0,3000),body=make(html,0,3000),root=make(body,0,3000),node=make(root,1200,100,200);
+  html.clientHeight=1000;html.clientWidth=1000;
+  Object.assign(doc,{documentElement:html,body,scrollingElement:html});
+  node.dataset.nodeId='n';root.querySelectorAll=()=>[node];
+  const animations=[];
+  node.animate=(frames,options)=>{const a={frames,options,currentTime:null,paused:0,canceled:0,pause(){this.paused++},cancel(){this.canceled++},finished:new Promise(()=>{})};
+    animations.push(a);return a;};
+  const page={nodes:{n:set(sampleNode(),'desktop',scrollTimeline())}};
+  const flush=()=>{const work=[...queue.values()];queue.clear();work.forEach(fn=>fn());};
+  const scroll=y=>{html.scrollTop=y;win.fire('scroll');};
+  const reduce=matches=>{media.matches=matches;media.fire('change',{matches});};
+  return {queue,win,media,doc,html,body,root,node,animations,page,flush,scroll,reduce,make,get resize(){return resize;}};
+}
+
+test('EDT-040 scroll-progress viewport runtime coalesces events and reverses native paused effects without state writes',async()=>{
+  const {mountPublishedMotionKeyframes}=await import('../core/motion-keyframes.js');
+  const f=scrollFixture(),other=scrollFixture(),before=structuredClone(f.page);
+  const cleanup=mountPublishedMotionKeyframes(f.root,f.page),otherCleanup=mountPublishedMotionKeyframes(other.root,other.page);
+  assert.equal(f.queue.size,1);f.flush();other.flush();
+  assert.equal(f.animations.length,0);
+  f.scroll(650);f.win.fire('resize');f.win.fire('scroll');f.resize.fn();
+  assert.equal(f.queue.size,1,'scroll/resize/resize observer share one frame');
+  f.flush();const a=f.animations[0];
+  assert.equal(a.currentTime,500);assert.equal(a.paused,1);
+  assert.equal(a.options.fill,'none');assert.equal(a.options.delay,0);
+  assert.equal(other.animations.length,0,'independent page root not affected');
+  assert.match(a.frames[0].transform,/matrix\(1, 0, 0, 1, 12, 0\)/);
+  f.scroll(475);f.flush();assert.equal(a.currentTime,250);
+  f.scroll(825);f.flush();assert.equal(a.currentTime,750);
+  assert.equal(f.animations.length,1);
+  f.scroll(1000);f.flush();assert.equal(a.canceled,1,'neutral end removes effect');
+  f.scroll(650);f.flush();assert.equal(f.animations.length,2,'reverse entry recreates effect');
+  f.doc.activeElement=f.node;f.root.fire('focusin',{target:f.node});
+  assert.equal(f.animations[1].canceled,1);
+  f.scroll(675);f.flush();assert.equal(f.animations.length,2);
+  f.doc.activeElement=null;f.root.fire('focusout');f.flush();assert.equal(f.animations.length,3);
+  f.reduce(true);assert.equal(f.animations[2].canceled,1);
+  f.scroll(700);assert.equal(f.queue.size,0);
+  f.reduce(false);f.flush();assert.equal(f.animations.length,4);
+  f.doc.hidden=true;f.doc.fire('visibilitychange');assert.equal(f.animations[3].canceled,1);
+  f.scroll(650);assert.equal(f.queue.size,0);
+  f.doc.hidden=false;f.doc.fire('visibilitychange');f.flush();assert.equal(f.animations.length,5);
+  f.win.fire('pagehide');assert.equal(f.animations[4].canceled,1);
+  f.scroll(600);assert.equal(f.queue.size,0);
+  f.win.fire('pageshow');f.flush();assert.equal(f.animations.length,6);
+  f.scroll(0);assert.equal(f.queue.size,1);cleanup();cleanup();
+  assert.equal(f.animations[5].canceled,1);assert.equal(f.queue.size,0);
+  assert.equal(f.win.count()+f.root.count()+f.doc.count()+f.media.count(),0);assert.equal(f.resize.closed,true);
+  f.scroll(650);f.flush();assert.equal(f.animations.length,6);
+  assert.deepEqual(f.page,before);otherCleanup();
+});
+
+test('EDT-040 scroll-progress layout anchor handles nested scrolling, clipping, static fallback and explicit responsive off',async()=>{
+  const {measureMotionScrollAnchor,mountPublishedMotionKeyframes}=await import('../core/motion-keyframes.js');
+  const f=scrollFixture(),container=f.make(f.root,400,300,300);
+  container.style.overflowY='auto';container.scrollTop=500;
+  Object.assign(f.node,{parentElement:container,offsetParent:container,offsetTop:650});
+  assert.deepEqual(measureMotionScrollAnchor(f.node,f.doc,f.win),{top:550,viewportHeight:1000});
+  container.scrollTop=200;
+  assert.equal(measureMotionScrollAnchor(f.node,f.doc,f.win),null,'clipped child is static');
+  container.scrollTop=500;container.style.position='sticky';
+  assert.equal(measureMotionScrollAnchor(f.node,f.doc,f.win),null);
+  container.style.position='static';f.node.hidden=true;
+  assert.equal(measureMotionScrollAnchor(f.node,f.doc,f.win),null);
+  f.node.hidden=false;delete f.node.animate;
+  const cleanup=mountPublishedMotionKeyframes(f.root,f.page);f.flush();
+  assert.equal(f.animations.length,0,'without WAAPI content stays static');cleanup();
+  const off=scrollFixture();off.page.nodes.n=set(off.page.nodes.n,'mobile',null);
+  const stop=mountPublishedMotionKeyframes(off.root,off.page,'mobile');off.scroll(650);off.flush();
+  assert.equal(off.animations.length,0);assert.equal(off.queue.size,0);stop();
+  const reduced=scrollFixture();reduced.reduce(true);reduced.scroll(650);
+  const stopReduced=mountPublishedMotionKeyframes(reduced.root,reduced.page);reduced.flush();
+  assert.equal(reduced.animations.length,0);reduced.reduce(false);reduced.flush();assert.equal(reduced.animations.length,1);stopReduced();
+});

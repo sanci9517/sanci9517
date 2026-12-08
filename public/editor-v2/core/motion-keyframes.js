@@ -15,7 +15,10 @@ const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`)
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)']);
-export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view']);
+export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'scroll-progress']);
+export const MOTION_SCROLL_RANGE_DEFAULTS = Object.freeze({ start:90, end:20 });
+export const MOTION_SCROLL_MIN_SPAN = 10;
+export const MOTION_SCROLL_MIN_OPACITY = 0.25;
 export const MOTION_KEYFRAME_TRACKS = Object.freeze([
   Object.freeze({ key: 'opacity', label: 'Átlátszóság ×', min: 0, max: 1, step: 0.05, neutral: 1 }),
   Object.freeze({ key: 'x', label: 'X · px', min: -64, max: 64, step: 1, neutral: 0 }),
@@ -25,6 +28,8 @@ export const MOTION_KEYFRAME_TRACKS = Object.freeze([
 ]);
 const FRAME_KEYS = ['offset', ...MOTION_KEYFRAME_TRACKS.map(track => track.key)];
 const TIMELINE_KEYS = ['trigger', 'duration', 'delay', 'easing', 'frames'];
+const SCROLL_TIMELINE_KEYS = [...TIMELINE_KEYS, 'scrollRange'];
+const validScrollRange = range => exact(range, ['start','end']) && integer(range.start,0,100) && integer(range.end,0,100) && range.start-range.end>=MOTION_SCROLL_MIN_SPAN;
 const SCOPE_KEYS = ['version', ...DEVICES];
 export const neutralMotionFrame = offset => ({ offset, ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, track.neutral])) });
 export function defaultMotionKeyframes() {
@@ -35,11 +40,14 @@ export function defaultMotionKeyframes() {
 // Schema is exhaustive and JSON-only. No property names, CSS snippets, easing
 // expressions, composed strings, unbounded timing or duplicate offsets.
 export function validateMotionTimeline(timeline) {
-  if (!exact(timeline, TIMELINE_KEYS)) fail('ismeretlen idővonalmező.');
+  // Inspect the data descriptor rather than invoking an untrusted accessor.
+  const scroll = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'trigger')?.value === 'scroll-progress';
+  if (!exact(timeline, scroll ? SCROLL_TIMELINE_KEYS : TIMELINE_KEYS)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
+  if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
   const frames = timeline.frames;
   if (!Array.isArray(frames) || frames.length < MOTION_KEYFRAME_LIMITS.minFrames || frames.length > MOTION_KEYFRAME_LIMITS.maxFrames ||
       Reflect.ownKeys(frames).length !== frames.length + 1 ||
@@ -51,7 +59,8 @@ export function validateMotionTimeline(timeline) {
     previous = frame.offset;
     if ((index === 0 && frame.offset !== 0) || (index === frames.length - 1 && frame.offset !== 100)) fail('0% és 100% végpont szükséges.');
     for (const track of MOTION_KEYFRAME_TRACKS) {
-      if (!number(frame[track.key], track.min, track.max)) fail(`${track.label}: tartományon kívüli érték.`);
+      const min=scroll&&track.key==='opacity'?MOTION_SCROLL_MIN_OPACITY:track.min;
+      if (!number(frame[track.key], min, track.max)) fail(`${track.label}: tartományon kívüli érték.`);
       if (index === frames.length - 1 && frame[track.key] !== track.neutral) fail('a 100%-os végpont maradjon semleges.');
     }
   }
@@ -208,30 +217,117 @@ export function motionKeyframeProgress(animation, timeline) {
   } catch { return 0; }
 }
 
-// Mount only validated published/preview nodes. This is intentionally a one-shot
-// entrance runtime, not a scroll-driven continuous timeline. A focus, reduced
-// motion preference change, hidden document or cleanup cancels active motion.
-// Reduced motion and missing WAAPI leave authored steady styles visible.
+// Scroll progress is anchored to the untransformed *layout* top edge, not
+// getBoundingClientRect() of an animated element (which would feed the
+// animation's own translate/scale back into the next sample).
+export function motionScrollProgress(top, viewportHeight, range) {
+  if (!Number.isFinite(top) || !Number.isFinite(viewportHeight) || viewportHeight<=0 || !validScrollRange(range)) return null;
+  const start=viewportHeight*range.start/100,end=viewportHeight*range.end/100;
+  const progress=(start-top)/(start-end);
+  return progress>=0 && progress<=1 ? progress : null;
+}
+const finite = value => typeof value==='number' && Number.isFinite(value);
+const clipping = value => ['hidden','clip','auto','scroll','overlay'].includes(value);
+const MAX_LAYOUT_DEPTH=128;
+// A per-frame cache shares ancestor styles/positions and reads every layout
+// before any animation writes. The offset chain intentionally ignores all CSS
+// transforms, including authored transforms. Sticky/fixed contexts have no
+// stable viewport-crossing layout anchor and remain static in this mode.
+export function measureMotionScrollAnchor(element, doc, win, cache={styles:new Map(),rects:new Map()}) {
+  if (!element?.isConnected || !doc?.documentElement || !win || element.closest?.('[hidden]')) return null;
+  const viewportHeight=doc.documentElement.clientHeight||win.innerHeight,viewportWidth=doc.documentElement.clientWidth||win.innerWidth;
+  if (!finite(viewportHeight)||!finite(viewportWidth)||viewportHeight<=0||viewportWidth<=0) return null;
+  const scrolling=doc.scrollingElement||doc.documentElement;
+  const scrollX=finite(scrolling.scrollLeft)?scrolling.scrollLeft:win.scrollX;
+  const scrollY=finite(scrolling.scrollTop)?scrolling.scrollTop:win.scrollY;
+  if(!finite(scrollX)||!finite(scrollY))return null;
+  const styleOf=node=>{
+    if(!cache.styles.has(node))cache.styles.set(node,win.getComputedStyle(node));
+    return cache.styles.get(node);
+  };
+  const rectOf=node=>{
+    if(cache.rects.has(node))return cache.rects.get(node);
+    let x=0,y=0,cursor=node,seen=new Set();
+    while(cursor){
+      if(seen.has(cursor)||seen.size>=MAX_LAYOUT_DEPTH||!finite(cursor.offsetLeft)||!finite(cursor.offsetTop)){cache.rects.set(node,null);return null;}
+      seen.add(cursor);x+=cursor.offsetLeft;y+=cursor.offsetTop;
+      const parent=cursor.offsetParent;
+      if(parent){x+=parent.clientLeft||0;y+=parent.clientTop||0;}
+      else if(cursor!==doc.body&&cursor!==doc.documentElement){cache.rects.set(node,null);return null;}
+      cursor=parent;
+    }
+    // A scroll container need not be an offsetParent (e.g. position:static).
+    // Remove every non-document ancestor scroll once, then viewport scroll.
+    seen=new Set();cursor=node.parentElement;
+    while(cursor){
+      if(seen.has(cursor)||seen.size>=MAX_LAYOUT_DEPTH){cache.rects.set(node,null);return null;}
+      seen.add(cursor);
+      if(cursor!==scrolling){x-=cursor.scrollLeft||0;y-=cursor.scrollTop||0;}
+      cursor=cursor.parentElement;
+    }
+    x-=scrollX;y-=scrollY;
+    const width=node.offsetWidth,height=node.offsetHeight;
+    const rect=finite(x)&&finite(y)&&finite(width)&&finite(height)&&width>0&&height>0?{left:x,top:y,right:x+width,bottom:y+height}:null;
+    cache.rects.set(node,rect);return rect;
+  };
+  try{
+    const rect=rectOf(element);
+    if(!rect||rect.right<=0||rect.left>=viewportWidth||rect.bottom<=0||rect.top>=viewportHeight)return null;
+    const elementStyle=styleOf(element);
+    if(elementStyle.display==='none'||elementStyle.visibility==='hidden'||elementStyle.visibility==='collapse')return null;
+    let visible={left:Math.max(0,rect.left),top:Math.max(0,rect.top),right:Math.min(viewportWidth,rect.right),bottom:Math.min(viewportHeight,rect.bottom)};
+    let cursor=element,seen=new Set();
+    while(cursor){
+      if(seen.has(cursor)||seen.size>=MAX_LAYOUT_DEPTH)return null;
+      seen.add(cursor);
+      const style=styleOf(cursor);
+      if(style.position==='fixed'||style.position==='sticky'||style.display==='none')return null;
+      if(cursor!==element&&cursor!==doc.body&&cursor!==doc.documentElement&&(clipping(style.overflowX)||clipping(style.overflowY))){
+        const ancestor=rectOf(cursor);
+        if(!ancestor)return null;
+        const left=ancestor.left+(cursor.clientLeft||0),top=ancestor.top+(cursor.clientTop||0);
+        if(clipping(style.overflowX)){visible.left=Math.max(visible.left,left);visible.right=Math.min(visible.right,left+cursor.clientWidth);}
+        if(clipping(style.overflowY)){visible.top=Math.max(visible.top,top);visible.bottom=Math.min(visible.bottom,top+cursor.clientHeight);}
+        if(!(visible.right>visible.left&&visible.bottom>visible.top))return null;
+      }
+      cursor=cursor.parentElement;
+    }
+    return {top:rect.top,viewportHeight};
+  }catch{return null;}
+}
+
+// Mount only validated published/preview nodes. Entrance triggers remain
+// one-shot. Scroll-progress samples paused native effects from one bounded
+// event-driven frame; no continuous timer, CSS/layout writes or retained fill.
 export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   if (!root?.isConnected) return () => {};
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
-  const active = new Map();
-  const pending = new Map();
-  let observer = null;
-  let disposed = false;
+  const active = new Map(), pending = new Map(), scrollEntries = new Map();
+  let observer = null, resizeObserver = null, scrollFrame = null;
+  let disposed = false, suspended = false;
   const cancel = element => {
     pending.delete(element); observer?.unobserve(element);
     const animation = active.get(element); active.delete(element);
     try { animation?.cancel(); } catch { /* already stopped */ }
   };
-  const cancelAll = () => {
+  const cancelEntrance = () => {
     for (const element of [...pending.keys(), ...active.keys()]) cancel(element);
   };
+  const cancelScroll = entry => {
+    const animation=entry.animation;entry.animation=null;
+    try{animation?.cancel();}catch{}
+  };
+  const clearScroll = () => {
+    if(scrollFrame!==null){win?.cancelAnimationFrame?.(scrollFrame);scrollFrame=null;}
+    for(const entry of scrollEntries.values())cancelScroll(entry);
+  };
+  const stopAll = () => {cancelEntrance();clearScroll();};
+  const runnable = () => !disposed&&!suspended&&!media?.matches&&!doc.hidden&&root.isConnected;
   const start = (element, timeline) => {
     pending.delete(element); observer?.unobserve(element);
-    if (disposed || media?.matches || doc.hidden || element.contains(doc.activeElement) || !element.isConnected || element.closest('[hidden]')) return;
+    if (!runnable() || element.contains(doc.activeElement) || !element.isConnected || element.closest('[hidden]')) return;
     const animation = playMotionKeyframes(element, timeline);
     if (!animation) return;
     active.set(element, animation);
@@ -242,36 +338,88 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       try { animation.cancel(); } catch { /* no retained effect */ }
     }, () => { if (active.get(element) === animation) active.delete(element); });
   };
+  function sampleScroll(){
+    scrollFrame=null;
+    if(!runnable()){clearScroll();return;}
+    const cache={styles:new Map(),rects:new Map()},samples=[];
+    // Read phase: offset geometry is unaffected by any native effect.
+    for(const [element,entry] of scrollEntries){
+      const anchor=root.contains(element)&&!element.contains(doc.activeElement)&&!entry.failed?measureMotionScrollAnchor(element,doc,win,cache):null;
+      const progress=anchor?motionScrollProgress(anchor.top,anchor.viewportHeight,entry.timeline.scrollRange):null;
+      samples.push({element,entry,progress});
+    }
+    // Effect phase: no layout mutation or unbounded animation retention.
+    for(const {element,entry,progress} of samples){
+      if(progress===null||progress>=1){cancelScroll(entry);continue;}
+      try{
+        if(!entry.animation){
+          const animation=playMotionKeyframes(element,entry.timeline);
+          if(!animation){entry.failed=true;continue;}
+          entry.animation=animation;animation.finished?.catch(()=>{});animation.pause();
+        }
+        entry.animation.currentTime=entry.timeline.duration*progress;
+      }catch{cancelScroll(entry);entry.failed=true;}
+    }
+  }
+  function scheduleScroll(){
+    if(!scrollEntries.size||!runnable()||scrollFrame!==null||typeof win?.requestAnimationFrame!=='function')return;
+    scrollFrame=win.requestAnimationFrame(sampleScroll);
+  }
   const onFocus = event => {
     for (const element of [...active.keys(), ...pending.keys()]) if (element.contains(event.target)) cancel(element);
+    for(const [element,entry] of scrollEntries)if(element.contains(event.target))cancelScroll(entry);
   };
-  const onMedia = event => { if (event.matches) cancelAll(); };
-  const onVisibility = () => { if (doc.hidden) cancelAll(); };
+  const onBlur = () => scheduleScroll();
+  const onMedia = event => { if (event.matches) stopAll();else scheduleScroll(); };
+  const onVisibility = () => { if (doc.hidden) stopAll();else scheduleScroll(); };
+  const onPageHide = () => {suspended=true;stopAll();};
+  const onPageShow = () => {suspended=false;scheduleScroll();};
   media?.addEventListener?.('change', onMedia);
   root.addEventListener('focusin', onFocus);
   doc.addEventListener('visibilitychange', onVisibility);
-  if (!media?.matches && !doc.hidden) {
-    const canObserve = typeof win?.IntersectionObserver === 'function';
-    if (canObserve) observer = new win.IntersectionObserver(entries => {
-      for (const entry of entries) if (entry.isIntersecting && pending.has(entry.target)) start(entry.target, pending.get(entry.target));
-    }, { threshold: 0 });
-    let count = 0;
-    for (const element of root.querySelectorAll('.visual-editor-node[data-node-id], .creator-node[data-node-id]')) {
-      const id = element.dataset.nodeId;
-      const node = own(page?.nodes || {}, id) ? page.nodes[id] : null;
-      const { timeline } = resolveMotionKeyframes(node, device);
-      if (!timeline || ++count > MOTION_KEYFRAME_LIMITS.maxNodes) continue;
-      // Marker may also be emitted at initial HTML render, preventing the
-      // legacy CSS preset and custom animation from playing simultaneously.
-      element.dataset.motionKeyframes = '1';
+  const canObserve = typeof win?.IntersectionObserver === 'function';
+  if (runnable()&&canObserve) observer = new win.IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting && pending.has(entry.target)) start(entry.target, pending.get(entry.target));
+  }, { threshold: 0 });
+  let count = 0;
+  for (const element of root.querySelectorAll('.visual-editor-node[data-node-id], .creator-node[data-node-id]')) {
+    const id = element.dataset.nodeId;
+    const node = own(page?.nodes || {}, id) ? page.nodes[id] : null;
+    const { timeline } = resolveMotionKeyframes(node, device);
+    if (!timeline || ++count > MOTION_KEYFRAME_LIMITS.maxNodes) continue;
+    // Marker may also be emitted at initial HTML render, preventing the
+    // legacy CSS preset and custom animation from playing simultaneously.
+    element.dataset.motionKeyframes = '1';
+    if(timeline.trigger==='scroll-progress'){
+      const effect=MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+      if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
+    }else if(runnable()){
       if (timeline.trigger === 'in-view' && observer) { pending.set(element, timeline); observer.observe(element); }
       else start(element, timeline);
     }
   }
+  // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
+  // Capturing scroll also handles nested native scroll containers.
+  if(scrollEntries.size){
+    win?.addEventListener?.('scroll',scheduleScroll,{passive:true,capture:true});
+    win?.addEventListener?.('resize',scheduleScroll,{passive:true});
+    win?.addEventListener?.('pagehide',onPageHide);
+    win?.addEventListener?.('pageshow',onPageShow);
+    root.addEventListener('focusout',onBlur);
+    root.addEventListener('load',scheduleScroll,true);
+    if(typeof win?.ResizeObserver==='function'){
+      try{resizeObserver=new win.ResizeObserver(scheduleScroll);resizeObserver.observe(root);for(const element of scrollEntries.keys())resizeObserver.observe(element);}catch{resizeObserver?.disconnect();resizeObserver=null;}
+    }
+    scheduleScroll();
+  }
   return () => {
-    disposed = true; cancelAll(); observer?.disconnect();
+    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();
     media?.removeEventListener?.('change', onMedia);
     root.removeEventListener('focusin', onFocus);
+    root.removeEventListener('focusout',onBlur);root.removeEventListener('load',scheduleScroll,true);
     doc.removeEventListener('visibilitychange', onVisibility);
+    win?.removeEventListener?.('scroll',scheduleScroll,true);
+    win?.removeEventListener?.('resize',scheduleScroll);
+    win?.removeEventListener?.('pagehide',onPageHide);win?.removeEventListener?.('pageshow',onPageShow);
   };
 }

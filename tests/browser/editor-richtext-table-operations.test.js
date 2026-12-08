@@ -58,7 +58,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await caret('p:first-child');
     await page.getByRole('tab',{name:'Bekezdés'}).click();
     assert.equal(await action('merge-right').isDisabled(),true,'table tools are inactive outside a cell');
-    for(const name of ['cell-header','cell-data','cell-align-center'])assert.equal(await action(name).isDisabled(),true);
+    for(const name of ['cell-header','cell-data','cell-align-center','move-row-up','move-row-down','move-column-left','move-column-right'])assert.equal(await action(name).isDisabled(),true);
     await click('insert-table');
     assert.equal(await editor.locator('table').count(),2);
     assert.deepEqual(await physicalText(editor.locator('table').first()),[['',''],['','']]);
@@ -76,7 +76,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.keyboard.press('Backspace');assert.deepEqual(await matrix(table()),beforeCross,'native cross-cell deletion must not damage the table');
     assert.match(await page.locator('.richtext-format-feedback').textContent(),/Több táblázatcellát/);
     assert.equal(await action('merge-right').isDisabled(),true,'cross-cell range is not an exact active cell');
-    for(const name of ['cell-header','cell-data','cell-align-center'])assert.equal(await action(name).isDisabled(),true);
+    for(const name of ['cell-header','cell-data','cell-align-center','move-row-up','move-row-down','move-column-left','move-column-right'])assert.equal(await action(name).isDisabled(),true);
     await caret('table:last-of-type tr:first-child th:first-child');
     await click('merge-right');
     assert.deepEqual(await physicalText(table()),[['A\nB'],['C','D']]);
@@ -104,7 +104,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // Physical-cell keyboard traversal must skip spans, avoid changing the
     // model, and leave the normal browser Tab action at both table edges.
     const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
-      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-completion-v1');
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-closure-v1');
       return getRichTextTableCellSelection(el);
     });
     const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{
@@ -184,6 +184,41 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.locator('#redo').evaluate(b=>b.click());
     await page.waitForFunction(()=>document.querySelector('.richtext-editor-surface table:last-of-type tr:nth-child(2) th')?.style.textAlign==='right');
     await waitForRestoredCell();
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    // Move the selected merged cell's logical column, keeping the header
+    // spanning both columns, its row span, semantic style, and backward range.
+    const beforeMove=await matrix(table());
+    assert.equal(await action('move-row-up').isDisabled(),true,'a row swap that would split the rowspan is unavailable');
+    assert.equal(await action('move-column-left').isDisabled(),true,'the first column has no left neighbor');
+    await click('move-column-right');
+    const movedColumnBookmark={...selectedBookmark,target:{blockIndex:2,rowIndex:1,cellIndex:1}};
+    assert.deepEqual(await physicalText(table()),[['A\nB'],['D','C'],['']]);
+    assert.equal(await changedCell().getAttribute('rowspan'),'2');
+    assert.equal(await changedCell().evaluate(cell=>cell.style.textAlign),'right');
+    assert.equal(await table().locator('th').first().getAttribute('colspan'),'2');
+    assert.deepEqual(await bookmark(),movedColumnBookmark);
+    const movedColumnMatrix=await matrix(table());
+    assert.deepEqual(await matrix(canvasTable()),movedColumnMatrix);
+    await page.locator('#undo').evaluate(b=>b.click());await waitForRestoredCell();
+    assert.deepEqual(await matrix(table()),beforeMove);
+    assert.deepEqual(await bookmark(),selectedBookmark,'Undo follows the moved physical cell, not the original index');
+    await page.locator('#redo').evaluate(b=>b.click());await waitForRestoredCell();
+    assert.deepEqual(await matrix(table()),movedColumnMatrix);
+    assert.deepEqual(await bookmark(),movedColumnBookmark,'Redo follows the same backward cell selection');
+    await click('move-column-left');
+    assert.deepEqual(await matrix(table()),beforeMove);
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    // A row move wholly inside the selected cell's covered rows is valid:
+    // only its neighboring logical slots change, not the merged origin.
+    await click('move-row-down');
+    assert.deepEqual(await physicalText(table()),[['A\nB'],['C',''],['D']]);
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    const movedRowMatrix=await matrix(table());
+    await page.locator('#undo').evaluate(b=>b.click());await waitForRestoredCell();
+    assert.deepEqual(await matrix(table()),beforeMove);
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    await page.locator('#redo').evaluate(b=>b.click());await waitForRestoredCell();
+    assert.deepEqual(await matrix(table()),movedRowMatrix);
     assert.deepEqual(await bookmark(),selectedBookmark);
     const expected=await matrix(table());assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
     await page.locator('#save').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));

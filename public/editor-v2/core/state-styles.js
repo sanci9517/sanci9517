@@ -1,7 +1,7 @@
-import {getProperty} from './property-registry.js?v=20261208-editor-d-completion-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-completion-v1';
+import {getProperty} from './property-registry.js?v=20261208-editor-d-closure-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-closure-v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-completion-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-closure-v1';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep
@@ -16,12 +16,15 @@ export const STATE_PROPERTY_IDS=Object.freeze([
   'transform.origin','transform.translate'
 ]);
 export const GRADIENTS=Object.freeze(['none','linear-gradient(135deg, #7047eb 0%, #17b8a6 100%)','linear-gradient(135deg, #111827 0%, #475569 100%)','linear-gradient(135deg, #fb7185 0%, #fbbf24 100%)','linear-gradient(180deg, #ffffff 0%, #e0e7ff 100%)']);
-// Cascade order: persistent expansion is the baseline; pointer hover, press,
-// and finally keyboard focus may temporarily override the same properties.
-export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible']);
+// Cascade order: expansion, pointer, keyboard focus, then the real Form
+// lifecycle. Its explicit status wins conflicting decorative properties while
+// the native keyboard focus outline remains available. Only one Form state
+// may exist per mount at a time.
+const FORM_STATES=Object.freeze(['loading','submitting','success','error']);
+export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible',...FORM_STATES]);
 const DEVICES=['desktop','tablet','mobile'];
 const LEGACY_STATES=['hover','focus-visible'];
-const NEW_STATES=['expanded','active'];
+const NEW_STATES=['expanded','active',...FORM_STATES];
 const activeType=node=>['button','link','submit'].includes(node?.type);
 const expandedType=node=>node?.type==='accordion'||(node?.metadata?.contentVersion===1&&['dropdown','modal'].includes(node?.type));
 function isNativeAction(node){
@@ -36,12 +39,14 @@ function isNativeAction(node){
 function isNativeDisclosure(node){
   return expandedType(node)&&node.accessibility?.decorative!==true&&(node.metadata?.contentVersion===1||!!node.props?.contentModel);
 }
+const formType=node=>node?.type==='form'&&node.metadata?.contentVersion===1;
+const isNativeForm=node=>formType(node)&&node.accessibility?.decorative!==true&&node.props?.formBindingVersion===1&&typeof node.props?.formId==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(node.props.formId);
 /** Expose only states backed by the element's actual public semantics. */
 export function listNodeStates(node){
   // Preserve the established hover/focus UI order independently of cascade.
-  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[])];
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[]),...(isNativeForm(node)?FORM_STATES:[])];
 }
-const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node));
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node))||(FORM_STATES.includes(state)&&formType(node));
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
@@ -116,6 +121,7 @@ export function hasStateStyles(node,state,device='desktop'){
 // The two Canvas hosts are explicit and cannot match arbitrary descendants.
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
+  if(FORM_STATES.includes(state))return `${base}:has(> :where(.creator-public-form)[data-creator-form-state="${state}"])`;
   if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active:where(:not([data-creator-touch-input]))`;
   if(state==='expanded'){
     if(node.type==='modal')return `${base}:has(> :where(.creator-modal) > :where(dialog.creator-modal-dialog)[open])`;
@@ -144,7 +150,7 @@ export function buildStateStyles(page,device='desktop'){
       if(state==='hover'){
         if(visual)css+=`${preview}{${visual}}@media (hover: hover){${actual}{${visual}}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}}@media (hover: hover) and (prefers-reduced-motion: no-preference){${actual}{${motion}}}`;
-      }else if(state==='expanded'){
+      }else if(state==='expanded'||FORM_STATES.includes(state)){
         // A browser without :has can still render the explicit preview rule.
         if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;

@@ -1,7 +1,7 @@
-import {getNode,getChildren} from './schema.js?v=20261208-editor-d-completion-v1';
-import {getProperty,listProperties} from './property-registry.js?v=20261208-editor-d-completion-v1';
+import {getNode,getChildren} from './schema.js?v=20261208-editor-d-closure-v1';
+import {getProperty,listProperties} from './property-registry.js?v=20261208-editor-d-closure-v1';
 
-import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
+import {MOTION_KEYFRAME_LIMITS,patchMotionKeyframes,resolveMotionKeyframes,validatePageMotionKeyframes,validateMotionTimeline} from './motion-keyframes.js?v=20261208-editor-d-closure-v1';
 
 const devices=new Set(['desktop','tablet','mobile']);
 export const MOTION_BATCH_LIMIT=100;

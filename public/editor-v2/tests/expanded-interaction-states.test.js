@@ -16,7 +16,7 @@ function add(state,type,props={},extra={}){execute(state,{type:'element.add',pay
 function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
 
 test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
-  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible']);
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible','loading','submitting','success','error']);
   for(const type of ['root','text','heading','image','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
   assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active']);
   assert.deepEqual(listNodeStates(authored('link',{href:''})),baseline);
@@ -79,4 +79,44 @@ test('subtree duplicate, clipboard and canonical component snapshots retain new 
   const snapshot=captureEditorBlock(state.document,section);
   const canonical=validateLibrarySnapshot(snapshot,state.document.siteId);assert.deepEqual(canonical.clipboard.nodes[button].states,original()[0]);assert.deepEqual(canonical.clipboard.nodes[accordion].states,original()[1]);
   assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+});
+
+const formLifecycle=['loading','submitting','success','error'];
+const boundFormProps={formId:'11111111-1111-4111-8111-111111111111',formBindingVersion:1};
+test('bound Form-only lifecycle styles are typed, responsive, explicit in preview and fail closed for inactive bindings',()=>{
+  const state=make(),form=add(state,'form',boundFormProps),second=add(state,'form',boundFormProps),text=add(state,'text');
+  const page=()=>activePage(state),node=()=>page().nodes[form];
+  assert.deepEqual(listNodeStates(node()),[...baseline,...formLifecycle]);
+  for(const candidate of [authored('form'),authored('form',{...boundFormProps,formId:'-'.repeat(36)}),authored('form',{...boundFormProps,formBindingVersion:2}),{...authored('form',boundFormProps),accessibility:{decorative:true}},authored('text',boundFormProps)]){
+    assert.deepEqual(listNodeStates(candidate),baseline);assert.throws(()=>normalizeStatePatch(candidate,'success','desktop',{color:'#123456'}));
+  }
+  for(const [index,mode] of formLifecycle.entries()){
+    style(state,form,mode,'desktop',{backgroundColor:'#12345'+index,scale:'0.95'});
+    style(state,form,mode,'tablet',{backgroundColor:'#34567'+index});
+    assert.equal(hasStateStyles(node(),mode,'mobile'),true);
+  }
+  style(state,form,'hover','desktop',{backgroundColor:'#abcdef'});
+  style(state,form,'focus-visible','desktop',{backgroundColor:'#abcdef'});
+  const css=buildStateStyles(page(),'mobile');
+  for(const [index,mode] of formLifecycle.entries()){
+    assert.match(css,new RegExp(`\\[data-editor-state="${mode}"\\]`));
+    assert.ok(css.includes(`.creator-state-enabled[data-node-id="${form}"]:not([data-editor-state]):has(> :where(.creator-public-form)[data-creator-form-state="${mode}"])`));
+    assert.ok(css.includes('background-color:#34567'+index+'!important'));
+    assert.ok(css.indexOf(`[data-editor-state="${mode}"]`)>css.indexOf('[data-editor-state="focus-visible"]'));
+  }
+  assert.ok(!css.includes(`[data-node-id="${second}"]`),'same form binding cannot leak to a second node');
+  assert.ok(!css.includes(`[data-node-id="${text}"]`));
+  assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);
+  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+  const snap=captureEditorBlock(state.document,form);const canonical=validateLibrarySnapshot(snap,state.document.siteId);
+  assert.deepEqual(canonical.clipboard.nodes[form].states,node().states);
+  assert.equal(Object.hasOwn(canonical.clipboard.nodes[form],'creatorFormState'),false);
+  for(const mode of formLifecycle){
+    const clone=structuredClone(node());clone.states={[mode]:{desktop:{backgroundColor:'red;display:none'}}};
+    assert.throws(()=>validateStateStyles(clone));assert.equal(buildStateStyles({nodes:{[form]:clone}},'desktop'),'');
+    const unrelated={...clone,type:'text'};assert.throws(()=>validateStateStyles(unrelated));assert.equal(buildStateStyles({nodes:{[form]:unrelated}},'desktop'),'');
+  }
+  execute(state,{type:'element.update',payload:{nodeId:form,patch:{props:{...node().props,formId:''}}}});
+  assert.deepEqual(listNodeStates(node()),baseline);assert.equal(hasStateStyles(node(),'success'),false);assert.doesNotThrow(()=>validateStateStyles(node()));
+  execute(state,{type:'history.undo'});assert.equal(hasStateStyles(node(),'success'),true);
 });

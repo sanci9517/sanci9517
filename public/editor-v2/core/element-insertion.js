@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261208-editor-d-completion-v1';
+import {canContain,getNode} from './schema.js?v=20261208-editor-d-closure-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

@@ -65,3 +65,8 @@
 .motion-preview-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 .motion-preview-actions button,.bulk-motion-controls button[data-bulk-motion-apply]{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .bulk-motion-controls select{width:100%;min-width:0;min-height:44px}
+
+.media-reference-location{overflow-wrap:anywhere;min-width:0}
+.media-reference-location p{margin:4px 0}
+.media-reference-navigate{white-space:normal;max-width:100%;min-height:44px}
+.media-reference-preview{overflow-wrap:anywhere}

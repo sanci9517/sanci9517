@@ -23,3 +23,36 @@ test('typed motion and state metadata are validated at both draft and publicatio
  check(node=>{node.metadata.stateVersion=1;node.states={hover:{desktop:{color:'red;display:none'}}}},'INVALID_EDITOR_CONTENT');
  check(node=>{node.metadata.stateVersion=1;node.states={expanded:{desktop:{width:'0px'}}}},'INVALID_EDITOR_CONTENT');
 });
+
+test('native Form state styles pass typed Save and Publish validation, unrelated or unsafe lifecycle states do not',()=>{
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'form',authored:true,props:{formId:'11111111-1111-4111-8111-111111111111',formBindingVersion:1,ariaLabel:'Kapcsolat'}}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;
+ for(const lifecycle of ['loading','submitting','success','error'])execute(state,{type:'states.set',payload:{nodeId,state:lifecycle,device:'desktop',patch:{backgroundColor:'#123456',scale:'0.95'}}});
+ const check=(edit,expected)=>{
+  const doc=structuredClone(state.document),node=doc.pages[id].nodes[nodeId];edit(node);
+  const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);
+ };
+ check(()=>{},null);
+ check(node=>node.states.success.desktop.color='red;display:none','INVALID_EDITOR_CONTENT');
+ check(node=>node.states.error.desktop.width='0px','INVALID_EDITOR_CONTENT');
+ check(node=>node.states.loading={color:'#fff'},'INVALID_EDITOR_CONTENT');
+ check(node=>node.type='text','INVALID_EDITOR_CONTENT');
+});
+
+test('scroll-progress ranges pass typed Save and Publish validation, unsafe or malformed ranges do not',()=>{
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;
+ const timeline={...defaultMotionKeyframes(),trigger:'scroll-progress',scrollRange:{start:90,end:20}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:timeline}});
+ const check=(edit,expected)=>{
+  const doc=structuredClone(state.document),value=doc.pages[id].nodes[nodeId].metadata.motionKeyframes.desktop;edit(value);
+  const before=structuredClone(doc);
+  assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);
+  assert.deepEqual(doc,before);
+ };
+ check(()=>{},null);
+ for(const edit of [t=>delete t.scrollRange,t=>t.scrollRange.end=95,t=>t.scrollRange.start=101,t=>t.scrollRange.raw='url(x)',t=>t.delay=1,t=>t.frames[0].opacity=0])
+  check(edit,'INVALID_MOTION_KEYFRAMES');
+});

@@ -1,20 +1,20 @@
-import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261208-editor-d-completion-v1';
+import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261208-editor-d-closure-v1';
 import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261208-editor-d-completion-v1';
+import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261208-editor-d-closure-v1';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1';
-import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-completion-v1';
+import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-closure-v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261208-editor-d-completion-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261208-editor-d-closure-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
-import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-parallel-v2";
+import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-closure-v1";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261208-editor-d-completion-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261208-editor-d-completion-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261208-editor-d-completion-v1";
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261208-editor-d-closure-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261208-editor-d-closure-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261208-editor-d-closure-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
@@ -24,16 +24,16 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261208-editor-d-completion-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261208-editor-d-closure-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261208-editor-d-completion-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261208-editor-d-closure-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek,weekScheduleDays,scheduleCalendarFile} from "../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js?v=20261205-runtime-parity-v1";
-import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261208-editor-d-completion-v1";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261208-editor-d-completion-v1";
+import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261208-editor-d-closure-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261208-editor-d-closure-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261208-editor-d-completion-v1";
+import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261208-editor-d-closure-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -450,7 +450,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(!preview&&lastRenderedFormPage===pageSignature){
    for(const mount of host.querySelectorAll(publicFormMountSelector)){
     const key=publicFormMountKey(mount),form=mount.querySelector('form[data-public-form-runtime="1"]');
-    if(key&&form)saved.set(key,{form,focused:form.contains(document.activeElement)?document.activeElement:null});
+    if(key&&form)saved.set(key,{form,state:mount.dataset.creatorFormState,focused:form.contains(document.activeElement)?document.activeElement:null});
    }
   }
   lastRenderedFormPage=preview?null:pageSignature;
@@ -524,25 +524,34 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  function restorePublicForms(host,saved){
   for(const mount of host.querySelectorAll(publicFormMountSelector)){
    const entry=saved.get(publicFormMountKey(mount));if(!entry)continue;
-   mount.replaceChildren(entry.form);mount.dataset.formInitialized='1';
+   mount.replaceChildren(entry.form);mount.dataset.formInitialized='1';setPublicFormState(mount,entry.state);
    if(entry.focused&&!entry.focused.disabled&&document.activeElement===document.body)entry.focused.focus({preventScroll:true});
   }
  }
+ // The single-valued lifecycle marker lives on the actual Form mount, never
+ // the Page Model. It contains no submitted values, provider codes or IDs.
+ const publicFormStates=new Set(['loading','submitting','success','error']);
+ function setPublicFormState(mount,state){
+  if(!mount?.isConnected)return;
+  if(publicFormStates.has(state))mount.dataset.creatorFormState=state;else delete mount.dataset.creatorFormState;
+ }
  async function activatePublicForms(host,{preview=false}={}){
- if(preview){for(const mount of host.querySelectorAll("[data-public-form-id][data-public-page-id]")){const note=document.createElement("p");note.setAttribute("role","note");note.textContent="Az űrlap beküldése előnézetben ki van kapcsolva.";mount.replaceChildren(note)}return}
+ if(preview){for(const mount of host.querySelectorAll("[data-public-form-id][data-public-page-id]")){const note=document.createElement("p");note.setAttribute("role","note");note.textContent="Az űrlap beküldése előnézetben ki van kapcsolva.";setPublicFormState(mount);mount.replaceChildren(note)}return}
 
- for(const mount of host.querySelectorAll(publicFormMountSelector)){
-  if(!mount.isConnected||mount.dataset.formInitialized==='1')continue;
-  mount.dataset.formInitialized='1';mount.setAttribute('aria-busy','true');
+ // Load independent instances concurrently; a stalled form cannot hold a
+ // neighboring form in a false idle state or delay its controls.
+ await Promise.all([...host.querySelectorAll(publicFormMountSelector)].map(async mount=>{
+  if(!mount.isConnected||mount.dataset.formInitialized==='1')return;
+  mount.dataset.formInitialized='1';mount.setAttribute('aria-busy','true');setPublicFormState(mount,'loading');
   const loading=document.createElement('p');loading.setAttribute('role','status');loading.textContent='Űrlap betöltése…';mount.replaceChildren(loading);
   const formId=mount.dataset.publicFormId,pageId=mount.dataset.publicPageId;
-  const showError=(retryable=true)=>{if(!mount.isConnected)return;mount.removeAttribute('aria-busy');mount.replaceChildren();const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Az űrlap most nem érhető el. Próbáld újra később.';mount.append(message);if(retryable){const retry=document.createElement('button');retry.type='button';retry.className='creator-form-retry';retry.textContent='Űrlap újrapróbálása';retry.addEventListener('click',()=>{if(!mount.isConnected)return;delete mount.dataset.formInitialized;void activatePublicForms(host)});mount.append(retry)}};
-  if(!/^[0-9a-f-]{36}$/i.test(formId||'')||!/^[0-9a-f-]{36}$/i.test(pageId||'')){showError(false);continue}
+  const showError=(retryable=true)=>{if(!mount.isConnected)return;mount.removeAttribute('aria-busy');setPublicFormState(mount,'error');mount.replaceChildren();const message=document.createElement('p');message.setAttribute('role','status');message.textContent='Az űrlap most nem érhető el. Próbáld újra később.';mount.append(message);if(retryable){const retry=document.createElement('button');retry.type='button';retry.className='creator-form-retry';retry.textContent='Űrlap újrapróbálása';retry.addEventListener('click',()=>{if(!mount.isConnected)return;delete mount.dataset.formInitialized;void activatePublicForms(host)});mount.append(retry)}};
+  if(!/^[0-9a-f-]{36}$/i.test(formId||'')||!/^[0-9a-f-]{36}$/i.test(pageId||'')){showError(false);return}
   try{
    const response=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{cache:'no-store',credentials:'same-origin'});
    const payload=await response.json().catch(()=>null);
    if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields)||!Number.isSafeInteger(payload.data.version)||payload.data.version<1)throw new Error('form-load-failed');
-   if(!mount.isConnected)continue;
+   if(!mount.isConnected)return;
    const data=payload.data,definition=data.definition,formVersion=data.version,form=document.createElement('form');form.className='creator-form';form.noValidate=true;form.dataset.publicFormRuntime='1';const formInstanceId=++nextPublicFormInstanceId;
    const heading=document.createElement('h2');heading.textContent=definition.name;form.append(heading);
    const errorSummary=document.createElement('div');errorSummary.className='creator-form-error-summary';errorSummary.setAttribute('role','alert');errorSummary.setAttribute('aria-live','assertive');errorSummary.setAttribute('aria-atomic','true');errorSummary.tabIndex=-1;errorSummary.hidden=true;
@@ -614,7 +623,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    const trapWrap=document.createElement('div');trapWrap.className='creator-form-honeypot';trapWrap.setAttribute('aria-hidden','true');
    const trap=document.createElement('input');trap.type='text';trap.name='website';trap.tabIndex=-1;trap.autocomplete='off';trapWrap.append(trap);form.append(trapWrap);
    const status=document.createElement('p');status.className='creator-form-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');const failureMessage=typeof definition.errorMessage==='string'&&definition.errorMessage.trim()?definition.errorMessage.trim():'A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.';
-   const submit=document.createElement('button');submit.type='submit';submit.textContent=typeof definition.submitLabel==='string'&&definition.submitLabel.trim()&&definition.submitLabel.length<=120?definition.submitLabel.trim():'Küldés';form.append(submit,status);mount.replaceChildren(form);mount.removeAttribute('aria-busy');
+   const submit=document.createElement('button');submit.type='submit';submit.textContent=typeof definition.submitLabel==='string'&&definition.submitLabel.trim()&&definition.submitLabel.length<=120?definition.submitLabel.trim():'Küldés';form.append(submit,status);mount.replaceChildren(form);mount.removeAttribute('aria-busy');setPublicFormState(mount);
+   // Responsive redraw preserves the form but replaces the outer mount.
+   // Resolve its current location, not the original loader's detached mount.
+   const formMount=()=>form.closest(publicFormMountSelector);
+   const formState=value=>setPublicFormState(formMount(),value);
    // Keep one opaque request key for a retry after an ambiguous network
    // failure. A changed payload or accepted submission starts a new attempt.
    let pendingSubmission=null;
@@ -745,8 +758,12 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     if(focus&&errors.length)errorSummary.focus();
     return errors.length===0;
    };
-    form.addEventListener('input',()=>{updateConditionalFields();syncTextValidity();if(!errorSummary.hidden)updateValidationErrors()});
-    form.addEventListener('change',()=>{updateConditionalFields();syncTextValidity();if(!errorSummary.hidden)updateValidationErrors()});
+    const onFormEdit=()=>{updateConditionalFields();syncTextValidity();if(!errorSummary.hidden)updateValidationErrors();
+     const current=formMount()?.dataset.creatorFormState;
+     if(!submissionInFlight&&(current==='success'||(current==='error'&&errorSummary.hidden))){formState();status.textContent=''}
+    };
+    form.addEventListener('input',onFormEdit);
+    form.addEventListener('change',onFormEdit);
    const prepareFileUploads=async()=>{
     const selected=definition.fields.filter(field=>field.type==='file'&&!fieldWrappers.get(field.id)?.hidden&&(fieldControls.get(field.id)?.files?.[0]||fileUploads.has(field.id)));
     if(selected.length>3){status.textContent='Egy beküldéshez legfeljebb három fájl csatolható.';return null}
@@ -777,20 +794,22 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     return uploads;
    };
    form.addEventListener('submit',async event=>{
-     event.preventDefault();if(submissionInFlight)return;updateConditionalFields();syncTextValidity();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;form.setAttribute('aria-busy','true');const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
+     event.preventDefault();if(submissionInFlight||!form.isConnected)return;updateConditionalFields();syncTextValidity();if(!form.checkValidity()){status.textContent='';formState('error');updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;formState('submitting');form.setAttribute('aria-busy','true');const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
+    try{
      const uploads=await prepareFileUploads();
-     if(!uploads){for(const [index,control] of [...form.elements].entries())control.disabled=disabledBeforeSubmit[index];submissionInFlight=false;form.removeAttribute('aria-busy');return}
+     if(!uploads||!form.isConnected){formState('error');return}
      const uploadIds=new Map(uploads.map(upload=>[upload.fieldId,upload.uploadId]));
      const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>{const field=definition.fields.find(candidate=>candidate.id===id);return [id,field?.type==='file'?(uploadIds.has(id)?[uploadIds.get(id)]:[]):control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.classList?.contains('creator-form-checkbox-group')?[...control.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value):control.type==='checkbox'?control.checked:control.value]}));
      const fingerprint=JSON.stringify({values,consentAccepted:consent.checked});
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};
-    try{
      const result=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':pendingSubmission.key,'X-Form-Version':String(formVersion)},
       body:JSON.stringify({values,...(definition.fields.some(field=>field.type==='file')?{uploads}:{}),consentAccepted:consent.checked,website:trap.value})
      });
      const resultPayload=await result.json().catch(()=>null);
-     if(!result.ok||resultPayload?.ok!==true){
+     if(!form.isConnected)return;
+     if(!result.ok||resultPayload?.ok!==true||resultPayload?.data?.submitted!==true){
+      formState('error');
       if(resultPayload?.error?.code==='FORM_PUBLICATION_CHANGED'){
        status.textContent='Az űrlap időközben megváltozott. A folytatáshoz frissítsd az oldalt és ellenőrizd az új adatkezelési feltételeket.';
        return;
@@ -803,12 +822,12 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
       form.reset();
       for(const uploadStatus of fileUploadStatuses.values())uploadStatus.textContent='Egy fájl, legfeljebb 5 MiB. JPEG, PNG, WebP vagy PDF. A fájl nem jelenik meg előnézetként.';
       updateConditionalFields();errorSummary.hidden=true;errorList.replaceChildren();for(const [fieldId,wrapper] of fieldWrappers)clearFieldError(wrapper,controlsForField(fieldId));clearFieldError(consentWrap,[consent]);status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
-     emitAcceptedPublicFormSubmission(form);
-    }catch{status.textContent=failureMessage}
+     formState('success');emitAcceptedPublicFormSubmission(form);
+    }catch{formState('error');status.textContent=failureMessage}
     finally{[...form.elements].forEach((control,index)=>{control.disabled=disabledBeforeSubmit[index]});updateConditionalFields();form.removeAttribute('aria-busy');submissionInFlight=false}
    });
   }catch{showError()}
- }
+ }));
 }
  // The old HTML header/footer remain a reliable fallback. The shared
  // snapshot is rendered by the same typed renderer as page content, and

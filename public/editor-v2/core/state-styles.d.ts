@@ -1,4 +1,4 @@
-export type InteractionStyleState='hover'|'focus-visible'|'active'|'expanded';
+export type InteractionStyleState='hover'|'focus-visible'|'active'|'expanded'|'loading'|'submitting'|'success'|'error';
 export const STATE_IDS:readonly InteractionStyleState[];
 export const STATE_PROPERTY_IDS:readonly string[];
 export const GRADIENTS:readonly string[];

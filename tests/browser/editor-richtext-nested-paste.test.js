@@ -277,12 +277,73 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     await assertNativeSpans(editor.locator('table').last());await assertNativeSpans(canvas.locator('table').last());
     assert.equal(await editor.locator('table').last().locator('th').first().evaluate(el=>el.style.textAlign),'center');
     assert.equal(await editor.locator('table').last().locator('strong').textContent(),'Második');
-    assert.equal(posts.length,priorPostCount,'both clipboard operations remain local until Save');
+    // Touch/pointer mode and the native keyboard shortcut must explicitly
+    // ignore malicious or formatted clipboard HTML, not silently parse TSV.
+    const plainChoice=page.getByRole('checkbox',{name:'Következő beillesztés formázás nélkül'});
+    const pasteAtListEnd=async(surface,{html,text='',shortcut=null,selectAll=false})=>surface.evaluate((el,{html,text,shortcut,selectAll})=>{
+      const target=el.querySelector('ul li:first-child');el.focus();
+      const range=document.createRange();range.selectNodeContents(target);if(!selectAll)range.collapse(false);
+      const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+      const before=el.innerHTML;
+      let keyPrevented=null;
+      if(shortcut){
+        const key=new KeyboardEvent('keydown',{key:'V',shiftKey:true,ctrlKey:shortcut==='ctrl',metaKey:shortcut==='meta',bubbles:true,cancelable:true});
+        el.dispatchEvent(key);keyPrevented=key.defaultPrevented;
+      }
+      const data=new DataTransfer();data.setData('text/html',html);if(text)data.setData('text/plain',text);
+      const paste=new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true});
+      el.dispatchEvent(paste);
+      return {keyPrevented,pastePrevented:paste.defaultPrevented,unchanged:el.innerHTML===before,
+        caretInside:selection.isCollapsed&&target.contains(selection.anchorNode)};
+    },{html,text,shortcut,selectAll});
+    const literal='<b>plain</b>\tTAB\nline';
+    const firstItem=surface=>surface.locator('ul li:first-child');
+    await plainChoice.check();
+    const plainResult=await pasteAtListEnd(editor,{html:'<strong><a href="/p/ignored">UNWANTED</a></strong>',text:literal});
+    assert.deepEqual(plainResult,{keyPrevented:null,pastePrevented:true,unchanged:false,caretInside:true});
+    assert.equal(await plainChoice.isChecked(),false,'the visible pointer/touch choice is one-shot');
+    assert.equal(await firstItem(editor).textContent(),'Alpha!'+literal);
+    assert.equal(await firstItem(editor).locator('strong,a,b').count(),0,'formatting and link HTML are ignored; angle brackets are literal');
+    assert.equal(await editor.locator('table').count(),2,'tabs in plain mode must not import a TSV table');
+    assert.equal(await firstItem(canvas).textContent(),'Alpha!'+literal);
+    await page.locator('#undo').evaluate(button=>button.click());await editor.waitFor();
+    assert.equal(await firstItem(editor).textContent(),'Alpha!','plain paste is one discrete undo operation');
+    await page.locator('#redo').evaluate(button=>button.click());await editor.waitFor();
+    assert.equal(await firstItem(editor).textContent(),'Alpha!'+literal);
+    // Real OS clipboard access is not needed to exercise the exact native
+    // keydown and paste handlers. Keep the key/paste pair in the same task.
+    const keyboardResult=await pasteAtListEnd(editor,{html:'<a href="/p/ignored"><em>WRONG</em></a>',text:' KEY',shortcut:width===390?'meta':'ctrl'});
+    assert.equal(keyboardResult.keyPrevented,false,'native OS plain-paste shortcut is not swallowed');
+    assert.equal(keyboardResult.pastePrevented,true);
+    assert.equal(keyboardResult.caretInside,true);
+    const plainPrefix='Alpha!'+literal+' KEY';
+    assert.equal(await firstItem(editor).textContent(),plainPrefix);
+    assert.equal(await firstItem(editor).locator('a,em').count(),0);
+    // HTML-only plain mode must reject instead of erasing a live selection.
+    await plainChoice.check();
+    const htmlOnly=await pasteAtListEnd(editor,{html:'<strong>NO TEXT FALLBACK</strong>',selectAll:true});
+    assert.equal(htmlOnly.unchanged,true);
+    assert.equal(await plainChoice.isChecked(),false,'a failed paste also consumes one-shot mode');
+    assert.match(await page.locator('.richtext-format-feedback').textContent(),/nincs beilleszthető egyszerű szöveg/);
+    assert.equal(await firstItem(editor).textContent(),plainPrefix);
+    // The following normal formatted paste must remain rich, proving the
+    // explicit selection and keyboard latch could not leak into later pastes.
+    await pasteAtListEnd(editor,{html:'<strong>NORMAL</strong>',text:'NORMAL'});
+    const expectedFirstItem=plainPrefix+'NORMAL';
+    const assertPlainItem=async surface=>{
+      assert.equal(await firstItem(surface).textContent(),expectedFirstItem);
+      assert.deepEqual(await firstItem(surface).locator('strong').allTextContents(),['NORMAL']);
+      assert.equal(await firstItem(surface).locator('a,em,b').count(),0);
+      assert.equal(await surface.locator('table').count(),2);
+    };
+    await assertPlainItem(editor);await assertPlainItem(canvas);
+    assert.equal(posts.length,priorPostCount,'all clipboard operations remain local until Save');
     await page.locator('#save').evaluate(button=>button.click());
     await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
     assert.equal(posts.length,priorPostCount+1);assert.equal(posts.at(-1).publish,false);
     assert.equal(JSON.stringify(published),priorPublished,'Save must not publish the merged table or inline fragment');
     const saved=draft.pages[pageId].nodes[nodeId].props.richText;
+    assert.deepEqual(saved.blocks[0].items[0], [{type:'text',text:plainPrefix,marks:[]},{type:'text',text:'NORMAL',marks:['bold']}]);
     assert.deepEqual(saved.blocks.at(-1).rows.map(row=>row.cells.map(cell=>cell.children.map(run=>run.text).join(''))),expectedMerged);
     assert.equal(saved.blocks.at(-1).rows[0].cells[0].colSpan,2);
     assert.equal(saved.blocks.at(-1).rows[1].cells[0].rowSpan,2);
@@ -297,6 +358,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     await assertNativeSpans(editor.locator('table').last());
     assert.equal(await editor.locator('p').textContent(),mixedText);
     await assertSplicedLi(editor.locator('ul li:nth-child(3)'));
+    await assertPlainItem(editor);
     await page.locator('#publish').evaluate(button=>button.click());
     await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
     assert.equal(posts.at(-1).publish,true);
@@ -305,6 +367,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     const latestOutput=latestPublic.locator('.visual-richtext');await latestOutput.waitFor();
     assert.equal(await latestOutput.locator('p').textContent(),mixedText);
     await assertSplicedLi(latestOutput.locator('ul li:nth-child(3)'));
+    await assertPlainItem(latestOutput);
     assert.equal(await latestOutput.locator('p a').getAttribute('href'),'/p/schedule');
     assert.equal(await latestOutput.locator('p a').count(),1);
     assert.deepEqual(await tableRows(latestOutput.locator('table').last()),expectedMerged);
@@ -486,6 +549,18 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       {ok:true,paragraphs:['Left','NEW','Part'],bold:'NEW',caretInside:true},
       'ordinary adjacent paragraph replacement still works and keeps its marks');
 
+    if(width===1366){
+      const writes=posts.length,liveBefore=JSON.stringify(published);
+      await page.locator(`.node[data-node-id="${nodeId}"] .canvas-edit-richtext:not(.canvas-format-richtext)`).evaluate(button=>button.click());
+      const direct=page.locator(`.node[data-node-id="${nodeId}"] .richtext-inline-surface`);await direct.waitFor();
+      const previousText=await firstItem(direct).textContent();
+      const result=await pasteAtListEnd(direct,{html:'<a href="/p/not-canvas"><em>FORMATTED</em></a>',text:' CANVAS',shortcut:'ctrl'});
+      assert.equal(result.keyPrevented,false);assert.equal(result.pastePrevented,true);assert.equal(result.caretInside,true);
+      assert.equal(await firstItem(direct).textContent(),previousText+' CANVAS');
+      assert.equal(await firstItem(direct).locator('a,em').count(),0);
+      assert.equal(posts.length,writes,'canvas plain paste is also local');
+      assert.equal(JSON.stringify(published),liveBefore,'canvas paste cannot update the published revision');
+    }
     assert.deepEqual(errors,[],`no page errors at ${width}px`);
     await page.close();
   }

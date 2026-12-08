@@ -33,7 +33,7 @@ test('persistent component library multi-entry management, search, import/export
  const first=addSection('Eredeti blokk','Első tartalom'),second=addSection('Második blokk','Frissített tartalom');
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
- let revisionConflict=false,restoreConflict=false,historyEnabled=false;
+ let revisionConflict=false,restoreConflict=false,historyEnabled=false,batchCheckpointMode=null;
  const historyRows=new Map();
  const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
  const fixture=await launch(t,async(req,res)=>{
@@ -49,7 +49,11 @@ test('persistent component library multi-entry management, search, import/export
    if(req.method==='GET'){
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
-    if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1')return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});
+    if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1'){
+      if(batchCheckpointMode==='dependency'){batchCheckpointMode=null;return fail('COMPONENT_DEPENDENCY_UNAVAILABLE',409)}
+      if(batchCheckpointMode==='stale'){batchCheckpointMode=null;const newer={...entry,revision:entry.revision+1};return ok({id:entry.id,revision:newer.revision,checkpoint:createComponentCheckpoint(newer,siteId)})}
+      return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});
+     }
      if(url.searchParams.get('history')==='1'){const rows=historyRows.get(requestId)||[];return ok({id:entry.id,siteId,currentRevision:entry.revision,historyStart:rows.at(-1)?.revision??null,remainingVersions:100-rows.length-(rows.length?0:1),items:rows.map(({revision,name,updatedAt,archivedAt,captureKind,recordedAt})=>({revision,name,updatedAt,archivedAt,captureKind,recordedAt}))})}
      return ok(historyEnabled?{...entry,historyAvailable:true}:entry)}
     return ok({items:[...entries.values()].filter(e=>Boolean(e.archivedAt)===archived).map(({snapshot,...meta})=>meta)});
@@ -240,10 +244,29 @@ test('persistent component library multi-entry management, search, import/export
  assert.equal(libraryWrites.at(-1).action,'history-restore');assert.equal(libraryWrites.at(-1).sourceRevision,baseline.revision);assert.equal(libraryWrites.at(-1).expectedRevision,baseline.revision+1);
  assert.deepEqual(entries.get(master).snapshot,baseline.snapshot);assert.equal(historyRows.get(master).length,3);assert.equal(JSON.stringify(draft),beforeHistoryDraft);assert.equal(JSON.stringify(published),beforeHistoryPublished);
  assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ // Two different wrappers pinned to this master can refresh together only
+ // after the exact target is re-fetched with the existing server dependency
+ // check. Cancellation, stale responses, dependency loss and unrelated pins
+ // must never partially modify the page or create a history action.
+ const insertBatchPin=async()=>{await layer(rootId);await palette();await choose(master);await action('insert-linked').click();return selectedId()};
+ const batchA=await insertBatchPin(),batchB=await insertBatchPin(),unselectedBatchPin=await insertBatchPin(),batchOldRevision=entries.get(master).revision;
+ await layer(second.id);await palette();await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(batchOldRevision+1);
+ const batchSelected=async()=>{await layer(batchA);await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).click({modifiers:['Control']});assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchA}"]`).getAttribute('aria-selected'),'true');assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).getAttribute('aria-selected'),'true');await palette();await choose(master);await ui.locator('#componentLibraryBatch').waitFor();};
+ await batchSelected();assert.equal(await action('batch-refresh').isDisabled(),true);
+ await action('batch-preview').click();await ui.locator('#componentLibraryBatchReport').filter({hasText:/Frissíthető/}).waitFor();assert.equal(await ui.locator('#componentLibraryBatchReport li').count(),2);
+ const assertOldBatch=async()=>{for(const id of [batchA,batchB,unselectedBatchPin])assert.match(await node(id).innerText(),/Első tartalom/)};
+ await action('batch-refresh').click();await action('cancel').click();await assertOldBatch();
+ batchCheckpointMode='dependency';await action('batch-refresh').click();await action('confirm').click();await ui.getByRole('alert').filter({hasText:/erőforrása.*nem érhető el/}).waitFor();await assertOldBatch();assert.equal(await action('batch-refresh').isDisabled(),true);
+ await action('batch-preview').click();batchCheckpointMode='stale';await action('batch-refresh').click();await action('confirm').click();await ui.getByRole('alert').filter({hasText:/időközben változott/}).waitFor();await assertOldBatch();
+ await action('batch-preview').click();await action('batch-refresh').click();const libraryWritesBeforeBatch=libraryWrites.length;await action('confirm').click();
+ for(const id of [batchA,batchB])await node(id).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await node(unselectedBatchPin).innerText(),/Első tartalom/);
+ assert.equal(libraryWrites.length,libraryWritesBeforeBatch,'batch refresh fetches an authoritative checkpoint but never mutates the library master');
+ await editor.locator('#undo').click();await assertOldBatch();await editor.locator('#redo').click();for(const id of [batchA,batchB])await node(id).getByText('Frissített tartalom',{exact:true}).waitFor();
  assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
  assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
  assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[pinnedId].component,null);assert.equal(published.pages[pageId].nodes[pinnedId],undefined);
+ assert.equal(draft.pages[pageId].nodes[batchA].component.revision,batchOldRevision+1);assert.equal(draft.pages[pageId].nodes[batchB].component.revision,batchOldRevision+1);assert.equal(draft.pages[pageId].nodes[unselectedBatchPin].component.revision,batchOldRevision);
  assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.libraryId,alternative);assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.revision,1);assert.equal(published.pages[pageId].nodes[variantPinnedId],undefined);
  await viewer.goto(`${fixture.base}/p/components`);assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).count(),0);
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).waitFor();assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).innerText(),/Helyben átírt szöveg/);

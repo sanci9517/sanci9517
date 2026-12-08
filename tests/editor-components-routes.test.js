@@ -555,3 +555,26 @@ test('history snapshot immutability, exact row provenance, quota and dependency 
  await rejects(await request({body:{action:'rename',id:a.id,expectedRevision:100,name:'Limit'}}),409,'COMPONENT_HISTORY_LIMIT');
  assert.deepEqual(db.prepare('SELECT * FROM editor_components WHERE id=?').get(a.id),state);assert.equal(db.prepare('SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?').get(a.id).n,100);assert.equal(db.prepare('SELECT COUNT(*) n FROM audit_log').get().n,audit);assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions WHERE component_id=? AND revision=1').get(a.id),old);
 });
+
+test('fresh checkpoint read used by batch refresh fences dependency, revision and session changes at its final SELECT',async t=>{
+ const {request,db,binding}=await fixture(t);
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{type:'image',name:'Shared title',props:{assetId:mediaA,alt:'A'}})}}));
+ const b=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{type:'image',name:'Shared title',props:{assetId:mediaB,alt:'B'}})}}));
+ const query={id:a.id,checkpoint:1},auditBefore=db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ assert.equal((await data(await request({query}))).checkpoint.sourceRevision,1);
+ await rejects(await request({siteId:'site-b',user:'bob',query}),404,'COMPONENT_NOT_FOUND');
+ const race=fn=>binding.afterRead=sql=>{if(/SELECT id,mime_type FROM media WHERE site_id=\? AND archived_at IS NULL AND mime_type IN/.test(sql)){binding.afterRead=null;fn();}};
+ race(()=>db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaA));
+ await rejects(await request({query}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ assert.equal((await data(await request({siteId:'site-b',user:'bob',query:{id:b.id,checkpoint:1}}))).checkpoint.sourceRevision,1);
+ db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaA);
+ race(()=>db.prepare('UPDATE editor_components SET revision=revision+1 WHERE id=?').run(a.id));
+ await rejects(await request({query}),409,'COMPONENT_REVISION_CONFLICT');
+ assert.equal((await data(await request({query}))).checkpoint.sourceRevision,2);
+ const initiating=await hashSessionToken('alice');race(()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(initiating));
+ await rejects(await request({query}),401,'UNAUTHORIZED');
+ db.prepare("UPDATE sessions SET expires_at='2999-01-01' WHERE token_hash=?").run(initiating);
+ race(()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run());
+ await rejects(await request({query}),403,'SITE_ACCESS_DENIED');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore,'the read path never writes a registry/audit row');
+});

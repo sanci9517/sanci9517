@@ -116,3 +116,18 @@ test('custom keyframe batch rejects missing source, locked/invalid hierarchy, in
  assert.match(planBatchKeyframes(newPage,sel,'desktop').reason,/64/);
  assert.deepEqual(newPage,before);
 });
+
+test('scroll-progress batch copy preserves the explicit range; stagger stays unavailable',async()=>{
+ const {planBatchKeyframes}=await import('../core/motion-batch.js');
+ const {defaultMotionKeyframes,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const {state,p,a,b}=fixture(),timeline={...defaultMotionKeyframes(),trigger:'scroll-progress',scrollRange:{start:80,end:10}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:a,device:'desktop',value:timeline}});
+ const selection={ids:[a,b],primaryId:a},before=structuredClone(state.document);
+ assert.match(planBatchKeyframes(p(),selection,'desktop',{order:'forward'}).reason,/betöltéskor/);
+ const together=planBatchKeyframes(p(),selection,'mobile',{order:'together'});
+ assert.ok(together.actions.length>0);
+ for(const action of together.actions)assert.deepEqual(action.payload.value,timeline);
+ executeBatch(state,together.actions,{atomic:true});
+ assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,timeline);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+});

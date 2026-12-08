@@ -4,14 +4,14 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-completion-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-completion-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-completion-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-completion-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-closure-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-closure-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-closure-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-closure-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-completion-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-completion-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-completion-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-closure-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-closure-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-closure-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -19,10 +19,11 @@ import {normalizeCardContent} from './card-content.js?v=20261203-editor-componen
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-completion-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-completion-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-completion-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-closure-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-closure-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-closure-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-closure-v1';
+import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
@@ -621,6 +622,51 @@ export function compareLibraryInstance(document,nodeId,entry){
   return {...compareInstanceSnapshot(document,nodeId,status,latest),updateAvailable,
     canRefresh:status.canRefresh&&updateAvailable,
     reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':'')};
+}
+
+// A batch deliberately keeps the existing clean-instance policy. The pin's
+// original per-property values and stable master→instance node identities are
+// not persisted, so guessing field overrides would risk a silent overwrite.
+// Compare at most 20 whole wrappers, preserving their IDs and placements.
+export const COMPONENT_BATCH_REFRESH_LIMIT=20;
+export function compareLibraryInstanceBatch(document,nodeIds,entry){
+  const page=getPage(document),latest=validateLibraryEntry(entry,document?.siteId);
+  if(!page||!Array.isArray(nodeIds)||nodeIds.length<2||nodeIds.length>COMPONENT_BATCH_REFRESH_LIMIT||nodeIds.some(id=>typeof id!=='string'||!ID.test(id))||new Set(nodeIds).size!==nodeIds.length)fail('Jelölj ki 2–20 különböző kapcsolt példányt.');
+  const snap=latest.snapshot.clipboard,latestNodes=subtree({nodes:snap.nodes},snap.rootIds[0]);
+  let latestDepth=0;
+  for(const node of latestNodes){let depth=1,parent=node.parentId;while(parent){depth++;parent=snap.nodes[parent]?.parentId;}latestDepth=Math.max(latestDepth,depth);}
+  const items=[],sources=[];let projectedNodeCount=Object.keys(page.nodes).length;
+  for(const nodeId of nodeIds){
+    const node=getNode(page,nodeId),status=getLibraryInstanceState(document,nodeId);
+    const item={nodeId,name:node?.name||'Kapcsolt példány',revision:status.revision,latestRevision:latest.revision,canRefresh:false,reason:''};
+    if(!status.linked){items.push({...item,reason:'A kijelölt elem nem kapcsolt példány.'});continue;}
+    if(status.libraryId!==latest.id){items.push({...item,reason:'A példány egy másik könyvtári komponenshez tartozik.'});continue;}
+    let diff;
+    try{diff=compareInstanceSnapshot(document,nodeId,status,latest);}catch{items.push({...item,reason:'A példány szerkezete nem ellenőrizhető.'});continue;}
+    Object.assign(item,{structureChanged:diff.structureChanged,contentChanged:diff.contentChanged,styleChanged:diff.styleChanged,currentNodeCount:diff.currentNodeCount,latestNodeCount:diff.latestNodeCount});
+    if(!status.canRefresh){items.push({...item,reason:status.reason});continue;}
+    if(latest.revision<=status.revision){items.push({...item,reason:'A példányhoz nincs újabb megnyitott verzió.'});continue;}
+    const parent=getNode(page,node.parentId),index=parent?.children?.indexOf(nodeId)??-1;
+    if(!parent||index<0||parent.children.lastIndexOf(nodeId)!==index){items.push({...item,reason:'A példány befogadó helye nem ellenőrizhető.'});continue;}
+    let ancestor=node,depth=0;const lineage=[];
+    while(ancestor){lineage.push(ancestor.id);depth++;ancestor=ancestor.parentId?getNode(page,ancestor.parentId):null;}
+    if(lineage.at(-1)!==page.rootId||depth+latestDepth-1>MAX_PAGE_HIERARCHY_DEPTH){items.push({...item,reason:'Az új verzió túllépné az oldal megengedett hierarchiamélységét.'});continue;}
+    projectedNodeCount+=diff.latestNodeCount-diff.currentNodeCount;
+    // Bind exact canonical target bytes and source subtree bytes, not just
+    // version numbers or a short non-cryptographic baseline fingerprint.
+    sources.push({nodeId,libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,parentId:parent.id,index,lineage,sourceTree:canonicalJson(subtree(page,nodeId))});
+    items.push({...item,canRefresh:true});
+  }
+  const canRefresh=items.every(item=>item.canRefresh)&&projectedNodeCount<=MAX_PAGE_NODE_COUNT;
+  const reason=items.some(item=>!item.canRefresh)?'Legalább egy kijelölt példány nem frissíthető biztonságosan; egyik sem változik.':projectedNodeCount>MAX_PAGE_NODE_COUNT?'Az együttes frissítés túllépné az oldal elemkorlátját.':'';
+  const expectation=canRefresh?{siteId:document.siteId,pageId:page.id,pageRevision:page.revision??0,documentRevision:document.revision??0,targetLibraryId:latest.id,targetRevision:latest.revision,targetSnapshot:canonicalJson(latest.snapshot),sources}:null;
+  return {canRefresh,reason,items,expectation,projectedNodeCount};
+}
+export function assertLibraryInstanceBatchExpectation(document,nodeIds,entry,expected){
+  const result=compareLibraryInstanceBatch(document,nodeIds,entry);
+  if(!result.canRefresh)fail(result.reason||'A kijelölt példányok nem frissíthetők.');
+  if(!plain(expected)||canonicalJson(expected)!==canonicalJson(result.expectation))fail('A kijelölés, példányok vagy a könyvtári verzió időközben változott. Hasonlítsd össze újra.');
+  return result;
 }
 
 /** Compare a different active stored definition, not a newer version of the

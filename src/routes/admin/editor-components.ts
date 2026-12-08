@@ -225,8 +225,8 @@ async function checkpointPreviewToken(owner:string,siteId:string,row:ComponentRo
   const bytes=new TextEncoder().encode(JSON.stringify([owner,siteId,row.id,row.revision,row.componentJson,point,fence.args,kind]));
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
-  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} LIMIT 1`).bind(siteId, id, ...fence.args).first<ComponentRow>();
+const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false, dependencies?: {sql:string;args:string[]}) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
+  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql}${dependencies?.sql??''} LIMIT 1`).bind(siteId, id, ...fence.args, ...(dependencies?.args??[])).first<ComponentRow>();
 
 const historySelect=`SELECT component_id AS id,revision,name,updated_at AS updatedAt,archived_at AS archivedAt,capture_kind AS captureKind,recorded_at AS recordedAt FROM editor_component_revisions`;
 function validHistoryMetadata(row:HistoryMetadata):boolean{
@@ -292,8 +292,17 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
           const dependencyDenied=await fence.denial();if(dependencyDenied)return dependencyDenied;
           if(deps instanceof Response)return deps;
-          const latest=await componentRow(env,siteId,id,fence,archived);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
-          if(!latest)return notFound();if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
+          // A fresh checkpoint is also the batch-refresh admission boundary.
+          // Recheck the authorized registry row and every dependency in the
+          // same SELECT, rather than issuing a new row read after a stale
+          // independent dependency result.
+          const latest=await componentRow(env,siteId,id,fence,archived,deps);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          if(!latest){
+            const current=await componentRow(env,siteId,id,fence,archived);const currentDenied=await fence.denial();if(currentDenied)return currentDenied;
+            if(!current)return notFound();if(current.revision!==row.revision||current.componentJson!==row.componentJson)return conflict();
+            return invalidDependency();
+          }
+          if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
           return ok({id,revision:row.revision,checkpoint:point});
         }
         return ok({ ...metadata(row), snapshot, ...historyAvailability(historyState) });

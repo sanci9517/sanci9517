@@ -72,6 +72,14 @@ export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSna
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
 export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown): LibraryInstanceComparison;
+export const COMPONENT_BATCH_REFRESH_LIMIT:number;
+export interface LibraryBatchRefreshSource {nodeId:string;libraryId:string;revision:number;baseline:string;parentId:string;index:number;lineage:string[];sourceTree:string}
+export interface LibraryBatchRefreshExpectation {siteId:string;pageId:string;pageRevision:number;documentRevision:number;targetLibraryId:string;targetRevision:number;targetSnapshot:string;sources:LibraryBatchRefreshSource[]}
+export interface LibraryBatchRefreshItem {nodeId:string;name:string;revision:number|null;latestRevision:number;canRefresh:boolean;reason:string;structureChanged?:boolean;contentChanged?:boolean;styleChanged?:boolean;currentNodeCount?:number;latestNodeCount?:number}
+export interface LibraryBatchRefreshComparison {canRefresh:boolean;reason:string;items:LibraryBatchRefreshItem[];expectation:LibraryBatchRefreshExpectation|null;projectedNodeCount:number}
+export function compareLibraryInstanceBatch(document:unknown,nodeIds:string[],entry:unknown):LibraryBatchRefreshComparison;
+export function assertLibraryInstanceBatchExpectation(document:unknown,nodeIds:string[],entry:unknown,expected:unknown):LibraryBatchRefreshComparison;
+
 
 export const SAVED_TEMPLATE_TRANSFER_MAX_BYTES: number;
 export interface SavedTemplateTransfer {format:'sanci-editor-page-template';version:1;transferScope?:'portable';siteId:string;schemaVersion:1;name:string;description:string;category:string;document:any}

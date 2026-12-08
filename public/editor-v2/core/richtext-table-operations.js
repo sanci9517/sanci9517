@@ -1,7 +1,7 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-completion-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-closure-v1';
 import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
@@ -16,6 +16,12 @@ const CELL_FORMAT_ALIGNMENTS=Object.freeze({
   'cell-align-center':'center',
   'cell-align-right':'right',
   'cell-align-justify':'justify'
+});
+const TABLE_MOVE_ACTIONS=Object.freeze({
+  'move-row-up':{axis:'row',delta:-1},
+  'move-row-down':{axis:'row',delta:1},
+  'move-column-left':{axis:'column',delta:-1},
+  'move-column-right':{axis:'column',delta:1}
 });
 const validCellAddress=target=>Boolean(target&&[target.blockIndex,target.rowIndex,target.cellIndex].every(value=>Number.isSafeInteger(value)&&value>=0));
 const cellAt=(surface,target)=>{
@@ -55,7 +61,7 @@ export function richTextTableCellBookmarkCompatible(previous,current,bookmark){
     if(selected?.type!=='table')return false;
     const origin=richTextTableGrid(selected.rows).origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
     if(!origin||!Array.isArray(origin.cell.children)||to>origin.cell.children.reduce((sum,run)=>sum+String(run.text??'').length,0))return false;
-    return previous.blocks.every((block,i)=>{
+    const metadataCompatible=previous.blocks.every((block,i)=>{
       const next=current.blocks[i];
       if(!block||block.type!==next?.type)return false;
       if(block.type!=='table')return JSON.stringify(block)===JSON.stringify(next);
@@ -66,6 +72,17 @@ export function richTextTableCellBookmarkCompatible(previous,current,bookmark){
           cell.rowSpan===other.rowSpan&&cell.colSpan===other.colSpan&&
           JSON.stringify(cell.cell.children)===JSON.stringify(other.cell.children);
       });
+    });
+    if(!metadataCompatible)return false;
+    // Duplicate text can conceal a geometric swap of differently aligned
+    // or header/data cells. Never accept its old physical index as a mere
+    // metadata change; the exact move remapper must resolve it instead.
+    const old=previous.blocks[target.blockIndex];
+    if(JSON.stringify(old.rows)===JSON.stringify(selected.rows))return true;
+    const before=richTextTableGrid(old.rows),originBefore=before.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+    return !Object.keys(TABLE_MOVE_ACTIONS).some(action=>{
+      const move=planTableMove(before,originBefore,action);
+      return move&&JSON.stringify(move.rows)===JSON.stringify(selected.rows);
     });
   }catch{return false}
 }
@@ -174,6 +191,66 @@ export function restoreRichTextTableCellTarget(surface,target){
   selection.removeAllRanges();selection.addRange(range);return true;
 }
 
+/**
+ * Swap adjacent logical row/column coordinates. Each physical cell keeps
+ * exactly its covered slots; a permutation that would split a merged
+ * interval is refused instead of widening, dropping or duplicating data.
+ */
+function planTableMove(layout,selected,action){
+  const move=TABLE_MOVE_ACTIONS[action];
+  if(!Object.hasOwn(TABLE_MOVE_ACTIONS,action)||!move||!selected)return null;
+  const {axis,delta}=move,spanKey=axis==='row'?'rowSpan':'colSpan';
+  const source=selected[axis],destination=source+delta,limit=axis==='row'?layout.height:layout.width;
+  if(destination<0||destination>=limit)return null;
+  const map=value=>value===source?destination:value===destination?source:value;
+  const mapped=[];
+  let chosen=null,changed=false;
+  for(const origin of layout.origins){
+    const slots=Array.from({length:origin[spanKey]},(_,i)=>map(origin[axis]+i));
+    const first=Math.min(...slots),last=Math.max(...slots);
+    if(last-first+1!==origin[spanKey])return null;
+    const item={...origin,[axis]:first};
+    changed ||= first!==origin[axis];
+    mapped.push(item);
+    if(origin===selected)chosen=item;
+  }
+  if(!changed||!chosen)return null;
+  const rows=Array.from({length:layout.height},()=>({cells:[]}));
+  mapped.sort((a,b)=>a.row-b.row||a.column-b.column);
+  for(const item of mapped)rows[item.row].cells.push(item.cell);
+  try{
+    const next=richTextTableGrid(rows);
+    if(next.width!==layout.width||next.height!==layout.height||next.origins.length!==mapped.length||
+       next.origins.some((origin,index)=>origin.row!==mapped[index].row||origin.column!==mapped[index].column||
+         origin.rowSpan!==mapped[index].rowSpan||origin.colSpan!==mapped[index].colSpan))return null;
+    const target=next.grid[chosen.row][chosen.column];
+    return {rows,target};
+  }catch{return null}
+}
+
+/** Reattach a move bookmark only to an exact, uniquely compatible adjacent
+ * permutation of the entire canonical document, such as Undo or Redo. */
+export function remapRichTextTableMoveBookmark(previous,current,bookmark){
+  const target=bookmark?.target,{from,to}=bookmark??{};
+  if(!validCellAddress(target)||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from||
+     !Array.isArray(previous?.blocks)||!Array.isArray(current?.blocks)||previous.blocks.length!==current.blocks.length||
+     previous.schemaVersion!==current.schemaVersion||previous.type!==current.type)return null;
+  try{
+    const a=previous.blocks[target.blockIndex],b=current.blocks[target.blockIndex];
+    if(a?.type!=='table'||b?.type!=='table'||JSON.stringify(a)===JSON.stringify(b)||
+       previous.blocks.some((block,index)=>index!==target.blockIndex&&JSON.stringify(block)!==JSON.stringify(current.blocks[index])))return null;
+    const layout=richTextTableGrid(a.rows),selected=layout.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+    if(!selected||!Array.isArray(selected.cell.children)||to>selected.cell.children.reduce((sum,run)=>sum+String(run.text??'').length,0))return null;
+    const matches=[];
+    for(const action of Object.keys(TABLE_MOVE_ACTIONS)){
+      const plan=planTableMove(layout,selected,action);
+      if(plan&&JSON.stringify(plan.rows)===JSON.stringify(b.rows))matches.push(physicalTarget(target.blockIndex,plan.target));
+    }
+    if(!matches.length||matches.some(candidate=>JSON.stringify(candidate)!==JSON.stringify(matches[0])))return null;
+    return {...bookmark,target:matches[0]};
+  }catch{return null}
+}
+
 export function editRichTextTable(documentModel,target,action){
   const document=normalizeRichText(documentModel),blockIndex=target?.blockIndex;
   const table=document.blocks[blockIndex];
@@ -181,6 +258,13 @@ export function editRichTextTable(documentModel,target,action){
   const layout=richTextTableGrid(table.rows);
   const selected=layout.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
   if(!selected)throw new Error('A kiválasztott táblázatcella már nem létezik.');
+  if(Object.hasOwn(TABLE_MOVE_ACTIONS,action)){
+    const plan=planTableMove(layout,selected,action);
+    if(!plan)throw new Error('Ez a sor- vagy oszlopmozgatás nem lehetséges: a táblázat széle vagy egy összevont cella megakadályozza.');
+    const changed=JSON.stringify(table.rows)!==JSON.stringify(plan.rows);
+    table.rows=plan.rows;
+    return {document:normalizeRichText(document),target:physicalTarget(blockIndex,plan.target),preserveSelection:true,changed};
+  }
   if(action==='cell-header'||action==='cell-data'||Object.hasOwn(CELL_FORMAT_ALIGNMENTS,action)){
     const cell=selected.cell;
     let changed=false;
@@ -279,6 +363,10 @@ export function richTextTableActionState(documentModel,target){
       'merge-right':Boolean(right&&right.rowSpan===current.rowSpan&&right.cell.header===current.cell.header),
       'merge-down':Boolean(down&&down.colSpan===current.colSpan&&down.cell.header===current.cell.header),
       'split-cell':current.rowSpan>1||current.colSpan>1,
+      ...Object.fromEntries(Object.keys(TABLE_MOVE_ACTIONS).map(action=>{
+        const plan=planTableMove({origins,width,height},current,action);
+        return [action,Boolean(plan&&JSON.stringify(plan.rows)!==JSON.stringify(table.rows))];
+      })),
       'cell-header':current.cell.header!==true,
       'cell-data':current.cell.header===true,
       ...Object.fromEntries(Object.entries(CELL_FORMAT_ALIGNMENTS).map(([action,align])=>[action,current.cell.align!==align]))

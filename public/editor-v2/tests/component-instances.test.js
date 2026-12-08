@@ -4,7 +4,7 @@ import {createDocument,createPage,createNode} from '../core/schema.js?v=20261202
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
-import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
+import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,assertLibraryInstanceBatchExpectation,COMPONENT_BATCH_REFRESH_LIMIT,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
 import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import {validatePageForPublication} from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
@@ -306,4 +306,75 @@ test('clean legacy baselines do not bypass replacement safety for locks, wrapper
     assert.equal(compare.locallyModified,false,feature);assert.equal(compare.canSwitch,false,feature);
     unchanged(state,()=>command(state,'block.switch-library',{nodeId:instanceId,entry:target,confirm:true,expectedSource:compare.expectation}),/zárolt|horgony|kapcsolt példány/);
   }
+});
+
+test('compatible multi-selection refreshes mixed older pins atomically, retaining both wrappers, order, references and one undo',()=>{
+ const original=source(),entry=libraryEntry(original.snapshot),latest=libraryEntry(mutate(original.snapshot,(s,root)=>{
+  const heading=Object.values(s.clipboard.nodes).find(node=>node.type==='heading');heading.props.text='Csoportos új főcím';heading.style.color='#ffffff';
+  const extra=createNode('text',{parentId:root.id,props:{text:'Új rész'}});s.clipboard.nodes[extra.id]=extra;root.children.push(extra.id);
+ }),3,entry.id),state=stateAtSite(),root=activePage(state).rootId;
+ command(state,'element.add',{type:'container',parentId:root});const parentA=state.selection.primaryId;
+ const a=linked(state,entry,parentA),untouched=linked(state,entry,parentA);
+ command(state,'element.add',{type:'container',parentId:root});const parentB=state.selection.primaryId;
+ const b=linked(state,{...entry,revision:2},parentB);
+ command(state,'block.insert-library',{entry,parentId:parentB,mode:'copy'});const copy=state.selection.primaryId;
+ command(state,'element.add',{type:'button',parentId:root,authored:true,props:{text:'Két helyhez'}});const external=state.selection.primaryId;
+ command(state,'element.update',{nodeId:external,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:a}]}});
+ const ids=[b,a];command(state,'selection.set',{ids,primaryId:b});
+ const before=structuredClone(state.document),selection=structuredClone(state.selection),historyCount=state.history.past.length,oldChildren=ids.flatMap(id=>below(activePage(state),id).slice(1).map(node=>node.id));
+ const compared=compareLibraryInstanceBatch(state.document,ids,latest);
+ assert.equal(compared.canRefresh,true);assert.equal(compared.reason,'');assert.deepEqual(compared.items.map(item=>item.revision),[2,1]);
+ for(const row of compared.items){assert.equal(row.structureChanged,true);assert.equal(row.contentChanged,true);assert.equal(row.styleChanged,true);assert.equal(row.latestNodeCount,row.currentNodeCount+1);}
+ assert.equal(compared.projectedNodeCount,Object.keys(activePage(state).nodes).length+2);
+ const expected=compared.expectation,payload={nodeIds:ids,entry:latest,expected,confirm:true};
+ assert.doesNotThrow(()=>assertLibraryInstanceBatchExpectation(state.document,ids,latest,expected));
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,confirm:false}),/megerősítés/);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,expected:null}),/változott/);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,nodeIds:ids.toReversed()}),/változott|kijelölés/);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,entry:{...latest,revision:4}}),/változott/);
+ const changedTarget=libraryEntry(mutate(latest.snapshot,(_,r)=>r.name='Azonos revízió, eltérő bájt'),latest.revision,latest.id);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,entry:changedTarget}),/változott/);
+ command(state,'block.refresh-library-batch',payload);
+ assert.equal(state.history.past.length,historyCount+1);assert.equal(state.document.revision,before.revision+1);assert.equal(activePage(state).revision,before.pages[before.activePageId].revision+1);
+ assert.deepEqual(state.selection,selection);assert.equal(activePage(state).nodes[external].interactions[0].targetId,a);
+ for(const id of ids){assert.equal(getLibraryInstanceState(state.document,id).revision,3);assert.equal(getLibraryInstanceState(state.document,id).locallyModified,false);assert.ok(below(activePage(state),id).some(n=>n.props.text==='Csoportos új főcím'));}
+ assert.deepEqual(activePage(state).nodes[parentA].children,before.pages[before.activePageId].nodes[parentA].children);assert.deepEqual(activePage(state).nodes[parentB].children,before.pages[before.activePageId].nodes[parentB].children);
+ assert.ok(oldChildren.every(id=>!activePage(state).nodes[id]));assert.deepEqual(below(activePage(state),untouched),below(before.pages[before.activePageId],untouched));assert.deepEqual(below(activePage(state),copy),below(before.pages[before.activePageId],copy));
+ command(state,'history.undo');assert.deepEqual(state.document,before);assert.deepEqual(state.selection,selection);
+ command(state,'history.redo');assert.equal(getLibraryInstanceState(state.document,a).revision,3);assert.equal(getLibraryInstanceState(state.document,b).revision,3);
+});
+
+test('batch fails closed for one incompatible source, local override, lock, dependency, stale selection and cross-site colliding IDs',()=>{
+ const entry=libraryEntry(source().snapshot),latest=libraryEntry(entry.snapshot,3,entry.id),state=stateAtSite(),root=activePage(state).rootId;
+ const a=linked(state,entry),b=linked(state,entry),already=linked(state,latest),other=linked(state,libraryEntry(entry.snapshot));
+ command(state,'block.insert-library',{entry,parentId:root,mode:'copy'});const copy=state.selection.primaryId;
+ command(state,'selection.set',{ids:[a,b],primaryId:a});const ids=[a,b],expected=compareLibraryInstanceBatch(state.document,ids,latest).expectation,payload={nodeIds:ids,entry:latest,confirm:true,expected};
+ for(const bad of [already,other,copy]){const compare=compareLibraryInstanceBatch(state.document,[a,bad],latest);assert.equal(compare.canRefresh,false);assert.equal(compare.items[0].canRefresh,true);assert.equal(compare.items[1].canRefresh,false);assert.equal(compare.expectation,null);unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,nodeIds:[a,bad]}),/kijelöl|nem frissíthető/);}
+ for(const selection of [[],[a],[a,a],new Array(COMPONENT_BATCH_REFRESH_LIMIT+1).fill(a)])assert.throws(()=>compareLibraryInstanceBatch(state.document,selection,latest),/2–20/);
+ const foreign=stateAtSite('site-other'),foreignEntry={...entry,snapshot:{...entry.snapshot,clipboard:{...entry.snapshot.clipboard,siteId:'site-other'}}};
+ const f1=linked(foreign,foreignEntry),f2=linked(foreign,foreignEntry);command(foreign,'selection.set',{ids:[f1,f2],primaryId:f1});
+ unchanged(foreign,()=>command(foreign,'block.refresh-library-batch',{...payload,nodeIds:[f1,f2]}),/webhelyen/);
+ const targetForeign={...latest,snapshot:{...latest.snapshot,clipboard:{...latest.snapshot.clipboard,siteId:'site-other'}}};unchanged(state,()=>command(state,'block.refresh-library-batch',{...payload,entry:targetForeign}),/webhelyen/);
+ const title=below(activePage(state),b).find(node=>node.type==='heading');
+ command(state,'content.properties.set',{nodeId:title.id,patch:{text:'A felhasználó helyi módosítása'}});
+ const local=compareLibraryInstanceBatch(state.document,ids,latest);assert.equal(local.canRefresh,false);assert.match(local.items[1].reason,/helyileg módosult/);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',payload),/nem frissíthető/);command(state,'history.undo');
+ command(state,'element.lock.set',{nodeId:b,locked:true});assert.equal(compareLibraryInstanceBatch(state.document,ids,latest).canRefresh,false);unchanged(state,()=>command(state,'block.refresh-library-batch',payload),/nem frissíthető/);command(state,'history.undo');
+ command(state,'element.add',{type:'button',parentId:root,authored:true,props:{text:'Belső elemhez'}});const external=state.selection.primaryId;
+ command(state,'element.update',{nodeId:external,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:title.id}]}});
+ assert.match(compareLibraryInstanceBatch(state.document,ids,latest).items[1].reason,/oldalinterakció/);unchanged(state,()=>command(state,'block.refresh-library-batch',payload),/kijelöl|nem frissíthető/);
+ command(state,'history.undo');command(state,'history.undo');command(state,'selection.set',{ids,primaryId:a});
+ assert.equal(compareLibraryInstanceBatch(state.document,ids,latest).canRefresh,true);
+ command(state,'selection.set',{ids:[a,other],primaryId:a});unchanged(state,()=>command(state,'block.refresh-library-batch',payload),/kijelöl/);
+});
+
+test('batch preflight accounts aggregate page limits before any replacement',()=>{
+ const original=stateAtSite();command(original,'element.add',{type:'section',parentId:activePage(original).rootId,name:'Kiindulás',authored:true});const rootId=original.selection.primaryId;
+ const entry=libraryEntry(captureEditorBlock(original.document,rootId));const state=stateAtSite(),ids=[];
+ for(let i=0;i<COMPONENT_BATCH_REFRESH_LIMIT;i++)ids.push(linked(state,entry));
+ command(state,'selection.set',{ids,primaryId:ids[0]});
+ for(let i=0;i<52;i++)command(original,'element.add',{type:'text',parentId:rootId,authored:true,props:{text:`Elem ${i}`}});
+ const target=libraryEntry(captureEditorBlock(original.document,rootId),2,entry.id),compared=compareLibraryInstanceBatch(state.document,ids,target);
+ assert.equal(compared.items.length,20);assert.ok(compared.items.every(item=>item.canRefresh));assert.equal(compared.canRefresh,false);assert.equal(compared.expectation,null);assert.match(compared.reason,/elemkorlát/);assert.ok(compared.projectedNodeCount>1000);
+ unchanged(state,()=>command(state,'block.refresh-library-batch',{nodeIds:ids,entry:target,confirm:true,expected:null}),/elemkorlát/);
 });

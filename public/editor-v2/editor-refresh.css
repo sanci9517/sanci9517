@@ -1025,3 +1025,12 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
  .canvas-toolbar>.canvas-viewport-menu{grid-column:2;justify-self:stretch;}
  .canvas-viewport-menu>summary{padding-inline:6px;white-space:normal;text-align:center;}
 }
+
+/* Page catalog filter: the active editor and dropdown remain independent. */
+.page-filter-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:8px 12px;color:var(--text);border-bottom:1px solid var(--line);font-size:var(--editor-ui-secondary,13px)}
+.page-filter-controls input,.page-filter-controls select{width:100%;min-width:0;min-height:44px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:var(--editor-ui-text,14px)}
+.page-filter-controls .wide-action{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.page-filter-results{min-height:1.35em;overflow-wrap:anywhere}
+
+.richtext-plain-paste{display:flex;align-items:center;gap:8px;min-height:44px;max-width:100%;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.richtext-plain-paste input[type=checkbox]{flex:0 0 auto;width:18px;height:18px}

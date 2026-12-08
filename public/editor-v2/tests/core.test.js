@@ -16,7 +16,7 @@ import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } fro
 import {collectVisibleDescendants} from '../core/visibility.js';
 import {normalizeVisibility,isVisibleOnDevice,getNodeVisibilityState} from '../core/visibility.js';
 import { plainTextToRichText } from '../core/richtext-engine.js?v=20261202-editor-advanced-v1';
-import { importRichTextClipboard } from '../core/richtext-import.js?v=20261202-editor-advanced-v1';
+import { importRichTextClipboard, createRichTextPasteMode } from '../core/richtext-import.js?v=20261202-editor-advanced-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig, validateScheduleConfig } from '../core/schedule-schema.js';
 import { getSchedulePreviewItems } from '../core/schedule-preview.js';
 import { computeCanvasMinHeight } from '../core/canvas-extent.js';
@@ -2081,4 +2081,43 @@ test('Countdown preserves valid leap days, sub-second precision and offset bound
   assert.equal(normalizeCountdownContent(input).targetISO,expected);
   assert.equal(input.targetISO,targetISO,'normalization cannot mutate the original draft');
  }
+});
+
+test('Explicit plain-text paste ignores HTML, preserves literal tabs/newlines and never auto-imports a table',()=>{
+ const text='Name\tValue\r\n"Quote"\t<script>literal</script>\r\n';
+ const doc=importRichTextClipboard({html:'<table><tr><td>unsafe</td></tr></table><script>alert(1)</script>',text,plainText:true});
+ assert.deepEqual(doc.blocks.map(block=>block.type),['paragraph','paragraph','paragraph']);
+ assert.deepEqual(doc.blocks.map(block=>block.children),[
+  [{type:'text',text:'Name\tValue',marks:[]}],
+  [{type:'text',text:'"Quote"\t<script>literal</script>',marks:[]}],
+  [{type:'text',text:'',marks:[]}]
+ ]);
+ assert.doesNotThrow(()=>normalizeRichText(doc));
+ assert.equal(importRichTextClipboard({text:'A\tB'}).blocks[0].type,'table','ordinary safe TSV import remains unchanged');
+ assert.throws(()=>importRichTextClipboard({html:'<p>HTML only</p>',text:'',plainText:true}),/nincs beilleszthető egyszerű szöveg/);
+ assert.throws(()=>importRichTextClipboard({text:'x'.repeat(250001),plainText:true}),/250 kB/);
+ assert.throws(()=>importRichTextClipboard({text:'x\n'.repeat(5000),plainText:true}),/5000/);
+ assert.deepEqual(importRichTextClipboard({html:'x'.repeat(250001),text:'Safe text',plainText:true}).blocks[0].children,[{type:'text',text:'Safe text',marks:[]}],
+  'ignored HTML is not parsed or used despite its length');
+});
+
+test('Plain paste choice is one-shot, surface-local, keyboard-bounded and never consumes ordinary paste intent',()=>{
+ let time=100;
+ const mode=createRichTextPasteMode({now:()=>time}),other=createRichTextPasteMode({now:()=>time});
+ const ctrlShift={key:'V',ctrlKey:true,shiftKey:true};
+ assert.equal(mode.handleKeydown(ctrlShift),true);
+ assert.equal(other.consume(),false);
+ assert.equal(mode.consume(),true);assert.equal(mode.consume(),false);
+ assert.equal(mode.handleKeydown({key:'v',metaKey:true,shiftKey:true}),true);
+ mode.handleKeydown({key:'Shift'});assert.equal(mode.consume(),true);
+ mode.handleKeydown(ctrlShift);time+=2001;assert.equal(mode.consume(),false);
+ mode.handleKeydown(ctrlShift);mode.handleKeydown({key:'v',ctrlKey:true});assert.equal(mode.consume(),false);
+ mode.handleKeydown(ctrlShift);mode.clearShortcut();assert.equal(mode.consume(),false);
+ assert.equal(mode.handleKeydown({...ctrlShift,altKey:true}),false);
+ assert.equal(mode.handleKeydown({...ctrlShift,isComposing:true}),false);
+ assert.equal(mode.consume(),false);
+ mode.setNextPlain(true);mode.clearShortcut();time+=10000;
+ assert.equal(mode.consume(),true,'explicit touch choice survives moving focus to the edit surface');
+ assert.equal(mode.consume(),false);
+ mode.setNextPlain(true);mode.setNextPlain(false);assert.equal(mode.consume(),false);
 });

@@ -1,13 +1,18 @@
 export type MotionDevice = 'desktop'|'tablet'|'mobile';
-export type MotionTrigger = 'on-load'|'in-view';
+export type MotionTrigger = 'on-load'|'in-view'|'scroll-progress';
+export type MotionScrollRange = {start:number;end:number};
 export type MotionEasing = 'linear'|'ease'|'ease-in'|'ease-out'|'ease-in-out'|'cubic-bezier(0.22,1,0.36,1)';
 export type MotionTrackKey = 'opacity'|'x'|'y'|'scale'|'rotate';
 export type MotionFrame = { offset:number; opacity:number; x:number; y:number; scale:number; rotate:number };
-export type MotionTimeline = {trigger:MotionTrigger;duration:number;delay:number;easing:MotionEasing;frames:MotionFrame[]};
+export type MotionTimeline = {duration:number;delay:number;easing:MotionEasing;frames:MotionFrame[]} &
+  ({trigger:'on-load'|'in-view';scrollRange?:never}|{trigger:'scroll-progress';scrollRange:MotionScrollRange});
 export type MotionKeyframeScopes = {version:1; desktop?:MotionTimeline|null; tablet?:MotionTimeline|null; mobile?:MotionTimeline|null};
 export const MOTION_KEYFRAME_LIMITS:Readonly<{minFrames:number;maxFrames:number;maxNodes:number;minDuration:number;maxDuration:number;maxDelay:number}>;
 export const MOTION_KEYFRAME_EASINGS:readonly MotionEasing[];
 export const MOTION_KEYFRAME_TRIGGERS:readonly MotionTrigger[];
+export const MOTION_SCROLL_RANGE_DEFAULTS:Readonly<MotionScrollRange>;
+export const MOTION_SCROLL_MIN_SPAN:10;
+export const MOTION_SCROLL_MIN_OPACITY:0.25;
 export const MOTION_KEYFRAME_TRACKS:ReadonlyArray<Readonly<{key:MotionTrackKey;label:string;min:number;max:number;step:number;neutral:number}>>;
 export function neutralMotionFrame(offset:number):MotionFrame;
 export function defaultMotionKeyframes():MotionTimeline;
@@ -20,6 +25,8 @@ export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string
 export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
 export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string}):NativeMotionFrame[];
 export function playMotionKeyframes(element:unknown,timeline:MotionTimeline):NativeMotionAnimation|null;
+export function motionScrollProgress(top:unknown,viewportHeight:unknown,range:unknown):number|null;
+export function measureMotionScrollAnchor(element:unknown,doc:unknown,win:unknown,cache?:{styles:Map<unknown,unknown>;rects:Map<unknown,unknown>}):{top:number;viewportHeight:number}|null;
 export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:MotionDevice):()=>void;
 
 export type MotionFrameEditOperation = 'insert-largest'|'insert-after'|'duplicate-after'|'earlier'|'later'|'remove';

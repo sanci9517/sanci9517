@@ -1,7 +1,7 @@
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-completion-v1';
-import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261208-editor-d-completion-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-closure-v1';
+import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261208-editor-d-closure-v1';
 import {textOffsetWithin} from './richtext-selection-offset.js';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-completion-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-closure-v1';
 import {validateRichTextTables} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const inlineDocument=children=>({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children}]});

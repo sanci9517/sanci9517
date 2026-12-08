@@ -433,3 +433,71 @@ test('page media replacement uses the real picker, explicit confirmation, active
   assert.ok(requests.every(request=>['GET','HEAD'].includes(request.method)),'replacement never saves, publishes, uploads or alters registry records');
   assert.deepEqual(errors,[]);
 });
+
+test('page media usage navigator opens the exact authored row and responsive field, and clears stale account scope without a page write',async t=>{
+  const {createDocument,createNode,createPage}=await import('../../public/editor-v2/core/schema.js');
+  const old='00000000-0000-4000-8000-000000000101',other='00000000-0000-4000-8000-000000000202';
+  const fixturePage=createPage({id:'usage-page',name:'Usage map',slug:'usage'}),draft=createDocument(fixturePage);draft.siteId='site-a';draft.revision=1;fixturePage.revision=1;
+  const add=(type,patch,parentId=fixturePage.rootId)=>{const node=createNode(type,{...patch,parentId});fixturePage.nodes[node.id]=node;fixturePage.nodes[parentId].children.push(node.id);return node};
+  const parent=add('container',{name:'Képcsoport'});
+  const gallery=add('gallery',{name:'Képek',metadata:{contentVersion:1},props:{items:[{assetId:other,alt:'First'},{assetId:old,alt:'Second'}]}},parent.id);
+  const background=add('container',{name:'Mobil háttér',responsive:{mobile:{backgroundAssetId:old}}});
+  // createDocument clones the supplied page; install the complete fixture.
+  draft.pages[fixturePage.id]=fixturePage;
+  let owner='account-a';const writes=[];const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64');
+  const fixture=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=(data,status=200)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:owner,displayName:'Test',role:'owner'}}});
+    if(url.pathname==='/api/admin/editor/preferences')return json({ok:true,data:{ownerUserId:owner,paletteFavoriteTypes:[]}});
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.has('archived')?[]:[{id:fixturePage.id,slug:'usage',title:'Usage map',content:draft,revision:1,isPublished:false}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method!=='GET'){writes.push(req.method);return json({ok:false,error:{code:'UNEXPECTED_WRITE'}},500);}
+      return json({ok:true,data:{ownerUserId:owner,page:{id:fixturePage.id,version:1,document:draft,parentPageId:null,isPublished:false},revisions:[{id:'r1',version:1}]}});
+    }
+    if(url.pathname==='/api/admin/media'||url.pathname.startsWith('/media/')){
+      if(!['GET','HEAD'].includes(req.method)){writes.push(req.method);return json({ok:false,error:{code:'UNEXPECTED_WRITE'}},500);}
+      if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[],nextCursor:null}});
+      res.writeHead(200,{'content-type':'image/png','cache-control':'private, no-store'});return res.end(req.method==='HEAD'?undefined:png);
+    }
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{items:[],tokens:{},siteName:'Usage map'}});
+    const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>fixture.listen(0,'127.0.0.1',done));
+  let browser;t.after(async()=>{await browser?.close();fixture.closeAllConnections();await new Promise(done=>fixture.close(done));});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${fixture.address().port}/editor-v2/index.html?pageId=${fixturePage.id}`);
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await page.locator('.rail-btn[data-tab="layers"]').click();
+  await page.locator('#layerWorkControls > summary').click();
+  const panel=page.locator('.page-media-reference-replacement');await panel.locator(':scope > summary').click();
+  const source=panel.getByRole('combobox',{name:'Cserélendő médiaazonosító'});await source.selectOption(old);
+  const row=panel.locator('.media-reference-location').filter({hasText:'props.items[2].assetId'});
+  assert.match(await row.innerText(),/Képcsoport \[1\] › Képek \[1\]/);assert.match(await row.innerText(),/2\. elem · Médiafájl/);
+  const revision=await page.locator('#revision').textContent();
+  await row.getByRole('button',{name:/Ugrás a mezőhöz/}).click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Médiahasználati hely megnyitva.');
+  assert.equal(await page.locator('#inspectorTabContent').getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${gallery.id}"]`).getAttribute('aria-selected'),'true');
+  const repeater=page.locator('#inspectorBody .element-content-controls .content-repeater[data-content-key="items"]');
+  assert.equal(await repeater.evaluate(el=>el.open),true);
+  const exactField=repeater.locator(':scope > fieldset').nth(1).locator('[data-inspector-key="props.items[].assetId"] button[aria-controls]');
+  assert.equal(await exactField.evaluate(el=>document.activeElement===el),true,'focus is on the second repeated item, not the first picker');
+  const backgroundRow=panel.locator('.media-reference-location').filter({hasText:'responsive.mobile.backgroundAssetId'});
+  assert.match(await backgroundRow.innerText(),/Háttérkép · Mobil felülírás/);
+  await backgroundRow.getByRole('button',{name:/Ugrás a mezőhöz/}).click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Médiahasználati hely megnyitva.');
+  assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('.device-btn[data-device="mobile"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${background.id}"]`).getAttribute('aria-selected'),'true');
+  assert.equal(await page.locator('#inspectorBody [data-property-id="background.image"] button[aria-controls]').evaluate(el=>document.activeElement===el),true);
+  assert.equal(await page.locator('#revision').textContent(),revision,'selection and breakpoint changes do not edit the page');
+  await row.getByRole('button',{name:/Ugrás a mezőhöz/}).evaluate(el=>{window.__staleMediaJump=el;});
+  owner='account-b';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement select')?.disabled);
+  assert.equal(await source.inputValue(),'');assert.equal(await panel.locator('.media-reference-navigate').count(),0,'account change removes old locations');
+  await page.evaluate(()=>window.__staleMediaJump.click());
+  assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true','detached old-account action cannot navigate');
+  assert.deepEqual(writes,[],'no page or media writes, Save or Publish during navigation');assert.deepEqual(errors,[]);
+});

@@ -1,6 +1,6 @@
-import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261208-editor-d-completion-v1';
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-completion-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-completion-v1';
+import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261208-editor-d-closure-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-closure-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-closure-v1';
 import { parseTableTsv } from './table-tsv.js';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
@@ -277,10 +277,10 @@ function parseHtmlBlocks(root, budget) {
   return blocks;
 }
 
-function fromPlainText(text) {
+function fromPlainText(text, {detectTable = true} = {}) {
   const normalized = String(text ?? '').replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
-  if (lines.some(line => line.includes('\t'))) {
+  if (detectTable && lines.some(line => line.includes('\t'))) {
     // Reuse the authored-table parser so clipboard TSV decodes quoted tabs,
     // embedded line breaks, and doubled quotes instead of splitting cell data.
     // A single terminal newline is the clipboard's row terminator, not a new
@@ -312,8 +312,17 @@ function fromPlainText(text) {
 }
 
 /** Convert Word/Excel clipboard HTML into a small, safe Page Model document. */
-export function importRichTextClipboard({html = '', text = ''} = {}) {
-  const sourceHtml = String(html ?? ''), sourceText = String(text ?? '');
+export function importRichTextClipboard({html = '', text = '', plainText = false} = {}) {
+  const sourceText = String(text ?? '');
+  // The explicit plain-text action ignores HTML entirely and never promotes
+  // literal tabs to a table. Only the clipboard's actual text/plain data is
+  // accepted; an HTML-only payload cannot erase the selected text.
+  if(plainText===true){
+    if(sourceText.length>MAX_CLIPBOARD_CHARS)throw new Error('A beillesztett tartalom túl nagy (maximum 250 kB).');
+    if(!sourceText.length)throw new Error('A vágólapon nincs beilleszthető egyszerű szöveg.');
+    return fromPlainText(sourceText,{detectTable:false});
+  }
+  const sourceHtml = String(html ?? '');
   if (sourceHtml.length > MAX_CLIPBOARD_CHARS || sourceText.length > MAX_CLIPBOARD_CHARS) {
     throw new Error('A beillesztett tartalom túl nagy (maximum 250 kB).');
   }
@@ -330,4 +339,30 @@ export function importRichTextClipboard({html = '', text = ''} = {}) {
   // empty clipboard must not silently replace a nonempty selection with ''.
   if(!sourceText.length)throw new Error('A vágólapon nincs beilleszthető szöveg.');
   return fromPlainText(sourceText);
+}
+
+/**
+ * A surface-local, one-shot choice. The native Ctrl/Cmd+Shift+V action is
+ * intentionally not cancelled: its following paste event receives our safe
+ * plain-text importer, even when the OS supplies both HTML and text/plain.
+ * Short-lived shortcut intent cannot leak into a later ordinary paste.
+ */
+export function createRichTextPasteMode({now=Date.now}={}){
+  let nextPlain=false,shortcutUntil=null;
+  return {
+    setNextPlain(value){nextPlain=value===true},
+    handleKeydown(event){
+      const key=String(event?.key??'').toLowerCase();
+      if(key==='v'&&event.shiftKey&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.isComposing){
+        shortcutUntil=now()+2000;return true;
+      }
+      if(!['control','meta','shift','alt','altgraph'].includes(key))shortcutUntil=null;
+      return false;
+    },
+    clearShortcut(){shortcutUntil=null},
+    consume(){
+      const plain=nextPlain||(shortcutUntil!==null&&now()<=shortcutUntil);
+      nextPlain=false;shortcutUntil=null;return plain;
+    }
+  };
 }

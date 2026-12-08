@@ -28,7 +28,7 @@ const formDefinition = {
   successMessage: 'Köszönöm a megkeresést.', retentionDays: 30
 };
 
-async function fixture(t, { withSubmitInteraction = false, submitAction = null, definitionOverride = null, touch = false, multipleForms = false } = {}) {
+async function fixture(t, { withSubmitInteraction = false, submitAction = null, definitionOverride = null, touch = false, multipleForms = false, stateStyles = false } = {}) {
   let activeDefinition = definitionOverride || formDefinition;
   let activeVersion = 1;
   const document = createDocument();
@@ -41,8 +41,16 @@ async function fixture(t, { withSubmitInteraction = false, submitAction = null, 
   const rootId = activePage(model).rootId;
   execute(model, { type: 'element.add', payload: { type: 'form', parentId: rootId, name: 'Kapcsolatfelvétel', authored: true, props: { formId, formBindingVersion: 1, ariaLabel: 'Írj a Sanci9517-nek' } } });
   const formNodeId = model.selection.primaryId;
+  const applyFormStates=nodeId=>{
+    if(!stateStyles)return;
+    for(const [state,color] of Object.entries({loading:'#123456',submitting:'#234567',success:'#345678',error:'#456789',hover:'#abcdef'})){
+      execute(model,{type:'states.set',payload:{nodeId,state,device:'desktop',patch:{backgroundColor:color,...(state==='submitting'?{scale:'0.95'}:{})}}});
+    }
+  };
+  applyFormStates(formNodeId);
   if (multipleForms) {
     execute(model, { type: 'element.add', payload: { type: 'form', parentId: rootId, name: 'Második kapcsolatfelvétel', authored: true, props: { formId, formBindingVersion: 1, ariaLabel: 'Második kapcsolatfelvétel' } } });
+    applyFormStates(model.selection.primaryId);
   }
   let tabsId = null;
   if (withSubmitInteraction) {
@@ -95,6 +103,7 @@ async function fixture(t, { withSubmitInteraction = false, submitAction = null, 
         if (submissionOutcome === 'failure-409') {
           return json({ ok: false, error: { message: 'Sensitive internal conflict detail must never reach the visitor.' } }, 409);
         }
+        if (submissionOutcome === 'malformed-success') return json({ok:true,data:{submitted:false,message:'Do not display this as a success'}});
         if (submissionOutcome === 'delayed-success') await new Promise(resolve => { releasePendingSubmission = resolve; });
         if (submissionOutcome === 'accepted-response-lost') {
           if (!acceptedSubmissions.has(key)) {
@@ -130,7 +139,7 @@ async function fixture(t, { withSubmitInteraction = false, submitAction = null, 
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
   return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys, submissionVersions,
-    acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId, resultTargetId,
+    acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId, resultTargetId, formNodeId,
     setSubmissionOutcome: outcome => { submissionOutcome = outcome; },
     setFormReadOutcome: outcome => { formReadOutcome = outcome; },
     publishForm: definition => { activeDefinition=definition;activeVersion++; },
@@ -1007,4 +1016,51 @@ test('EDT-019 shared FORM input rules block whitespace, non-web URLs and malform
   await website.fill('https://user:pass@example.test/');assert.equal(await website.getAttribute('aria-invalid'),'true');
   await website.fill('https://example.test/');await summary.waitFor({state:'hidden'});
   await region.getByRole('button',{name:'Küldés'}).click();await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();assert.equal(f.submissions.length,1);
+});
+
+
+test('EDT-039 Form lifecycle styles are authentic, responsive, reduced-motion safe and isolated even for the same binding',async t=>{
+  const definition={...formDefinition,fields:[{id:'message',type:'text',label:'Üzenet',required:true,maxLength:100}],consent:{text:'Elfogadom.',version:'privacy-v1'}};
+  const f=await fixture(t,{multipleForms:true,stateStyles:true,definitionOverride:definition});
+  await f.page.emulateMedia({reducedMotion:'reduce'});
+  let releaseLoad;const loadGate=new Promise(resolve=>{releaseLoad=resolve});let reads=0;
+  await f.page.route('**/api/public/forms?*',async route=>{
+    if(route.request().method()==='GET'&&++reads===1){await loadGate;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,error:{message:'private load detail'}})})}
+    return route.continue();
+  });
+  const waitState=async(mount,state,color)=>{
+    await f.page.waitForFunction(({label,state,color})=>{
+      const region=[...document.querySelectorAll('.creator-public-form')].find(item=>item.getAttribute('aria-label')===label);
+      if(!region||region.getAttribute('data-creator-form-state')!==state)return false;
+      return !color||getComputedStyle(region.parentElement).backgroundColor===color;
+    },{label:await mount.getAttribute('aria-label'),state,color});
+  };
+  await f.page.goto(f.base+'/p/forms-test');
+  await f.page.waitForFunction(()=>document.querySelectorAll('.creator-public-form[data-creator-form-state="loading"]').length===1&&document.querySelectorAll('.creator-public-form form').length===1);
+  const loadingLabel=await f.page.locator('.creator-public-form[data-creator-form-state="loading"]').getAttribute('aria-label');
+  const first=f.page.getByRole('region',{name:loadingLabel}),second=f.page.getByRole('region',{name:loadingLabel==='Írj a Sanci9517-nek'?'Második kapcsolatfelvétel':'Írj a Sanci9517-nek'});
+  await waitState(first,'loading','rgb(18, 52, 86)');
+  await second.getByRole('textbox',{name:'Üzenet',exact:true}).waitFor();await waitState(second,null);
+  releaseLoad();const retry=first.getByRole('button',{name:'Űrlap újrapróbálása'});await retry.waitFor();
+  await waitState(first,'error','rgb(69, 103, 137)');assert.doesNotMatch(await first.innerText(),/private load detail/);
+  await waitState(second,null);await retry.click();await first.getByRole('textbox',{name:'Üzenet',exact:true}).waitFor();await waitState(first,null);
+  await first.getByRole('button',{name:'Küldés'}).click();await waitState(first,'error','rgb(69, 103, 137)');assert.equal(f.submissions.length,0);
+  const message=first.getByRole('textbox',{name:'Üzenet',exact:true});await message.fill('Első űrlap');await first.getByLabel('Elfogadom.').check();await waitState(first,null);
+  await second.getByRole('textbox',{name:'Üzenet',exact:true}).fill('Második változatlan');
+  f.setSubmissionOutcome('delayed-success');const started=f.waitForSubmissionStart();await first.getByRole('button',{name:'Küldés'}).click();await started;
+  await waitState(first,'submitting','rgb(35, 69, 103)');await waitState(second,null);
+  assert.equal(await first.evaluate(el=>getComputedStyle(el.parentElement).scale),'none','reduced motion suppresses the state scale');
+  await first.evaluate(mount=>{window.__stateOldMount=mount});
+  await f.page.setViewportSize({width:980,height:850});await f.page.waitForFunction(()=>!window.__stateOldMount.isConnected);
+  await waitState(first,'submitting','rgb(35, 69, 103)');assert.equal(f.submissions.length,1);
+  f.releaseSubmission();await waitState(first,'success','rgb(52, 86, 120)');await waitState(second,null);
+  assert.equal(await second.getByRole('textbox',{name:'Üzenet',exact:true}).inputValue(),'Második változatlan');
+  await message.fill('Új beküldés');await first.getByLabel('Elfogadom.').check();await waitState(first,null);
+  f.setSubmissionOutcome('malformed-success');await first.getByRole('button',{name:'Küldés'}).click();await waitState(first,'error','rgb(69, 103, 137)');
+  assert.equal(f.acceptedSubmissionCount(),1);assert.doesNotMatch(await first.innerText(),/Do not display this as a success/);await waitState(second,null);
+  const readsBefore=f.getFormReads(),submissionsBefore=f.submissions.length;
+  await f.page.goto(f.base+'/p/forms-test?preview=1&embed=1');
+  await f.page.getByRole('note').filter({hasText:'beküldése előnézetben ki van kapcsolva'}).first().waitFor();
+  assert.equal(await f.page.locator('[data-creator-form-state]').count(),0);assert.equal(await f.page.locator('.creator-public-form form').count(),0);
+  assert.equal(f.getFormReads(),readsBefore);assert.equal(f.submissions.length,submissionsBefore);
 });
