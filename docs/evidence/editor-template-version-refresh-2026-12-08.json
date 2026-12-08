@@ -43,12 +43,17 @@
     "migration_needed": false
   },
   "release_state": {
-    "source_commit": "PENDING",
-    "exact_sha_github_ci": "PENDING",
-    "worker_deployment": "PENDING",
-    "worker_traffic": "PENDING",
-    "production_health": "PENDING",
-    "changed_public_asset_hashes": "PENDING",
+    "source_commit": "c01dda2f6cf33722b74d01896f8c359b18676a5e",
+    "exact_sha_github_ci": "Editor Core Test IN_PROGRESS; F0 baseline, canonical plan, active-point audit, Twitch Integration Check and Production Worker source smoke SUCCESS",
+    "worker_deployment": "6de9a446-a83f-4a2a-b9d8-18e10b2e5311",
+    "worker_version": "686827ff-a276-4051-af57-8fb646c8f479",
+    "worker_traffic": "100% on version 686827ff-a276-4051-af57-8fb646c8f479",
+    "production_health": "PASS: HTTP 200 /api/health via exact-source workflow 48019167245 at 2026-12-08T08:24:49Z",
+    "changed_public_asset_hashes": {
+      "public/editor-v2/app.js": "b5804124bd9fc798288fd1b363abf23b5f4693f486be6747e464c25c7413dedc",
+      "public/editor-v2/index.html": "e7afbbc5f7192d9b6bb29ae9357b58526e74640ec7313b503c823b06e59da1f4"
+    },
+    "worker_build": "PASS: Cloudflare build 83563be8-20f8-4a28-bd9f-f328fd90f4c7, source commit c01dda2f6cf33722b74d01896f8c359b18676a5e",
     "latest_prechange_deployment": "8189022f-f905-4c72-b181-be1a0a6147ba",
     "latest_prechange_worker_version": "af6234e9-f993-4749-8bb8-cd8aaf8c2dce",
     "latest_prechange_traffic": "100%",
@@ -59,7 +64,7 @@
   "other_branch_ci_observation": {
     "commit": "f9a7ce37836f6bbbf7dbd6d47d3b57f590f08019",
     "editor_core": "IN_PROGRESS at last observation",
-    "twitch_integration_check": "failed once in the newly added rewards Chromium test; reproduced locally as PASS using the installed Chromium after granting test-only process permission; exact failed job rerun requested, pending",
+    "twitch_integration_check": "the f9a7ce3 Twitch Chromium run and one-job retry each failed intermittently in the rewards test's hidden-submit-state assertion; the same test passed locally and the exact c01dda2 Editor release Twitch Integration Check passed without code changes",
     "other_relevant_checks": "F0, canonical plan, active point and production worker source smoke PASS"
   },
   "data_safety": {
