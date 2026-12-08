@@ -77,7 +77,7 @@ function add(w:Windows,state:State,r:Row,action:ChatbotModerationActionKind|null
 }
 const quota=(used:number,limit:number,complete:boolean):Quota=>({used,limit,remaining:complete?Math.max(0,limit-used):null});
 export async function readManagedModerationDiagnostics(env:Env,siteId:string,now=Date.now()):Promise<ManagedModerationDiagnostics>{
- const runtimeGate=managedCommandRuntimeAvailability(env);
+ const runtimeGate=managedCommandRuntimeAvailability(env),started=Date.now();
  if(!managedTenantRuntimeAllowed(env,siteId)||!safeInt(now,0,Number.MAX_SAFE_INTEGER-2*DAY))return failure('invalid',runtimeGate);
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=='enabled')return failure('disabled',runtimeGate);
  try{
@@ -89,9 +89,10 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
    // Environment credentials are always verified using chat-only contract.
    operatorProfile='chat';
   }
-  const row=await env.DB.prepare(`SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused,
+  const activationSQL=`SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused,
    compiled_commands_json AS json,channel_user_id AS channel,bot_user_id AS bot
-   FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_command_activations.site_id AND status='active')`).bind(siteId).first<ActivationRow>();
+   FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_command_activations.site_id AND status='active')`;
+  const row=await env.DB.prepare(activationSQL).bind(siteId).first<ActivationRow>();
   let storedActivation:Snapshot|null=null,releaseCurrentActor=false;const deleteStage=managedModerationDeleteAllowed(env,siteId);
   if(row){
    if(!safeInt(row.activationVersion,1)||!safeInt(row.draftRevision,1)||(row.paused!==0&&row.paused!==1)||typeof row.json!=='string'||row.json.length>65536)return failure('storage_unavailable',runtimeGate);
@@ -99,10 +100,8 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
    if(!decoded||decoded.config.siteId!==siteId||decoded.config.revision!==row.draftRevision||decoded.config.channelId!==row.channel||decoded.config.botUserId!==row.bot||!decoded.config.enabled)return failure('storage_unavailable',runtimeGate);
    storedActivation={activationVersion:row.activationVersion,draftRevision:row.draftRevision,paused:row.paused===1,policyMode:decoded.moderation?.mode==='enforce'?'enforce-delete-review':decoded.moderation?'dry-run':'none',
     rules:(decoded.moderation?.rules??[]).filter(r=>r.enabled).map(r=>({id:r.id,kind:r.kind,selectedLast24h:0,selectedLast48h:0}))};
-   if(deleteStage&&row.paused===0&&decoded.moderationDeleteActor){
-    const gate=managedLifecycleRequestFence(env,siteId,decoded.moderationDeleteActor,now);
-    releaseCurrentActor=!!await env.DB.prepare('SELECT 1 WHERE '+gate.sql).bind(...gate.values).first();
-   }
+   // Initial decoding supplies the immutable actor only; authorization is
+   // sampled at the final read after the bounded aggregation below.
   }
   const rows=(await env.DB.prepare(ROLLUP).bind(siteId,now-2*DAY,now,now,now,now-MINUTE,now,
    storedActivation?.activationVersion??0,storedActivation?.draftRevision??0,now,now-DAY,now-MINUTE).all<Row>()).results;
@@ -140,6 +139,23 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
   }
   if(sampledRows>MAX_ROWS||sampledRows!==rollup.last48h.total+futureRows+unclassifiedRows+deleteRows)return failure('storage_unavailable',runtimeGate);
   const complete=sampledRows<MAX_ROWS&&futureRows===0;
+  // Do not combine counts from an old release with a new release/actor
+  // snapshot. Recheck the exact stored tuple and evaluate the actor in the
+  // same final SELECT to prevent a release/role race from claiming readiness.
+  const finalNow=now+Math.max(0,Date.now()-started);
+  if(managedModerationDeleteAllowed(env,siteId)!==deleteStage)return failure('storage_unavailable',runtimeGate);
+  const actor=row&&deleteStage&&row.paused===0?decodeManagedCommandConfig(JSON.parse(row.json))?.moderationDeleteActor:null;
+  if(actor){
+   const gate=managedLifecycleRequestFence(env,siteId,actor,finalNow);
+   const proof=await env.DB.prepare(`SELECT CASE WHEN (${gate.sql}) THEN 1 ELSE 0 END AS actorCurrent FROM (${activationSQL}) a
+    WHERE a.activationVersion=? AND a.draftRevision=? AND a.paused=? AND a.json=? AND a.channel=? AND a.bot=?`)
+    .bind(...gate.values,siteId,row!.activationVersion,row!.draftRevision,row!.paused,row!.json,row!.channel,row!.bot).first<{actorCurrent:number}>();
+   if(!proof||(proof.actorCurrent!==0&&proof.actorCurrent!==1))return failure('storage_unavailable',runtimeGate);
+   releaseCurrentActor=proof.actorCurrent===1;
+  }else{
+   const fresh=await env.DB.prepare(activationSQL).bind(siteId).first<ActivationRow>();
+   if(!!fresh!==!!row||fresh&&row&&(fresh.activationVersion!==row.activationVersion||fresh.draftRevision!==row.draftRevision||fresh.paused!==row.paused||fresh.json!==row.json||fresh.channel!==row.channel||fresh.bot!==row.bot))return failure('storage_unavailable',runtimeGate);
+  }
   const ordered=[...releases.values()].sort((a,b)=>b.activationVersion-a.activationVersion||b.draftRevision-a.draftRevision);
   return {source,code:'ready',runtimeGate,enforcement:enforcementFor(operatorProfile,operatorReady,deleteStage||storedActivation?.policyMode==='enforce-delete-review'),complete,sampledRows,futureRows,unclassifiedRows,storedActivation,windows:rollup,
    releases:ordered.slice(0,MAX_RELEASES),omittedReleases:Math.max(0,ordered.length-MAX_RELEASES),sharedSamplingQuota:{lastMinute:quota(usedMinute,MANAGED_MODERATION_SAMPLE_MINUTE,complete),last24h:quota(usedDay,MANAGED_MODERATION_SAMPLE_DAY,complete)},...(deleteStage||deleteRows>0||storedActivation?.policyMode==='enforce-delete-review'?{deleteReview:{stage:deleteStage,releaseCurrentActor,windows:deleteWindows}}:{})};

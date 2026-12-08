@@ -107,5 +107,11 @@ test('INT-011 explicit managed phrase delete: bundled signed Worker + Workerd D1
  assert.deepEqual(effects,[]);for(const tenant of tenants){assert.equal((await signed(mf,tenant,{badges:[{set_id:'moderator',id:'1',info:''}],id:'protected'})).status,204);assert.equal((await signed(mf,tenant,{source:tenant.channel,id:'shared'})).status,204);}
  for(const tenant of tenants){assert.equal((await signed(mf,tenant)).status,204);await terminal(db,tenant.site,'collision','managed_delete_executed');assert.equal((await signed(mf,tenant)).status,204);}
  assert.deepEqual(effects,[{broadcaster_id:'100',moderator_id:'200',message_id:'collision'},{broadcaster_id:'101',moderator_id:'200',message_id:'collision'}]);assert.deepEqual(unexpected,[]);
+ const read=(tenant,token=tenant.token)=>mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/managed-moderation-diagnostics',{headers:{Cookie:'sanci9517_session='+token},redirect:'manual'});
+ for(const tenant of tenants){const d=await responseJson(await read(tenant));assert.equal(d.deleteReview.releaseCurrentActor,true);assert.equal(d.deleteReview.windows.last24h.executed,1);assert.equal(d.sampledRows,1);assert.doesNotMatch(JSON.stringify(d),/collision|sessionHash|admin-a|admin-b|operator_access/);}
+ assert.equal((await read(b,a.token)).status,401);
+ await db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other' AND user_id='admin-b'").run();
+ assert.equal((await read(b)).status,403);assert.equal((await responseJson(await read(a))).deleteReview.releaseCurrentActor,true);
+ assert.equal(effects.length,2);assert.deepEqual(unexpected,[]);
  const ledger=await rows(db,'SELECT site_id,status,user_key,body_digest FROM chatbot_moderation_events');assert.equal(ledger.length,2);assert.ok(ledger.every(r=>r.status==='managed_delete_executed'&&r.body_digest===null));
 });

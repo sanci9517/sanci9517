@@ -114,7 +114,7 @@ test('authentic dry-run counts strongest selected rules only, no provider effect
  assert.deepEqual(d.sharedSamplingQuota,{lastMinute:{used:6,limit:100,remaining:94},last24h:{used:6,limit:600,remaining:594}});
  assert.equal(d.enforcement.available,false);assert.equal(d.enforcement.automaticBanAvailable,false);assert.equal(d.enforcement.missingOperatorScopes.length,4);
  assert.doesNotMatch(JSON.stringify(d),/private phrase|private-rule|different|Viewer|"300"|operator_access|site-other|site-default|managed-v1|delivery-|message-|"401"/);
- const query=f.queries.at(-1),plan=f.sqlite.prepare('EXPLAIN QUERY PLAN '+query.sql).all(...query.args);
+ const query=f.queries.findLast(q=>q.sql.startsWith('WITH recent AS MATERIALIZED')),plan=f.sqlite.prepare('EXPLAIN QUERY PLAN '+query.sql).all(...query.args);
  assert.ok(plan.some(p=>p.detail.includes('chatbot_mod_budget')));assert.ok(query.sql.includes('LIMIT 4001'));
 });
 test('same revision across activation releases never mixes selected-rule counts; rolling boundaries and pending ages are explicit',async t=>{

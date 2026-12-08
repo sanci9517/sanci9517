@@ -116,6 +116,17 @@ test("unified timeline reads only the current channel's bounded redacted receipt
  assert.equal((await get(f)).events[0].reason,"other");
  assert.doesNotMatch(JSON.stringify(await get(f)),/secret-raw-reason/);
 });
+test("new moderation delete receipt states are redacted and bounded to the current tenant",async t=>{
+ const f=await setup(t);
+ for(const [i,state] of ["managed_delete_executed","managed_delete_provider_uncertain","managed_delete_reserved","managed_delete_dispatching","managed_delete_role_missing"].entries()){
+  const at=i===3?NOW-31000:NOW-1000-i;
+  f.db.prepare("INSERT INTO chatbot_moderation_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(SITE,"same-"+i,"same-"+i,1,prefix+"_viewer",prefix+"_body",at,"same-rule",1,"delete",state,managedModerationReceiptNonce(1));
+ }
+ f.db.prepare("INSERT INTO chatbot_moderation_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(OTHER,"same-0","same-0",1,prefix+"_viewer",prefix+"_body",NOW-1000,"same-rule",1,"delete","managed_delete_provider_rejected",managedModerationReceiptNonce(1));
+ const a=await get(f),b=await get(f,OTHER);
+ assert.equal(a.code,"ready");assert.deepEqual(codes(a),["moderation_delete_confirmed","moderation_delete_unknown","moderation_delete_pending","moderation_delete_blocked","moderation_delete_unknown"]);
+ assert.deepEqual(codes(b),["moderation_delete_blocked"]);assert.doesNotMatch(JSON.stringify([a,b]),/PRIVATE_FIXTURE|same-rule|same-0|viewer|body/);
+});
 test("timeline caps source samples and output, reads no disabled tables, and preserves pause history",async t=>{
  const f=await setup(t);f.command(f.a,"same-msg",NOW-3000,"sent");f.modSample(f.a,"mod",NOW-2000,"allow");f.timer(f.a,NOW-1000,"quiet-hours");
  for(let i=0;i<80;i++)f.command(f.a,"more-"+i,NOW-5000-i,"reserved");
@@ -164,7 +175,7 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
   append(...nodes){this.children.push(...nodes);}
   replaceChildren(...nodes){this.text="";this.children=nodes;}
   addEventListener(type,fn){this.handlers[type]=fn;}
-  setAttribute(){}removeAttribute(){}after(){}
+  setAttribute(){}removeAttribute(){}after(node){this.sibling=node;}
  }
  function panel(secondary){
   const host=new Node("section");host.hidden=secondary;
@@ -176,14 +187,17 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
     {kind:"moderation",code:"moderation_dry_run",atMs:NOW-50000,finalizedAtMs:null,activationVersion:1,draftRevision:1,reason:null,userId:prefix}
    ]
   }};
+  const zero={total:0,allow:0,dryRun:0,cancelled:0,pendingRecent:0,pendingStale:0,proposals:{warn:0,delete:0,timeout:0,ban:0}};
+  const deleteCounts=Object.fromEntries(["reserved","dispatching","dispatch_cancelled","dispatch_grant_unverified","role_missing","shared_chat_blocked","executed","provider_rejected","provider_auth_failed","provider_rate_limited","provider_uncertain"].map(k=>[k,k==="executed"?1:k==="provider_uncertain"?2:0]));
+  const moderation={source:"stored_managed_moderation_sample",code:"ready",runtimeGate:"ready",enforcement:{available:false,automaticBanAvailable:false,code:"managed_delete_review_gate"},complete:true,sampledRows:3,futureRows:0,unclassifiedRows:0,windows:{last24h:zero,last48h:zero},storedActivation:{activationVersion:1,draftRevision:1,paused:false,policyMode:"enforce-delete-review",rules:[]},deleteReview:{stage:true,releaseCurrentActor:true,windows:{last24h:structuredClone(deleteCounts),last48h:structuredClone(deleteCounts)}}};
   const listeners={},doc={getElementById:id=>id==="chatbot-health"?host:null,createElement:tag=>new Node(tag),createTextNode:v=>{const n=new Node("text");n.textContent=v;return n;},addEventListener:(type,fn)=>listeners[type]=fn};
   runInNewContext(source,{document:doc,window:{addEventListener:(type,fn)=>listeners[type]=fn},fetch:async(url,opts)=>{
-   assert.equal(url,"/api/admin/chatbot/health");assert.equal(opts.credentials,"same-origin");assert.equal(opts.cache,"no-store");requests++;
+   assert.ok(["/api/admin/chatbot/health","/api/admin/chatbot/managed-moderation-diagnostics"].includes(url));assert.equal(opts.credentials,"same-origin");assert.equal(opts.cache,"no-store");requests++;
    if(delay)await delay;
-   return {ok:!denied,json:async()=>({ok:!denied,data})};
+   return {ok:!denied,json:async()=>url.endsWith("/health")?({ok:!denied,data}):moderation};
   }});
   const refresh=host.children.find(n=>n.tag==="button");
-  return {host,data,listeners,refresh:()=>refresh.handlers.click(),get count(){return requests;},delay:p=>delay=p,deny:()=>denied=true};
+  return {host,data,moderation,listeners,modRefresh:()=>host.sibling.children.find(n=>n.tag==="button").onclick(),modResults:()=>host.sibling.children.find(n=>n.id==="managed-moderation-diagnostics-results"),refresh:()=>refresh.handlers.click(),get count(){return requests;},delay:p=>delay=p,deny:()=>denied=true};
  }
  const a=panel(true),b=panel(false);
  assert.equal(a.count,0);assert.equal(b.count,0);assert.equal(a.host.hidden,false);
@@ -194,6 +208,18 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
   assert.match(p.host.textContent,/Nincs automatikus újrapróbálkozás/);assert.match(p.host.textContent,/legfeljebb 20/);
   assert.doesNotMatch(p.host.textContent,new RegExp(prefix));
  }
+ for(const [i,p] of [a,b].entries()){
+  const base={kind:"moderation",atMs:NOW-60000,finalizedAtMs:null,activationVersion:1,draftRevision:1,reason:null,userId:prefix};
+  p.data.managedTimeline.events.push(...["moderation_delete_pending","moderation_delete_confirmed","moderation_delete_unknown","moderation_delete_blocked"].map((code,j)=>({...base,code,atMs:NOW-60000-j})));
+  await p.refresh();assert.match(p.host.textContent,/Moderáció · Üzenettörlés · szolgáltatói siker rögzítve/);assert.match(p.host.textContent,/Üzenettörlés · bizonytalan kimenetel/);assert.match(p.host.textContent,/Üzenettörlés · nem igazolt siker/);assert.doesNotMatch(p.host.textContent,new RegExp(prefix));
+  await p.modRefresh();assert.match(p.modResults().textContent,/Egyedi üzenettörlés/);assert.match(p.modResults().textContent,/Szolgáltatói siker rögzítve: 1 \/ 1/);assert.match(p.modResults().textContent,/Bizonytalan kimenetel: 2 \/ 2/);assert.doesNotMatch(p.modResults().textContent,new RegExp(prefix));
+ }
+ // A historical deletion receipt remains visible when the new gate is OFF.
+ a.moderation.deleteReview.stage=false;a.moderation.deleteReview.releaseCurrentActor=false;
+ await a.modRefresh();assert.match(a.modResults().textContent,/Helyi külön kapu: Zárt/);
+ a.moderation.deleteReview.windows.last24h.executed=2;await a.modRefresh();assert.equal(a.modResults().textContent,"");
+ const release={};b.delay(new Promise(resolve=>release.resolve=resolve));const late=b.modRefresh();b.listeners["chatbot-workspace-invalidated"]();release.resolve();await late;assert.equal(b.modResults().textContent,"");
+ b.delay(null);await b.refresh();
  assert.doesNotMatch(a.host.textContent,/Saját bot · Kapcsolati készültség/);
  assert.match(b.host.textContent,/Saját bot · Kapcsolati készültség/);
  // One malformed item must not leave the previously rendered timeline.

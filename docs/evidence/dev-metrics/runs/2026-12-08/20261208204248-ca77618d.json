@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208204248-ca77618d",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T20:42:48.187Z",
+  "finished_at": "2026-12-08T20:49:34.549Z",
+  "wall_seconds": 406,
+  "paused_seconds": 0,
+  "measured_seconds": 406,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "P0.1/P0.2 managed moderation diagnostics parity, local checks PASS; remote release pending",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-moderation-diagnostics-parity.md"
+  ],
+  "checks": "776 pass, 11 skipped; 33 focused; 9 DOM; Workerd D1 1/1; typecheck; dry-run; plan checks",
+  "started_revision": "6081fd9998c6a829f78f150657f07f82020de586",
+  "finished_revision": "6081fd9998c6a829f78f150657f07f82020de586",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

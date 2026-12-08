@@ -104,6 +104,21 @@ test('signed two-tenant exact message DELETE only after ACK deferral; protected 
  const rows=f.rows();assert.deepEqual(rows.map(x=>x.status),['managed_delete_executed','managed_delete_executed']);assert.doesNotMatch(JSON.stringify(rows),/987654321|secret spam|operator_access/);
  const diag=await readManagedModerationDiagnostics(f.env,A,now+1000);assert.equal(diag.code,'ready');assert.equal(diag.deleteReview.windows.last24h.executed,1);assert.doesNotMatch(JSON.stringify(diag),/same-message|same-delivery|sessionHash|admin-a/);
 });
+test('diagnostics recheck exact release and release actor after aggregation without provider calls',async t=>{
+ const f=await setup(t);assert.equal((await f.activate(0)).active,true);assert.equal((await f.activate(1)).active,true);f.clear();
+ const db=f.env.DB;
+ const afterAggregate=effect=>{f.env.DB={...db,prepare(sql){const stmt=db.prepare(sql);if(!sql.startsWith('WITH recent AS MATERIALIZED'))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,all:async()=>{const r=await bound.all();effect();return r;}};}};
+ }}};
+ assert.equal((await readManagedModerationDiagnostics(f.env,A,now)).deleteReview.releaseCurrentActor,true);
+ afterAggregate(()=>f.sqlite.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default'"));
+ const a=await readManagedModerationDiagnostics(f.env,A,now);assert.equal(a.code,'ready');assert.equal(a.deleteReview.releaseCurrentActor,false);
+ f.env.DB=db;assert.equal((await readManagedModerationDiagnostics(f.env,B,now)).deleteReview.releaseCurrentActor,true);
+ f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-default'");
+ afterAggregate(()=>{f.sqlite.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=?").run(now,A);});
+ const drift=await readManagedModerationDiagnostics(f.env,A,now);assert.equal(drift.code,'storage_unavailable');assert.equal(drift.storedActivation,null);assert.equal(drift.deleteReview,undefined);
+ f.env.DB=db;assert.equal((await readManagedModerationDiagnostics(f.env,B,now)).deleteReview.releaseCurrentActor,true);assert.equal(f.calls.length,0);
+});
 test('role, grant, Shared Chat, stage, actor/logout and exact post-dispatch CAS loss fail closed with no retry',async t=>{
  const modes=['roleMissing','shared','sharedBad','missingScope','uncertain','reject'];
  for(const mode of modes){await t.test(mode,async st=>{const f=await setup(st);assert.equal((await f.activate(0)).active,true);f.clear();f.mode(mode);const a=await f.notify(0);assert.equal(a.code,'reserved');await a.dispatch();await a.dispatch();assert.equal(f.effects().length,['uncertain','reject'].includes(mode)?1:0);assert.notEqual(f.rows()[0].status,'managed_delete_executed');assert.equal((await f.notify(0)).code,'duplicate_or_capped');});}
