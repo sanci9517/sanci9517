@@ -4,25 +4,25 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-function-v2';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-function-v2';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v2';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-function-v2';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-function-v3';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-function-v3';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v3';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-function-v3';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-function-v2';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-function-v2';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-function-v2';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-function-v3';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-function-v3';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-function-v3';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-function-v2';
+import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-function-v3';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v2';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v3';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-function-v2';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v2';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-function-v2';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-function-v2';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-function-v3';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v3';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-function-v3';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-function-v3';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -418,9 +418,9 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
   assertPlainJson(detached,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   return detached;
 }
-function assertCrossSitePortableDocument(document){
+function assertCrossSitePortableDocument(document,allowedTypes=PORTABLE_PAGE_TYPES){
   const page=document?.pages?.[document.activePageId];
-  if(!page||!page.nodes||Object.values(page.nodes).some(node=>!PORTABLE_PAGE_TYPES.has(node?.type)))fail('Ez az elem webhelyhez kötött adatot használ; csak általános tartalmú sablon osztható meg webhelyek között.');
+  if(!page||!page.nodes||Object.values(page.nodes).some(node=>!allowedTypes.has(node?.type)))fail('Ez az elem webhelyhez kötött adatot használ; csak általános tartalmú sablon osztható meg webhelyek között.');
   const pending=[document];
   while(pending.length){
     const value=pending.pop();
@@ -434,6 +434,68 @@ function assertCrossSitePortableDocument(document){
     }
   }
 }
+// The portable component envelope is deliberately distinct from an ordinary
+// site-bound snapshot and the identity-preserving same-site checkpoint format.
+// A portable transfer never carries the origin site, master or source node IDs.
+export const PORTABLE_COMPONENT_TRANSFER_MAX_BYTES=LIBRARY_SNAPSHOT_MAX_BYTES+1024;
+const PORTABLE_COMPONENT_FORMAT='sanci-editor-portable-component';
+const PORTABLE_COMPONENT_TYPES=new Set([...PORTABLE_PAGE_TYPES,'component']);
+function assertPortableComponent(snapshot){
+  const nodes=Object.values(snapshot.clipboard.nodes);
+  if(nodes.some(node=>!PORTABLE_COMPONENT_TYPES.has(node.type)||node.type==='root'))fail('Csak általános, webhelyfüggetlen komponensek vihetők át másik webhelyre.');
+  // Reuse the established portable Page Model dependency contract. Typed
+  // component validation separately rejects raw code, pins and unknown fields.
+  assertCrossSitePortableDocument({activePageId:'transfer',pages:{transfer:{nodes:snapshot.clipboard.nodes}}},PORTABLE_COMPONENT_TYPES);
+  noTransferSecrets(snapshot);
+  for(const node of nodes){
+    const pending=[node.props];
+    while(pending.length){
+      const value=pending.pop();
+      if(!value||typeof value!=='object')continue;
+      for(const [key,item] of Object.entries(value)){
+        // A site-local route, email, provider or external link may encode
+        // private information. Only validated in-component anchors travel.
+        if(['href','url','src','poster','imageSrc','actionHref','source','link'].includes(key)&&typeof item==='string'&&item.trim()&&!item.startsWith('#'))fail('Külső vagy webhelyhez kötött hivatkozás nem vihető át.');
+        if(item&&typeof item==='object')pending.push(item);
+      }
+    }
+    const portableStyleData=JSON.stringify([node.style,node.responsive,node.states,node.metadata]);
+    if(/var\s*\(/i.test(portableStyleData))fail('Webhelyi design token nem vihető át hordozható komponensben.');
+    if(/(?:https?|mailto|data|blob):|\/\//i.test(portableStyleData))fail('Külső stílusigény nem vihető át hordozható komponensben.');
+  }
+}
+function rebindPortableComponent(snapshot,siteId){
+  // Reissue all structural IDs and interaction targets. Authored anchor names
+  // remain internal to this snapshot; insertion will remap those as usual.
+  const c=snapshot.clipboard,idMap=new Map(Object.keys(c.nodes).map(id=>[id,crypto.randomUUID()])),nodes={};
+  for(const [oldId,node] of Object.entries(c.nodes)){
+    const id=idMap.get(oldId);
+    nodes[id]={...node,id,parentId:node.parentId===null?null:idMap.get(node.parentId),children:node.children.map(child=>idMap.get(child)),interactions:node.interactions.map(action=>({...action,targetId:idMap.get(action.targetId)}))};
+  }
+  return validateLibrarySnapshot({...snapshot,clipboard:{...c,siteId,pageId:'library-snapshot',rootIds:c.rootIds.map(id=>idMap.get(id)),nodes}},siteId);
+}
+export function createPortableComponentTransfer(snapshot,siteId){
+  const verified=validateLibrarySnapshot(snapshot,siteId);
+  assertPortableComponent(verified);
+  const manifest={format:PORTABLE_COMPONENT_FORMAT,version:1,transferScope:'portable',snapshot:rebindPortableComponent(verified,PORTABLE_TEMPLATE_SITE)};
+  return validatePortableComponentTransfer(manifest);
+}
+export function validatePortableComponentTransfer(input){
+  assertPlainJson(input,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES);
+  keys(input,['format','version','transferScope','snapshot'],'portable component',['format','version','transferScope','snapshot']);
+  if(input.format!==PORTABLE_COMPONENT_FORMAT||input.version!==1||input.transferScope!=='portable')fail('Érvénytelen hordozható komponensfájl.');
+  const snapshot=validateLibrarySnapshot(input.snapshot,PORTABLE_TEMPLATE_SITE);
+  if(snapshot.clipboard.pageId!==input.snapshot.clipboard.pageId)fail('A hordozható komponens forrásoldala nem semleges.');
+  assertPortableComponent(snapshot);
+  const manifest={format:PORTABLE_COMPONENT_FORMAT,version:1,transferScope:'portable',snapshot};
+  assertPlainJson(manifest,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES);
+  return manifest;
+}
+export function materializePortableComponentTransfer(input,siteId){
+  if(typeof siteId!=='string'||!siteId.trim()||siteId===PORTABLE_TEMPLATE_SITE)fail('Célwebhely szükséges.');
+  return rebindPortableComponent(validatePortableComponentTransfer(input).snapshot,siteId);
+}
+
 function pageTemplateManifest(input,siteId,exporting){
   assertPlainJson(input,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
   keys(input,['format','version','transferScope','siteId','schemaVersion','name','description','category','document'],'page template manifest',['format','version','siteId','schemaVersion','name','description','category','document']);

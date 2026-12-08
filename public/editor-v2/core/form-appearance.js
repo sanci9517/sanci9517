@@ -1,4 +1,4 @@
-import {hasFormCondition,evaluateFormFieldVisibility} from "./form-conditions.js?v=20261208-editor-d-function-v2";
+import {hasFormCondition,evaluateFormFieldVisibility} from "./form-conditions.js?v=20261208-editor-d-function-v3";
 // Page Model visual presentation only. The first-party Forms definition,
 // validation, consent, uploads, values and publish lifecycle stay server-owned.
 export const DEFAULT_FORM_APPEARANCE=Object.freeze({

@@ -5,34 +5,34 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261208-editor-d-function-v2';
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261208-editor-d-function-v2';
-import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-function-v2';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261208-editor-d-function-v2';
+import {replacePageMediaReferences} from './media-reference-replacement.js?v=20261208-editor-d-function-v3';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261208-editor-d-function-v3';
+import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-function-v3';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261208-editor-d-function-v3';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261208-editor-d-function-v2';
+import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261208-editor-d-function-v3';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
-import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v2';
+import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v3';
 import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261208-editor-d-function-v2';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261208-editor-d-function-v3';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261208-editor-d-function-v2';
-import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261208-editor-d-function-v2';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261208-editor-d-function-v2';
+import {normalizeStatePatch} from './state-styles.js?v=20261208-editor-d-function-v3';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261208-editor-d-function-v3';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261208-editor-d-function-v3';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261208-editor-d-function-v2';
-import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261208-editor-d-function-v2';
-import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-function-v2';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261208-editor-d-function-v2';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261208-editor-d-function-v3';
+import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261208-editor-d-function-v3';
+import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-function-v3';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261208-editor-d-function-v3';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261208-editor-d-function-v2';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261208-editor-d-function-v2';
-import {patchMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v2';
-import {planHierarchyPlacement} from './layer-drop.js?v=20261208-editor-d-function-v2';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261208-editor-d-function-v3';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261208-editor-d-function-v3';
+import {patchMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v3';
+import {planHierarchyPlacement} from './layer-drop.js?v=20261208-editor-d-function-v3';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // Programmatic callers (including future AI commands) must cross the same

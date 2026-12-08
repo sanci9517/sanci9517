@@ -515,3 +515,101 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   assert.equal(await liveNode(headingId).evaluate(el=>getComputedStyle(el).animationName),'none','only the explicit Publish removes the public motion');
   assert.deepEqual(errors,[]);
 });
+
+test('EDT-039 author-defined carousel navigation buttons are index-free, undoable, and publish independently',async t=>{
+  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId;
+  const add=(type,name,patch)=>{
+    execute(state,{type:'element.add',payload:{type,parentId:rootId,name,style:{width:type==='carousel'?'100%':'220px'}}});
+    const id=state.selection.primaryId;
+    execute(state,{type:'content.properties.set',payload:{nodeId:id,patch}});
+    return id;
+  };
+  const button=add('button','Lapozó',{text:'Lapozó',href:''});
+  const previous=add('button','Előző',{text:'Előző',href:''});
+  const first=add('button','Első',{text:'Első',href:''});
+  const last=add('button','Utolsó',{text:'Utolsó',href:''});
+  const makeCarousel=(name,wrapNavigation)=>add('carousel',name,{
+    ariaLabel:name,wrapNavigation,slidePicker:true,
+    items:[{src:'/first.jpg',alt:'Első'},{src:'/second.jpg',alt:'Második'},{src:'/third.jpg',alt:'Harmadik'}]
+  });
+  const primary=makeCarousel('Körkörös galéria',true),secondary=makeCarousel('Megálló galéria',false);
+  const model=activePage(state),action=(id,type,targetId=primary)=>{model.nodes[id].interactions=[{schemaVersion:1,event:'click',action:type,targetId}]};
+  action(button,'carousel-first');action(previous,'carousel-previous');action(first,'carousel-first');action(last,'carousel-last');
+  let draft=structuredClone(state.document),published=structuredClone(draft),revision=1;
+  const posts=[],root=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const payload=JSON.parse(body);posts.push(payload);draft=structuredClone(payload.document);revision++;
+      if(payload.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision}});
+    }
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'carousel-actions',title:'Carousel actions',revision,isPublished:true}]});
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'carousel-actions',title:'Carousel actions',content:(url.searchParams.get('preview')==='1'?draft:published).pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/public/presentation')return json({ok:true,data:{tokens:{}}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+    const file=resolve(root,'.'+(url.pathname.startsWith('/p/')?'/visual-page.html':url.pathname));
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+  t.after(async()=>{server.closeAllConnections();await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage(),live=await browser.newPage({reducedMotion:'reduce'}),errors=[];
+  editor.on('pageerror',e=>errors.push('editor: '+e.message));live.on('pageerror',e=>errors.push('public: '+e.message));
+  editor.setDefaultTimeout(10000);live.setDefaultTimeout(10000);
+  const base='http://127.0.0.1:'+server.address().port;
+  const canvas=id=>editor.locator(`.node[data-node-id="${id}"]`),node=id=>live.locator(`.creator-node[data-node-id="${id}"]`);
+  const control=editor.locator('.page-interaction-inspector');
+  const select=async()=>{
+    await canvas(button).waitFor({state:'attached'});await canvas(button).evaluate(el=>el.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').nth(1).click();
+  };
+  const save=async()=>{await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'))};
+  const publish=async()=>{await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva')};
+  const waitSlide=async(id,index)=>live.waitForFunction(({id,index})=>document.querySelector(`[data-node-id="${id}"] [data-carousel-status]`)?.textContent===`${index} / 3`,{id,index});
+  await editor.goto(base+'/editor-v2/index.html');await live.goto(base+'/p/carousel-actions');
+  await select();
+  await control.getByLabel('Művelet').selectOption('carousel-next');
+  assert.equal(await control.getByLabel('Cél elem').inputValue(),primary);
+  assert.deepEqual(await control.getByLabel('Kiváltó esemény').locator('option').evaluateAll(options=>options.map(o=>o.value)),['click']);
+  assert.equal(await control.getByLabel('Kiválasztott dia').count(),0);
+  assert.equal(await control.getByLabel('Művelet').inputValue(),'carousel-next');
+  await editor.locator('#undo').click();await select();assert.equal(await control.getByLabel('Művelet').inputValue(),'carousel-first');
+  await editor.locator('#redo').click();await select();assert.equal(await control.getByLabel('Művelet').inputValue(),'carousel-next');
+  await save();
+  assert.deepEqual(posts.at(-1).document.pages[pageId].nodes[button].interactions,[{schemaVersion:1,event:'click',action:'carousel-next',targetId:primary}]);
+  assert.equal(posts.at(-1).publish,false);
+  await live.reload();assert.equal(await node(button).getAttribute('data-page-action'),'carousel-first');
+  await editor.reload();await select();assert.equal(await control.getByLabel('Művelet').inputValue(),'carousel-next');
+  await publish();await live.reload();
+  await waitSlide(primary,1);
+  // Focus alone has no side effect; native Enter/Space activation is exact.
+  await node(button).focus();await waitSlide(primary,1);
+  await node(button).press('Enter');await waitSlide(primary,2);
+  await node(button).press('Space');await waitSlide(primary,3);
+  await node(button).click();await waitSlide(primary,1);
+  await node(previous).click();await waitSlide(primary,3);
+  await node(first).click();await waitSlide(primary,1);
+  await node(last).click();await waitSlide(primary,3);
+  assert.equal(await node(primary).getByRole('combobox').inputValue(),'2');
+  await waitSlide(secondary,1);
+  // A stale forged index or inappropriate trigger is not executed.
+  await node(button).evaluate(el=>el.dataset.pageActionIndex='0');
+  await node(button).click();await waitSlide(primary,3);
+  await node(button).evaluate(el=>{delete el.dataset.pageActionIndex;el.dataset.pageActionEvent='focus'});
+  await node(first).focus();await node(button).focus();await waitSlide(primary,3);
+  await select();await control.getByLabel('Cél elem').selectOption(secondary);
+  await save();await live.reload();assert.equal(await node(button).getAttribute('data-page-action-target'),primary);
+  await publish();await live.reload();await waitSlide(secondary,1);
+  await node(button).click();await waitSlide(secondary,2);
+  await node(button).click();await waitSlide(secondary,3);
+  await node(button).click();await waitSlide(secondary,3);
+  await waitSlide(primary,1);
+  assert.equal(await node(secondary).locator('[data-carousel-step="1"]').getAttribute('aria-disabled'),'true');
+  assert.deepEqual(errors,[]);
+});

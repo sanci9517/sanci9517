@@ -69,3 +69,11 @@
 .shared-motion-marker{position:absolute;top:50%;width:7px;height:7px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px}
 .shared-motion-playhead{position:absolute;top:-2px;bottom:-2px;width:2px;background:currentColor;transform:translateX(-1px)}
 @media(max-width:480px){.shared-motion-options{grid-template-columns:minmax(0,1fr)}}
+/* Native factory templates: finite, explicitly played miniature, not canvas. */
+.motion-factory-gallery{min-width:0;border:1px solid var(--border,rgb(140 140 140 / .25));border-radius:7px;overflow:hidden}
+.motion-factory-gallery>summary{min-height:44px;padding:10px;cursor:pointer;font-size:12px;font-weight:650;overflow-wrap:anywhere;line-height:24px}
+.motion-factory-gallery>summary:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.motion-factory-content{display:grid;min-width:0;gap:8px;padding:8px}
+.motion-factory-content .motion-keyframes-field :is(input,select){min-height:44px}
+.motion-factory-stage{display:grid;place-items:center;min-height:100px;padding:8px;overflow:hidden;border-radius:6px;border:1px dashed currentColor}
+.motion-factory-sample{display:inline-grid;place-items:center;width:76px;height:40px;border-radius:7px;background:var(--panel2,Canvas);color:inherit;border:2px solid currentColor;font-size:11px;font-weight:700;letter-spacing:.08em}

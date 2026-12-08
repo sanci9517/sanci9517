@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
-import {validateLibrarySnapshot,createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
+import {validateLibrarySnapshot,createPortableComponentTransfer,materializePortableComponentTransfer,createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
@@ -360,7 +360,7 @@ test('persistent component library multi-entry management, search, import/export
 test('component library discards stale account/site/list/detail responses, blocks owner mismatch and disables mutations on unavailable list',async t=>{
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
-   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-function-v2"><div id="host"></div><script type="module">
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-function-v3"><div id="host"></div><script type="module">
     import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-public-parity-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;window.switchCalls=[];
@@ -553,4 +553,75 @@ test('historical component usage mode is explicit, paginated, read-only and isol
  assert.doesNotMatch(await panel.innerText(),/Stale account private title/);
  await action('usage-history-load').click();await page.waitForFunction(()=>window.requests.length===6);
  await page.evaluate(()=>window.respond(5,{ok:false,error:{code:'SITE_ACCESS_DENIED'}},403));await page.waitForFunction(()=>window.denials.length===1);assert.equal(await panel.isVisible(),false);assert.equal(await page.evaluate(()=>window.targets.length),0);
+});
+
+
+test('portable component downloads and independent import use the real editor, exact context, explicit confirmation and separate Save/Publish',async t=>{
+ const initial=createDocument(createPage({id:pageId,name:'Komponenskönyvtár',slug:'components'}),{modern:true});initial.siteId=siteId;
+ const model=createEditorState(initial),rootId=activePage(model).rootId;
+ execute(model,{type:'element.add',payload:{type:'section',parentId:rootId,name:'Forrásblokk',authored:true}});const sourceId=model.selection.primaryId;
+ execute(model,{type:'element.add',payload:{type:'heading',parentId:sourceId,authored:true,props:{text:'Átvihető tartalom'}}});
+ const master=crypto.randomUUID(),sourceSnapshot=validateLibrarySnapshot(captureEditorBlock(model.document,sourceId),siteId);
+ const source={id:master,name:sourceSnapshot.name,revision:1,updatedAt:'2026-12-08T12:00:00Z',archivedAt:null,snapshot:sourceSnapshot};
+ let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
+ const entries=new Map([[master,structuredClone(source)]]),apiReads=[],libraryWrites=[],pageWrites=[];
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const ok=data=>json(res,{ok:true,data});const fail=(code,status)=>json(res,{ok:false,error:{code}},status);
+  if(url.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:ownerId,role:'admin'}});
+  if(url.pathname==='/api/admin/editor/preferences')return ok({paletteFavoriteTypes:[],revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0}});
+  if(url.pathname==='/api/admin/pages')return ok(url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'components',title:'Komponenskönyvtár',content:draft,revision:pageRevision,isPublished:true,publishedRevisionId:'published'}]);
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return ok({page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:`rev-${pageRevision}`,version:pageRevision}]});
+   const body=await readJson(req);pageWrites.push(body);draft=structuredClone(body.document);pageRevision++;if(body.publish)published=structuredClone(draft);return ok({pageId,version:pageRevision,revisionId:`rev-${pageRevision}`,published:body.publish});
+  }
+  if(url.pathname==='/api/admin/editor-components'){
+   if(req.method==='GET'){
+    const query=Object.fromEntries(url.searchParams);apiReads.push(query);
+    if(query.expectedOwnerId!==ownerId||query.expectedSiteId!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+    if(query.id){const entry=entries.get(query.id);if(!entry)return fail('COMPONENT_NOT_FOUND',404);
+     if(query.portable==='1'){
+      if(Number(query.expectedRevision)!==entry.revision)return fail('COMPONENT_REVISION_CONFLICT',409);
+      return ok({id:entry.id,revision:entry.revision,manifest:createPortableComponentTransfer(entry.snapshot,siteId)});
+     }
+     return ok(entry);
+    }
+    return ok({items:[...entries.values()].map(({snapshot,...meta})=>meta)});
+   }
+   const body=await readJson(req);libraryWrites.push(body);
+   if(body.expectedOwnerId!==ownerId||body.expectedSiteId!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+   if(body.action!=='portable-import')return fail('INVALID_COMPONENT_ACTION',400);
+   const snapshot=materializePortableComponentTransfer(body.manifest,siteId),id=crypto.randomUUID(),entry={id,name:snapshot.name,revision:1,updatedAt:'2026-12-08T12:01:00Z',archivedAt:null,snapshot};entries.set(id,entry);return ok(entry);
+  }
+  if(url.pathname==='/api/public/pages')return ok({id:pageId,slug:'components',title:'Komponenskönyvtár',description:'',content:published.pages[pageId]});
+  if(url.pathname==='/api/public/navigation')return ok({items:[]});
+  if(url.pathname==='/api/public/presentation')return ok({tokens:{}});
+  if(url.pathname.startsWith('/api/'))return ok({});
+  return staticFile(url.pathname==='/p/components'?'/visual-page.html':url.pathname,res);
+ });
+ const editor=await fixture.browser.newPage({viewport:{width:1366,height:900}}),viewer=await fixture.browser.newPage({viewport:{width:1366,height:900}}),errors=[];
+ editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);editor.on('pageerror',err=>errors.push(err.message));viewer.on('pageerror',err=>errors.push(err.message));
+ const ui=editor.locator('#componentLibrary'),detail=ui.locator('#componentLibraryDetail'),action=name=>ui.locator(`[data-library-action="${name}"]`);
+ await editor.goto(`${fixture.base}/editor-v2/index.html?pageId=${pageId}`);
+ await editor.locator('.rail-btn[data-tab="layers"]').click();await editor.locator(`#layersTree .layer-row[data-node-id="${rootId}"]`).click();
+ await editor.locator('.rail-btn[data-tab="elements"]').click();await editor.locator('#elementSearch').fill('');const toggle=editor.locator('#editorPersistentComponentLibrary .element-group-title');await toggle.waitFor();if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+ await ui.locator(`[data-library-entry-id="${master}"]`).click();await detail.getByRole('heading',{name:source.name,exact:true}).waitFor();
+ const draftBeforeTransfer=structuredClone(draft),publishedBeforeTransfer=structuredClone(published),readsBeforeTransfer=apiReads.length;
+ await action('portable-export').click();await ui.locator('#componentLibraryConfirm').getByText(/személyes vagy üzleti információk/).waitFor();await action('cancel').click();assert.equal(apiReads.length,readsBeforeTransfer);assert.equal(libraryWrites.length,0);
+ await action('portable-export').click();const [portableDownload]=await Promise.all([editor.waitForEvent('download'),action('confirm').click()]);
+ assert.match(portableDownload.suggestedFilename(),/-hordozhato\.json$/);const portableManifest=JSON.parse(await readFile(await portableDownload.path(),'utf8'));
+ assert.equal(portableManifest.snapshot.clipboard.siteId,'*');assert.equal(JSON.stringify(portableManifest).includes(siteId),false);assert.equal(JSON.stringify(portableManifest).includes(master),false);
+ assert.equal(apiReads.at(-1).expectedRevision,'1');assert.equal(apiReads.at(-1).expectedOwnerId,ownerId);assert.equal(apiReads.at(-1).expectedSiteId,siteId);assert.equal(libraryWrites.length,0);assert.equal(pageWrites.length,0);
+ const portableFile=ui.getByLabel('Komponens JSON-fájl',{exact:true});const invalidPortable=structuredClone(portableManifest);invalidPortable.snapshot.clipboard.siteId=siteId;
+ await portableFile.setInputFiles({name:'invalid-portable.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalidPortable))});await ui.getByRole('alert').waitFor();assert.equal(await action('import').isDisabled(),true);
+ await portableFile.setInputFiles({name:'portable.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(portableManifest))});await ui.getByText(/Hordozható másolat:.*új, független/).waitFor();await action('import').click();
+ await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false'&&document.querySelector('#componentLibrary [data-library-entry-id][aria-pressed=true]')?.getAttribute('data-library-entry-id')!==undefined);
+ const importedPortable=[...entries.values()].find(e=>e.id!==master);assert.ok(importedPortable);assert.equal(importedPortable.revision,1);assert.equal(importedPortable.snapshot.clipboard.siteId,siteId);assert.notEqual(importedPortable.snapshot.clipboard.rootIds[0],source.snapshot.clipboard.rootIds[0]);
+ await ui.locator(`[data-library-entry-id="${importedPortable.id}"][aria-pressed="true"]`).waitFor();
+ assert.equal(libraryWrites.at(-1).action,'portable-import');assert.equal(libraryWrites.at(-1).expectedOwnerId,ownerId);assert.equal(libraryWrites.at(-1).expectedSiteId,siteId);assert.deepEqual(entries.get(master),source);assert.deepEqual(draft,draftBeforeTransfer);assert.deepEqual(published,publishedBeforeTransfer);assert.equal(pageWrites.length,0);
+ await action('insert-linked').click();const instanceId=(await editor.locator('#selection').textContent()).replace('Kijelölés: ','').trim();assert.ok(instanceId&&instanceId!==sourceId);assert.equal(pageWrites.length,0);
+ await viewer.goto(`${fixture.base}/p/components`);assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).count(),0);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+ assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[instanceId].component.libraryId,importedPortable.id);assert.equal(published.pages[pageId].nodes[instanceId],undefined);
+ await viewer.reload();assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).count(),0);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${instanceId}"]`).waitFor();assert.deepEqual(errors,[]);
 });

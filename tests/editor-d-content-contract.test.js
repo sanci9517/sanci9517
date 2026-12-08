@@ -25,8 +25,8 @@ const D_CONTENT_FIELDS = Object.freeze({
   list: ['ordered', 'orderedMarker', 'unorderedMarker', 'listStart', 'listReversed', 'items'],
   table: ['caption', 'header', 'rowHeader', 'sortable', 'rows'],
   tabs: ['ariaLabel', 'appearance', 'showPanelTitle', 'tabActivation', 'items'],
-  accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
-  dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
+  accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'items'],
+  dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'initialDisclosureMode', 'items'],
   gallery: ['ariaLabel', 'columns', 'columnsTablet', 'columnsMobile', 'lightboxMode', 'lightboxWrap', 'items'],
   carousel: ['ariaLabel', 'ratio', 'slidePicker', 'pickerStyle', 'wrapNavigation', 'autoRotate', 'rotationSeconds', 'lightboxMode', 'lightboxWrap', 'items']
 });

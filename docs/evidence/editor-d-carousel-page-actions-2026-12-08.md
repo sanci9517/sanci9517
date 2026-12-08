@@ -1,0 +1,13 @@
+# EDT-039 — index-free custom carousel navigation (2026-12-08)
+
+## Functional scope
+- An authored non-link Button can select `carousel-previous`, `carousel-next`, `carousel-first` or `carousel-last` in its existing Page Action Inspector. The four actions use the currently visible slide and existing native wrap/clamp behavior; no author-supplied index, selector, script or network request. The registry also supplies the UI labels.
+- Click only (native keyboard Enter/Space supported); focus, hover, timers and Form submit are excluded. Target lookup strictly resolves an authored carousel in the same page. One-slide targets are harmless no-ops; valid relative references remain valid when the target is reduced to one slide. Wrong type, foreign/missing ID, links, legacy targets or extra fields are invalid.
+- Public/preview runtime uses the existing owned carousel track, position/status and rotation-stop controller. Explicit relative navigation is discrete/instant for repeated keyboard activation, without motion even under reduced-motion; nested, hidden, stale-index and invalid-trigger runtime targets are ignored. Built-in native controls remain available. Neither action execution nor opening the Inspector modifies a Page Model, submits a form or changes another carousel.
+- Inspector command/history is existing Page Model; Undo/Redo, revision Save, reload and explicit Publish. No new DB table, endpoint, dependency, service, or external provider.
+
+## Verified local tests
+- Node `public/editor-v2/tests/page-interactions.test.js`: 12/12 PASS (all four actions, readout, target and schema fences, action selection controls).
+- Actual Chromium `tests/browser/editor-page-interactions.test.js`, named author-defined carousel navigation: PASS. Inspector selection, click-only dropdown, no index, Undo/Redo, Save versus Publish, reload, keyboard Enter/Space, wrap in both directions, first/last, current slide picker, tampered index/trigger no-op, second target switch and non-wrap last bound covered.
+- Browser runs use isolated fixture HTTP server, not production data. Physical/manual acceptance and complete EDT-039 / all interaction types remain OPEN.
+- Wider real Chromium regression: `CHROMIUM_PATH=/tmp/chromium node --test --test-concurrency=1 tests/browser/editor-page-interactions.test.js tests/browser/editor-responsive-runtime.test.js` 3/3 PASS, including the existing 125-second action/motion/preview/publish and responsive exact-snapshot regression. A separately launched redundant retry was stopped once the original completed successfully. Standalone responsive subreaper run 1/1 PASS.

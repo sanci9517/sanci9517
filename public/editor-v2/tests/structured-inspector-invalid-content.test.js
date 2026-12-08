@@ -241,3 +241,25 @@ test('legacy List counter Inspector preserves actual model state and rejects inv
   if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
  }
 });
+
+test('legacy Accordion Inspector custom initial mode writes the exact selected row flag and preserves locked controls',()=>{
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new ElementStub(tag),createTextNode:text=>({textContent:String(text)})};
+ try{
+  const node={id:'legacy-custom-open',type:'accordion',props:{contentModel:{version:1,items:[{label:'One',content:'A'},{label:'Two',content:'B'}]}}};
+  const writes=[],original=structuredClone(node.props);let allow=true;
+  const panel=renderStructuredInspector(node,next=>{if(!allow)return false;writes.push(structuredClone(next));return true;});
+  const mode=panel.children.find(el=>el.dataset?.inspectorKey==='props.contentModel.initialDisclosureMode').children.find(el=>el.tagName==='SELECT');
+  const fieldset=panel.children.filter(el=>el.tagName==='FIELDSET');
+  const flags=fieldset.map(el=>el.children.find(el=>el.dataset?.inspectorKey==='props.contentModel.items[].openInitially').children.find(el=>el.tagName==='INPUT'));
+  assert.equal(mode.value,'fallback');assert.deepEqual(flags.map(el=>el.checked),[false,false]);assert.equal(writes.length,0);
+  mode.value='custom';mode.onchange();flags[1].checked=true;flags[1].onchange();
+  assert.deepEqual(writes.at(-1),{...node.props.contentModel,initialDisclosureMode:'custom',items:[node.props.contentModel.items[0],{...node.props.contentModel.items[1],openInitially:true}]});
+  allow=false;flags[0].checked=true;flags[0].onchange();assert.equal(flags[0].checked,false,'a rejected row edit restores the last accepted control state');
+  mode.value='fallback';mode.onchange();assert.equal(mode.value,'custom','a rejected mode edit restores its previous value');
+  assert.deepEqual(node.props,original,'Inspector never mutates the incoming model snapshot');
+  const locked=renderStructuredInspector({...node,locked:true},()=>{throw Error('locked write')});
+  const lockedMode=locked.children.find(el=>el.dataset?.inspectorKey==='props.contentModel.initialDisclosureMode').children.find(el=>el.tagName==='SELECT');
+  const lockedFlag=locked.children.find(el=>el.tagName==='FIELDSET').children.find(el=>el.dataset?.inspectorKey==='props.contentModel.items[].openInitially').children.find(el=>el.tagName==='INPUT');
+  assert.ok(lockedMode.disabled&&lockedFlag.disabled);lockedMode.onchange();lockedFlag.onchange();
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});

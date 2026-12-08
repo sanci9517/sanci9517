@@ -733,3 +733,58 @@ test('EDT-040 M4 real Inspector transfers a data-only timeline between elements 
   await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.targetId);
   assert.match(await rendered.textContent(),/Target content/);assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 M1/M2 real factory gallery searches, previews only a miniature, then applies an editable preset to the Canvas and published snapshot',async t=>{
+  const f=await fixture(t,{multi:true}),page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',err=>errors.push(err.message));
+  await page.goto(`${f.origin}/editor-v2/index.html`);
+  const source=page.locator(`.node[data-node-id="${f.headingId}"]`),target=page.locator(`.node[data-node-id="${f.targetId}"]`);
+  let panel=await selectInspector(page,target,{layerId:f.targetId});
+  const gallery=()=>panel.locator('[data-motion-factory-gallery]'),status=()=>panel.locator('[data-motion-preset-status]'),sample=()=>panel.locator('[data-motion-preset-sample]'),choice=()=>panel.locator(field('presetChoice'));
+  const openGallery=async()=>{if(!await gallery().evaluate(el=>el.open))await gallery().locator('summary').click();};
+  const preview=()=>panel.locator(selector('preset-preview')),stop=()=>panel.locator(selector('preset-stop')),load=()=>panel.locator(selector('preset-load'));
+  await openGallery();assert.equal(await choice().locator('option').count(),12);assert.equal(await choice().inputValue(),'fade-in');assert.equal(await stop().isDisabled(),true);
+  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await choice().locator('option').count(),4);
+  await panel.locator(field('presetQuery')).fill('kettoS pulzus');assert.equal(await choice().inputValue(),'double-pulse');assert.equal(await choice().locator('option').count(),1);
+  assert.match(await panel.locator('[data-motion-preset-info]').textContent(),/1000 ms, 3 kulcskocka/);
+  await panel.locator(field('presetCategory')).selectOption('entrance');assert.equal(await load().isDisabled(),true);assert.equal(await preview().isDisabled(),true);
+  await panel.locator(field('presetCategory')).selectOption('attention');assert.equal(await load().isDisabled(),false);
+  // Preview never begins automatically, and only the decorative sample moves.
+  assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  await preview().click();await page.waitForFunction(()=>document.querySelector('[data-motion-preset-sample]')?.getAnimations().length===1);
+  assert.deepEqual(await sample().evaluate(el=>({iterations:el.getAnimations()[0].effect.getTiming().iterations,duration:el.getAnimations()[0].effect.getTiming().duration})),{iterations:2,duration:500});
+  assert.equal((await baseline(target)).count,0);assert.equal((await baseline(source)).count,0);assert.equal(f.writes.length,0);assert.notEqual(await target.getAttribute('data-motion-keyframes'),'1');
+  await stop().click();assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  // Changing the search tears down an active preview instead of animating stale catalog selection.
+  await preview().click();await panel.locator(field('presetQuery')).fill('lebeges');assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  await panel.locator(field('presetQuery')).fill('kettoS pulzus');await preview().click();
+  await page.waitForFunction(()=>document.querySelector('[data-motion-preset-status]')?.textContent.includes('befejeződött'));
+  assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  await preview().click();await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  await preview().click();await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.querySelector('[data-motion-preset-sample]')?.getAnimations().length===0);
+  await preview().click();assert.match(await status().textContent(),/csökkentett mozgás/i);assert.equal(await sample().evaluate(el=>el.getAnimations().length),0);
+  await page.emulateMedia({reducedMotion:'no-preference'});await preview().click();await gallery().locator('summary').click();await page.waitForFunction(()=>document.querySelector('[data-motion-preset-sample]')?.getAnimations().length===0);
+  await openGallery();await preview().click();const staleSample=await sample().elementHandle();
+  panel=await selectInspector(page,source,{layerId:f.headingId});await page.waitForFunction(el=>!el.isConnected&&el.getAnimations().length===0,staleSample);await staleSample.dispose();
+  // New panel has a fresh catalog filter; no stale sample or selected ID.
+  panel=await selectInspector(page,target,{layerId:f.targetId});await openGallery();assert.equal(await panel.locator(field('presetQuery')).inputValue(),'');assert.equal(await choice().inputValue(),'fade-in');
+  await panel.locator(field('presetCategory')).selectOption('attention');await choice().selectOption('double-pulse');await load().click();
+  assert.equal(await panel.locator(field('duration')).inputValue(),'500');assert.equal(await panel.locator(field('iterations')).inputValue(),'2');assert.match(await status().textContent(),/még nincs alkalmazva/);
+  assert.notEqual(await target.getAttribute('data-motion-keyframes'),'1');assert.equal(f.writes.length,0);
+  await panel.locator(field('duration')).fill('850');await panel.locator(selector('apply')).click();await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.dataset.motionKeyframes==='1',f.targetId);
+  assert.equal((await baseline(target)).count,0);
+  await page.locator('#undo').click();await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.dataset.motionKeyframes!=='1',f.targetId);
+  await page.locator('#redo').click();await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.dataset.motionKeyframes==='1',f.targetId);
+  assert.equal(f.writes.length,0);await page.locator('#save').click();await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const stored=f.draft.pages[f.pageId].nodes[f.targetId].metadata.motionKeyframes.desktop;
+  assert.equal(stored.duration,850);assert.deepEqual(stored.playback,{iterations:2,direction:'normal'});assert.equal(stored.frames[1].scale,1.04);
+  assert.equal(f.published.nodes[f.targetId].metadata.motionKeyframes,undefined,'Save is not Publish');
+  await page.reload();panel=await selectInspector(page,target,{layerId:f.targetId});assert.equal(await panel.locator(field('duration')).inputValue(),'850');assert.equal(await panel.locator(field('iterations')).inputValue(),'2');
+  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(`${f.origin}/p/keyframes`);
+  const rendered=visitor.locator(`.creator-node[data-node-id="${f.targetId}"]`);
+  await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.targetId);
+  assert.deepEqual(await rendered.evaluate(el=>{const effect=el.getAnimations().find(a=>a.constructor.name==='Animation').effect,timing=effect.getTiming();return {iterations:timing.iterations,duration:timing.duration,offsets:effect.getKeyframes().map(k=>k.offset)};}),{iterations:2,duration:850,offsets:[0,.5,1]});
+  await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.targetId);
+  assert.match(await rendered.textContent(),/Target content/);assert.deepEqual(errors,[]);
+});

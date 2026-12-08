@@ -139,6 +139,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 **2026-12-05 — Reusable/preset acceptance-pontosítás (38.2, EDT-015/038/041, DSN, WEB-011): OPEN.** A kiadott független komponensalternatíva (önálló ID és revízió), mentett könyvtár, detached copy és rögzített linked instance külön fogalom. A kiválasztott instance másik mentett definícióra váltásakor előzetes struktúra/tartalom/stílus diff és egyetlen Undo; a hely, szülő és külső wrapper-ID megmarad, lokális edit/lock/élő horgony és külső referencia esetén tiltás vagy explicit feloldás. Ez NEM kapcsolt variánscsalád: még nyitott a közös family/axis (méret, theme, density, állapot), névvel ellátott property/slot override, variáns-váltáskor kompatibilis override megtartása, konfliktusjelzés, nested instance és verziójelölt site-szintű függőségi gráf. Külön slot/variant default és reset, instance-publikáció és master-frissítés szétválasztása, cross-site/archived/stale-revision elutasítás; nincs rejtett bulk overwrite. Kötelező acceptance: 2 eltérő variant/instance, override, diff, lock, Undo/Redo, Save/reload, explicit Publish és rollback; export/import referenciáival együtt. A 23 leválasztott brand szekció és a SANCI natív oldalindító sablonok csak a közös katalógus bővítései; az új sablonoknak teljesen szerkeszthető Page Model node-okból kell állniuk, nem statikus HTML-ből. Gyári + site saját preset, kategória, verzió, thumbnail, kereső és import/merge/replace életciklus marad a fenti szerződés szerint.
 **Új ellenőrzött részforrás (2026-12-05):** [független komponensalternatíva-váltás](../evidence/component-alternative-switch-2026-12-05.md); a kapcsolt family/axis továbbra is OPEN.
 
+**2026-12-08 — DSN-010/011/015, 38.2 hordozható reusable komponens:** explicit kiválasztott master-revízió data-only exportja, független célwebhelyi komponens v1 importja friss azonosítókkal; csak általános, webhelyfüggőségtől mentes snapshot, szerveroldali site/account/session ellenőrzés. A site-local mentés és linked instance külön marad. [Részbizonyíték](../evidence/editor-d-component-next-functional-2026-12-08.md). A kapcsolt family/axis, központi megosztott registry és teljes DSN acceptance OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.
@@ -353,6 +355,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-08 — D-03 / EDT-019 lokális listafunkció:** a natív ordered/unordered lista jelölőstílusa, 1–9999 kezdősorszám, fordított számozás; legacy és authored Page Model, Undo/Redo, változatlan szemantikai elemsorrend, Save/reload és külön Publish, desktop/mobil-render. 73/73 célzott unit és 1/1 valódi Chromium PASS. [Bizonyíték](../evidence/editor-d-structured-followup-2026-12-08.md). Nem teljes EDT-019.
 
+**2026-12-08 — D-04 / EDT-019/038 részfunkció:** authored Accordion/Dropdown és legacy Accordion részenkénti, mentett kezdőállapot; zárt/első/egyedi mód, többes vagy kizárólagos nyitás, natív details szemantika, régi openFirst kompatibilitás. A Canvas átmeneti interakciója nem írhatja felül az új authored defaultot; Save≠Publish. [Részbizonyíték](../evidence/editor-d-structured-next-functional-2026-12-08.md). A teljes D-04 és EDT-038 OPEN.
+
 ### 38.9 — Responsive design és device preview
 
 - Desktop/tablet/mobile előre definiált nézetek, egyedi breakpoints és custom viewport width/height.
@@ -380,6 +384,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Form success/error, media load failure, empty CMS collection, offline/unavailable integration állapotok.
 - Tab/focus order, keyboard operation, escape/cancel és focus return.
 - Motion és third-party embeds csak performance/privacy/accessibility guardrail mellett.
+
+**2026-12-08 — EDT-039 részfunkció:** négy indexfüggetlen carousel Page Action (előző/következő/első/utolsó dia), ugyanazon oldal authored célgombja, billentyűzetes aktiválás, wrap/clamp és státusz-szinkron, Undo/Redo, Save/reload és külön Publish. Form submit/hover/focus/timer, külső azonosító, extra index/script tiltott. [Részbizonyíték](../evidence/editor-d-carousel-page-actions-2026-12-08.md). A teljes EDT-039 OPEN.
 
 ### 38.10.A — Egységes vizuális animációs rendszer és Motion Studio (2026-10-22, TERV / NINCS IMPLEMENTÁLVA)
 
@@ -426,6 +432,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - **M4 — reuse/analytics:** motion presetek mentése, scope/név/version/import/export; ugyanazon typed adatok CAM/OBS célokra, domain és privacy szeparáció, nincs automatikus analytics provider vagy fizetős motor. Minden fázis no-loss és vizuális összevetés, explicit preview, Save≠Publish; teljes fizikai/manual acceptance csak a teljes editor után.
 
 **2026-12-08 — EDT-040 / M4 lokális részfunkció:** idővonal verziózott, szigorúan validált data-only JSON export/import; az import leválasztott szerkesztési piszkozat, explicit Apply egyetlen undo-lépés, nincs automatikus Save/Publish. 40/40 célzott Node és 1/1 Chromium PASS; központi presetkönyvtár és teljes M4 OPEN. [Bizonyíték](../evidence/editor-d-motion-followup-2026-12-08.md).
+
+**2026-12-08 — EDT-040 / M1–M2 gyári keyframe presetgaléria:** 12 véges, validált, kereshető és kategorizált idővonal-preset, leválasztott Apply-piszkozat, explicit Play/Stop mini-előnézet és reduced-motion/visibility/detachment cleanup. Egy Apply egy undo-lépés; nincs automatikus Save/Publish. [Részbizonyíték](../evidence/editor-d-motion-next-functional-2026-12-08.md). Saját per-site könyvtár, globális preset scope, teljes M2–M4 acceptance OPEN.
 
 ### 38.11 — Oldalak, site shell és navigáció vizuális kezelése
 

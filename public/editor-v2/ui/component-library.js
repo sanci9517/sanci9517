@@ -1,11 +1,11 @@
-import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-function-v2';
-import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-function-v2';
+import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-function-v3';
+import {validateLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,PORTABLE_COMPONENT_TRANSFER_MAX_BYTES,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT,COMPONENT_FIELD_CONFLICT_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-function-v3';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
  * Page Model snapshot. Library writes are distinct from page Save/Publish. */
 const API='/api/admin/editor-components';
-const MAX_ENTRIES=100,MAX_ARCHIVED_ENTRIES=200,MAX_BYTES=160000;
+const MAX_ENTRIES=100,MAX_ARCHIVED_ENTRIES=200;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const nonempty=value=>typeof value==='string'&&value.length>0&&value.trim()===value;
@@ -25,6 +25,7 @@ const errors={
  COMPONENT_LIMIT_EXCEEDED:'Elérted a könyvtár webhelyenkénti kapacitását (100 aktív vagy 200 összes, archiváltakkal együtt).',
  COMPONENT_INVALID_SNAPSHOT:'A komponens nem kompatibilis a támogatott, webhelyhez kötött blokkokkal.',
  INVALID_COMPONENT_SNAPSHOT:'A komponens nem kompatibilis a támogatott, webhelyhez kötött blokkokkal.',
+ INVALID_PORTABLE_COMPONENT:'Csak általános, webhelyfüggetlen, külső hivatkozás nélküli komponens vihető át másik webhelyre.',
  COMPONENT_SNAPSHOT_TOO_LARGE:'A komponens meghaladja a 160 KB-os méretkorlátot.',
  REQUEST_TOO_LARGE:'A komponens meghaladja a megengedett kérésméretet.',
  COMPONENT_DEPENDENCY_UNAVAILABLE:'A komponens egyik hivatkozott erőforrása ezen a webhelyen nem érhető el.',
@@ -111,6 +112,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const variantHint=note('');variantHint.id='componentLibraryVariantHint';
  variantName.setAttribute('aria-describedby',variantHint.id);variant.setAttribute('aria-describedby',variantHint.id);
  const variantBox=el('section',undefined,'component-library-box');variantBox.append(el('h4','Független változat'),field('Változat neve',variantName),variantHint,variant);
+ const portableExport=button('Hordozható másolat letöltése','portable-export');
+ const portableHelp=note('Másik webhelyre csak általános, média-, űrlap-, külső link-, design token- és adatkapcsolat nélküli komponens vihető át. Az eredeti mester változatlan.');
  const exportButton=button('JSON exportálása','export'),restore=button('Visszaállítás aktív komponensként','restore');
  const checkpointExport=button('Verzió mentési pontjának letöltése','checkpoint-export');
  const checkpointFile=input('componentLibraryCheckpointFile','file','Komponens mentési pont JSON-fájl');checkpointFile.accept='.json,application/json';
@@ -136,7 +139,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const activeActions=el('div',undefined,'component-library-active-actions');
  activeActions.append(detailHelp,row(copy,linked),insertHint,variantBox,field('Új név',renameInput),rename,replace,checkpointBox,archive);
  const usagePanel=createComponentUsagePanel({getContext:()=>ctx(),getCurrentDetail:()=>currentDetail(),canRead:()=>canOperate(),fetcher,onNavigateUsage,onUnauthorized:(code,status)=>invalidateScopeOnError(new LibraryError(code,status))});
- detailBox.append(detailHeading,detailMeta,structure,historyBox,usagePanel.element,activeActions,archiveHelp,restore,exportButton,checkpointExport);
+ detailBox.append(detailHeading,detailMeta,structure,historyBox,usagePanel.element,activeActions,archiveHelp,restore,exportButton,portableExport,portableHelp,checkpointExport);
  const instanceBox=el('section',undefined,'component-library-box');instanceBox.id='componentLibraryInstance';instanceBox.hidden=true;
  const instanceText=note(''),instanceReason=note(''),comparison=note('');comparison.hidden=true;
  const openInstance=button('Forráskomponens megnyitása','open-instance'),compare=button('Verziók összehasonlítása','compare'),update=button('Frissítés erre a verzióra','update'),detach=button('Kapcsolat leválasztása','detach');
@@ -157,7 +160,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const confirmBox=el('section',undefined,'component-library-confirm');confirmBox.id='componentLibraryConfirm';confirmBox.setAttribute('aria-label','Művelet megerősítése');confirmBox.hidden=true;
  const confirmText=el('p'),confirmButton=button('Megerősítés','confirm'),cancelButton=button('Mégse','cancel');confirmBox.append(confirmText,row(confirmButton,cancelButton));
  const file=input('componentLibraryImportFile','file','Komponens JSON-fájl');file.accept='.json,application/json';
- const importHint=note('Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.');
+ const importHint=note('Azonos webhelyi JSON (160 KB) vagy hordozható komponensfájl (161 KB) tölthető be. Mindkettő új mestert készít; nem publikál automatikusan.');
  const importButton=button('Importálás könyvtárba','import');importButton.disabled=true;
  const transferBox=el('section',undefined,'component-library-box');transferBox.append(el('h4','Import / export'),field('JSON-fájl',file),importHint,importButton);
  element.append(heading,description,status,error,captureBox,listBox,detailBox,instanceBox,batchBox,confirmBox,transferBox);
@@ -179,7 +182,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const clearSingleComparison=()=>{compared=null;comparison.hidden=true;comparison.textContent='';clearConflictChoices()};
  const clearBatchComparison=()=>{batchCompared=null;batchReport.replaceChildren();batchReport.hidden=true;};
  const clearComparison=()=>{clearSingleComparison();clearBatchComparison();};
- const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.'};
+ const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Azonos webhelyi JSON (160 KB) vagy hordozható komponensfájl (161 KB) tölthető be. Mindkettő új mestert készít; nem publikál automatikusan.'};
  const clearHistory=()=>{historyData=null;historyCompared=null;historyList.replaceChildren();historyList.hidden=true;historyVersion.replaceChildren();historySummary.hidden=true;historySummary.textContent='';};
  const clearCheckpoint=()=>{checkpointSequence++;checkpointDraft=null;checkpointCompared=null;checkpointFile.value='';checkpointSummary.hidden=true;checkpointSummary.textContent='';};
  function currentDetail(){return detail&&detail.id===selectedId&&!detailLoading?detail:null;}
@@ -269,7 +272,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   variantName.disabled=!usable||items.length>=MAX_ENTRIES;
   variant.disabled=!usable||Boolean(variantError);
   variantHint.textContent=variantError||`A megnyitott ${value?.revision || 1}. verzióból új, 1. verziós komponens készül. A forrás és a meglévő példányok változatlanok; vászonkijelölés nem szükséges.`;
-  replace.disabled=!usable||!context.canCapture||typeof onCapture!=='function';archive.disabled=!usable;restore.disabled=!archivedUsable;exportButton.disabled=!usable&&!archivedUsable;
+  replace.disabled=!usable||!context.canCapture||typeof onCapture!=='function';archive.disabled=!usable;restore.disabled=!archivedUsable;exportButton.disabled=!usable&&!archivedUsable;portableExport.disabled=!usable;portableExport.hidden=portableHelp.hidden=archiveView;
   historyLoad.disabled=!(usable||archivedUsable)||value?.historyAvailable!==true;
   historyActions.hidden=!historyMatches(value);
   historyVersion.disabled=!(usable||archivedUsable)||!historyMatches(value)||!historyData?.items.some(item=>item.revision<value.revision);
@@ -327,9 +330,9 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   refreshControls();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
- async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,sourceRevision=null,expectedRevision=null}={}){
+ async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false,history=false,portable=false,sourceRevision=null,expectedRevision=null}={}){
   const params=new URLSearchParams({expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId});
-  if(detailId)params.set('id',detailId);if(archived)params.set('archived','1');if(checkpoint)params.set('checkpoint','1');if(history)params.set('history','1');if(sourceRevision!==null)params.set('sourceRevision',String(sourceRevision));if(expectedRevision!==null)params.set('expectedRevision',String(expectedRevision));
+  if(detailId)params.set('id',detailId);if(archived)params.set('archived','1');if(checkpoint)params.set('checkpoint','1');if(history)params.set('history','1');if(portable)params.set('portable','1');if(sourceRevision!==null)params.set('sourceRevision',String(sourceRevision));if(expectedRevision!==null)params.set('expectedRevision',String(expectedRevision));
   const response=await fetcher(mutation?API:`${API}?${params}`,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId})}:{})});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||payload?.ok!==true)throw new LibraryError(payload?.error?.code,response.status);
@@ -406,13 +409,13 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
     items=items.filter(item=>item.id!==restored.id);if(selectedId===restored.id){selectedId=null;detail=null;removed=true;}
    }else{
     const current=detailOf(data,s.siteId);const idx=items.findIndex(item=>item.id===current.id);
-    if(mutation.action==='create'&&(idx>=0||current.id===selectedId||current.revision!==1||current.name!==mutation.snapshot.name))throw new LibraryError('INVALID_RESPONSE',0);
+    if(['create','portable-import'].includes(mutation.action)&&(idx>=0||current.id===selectedId||current.revision!==1||current.name!==(mutation.snapshot??mutation.manifest.snapshot).name))throw new LibraryError('INVALID_RESPONSE',0);
     if(mutation.action==='checkpoint-restore'&&(current.id!==mutation.id||current.revision!==mutation.expectedRevision+1||current.name!==mutation.checkpoint.snapshot.name||data.restoredFromRevision!==mutation.checkpoint.sourceRevision||JSON.stringify(current.snapshot)!==JSON.stringify(mutation.checkpoint.snapshot)))throw new LibraryError('INVALID_RESPONSE',0);
     if(mutation.action==='checkpoint-restore')clearCheckpoint();
     if(mutation.action==='history-restore'&&(current.id!==mutation.id||current.revision!==mutation.expectedRevision+1||current.name!==expectedHistoryName||data.restoredFromRevision!==mutation.sourceRevision||current.historyAvailable!==true))throw new LibraryError('INVALID_RESPONSE',0);
     if(idx<0)items.unshift(metadata(current));else items[idx]=metadata(current);
-    detail=current;selectedId=current.id;if(mutation.action==='create'){captureName.value='';clearImport();search.value='';}
-    if(mutation.action==='create'&&focusCreatedEntry)createdId=current.id;
+    detail=current;selectedId=current.id;if(['create','portable-import'].includes(mutation.action)){captureName.value='';clearImport();search.value='';}
+    if(['create','portable-import'].includes(mutation.action)&&focusCreatedEntry)createdId=current.id;
    }
    announce(successMessage);renderList();renderDetail();
   }catch(err){
@@ -427,7 +430,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  function ask(kind,text){
   if(!canOperate())return;
   const context=ctx(),value=currentDetail();const instance=selectedInstance(context);pendingConfirm={kind,target:targetOf(context),detailId:value?.id,revision:value?.revision,instanceLibraryId:instance?.libraryId,instanceRevision:instance?.revision,baseline:instance?.baseline,expectation:['switch','update'].includes(kind)?compared?.expectation:null,checkpointCompared:kind==='checkpoint-restore'?checkpointCompared:null,historyCompared:kind==='history-restore'?historyCompared:null,batchCompared:kind==='batch-refresh'?batchCompared:null,trigger:document.activeElement};
-  confirmText.textContent=text;confirmButton.textContent={replace:'Új verzió mentése',archive:'Archiválás megerősítése',restore:'Visszaállítás megerősítése','checkpoint-restore':'Új könyvtári verzióként visszaállítás','history-restore':'Korábbi rögzített verzió visszaállítása','batch-refresh':'Összes kijelölt példány frissítése',update:'Példány frissítése',switch:'Példány cseréjének megerősítése',detach:'Leválasztás megerősítése'}[kind];confirmBox.hidden=false;refreshControls();confirmButton.focus();
+  confirmText.textContent=text;confirmButton.textContent={replace:'Új verzió mentése',archive:'Archiválás megerősítése',restore:'Visszaállítás megerősítése','checkpoint-restore':'Új könyvtári verzióként visszaállítás','history-restore':'Korábbi rögzített verzió visszaállítása','portable-export':'Hordozható fájl letöltése','batch-refresh':'Összes kijelölt példány frissítése',update:'Példány frissítése',switch:'Példány cseréjének megerősítése',detach:'Leválasztás megerősítése'}[kind];confirmBox.hidden=false;refreshControls();confirmButton.focus();
  }
  function localCommand(callback,args,caption){
   if(!canOperate()||typeof callback!=='function')return;
@@ -626,7 +629,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   if(!confirmation||!canOperate(context)||confirmation.target!==targetOf(context)||confirmation.detailId!==value?.id||confirmation.revision!==value?.revision||confirmation.instanceLibraryId!==instance?.libraryId||confirmation.instanceRevision!==instance?.revision||confirmation.baseline!==instance?.baseline){clearConfirmation();refreshControls();showError('A kijelölés vagy verzió megváltozott. Indítsd újra a műveletet.');return;}
   clearConfirmation();
   try{
-   if(confirmation.kind==='archive'&&value)void mutate({action:'archive',id:value.id,expectedRevision:value.revision},'A komponens archiválva. A beszúrt példányok megmaradtak.');
+   if(confirmation.kind==='portable-export'&&value&&!portableExport.disabled)void downloadPortable(value);
+   else if(confirmation.kind==='archive'&&value)void mutate({action:'archive',id:value.id,expectedRevision:value.revision},'A komponens archiválva. A beszúrt példányok megmaradtak.');
    else if(confirmation.kind==='restore'&&value&&value.archivedAt!==null&&!restore.disabled)void mutate({action:'restore',id:value.id,expectedRevision:value.revision},'A komponens új aktív verzióként visszaállítva. Nyisd meg az Aktív listát. A meglévő példányok változatlanok.');
    else if(confirmation.kind==='history-restore'&&value&&historyPreviewMatches(value)&&confirmation.historyCompared===historyCompared&&!historyRestore.disabled){
     const source=historySource();void mutate({action:'history-restore',id:value.id,expectedRevision:value.revision,sourceRevision:source.revision,previewToken:historyCompared.previewToken},'A korábbi rögzített verzió új könyvtári verzióként visszaállítva. Az oldalak és a példányok nem változtak.',{expectedHistoryName:source.name});
@@ -732,17 +736,46 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   }catch(err){if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){showError(err.message);announce('A mentési pont letöltése sikertelen.');}}
   finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
  });
- file.addEventListener('change',async()=>{
-  const chosen=file.files?.[0],s=scope,stamp=scopeGeneration,sequence=++fileSequence;imported=null;refreshControls();clearError();
-  if(!chosen||!s)return;
-  if(chosen.size<1||chosen.size>MAX_BYTES){showError('A JSON-fájl üres vagy meghaladja a 160 KB-os korlátot.');return;}
+ portableExport.addEventListener('click',()=>{
+  const value=currentDetail(),s=scope;if(!value||!s||portableExport.disabled||!canOperate())return;
+  try{createPortableComponentTransfer(value.snapshot,s.siteId);}catch(err){showError(err.message);return;}
+  ask('portable-export',`A(z) ${value.name} (${value.revision}. verzió) hordozható másolatát töltöd le. A fájl másik webhelyre is importálható. Ellenőrizd a szerkesztett szöveget és neveket: az általad megadott személyes vagy üzleti információk szövegként megmaradnak. A fájl nem lesz nyilvános, és a forrás, oldal vagy példányok nem változnak.`);
+ });
+ async function downloadPortable(value){
+  const s=scope,stamp=scopeGeneration;if(!s||!canOperate()||currentDetail()!==value)return;
+  const abort=new AbortController();mutationAbort=abort;busy=true;clearError();announce('Hordozható fájl ellenőrzése…');refreshControls();
   try{
-   const parsed=JSON.parse(await chosen.text());if(!scopeValid(stamp,s.key)||sequence!==fileSequence)return;
-   imported=validateLibrarySnapshot(parsed,s.siteId);importHint.textContent=`Importálásra kész: ${imported.name}. Új könyvtári komponensként menthető.`;
+   const response=await request(s,{detailId:value.id,portable:true,archived:false,expectedRevision:value.revision,signal:abort.signal});
+   if(!scopeValid(stamp,s.key)||currentDetail()?.id!==value.id||currentDetail()?.revision!==value.revision)return;
+   const manifest=validatePortableComponentTransfer(response?.manifest);
+   if(response.id!==value.id||response.revision!==value.revision||manifest.snapshot.name!==value.name||Object.keys(manifest.snapshot.clipboard.nodes).length!==Object.keys(value.snapshot.clipboard.nodes).length)throw new LibraryError('INVALID_RESPONSE',0);
+   const data=JSON.stringify(manifest),blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),anchor=el('a');
+   anchor.href=url;anchor.download=`${value.name.replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,80)||'komponens'}-hordozhato.json`;
+   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   announce('Hordozható komponensfájl elkészült. Másik webhelyre új, független mesterként importálható.');
+  }catch(err){if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){showError(err.message);announce('A hordozható fájl letöltése sikertelen.');}}
+  finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
+ }
+ file.addEventListener('change',async()=>{
+  const chosen=file.files?.[0],s=scope,stamp=scopeGeneration,sequence=++fileSequence;imported=null;clearConfirmation();refreshControls();clearError();
+  if(!chosen||!s)return;
+  if(chosen.size<1||chosen.size>PORTABLE_COMPONENT_TRANSFER_MAX_BYTES){showError('A JSON-fájl üres vagy meghaladja a 161 KB-os korlátot.');return;}
+  try{
+   const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(await chosen.arrayBuffer()));if(!scopeValid(stamp,s.key)||sequence!==fileSequence)return;
+   if(parsed?.format==='sanci-editor-portable-component'){
+    const manifest=validatePortableComponentTransfer(parsed);imported={kind:'portable',manifest};
+    importHint.textContent=`Hordozható másolat: ${manifest.snapshot.name} · ${Object.keys(manifest.snapshot.clipboard.nodes).length} réteg. Az aktuális webhelyre új, független, 1. verziós mester készül; nincs forráskapcsolat, oldalmentés vagy publikálás.`;
+   }else{
+    const snapshot=validateLibrarySnapshot(parsed,s.siteId);imported={kind:'site',snapshot};importHint.textContent=`Importálásra kész: ${snapshot.name}. Új könyvtári komponensként menthető.`;
+   }
   }catch(err){if(scopeValid(stamp,s.key)&&sequence===fileSequence){imported=null;importHint.textContent='Nincs importálható fájl.';showError(err.message||'Érvénytelen JSON-fájl.');}}
   finally{if(scopeValid(stamp,s.key)&&sequence===fileSequence)refreshControls();}
  });
- importButton.addEventListener('click',()=>{if(imported&&!importButton.disabled)void mutate({action:'create',snapshot:imported},'A JSON-fájlból új könyvtári komponens készült. Az oldal változatlan.');});
+ importButton.addEventListener('click',()=>{
+  if(!imported||importButton.disabled)return;
+  if(imported.kind==='portable')void mutate({action:'portable-import',manifest:imported.manifest},'A hordozható fájlból új, független könyvtári komponens készült. Az oldal változatlan.',{focusCreatedEntry:true});
+  else void mutate({action:'create',snapshot:imported.snapshot},'A JSON-fájlból új könyvtári komponens készült. Az oldal változatlan.');
+ });
  exportButton.addEventListener('click',()=>{
   const value=currentDetail();if(!value||exportButton.disabled||!canOperate())return;
   const data=JSON.stringify(value.snapshot,null,0),blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),anchor=el('a');

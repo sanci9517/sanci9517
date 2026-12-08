@@ -4,7 +4,7 @@ import {createDocument,createPage,createNode} from '../core/schema.js?v=20261202
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
-import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,assertLibraryInstanceBatchExpectation,COMPONENT_BATCH_REFRESH_LIMIT,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
+import {validateLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,materializePortableComponentTransfer,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,assertLibraryInstanceBatchExpectation,COMPONENT_BATCH_REFRESH_LIMIT,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
 import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import {validatePageForPublication} from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
@@ -673,4 +673,38 @@ test('conflicting strict Inspector markers follow the explicitly selected value,
  assert.equal(activePage(state).nodes[title.id].responsive.mobile.fontSize,'38px');
  assert.ok(activePage(state).nodes[title.id].metadata.inspectorStyleContract.fields.includes('mobile:fontSize'));
  assert.equal(getLibraryInstanceState(state.document,id).locallyModified,false,'all-master resolution advances to the true master baseline');
+});
+
+
+test('portable component files reissue all structural and interaction IDs and materialize independently at a destination site',()=>{
+  const {snapshot}=source('article-outline');
+  const original=structuredClone(snapshot),canonical=validateLibrarySnapshot(snapshot,site);
+  const manifest=createPortableComponentTransfer(snapshot,site),ids=Object.keys(canonical.clipboard.nodes),transferIds=Object.keys(manifest.snapshot.clipboard.nodes);
+  assert.equal(manifest.transferScope,'portable');assert.equal(manifest.snapshot.clipboard.siteId,'*');assert.equal(manifest.snapshot.clipboard.pageId,'library-snapshot');
+  assert.equal(JSON.stringify(manifest).includes(site),false);assert.equal(ids.some(id=>JSON.stringify(manifest).includes(id)),false);
+  assert.deepEqual(validatePortableComponentTransfer(manifest),manifest);assert.deepEqual(snapshot,original);
+  const one=materializePortableComponentTransfer(manifest,'site-target'),two=materializePortableComponentTransfer(manifest,'site-target');
+  assert.equal(one.clipboard.siteId,'site-target');assert.equal(one.name,canonical.name);assert.equal(Object.keys(one.clipboard.nodes).length,ids.length);
+  assert.ok(Object.keys(one.clipboard.nodes).every(id=>!ids.includes(id)&&!transferIds.includes(id)&&!Object.hasOwn(two.clipboard.nodes,id)));
+  assert.ok(Object.values(canonical.clipboard.nodes).some(n=>n.interactions.length),'fixture contains a real internal action');
+  for(const n of Object.values(one.clipboard.nodes))for(const action of n.interactions)assert.ok(Object.hasOwn(one.clipboard.nodes,action.targetId));
+  assert.deepEqual(validateLibrarySnapshot(one,'site-target'),one);
+  const anchorState=stateAtSite();command(anchorState,'element.add',{type:'container',parentId:activePage(anchorState).rootId});const anchorRoot=anchorState.selection.primaryId;
+  command(anchorState,'element.add',{type:'heading',parentId:anchorRoot,authored:true,props:{text:'Target'}});const anchorNode=activePage(anchorState).nodes[anchorState.selection.primaryId];anchorNode.accessibility.id='inside';
+  command(anchorState,'element.add',{type:'link',parentId:anchorRoot,authored:true,props:{text:'Jump',href:'#inside'}});
+  const anchored=materializePortableComponentTransfer(createPortableComponentTransfer(captureEditorBlock(anchorState.document,anchorRoot),site),'site-target');
+  assert.ok(Object.values(anchored.clipboard.nodes).some(n=>n.accessibility.id==='inside'));assert.ok(Object.values(anchored.clipboard.nodes).some(n=>n.props.href==='#inside'));
+  const foreign=stateAtSite('site-target'),entry={id:crypto.randomUUID(),name:anchored.name,revision:1,archivedAt:null,snapshot:anchored};
+  command(foreign,'block.insert-library',{entry,parentId:activePage(foreign).rootId,mode:'copy'});const copy1=below(activePage(foreign),foreign.selection.primaryId);
+  command(foreign,'block.insert-library',{entry,parentId:activePage(foreign).rootId,mode:'copy'});const copy2=below(activePage(foreign),foreign.selection.primaryId);
+  const a=copy1.find(n=>n.type==='heading').accessibility.id,b=copy2.find(n=>n.type==='heading').accessibility.id;assert.notEqual(a,b);assert.equal(copy1.find(n=>n.type==='link').props.href,'#'+a);assert.equal(copy2.find(n=>n.type==='link').props.href,'#'+b);
+  assert.throws(()=>validateLibrarySnapshot(manifest.snapshot,'site-target'),/webhelyen/);
+  assert.throws(()=>materializePortableComponentTransfer(manifest,'*'),/Célwebhely/);
+  for(const change of [m=>m.siteId=site,m=>m.version=2,m=>m.snapshot.clipboard.siteId=site,m=>m.snapshot.clipboard.pageId='origin-page',m=>m.snapshot.clipboard.nodes[m.snapshot.clipboard.rootIds[0]].style.color='var(--site-primary)',m=>m.snapshot.clipboard.nodes[m.snapshot.clipboard.rootIds[0]].style.background='url(https://example.test/hero.png)',m=>m.snapshot.clipboard.nodes[m.snapshot.clipboard.rootIds[0]].style.background='https://example.test/hero.png']){
+    const forged=structuredClone(manifest);change(forged);assert.throws(()=>validatePortableComponentTransfer(forged));
+  }
+  for(const [type,props] of [['image',{assetId:'11111111-2222-4333-8444-555555555555',alt:'Kép'}],['form',{formId:'22222222-3333-4444-8555-666666666666',formBindingVersion:1}],['link',{text:'Private route',href:'/members'}],['link',{text:'External',href:'https://example.com/'}],['richtext',{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'External rich text link',marks:[],link:{href:'https://example.com/'}}]}]}}]]){
+    const state=stateAtSite();command(state,'element.add',{type,parentId:activePage(state).rootId,authored:true,props});
+    const value=captureEditorBlock(state.document,state.selection.primaryId);assert.doesNotThrow(()=>validateLibrarySnapshot(value,site));assert.throws(()=>createPortableComponentTransfer(value,site));
+  }
 });

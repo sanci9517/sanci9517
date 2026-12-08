@@ -1,7 +1,7 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
-import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes,ORDERED_LIST_MARKERS,UNORDERED_LIST_MARKERS} from '../core/element-content.js?v=20261208-editor-d-function-v2';
-import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-function-v2';
+import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes,ORDERED_LIST_MARKERS,UNORDERED_LIST_MARKERS,DISCLOSURE_INITIAL_MODES} from '../core/element-content.js?v=20261208-editor-d-function-v3';
+import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-function-v3';
 const focusRequests=new WeakMap();
 const typeLabels={list:'Lista',table:'Táblázat',tabs:'Fülek',accordion:'Lenyitható blokkok',gallery:'Galéria',carousel:'Tartalom-carousel'};
 function recoverAndRestoreFocus(section,nodeId,button,update){
@@ -123,6 +123,15 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
   checkbox.onchange=()=>{if(checkbox.disabled||save({...model,[key]:checkbox.checked},{render:false})===false)checkbox.checked=model[key]===undefined?defaultValue:model[key]===true;};
   field.append(checkbox,document.createTextNode(name));section.append(field);
  };
+ if(node.type==='accordion'){
+  const field=route(document.createElement('label'),'initialDisclosureMode');field.className='field structured-input';
+  const caption=document.createElement('span');caption.textContent='Kezdő nyitási mód';
+  const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',caption.textContent);
+  for(const [value,title] of Object.entries(DISCLOSURE_INITIAL_MODES)){const option=document.createElement('option');option.value=value;option.textContent=title;select.append(option);}
+  select.value=model.initialDisclosureMode??'fallback';select.onchange=()=>{if(select.disabled||save({...model,initialDisclosureMode:select.value},{render:false})===false)select.value=model.initialDisclosureMode??'fallback';};
+  field.append(caption,select);section.append(field);
+  const help=document.createElement('small');help.className='structured-inspector-help';help.textContent='Részenkénti módban a megjelölt részek nyílnak meg. Egyszerre csak egy nyitott rész esetén a sorrend szerinti első megjelölt nyílik; a többi választás megmarad. Az első rész kapcsolója csak a másik módban érvényes.';section.append(help);
+ }
  if(node.type==='table'){
   section.append(input('caption','Táblázat címe',model.caption??'',(value,options)=>save({...model,caption:value},{...options,render:false}),false,500));
   toggleModel('rowHeader','Az első oszlop sorfejléc');
@@ -212,6 +221,12 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
    if(['tabs','accordion','carousel'].includes(node.type)){
     item.append(input('items[].label',node.type==='tabs'?'Fül neve':'Cím',entry.label,(val,options)=>change({label:val},options),false,120));
     item.append(input('items[].content','Tartalom',entry.content,(val,options)=>change({content:val},options),true,3000));
+   }
+   if(node.type==='accordion'){
+    const field=route(document.createElement('label'),'items[].openInitially');field.className='inspector-toggle';
+    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.disabled=Boolean(node.locked);checkbox.checked=entry.openInitially===true;checkbox.setAttribute('aria-label','Kezdetben nyitva');
+    checkbox.onchange=()=>{if(checkbox.disabled||change({openInitially:checkbox.checked},{render:false})===false)checkbox.checked=model.items[i]?.openInitially===true;};
+    field.append(checkbox,document.createTextNode('Kezdetben nyitva'));item.append(field);
    }
    if(node.type==='carousel'){
     item.append(input('items[].src','Kép URL (opcionális)',entry.src,(val,options)=>change({src:val.trim()},options),false,2048));

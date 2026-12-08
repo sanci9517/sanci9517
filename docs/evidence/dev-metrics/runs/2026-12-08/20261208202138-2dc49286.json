@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208202138-2dc49286",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T20:21:38.793Z",
+  "finished_at": "2026-12-08T20:31:30.308Z",
+  "wall_seconds": 592,
+  "paused_seconds": 0,
+  "measured_seconds": 592,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Four Editor functional workflows: carousel navigation, per-row disclosure defaults, keyframe preset gallery, portable component transfer",
+  "evidence": [
+    "docs/evidence/editor-d-functional-next-batch-2026-12-08.md"
+  ],
+  "checks": "Editor 680/680, component API 42/42, real browser targeted 4/4, typecheck, canonical and migration gates, dry-run; pre-existing wide component browser failure separately recorded",
+  "started_revision": "d549376d524be1ac0eee7faea2fdc16de4a098ae",
+  "finished_revision": "d549376d524be1ac0eee7faea2fdc16de4a098ae",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

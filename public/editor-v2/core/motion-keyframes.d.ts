@@ -25,6 +25,11 @@ export const MOTION_KEYFRAME_TRACKS:ReadonlyArray<Readonly<{key:MotionTrackKey;l
 export function neutralMotionFrame(offset:number):MotionFrame;
 export function defaultMotionKeyframes():MotionTimeline;
 export function validateMotionTimeline(timeline:unknown):true;
+export type MotionTimelinePresetCategory = 'entrance'|'attention'|'scroll';
+export type MotionTimelinePreset = {id:string;category:MotionTimelinePresetCategory;title:string;description:string};
+export const MOTION_TIMELINE_PRESET_CATEGORIES:ReadonlyArray<Readonly<{id:MotionTimelinePresetCategory;label:string}>>;
+export function listMotionTimelinePresets(settings?:{category?:MotionTimelinePresetCategory|'all';query?:string}):MotionTimelinePreset[];
+export function getMotionTimelinePreset(id:unknown):MotionTimeline|null;
 export const MOTION_TIMELINE_TRANSFER_KIND:'sanci-editor-motion-timeline';
 export const MOTION_TIMELINE_TRANSFER_MAX_CHARS:8192;
 export function exportMotionTimelinePreset(timeline:MotionTimeline):string;

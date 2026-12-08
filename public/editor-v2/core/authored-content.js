@@ -2,18 +2,18 @@ import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-function-v2';
-import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261208-editor-d-function-v2';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-function-v3';
+import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261208-editor-d-function-v3';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v2';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v2';
-import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation } from './element-content.js?v=20261208-editor-d-function-v2';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes } from './element-content.js?v=20261208-editor-d-function-v3';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v2';
-import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v2';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v3';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -79,7 +79,8 @@ const lightboxFields=[
   field('lightboxWrap','Körkörös lapozás a nagyított nézetben','boolean',{help:'Kikapcsolva az első és utolsó képnél megáll. A galéria nagyított nézete nem módosítja a carousel saját lapozási módját.'})
 ];
 
-const disclosureItemFields=[field('title','Rész címe'),text,...media,field('alt','Kép leírása'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields,field('ctaLabel','Hivatkozás felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})];
+const initialDisclosureMode=field('initialDisclosureMode','Kezdő nyitási mód','select',{options:DISCLOSURE_INITIAL_MODES,help:'Részenkénti módban a megjelölt részek nyílnak meg. Egyszerre egy nyitott rész esetén csak a sorrend szerinti első megjelölt, a többi választás megmarad.'});
+const disclosureItemFields=[field('title','Rész címe'),text,field('openInitially','Kezdetben nyitva','boolean',{help:'Csak a részenkénti kezdőállapot módban érvényes.'}),...media,field('alt','Kép leírása'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields,field('ctaLabel','Hivatkozás felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})];
 export const CONTENT_FIELDS=Object.freeze({
   ...extensionFields,
   section:catalogFilterFields(field),grid:catalogFilterFields(field),
@@ -89,7 +90,7 @@ export const CONTENT_FIELDS=Object.freeze({
   breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
   form:[],list:[field('ordered','Számozott lista','boolean'),field('orderedMarker','Számozott lista jelölése','select',{options:ORDERED_LIST_MARKERS,help:'A számozott listában érvényes.'}),field('unorderedMarker','Felsorolás jelölése','select',{options:UNORDERED_LIST_MARKERS,help:'A számozatlan listában érvényes.'}),field('listStart','Kezdősorszám','text',{max:4,listStart:true,help:'Számozott listához: 1–9999 vagy üres (automatikus kezdőérték).'}),field('listReversed','Fordított számozás','boolean',{help:'Számozott listában csökkenő sorrendű sorszámok, a tartalom sorrendje megmarad.'}),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
   table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rowHeader','Az első oszlop sorfejléc','boolean'),field('sortable','Rendezhető oszlopok','boolean',{help:'Az első sor fejlécének bekapcsolásával a látogató az oszlop címére kattintva rendezhet. A harmadik kattintás visszaállítja az eredeti sorrendet.'}),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
-  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),disclosureAppearance,field('showPanelTitle','A fül címe a panelben is megjelenik','boolean'),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text,field('ctaLabel','Fül gombjának felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],
+  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),disclosureAppearance,field('showPanelTitle','A fül címe a panelben is megjelenik','boolean'),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text,field('ctaLabel','Fül gombjának felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean',{help:'Az első rész kapcsolója szerinti módban érvényes.'}),initialDisclosureMode,field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean',{help:'Az első rész kapcsolója szerinti módban érvényes.'}),initialDisclosureMode,field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],
   gallery:[field('ariaLabel','Képgaléria elnevezése','text',{max:160}),field('columns','Oszlopok asztalon','select',{options:columnOptions('desktop')}),field('columnsTablet','Oszlopok tableten','select',{options:columnOptions('tablet')}),field('columnsMobile','Oszlopok telefonon','select',{options:columnOptions('mobile')}),...lightboxFields,field('items','Képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   carousel:[field('ariaLabel','Galéria elnevezése'),field('ratio','Diák képaránya','select',{options:{auto:'Alapértelmezett (16:9)','16 / 9':'16:9','16 / 10':'16:10','4 / 3':'4:3','1 / 1':'1:1','3 / 4':'3:4'}}),field('slidePicker','Közvetlen diaválasztó','boolean'),field('pickerStyle','Diaválasztó megjelenése','select',{options:{select:'Legördülő lista',pills:'Feliratos kapszulagombok',thumbnails:'Képes bélyegképgombok'},help:'A közvetlen diaválasztó bekapcsolásakor jelenik meg.'}),field('wrapNavigation','Körkörös lapozás','boolean'),field('autoRotate','Automatikus lapozás a nyilvános oldalon','boolean',{help:'Csak több diánál indul automatikusan. A látogató leállíthatja; fókusz, kézi lapozás és csökkentett mozgás esetén nem indul újra magától.'}),field('rotationSeconds','Lapozás időköze','select',{options:Object.fromEntries(CAROUSEL_ROTATION_SECONDS.map(seconds=>[seconds,`${seconds} másodperc`])),help:'Automatikus lapozásnál érvényes. Körkörös mód nélkül az utolsó dián megáll.'}),...lightboxFields,field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('pickerLabel','Diaválasztó rövid felirata','text',{max:120,help:'Ha üres, a kapszula- és bélyegképgomb a képaláírást vagy a képleírást használja.'}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   code:[field('code','Megjelenített kód','textarea',{max:20000}),field('wrap','Hosszú sorok tördelése','boolean')],tooltip:[field('text','Gomb felirata'),field('description','Magyarázat','textarea',{max:2000})],divider:[],spacer:[]
@@ -104,7 +105,7 @@ export function imageFocalPosition(item={}){
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
-  const defaults={orderedMarker:'decimal',unorderedMarker:'disc',listStart:'',listReversed:false,level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
+  const defaults={initialDisclosureMode:'fallback',orderedMarker:'decimal',unorderedMarker:'disc',listStart:'',listReversed:false,level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
@@ -365,7 +366,11 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     // Native details name enforces single-open without event races and keeps
     // keyboard/Summary semantics intact on both canvas and published pages.
     const name=p.singleOpen===true?' name="creator-details-'+id+'"':'';
-    return `<div class="creator-accordion"${p.appearance==='sanci'?' data-appearance="sanci"':''} role="group" aria-label="${esc(groupName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Részletek',media=imageSource(item),url=safeHref(item.href),label=displayText(item.ctaLabel);const picture=media?`<figure class="creator-disclosure-media">${image(item)}${imageCaption(item)?`<figcaption>${esc(imageCaption(item))}</figcaption>`:''}</figure>`:'';const action=url&&label?`<div class="creator-disclosure-action"><a href="${esc(url)}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(label)}</a></div>`:'';return `<details${name}${p.openFirst===true&&index===0?' open':''}><summary>${esc(title)}</summary><div>${picture}${esc(item.text)}${action}</div></details>`}).join('')}</div>`;
+    const initiallyOpen=initialDisclosureIndexes(items,{mode:p.initialDisclosureMode,singleOpen:p.singleOpen,openFirst:p.openFirst});
+    // This immutable authored bitset is distinct from the visitor's mutable
+    // details.open state. Canvas redraw uses it to invalidate stale previews.
+    const customDefaults=p.initialDisclosureMode==='custom'?` data-disclosure-defaults="${items.map((_,index)=>initiallyOpen.has(index)?'1':'0').join('')}"`:'';
+    return `<div class="creator-accordion"${p.appearance==='sanci'?' data-appearance="sanci"':''}${customDefaults} role="group" aria-label="${esc(groupName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Részletek',media=imageSource(item),url=safeHref(item.href),label=displayText(item.ctaLabel);const picture=media?`<figure class="creator-disclosure-media">${image(item)}${imageCaption(item)?`<figcaption>${esc(imageCaption(item))}</figcaption>`:''}</figure>`:'';const action=url&&label?`<div class="creator-disclosure-action"><a href="${esc(url)}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(label)}</a></div>`:'';return `<details${name}${initiallyOpen.has(index)?' open':''}><summary>${esc(title)}</summary><div>${picture}${esc(item.text)}${action}</div></details>`}).join('')}</div>`;
   }
   if(['gallery','carousel'].includes(node.type)){
     const rotationSeconds=['string','number'].includes(typeof p.rotationSeconds)?String(p.rotationSeconds):'';
@@ -677,7 +682,8 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   };
   const runPageAction=(source,{writeUrl=true}={})=>{
     const action=source?.dataset?.pageAction,targetId=source?.dataset?.pageActionTarget;
-    if(!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action)||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
+    const carouselNavigation=Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS,action);
+    if((!carouselNavigation&&!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action))||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
     // Page Model IDs use this strict allowlist, so an exact same-page selector
     // is safe and avoids allocating/scanning every page node per activation.
     const target=root.querySelector(`[data-page-node-id="${targetId}"]`);
@@ -692,6 +698,22 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(action==='scroll-to'){
       const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
       try{target.scrollIntoView({behavior,block:'start'})}catch{target.scrollIntoView()}
+      return true;
+    }
+    if(carouselNavigation){
+      // Only an authored native button can navigate relatively. Focus, timer,
+      // hover, form results, stale index fields and nested/hidden widgets must
+      // never gain an extra navigation operation through DOM reconciliation.
+      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionIndex!==undefined||target.dataset.contentType!=='carousel')return false;
+      const track=target.querySelector('.creator-carousel[role="region"]');
+      if(!track||track.closest('[data-page-node-id]')!==target||target.closest('[hidden],[inert],[aria-hidden="true"]')||!track.getClientRects().length)return false;
+      const figures=carouselFigures(track);if(figures.length<2)return false;
+      const mode=CAROUSEL_NAVIGATION_ACTIONS[action];
+      const desired=mode==='first'?0:mode==='last'?figures.length-1:carouselPosition(track,figures)+mode;
+      // Reuse the native carousel controller's wrap/clamp and autoplay stop.
+      // Instant discrete navigation keeps rapid repeated keyboard clicks exact.
+      scrollCarousel(track,desired,{instant:true});
+      updateCarouselStatus(track);
       return true;
     }
     const index=Number(source.dataset.pageActionIndex);

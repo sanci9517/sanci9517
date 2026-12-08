@@ -1,7 +1,7 @@
 /* WEB-011 77.44 — canonical, versioned static content for Editor and public renderer.
    Normalization remains DOM-free; interaction controllers activate only in a renderer. */
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v2';
-import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v2';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v3';
 export const STRUCTURED_TYPES=Object.freeze(['list','table','tabs','accordion','gallery','carousel']);
 export const isStructuredType=type=>STRUCTURED_TYPES.includes(type);
 const text=(v,max=2000)=>(v===null||v===undefined||typeof v==='object'?'':String(v)).slice(0,max);
@@ -59,6 +59,20 @@ const optionalBoolean=(value,key)=>{if(!Object.hasOwn(value,key))return {};if(ty
 // ordered/unordered lists does not discard the author's chosen appearance.
 export const ORDERED_LIST_MARKERS=Object.freeze({decimal:'1, 2, 3', 'lower-alpha':'a, b, c', 'upper-alpha':'A, B, C', 'lower-roman':'i, ii, iii', 'upper-roman':'I, II, III'});
 export const UNORDERED_LIST_MARKERS=Object.freeze({disc:'Teli kör',circle:'Üres kör',square:'Négyzet'});
+export const DISCLOSURE_INITIAL_MODES=Object.freeze({fallback:'Az első rész kapcsolója szerint',custom:'Részenként kijelölt kezdőállapot'});
+/** Native details initial state. Selection lives with each row, so an
+ * authorial reorder or duplication cannot create a stale numeric index. */
+export function initialDisclosureIndexes(items,{mode='fallback',singleOpen=false,openFirst=false}={}){
+ const rows=Array.isArray(items)?items:[];
+ if(mode!=='custom')return new Set(openFirst===true&&rows.length?[0]:[]);
+ const selected=new Set();
+ for(let index=0;index<rows.length;index++){
+  if(rows[index]?.openInitially!==true)continue;
+  selected.add(index);if(singleOpen===true)break;
+ }
+ return selected;
+}
+
 export function normalizeListStart(value){
  // Empty means use native numbering (start at one, or at length if reversed).
  if(value==='')return '';
@@ -105,7 +119,8 @@ export function normalizeElementContent(type,value){
   if(Object.hasOwn(value,'rotationSeconds')&&!CAROUSEL_ROTATION_SECONDS.includes(value.rotationSeconds))throw Error('Invalid carousel rotation interval');
   return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)})),...optionalBoolean(value,'slidePicker'),...optionalBoolean(value,'wrapNavigation'),...optionalBoolean(value,'autoRotate'),...(Object.hasOwn(value,'rotationSeconds')?{rotationSeconds:value.rotationSeconds}:{})};
  }
- const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000)}))};
+ const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),...(type==='accordion'&&item&&typeof item==='object'?optionalBoolean(item,'openInitially'):{})}))};
+ if(type==='accordion'&&Object.hasOwn(value,'initialDisclosureMode')){if(typeof value.initialDisclosureMode!=='string'||!Object.hasOwn(DISCLOSURE_INITIAL_MODES,value.initialDisclosureMode))throw Error('Invalid disclosure initial mode');result.initialDisclosureMode=value.initialDisclosureMode;}
  if(type==='tabs'&&Object.hasOwn(value,'tabActivation')){if(!['automatic','manual'].includes(value.tabActivation))throw Error('Invalid tab activation');result.tabActivation=value.tabActivation;}
  return result;
 }
@@ -255,7 +270,8 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
   const singleOpen=rawSingleOpen===true;
   const openFirst=rawOpenFirst===undefined||rawOpenFirst===true;
   const name=singleOpen?` name="structured-accordion-${safeContentDomId(nodeId)}"`:'';
-  return `<div class="visual-structured-accordion" role="group" aria-label="${esc(regionLabel||'Részletek')}">${m.items.map((item,i)=>`<details${name}${openFirst&&i===0?' open':''}><summary>${esc(item.label)}</summary><div class="visual-structured-panel">${esc(item.content)}</div></details>`).join('')}</div>`;
+  const initiallyOpen=initialDisclosureIndexes(m.items,{mode:m.initialDisclosureMode,singleOpen,openFirst});
+  return `<div class="visual-structured-accordion" role="group" aria-label="${esc(regionLabel||'Részletek')}">${m.items.map((item,i)=>`<details${name}${initiallyOpen.has(i)?' open':''}><summary>${esc(item.label)}</summary><div class="visual-structured-panel">${esc(item.content)}</div></details>`).join('')}</div>`;
  }
  if(type==='tabs'){
   const prefix='tab-'+safeContentDomId(nodeId);

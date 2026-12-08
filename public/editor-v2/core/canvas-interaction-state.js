@@ -1,6 +1,6 @@
 // Editor-only transient DOM state; never write this to the canonical Page Model.
 // Preserve interaction previews across Inspector-triggered canvas re-renders,
-// while letting changed authored defaults (singleOpen/openFirst) take precedence.
+// while letting changed authored defaults (singleOpen/openFirst/custom rows) take precedence.
 const interactiveHost=node=>node.querySelector(':scope > .creator-content-host');
 // Repeater items have no persistent item ID in the v1 Page Model. Match a
 // unique visible title/body instead of a stale position when reordered. If
@@ -23,6 +23,22 @@ const tabItems=host=>[...host.querySelectorAll('.creator-tabs [role="tab"]')].ma
   identity(tab,host.querySelector('[role="tabpanel"][id="'+tab.getAttribute('aria-controls')+'"]')));
 const detailsItems=host=>[...host.querySelectorAll('.creator-accordion > details')].map(el=>
   identity(el.querySelector('summary'),el.querySelector(':scope > div')));
+const detailsDefaults=host=>host.querySelector('.creator-accordion')?.getAttribute('data-disclosure-defaults')??null;
+// The bitset represents authored initial state, never the transient open
+// property. Reordering two flagged rows in single-open mode may produce the
+// same bitset at the same positions, yet select a different authored row.
+function unchangedDetailsDefaults(entry,host,currentItems){
+  const defaults=detailsDefaults(host);
+  if(entry.detailsDefaults!==defaults)return false;
+  if(defaults===null)return true;
+  for(let index=0;index<defaults.length;index++){
+    if(defaults[index]!=='1')continue;
+    const matched=uniqueIndex(entry.detailsItems?.[index],currentItems);
+    if(matched>=0&&defaults[matched]!=='1')return false;
+  }
+  return true;
+}
+
 const carouselTrack=host=>host.querySelector('.creator-carousel');
 const carouselItems=track=>[...track?.querySelectorAll(':scope > figure')||[]].map(figure=>identity(figure.querySelector('figcaption'),{textContent:figure.querySelector('img')?.getAttribute('alt')||figure.querySelector('[data-lightbox-alt]')?.dataset.lightboxAlt||''}));
 function carouselIndex(track){
@@ -78,7 +94,8 @@ export function captureCanvasInteractionState(root){
       entry.tabItems=tabItems(host);
       entry.activeIdentity=entry.tabItems[entry.activeTab]||null;
     }else if(type==='accordion'||type==='dropdown'){
-      entry.detailsConfig=node.dataset.detailsBehavior||'';
+      entry.detailsDefaults=detailsDefaults(host);
+      entry.detailsConfig=entry.detailsDefaults===null?(node.dataset.detailsBehavior||''):(node.dataset.detailsBehavior||'').split(':',1)[0];
       entry.detailsOpen=[...host.querySelectorAll('.creator-accordion > details')].map(el=>el.open);
       entry.detailsItems=detailsItems(host);
     }else if(type==='carousel'){
@@ -111,8 +128,8 @@ export function restoreCanvasInteractionState(root,entries){
       }
     }else if(entry.type==='accordion'||entry.type==='dropdown'){
       const details=[...host.querySelectorAll('.creator-accordion > details')];
-      if(entry.detailsConfig===node.dataset.detailsBehavior&&Array.isArray(entry.detailsOpen)){
-        const currentItems=detailsItems(host);
+      const currentItems=detailsItems(host),config=detailsDefaults(host)===null?(node.dataset.detailsBehavior||''):(node.dataset.detailsBehavior||'').split(':',1)[0];
+      if(entry.detailsConfig===config&&Array.isArray(entry.detailsOpen)&&unchangedDetailsDefaults(entry,host,currentItems)){
         const open=details.map(()=>false);
         for(const [index,wasOpen] of entry.detailsOpen.entries()){
           if(!wasOpen)continue;

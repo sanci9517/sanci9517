@@ -1,4 +1,4 @@
-import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION,canNegateFormCondition,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-function-v2";
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION,canNegateFormCondition,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-function-v3";
 export {getFormConditionError};
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],

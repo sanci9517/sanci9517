@@ -99,6 +99,50 @@ export function validateMotionTimeline(timeline) {
   return true;
 }
 
+// Editor-only factory templates use the same validated finite timeline as
+// every authored effect. Preset IDs are catalog selectors, never persisted
+// dependencies; applying a template returns a detached editable copy.
+export const MOTION_TIMELINE_PRESET_CATEGORIES=Object.freeze([
+  Object.freeze({id:'entrance',label:'Megjelenés'}),
+  Object.freeze({id:'attention',label:'Kiemelés'}),
+  Object.freeze({id:'scroll',label:'Görgetés'})
+]);
+const factoryTimeline=(duration,frames,options={})=>({trigger:'on-load',duration,delay:0,easing:'ease-out',...options,
+  frames:frames.map(([offset,values={}])=>({...neutralMotionFrame(offset),...values}))});
+const FACTORY_TIMELINE_PRESETS=Object.freeze([
+  {id:'fade-in',category:'entrance',title:'Lágy megjelenés',description:'Finom áttűnés az eredeti átlátszóságig.',keywords:'fade opacity focus',timeline:factoryTimeline(500,[[0,{opacity:.35}],[100]])},
+  {id:'rise-in',category:'entrance',title:'Finom felúszás',description:'Lágy áttűnés és felfelé mozgás.',keywords:'rise slide up y',timeline:factoryTimeline(650,[[0,{opacity:.45,y:24}],[100]])},
+  {id:'slide-left',category:'entrance',title:'Belépés balról',description:'Visszafogott oldalirányú belépés balról.',keywords:'slide left x drift',timeline:factoryTimeline(650,[[0,{opacity:.45,x:-36}],[100]])},
+  {id:'slide-right',category:'entrance',title:'Belépés jobbról',description:'Visszafogott oldalirányú belépés jobbról.',keywords:'slide right x drift',timeline:factoryTimeline(650,[[0,{opacity:.45,x:36}],[100]])},
+  {id:'zoom-in',category:'entrance',title:'Finom nagyítás',description:'Kicsinyített állapotból az eredeti méretre.',keywords:'zoom scale',timeline:factoryTimeline(550,[[0,{opacity:.65,scale:.9}],[100]])},
+  {id:'settle',category:'entrance',title:'Lágy megérkezés',description:'Enyhe túllépés, majd nyugodt megállás.',keywords:'settle bounce segment curve',timeline:factoryTimeline(800,[[0,{opacity:.5,y:20,scale:.95,segment:{easing:'ease-out'}}],[70,{y:-4,scale:1.02,segment:{easing:'ease-in-out'}}],[100]],{easing:'ease-in-out'})},
+  {id:'pulse',category:'attention',title:'Egyszeri pulzus',description:'Rövid méretkiemelés, változatlan végállapot.',keywords:'pulse scale',timeline:factoryTimeline(700,[[0],[45,{scale:1.07}],[100]],{easing:'ease-in-out'})},
+  {id:'float',category:'attention',title:'Lebegés',description:'Egy finom fel-le mozdulat.',keywords:'float y hover',timeline:factoryTimeline(900,[[0],[50,{y:-12}],[100]],{easing:'ease-in-out'})},
+  {id:'sway',category:'attention',title:'Enyhe billenés',description:'Kis szögű fordulás, majd eredeti állás.',keywords:'sway rotate tilt',timeline:factoryTimeline(900,[[0],[30,{rotate:-4}],[70,{rotate:4}],[100]],{easing:'ease-in-out'})},
+  {id:'double-pulse',category:'attention',title:'Kettős pulzus',description:'Két véges, enyhe kiemelés; nincs folyamatos villogás.',keywords:'pulse repeat finite',timeline:factoryTimeline(500,[[0],[50,{scale:1.04}],[100]],{easing:'ease-in-out',playback:{iterations:2,direction:'normal'}})},
+  {id:'scroll-drift',category:'scroll',title:'Görgetett lebegés',description:'A nézethez kötött finom függőleges elmozdulás.',keywords:'scroll parallax drift y',timeline:factoryTimeline(900,[[0,{y:18,opacity:.75}],[50,{y:-10}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})},
+  {id:'scroll-zoom',category:'scroll',title:'Görgetett közelítés',description:'A görgetési tartományon belül az eredeti méretre igazodik.',keywords:'scroll zoom parallax scale',timeline:factoryTimeline(900,[[0,{scale:.92,opacity:.8}],[65,{scale:1.02}],[100]],{trigger:'scroll-progress',easing:'linear',scrollRange:{...MOTION_SCROLL_RANGE_DEFAULTS}})}
+]);
+const foldedPresetText=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('hu');
+export function listMotionTimelinePresets(settings={}) {
+  if(!record(settings)||Reflect.ownKeys(settings).some(key=>!['category','query'].includes(key)||!own(Object.getOwnPropertyDescriptor(settings,key),'value')))return [];
+  const {category='all',query=''}=settings;
+  if(typeof category!=='string'||(category!=='all'&&!MOTION_TIMELINE_PRESET_CATEGORIES.some(item=>item.id===category))||typeof query!=='string'||query.length>100)return [];
+  const terms=foldedPresetText(query.trim()).split(/\s+/).filter(Boolean);
+  return FACTORY_TIMELINE_PRESETS.filter(item=>{
+    if(category!=='all'&&category!==item.category)return false;
+    const haystack=foldedPresetText([item.id,item.title,item.description,item.keywords,MOTION_TIMELINE_PRESET_CATEGORIES.find(cat=>cat.id===item.category).label].join(' '));
+    return terms.every(term=>haystack.includes(term));
+  }).map(({id,category,title,description})=>({id,category,title,description}));
+}
+export function getMotionTimelinePreset(id) {
+  if(typeof id!=='string')return null;
+  const preset=FACTORY_TIMELINE_PRESETS.find(item=>item.id===id);
+  if(!preset)return null;
+  validateMotionTimeline(preset.timeline);
+  return clone(preset.timeline);
+}
+
 // Portable animation preset V1 contains just one validated timeline. It is
 // intentionally not a node/account/site backup and carries no resource IDs,
 // arbitrary CSS, callbacks or responsive scopes. Keep transfer text bounded

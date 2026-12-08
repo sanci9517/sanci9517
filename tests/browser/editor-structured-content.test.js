@@ -1583,3 +1583,92 @@ test('native list markers and numbering remain consistent in the Editor, saved d
  assert.equal(await publicList('authored').getByRole('link',{name:'Első'}).getAttribute('href'),'/p/test');
  assert.deepEqual(errors,[]);
 });
+
+test('accordion and dropdown per-section starting state follows rows from real Inspector through separate mobile Publish',async t=>{
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,root=activePage(state).rootId;
+ const ids={};
+ for(const [profile,type,authored] of [['authored','accordion',true],['dropdown','dropdown',true],['legacy','accordion',false]]){
+  const source=['One','Two','Three'];
+  execute(state,{type:'element.add',payload:{type,parentId:root,authored,name:profile,
+   props:authored?{openFirst:true,items:source.map(title=>({title,text:`${title} body`}))}:{contentModel:{version:1,items:source.map(label=>({label,content:`${label} body`}))}}}});
+  ids[profile]=state.selection.primaryId;
+ }
+ let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
+ const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
+  if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser;
+ t.after(async()=>{server.closeAllConnections();if(browser)await browser.close();await new Promise(done=>server.close(done));});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');
+ const select=async profile=>{
+  await editor.locator(`.node[data-node-id="${ids[profile]}"]`).evaluate(el=>el.click());
+  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+ };
+ const inspect=editor.locator('#inspectorBody'),canvas=profile=>editor.locator(`.node[data-node-id="${ids[profile]}"]`),publicNode=profile=>live.locator(`[data-node-id="${ids[profile]}"]`);
+ const opens=node=>node.locator('details[open] > summary').allTextContents();
+ const row=(profile,index)=>profile==='legacy'?inspect.locator('.structured-item').nth(index):inspect.locator('.content-repeater[data-content-key="items"] > fieldset').nth(index);
+ for(const profile of ['authored','dropdown','legacy']){
+  await select(profile);
+  const mode=inspect.getByRole('combobox',{name:'Kezdő nyitási mód'}),single=inspect.getByRole('checkbox',{name:'Egyszerre csak egy nyitott rész',exact:true});
+  assert.deepEqual(await opens(canvas(profile)),['One']);
+  await mode.selectOption('custom');assert.deepEqual(await opens(canvas(profile)),[],'custom mode without any flags starts closed');
+  await row(profile,1).getByRole('checkbox',{name:'Kezdetben nyitva',exact:true}).check();
+  await row(profile,2).getByRole('checkbox',{name:'Kezdetben nyitva',exact:true}).check();
+  assert.deepEqual(await opens(canvas(profile)),['Two','Three']);
+  if(profile!=='legacy'){
+   const summary=canvas(profile).locator('summary').filter({hasText:'Two'});
+   await summary.click();assert.deepEqual(await opens(canvas(profile)),['Three']);
+   await inspect.getByRole('textbox',{name:profile==='authored'?'Harmonikacsoport elnevezése':'Lenyitható csoport elnevezése',exact:true}).fill('Test name '+profile);
+   assert.deepEqual(await opens(canvas(profile)),['Three'],'unrelated authored redraw retains the transient preview interaction');
+   await summary.click();assert.deepEqual(await opens(canvas(profile)),['Two','Three']);
+  }
+  await single.check();assert.deepEqual(await opens(canvas(profile)),['Two']);
+  assert.equal(await row(profile,2).getByRole('checkbox',{name:'Kezdetben nyitva',exact:true}).isChecked(),true,'single-open retains the other configured flag');
+  const move=row(profile,2).getByRole('button',{name:profile==='legacy'?'↑ Fel':'3. elem: Fel',exact:true});
+  await move.click();assert.deepEqual(await opens(canvas(profile)),['Three'],'the configured initial flag travels with its reordered row');
+  await editor.locator('#undo').click();assert.deepEqual(await opens(canvas(profile)),['Two']);
+  await editor.locator('#redo').click();assert.deepEqual(await opens(canvas(profile)),['Three']);
+  await single.uncheck();assert.deepEqual(await opens(canvas(profile)),['Three','Two']);
+  await mode.selectOption('fallback');assert.deepEqual(await opens(canvas(profile)),['One']);
+  await mode.selectOption('custom');assert.deepEqual(await opens(canvas(profile)),['Three','Two']);
+ }
+ assert.equal(posts.length,0,'authoring changes are kept in draft memory');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);
+ for(const profile of ['authored','dropdown','legacy']){
+  const props=draft.pages[pageId].nodes[ids[profile]].props,content=profile==='legacy'?props.contentModel:props;
+  assert.equal(content.initialDisclosureMode,'custom');assert.deepEqual(content.items.map(item=>item.openInitially===true),[false,true,true]);
+ }
+ await live.goto(base+'/p/test');for(const profile of ['authored','dropdown','legacy']){await publicNode(profile).waitFor();assert.deepEqual(await opens(publicNode(profile)),['One'],'Save never publishes the new configured disclosure state');}
+ await editor.reload();for(const profile of ['authored','dropdown','legacy']){
+  await select(profile);assert.equal(await inspect.getByRole('combobox',{name:'Kezdő nyitási mód'}).inputValue(),'custom');assert.equal(await row(profile,1).getByRole('checkbox',{name:'Kezdetben nyitva',exact:true}).isChecked(),true);assert.deepEqual(await opens(canvas(profile)),['Three','Two']);
+ }
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);await live.reload();
+ for(const profile of ['authored','dropdown','legacy']){await publicNode(profile).waitFor();assert.deepEqual(await opens(publicNode(profile)),['Three','Two']);}
+ await publicNode('dropdown').locator('summary').filter({hasText:'Three'}).tap();assert.deepEqual(await opens(publicNode('dropdown')),['Two']);
+ assert.deepEqual(await opens(publicNode('authored')),['Three','Two'],'native disclosure state is confined to the active group');
+ await live.reload();await publicNode('dropdown').waitFor();assert.deepEqual(await opens(publicNode('dropdown')),['Three','Two'],'a fresh public page uses the authored starting state, not the visitor interaction');
+ assert.deepEqual(errors,[]);
+});

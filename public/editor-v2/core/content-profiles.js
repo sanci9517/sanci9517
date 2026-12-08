@@ -1,5 +1,5 @@
-import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261208-editor-d-function-v2';
-import {isStructuredType} from './element-content.js?v=20261208-editor-d-function-v2';
+import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261208-editor-d-function-v3';
+import {isStructuredType} from './element-content.js?v=20261208-editor-d-function-v3';
 
 // These describe existing version gates, not a new content schema or validator.
 // More than one gate may apply: publication must not skip a legacy gate merely

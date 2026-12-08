@@ -356,3 +356,39 @@ test('Inspector dynamically clears missing-target guidance and skips empty index
     assert.equal(applied[0].targetId,target.id,'empty indexed target cannot be auto-selected');
   }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
 });
+
+test('custom carousel navigation is index-free, click-only, same-page and authored-target-only', () => {
+  const { page, source, target, form } = fixture();
+  const carousel={id:'carousel_custom',type:'carousel',props:{items:[{alt:'Első kép'},{alt:'Második kép'}]},metadata:{contentVersion:1},children:[]};
+  page.nodes[carousel.id]=carousel;
+  const actions=['carousel-previous','carousel-next','carousel-first','carousel-last'];
+  for(const action of actions){
+    const record={schemaVersion:1,event:'click',action,targetId:carousel.id};
+    assert.deepEqual(normalizePageInteractions([record],source,page.nodes),[record]);
+    assert.deepEqual(pageActionEventsForSource(source,action),['click']);
+    assert.deepEqual(pageActionEventsForSource(form,action),[]);
+    assert.deepEqual(pageInteractionAttributes({...source,interactions:[record]},page.nodes),{
+      'data-page-action':action,'data-page-action-event':'click','data-page-action-target':carousel.id
+    });
+    for(const patch of [{event:'focus'},{event:'hover'},{event:'load'},{event:'timer',delayMs:3000},{event:'submit'},{targetId:target.id},{targetId:'other_site'},{targetId:source.id},{itemIndex:0},{selector:'.carousel'},{code:'bad()'}]){
+      assert.throws(()=>normalizePageInteractions([{...record,...patch}],source,page.nodes));
+    }
+    assert.throws(()=>normalizePageInteractions([record],{...source,props:{href:'/p/home'}},page.nodes));
+    assert.throws(()=>normalizePageInteractions([{...record,event:'submit'}],form,page.nodes));
+    assert.throws(()=>normalizePageInteractions([record],source,{...page.nodes,[carousel.id]:{...carousel,metadata:{}}}));
+    const resized={...carousel,props:{items:[{alt:'Egyetlen kép'}]}};
+    assert.deepEqual(normalizePageInteractions([record],source,{...page.nodes,[carousel.id]:resized}),[record],
+      'the relative reference stays valid when the target shrinks to one item');
+  }
+  const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+  try{
+    let applied;
+    const panel=renderPageInteractionControls(source,page,value=>{applied=value});
+    const selector=panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='action').children.find(el=>el.tagName==='SELECT');
+    for(const action of actions)assert.ok(selector.children.some(option=>option.value===action));
+    selector.value='carousel-next';selector.onchange();
+    assert.deepEqual(applied,[{schemaVersion:1,event:'click',action:'carousel-next',targetId:carousel.id}]);
+    assert.equal(panel.querySelectorAll('[data-page-interaction-field]').some(el=>el.dataset.pageInteractionField==='Kiválasztott dia'),false);
+    assert.deepEqual(panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='event').children.find(el=>el.tagName==='SELECT').children.map(option=>option.value),['click']);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});

@@ -106,7 +106,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // Physical-cell keyboard traversal must skip spans, avoid changing the
     // model, and leave the normal browser Tab action at both table edges.
     const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
-      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-function-v2');
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-function-v3');
       return getRichTextTableCellSelection(el);
     });
     const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{

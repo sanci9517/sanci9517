@@ -16,6 +16,13 @@ export function pageActionAnchorForTarget(target, nodes) {
   if(!isPageActionAnchorId(anchor)||Object.values(nodes??{}).some(other=>other?.id!==target.id&&effectiveAnchorId(other)===anchor))return '';
   return anchor;
 }
+// Relative navigation never persists a slide index: reordering or removing
+// slides cannot leave an obsolete index in the action. It is click-only,
+// including keyboard-generated native button activation, not focus/hover.
+export const CAROUSEL_NAVIGATION_ACTIONS = Object.freeze({
+  'carousel-previous': -1, 'carousel-next': 1,
+  'carousel-first': 'first', 'carousel-last': 'last'
+});
 export const PAGE_ACTIONS = Object.freeze({
   // A successful Form submission may continue with a safe same-page result
   // action. These are editor/schema capabilities; execution still belongs to
@@ -24,6 +31,10 @@ export const PAGE_ACTIONS = Object.freeze({
   'jump-to-anchor': Object.freeze({ label: 'Ugrás azonosítós horgonyhoz', events: Object.freeze(['click']), formEvents: Object.freeze(['submit']), targetTypes: PAGE_ANCHOR_TARGET_TYPES, indexKey: null }),
   'select-tab': Object.freeze({ label: 'Fül kiválasztása', events: Object.freeze(['click', 'focus', 'hover', 'load', 'timer']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['tabs']), indexKey: 'itemIndex' }),
   'select-carousel-slide': Object.freeze({ label: 'Dia kiválasztása', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['carousel']), indexKey: 'itemIndex' }),
+  'carousel-previous': Object.freeze({ label: 'Előző dia', events: Object.freeze(['click']), targetTypes: Object.freeze(['carousel']), indexKey: null }),
+  'carousel-next': Object.freeze({ label: 'Következő dia', events: Object.freeze(['click']), targetTypes: Object.freeze(['carousel']), indexKey: null }),
+  'carousel-first': Object.freeze({ label: 'Első dia', events: Object.freeze(['click']), targetTypes: Object.freeze(['carousel']), indexKey: null }),
+  'carousel-last': Object.freeze({ label: 'Utolsó dia', events: Object.freeze(['click']), targetTypes: Object.freeze(['carousel']), indexKey: null }),
   'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'close-disclosure': Object.freeze({ label: 'Lenyitható rész bezárása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' })
@@ -72,7 +83,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   }
   // New Form result actions require an authored target with the actual public
   // runtime identity. Keep the existing persisted legacy button contract.
-  const requiresAuthoredTarget = record.action === 'select-carousel-slide' ||
+  const requiresAuthoredTarget = record.action === 'select-carousel-slide' || Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS, record.action) ||
     record.event === 'submit' && record.action === 'open-disclosure';
   if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || requiresAuthoredTarget && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');

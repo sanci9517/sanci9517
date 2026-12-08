@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-function-v2';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-function-v2';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v2';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-function-v2';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-function-v2';
-import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-function-v2';
+import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-function-v3';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-function-v3';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-function-v3';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-function-v3';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-function-v3';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();

@@ -430,3 +430,33 @@ test('legacy modal wrapping and single-image keyboard behavior are unchanged; ed
  assert.equal(own.img.src,'/api/admin/media?id=private');assert.equal(own.thumbs.length,4);
  own.dialog.close();
 });
+
+function canvasDisclosure(titles,{defaults=null,open=[],exclusive=true,openFirst=true}={}){
+ const details=titles.map((title,index)=>({open:open.includes(index),hasAttribute:key=>key==='name'&&exclusive,
+  querySelector(selector){return selector==='summary'?{textContent:title}:selector===':scope > div'?{textContent:'Body: '+title}:null}}));
+ const group={getAttribute:key=>key==='data-disclosure-defaults'?defaults:null};
+ const host={contains:()=>false,querySelector:selector=>selector==='.creator-accordion'?group:null,querySelectorAll:selector=>selector==='.creator-accordion > details'?details:[]};
+ const node={dataset:{nodeId:'disclosure-node',contentType:'accordion',detailsBehavior:`${exclusive?'exclusive':'multiple'}:${openFirst?'open':'closed'}`},querySelector:selector=>selector===':scope > .creator-content-host'?host:null};
+ return {root:{querySelectorAll:selector=>selector==='.node[data-node-id]'?[node]:[]},details};
+}
+
+test('canvas disclosure reconciliation preserves transient interaction until authored per-row defaults actually change',()=>{
+ const previous=globalThis.document;globalThis.document={activeElement:null};
+ try{
+  const old=canvasDisclosure(['One','Two','Three'],{defaults:'010',open:[0]});
+  const snapshot=captureCanvasInteractionState(old.root);
+  assert.equal(snapshot[0].detailsDefaults,'010');
+  const unchanged=canvasDisclosure(['One','Two','Three'],{defaults:'010',open:[1],openFirst:false});
+  restoreCanvasInteractionState(unchanged.root,snapshot);
+  assert.deepEqual(unchanged.details.map(el=>el.open),[true,false,false],'ignored fallback option change does not wipe custom preview state');
+  const changed=canvasDisclosure(['One','Two','Three'],{defaults:'001',open:[2]});
+  restoreCanvasInteractionState(changed.root,snapshot);
+  assert.deepEqual(changed.details.map(el=>el.open),[false,false,true],'changing custom defaults replaces transient visitor state');
+  const reordered=canvasDisclosure(['One','Three','Two'],{defaults:'010',open:[1]});
+  restoreCanvasInteractionState(reordered.root,snapshot);
+  assert.deepEqual(reordered.details.map(el=>el.open),[false,true,false],'same bitset selecting a different reordered row uses the new authorial starting state');
+  const fallback=canvasDisclosure(['One','Two','Three'],{defaults:null,open:[0]});
+  restoreCanvasInteractionState(fallback.root,snapshot);
+  assert.deepEqual(fallback.details.map(el=>el.open),[true,false,false],'switching mode uses native first-open fallback');
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});

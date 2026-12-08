@@ -819,3 +819,67 @@ test('EDT-040 M4 Inspector portable transfer edits the current local responsive 
   panel.disconnect();const previousText=text.value,previousStatus=status.textContent;action('transfer-export').onclick();text.value='invalid';action('transfer-import').onclick();action('apply').onclick();
   assert.equal(status.textContent,previousStatus);assert.equal(text.value,'invalid');assert.ok(previousText);assert.equal(state.history.past.length,count+1);
 });
+
+test('EDT-040 M1/M2 factory preset catalog is typed, bounded, accent-insensitive and detached',async()=>{
+  const {listMotionTimelinePresets,getMotionTimelinePreset,MOTION_TIMELINE_PRESET_CATEGORIES,motionActiveDuration}=await import('../core/motion-keyframes.js');
+  const all=listMotionTimelinePresets();assert.equal(all.length,12);assert.equal(new Set(all.map(p=>p.id)).size,12);
+  assert.deepEqual(MOTION_TIMELINE_PRESET_CATEGORIES.map(c=>c.id),['entrance','attention','scroll']);
+  assert.equal(listMotionTimelinePresets({category:'entrance'}).length,6);assert.equal(listMotionTimelinePresets({category:'attention'}).length,4);assert.equal(listMotionTimelinePresets({category:'scroll'}).length,2);
+  assert.deepEqual(listMotionTimelinePresets({query:'  GORGETETT Kozelites  '}).map(p=>p.id),['scroll-zoom']);
+  assert.deepEqual(listMotionTimelinePresets({category:'attention',query:'KETTŐS PULZUS'}).map(p=>p.id),['double-pulse']);
+  assert.deepEqual(listMotionTimelinePresets({category:'entrance',query:'slide left'}).map(p=>p.id),['slide-left']);
+  assert.deepEqual(listMotionTimelinePresets({category:'scroll',query:'pulse'}),[]);
+  for(const settings of [null,[],{query:null},{query:'a'.repeat(101)},{category:'invalid'},{command:'injected'},Object.defineProperty({},'query',{get(){throw Error('must not execute');}})])assert.deepEqual(listMotionTimelinePresets(settings),[]);
+  for(const preset of all){
+    const timeline=getMotionTimelinePreset(preset.id),second=getMotionTimelinePreset(preset.id);
+    assert.equal(validateMotionTimeline(timeline),true);assert.ok(motionActiveDuration(timeline)<=1000);
+    assert.deepEqual(timeline.frames.at(-1),neutralMotionFrame(100));assert.notEqual(timeline.frames[0],second.frames[0]);
+    assert.ok(motionAnimationFrames(timeline).some(frame=>frame.opacity!==undefined||frame.transform!==undefined));
+    timeline.frames[0].x=63;timeline.duration=120;assert.deepEqual(getMotionTimelinePreset(preset.id),second);
+    assert.deepEqual(Object.keys(preset),['id','category','title','description']);
+  }
+  all[0].title='mutated';assert.notEqual(listMotionTimelinePresets()[0].title,'mutated');
+  for(const id of ['__proto__','constructor','toString','<script>',{},null])assert.equal(getMotionTimelinePreset(id),null);
+  assert.deepEqual(getMotionTimelinePreset('double-pulse').playback,{iterations:2,direction:'normal'});
+  assert.equal(getMotionTimelinePreset('scroll-drift').trigger,'scroll-progress');
+});
+
+test('EDT-040 M1/M2 native gallery filtering and local loading preserve lock, responsive inheritance, stale and colliding ID boundaries',async t=>{
+  const {renderMotionKeyframesInspector}=await import('../ui/motion-keyframes.js');
+  const {getMotionTimelinePreset}=await import('../core/motion-keyframes.js');
+  const {createEditorState,activePage}=await import('../core/state.js');
+  const {execute}=await import('../core/commands.js');
+  class Surface{
+    constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.classList={toggle(){}};this.value='';this.textContent='';this.isConnected=true;}
+    get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
+    get firstElementChild(){return this.children[0]||null;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.children.forEach(child=>child.disconnect());this.children=children;}
+    setAttribute(key,value){this.attrs[key]=String(value);}
+    disconnect(){this.isConnected=false;this.children.forEach(child=>child.disconnect());}
+  }
+  const prior=globalThis.document;globalThis.document={createElement:tag=>new Surface(tag),createElementNS:(ns,tag)=>new Surface(tag)};
+  t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;});
+  const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});
+  const nodeId=state.selection.primaryId,read=()=>activePage(state).nodes[nodeId],send=(device,value)=>execute(state,{type:'motion.keyframes.set',payload:{nodeId,device,value}});
+  const desktop=defaultMotionKeyframes();send('desktop',desktop);
+  const before=structuredClone(state.document),count=state.history.past.length,otherState=createEditorState(structuredClone(state.document));
+  const panel=renderMotionKeyframesInspector(read(),'mobile',{onSet:value=>send('mobile',value)});
+  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(root,key,value)=>walk(root,e=>e.dataset?.[key]===value)[0];
+  const action=key=>one(panel,'motionKeyframesAction',key),field=key=>one(panel,'motionKeyframeField',key),status=one(panel,'motionPresetStatus','1');
+  const query=field('presetQuery'),category=field('presetCategory'),choice=field('presetChoice');
+  assert.equal(choice.children.length,12);assert.equal(choice.value,'fade-in');assert.equal(action('preset-load').disabled,false);
+  category.value='attention';category.onchange();assert.equal(choice.children.length,4);query.value='kettoS pulzus';query.oninput();assert.equal(choice.children.length,1);assert.equal(choice.value,'double-pulse');
+  assert.match(one(panel,'motionPresetInfo','1').textContent,/1000 ms, 3 kulcskocka/);assert.equal(action('preset-stop').disabled,true);
+  query.value='no such preset';query.oninput();assert.equal(action('preset-load').disabled,true);assert.equal(action('preset-preview').disabled,true);assert.match(one(panel,'motionPresetInfo','1').textContent,/Nincs/);
+  choice.value='fade-in';action('preset-load').onclick();assert.equal(field('duration').value,'600','unknown or filtered-out preset cannot load');
+  query.value='kettoS pulzus';query.oninput();const staleApply=action('apply');action('preset-load').onclick();assert.match(status.textContent,/még nincs alkalmazva/);
+  assert.equal(field('duration').value,'500');assert.equal(field('iterations').value,'2');assert.equal(state.history.past.length,count);assert.deepEqual(state.document,before);
+  staleApply.onclick();assert.equal(state.history.past.length,count);action('apply').onclick();assert.equal(state.history.past.length,count+1);
+  assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,getMotionTimelinePreset('double-pulse'));
+  assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,desktop);assert.deepEqual(otherState.document,before);
+  execute(state,{type:'history.undo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,desktop);
+  execute(state,{type:'history.redo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,getMotionTimelinePreset('double-pulse'));
+  const locked=renderMotionKeyframesInspector(read(),'mobile',{locked:true,onSet:()=>assert.fail('locked preset cannot apply')});assert.equal(one(locked,'motionKeyframesAction','preset-load').disabled,true);one(locked,'motionKeyframesAction','preset-load').onclick();
+  panel.disconnect();action('preset-load').onclick();action('apply').onclick();assert.equal(state.history.past.length,count+1);
+});

@@ -3,7 +3,7 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
-import { validateLibrarySnapshot, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
+import { validateLibrarySnapshot, createPortableComponentTransfer, materializePortableComponentTransfer, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
 import type { Env } from "../../types/env";
 import { COMPONENT_USAGE_PAGE_ID, COMPONENT_USAGE_PAGE_LIMIT, COMPONENT_USAGE_HISTORY_LIMIT, COMPONENT_USAGE_SNAPSHOT_BYTES, inspectComponentUsagePage, inspectComponentUsageRevision, type ComponentUsageRow, type ComponentUsageRevisionRow, type ComponentUsageHistoryCursor } from "../../core/component-usage";
 
@@ -26,6 +26,7 @@ const isName = (value: unknown): value is string => typeof value === "string" &&
 const unavailable = () => error("COMPONENT_LIBRARY_UNAVAILABLE", 503, "A webhely komponenskönyvtára most nem érhető el.");
 const conflict = () => error("COMPONENT_REVISION_CONFLICT", 409, "A komponens időközben megváltozott. Töltsd be újra a könyvtárat.");
 const notFound = () => error("COMPONENT_NOT_FOUND", 404, "A komponens nem található ezen a webhelyen.");
+const invalidPortable = () => error("INVALID_PORTABLE_COMPONENT",400,"Csak általános, adathivatkozás- és webhelyfüggőség-mentes komponens vihető át.");
 const invalidSnapshot = () => error("INVALID_COMPONENT_SNAPSHOT", 400, "A komponens nem támogatott vagy érvénytelen szerkesztői adatot tartalmaz.");
 const historyUnavailable=()=>error('COMPONENT_HISTORY_UNAVAILABLE',503,'A komponens automatikus verzióelőzménye még nem érhető el vagy a séma ellenőrzése sikertelen.');
 const historyLimit=()=>error('COMPONENT_HISTORY_LIMIT',409,'A komponens verzióelőzménye elérte a tárolási korlátot. A meglévő verziók nem törlődtek; készíts külön JSON-mentést.');
@@ -350,7 +351,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter", "usageAfterRevision", "portable"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
@@ -362,9 +363,11 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if(history!==null&&(history!=="1"||id===null||checkpoint!==null))return error("INVALID_COMPONENT_QUERY",400);
       if(checkpoint!==null&&(checkpoint!=="1"||id===null))return error("INVALID_COMPONENT_QUERY",400);
       const usage=url.searchParams.get('usage'),usageAfter=url.searchParams.get('usageAfter'),usageAfterRevision=url.searchParams.get('usageAfterRevision');
-      const historical=usage===null&&(historyRevision!==null||expectedRevision!==null);
+      const portable=url.searchParams.get('portable');
+      const historical=usage===null&&portable===null&&(historyRevision!==null||expectedRevision!==null);
       const validRevision=(value:string|null)=>value!==null&&/^[1-9]\d{0,9}$/.test(value)&&Number(value)<=MAX_COMPONENT_REVISION;
       if(usage!==null&&(!['1','history'].includes(usage)||id===null||checkpoint!==null||history!==null||historyRevision!==null||!validRevision(expectedRevision)||usageAfter!==null&&!COMPONENT_USAGE_PAGE_ID.test(usageAfter))||usage===null&&(usageAfter!==null||usageAfterRevision!==null)||usage==='1'&&usageAfterRevision!==null||usage==='history'&&((usageAfter===null)!==(usageAfterRevision===null)||usageAfterRevision!==null&&!validRevision(usageAfterRevision)))return error('INVALID_COMPONENT_QUERY',400);
+      if(portable!==null&&(portable!=='1'||id===null||checkpoint!==null||history!==null||historyRevision!==null||usage!==null||archived||!validRevision(expectedRevision)))return error('INVALID_COMPONENT_QUERY',400);
       if(historical&&(checkpoint!=='1'||!validRevision(historyRevision)||!validRevision(expectedRevision)||Number(historyRevision)>=Number(expectedRevision)))return error('INVALID_COMPONENT_HISTORY_REVISION',400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
@@ -373,6 +376,14 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         if (!row) return notFound();
         const snapshot = storedSnapshot(row, siteId, archived);
         if(snapshot instanceof Response)return snapshot;
+        if(portable==='1'){
+          if(row.revision!==Number(expectedRevision))return conflict();
+          let manifest:ReturnType<typeof createPortableComponentTransfer>;
+          try{manifest=createPortableComponentTransfer(snapshot,siteId);}catch{return invalidPortable();}
+          const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          if(!latest||latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
+          return ok({id,revision:row.revision,manifest});
+        }
         if(usage==='1'){if(row.revision!==Number(expectedRevision))return conflict();return await componentUsage(env,siteId,row,fence,archived,usageAfter);}
         if(usage==='history'){if(row.revision!==Number(expectedRevision))return conflict();return await historicalComponentUsage(env,siteId,row,fence,archived,usageAfter===null?null:{pageId:usageAfter,version:Number(usageAfterRevision)});}
         const historyState=await componentHistoryState(env);const historyDenied=await fence.denial();if(historyDenied)return historyDenied;
@@ -452,9 +463,12 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     const historyState=await componentHistoryState(env);
     const historyEnabled=historyState==='ready',historyGuard=historyWriteGuard(historyState);
     if(historyState==='invalid'&&action!=='checkpoint-preview')return historyUnavailable();
-    if (action === "create") {
-      if (!hasOnlyKeys(body, [...context, "snapshot"])) return error("INVALID_COMPONENT_ACTION", 400);
-      const snapshot = normalizedSnapshot(body.snapshot, siteId);
+    if (action === "create" || action === "portable-import") {
+      if (!hasOnlyKeys(body, [...context, action==='create'?"snapshot":"manifest"])) return error("INVALID_COMPONENT_ACTION", 400);
+      let snapshot:LibrarySnapshot|Response;
+      if(action==='portable-import'){
+        try{snapshot=materializePortableComponentTransfer(body.manifest,siteId);}catch{return invalidPortable();}
+      }else snapshot=normalizedSnapshot(body.snapshot,siteId);
       if (snapshot instanceof Response) return snapshot;
       const dependencyError = await verifyDependencies(request, env, siteId, snapshot);
       if (dependencyError) return dependencyError;
@@ -465,7 +479,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         env.DB.prepare(`INSERT INTO editor_components(id,name,component_json,created_by,updated_at,site_id,revision)
           SELECT ?,?,?,?,?,?,1 WHERE ${fence.sql}${historyGuard} AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?
           AND (SELECT COUNT(*) FROM editor_components WHERE site_id=?)<?`).bind(id, name, JSON.stringify(snapshot), grant.user.id, updatedAt, siteId, ...fence.args, siteId, MAX_COMPONENT_ACTIVE_PER_SITE, siteId, MAX_COMPONENT_TOTAL_PER_SITE),
-        auditAfterChange(env, grant.user.id, "create", id, siteId, 1)
+        auditAfterChange(env, grant.user.id, action==='portable-import'?'portable-import':'create', id, siteId, 1)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
         const denied = await fence.denial(); if (denied) return denied;

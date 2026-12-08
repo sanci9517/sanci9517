@@ -1051,3 +1051,57 @@ test('D-03 list settings are atomic, undoable and reloadable without changing ro
  execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[legacyId].props.contentModel,contentModel);
  assert.deepEqual(activePage(createEditorState(JSON.parse(JSON.stringify(state.document)))).nodes[legacyId].props.contentModel,contentModel);
 });
+
+test('D-04 authored Accordion and Dropdown initial disclosure flags follow their rows and single-open reading order',()=>{
+ const items=[{title:'Első',text:'Első szöveg'},{title:'Második <cím>',text:'Második szöveg',openInitially:true},{title:'Harmadik',text:'Harmadik szöveg',openInitially:true}];
+ const openings=html=>[...html.matchAll(/<details([^>]*)><summary>(.*?)<\/summary>/g)].filter(m=>/\bopen\b/.test(m[1].replace(/name="[^"]*"/,''))).map(m=>m[2]);
+ for(const type of ['accordion','dropdown']){
+  const node={id:'details-'+type,type,metadata:{contentVersion:1},props:{openFirst:true,items}};
+  assert.deepEqual(openings(authoredNodeHtml(node)),['Első'],'old fallback behavior is preserved');
+  const custom={...node,props:normalizeElementContent(node,{initialDisclosureMode:'custom'})};
+  assert.deepEqual(openings(authoredNodeHtml(custom)),['Második &lt;cím&gt;','Harmadik']);
+  assert.deepEqual(openings(authoredNodeHtml(custom,{editor:true})),['Második &lt;cím&gt;','Harmadik'],'Editor and published markup share the initial state');
+  const single={...custom,props:normalizeElementContent(custom,{singleOpen:true})};
+  assert.deepEqual(openings(authoredNodeHtml(single)),['Második &lt;cím&gt;']);
+  assert.equal(single.props.items[2].openInitially,true,'single-open retains the other flagged row for a later mode change');
+  const reordered={...single,props:normalizeElementContent(single,{items:[items[2],items[0],items[1]]})};
+  assert.deepEqual(openings(authoredNodeHtml(reordered)),['Harmadik'],'reordering moves the flag with its associated row');
+  assert.deepEqual(openings(authoredNodeHtml({...custom,props:{...custom.props,items:items.map(x=>({...x,openInitially:false}))}})),[],'custom mode can explicitly begin fully closed even with openFirst=true');
+  assert.deepEqual(openings(authoredNodeHtml({...custom,props:{...custom.props,initialDisclosureMode:'fallback'}})),['Első']);
+  assert.throws(()=>normalizeElementContent(node,{initialDisclosureMode:'bogus'}));
+  assert.throws(()=>validateElementContent({...node,props:{...node.props,initialDisclosureMode:{toString(){throw Error('must not coerce')}}}}));
+  assert.throws(()=>normalizeElementContent(node,{items:[{...items[0],openInitially:'yes'}]}));
+  assert.throws(()=>validateElementContent({...node,props:{...node.props,items:[{...items[0],openInitially:1}]}}));
+  assert.deepEqual(openings(authoredNodeHtml({...custom,props:{...custom.props,items:[{...items[0],openInitially:'true'}]}})),[],'malformed stored flags cannot make a row open');
+ }
+ const legacy={version:1,items:items.map(({title,text,openInitially})=>({label:title,content:text,...(openInitially!==undefined?{openInitially}:{})})),initialDisclosureMode:'custom'};
+ assert.deepEqual(normalizeStructuredContent('accordion',legacy),legacy);
+ assert.deepEqual(openings(renderStructuredContent('accordion',legacy,'legacy')),['Második &lt;cím&gt;','Harmadik']);
+ assert.deepEqual(openings(renderStructuredContent('accordion',legacy,'legacy',{singleOpen:true})),['Második &lt;cím&gt;']);
+ assert.deepEqual(openings(renderStructuredContent('accordion',{...legacy,initialDisclosureMode:'fallback'},'legacy')),['Első']);
+ assert.equal(validateStructuredContent('accordion',{...legacy,initialDisclosureMode:'bad'}),'INVALID_STRUCTURED_CONTENT');
+ assert.equal(validateStructuredContent('accordion',{...legacy,items:[{...legacy.items[0],openInitially:1}]}),'INVALID_STRUCTURED_CONTENT');
+});
+
+test('D-04 initial disclosure authoring remains command-atomic, undoable and reloadable',()=>{
+ const state=createEditorState(createDocument()),parentId=activePage(state).rootId;
+ for(const type of ['accordion','dropdown']){
+  execute(state,{type:'element.add',payload:{type,parentId,authored:true,props:{openFirst:true,items:[{title:'One',text:'A'},{title:'Two',text:'B'}]}}});
+  const id=state.selection.primaryId,before=structuredClone(activePage(state).nodes[id]);
+  const edit=patch=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch}});
+  edit({initialDisclosureMode:'custom',items:before.props.items.map((row,index)=>({...row,openInitially:index===1}))});
+  const after=structuredClone(activePage(state).nodes[id]);assert.match(authoredNodeHtml(after),/<details open><summary>Two<\/summary>/);
+  assert.throws(()=>edit({singleOpen:true,items:[{title:'One',text:'A',openInitially:'yes'}]}));assert.deepEqual(activePage(state).nodes[id],after);
+  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
+  execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id],after);
+  assert.deepEqual(activePage(createEditorState(JSON.parse(JSON.stringify(state.document)))).nodes[id],after);
+  execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});assert.throws(()=>edit({initialDisclosureMode:'fallback'}),/locked/);
+ }
+ execute(state,{type:'element.add',payload:{type:'accordion',parentId,props:{contentModel:{version:1,items:[{label:'One',content:'A'},{label:'Two',content:'B'}]}}}});
+ const id=state.selection.primaryId,before=structuredClone(activePage(state).nodes[id]);
+ const contentModel=normalizeStructuredContent('accordion',{...before.props.contentModel,initialDisclosureMode:'custom',items:before.props.contentModel.items.map((row,index)=>({...row,openInitially:index===1}))});
+ execute(state,{type:'element.update',payload:{nodeId:id,patch:{props:{...before.props,contentModel}}}});
+ assert.match(renderStructuredContent('accordion',contentModel,id),/<details open><summary>Two<\/summary>/);
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(createEditorState(JSON.parse(JSON.stringify(state.document)))).nodes[id].props.contentModel,contentModel);
+});

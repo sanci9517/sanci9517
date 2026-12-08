@@ -12,6 +12,11 @@ export interface LibrarySnapshot {
     nodes: Record<string, any>;
   };
 }
+export const PORTABLE_COMPONENT_TRANSFER_MAX_BYTES: number;
+export interface PortableComponentTransfer {format:'sanci-editor-portable-component';version:1;transferScope:'portable';snapshot:LibrarySnapshot}
+export function createPortableComponentTransfer(snapshot:unknown,siteId:string):PortableComponentTransfer;
+export function validatePortableComponentTransfer(input:unknown):PortableComponentTransfer;
+export function materializePortableComponentTransfer(input:unknown,siteId:string):LibrarySnapshot;
 export interface LinkedComponentReference {
   version: 1 | 2;
   kind: 'pinned-instance';

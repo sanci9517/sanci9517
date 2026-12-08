@@ -1,5 +1,5 @@
 import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-function-v2';
+  MOTION_TIMELINE_PRESET_CATEGORIES, listMotionTimelinePresets, getMotionTimelinePreset, playMotionKeyframes, motionActiveDuration, MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-function-v3';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -73,6 +73,88 @@ function curveControls(value,disabled,{segmentIndex=null}={}){
   }
   return {element:panel,read,sync};
 }
+// Bounded factory gallery: search and selection never touch the Page Model.
+// The only animated target is a miniature non-interactive sample. One native
+// effect may run at a time; it is released on completion, close/filter, live
+// reduction, hidden document/pagehide or Inspector removal.
+function createMotionFactoryGallery({panel,disabled,onLoad}){
+  const gallery=create('details','','motion-factory-gallery');gallery.dataset.motionFactoryGallery='1';
+  gallery.append(create('summary','Kulcskockás minták'));
+  const content=create('div','','motion-factory-content');
+  content.append(create('p','Gyári, szerkeszthető idővonalak. Az előnézet csak a lenti mintát mozgatja. A kiválasztott minta a helyi idővonalat cseréli le, és az alkalmazásig nem módosítja az oldalt. A görgetéshez kötött minták itt egyszeri időalapú bemutatót kapnak.','content-field-help'));
+  const query=create('input');query.type='search';query.maxLength=100;query.placeholder='pl. pulzus, fade, scroll';query.disabled=disabled;
+  const category=select([['all','Minden kategória'],...MOTION_TIMELINE_PRESET_CATEGORIES.map(item=>[item.id,item.label])],'all',disabled);
+  const results=create('select');results.disabled=disabled;
+  const info=create('p','','content-field-help');info.dataset.motionPresetInfo='1';
+  const stage=create('div','','motion-factory-stage');stage.setAttribute('aria-hidden','true');
+  const sample=create('span','MINTA','motion-factory-sample');sample.dataset.motionPresetSample='1';stage.append(sample);
+  const status=create('p','','content-field-help');status.dataset.motionPresetStatus='1';status.setAttribute('role','status');
+  const actions=create('div','','motion-keyframes-actions');
+  let visible=[],active=null;
+  const currentPreset=()=>visible.find(item=>item.id===results.value)||null;
+  const currentTimeline=()=>currentPreset()?getMotionTimelinePreset(results.value):null;
+  const setStatus=message=>{status.textContent=message;};
+  const connected=()=>panel.isConnected!==false&&gallery.isConnected!==false;
+  function stopPreview(message=''){
+    const running=active;active=null;
+    if(running){
+      running.observer?.disconnect();
+      running.doc.removeEventListener('visibilitychange',running.hidden);
+      running.view?.removeEventListener('pagehide',running.pagehide);
+      if(typeof running.media?.removeEventListener==='function')running.media.removeEventListener('change',running.reduced);
+      else running.media?.removeListener?.(running.reduced);
+      try{running.animation.cancel();}catch{}
+    }
+    stop.disabled=true;if(message)setStatus(message);
+  }
+  function playPreview(){
+    if(disabled||!connected())return;
+    stopPreview();const timeline=currentTimeline();if(!timeline)return;
+    const doc=sample.ownerDocument,view=doc?.defaultView,media=view?.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if(doc?.hidden||media?.matches){setStatus('A minta előnézete most statikus: rejtett lap vagy csökkentett mozgás.');return;}
+    const animation=playMotionKeyframes(sample,timeline);
+    if(!animation){setStatus('A böngésző nem tudja lejátszani ezt a mintát. Az elem változatlan.');return;}
+    const running={animation,doc,view,media,observer:null,
+      hidden:()=>{if(doc.hidden)stopPreview('Az előnézet leállt.');},pagehide:()=>stopPreview('Az előnézet leállt.'),
+      reduced:event=>{if(event.matches)stopPreview('Csökkentett mozgás: a minta statikus.');}};
+    active=running;stop.disabled=false;setStatus('A minta előnézete fut; az oldal változatlan.');
+    doc.addEventListener('visibilitychange',running.hidden);view?.addEventListener('pagehide',running.pagehide);
+    if(typeof media?.addEventListener==='function')media.addEventListener('change',running.reduced);else media?.addListener?.(running.reduced);
+    // Observe only while the sub-second finite sample runs. No style reads,
+    // animations or model searches per frame. A stale removed panel cancels.
+    if(typeof view?.MutationObserver==='function'&&doc.documentElement){
+      running.observer=new view.MutationObserver(()=>{if(active===running&&!connected())stopPreview();});
+      running.observer.observe(doc.documentElement,{childList:true,subtree:true});
+    }
+    animation.finished.then(()=>{if(active===running)stopPreview('Az előnézet befejeződött.');},()=>{if(active===running)stopPreview('Az előnézet leállt.');});
+  }
+  const play=action('Minta lejátszása','preset-preview',playPreview,true);
+  const stop=action('Minta leállítása','preset-stop',()=>stopPreview('Az előnézet leállt.'),true);
+  const load=action('Minta betöltése a helyi idővonalba','preset-load',()=>{
+    if(disabled||!connected())return;const timeline=currentTimeline(),preset=currentPreset();if(!timeline||!preset)return;
+    stopPreview();onLoad(timeline);setStatus(preset.title+' betöltve; még nincs alkalmazva.');
+  },true);
+  actions.append(play,stop,load);
+  function syncSelection(){
+    stopPreview();const preset=currentPreset(),timeline=currentTimeline();
+    play.disabled=load.disabled=disabled||!timeline;
+    info.textContent=preset&&timeline?`${visible.length} minta. ${preset.title} — ${preset.description} ${motionActiveDuration(timeline)} ms, ${timeline.frames.length} kulcskocka.`:'Nincs a keresésnek megfelelő minta.';
+    setStatus('');
+  }
+  function filter(){
+    const previous=results.value;visible=listMotionTimelinePresets({category:category.value,query:query.value});
+    results.replaceChildren();
+    for(const preset of visible){const option=create('option',preset.title);option.value=preset.id;results.append(option);}
+    if(!visible.length){const placeholder=create('option','Nincs találat');placeholder.value='';results.append(placeholder);}
+    results.value=visible.some(item=>item.id===previous)?previous:(visible[0]?.id||'');
+    results.disabled=disabled||!visible.length;syncSelection();
+  }
+  query.oninput=filter;category.onchange=filter;results.onchange=syncSelection;
+  gallery.ontoggle=()=>{if(!gallery.open)stopPreview();};
+  content.append(field('Minták keresése',query,'presetQuery'),field('Minta kategóriája',category,'presetCategory'),field('Idővonal-minta',results,'presetChoice'),info,stage,actions,status);
+  gallery.append(content);filter();return gallery;
+}
+
 // A native range remains keyboard- and touch-operable without pointer-only
 // drag handling. It is only shown for a validated, applied custom timeline.
 export function renderMotionScrubControl(onSeek) {
@@ -165,7 +247,11 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   },disabled);
   transferActions.append(exportButton,importButton);
   transferBody.append(field('Idővonal JSON · másolás / beillesztés',transferText,'transferText'),transferActions,transferStatus);
-  transfer.append(transferBody);panel.append(transfer,body,status);
+  transfer.append(transferBody);
+  const gallery=createMotionFactoryGallery({panel,disabled,onLoad:timeline=>{
+    if(disabled||panel.isConnected===false)return;cancelMarkerDrag();draft=timeline;selectedFrameIndices.clear();draw();report('Gyári minta betöltve; még nincs alkalmazva.');
+  }});
+  panel.append(gallery,transfer,body,status);
 
   const commit = value => {
     if(disabled||panel.isConnected===false)return;
