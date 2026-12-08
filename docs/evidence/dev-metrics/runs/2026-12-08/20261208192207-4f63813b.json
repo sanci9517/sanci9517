@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208192207-4f63813b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T19:22:07.114Z",
+  "finished_at": "2026-12-08T19:44:11.915Z",
+  "wall_seconds": 1325,
+  "paused_seconds": 0,
+  "measured_seconds": 1325,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented scoped Editor X-ray overlay; local, exact-basis plan gates pass; production release remains pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-xray-structure-mode-2026-12-08.json"
+  ],
+  "checks": "targeted Chromium 2/2; editor suite 68; typecheck; migration gate; plan contract 17; canonical and traceability 396; Wrangler dry-run",
+  "started_revision": "fb4544074b3af99b0a420c0ae1b93ac3a3496f24",
+  "finished_revision": "fb4544074b3af99b0a420c0ae1b93ac3a3496f24",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

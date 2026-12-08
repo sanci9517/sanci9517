@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / Editor D-06 — bounded X-ray/Structure Mode slice",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "implemented": [
+    "An accessible, session-only Editor toolbar toggle turns on/off transient layout diagnostics on canvas nodes.",
+    "The overlay shows layout mode, position, margins, padding, gap, and effective hidden/locked state.",
+    "The overlay is generated from the Editor DOM and CSS only; no Page Model, Save, Publish, D1, or R2 writes are performed."
+  ],
+  "scope_limits": [
+    "This is one bounded X-ray slice, not the complete D-06 requirement, D-block, or Visual Editor acceptance.",
+    "Grid/flex child-gap visualization, stacking/overflow diagnostics, and end-to-end product acceptance remain open.",
+    "Full Editor physical/manual acceptance remains open and NOT_CERTIFIED."
+  ],
+  "verification": {
+    "node_check_public_editor_app": "PASS",
+    "tests_editor_public_asset_cache_bust": "PASS — 17/17",
+    "browser_editor_design_audit": "PASS — 2/2 in Chromium, including keyboard toggle, mobile overflow, no Save/Publish writes or revision change",
+    "npm_run_typecheck": "PASS",
+    "npm_run_test_editor": "PASS — 68 tests",
+    "npm_run_test_web013_migration_gate": "PASS — no migration applied",
+    "plan_contract_test_on_exact_remote_basis": "PASS — 17 tests",
+    "feature_traceability_check_on_exact_remote_basis": "PASS — 396 mappings; functional acceptance NOT_CERTIFIED",
+    "canonical_plan_check_on_exact_remote_basis": "PASS — master-plan/cursor invariants; functional acceptance NOT_CERTIFIED",
+    "active_plan_point_audit_on_exact_remote_basis": "PASS — cursor 77.44.7.D remains open; source status audit only",
+    "wrangler_deploy_dry_run": "PASS — exact-current branch plus X-ray source; pinned Wrangler 4.130.0, 524 public files, 2918.78 KiB / 629.05 KiB gzip; dry-run exited without deploy."
+  },
+  "production_preflight": {
+    "d1_reads": "SELECT-only schema/migration inventory; 0 rows written; 0 changes; changed_db=false",
+    "r2": "No operation",
+    "paid_services_or_new_cost": "None introduced; no new paid service or billable resource",
+    "production_deployment": "NOT YET VERIFIED — must be confirmed against the exact pushed source SHA and 100% Worker traffic before claiming release",
+    "before_release_worker": {
+      "deployment_id": "8297ae21-e220-4eda-9988-8fdf8ec62d81",
+      "version_id": "4a9ce67b-05a7-4986-879a-c22b3c3f2039",
+      "deployment_created_on": "2026-12-08T19:50:17.926573Z",
+      "traffic_percent": 100
+    },
+    "d1_schema_inventory": "Latest marker 0073_editor_component_revision_history.sql; 111 tables, 291 indices, 124 triggers, 3 views; SELECT-only.",
+    "d1_preflight": {
+      "statements": [
+        "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 5",
+        "SELECT type, COUNT(*) AS total FROM sqlite_master GROUP BY type ORDER BY type"
+      ],
+      "rows_read": [
+        5,
+        1058
+      ],
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after_bytes": 9859072,
+      "latest_migration": "0073_editor_component_revision_history.sql"
+    }
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "commit": "PENDING",
+    "ci": "PENDING exact-SHA workflows",
+    "worker_version": "PENDING",
+    "production_asset_hashes": "PENDING",
+    "status": "Awaiting exact-source GitHub workflows and deployment verification after fast-forward push."
+  },
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+}

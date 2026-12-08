@@ -103,5 +103,29 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await node.waitFor({state:'attached'});
   assert.ok(await node.evaluate(el=>el.classList.contains('selected')));
   assert.deepEqual(writes.filter(([,path])=>path==='/api/admin/editor'||path==='/api/admin/pages'),[]);
+  const xray=page.getByRole('button',{name:'Szerkezetnézet, X-ray'});
+  assert.equal(await xray.getAttribute('aria-pressed'),'false');
+  const writesBeforeXray=writes.length,revisionBeforeXray=await page.locator('#revision').textContent();
+  await xray.click();
+  assert.equal(await xray.getAttribute('aria-pressed'),'true');
+  assert.match(await page.locator('#structureModeStatus').textContent(),/csak erre a munkamenetre/);
+  const overlay=await node.evaluate(el=>({
+    mode:el.closest('#canvas').dataset.structureMode,
+    label:el.dataset.xrayLabel,
+    pseudo:getComputedStyle(el,'::before').content,
+    pseudoPointerEvents:getComputedStyle(el,'::before').pointerEvents
+  }));
+  assert.equal(overlay.mode,'xray');
+  assert.match(overlay.label,/link · block\/static · M /);
+  assert.match(overlay.label,/ P .* · G /);
+  assert.match(overlay.pseudo,/link/,'the visual overlay exposes the diagnostic label as non-interactive CSS text');
+  assert.equal(overlay.pseudoPointerEvents,'none');
+  await xray.focus();assert.equal(await xray.evaluate(el=>document.activeElement===el),true);await xray.press('Enter');
+  assert.equal(await xray.getAttribute('aria-pressed'),'false','the semantic toggle supports native Enter-key activation');
+  assert.equal(await page.locator('#canvas').getAttribute('data-structure-mode'),null);
+  await page.setViewportSize({width:375,height:800});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'the responsive X-ray toolbar adds no horizontal page overflow on mobile');
+  assert.equal(await page.locator('#revision').textContent(),revisionBeforeXray);
+  assert.equal(writes.length,writesBeforeXray,'diagnostics do not Save, Publish, or mutate the page model');
   assert.deepEqual(errors,[]);
 });

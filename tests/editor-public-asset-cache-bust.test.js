@@ -36,7 +36,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261208-editor-d-native-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261208-editor-d-xray-v1"/,
     'the deployed HTML must request the refreshed hierarchy duplicate controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -49,8 +49,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261208-editor-d-native-v1';
   const editorEntryVersion='20261208-editor-d-native-v1';
   const editorScriptVersion='20261208-editor-d-native-v1';
-  const editorAppToken='20261208-editor-d-native-v1';
-  const editorDocumentAppToken='20261208-editor-d-native-v1';
+  const editorAppToken='20261208-editor-d-xray-v1';
+  const editorDocumentAppToken='20261208-editor-d-xray-v1';
   const formInspectorVersion='20261208-editor-d-native-v1';
   const authoredContentVersion='20261208-editor-d-native-v1';
   const authoredContentSourceVersion='20261208-editor-d-native-v1';
@@ -173,7 +173,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261208-editor-d-native-v1';
   const editorScriptVersion='20261208-editor-d-native-v1';
-  const editorAppToken='20261208-editor-d-native-v1';
+  const editorAppToken='20261208-editor-d-xray-v1';
   const mediaPlaybackVersion='20261208-editor-d-native-v1';
   const publicRendererVersion='20261208-editor-d-native-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -234,7 +234,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261208-editor-d-native-v1'),'Editor app cache key includes the private copy and account-scoped template preference workflows');
+ assert.ok(html.includes('app.js?v=20261208-editor-d-xray-v1'),'Editor app cache key includes the private copy and account-scoped template preference workflows');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+'20261208-editor-d-native-v1'),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
@@ -371,5 +371,5 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to))assert.equal(edge.version,version,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to));
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js')?'20261208-editor-d-xray-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
