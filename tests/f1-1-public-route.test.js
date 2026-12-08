@@ -28,7 +28,16 @@ function envWithPublishedSlug(publishedSlug = 'youtube', authenticated = false) 
       DB: {
         prepare(sql) {
           return {
-            bind(siteId, slug) {
+            bind(siteId, slug, ...args) {
+              if (sql.startsWith('SELECT 1 AS authorized')) {
+                this.fenceArgs = [siteId, slug, ...args];
+                assert.match(sql, /auth_session\.token_hash=\?/);
+                assert.match(sql, /auth_user\.is_active=1/);
+                if (sql.includes('FROM pages WHERE')) {
+                  assert.deepEqual(this.fenceArgs.slice(0, 6), ['youtube-page', 'site-default', 'youtube-draft', 'YouTube', 'Channel', document]);
+                }
+                return this;
+              }
               if (sql.includes('FROM site_domains')) {
                 assert.equal(siteId, 'example.test');
                 assert.equal(slug, 'site-default');
@@ -43,6 +52,11 @@ function envWithPublishedSlug(publishedSlug = 'youtube', authenticated = false) 
               return this;
             },
             async first() {
+              if (sql.startsWith('SELECT 1 AS authorized')) {
+                assert.ok(this.fenceArgs.includes('site-default'));
+                return authenticated && this.fenceArgs.includes(await hashSessionToken('editor-token')) && this.fenceArgs.includes('editor')
+                  ? {authorized: 1} : null;
+              }
               if (sql.includes('FROM site_domains')) return { siteId: 'site-default', siteName: 'Sanci9517' };
               if (sql.includes('FROM sessions')) {
                 return authenticated && sessionHashes.at(-1) === await hashSessionToken('editor-token')
