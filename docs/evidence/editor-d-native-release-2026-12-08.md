@@ -1,0 +1,13 @@
+# Visual Editor native batch — verified deployment, 2026-12-08
+
+Canonical cursor **77.44.7.D stays OPEN**. See [integrated implementation and checks](editor-d-native-integrated-2026-12-08.md) and [full inventory with source hashes](editor-full-function-inventory-native-2026-12-08.json). This is a scoped runtime release, not full Editor acceptance.
+
+- Runtime commit: `898bd73f5b148fae029cc11172673ea2a57f5c17` on `v2/foundation`, exact local/remote tree `86291eb5c5569f8c184892e7f95b487ee113bddd`. All 125 changed objects verified; concurrent INT-011 runtime and subsequent Twitch test-only commit preserved. Editor, WEB-013 and TypeScript rerun successfully on the combined baseline.
+- Cloudflare build `0c80f5ed-1e84-4a07-a3bc-19c09d6a4c68` success, stopped 17:35:03 UTC. Worker version `7356aa45-d51d-437c-a6df-30c68a580911`, deployment `aece45e8-66ff-4991-82cb-4b64d2315b12`, 100% allocation from 17:34:55 UTC. Version-to-build lookup confirms exact runtime SHA.
+- [Direct production readback](editor-d-native-production-readback-2026-12-08.json), 17:36:27 UTC: 117/117 SHA-256 asset matches, health 200, shell token match, 4 protected HTML 410 and 5 anonymous admin APIs 401. This verifies deployed bytes and anonymous access fence, not authenticated production tenant workflows.
+- D1 postflight: 73 applied/latest 73, 0 writes and changed_db false. No migration or paid dependency added. Preflight daily rows read/write 121771/1731, within D1 free allowance; no independent billing invoice retrieved.
+- Exact commit GitHub Actions: F0 baseline 48119767947 SUCCESS; Canonical Plan Active Point Audit 48119767646 SUCCESS; Canonical Creator Platform Plan 48119767955 SUCCESS; Production Worker source smoke 48119767529 SUCCESS. Editor Core 48119768043 and Twitch Integration 48119767674 still in progress at release receipt observation; Editor typecheck, unit core, Chromium install and Admin navigation/mobile steps PASS; remainder not certified. Local Chromium unavailable; no manual/physical-browser acceptance claim.
+- Local tests 1232/1232 executions across seven suites, 17/17 plan contract, 396 trace mappings, TypeScript/migration gate/safe dry-run. Canonical 13-file master and root blob `d8fb7dfd89e072cdf16973f6808ad409693d6687` unchanged except additive plan-part progress.
+- Save ≠ Publish, tenant ownership and no new infrastructure preserved. 139 responsive fields; 74 PARTIAL nodes and 8 contextual Form actions; 0/44 complete EDT lifecycles newly recertified.
+
+The main plan section 0.5 records this verified runtime and retains the one active cursor and all pre-existing acceptance requirements.

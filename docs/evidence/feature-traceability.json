@@ -470,7 +470,7 @@
       "title": "Admin shell és globális navigáció.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1287
+        "line": 1289
       },
       "surface": "49.1 / Admin shell",
       "owner": "ADM",
@@ -498,7 +498,7 @@
       "title": "Dashboard állapotkártyák.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1288
+        "line": 1290
       },
       "surface": "49.1 / Áttekintés",
       "owner": "ADM olvasási aggregáció",
@@ -521,7 +521,7 @@
       "title": "Gyorsműveletek és canonical route-ok.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1289
+        "line": 1291
       },
       "surface": "49.1 / Gyorsműveletek",
       "owner": "ADM navigáció; művelet a cél-domainben",
@@ -549,7 +549,7 @@
       "title": "Dashboard teendő-/hibaösszesítő és navigáció a forrásmodulhoz; nem saját workflow- vagy notification-adatgazda.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1290
+        "line": 1292
       },
       "surface": "49.1 / Teendők",
       "owner": "ADM aggregált olvasási nézet",
@@ -572,7 +572,7 @@
       "title": "Legutóbbi aktivitás és audit összefoglaló olvasási nézete; a canonical audit események tulajdonosa az AUDIT domain.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1291
+        "line": 1293
       },
       "surface": "49.1 / Aktivitás",
       "owner": "audit-esemény gazdája SEC; ADM csak nézet",
@@ -595,7 +595,7 @@
       "title": "Admin shell belépési pont a globális keresőhöz és command palette-hez; a keresési index és találat a SEARCH domain tulajdona.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1292
+        "line": 1294
       },
       "surface": "49.1 / Fejléc keresés",
       "owner": "SEARCH",
@@ -618,7 +618,7 @@
       "title": "Profil/session/logout UI-belépési pont; identitás, session és authorization a canonical IDENTITY/SEC szerződés alatt.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1293
+        "line": 1295
       },
       "surface": "49.1 / Profil és kijelentkezés",
       "owner": "IDENTITY/SEC",
@@ -646,7 +646,7 @@
       "title": "Shared Admin UI components for loading/empty/error/stale/success states; does not own domain-specific data-binding state machines.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1294
+        "line": 1296
       },
       "surface": "49.1 / Közös UI állapotok",
       "owner": "ADM megosztott prezentáció",
@@ -674,7 +674,7 @@
       "title": "Permission-alapú menü-/action-visibility UX; nem helyettesíti a szerveroldali authorizationt.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1295
+        "line": 1297
       },
       "surface": "49.1 / Navigáció és műveletek",
       "owner": "ADM megjelenítés; SEC enforcement",
@@ -702,7 +702,7 @@
       "title": "Mobil/tablet Admin shell.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1296
+        "line": 1298
       },
       "surface": "49.1 / Mobil Admin shell",
       "owner": "ADM",
@@ -730,7 +730,7 @@
       "title": "Kontextuális súgó/onboarding belépési pont; a cikkek és onboarding progress a HELP_CENTER domain tulajdona.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1297
+        "line": 1299
       },
       "surface": "49.1 / Kontextuális súgó",
       "owner": "HELP",
@@ -758,7 +758,7 @@
       "title": "Dashboard értesítési összesítő és Notification Center belépési pont; delivery/preference lifecycle az NTF domain tulajdona.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1298
+        "line": 1300
       },
       "surface": "49.1 / Értesítés belépési pont",
       "owner": "NTF",
@@ -781,7 +781,7 @@
       "title": "Dashboard- és Admin-adatok frissessége, stale/partial jelzés és adatforrás-státusz.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1299
+        "line": 1301
       },
       "surface": "49.1 / Adatfrissesség",
       "owner": "ADM megjelenítés; forrás domain",
@@ -804,7 +804,7 @@
       "title": "Page CRUD és listanézet.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1302
+        "line": 1304
       },
       "surface": "Oldallista, létrehozás és szerkesztés",
       "owner": "WEB page repository",
@@ -847,7 +847,7 @@
       "title": "Slug, hierarchy és URL lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1303
+        "line": 1305
       },
       "surface": "Slug, hierarchia, URL-változás",
       "owner": "WEB route registry",
@@ -890,7 +890,7 @@
       "title": "Page duplicate/archive/delete és usage warning.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1304
+        "line": 1306
       },
       "surface": "Másolás, archiválás és törlés",
       "owner": "WEB page lifecycle",
@@ -933,7 +933,7 @@
       "title": "Draft/published state és published snapshot.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1305
+        "line": 1307
       },
       "surface": "Draft/published snapshot",
       "owner": "WEB publication",
@@ -976,7 +976,7 @@
       "title": "Preview link és preview authorization.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1306
+        "line": 1308
       },
       "surface": "Preview link és hozzáférés",
       "owner": "WEB preview authorization",
@@ -1019,7 +1019,7 @@
       "title": "Publish validation és publish report.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1307
+        "line": 1309
       },
       "surface": "Publikálás előtti validáció",
       "owner": "WEB publish pipeline",
@@ -1062,7 +1062,7 @@
       "title": "Page publish/unpublish/restore/rollback operations and state transitions; QA-007 is the separate test gate.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1308
+        "line": 1310
       },
       "surface": "Publish/unpublish/rollback",
       "owner": "WEB publication lifecycle",
@@ -1105,7 +1105,7 @@
       "title": "Revision history és diff.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1309
+        "line": 1311
       },
       "surface": "Revízió és diff",
       "owner": "WEB revisions",
@@ -1148,7 +1148,7 @@
       "title": "Canonical navigation tree.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1310
+        "line": 1312
       },
       "surface": "Navigációs fa",
       "owner": "WEB navigation",
@@ -1191,7 +1191,7 @@
       "title": "Header/footer és global layout.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1311
+        "line": 1313
       },
       "surface": "Header/footer globális layout",
       "owner": "WEB layout; DSN design token",
@@ -1234,7 +1234,7 @@
       "title": "Mobile navigation és keyboard behavior.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1312
+        "line": 1314
       },
       "surface": "Mobil menü és billentyűzet",
       "owner": "WEB navigation UI",
@@ -1328,7 +1328,7 @@
       "title": "Public route registry és 404.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1313
+        "line": 1315
       },
       "surface": "Publikus route és 404",
       "owner": "WEB route registry",
@@ -1371,7 +1371,7 @@
       "title": "Redirect manager és broken-link report.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1314
+        "line": 1316
       },
       "surface": "Redirect és broken-link",
       "owner": "WEB redirect registry",
@@ -1495,7 +1495,7 @@
       "title": "Public Home/Creator-home.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1315
+        "line": 1317
       },
       "surface": "Nyilvános kezdőlap",
       "owner": "WEB renderer",
@@ -1538,7 +1538,7 @@
       "title": "Public Live/Stream page.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1316
+        "line": 1318
       },
       "surface": "Nyilvános live oldal",
       "owner": "WEB renderer; LIV state",
@@ -1561,7 +1561,7 @@
       "title": "Public schedule route/page shell; consumes the canonical schedule projection owned by SCH-010.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1317
+        "line": 1319
       },
       "surface": "Nyilvános adásrend",
       "owner": "WEB route; SCH adatgazda",
@@ -1604,7 +1604,7 @@
       "title": "Public VOD/Content Hub route and page shell; consumes the published content projection owned by CNT-020.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1318
+        "line": 1320
       },
       "surface": "Nyilvános VOD hub",
       "owner": "WEB route; CNT adatgazda",
@@ -1627,7 +1627,7 @@
       "title": "Public About/Creator profile.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1319
+        "line": 1321
       },
       "surface": "Creator bemutatkozás",
       "owner": "WEB renderer; creator profile",
@@ -1650,7 +1650,7 @@
       "title": "Public Community page/CTA.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1320
+        "line": 1322
       },
       "surface": "Közösségi oldal és CTA",
       "owner": "WEB route; COM adatgazda",
@@ -1673,7 +1673,7 @@
       "title": "Public Contact page/form.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1321
+        "line": 1323
       },
       "surface": "Kapcsolat és űrlap",
       "owner": "WEB publikus route/page-binding; FORMS egyetlen submission- és consent-domain gazdája",
@@ -1764,7 +1764,7 @@
       "title": "Public Creator Resources page.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1322
+        "line": 1324
       },
       "surface": "Creator Resources oldal",
       "owner": "WEB route; RES asset owner",
@@ -1787,7 +1787,7 @@
       "title": "Public Link Hub.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1323
+        "line": 1325
       },
       "surface": "Link Hub",
       "owner": "WEB route; link registry",
@@ -1810,7 +1810,7 @@
       "title": "Public Support page.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1324
+        "line": 1326
       },
       "surface": "Támogatási oldal",
       "owner": "WEB route; SUP adatgazda",
@@ -1833,7 +1833,7 @@
       "title": "Public Sponsor/Press Kit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1325
+        "line": 1327
       },
       "surface": "Szponzor/Press Kit",
       "owner": "WEB route; CAM adatgazda",
@@ -1856,7 +1856,7 @@
       "title": "Public Store/Product pages.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1326
+        "line": 1328
       },
       "surface": "Bolt/termékoldalak",
       "owner": "WEB route; STO adatgazda",
@@ -1879,7 +1879,7 @@
       "title": "Public Membership/Member area.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1327
+        "line": 1329
       },
       "surface": "Tagsági felület",
       "owner": "WEB route; SUP entitlement",
@@ -1902,7 +1902,7 @@
       "title": "Public Events/Blog/News/Digital Products routes.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1328
+        "line": 1330
       },
       "surface": "Esemény/blog/hírek/digitális termék",
       "owner": "WEB routes; SCH/CNT/STO adatgazdák",
@@ -1925,7 +1925,7 @@
       "title": "Public error/maintenance/offline states.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1329
+        "line": 1331
       },
       "surface": "Hiba/maintenance/offline",
       "owner": "WEB public fallback",
@@ -1968,7 +1968,7 @@
       "title": "Public search index and query.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1330
+        "line": 1332
       },
       "surface": "Publikus keresés",
       "owner": "WEB public search; SEARCH Admin index külön scope",
@@ -2033,7 +2033,7 @@
       "title": "Public cache/invalidation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1331
+        "line": 1333
       },
       "surface": "Cache és invalidáció",
       "owner": "WEB cache lifecycle",
@@ -2076,7 +2076,7 @@
       "title": "Published-only data visibility enforcement.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1332
+        "line": 1334
       },
       "surface": "Published-only enforcement",
       "owner": "WEB authorization/public projection",
@@ -2119,7 +2119,7 @@
       "title": "Public content rendering security and safe embeds.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1333
+        "line": 1335
       },
       "surface": "Biztonságos renderer/embed",
       "owner": "WEB renderer security",
@@ -2168,7 +2168,7 @@
       "title": "Canonical Page Model schema/version.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1336
+        "line": 1338
       },
       "surface": "Page Model / Commands",
       "owner": "EDT Page Model és command pipeline",
@@ -2418,7 +2418,7 @@
       "title": "Node IDs and parent/child invariants.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1337
+        "line": 1339
       },
       "surface": "Page Model / Commands",
       "owner": "EDT Page Model és command pipeline",
@@ -2668,7 +2668,7 @@
       "title": "Command mutation pipeline.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1338
+        "line": 1340
       },
       "surface": "Page Model / Commands",
       "owner": "EDT Page Model és command pipeline",
@@ -2918,7 +2918,7 @@
       "title": "Transaction/batch/rollback semantics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1339
+        "line": 1341
       },
       "surface": "Page Model / Commands",
       "owner": "EDT Page Model és command pipeline",
@@ -3168,7 +3168,7 @@
       "title": "Undo/redo history integrity.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1340
+        "line": 1342
       },
       "surface": "Page Model / Commands",
       "owner": "EDT Page Model és command pipeline",
@@ -3418,7 +3418,7 @@
       "title": "Selection state synchronization.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1341
+        "line": 1343
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -3668,7 +3668,7 @@
       "title": "Canvas viewport, zoom, pan and fit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1342
+        "line": 1344
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -3919,7 +3919,7 @@
       "title": "Canvas drag/drop.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1343
+        "line": 1345
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -4170,7 +4170,7 @@
       "title": "Canvas resize/geometry constraints.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1344
+        "line": 1346
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -4422,7 +4422,7 @@
       "title": "Alignment guides/snap/grid.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1345
+        "line": 1347
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -4464,7 +4464,7 @@
       "title": "Reorder/reparent/duplicate/delete.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1346
+        "line": 1348
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -4714,7 +4714,7 @@
       "title": "Layers tree expand/collapse.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1347
+        "line": 1349
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -4964,7 +4964,7 @@
       "title": "Layers/canvas/Inspector selection sync.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1348
+        "line": 1350
       },
       "surface": "Canvas / Layers",
       "owner": "EDT UI state; Page Model csak commandon át",
@@ -5214,7 +5214,7 @@
       "title": "Layer rename/hide/lock and hierarchy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1349
+        "line": 1351
       },
       "surface": "Canvas / Layers / Inspector",
       "owner": "EDT UI state; Page Model csak canonical commandon át",
@@ -5463,7 +5463,7 @@
       "title": "Element/Block Library and search.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1350
+        "line": 1352
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -5722,7 +5722,7 @@
       "title": "Section/Container/Stack/Row/Columns/Grid.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1351
+        "line": 1353
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -5964,7 +5964,7 @@
       "title": "Text/Heading/Link/Button/Icon/Divider/Spacer.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1352
+        "line": 1354
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -6216,7 +6216,7 @@
       "title": "Image/Video/Embed/List/Card/Badge.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1353
+        "line": 1355
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -6502,7 +6502,7 @@
       "title": "Table/Accordion/Tabs/Form capability.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1354
+        "line": 1356
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -6789,7 +6789,7 @@
       "title": "Dynamic Sanci block configuration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1355
+        "line": 1357
       },
       "surface": "Block Library / Canvas",
       "owner": "EDT block registry; adatforrás a saját domainben",
@@ -7070,7 +7070,7 @@
       "title": "Inspector Property Registry.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1356
+        "line": 1358
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -7122,7 +7122,7 @@
       "title": "Inspector schema validation and control types.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1357
+        "line": 1359
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -7371,7 +7371,7 @@
       "title": "Inspector resolved viewport value.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1358
+        "line": 1360
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -7629,7 +7629,7 @@
       "title": "Responsive override/inheritance/reset.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1359
+        "line": 1361
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -7880,7 +7880,7 @@
       "title": "Responsive desktop/tablet/mobile preview.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1360
+        "line": 1362
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -7942,7 +7942,7 @@
       "title": "Responsive visibility/order/column changes.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1361
+        "line": 1363
       },
       "surface": "Inspector / Responsive",
       "owner": "EDT property registry; DSN tokenhivatkozás",
@@ -8003,7 +8003,7 @@
       "title": "Dirty state and explicit Save Draft.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1362
+        "line": 1364
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8081,7 +8081,7 @@
       "title": "Save/reload round-trip.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1363
+        "line": 1365
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8154,7 +8154,7 @@
       "title": "Revision conflict recovery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1364
+        "line": 1366
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8231,7 +8231,7 @@
       "title": "In-flight edit preservation during save.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1365
+        "line": 1367
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8308,7 +8308,7 @@
       "title": "Network failure/retry/local recovery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1366
+        "line": 1368
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8383,7 +8383,7 @@
       "title": "Preview without publishing.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1367
+        "line": 1369
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8453,7 +8453,7 @@
       "title": "Explicit publish separate from save.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1368
+        "line": 1370
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8531,7 +8531,7 @@
       "title": "Public renderer parity with Editor preview.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1369
+        "line": 1371
       },
       "surface": "Mentés / Preview / Publish",
       "owner": "EDT draft UI és WEB publication lifecycle",
@@ -8591,7 +8591,7 @@
       "title": "Mobile Editor action bar/safe area.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1370
+        "line": 1372
       },
       "surface": "Mobil / Accessibility",
       "owner": "EDT UI",
@@ -8625,7 +8625,7 @@
       "title": "Mobile Layers/Inspector panel switching.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1371
+        "line": 1373
       },
       "surface": "Mobil / Accessibility",
       "owner": "EDT UI",
@@ -8656,7 +8656,7 @@
       "title": "Keyboard-accessible canvas alternatives.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1372
+        "line": 1374
       },
       "surface": "Mobil / Accessibility",
       "owner": "EDT UI",
@@ -8720,7 +8720,7 @@
       "title": "Copy/paste and multi-select where enabled.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1373
+        "line": 1375
       },
       "surface": "Mobil / Accessibility",
       "owner": "EDT UI",
@@ -8789,7 +8789,7 @@
       "title": "Page-level interaction/action schema registry for Editor-configured page behavior; not the automation engine action catalog.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1374
+        "line": 1376
       },
       "surface": "Oldalinterakció / Mozgás",
       "owner": "EDT page action schema; AUT workflow külön",
@@ -8847,7 +8847,7 @@
       "title": "Motion/reduced-motion behavior.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1375
+        "line": 1377
       },
       "surface": "Oldalinterakció / Mozgás",
       "owner": "EDT page action schema; AUT workflow külön",
@@ -8909,7 +8909,7 @@
       "title": "Empty-project onboarding and template start.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1376
+        "line": 1378
       },
       "surface": "Onboarding / Helyreállítás",
       "owner": "EDT UI; HELP onboarding tartalom",
@@ -9024,7 +9024,7 @@
       "title": "Editor error recovery and no-data-loss guard.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1377
+        "line": 1379
       },
       "surface": "Onboarding / Helyreállítás",
       "owner": "EDT UI; HELP onboarding tartalom",
@@ -9079,7 +9079,7 @@
       "title": "Advanced Rich Text editor and structured inline/block content; planned after the 1.0 plain-text baseline, gated by schema, safe renderer, accessibility and round-trip tests.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1378
+        "line": 1380
       },
       "surface": "Rich Text — 1.0 utáni",
       "owner": "EDT text schema; WEB safe renderer",
@@ -9127,7 +9127,7 @@
       "title": "Per-user Editor workspace preferences (viewport, panel layout, grid and favorites) stored outside the site Page Model.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1379
+        "line": 1381
       },
       "surface": "Editor személyes munkaterület",
       "owner": "felhasználói Editor-preferenciák; nem Page Model",
@@ -9177,7 +9177,7 @@
       "title": "Global design token schema.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1382
+        "line": 1384
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9208,7 +9208,7 @@
       "title": "Token editor and live preview.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1383
+        "line": 1385
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9239,7 +9239,7 @@
       "title": "Token usage/dependency map.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1384
+        "line": 1386
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9262,7 +9262,7 @@
       "title": "Global change diff and rollback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1385
+        "line": 1387
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9293,7 +9293,7 @@
       "title": "Theme and brand presets.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1386
+        "line": 1388
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9324,7 +9324,7 @@
       "title": "Responsive defaults and breakpoint tokens.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1387
+        "line": 1389
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9355,7 +9355,7 @@
       "title": "Typography/font registry.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1388
+        "line": 1390
       },
       "surface": "49.3 / Brand Kit és tokenek",
       "owner": "DSN design registry; font asset ID a RES-ben",
@@ -9384,7 +9384,7 @@
       "title": "Site template library.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1389
+        "line": 1391
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9407,7 +9407,7 @@
       "title": "Page template library.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1390
+        "line": 1392
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9430,7 +9430,7 @@
       "title": "Section template library.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1391
+        "line": 1393
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9487,7 +9487,7 @@
       "title": "Component template library.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1392
+        "line": 1394
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9544,7 +9544,7 @@
       "title": "Reusable component/symbol master-instance.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1393
+        "line": 1395
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9593,7 +9593,7 @@
       "title": "Variants, slots and explicit overrides.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1394
+        "line": 1396
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9616,7 +9616,7 @@
       "title": "Design/template/component versioning, compatibility and migration; excludes AI prompt/template versioning.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1395
+        "line": 1397
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9665,7 +9665,7 @@
       "title": "Template import/export.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1396
+        "line": 1398
       },
       "surface": "49.3 / Sablonok és közös komponensek",
       "owner": "DSN template/component registry; WEB/EDT fogyasztó",
@@ -9722,7 +9722,7 @@
       "title": "Button Registry and global button styles.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1397
+        "line": 1399
       },
       "surface": "49.3 / Gombok, ikonok, piactér",
       "owner": "DSN stílus és szemantika; RES ikon asset; MKT piactér",
@@ -9745,7 +9745,7 @@
       "title": "Icon/action registry linkage.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1398
+        "line": 1400
       },
       "surface": "49.3 / Gombok, ikonok, piactér",
       "owner": "DSN stílus és szemantika; RES ikon asset; MKT piactér",
@@ -9768,7 +9768,7 @@
       "title": "Future community/marketplace templates.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1399
+        "line": 1401
       },
       "surface": "49.3 / Gombok, ikonok, piactér",
       "owner": "DSN stílus és szemantika; RES ikon asset; MKT piactér",
@@ -9791,7 +9791,7 @@
       "title": "Canonical asset registry and IDs.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1402
+        "line": 1404
       },
       "surface": "49.4 / Asset-regiszter és feltöltés",
       "owner": "RES asset ID/meta D1 és bináris R2",
@@ -9838,7 +9838,7 @@
       "title": "R2 binary storage and D1 metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1403
+        "line": 1405
       },
       "surface": "49.4 / Asset-regiszter és feltöltés",
       "owner": "RES asset ID/meta D1 és bináris R2",
@@ -9885,7 +9885,7 @@
       "title": "Upload validation/progress/cancel/retry.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1404
+        "line": 1406
       },
       "surface": "49.4 / Asset-regiszter és feltöltés",
       "owner": "RES asset ID/meta D1 és bináris R2",
@@ -9932,7 +9932,7 @@
       "title": "Image preview/thumbnail/variant, crop/resize and optimization pipeline.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1405
+        "line": 1407
       },
       "surface": "49.4 / Asset-regiszter és feltöltés",
       "owner": "RES asset ID/meta D1 és bináris R2",
@@ -9979,7 +9979,7 @@
       "title": "Search/filter/sort/pagination over the canonical asset registry only.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1406
+        "line": 1408
       },
       "surface": "49.4 / Könyvtár, jogok és életciklus",
       "owner": "RES metadata, reference graph",
@@ -10026,7 +10026,7 @@
       "title": "Asset-library collections/tags/folders; excludes content and product taxonomies.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1407
+        "line": 1409
       },
       "surface": "49.4 / Könyvtár, jogok és életciklus",
       "owner": "RES metadata, reference graph",
@@ -10076,7 +10076,7 @@
       "title": "Alt text/caption/license/source metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1408
+        "line": 1410
       },
       "surface": "49.4 / Könyvtár, jogok és életciklus",
       "owner": "RES metadata, reference graph",
@@ -10123,7 +10123,7 @@
       "title": "Asset usage/reference map.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1409
+        "line": 1411
       },
       "surface": "49.4 / Könyvtár, jogok és életciklus",
       "owner": "RES metadata, reference graph",
@@ -10199,7 +10199,7 @@
       "title": "Replace/archive/delete/restore safety.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1410
+        "line": 1412
       },
       "surface": "49.4 / Könyvtár, jogok és életciklus",
       "owner": "RES metadata, reference graph",
@@ -10273,7 +10273,7 @@
       "title": "Editor asset picker.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1411
+        "line": 1413
       },
       "surface": "49.4 / Picker, ikon és font",
       "owner": "RES registry; DSN csak brand/token-hivatkozás",
@@ -10345,7 +10345,7 @@
       "title": "Icon registry/search/category/preview.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1412
+        "line": 1414
       },
       "surface": "49.4 / Picker, ikon és font",
       "owner": "RES registry; DSN csak brand/token-hivatkozás",
@@ -10388,7 +10388,7 @@
       "title": "SVG safety and sanitization.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1413
+        "line": 1415
       },
       "surface": "49.4 / Picker, ikon és font",
       "owner": "RES registry; DSN csak brand/token-hivatkozás",
@@ -10411,7 +10411,7 @@
       "title": "Font registry/weight/style/fallback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1414
+        "line": 1416
       },
       "surface": "49.4 / Picker, ikon és font",
       "owner": "RES registry; DSN csak brand/token-hivatkozás",
@@ -10434,7 +10434,7 @@
       "title": "File download authorization/expiry.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1415
+        "line": 1417
       },
       "surface": "49.4 / Hozzáférés és diagnosztika",
       "owner": "RES access lifecycle; SUP entitlement ellenőrzés",
@@ -10457,7 +10457,7 @@
       "title": "Media diagnostics and broken asset scan.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1416
+        "line": 1418
       },
       "surface": "49.4 / Hozzáférés és diagnosztika",
       "owner": "RES access lifecycle; SUP entitlement ellenőrzés",
@@ -10531,7 +10531,7 @@
       "title": "Paid/private asset access integration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1417
+        "line": 1419
       },
       "surface": "49.4 / Hozzáférés és diagnosztika",
       "owner": "RES access lifecycle; SUP entitlement ellenőrzés",
@@ -10554,7 +10554,7 @@
       "title": "Shared external-provider adapter contract; domain modules such as Store implement their specific workflows through this contract.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1420
+        "line": 1422
       },
       "surface": "49.7 / Adapterek és állapot",
       "owner": "INT provider contract és connection registry",
@@ -10630,7 +10630,7 @@
       "title": "Integration overview and health.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1421
+        "line": 1423
       },
       "surface": "49.7 / Adapterek és állapot",
       "owner": "INT provider contract és connection registry",
@@ -10706,7 +10706,7 @@
       "title": "OAuth state/callback/CSRF protection.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1422
+        "line": 1424
       },
       "surface": "49.7 / Csatlakozás és tokenek",
       "owner": "INT OAuth state/token/connection; SEC auth policy",
@@ -10823,7 +10823,7 @@
       "title": "Token lifecycle/refresh/revoke.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1423
+        "line": 1425
       },
       "surface": "49.7 / Csatlakozás és tokenek",
       "owner": "INT OAuth state/token/connection; SEC auth policy",
@@ -10940,7 +10940,7 @@
       "title": "Site ownership and connection binding.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1424
+        "line": 1426
       },
       "surface": "49.7 / Csatlakozás és tokenek",
       "owner": "INT OAuth state/token/connection; SEC auth policy",
@@ -11057,7 +11057,7 @@
       "title": "Scope/permission visibility.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1425
+        "line": 1427
       },
       "surface": "49.7 / Csatlakozás és tokenek",
       "owner": "INT OAuth state/token/connection; SEC auth policy",
@@ -11174,7 +11174,7 @@
       "title": "Connect/reconnect/disconnect flow.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1426
+        "line": 1428
       },
       "surface": "49.7 / Csatlakozás és tokenek",
       "owner": "INT OAuth state/token/connection; SEC auth policy",
@@ -11300,7 +11300,7 @@
       "title": "Sync history, retry and provider errors.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1427
+        "line": 1429
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; LIV/SCH/CNT domainadatok külön",
@@ -11376,7 +11376,7 @@
       "title": "Rate-limit/quota handling.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1428
+        "line": 1430
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; LIV/SCH/CNT domainadatok külön",
@@ -11452,7 +11452,7 @@
       "title": "Twitch OAuth and channel binding.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1429
+        "line": 1431
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; LIV/SCH/CNT domainadatok külön",
@@ -11528,7 +11528,7 @@
       "title": "Twitch live/schedule data, site-admin broadcast title/category/tag management, and explicit live stream markers.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1430
+        "line": 1432
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; Twitch OAuth/site ownership; LIV/SCH/CNT domainadatok külön",
@@ -11873,7 +11873,7 @@
       "title": "Twitch VOD/clip metadata where allowed.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1431
+        "line": 1433
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; Twitch OAuth/site ownership; LIV/SCH/CNT domainadatok külön",
@@ -11896,7 +11896,7 @@
       "title": "YouTube channel/video/live adapter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1432
+        "line": 1434
       },
       "surface": "49.7 / Platformkapcsolatok",
       "owner": "INT provider account; üzleti funkció a célmodulban",
@@ -12013,7 +12013,7 @@
       "title": "TikTok capability-gated adapter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1433
+        "line": 1435
       },
       "surface": "49.7 / Platformkapcsolatok",
       "owner": "INT provider account; üzleti funkció a célmodulban",
@@ -12130,7 +12130,7 @@
       "title": "Discord bot/guild/channel/role integration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1434
+        "line": 1436
       },
       "surface": "49.7 / Platformkapcsolatok",
       "owner": "INT provider account; üzleti funkció a célmodulban",
@@ -12153,7 +12153,7 @@
       "title": "Kick capability-gated adapter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1435
+        "line": 1437
       },
       "surface": "49.7 / Platformkapcsolatok",
       "owner": "INT provider account; üzleti funkció a célmodulban",
@@ -12176,7 +12176,7 @@
       "title": "Provider webhook subscription/delivery lifecycle and integration of signature/replay defenses; shared security requirements are defined by SEC-009.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1436
+        "line": 1438
       },
       "surface": "49.7 / Webhook, biztonság, bővítés",
       "owner": "INT webhook lifecycle és adapter registry; SEC biztonsági policy",
@@ -12199,7 +12199,7 @@
       "title": "External integration/provider capability registry for social, streaming and commerce adapters; excludes AI model/provider configuration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1437
+        "line": 1439
       },
       "surface": "49.7 / Webhook, biztonság, bővítés",
       "owner": "INT webhook lifecycle és adapter registry; SEC biztonsági policy",
@@ -12222,7 +12222,7 @@
       "title": "Integration secret redaction and audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1438
+        "line": 1440
       },
       "surface": "49.7 / Webhook, biztonság, bővítés",
       "owner": "INT webhook lifecycle és adapter registry; SEC biztonsági policy",
@@ -12339,7 +12339,7 @@
       "title": "Integration diagnostics and recovery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1439
+        "line": 1441
       },
       "surface": "49.7 / Webhook, biztonság, bővítés",
       "owner": "INT webhook lifecycle és adapter registry; SEC biztonsági policy",
@@ -12456,7 +12456,7 @@
       "title": "Future payment/email/commerce adapters.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1440
+        "line": 1442
       },
       "surface": "49.7 / Webhook, biztonság, bővítés",
       "owner": "INT webhook lifecycle és adapter registry; SEC biztonsági policy",
@@ -12479,7 +12479,7 @@
       "title": "Normalized live/offline state.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1444
+        "line": 1446
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12502,7 +12502,7 @@
       "title": "Live data freshness/stale indicator.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1445
+        "line": 1447
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12525,7 +12525,7 @@
       "title": "Stream title/category/game/start time.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1446
+        "line": 1448
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12548,7 +12548,7 @@
       "title": "Viewer/follower/subscriber metrics where permitted.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1447
+        "line": 1449
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12571,7 +12571,7 @@
       "title": "Player/embed and offline fallback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1448
+        "line": 1450
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12594,7 +12594,7 @@
       "title": "Stream event normalization.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1449
+        "line": 1451
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12617,7 +12617,7 @@
       "title": "Stream status in Dashboard and public blocks.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1450
+        "line": 1452
       },
       "surface": "49.5 / Live Control Room és publikus live nézet",
       "owner": "LIV normalizált élő projekció; INT provider kapcsolat",
@@ -12640,7 +12640,7 @@
       "title": "Capability-gated multistream destinations and per-provider metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1451
+        "line": 1453
       },
       "surface": "49.5 / Multistream, chat és recording",
       "owner": "LIV session/capability state; OBS eszköz és INT credential külön",
@@ -12663,7 +12663,7 @@
       "title": "Unified Chat read/send permissions, provider labels, moderation state and partial-failure handling.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1452
+        "line": 1454
       },
       "surface": "49.5 / Multistream, chat és recording",
       "owner": "LIV session/capability state; OBS eszköz és INT credential külön",
@@ -12686,7 +12686,7 @@
       "title": "Recording/replay/backup status and retention/cost policy, only where technically supported.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1453
+        "line": 1455
       },
       "surface": "49.5 / Multistream, chat és recording",
       "owner": "LIV session/capability state; OBS eszköz és INT credential külön",
@@ -12709,7 +12709,7 @@
       "title": "Overlay asset and scene metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1455
+        "line": 1457
       },
       "surface": "49.6 / OBS kapcsolat, jelenetek és overlay",
       "owner": "OBS eszköz- és overlay-konfiguráció; RES asset",
@@ -12732,7 +12732,7 @@
       "title": "OBS secure pairing/connection.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1456
+        "line": 1458
       },
       "surface": "49.6 / OBS kapcsolat, jelenetek és overlay",
       "owner": "OBS eszköz- és overlay-konfiguráció; RES asset",
@@ -12755,7 +12755,7 @@
       "title": "Scene/stream/recording state where supported.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1457
+        "line": 1459
       },
       "surface": "49.6 / OBS kapcsolat, jelenetek és overlay",
       "owner": "OBS eszköz- és overlay-konfiguráció; RES asset",
@@ -12778,7 +12778,7 @@
       "title": "Authorized commands and stream markers.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1458
+        "line": 1460
       },
       "surface": "49.6 / OBS kapcsolat, jelenetek és overlay",
       "owner": "OBS eszköz- és overlay-konfiguráció; RES asset",
@@ -12801,7 +12801,7 @@
       "title": "Browser source configuration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1459
+        "line": 1461
       },
       "surface": "49.6 / OBS kapcsolat, jelenetek és overlay",
       "owner": "OBS eszköz- és overlay-konfiguráció; RES asset",
@@ -12824,7 +12824,7 @@
       "title": "Alerts for provider-supported events.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1460
+        "line": 1462
       },
       "surface": "49.6 / Alert, bot, teszt és export",
       "owner": "OBS stream-eszközök; AUT workflow és INT provider event külön",
@@ -12847,7 +12847,7 @@
       "title": "Chatbot/commands/timers/loyalty/giveaways.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1461
+        "line": 1463
       },
       "surface": "49.6 / Alert, bot, teszt és export",
       "owner": "OBS stream-eszközök; AUT workflow és INT provider event külön",
@@ -12870,7 +12870,7 @@
       "title": "Test mode, event replay and rate limit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1462
+        "line": 1464
       },
       "surface": "49.6 / Alert, bot, teszt és export",
       "owner": "OBS stream-eszközök; AUT workflow és INT provider event külön",
@@ -12893,7 +12893,7 @@
       "title": "Macro Deck or external control adapter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1463
+        "line": 1465
       },
       "surface": "49.6 / Alert, bot, teszt és export",
       "owner": "OBS stream-eszközök; AUT workflow és INT provider event külön",
@@ -12916,7 +12916,7 @@
       "title": "Overlay preview/export/version.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1464
+        "line": 1466
       },
       "surface": "49.6 / Alert, bot, teszt és export",
       "owner": "OBS stream-eszközök; AUT workflow és INT provider event külön",
@@ -12939,7 +12939,7 @@
       "title": "Schedule item CRUD.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1467
+        "line": 1469
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13016,7 +13016,7 @@
       "title": "Calendar/list/upcoming/past views with site-scoped search/filter/sort/pagination.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1468
+        "line": 1470
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13093,7 +13093,7 @@
       "title": "Timezone and daylight-saving correctness.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1469
+        "line": 1471
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13170,7 +13170,7 @@
       "title": "Recurrence and series edit scopes.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1470
+        "line": 1472
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13193,7 +13193,7 @@
       "title": "Postponed/cancelled/completed/live states.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1471
+        "line": 1473
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13270,7 +13270,7 @@
       "title": "Schedule conflict detection.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1472
+        "line": 1474
       },
       "surface": "49.5 / Stream Planner / Adásrend",
       "owner": "SCH schedule_items kanonikus állapot",
@@ -13293,7 +13293,7 @@
       "title": "Twitch schedule sync/manual override.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1473
+        "line": 1475
       },
       "surface": "49.5 / Sync, következő adás és publikus projekció",
       "owner": "SCH adatgazda; INT Twitch adapter; WEB/EDT olvasó",
@@ -13370,7 +13370,7 @@
       "title": "Sync status/retry/audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1474
+        "line": 1476
       },
       "surface": "49.5 / Sync, következő adás és publikus projekció",
       "owner": "SCH adatgazda; INT Twitch adapter; WEB/EDT olvasó",
@@ -13447,7 +13447,7 @@
       "title": "Next stream/countdown.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1475
+        "line": 1477
       },
       "surface": "49.5 / Sync, következő adás és publikus projekció",
       "owner": "SCH adatgazda; INT Twitch adapter; WEB/EDT olvasó",
@@ -13524,7 +13524,7 @@
       "title": "Canonical public schedule data projection/rendering contract consumed by WEB-016 and Editor schedule blocks.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1476
+        "line": 1478
       },
       "surface": "49.5 / Sync, következő adás és publikus projekció",
       "owner": "SCH adatgazda; INT Twitch adapter; WEB/EDT olvasó",
@@ -13601,7 +13601,7 @@
       "title": "Editor block binding/configuration for the canonical schedule projection; schedule data and lifecycle remain owned by SCH-001–010.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1477
+        "line": 1479
       },
       "surface": "49.5 / Sync, következő adás és publikus projekció",
       "owner": "SCH adatgazda; INT Twitch adapter; WEB/EDT olvasó",
@@ -13678,7 +13678,7 @@
       "title": "Game Profile CRUD.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1478
+        "line": 1480
       },
       "surface": "49.5 / Játékprofilok és export",
       "owner": "SCH game profile; RES artwork ID; CNT content link",
@@ -13701,7 +13701,7 @@
       "title": "Game artwork/resource linkage.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1479
+        "line": 1481
       },
       "surface": "49.5 / Játékprofilok és export",
       "owner": "SCH game profile; RES artwork ID; CNT content link",
@@ -13724,7 +13724,7 @@
       "title": "Game/content/schedule relationship.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1480
+        "line": 1482
       },
       "surface": "49.5 / Játékprofilok és export",
       "owner": "SCH game profile; RES artwork ID; CNT content link",
@@ -13747,7 +13747,7 @@
       "title": "iCal/export and later notifications.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1481
+        "line": 1483
       },
       "surface": "49.5 / Játékprofilok és export",
       "owner": "SCH game profile; RES artwork ID; CNT content link",
@@ -13770,7 +13770,7 @@
       "title": "Canonical content item schema.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1484
+        "line": 1486
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13793,7 +13793,7 @@
       "title": "VOD import and metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1485
+        "line": 1487
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13816,7 +13816,7 @@
       "title": "Clip/highlight/Short management.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1486
+        "line": 1488
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13839,7 +13839,7 @@
       "title": "YouTube/TikTok video feed.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1487
+        "line": 1489
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13862,7 +13862,7 @@
       "title": "Content-library tags/categories/collections/playlists; excludes product-catalog taxonomy and asset-library folders.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1488
+        "line": 1490
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13885,7 +13885,7 @@
       "title": "Search/filter/sort/pagination/bulk actions over canonical content records only.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1489
+        "line": 1491
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13908,7 +13908,7 @@
       "title": "Duplicate detection and external IDs.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1490
+        "line": 1492
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13931,7 +13931,7 @@
       "title": "Featured/related content.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1491
+        "line": 1493
       },
       "surface": "49.8 / Tartalomkönyvtár",
       "owner": "CNT content records; RES binary asset",
@@ -13954,7 +13954,7 @@
       "title": "Content calendar.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1492
+        "line": 1494
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -13977,7 +13977,7 @@
       "title": "Ideas/drafts/scripts/briefs.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1493
+        "line": 1495
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14000,7 +14000,7 @@
       "title": "Platform-specific title/description/tag variants.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1494
+        "line": 1496
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14023,7 +14023,7 @@
       "title": "Thumbnail and media asset workflow.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1495
+        "line": 1497
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14046,7 +14046,7 @@
       "title": "Publishing queue and schedule.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1496
+        "line": 1498
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14069,7 +14069,7 @@
       "title": "Publish status/retry/partial success.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1497
+        "line": 1499
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14092,7 +14092,7 @@
       "title": "Approval workflow and public publish gate.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1498
+        "line": 1500
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14115,7 +14115,7 @@
       "title": "Campaign linkage and content attribution.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1499
+        "line": 1501
       },
       "surface": "49.8 / Naptár és publikálás",
       "owner": "CNT content workflow; CAM kampányreferencia",
@@ -14138,7 +14138,7 @@
       "title": "Short-form export preparation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1500
+        "line": 1502
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14161,7 +14161,7 @@
       "title": "Content-domain transcript/chapter/highlight artifact metadata and review lifecycle; AI suggestions originate in AI-014 and are stored through the content API.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1501
+        "line": 1503
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14184,7 +14184,7 @@
       "title": "Editor block binding/configuration for the canonical content feed; content records and publishing lifecycle remain owned by CNT-001–018/020–022.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1502
+        "line": 1504
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14207,7 +14207,7 @@
       "title": "Canonical published-content public feed/projection and query contract; WEB-017 owns the public page route/shell.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1503
+        "line": 1505
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14230,7 +14230,7 @@
       "title": "Timeline-based content editing/render pipeline: trim/split/crop/reframe, aspect ratio, audio, captions, transitions, brand overlay and export.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1504
+        "line": 1506
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14253,7 +14253,7 @@
       "title": "Content rights/consent/expiry/takedown lifecycle for music, video, guests and third-party assets.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1505
+        "line": 1507
       },
       "surface": "49.8 / Szerkesztés, feed és jogok",
       "owner": "CNT edit/render és rights; AI javaslat külön; WEB csak publikus route",
@@ -14276,7 +14276,7 @@
       "title": "External community links.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1508
+        "line": 1510
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14299,7 +14299,7 @@
       "title": "Discord community entry point.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1509
+        "line": 1511
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14322,7 +14322,7 @@
       "title": "Community posts.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1510
+        "line": 1512
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14345,7 +14345,7 @@
       "title": "Polls and voting.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1511
+        "line": 1513
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14368,7 +14368,7 @@
       "title": "Events and RSVP.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1512
+        "line": 1514
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14391,7 +14391,7 @@
       "title": "Member profiles and follows later.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1513
+        "line": 1515
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14414,7 +14414,7 @@
       "title": "Comments/reactions later.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1514
+        "line": 1516
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14437,7 +14437,7 @@
       "title": "Clip submission.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1515
+        "line": 1517
       },
       "surface": "49.9 / Közösségi tartalom és aktivitás",
       "owner": "COM interaction; INT Discord connection",
@@ -14460,7 +14460,7 @@
       "title": "Moderation/report/ban/role.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1516
+        "line": 1518
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14483,7 +14483,7 @@
       "title": "Badges/reputation/challenges later.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1517
+        "line": 1519
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14506,7 +14506,7 @@
       "title": "Notifications and delivery status.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1518
+        "line": 1520
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14529,7 +14529,7 @@
       "title": "Abuse/spam/rate-limit controls.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1519
+        "line": 1521
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14552,7 +14552,7 @@
       "title": "Community/public-surface member-only visibility gate; consumes entitlement decisions owned by SUP-006.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1520
+        "line": 1522
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14575,7 +14575,7 @@
       "title": "Founding Supporters opt-in listing.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1521
+        "line": 1523
       },
       "surface": "49.9 / Moderáció és hozzáférés",
       "owner": "COM moderation; SUP entitlement; NTF delivery",
@@ -14598,7 +14598,7 @@
       "title": "Email signup/consent/subscriber list.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1522
+        "line": 1524
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14621,7 +14621,7 @@
       "title": "Segmentation/newsletter/automation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1523
+        "line": 1525
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14644,7 +14644,7 @@
       "title": "Unsubscribe/suppression/export/delete.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1524
+        "line": 1526
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14667,7 +14667,7 @@
       "title": "Public/member/private visibility policy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1525
+        "line": 1527
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14690,7 +14690,7 @@
       "title": "Fan account identity, profile/preferences and account export/delete lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1526
+        "line": 1528
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14713,7 +14713,7 @@
       "title": "Community rules, age/content policy and enforcement lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1527
+        "line": 1529
       },
       "surface": "49.9 / Feliratkozók és fan account",
       "owner": "COM audience consent/profile; SEC identity és AUT workflow külön",
@@ -14736,7 +14736,7 @@
       "title": "Product catalog.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1530
+        "line": 1532
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14759,7 +14759,7 @@
       "title": "Product variants/SKU/price/currency.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1531
+        "line": 1533
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14782,7 +14782,7 @@
       "title": "Product-catalog categories/collections/tags; excludes content-library and asset-library taxonomies.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1532
+        "line": 1534
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14805,7 +14805,7 @@
       "title": "Product media and SEO.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1533
+        "line": 1535
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14828,7 +14828,7 @@
       "title": "Physical/digital/bundle/preorder/limited drop.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1534
+        "line": 1536
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14851,7 +14851,7 @@
       "title": "Inventory/fulfillment abstraction.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1535
+        "line": 1537
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14874,7 +14874,7 @@
       "title": "Storefront listing/detail/search/filter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1536
+        "line": 1538
       },
       "surface": "49.10 / Katalógus és storefront",
       "owner": "STO product/price/inventory; RES media",
@@ -14897,7 +14897,7 @@
       "title": "Store-specific cart/checkout provider adapter; owns checkout workflow integration, while generic provider lifecycle is defined by INT-001.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1537
+        "line": 1539
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -14920,7 +14920,7 @@
       "title": "Order lifecycle/payment status.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1538
+        "line": 1540
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -14943,7 +14943,7 @@
       "title": "Fulfillment/tracking/cancellation/refund.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1539
+        "line": 1541
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -14966,7 +14966,7 @@
       "title": "Coupons/promotions/gift cards.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1540
+        "line": 1542
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -14989,7 +14989,7 @@
       "title": "Digital purchase entitlement.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1541
+        "line": 1543
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -15012,7 +15012,7 @@
       "title": "Secure download/access delivery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1542
+        "line": 1544
       },
       "surface": "49.10 / Checkout, rendelés és digitális delivery",
       "owner": "STO order/payment/digital purchase; INT adapter",
@@ -15035,7 +15035,7 @@
       "title": "Tax/shipping/VAT/invoice integration review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1543
+        "line": 1545
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15058,7 +15058,7 @@
       "title": "Customer account/history where needed.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1544
+        "line": 1546
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15081,7 +15081,7 @@
       "title": "Abandoned cart later.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1545
+        "line": 1547
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15104,7 +15104,7 @@
       "title": "Product/collection Editor blocks.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1546
+        "line": 1548
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15127,7 +15127,7 @@
       "title": "Provider webhook idempotency and audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1547
+        "line": 1549
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15150,7 +15150,7 @@
       "title": "Merchant-of-record/provider decision.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1548
+        "line": 1550
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15173,7 +15173,7 @@
       "title": "Store analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1549
+        "line": 1551
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15196,7 +15196,7 @@
       "title": "Payment/tax/VAT/invoicing/consumer-rights compliance decision and provider integration gate.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1550
+        "line": 1552
       },
       "surface": "49.10 / Megfelelőség, riport és provider",
       "owner": "STO compliance/merchant workflow; ANL aggregáció külön",
@@ -15219,7 +15219,7 @@
       "title": "Support/tip links and provider.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1553
+        "line": 1555
       },
       "surface": "49.11 / Támogatás és célok",
       "owner": "SUP support/tip provider státusz",
@@ -15242,7 +15242,7 @@
       "title": "Donation/tip state where available.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1554
+        "line": 1556
       },
       "surface": "49.11 / Támogatás és célok",
       "owner": "SUP support/tip provider státusz",
@@ -15265,7 +15265,7 @@
       "title": "Supporter goals and progress.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1555
+        "line": 1557
       },
       "surface": "49.11 / Támogatás és célok",
       "owner": "SUP support/tip provider státusz",
@@ -15288,7 +15288,7 @@
       "title": "Membership tiers and billing period.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1556
+        "line": 1558
       },
       "surface": "49.11 / Tagság és entitlement",
       "owner": "SUP membership billing és entitlement",
@@ -15311,7 +15311,7 @@
       "title": "Membership perk/entitlement definition; community and public surfaces enforce access through COM-013/COM-018.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1557
+        "line": 1559
       },
       "surface": "49.11 / Tagság és entitlement",
       "owner": "SUP membership billing és entitlement",
@@ -15334,7 +15334,7 @@
       "title": "Entitlement lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1558
+        "line": 1560
       },
       "surface": "49.11 / Tagság és entitlement",
       "owner": "SUP membership billing és entitlement",
@@ -15357,7 +15357,7 @@
       "title": "Membership renewal/cancel/failed payment.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1559
+        "line": 1561
       },
       "surface": "49.11 / Tagság és entitlement",
       "owner": "SUP membership billing és entitlement",
@@ -15380,7 +15380,7 @@
       "title": "Refund/chargeback entitlement handling.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1560
+        "line": 1562
       },
       "surface": "49.11 / Tagság és entitlement",
       "owner": "SUP membership billing és entitlement",
@@ -15403,7 +15403,7 @@
       "title": "Discord role sync from entitlement.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1561
+        "line": 1563
       },
       "surface": "49.11 / Perks és külső szinkron",
       "owner": "SUP entitlement; INT Discord adapter; STO discount külön",
@@ -15426,7 +15426,7 @@
       "title": "Supporter history and opt-in public listing.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1562
+        "line": 1564
       },
       "surface": "49.11 / Perks és külső szinkron",
       "owner": "SUP entitlement; INT Discord adapter; STO discount külön",
@@ -15449,7 +15449,7 @@
       "title": "Membership entitlement rules for content/events; COM and WEB surfaces consume these rules without duplicating entitlement state.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1563
+        "line": 1565
       },
       "surface": "49.11 / Perks és külső szinkron",
       "owner": "SUP entitlement; INT Discord adapter; STO discount külön",
@@ -15472,7 +15472,7 @@
       "title": "Member discount/exclusive drop.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1564
+        "line": 1566
       },
       "surface": "49.11 / Perks és külső szinkron",
       "owner": "SUP entitlement; INT Discord adapter; STO discount külön",
@@ -15495,7 +15495,7 @@
       "title": "Analytics event taxonomy/naming/schema governance for measurement and reporting; excludes workflow trigger execution.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1568
+        "line": 1570
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15518,7 +15518,7 @@
       "title": "Privacy-safe web analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1569
+        "line": 1571
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15541,7 +15541,7 @@
       "title": "Stream analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1570
+        "line": 1572
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15564,7 +15564,7 @@
       "title": "Content/platform analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1571
+        "line": 1573
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15587,7 +15587,7 @@
       "title": "Commerce analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1572
+        "line": 1574
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15610,7 +15610,7 @@
       "title": "Community analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1573
+        "line": 1575
       },
       "surface": "49.13 / Adatforrások és mérőszámok",
       "owner": "ANL mérési séma/aggregáció; forrás üzleti domain",
@@ -15633,7 +15633,7 @@
       "title": "Date range/comparison/filter/export.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1574
+        "line": 1576
       },
       "surface": "49.13 / Riport, minőség és riasztás",
       "owner": "ANL report/anomaly; NTF delivery külön",
@@ -15656,7 +15656,7 @@
       "title": "Freshness/source/unit/missing-data state.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1575
+        "line": 1577
       },
       "surface": "49.13 / Riport, minőség és riasztás",
       "owner": "ANL report/anomaly; NTF delivery külön",
@@ -15679,7 +15679,7 @@
       "title": "Consent/retention/bot filtering.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1576
+        "line": 1578
       },
       "surface": "49.13 / Riport, minőség és riasztás",
       "owner": "ANL report/anomaly; NTF delivery külön",
@@ -15702,7 +15702,7 @@
       "title": "Anomaly detection, thresholds and explainable alerts.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1577
+        "line": 1579
       },
       "surface": "49.13 / Riport, minőség és riasztás",
       "owner": "ANL report/anomaly; NTF delivery külön",
@@ -15725,7 +15725,7 @@
       "title": "Campaign CRUD/status/goals.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1579
+        "line": 1581
       },
       "surface": "49.12 / Kampány és media kit",
       "owner": "CAM campaign/attribution; CNT/STO/RES csak referencia",
@@ -15748,7 +15748,7 @@
       "title": "Campaign links/UTM/attribution.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1580
+        "line": 1582
       },
       "surface": "49.12 / Kampány és media kit",
       "owner": "CAM campaign/attribution; CNT/STO/RES csak referencia",
@@ -15771,7 +15771,7 @@
       "title": "Campaign asset/content/product relationships.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1581
+        "line": 1583
       },
       "surface": "49.12 / Kampány és media kit",
       "owner": "CAM campaign/attribution; CNT/STO/RES csak referencia",
@@ -15794,7 +15794,7 @@
       "title": "Media kit generation/export.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1582
+        "line": 1584
       },
       "surface": "49.12 / Kampány és media kit",
       "owner": "CAM campaign/attribution; CNT/STO/RES csak referencia",
@@ -15817,7 +15817,7 @@
       "title": "Brand lead/deal/rate card.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1583
+        "line": 1585
       },
       "surface": "49.12 / Deal, deliverable és üzleti pénzügy",
       "owner": "CAM lead/deal; pénzügyi provider külön gate",
@@ -15840,7 +15840,7 @@
       "title": "Deliverables/deadlines/reminders.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1584
+        "line": 1586
       },
       "surface": "49.12 / Deal, deliverable és üzleti pénzügy",
       "owner": "CAM lead/deal; pénzügyi provider külön gate",
@@ -15863,7 +15863,7 @@
       "title": "Sponsor campaign analytics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1585
+        "line": 1587
       },
       "surface": "49.12 / Deal, deliverable és üzleti pénzügy",
       "owner": "CAM lead/deal; pénzügyi provider külön gate",
@@ -15886,7 +15886,7 @@
       "title": "Private business documents and permission.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1586
+        "line": 1588
       },
       "surface": "49.12 / Deal, deliverable és üzleti pénzügy",
       "owner": "CAM lead/deal; pénzügyi provider külön gate",
@@ -15909,7 +15909,7 @@
       "title": "Invoice/payment status only after business/legal review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1587
+        "line": 1589
       },
       "surface": "49.12 / Deal, deliverable és üzleti pénzügy",
       "owner": "CAM lead/deal; pénzügyi provider külön gate",
@@ -15932,7 +15932,7 @@
       "title": "Automation trigger-event catalog and event-to-workflow routing contract; consumes domain events and does not define analytics measurement taxonomy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1590
+        "line": 1592
       },
       "surface": "49.14 / Trigger, szabály és action",
       "owner": "AUT workflow engine; domain event producer külön",
@@ -15955,7 +15955,7 @@
       "title": "Trigger catalogue.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1591
+        "line": 1593
       },
       "surface": "49.14 / Trigger, szabály és action",
       "owner": "AUT workflow engine; domain event producer külön",
@@ -15978,7 +15978,7 @@
       "title": "Condition/filter rules.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1592
+        "line": 1594
       },
       "surface": "49.14 / Trigger, szabály és action",
       "owner": "AUT workflow engine; domain event producer külön",
@@ -16001,7 +16001,7 @@
       "title": "Automation action catalog and server-side permission checks for workflow execution; page interaction schemas remain in EDT-039.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1593
+        "line": 1595
       },
       "surface": "49.14 / Trigger, szabály és action",
       "owner": "AUT workflow engine; domain event producer külön",
@@ -16024,7 +16024,7 @@
       "title": "Delay/schedule and timezone.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1594
+        "line": 1596
       },
       "surface": "49.14 / Trigger, szabály és action",
       "owner": "AUT workflow engine; domain event producer külön",
@@ -16047,7 +16047,7 @@
       "title": "Idempotency/deduplication.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1595
+        "line": 1597
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16070,7 +16070,7 @@
       "title": "Retry/backoff/dead-letter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1596
+        "line": 1598
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16093,7 +16093,7 @@
       "title": "Automation execution/run history and workflow-specific diagnostics; security/privacy audit events are owned by SEC-010.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1597
+        "line": 1599
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16116,7 +16116,7 @@
       "title": "Dry-run/preview/approval.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1598
+        "line": 1600
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16139,7 +16139,7 @@
       "title": "Enable/pause/version/clone.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1599
+        "line": 1601
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16162,7 +16162,7 @@
       "title": "Cycle detection and rate limits.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1600
+        "line": 1602
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16185,7 +16185,7 @@
       "title": "Provider outage and recovery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1601
+        "line": 1603
       },
       "surface": "49.14 / Futás, idempotencia és recovery",
       "owner": "AUT run state/dead-letter; SEC audit külön",
@@ -16208,7 +16208,7 @@
       "title": "Automation templates.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1602
+        "line": 1604
       },
       "surface": "49.14 / Sablon és cross-domain művelet",
       "owner": "AUT workflow template/action adapter; cél-domain adatgazda",
@@ -16231,7 +16231,7 @@
       "title": "Safe cross-domain actions.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1603
+        "line": 1605
       },
       "surface": "49.14 / Sablon és cross-domain művelet",
       "owner": "AUT workflow template/action adapter; cél-domain adatgazda",
@@ -16254,7 +16254,7 @@
       "title": "AI model/provider registry, model capabilities and lifecycle; excludes external social/streaming integration capabilities in INT-018.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1606
+        "line": 1608
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16277,7 +16277,7 @@
       "title": "AI prompt/instruction template versioning and evaluation; excludes visual design and page-template lifecycle in DSN-014.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1607
+        "line": 1609
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16300,7 +16300,7 @@
       "title": "Intent and task planner.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1608
+        "line": 1610
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16323,7 +16323,7 @@
       "title": "Context selection and privacy filter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1609
+        "line": 1611
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16346,7 +16346,7 @@
       "title": "Structured action schema.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1610
+        "line": 1612
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16369,7 +16369,7 @@
       "title": "Permission/ownership checker.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1611
+        "line": 1613
       },
       "surface": "49.15 / Modellek, promptok és tervező",
       "owner": "AI provider/prompt registry; INT social registry külön",
@@ -16392,7 +16392,7 @@
       "title": "Diff/preview/approval workflow.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1612
+        "line": 1614
       },
       "surface": "49.15 / Jóváhagyás, végrehajtás és audit",
       "owner": "AI approval/action orchestration; cél-domain API tulajdonos",
@@ -16415,7 +16415,7 @@
       "title": "Execute through canonical API/commands.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1613
+        "line": 1615
       },
       "surface": "49.15 / Jóváhagyás, végrehajtás és audit",
       "owner": "AI approval/action orchestration; cél-domain API tulajdonos",
@@ -16438,7 +16438,7 @@
       "title": "Verification/audit/version/rollback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1614
+        "line": 1616
       },
       "surface": "49.15 / Jóváhagyás, végrehajtás és audit",
       "owner": "AI approval/action orchestration; cél-domain API tulajdonos",
@@ -16461,7 +16461,7 @@
       "title": "Cost/quota/usage/error tracking.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1615
+        "line": 1617
       },
       "surface": "49.15 / Jóváhagyás, végrehajtás és audit",
       "owner": "AI approval/action orchestration; cél-domain API tulajdonos",
@@ -16484,7 +16484,7 @@
       "title": "Website structure/content assistant.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1616
+        "line": 1618
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16507,7 +16507,7 @@
       "title": "SEO/accessibility/localization suggestions.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1617
+        "line": 1619
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16530,7 +16530,7 @@
       "title": "Content title/script/description/thumbnail brief.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1618
+        "line": 1620
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16553,7 +16553,7 @@
       "title": "AI-generated transcript/chapter/highlight/clip candidates with source timestamps and confidence; does not own canonical content records or rights metadata.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1619
+        "line": 1621
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16576,7 +16576,7 @@
       "title": "Stream diagnostics/summary where supported.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1620
+        "line": 1622
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16599,7 +16599,7 @@
       "title": "Specialist agent roles under shared permissions.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1621
+        "line": 1623
       },
       "surface": "49.15 / Specializált asszisztensek",
       "owner": "AI javaslat; WEB/CNT/SCH kanonikus adatok",
@@ -16622,7 +16622,7 @@
       "title": "AI Control Center and approval queue.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1622
+        "line": 1624
       },
       "surface": "49.15 / AI Control Center és multimodalitás",
       "owner": "AI queue/provider/cost policy; RES/CNT kimeneti tárolás",
@@ -16645,7 +16645,7 @@
       "title": "Prompt injection and untrusted content tests.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1623
+        "line": 1625
       },
       "surface": "49.15 / AI Control Center és multimodalitás",
       "owner": "AI queue/provider/cost policy; RES/CNT kimeneti tárolás",
@@ -16668,7 +16668,7 @@
       "title": "Human approval for public/destructive/financial action.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1624
+        "line": 1626
       },
       "surface": "49.15 / AI Control Center és multimodalitás",
       "owner": "AI queue/provider/cost policy; RES/CNT kimeneti tárolás",
@@ -16691,7 +16691,7 @@
       "title": "AI-free fallback for all critical manual workflows.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1625
+        "line": 1627
       },
       "surface": "49.15 / AI Control Center és multimodalitás",
       "owner": "AI queue/provider/cost policy; RES/CNT kimeneti tárolás",
@@ -16714,7 +16714,7 @@
       "title": "Multimodal image/audio/video generation provider adapters, rights/safety checks, cost controls and human review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1626
+        "line": 1628
       },
       "surface": "49.15 / AI Control Center és multimodalitás",
       "owner": "AI queue/provider/cost policy; RES/CNT kimeneti tárolás",
@@ -16737,7 +16737,7 @@
       "title": "Authentication/session lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1630
+        "line": 1632
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16774,7 +16774,7 @@
       "title": "Server-side RBAC and ownership.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1631
+        "line": 1633
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16813,7 +16813,7 @@
       "title": "Cross-domain server-side site/workspace/tenant isolation invariant; TEAM-001/TEAM-005 provide workspace selection and multi-site workflows but do not replace authorization.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1632
+        "line": 1634
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16850,7 +16850,7 @@
       "title": "OAuth/CSRF/session security.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1633
+        "line": 1635
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16889,7 +16889,7 @@
       "title": "XSS/sanitization/safe embeds.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1634
+        "line": 1636
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16929,7 +16929,7 @@
       "title": "SSRF/open redirect/injection defenses.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1635
+        "line": 1637
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16965,7 +16965,7 @@
       "title": "Rate limiting and abuse protection.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1636
+        "line": 1638
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -16988,7 +16988,7 @@
       "title": "Secret storage/redaction/rotation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1637
+        "line": 1639
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -17027,7 +17027,7 @@
       "title": "Cross-domain webhook signature/replay security requirement and negative-test contract; provider-specific implementation is owned by INT-017.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1638
+        "line": 1640
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -17050,7 +17050,7 @@
       "title": "Cross-domain security/privacy audit events and redaction/retention controls; workflow execution detail remains in AUT-008.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1639
+        "line": 1641
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -17089,7 +17089,7 @@
       "title": "Consent/retention/export/delete.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1640
+        "line": 1642
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -17112,7 +17112,7 @@
       "title": "MFA/2FA and future SSO lifecycle, recovery and suspicious-authentication controls.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1641
+        "line": 1643
       },
       "surface": "49.19 / Biztonság és hozzáférés",
       "owner": "SEC központi authorization és privacy policy",
@@ -17135,7 +17135,7 @@
       "title": "Health/deploy version.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1643
+        "line": 1645
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17169,7 +17169,7 @@
       "title": "Structured logs/correlation IDs.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1644
+        "line": 1646
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17203,7 +17203,7 @@
       "title": "Error tracking/alerting.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1645
+        "line": 1647
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17226,7 +17226,7 @@
       "title": "Migration preflight/integrity.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1646
+        "line": 1648
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17260,7 +17260,7 @@
       "title": "Operational backup/export/restore capability and runbook; QA-007 only verifies it through tests/evidence.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1647
+        "line": 1649
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17294,7 +17294,7 @@
       "title": "Recovery drill and runbook.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1648
+        "line": 1650
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17328,7 +17328,7 @@
       "title": "Diagnostics report.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1649
+        "line": 1651
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17362,7 +17362,7 @@
       "title": "Performance baseline/cache/query monitoring.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1650
+        "line": 1652
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17385,7 +17385,7 @@
       "title": "Rollback and incident procedure.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1651
+        "line": 1653
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17419,7 +17419,7 @@
       "title": "Dependency/license/CVE review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1652
+        "line": 1654
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17442,7 +17442,7 @@
       "title": "Background-job/realtime runtime selection and lifecycle, only where justified.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1653
+        "line": 1655
       },
       "surface": "49.19 / Üzemeltetés és diagnosztika",
       "owner": "OPS telemetria, migráció és helyreállítás",
@@ -17465,7 +17465,7 @@
       "title": "Translation key/fallback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1657
+        "line": 1659
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17488,7 +17488,7 @@
       "title": "Locale-aware dates/numbers/currency/timezone.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1658
+        "line": 1660
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17511,7 +17511,7 @@
       "title": "Page/content/navigation translation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1659
+        "line": 1661
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17534,7 +17534,7 @@
       "title": "Localized SEO/hreflang/canonical.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1660
+        "line": 1662
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17557,7 +17557,7 @@
       "title": "Translation completeness status, locale preview and safe publish policy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1661
+        "line": 1663
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17580,7 +17580,7 @@
       "title": "AI-assisted translation workflow with explicit human review/approval and audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1662
+        "line": 1664
       },
       "surface": "49.19 / Nyelvek; 49.2/49.8 tartalom",
       "owner": "LOC locale policy; WEB/CNT lokalizált rekord",
@@ -17603,7 +17603,7 @@
       "title": "Workspace/site switcher UI and active-scope selection; server-side isolation and authorization remain owned by SEC-002–003.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1664
+        "line": 1666
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17626,7 +17626,7 @@
       "title": "Invite/accept/revoke.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1665
+        "line": 1667
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17649,7 +17649,7 @@
       "title": "Roles and granular permissions.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1666
+        "line": 1668
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17681,7 +17681,7 @@
       "title": "Approval/review/activity feed.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1667
+        "line": 1669
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17704,7 +17704,7 @@
       "title": "Multi-site workspace/product workflows; isolation enforcement is a security invariant owned by SEC-003.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1668
+        "line": 1670
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17736,7 +17736,7 @@
       "title": "SaaS billing/plan entitlements/quota.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1669
+        "line": 1671
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17759,7 +17759,7 @@
       "title": "Agency/studio client workspaces, shared templates, client-scoped brand and approval workflow.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1670
+        "line": 1672
       },
       "surface": "49.22 / Csapatok és workspace",
       "owner": "TEAM workflow; SEC tenant enforcement",
@@ -17782,7 +17782,7 @@
       "title": "Extension manifest/permissions.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1672
+        "line": 1674
       },
       "surface": "49.21 / Marketplace",
       "owner": "MKT extension lifecycle; DSN sablon és INT adapter külön",
@@ -17805,7 +17805,7 @@
       "title": "Extension install/update/uninstall/migration.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1673
+        "line": 1675
       },
       "surface": "49.21 / Marketplace",
       "owner": "MKT extension lifecycle; DSN sablon és INT adapter külön",
@@ -17828,7 +17828,7 @@
       "title": "Theme/block/template/overlay marketplace.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1674
+        "line": 1676
       },
       "surface": "49.21 / Marketplace",
       "owner": "MKT extension lifecycle; DSN sablon és INT adapter külön",
@@ -17851,7 +17851,7 @@
       "title": "License/attribution/version/review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1675
+        "line": 1677
       },
       "surface": "49.21 / Marketplace",
       "owner": "MKT extension lifecycle; DSN sablon és INT adapter külön",
@@ -17874,7 +17874,7 @@
       "title": "Marketplace payment/revenue-share after legal review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1676
+        "line": 1678
       },
       "surface": "49.21 / Marketplace",
       "owner": "MKT extension lifecycle; DSN sablon és INT adapter külön",
@@ -17897,7 +17897,7 @@
       "title": "Typecheck/build/CI gates.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1678
+        "line": 1680
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -17929,7 +17929,7 @@
       "title": "Domain/API/integration tests.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1679
+        "line": 1681
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -17961,7 +17961,7 @@
       "title": "Ownership/security negative tests.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1680
+        "line": 1682
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -17993,7 +17993,7 @@
       "title": "Browser/device responsive and visual-regression acceptance.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1681
+        "line": 1683
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18025,7 +18025,7 @@
       "title": "Public SEO/accessibility/performance audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1682
+        "line": 1684
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18057,7 +18057,7 @@
       "title": "Production smoke and runtime verification.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1683
+        "line": 1685
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18089,7 +18089,7 @@
       "title": "Test/acceptance gate and evidence for backup/restore/rollback; does not implement backup operations.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1684
+        "line": 1686
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18121,7 +18121,7 @@
       "title": "End-to-end creator journey.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1685
+        "line": 1687
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18153,7 +18153,7 @@
       "title": "User acceptance and evidence log.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1686
+        "line": 1688
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18185,7 +18185,7 @@
       "title": "Continuous benchmark and feature-discovery review.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1687
+        "line": 1689
       },
       "surface": "Keresztmodulú minőségkapu, nem külön Admin-főmenü",
       "owner": "QA teszt- és evidence gate; implementáció a cél-domainben",
@@ -18208,7 +18208,7 @@
       "title": "Canonical site settings schema és CRUD lifecycle.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1697
+        "line": 1699
       },
       "surface": "49.19 / Site settings",
       "owner": "SET canonical site config; SEC secret és WEB publikus projekció",
@@ -18238,7 +18238,7 @@
       "title": "Site ownership/scope és multi-site kompatibilitás.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1698
+        "line": 1700
       },
       "surface": "49.19 / Site settings",
       "owner": "SET canonical site config; SEC secret és WEB publikus projekció",
@@ -18268,7 +18268,7 @@
       "title": "Public-safe settings projection és secret/private mezők kizárása.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1699
+        "line": 1701
       },
       "surface": "49.19 / Site settings",
       "owner": "SET canonical site config; SEC secret és WEB publikus projekció",
@@ -18298,7 +18298,7 @@
       "title": "Custom domain lifecycle, verification, DNS/SSL status, primary-domain transition and canonical URL.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1700
+        "line": 1702
       },
       "surface": "49.19 / Site settings",
       "owner": "SET canonical site config; SEC secret és WEB publikus projekció",
@@ -18328,7 +18328,7 @@
       "title": "Canonical data source registry és provider/domain adapter.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1703
+        "line": 1705
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18351,7 +18351,7 @@
       "title": "Binding schema, type validation és resource/field compatibility.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1704
+        "line": 1706
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18416,7 +18416,7 @@
       "title": "Whitelisted filter/sort/transform/limit/pagination for bound data queries; not a replacement for module-specific library search.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1705
+        "line": 1707
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18439,7 +18439,7 @@
       "title": "Feltételes rendering és adatfüggő visibility.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1706
+        "line": 1708
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18462,7 +18462,7 @@
       "title": "Runtime state machine for dynamic data bindings (loading/empty/error/partial/stale); shared visual presentation may use ADM-008.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1707
+        "line": 1709
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18502,7 +18502,7 @@
       "title": "Cache policy, freshness, invalidation és stale fallback.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1708
+        "line": 1710
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18542,7 +18542,7 @@
       "title": "Permission, site scope és published-only data boundary.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1709
+        "line": 1711
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18582,7 +18582,7 @@
       "title": "Binding diagnostics, preview, invalid-reference report és recovery.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1710
+        "line": 1712
       },
       "surface": "49.2 / CMS és dinamikus adatbinding",
       "owner": "DYN binding schema; üzleti adat a cél-domainben",
@@ -18605,7 +18605,7 @@
       "title": "Per-page title, description, canonical URL és robots policy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1713
+        "line": 1715
       },
       "surface": "49.2 / SEO és publikálás",
       "owner": "SEO metadata policy; WEB route/publication",
@@ -18635,7 +18635,7 @@
       "title": "Open Graph, X/Twitter card és social preview/image validation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1714
+        "line": 1716
       },
       "surface": "49.2 / SEO és publikálás",
       "owner": "SEO metadata policy; WEB route/publication",
@@ -18665,7 +18665,7 @@
       "title": "Validált structured data/schema.org, ahol releváns.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1715
+        "line": 1717
       },
       "surface": "49.2 / SEO és publikálás",
       "owner": "SEO metadata policy; WEB route/publication",
@@ -18688,7 +18688,7 @@
       "title": "Sitemap és robots.txt lifecycle, publish/cache invalidation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1716
+        "line": 1718
       },
       "surface": "49.2 / SEO és publikálás",
       "owner": "SEO metadata policy; WEB route/publication",
@@ -18718,7 +18718,7 @@
       "title": "SEO preview/diagnostics, duplicate/missing metadata és page-level audit.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1717
+        "line": 1719
       },
       "surface": "49.2 / SEO és publikálás",
       "owner": "SEO metadata policy; WEB route/publication",
@@ -18748,7 +18748,7 @@
       "title": "Public API reference, versioning, schema and deprecation policy.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1725
+        "line": 1727
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18771,7 +18771,7 @@
       "title": "API key creation, scoped permissions, one-time display, rotation, expiry and revocation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1726
+        "line": 1728
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18794,7 +18794,7 @@
       "title": "Webhook registry/tester, delivery log, signature validation and replay/retry diagnostics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1727
+        "line": 1729
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18817,7 +18817,7 @@
       "title": "Sandbox workspace and safe test fixtures/events.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1728
+        "line": 1730
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18840,7 +18840,7 @@
       "title": "SDK/client libraries, integration examples and version compatibility.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1729
+        "line": 1731
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18863,7 +18863,7 @@
       "title": "Developer quotas, rate-limit visibility and API usage diagnostics.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1730
+        "line": 1732
       },
       "surface": "49.20 / Developer Platform",
       "owner": "DEV public API/key/webhook developer lifecycle; INT provider webhook külön",
@@ -18886,7 +18886,7 @@
       "title": "Permission-aware global search over canonical domain projections.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1733
+        "line": 1735
       },
       "surface": "49.16 / Globális keresés",
       "owner": "SEARCH permission-aware index; üzleti domain source",
@@ -18909,7 +18909,7 @@
       "title": "Command palette and quick-action routing to canonical module commands.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1734
+        "line": 1736
       },
       "surface": "49.16 / Globális keresés",
       "owner": "SEARCH permission-aware index; üzleti domain source",
@@ -18932,7 +18932,7 @@
       "title": "Saved views, favorites, recent items and per-user list preferences.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1735
+        "line": 1737
       },
       "surface": "49.16 / Globális keresés",
       "owner": "SEARCH permission-aware index; üzleti domain source",
@@ -18955,7 +18955,7 @@
       "title": "Index freshness, permission/site invalidation and deletion propagation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1736
+        "line": 1738
       },
       "surface": "49.16 / Globális keresés",
       "owner": "SEARCH permission-aware index; üzleti domain source",
@@ -18978,7 +18978,7 @@
       "title": "Module-scoped search filters and safe result snippets.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1737
+        "line": 1739
       },
       "surface": "49.16 / Globális keresés",
       "owner": "SEARCH permission-aware index; üzleti domain source",
@@ -19001,7 +19001,7 @@
       "title": "In-app notification center, read/unread and source-module navigation.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1740
+        "line": 1742
       },
       "surface": "49.17 / Értesítési központ",
       "owner": "NTF delivery/preference; domain event producer külön",
@@ -19024,7 +19024,7 @@
       "title": "Delivery channel adapters and truthful sent/delivered/failed states.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1741
+        "line": 1743
       },
       "surface": "49.17 / Értesítési központ",
       "owner": "NTF delivery/preference; domain event producer külön",
@@ -19047,7 +19047,7 @@
       "title": "User preferences, digest, quiet hours and channel opt-in/out.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1742
+        "line": 1744
       },
       "surface": "49.17 / Értesítési központ",
       "owner": "NTF delivery/preference; domain event producer külön",
@@ -19070,7 +19070,7 @@
       "title": "Idempotent event-to-notification mapping, deduplication and bounded retry.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1743
+        "line": 1745
       },
       "surface": "49.17 / Értesítési központ",
       "owner": "NTF delivery/preference; domain event producer külön",
@@ -19093,7 +19093,7 @@
       "title": "Unsubscribe, retention and privacy-safe notification payload.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1744
+        "line": 1746
       },
       "surface": "49.17 / Értesítési központ",
       "owner": "NTF delivery/preference; domain event producer külön",
@@ -19116,7 +19116,7 @@
       "title": "Contextual help mapping to module/field and current feature limitations.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1747
+        "line": 1749
       },
       "surface": "49.18 / Súgó és onboarding",
       "owner": "HELP cikkek/progress; ADM csak belépés",
@@ -19143,7 +19143,7 @@
       "title": "Interactive onboarding progress, skip/restart and role/site-scoped steps.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1748
+        "line": 1750
       },
       "surface": "49.18 / Súgó és onboarding",
       "owner": "HELP cikkek/progress; ADM csak belépés",
@@ -19166,7 +19166,7 @@
       "title": "Searchable glossary, versioned documentation and canonical feature references.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1749
+        "line": 1751
       },
       "surface": "49.18 / Súgó és onboarding",
       "owner": "HELP cikkek/progress; ADM csak belépés",
@@ -19189,7 +19189,7 @@
       "title": "Troubleshooting/feedback flow with diagnostic IDs and automatic sensitive-data redaction.",
       "catalog": {
         "path": "docs/creator-master/part-01-of-12.md",
-        "line": 1750
+        "line": 1752
       },
       "surface": "49.18 / Súgó és onboarding",
       "owner": "HELP cikkek/progress; ADM csak belépés",
