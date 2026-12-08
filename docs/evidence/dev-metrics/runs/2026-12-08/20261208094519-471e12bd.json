@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208094519-471e12bd",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T09:45:19.894Z",
+  "finished_at": "2026-12-08T10:24:07.255Z",
+  "wall_seconds": 2327,
+  "paused_seconds": 0,
+  "measured_seconds": 2327,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-041 private copy deployed and verified; corrected stale cache contract on branch descendant and documented exact-SHA release; full D06/editor acceptance remains open",
+  "evidence": [
+    "docs/evidence/editor-template-private-copy-2026-12-08.json"
+  ],
+  "checks": "editor-tests,typecheck,production-smoke,plan-audit,traceability,github-ci-in-progress",
+  "started_revision": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
+  "finished_revision": "086ef36e1a538ad2bb2e64a3a8c84f55ca200565",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
