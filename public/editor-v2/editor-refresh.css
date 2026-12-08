@@ -964,6 +964,18 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .content-repeater-actions>button{min-width:44px;min-height:36px;padding:6px 8px;max-width:100%;white-space:normal}
 @media(max-width:850px){.content-repeater-actions>button,.structured-actions>button{min-height:44px;touch-action:manipulation}}
 
+/* Authored tables use a bounded, selected-cell editor beside the TSV field. */
+.content-table-tools{min-width:0;margin:10px 0;padding:10px;border:1px solid var(--editor-line);border-radius:8px}
+.content-table-tools>summary{cursor:pointer;min-height:44px;padding:8px 4px;line-height:1.55;font-weight:650;overflow-wrap:anywhere}
+.content-table-tools>.content-field-help{margin:4px 0;overflow-wrap:anywhere}
+.content-table-tools>.content-repeater-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.content-table-tools .field{display:grid;gap:4px;padding:4px 0;min-width:0;border:0}
+.content-table-tools .field select,.content-table-tools .field textarea{min-width:0;width:100%;max-width:100%;min-height:44px;box-sizing:border-box}
+.content-table-tools .field textarea{min-height:74px;resize:vertical}
+.content-table-tools fieldset{margin:10px 0 0;padding:6px;min-width:0;border:1px solid var(--editor-line);border-radius:6px}
+.content-table-tools fieldset>legend{font-size:12px;color:var(--editor-muted);padding-inline:6px}
+.content-table-tools fieldset button{min-height:44px;flex:1 1 105px}
+
 /* EDT-015: native keyboard/touch filters and bounded recent insertion shortcuts. */
 .element-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;margin:0 9px 8px;color:var(--editor-text);font-size:13px}
 .element-filters > label:first-child {grid-column:1/-1;color:var(--editor-muted)}

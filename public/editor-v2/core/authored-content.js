@@ -414,12 +414,26 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   const cancelTimer=targetId=>{const entry=pendingTimers.get(targetId);if(!entry)return;view?.clearTimeout?.(entry.timer);pendingTimers.delete(targetId)};
   const cancelTimers=()=>{for(const targetId of pendingTimers.keys())cancelTimer(targetId)};
   const cancelTimerForEvent=event=>{const target=event.target?.closest?.('[data-page-node-id]');if(target&&root.contains(target))cancelTimer(target.dataset.pageNodeId)};
+  // A dismissed tooltip stays closed even while its trigger retains focus or
+  // hover. Touch input uses an explicit toggle rather than sticky mobile hover.
+  const tooltipActive=wrapper=>Boolean(wrapper&&!wrapper.hasAttribute('data-tooltip-dismissed')&&
+    (wrapper.hasAttribute('data-tooltip-touch')?wrapper.hasAttribute('data-tooltip-open'):wrapper.matches(':hover,:focus-within')));
+  const tooltipWrapper=target=>{
+    const wrapper=target?.closest?.('.creator-tooltip');
+    return wrapper&&root.contains(wrapper)?wrapper:null;
+  };
+  const tooltipEntered=(wrapper,event)=>wrapper&&(!event.relatedTarget||!wrapper.contains(event.relatedTarget));
+  const dismissTooltip=wrapper=>{
+    wrapper.removeAttribute('data-tooltip-open');
+    wrapper.setAttribute('data-tooltip-dismissed','');
+    scheduleTooltipPosition(wrapper);
+  };
   const scheduleTooltipPosition=wrapper=>{
     if(!view||!wrapper)return;
     const request=view.requestAnimationFrame?.bind(view)||((callback)=>view.setTimeout(callback,0));
     request(()=>{
       if(!wrapper.isConnected)return;
-      if(!wrapper.matches(':hover,:focus-within')){
+      if(!tooltipActive(wrapper)){
         wrapper.removeAttribute('data-tooltip-placement');
         wrapper.style.removeProperty('--creator-tooltip-shift-x');
         wrapper.style.removeProperty('--creator-tooltip-shift-y');
@@ -451,7 +465,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     });
   };
   const refreshVisibleTooltips=()=>{
-    for(const wrapper of root.querySelectorAll('.creator-tooltip'))if(wrapper.matches(':hover,:focus-within'))scheduleTooltipPosition(wrapper);
+    for(const wrapper of root.querySelectorAll('.creator-tooltip'))if(tooltipActive(wrapper))scheduleTooltipPosition(wrapper);
   };
   const parseTabEntry=value=>{
     if(typeof value!=='string'||value.length>128)return null;
@@ -667,8 +681,40 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     scrollCarousel(context.track,desired,{instant:true});
     updateCarouselStatus(context.track);
   });
+  // Use document-level dismissal on real pages so a mouse-hover tooltip
+  // can be dismissed with Escape even if focus is elsewhere. The Editor
+  // canvas uses the existing local event boundary (no document listener per node).
+  const tooltipEventBoundary=editorCanvas?root:root.ownerDocument;
+  tooltipEventBoundary?.addEventListener?.('keydown',event=>{
+    if(event.key!=='Escape'||event.defaultPrevented)return;
+    for(const wrapper of root.querySelectorAll('.creator-tooltip'))if(tooltipActive(wrapper))dismissTooltip(wrapper);
+  });
+  tooltipEventBoundary?.addEventListener?.('pointerdown',event=>{
+    const inside=tooltipWrapper(event.target);
+    for(const wrapper of root.querySelectorAll('.creator-tooltip[data-tooltip-open]'))if(wrapper!==inside)dismissTooltip(wrapper);
+    if(inside&&event.pointerType==='touch'&&event.target?.closest?.('button')===inside.querySelector('button')){
+      inside.setAttribute('data-tooltip-touch','');
+    }
+  });
+  root.addEventListener('click',event=>{
+    const wrapper=tooltipWrapper(event.target);
+    if(!wrapper||event.target.closest('button')!==wrapper.querySelector('button'))return;
+    if(event.detail===0){
+      // Keyboard activation additionally reopens a previously dismissed tip.
+      wrapper.removeAttribute('data-tooltip-touch');
+      wrapper.removeAttribute('data-tooltip-open');
+      wrapper.removeAttribute('data-tooltip-dismissed');
+    }else if(wrapper.hasAttribute('data-tooltip-touch')){
+      if(wrapper.hasAttribute('data-tooltip-open')){dismissTooltip(wrapper);return;}
+      wrapper.removeAttribute('data-tooltip-dismissed');
+      wrapper.setAttribute('data-tooltip-open','');
+    }
+    scheduleTooltipPosition(wrapper);
+  });
   root.addEventListener('focusin',event=>{
-    scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip'));
+    const wrapper=tooltipWrapper(event.target);
+    if(tooltipEntered(wrapper,event)&&!wrapper.hasAttribute('data-tooltip-touch'))wrapper.removeAttribute('data-tooltip-dismissed');
+    scheduleTooltipPosition(wrapper);
     cancelTimerForEvent(event);const actionSource=event.target?.closest?.('[data-page-action]');
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.pageActionEvent==='focus')runPageAction(actionSource);
   });
@@ -679,7 +725,14 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const actionSource=form.closest('[data-page-node-id][data-page-action]');
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.pageActionEvent==='submit')runPageAction(actionSource);
   });
-  root.addEventListener('focusout',event=>{scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip'));if(event.target?.closest?.('.creator-tabs'))resetManualTabFocus(event)});
+  root.addEventListener('focusout',event=>{
+    const wrapper=tooltipWrapper(event.target);
+    if(tooltipEntered(wrapper,event)&&wrapper.hasAttribute('data-tooltip-touch')){
+      dismissTooltip(wrapper);wrapper.removeAttribute('data-tooltip-touch');
+    }
+    scheduleTooltipPosition(wrapper);
+    if(event.target?.closest?.('.creator-tabs'))resetManualTabFocus(event);
+  });
   root.addEventListener('pointerdown',event=>{
     cancelTimerForEvent(event);
     const control=event.target?.closest?.('button:not(:disabled),a[href]');
@@ -691,8 +744,13 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     pointerPresses.owners.set(event.pointerId,owner);owner.dataset.creatorPointerActive='1';
   });
   root.addEventListener('pointerover',event=>{
-    const tooltip=event.target?.closest?.('.creator-tooltip');
-    if(tooltip&&root.contains(tooltip)&&(event.pointerType==='mouse'||event.pointerType==='pen')&&(!event.relatedTarget||!tooltip.contains(event.relatedTarget)))scheduleTooltipPosition(tooltip);
+    const tooltip=tooltipWrapper(event.target);
+    if(tooltipEntered(tooltip,event)&&(event.pointerType==='mouse'||event.pointerType==='pen')){
+      tooltip.removeAttribute('data-tooltip-touch');
+      tooltip.removeAttribute('data-tooltip-open');
+      tooltip.removeAttribute('data-tooltip-dismissed');
+      scheduleTooltipPosition(tooltip);
+    }
     if(event.pointerType!=='mouse'&&event.pointerType!=='pen')return;
     const actionSource=event.target?.closest?.('[data-page-action]');
     if(!actionSource||!root.contains(actionSource)||actionSource.dataset.pageActionEvent!=='hover')return;

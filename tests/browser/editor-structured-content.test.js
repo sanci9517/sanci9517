@@ -1262,3 +1262,85 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
  assert.equal(await liveNode('legacyTabs').getByRole('tab').first().getAttribute('aria-selected'),'true');
  assert.deepEqual(errors,[]);
 });
+
+test('authored table offers bounded visual cell and structure editing without losing TSV or published rows',async t=>{
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,root=activePage(state).rootId;
+ const original=[['Név','Pont'],['A','10'],['B','2']];
+ execute(state,{type:'element.add',payload:{type:'table',parentId:root,authored:true,props:{header:true,rows:original}}});
+ const tableId=state.selection.primaryId;
+ let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
+ const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
+  if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser;
+ t.after(async()=>{server.closeAllConnections();if(browser)await browser.close();await new Promise(done=>server.close(done));});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');
+ const select=async()=>{
+  await editor.locator(`.node[data-node-id="${tableId}"]`).evaluate(el=>el.click());
+  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+ };
+ await select();
+ const panel=editor.locator('.content-table-tools'),row=panel.getByRole('combobox',{name:'Táblázat sora'}),column=panel.getByRole('combobox',{name:'Táblázat oszlopa'}),cell=panel.getByRole('textbox',{name:'Kiválasztott cella'}),bulk=editor.locator('.content-schema-field[data-content-key="rows"] textarea');
+ const action=name=>panel.getByRole('button',{name,exact:true}),canvas=editor.locator(`.node[data-node-id="${tableId}"] table`),publicTable=live.locator(`[data-node-id="${tableId}"] table`);
+ const renderedRows=table=>table.locator('tr').evaluateAll(rows=>rows.map(row=>[...row.cells].map(cell=>cell.textContent)));
+ await panel.waitFor();
+ assert.equal(await action('Sor törlése').isDisabled(),true,'header cannot be accidentally removed');
+ assert.equal(await action('Sor le').isDisabled(),true,'header cannot be moved into the body');
+ await row.selectOption('1');await column.selectOption('0');
+ assert.equal(await cell.inputValue(),'A');await cell.fill('Csapat A');
+ assert.equal(await bulk.inputValue(),'Név\tPont\nCsapat A\t10\nB\t2');
+ await action('Sor másolata alá').click();
+ assert.equal(await row.inputValue(),'2');assert.equal(await cell.inputValue(),'Csapat A');
+ await column.selectOption('1');await cell.fill('11');
+ await action('Sor le').click();assert.equal(await row.inputValue(),'3');
+ await action('Oszlop beszúrása utána').click();assert.equal(await column.inputValue(),'2');
+ await row.selectOption('0');await cell.fill('Megjegyzés');
+ await row.selectOption('3');await cell.fill('Kettő\tsor\n"idézet"');
+ await action('Oszlop balra').click();
+ const expected=[['Név','Megjegyzés','Pont'],['Csapat A','','10'],['B','','2'],['Csapat A','Kettő\tsor\n"idézet"','11']];
+ assert.deepEqual(await renderedRows(canvas),expected,'the Canvas responds immediately with intact cell order and newlines');
+ await action('Oszlop törlése').click();
+ assert.equal(await canvas.locator('th').count(),2);
+ await editor.locator('#undo').click();assert.deepEqual(await renderedRows(canvas),expected,'column deletion is one undoable command');
+ await editor.locator('#redo').click();assert.equal(await canvas.locator('th').count(),2);
+ await editor.locator('#undo').click();assert.deepEqual(await renderedRows(canvas),expected);
+ // The bulk textarea can reject a transient invalid shape; structural edits
+ // must not silently overwrite an unfinished or malformed paste.
+ await bulk.fill('A\tB\nC');assert.equal(await bulk.getAttribute('aria-invalid'),'true');
+ await action('Sor beszúrása alá').click();assert.deepEqual(await renderedRows(canvas),expected);
+ assert.equal(await bulk.inputValue(),'A\tB\nC','an unfinished paste is not discarded by a visual operation');
+ await bulk.press('Escape');assert.equal(await bulk.getAttribute('aria-invalid'),null);
+ // The 100 × 16 contract determines limits even for bulk-imported content.
+ const maxRows=Array.from({length:100},(_,i)=>Array.from({length:16},(_,j)=>`${i}-${j}`).join('\t')).join('\n');
+ await bulk.fill(maxRows);assert.equal(await action('Sor beszúrása alá').isDisabled(),true);assert.equal(await action('Oszlop másolata utána').isDisabled(),true);
+ await bulk.fill(expected.map(r=>r.map(value=>/["\t\n]/.test(value)?'"'+value.replaceAll('"','""')+'"':value).join('\t')).join('\n'));
+ assert.deepEqual(await renderedRows(canvas),expected);assert.equal(posts.length,0,'all visual/bulk edits stay in draft memory');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);assert.deepEqual(draft.pages[pageId].nodes[tableId].props.rows,expected);
+ await live.goto(base+'/p/test');await publicTable.waitFor();assert.deepEqual(await renderedRows(publicTable),original,'Save never exposes draft cell structure');
+ await editor.reload();await select();await row.selectOption('3');await column.selectOption('1');assert.equal(await cell.inputValue(),expected[3][1]);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);await live.reload();await publicTable.waitFor();assert.deepEqual(await renderedRows(publicTable),expected,'the separately published mobile page preserves the authored rows');
+ assert.deepEqual(errors,[]);
+});

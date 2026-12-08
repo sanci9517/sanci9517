@@ -1,8 +1,31 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261206-image-figure-v1';
-import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261115-d03-table-tsv-v2';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261206-image-figure-v1';
+import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-completion-v1';
 import {getProperty} from '../core/property-registry.js?v=20261205-runtime-parity-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261205-runtime-parity-v1';
 export {IMAGE_MIMES};
+
+// Shared pure structure operations. The canonical authored field validator
+// runs before and after each edit, including row/column and JSON-size limits.
+const TABLE_DEFINITION=CONTENT_FIELDS.table.find(field=>field.key==='rows');
+const tableActions=Object.freeze({
+  'insert-row':{allowed:r=>r.length<AUTHORED_TABLE_LIMITS.rows,edit:(r,{row})=>{r.splice(row+1,0,Array(r[0].length).fill(''));return {row:row+1}}},
+  'duplicate-row':{allowed:r=>r.length<AUTHORED_TABLE_LIMITS.rows,edit:(r,{row})=>{r.splice(row+1,0,[...r[row]]);return {row:row+1}}},
+  'row-up':{allowed:(_,{row},header)=>row>(header?1:0),edit:(r,{row})=>{[r[row-1],r[row]]=[r[row],r[row-1]];return {row:row-1}}},
+  'row-down':{allowed:(r,{row},header)=>row<r.length-1&&(!header||row>0),edit:(r,{row})=>{[r[row+1],r[row]]=[r[row],r[row+1]];return {row:row+1}}},
+  'remove-row':{allowed:(r,{row},header)=>r.length>1&&(!header||row>0),edit:(r,{row})=>{r.splice(row,1)}},
+  'insert-column':{allowed:r=>r[0].length<AUTHORED_TABLE_LIMITS.columns,edit:(r,{column})=>{r.forEach(row=>row.splice(column+1,0,''));return {column:column+1}}},
+  'duplicate-column':{allowed:r=>r[0].length<AUTHORED_TABLE_LIMITS.columns,edit:(r,{column})=>{r.forEach(row=>row.splice(column+1,0,row[column]));return {column:column+1}}},
+  'column-left':{allowed:(_,{column})=>column>0,edit:(r,{column})=>{r.forEach(row=>{[row[column-1],row[column]]=[row[column],row[column-1]]});return {column:column-1}}},
+  'column-right':{allowed:(r,{column})=>column<r[0].length-1,edit:(r,{column})=>{r.forEach(row=>{[row[column+1],row[column]]=[row[column],row[column+1]]});return {column:column+1}}},
+  'remove-column':{allowed:r=>r[0].length>1,edit:(r,{column})=>{r.forEach(row=>row.splice(column,1))}}
+});
+export function applyAuthoredTableOperation(rows,selection,action,header=false){
+  const next=normalizeContentField(TABLE_DEFINITION,rows),row=selection?.row,column=selection?.column;
+  if(!Object.hasOwn(tableActions,action)||!Number.isInteger(row)||row<0||row>=next.length||!Number.isInteger(column)||column<0||column>=next[0].length)return null;
+  const operation=tableActions[action];if(!operation.allowed(next,selection,header===true))return null;
+  const target=operation.edit(next,selection);
+  return {rows:normalizeContentField(TABLE_DEFINITION,next),row:Math.min(target?.row??row,next.length-1),column:Math.min(target?.column??column,next[0].length-1)};
+}
 
 export function pageLinkPicker(pages,input){
   const select=document.createElement('select');select.className='content-page-picker';select.setAttribute('aria-label','Belső oldal kiválasztása');
@@ -284,10 +307,13 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
   };
   // Initial update runs after the controls are mounted; refresh after edits.
   root.append(publicationNote,jump);
+  let refreshTableTools=null;
   const write=(patch,options={})=>{
     const result=apply(patch,options);
     if(result===false)throw new Error('A módosítás nem alkalmazható.');
-    Object.assign(working,structuredClone(patch));refreshPublicationNote();updateJump();return result;
+    Object.assign(working,structuredClone(patch));refreshPublicationNote();updateJump();
+    if(Object.hasOwn(patch,'header'))refreshTableTools?.();
+    return result;
   };
   const group=(fields,read,commit)=>{
     const views=new Map(),keys=new Set(fields.map(field=>field.key));
@@ -315,7 +341,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
     element.dataset.inspectorCommand='content.properties.set';
     element.dataset.inspectorKey='props.'+key;
   };
-  const control=(definition,value,save,register,path=definition.key)=>{
+  const control=(definition,value,save,register,path=definition.key,registerReady=()=>{})=>{
     const wrap=document.createElement('div');wrap.className='field content-schema-field';wrap.dataset.contentKey=definition.key;
     route(wrap,path);
     const property=definition.key==='href'&&['button','link'].includes(node.type)?getProperty('content.href'):null;
@@ -335,6 +361,7 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
     input.setAttribute('aria-label',definition.label);input.setAttribute('aria-describedby',fail.id);input.disabled=Boolean(node.locked);input.dataset.typingGroup=crypto.randomUUID();
     const rangeOutput=definition.type==='range'?document.createElement('output'):null;if(rangeOutput){rangeOutput.className='content-range-value';rangeOutput.value=String(input.value);rangeOutput.textContent=`${input.value}%`;rangeOutput.setAttribute('aria-live','polite')}
     let committed=value,composing=false,dirty=false,compositionRevision=0;
+    registerReady(()=>!composing&&!dirty);
     register(next=>{
       committed=next;dirty=false;compositionRevision++;composing=false;
       if(definition.type==='boolean')input.checked=next===true;else input.value=inspectorText(next);
@@ -470,10 +497,91 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
       });
       section.append(add);root.append(section);
     }else if(definition.type==='table'){
-      const note=document.createElement('p');note.className='content-field-help';note.textContent='Soronként egy sor, tabulátorral elválasztott cellák. Excelből másolt egyszerű táblázat is beilleszthető; az idézőjeles cellák tabulátort és sortörést is megőrizhetnek. A cellák szöveget tárolnak, képletek nem futnak.';root.append(note);
-      const rows=Array.isArray(node.props?.rows)?node.props.rows:[];
-      const tableText=serializeTableTsv(rows);
-      root.append(control({...definition,type:'textarea'},tableText,(value,group)=>save(parseTableTsv(value),group),update=>top.register(definition.key,update),'rows[][]'));
+      const rows=Array.isArray(working[definition.key])?working[definition.key]:[];
+      // A single selected-cell editor scales even to a 100 × 16 table without
+      // mounting 1,600 textareas. All visual operations and the paste field use
+      // exactly the same validated table property and undoable command path.
+      const tools=document.createElement('details');tools.className='content-table-tools';tools.open=true;
+      const summary=document.createElement('summary');summary.textContent='Táblázat vizuális szerkesztése';tools.append(summary);
+      const status=document.createElement('p');status.className='content-field-help';status.setAttribute('role','status');tools.append(status);
+      const selectors=document.createElement('div');selectors.className='content-repeater-actions';
+      const makeSelector=label=>{
+        const field=document.createElement('label');field.className='field';field.textContent=label;
+        const select=document.createElement('select');select.setAttribute('aria-label',label);field.append(select);selectors.append(field);return select;
+      };
+      const rowSelect=makeSelector('Táblázat sora'),columnSelect=makeSelector('Táblázat oszlopa');
+      tools.append(selectors);
+      let selectedRow=0,selectedColumn=0;
+      let syncTsv=()=>{},syncCell=()=>{},tsvReady=()=>true,cellReady=()=>true;
+      const validRows=()=>{try{return normalizeContentField(definition,working[definition.key])}catch{return null}};
+      const canChangeTable=()=>!node.locked&&tsvReady()&&cellReady()&&!root.querySelector('[aria-invalid="true"]');
+      const ensureReady=()=>{
+        if(canChangeTable())return;
+        throw new Error('Előbb fejezd be vagy javítsd a megkezdett táblázatszerkesztést.');
+      };
+      const cell=control({key:'rows',label:'Kiválasztott cella',type:'textarea',max:AUTHORED_TABLE_LIMITS.cellCharacters},
+        rows[0]?.[0],(value,typingGroup)=>{
+          ensureReady();const current=validRows();if(!current?.[selectedRow])throw new Error('A táblázat szerkezete hibás.');
+          current[selectedRow][selectedColumn]=value;
+          const next=normalizeContentField(definition,current);save(next,typingGroup);
+          syncTsv(serializeTableTsv(next));refreshTableTools({updateCell:false});
+        },update=>{syncCell=update},'rows[][]',ready=>{cellReady=ready});
+      // Inspector registry metadata remains on the canonical TSV field; this
+      // additional display is an alternative view, not a second schema field.
+      cell.classList.remove('content-schema-field');delete cell.dataset.contentKey;tools.append(cell);
+      const cellInput=cell.querySelector('textarea');
+      const actions=[];
+      const operationGroup=title=>{
+        const group=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent=title;group.append(legend);
+        const buttons=document.createElement('div');buttons.className='content-repeater-actions';group.append(buttons);tools.append(group);return buttons;
+      };
+      const rowActions=operationGroup('Sor műveletei'),columnActions=operationGroup('Oszlop műveletei');
+      const hasHeader=()=>working.header===true;
+      const selection=()=>({row:selectedRow,column:selectedColumn});
+      const action=(parent,label,key)=>{
+        const button=document.createElement('button');button.type='button';button.textContent=label;route(button,definition.key);
+        actions.push({button,allowed:rows=>tableActions[key].allowed(rows,selection(),hasHeader())});parent.append(button);
+        button.onclick=()=>{
+          if(button.disabled||!tools.isConnected)return;
+          try{
+            ensureReady();const operation=applyAuthoredTableOperation(working[definition.key],selection(),key,hasHeader());
+            if(!operation)return;
+            save(operation.rows,null);selectedRow=operation.row;selectedColumn=operation.column;
+            syncTsv(serializeTableTsv(operation.rows));refreshTableTools();fail.textContent='';
+            // A successful operation can disable the focused button (for
+            // example the 100th row). Keep the next reachable editing target.
+            if(button.disabled&&document.activeElement===button)cellInput.focus({preventScroll:true});
+          }catch(error){fail.textContent=error.message;}
+        };
+      };
+      for(const [label,key] of [['Sor beszúrása alá','insert-row'],['Sor másolata alá','duplicate-row'],['Sor fel','row-up'],['Sor le','row-down'],['Sor törlése','remove-row']])action(rowActions,label,key);
+      for(const [label,key] of [['Oszlop beszúrása utána','insert-column'],['Oszlop másolata utána','duplicate-column'],['Oszlop balra','column-left'],['Oszlop jobbra','column-right'],['Oszlop törlése','remove-column']])action(columnActions,label,key);
+      const setOptions=(select,count,active,label)=>{
+        select.replaceChildren(...Array.from({length:count},(_,index)=>Object.assign(document.createElement('option'),{value:String(index),textContent:label(index)})));
+        if(count)select.value=String(active);
+      };
+      refreshTableTools=({updateCell=true}={})=>{
+        const next=validRows(),available=Boolean(next)&&!node.locked;
+        selectedRow=Math.max(0,Math.min(selectedRow,(next?.length??1)-1));selectedColumn=Math.max(0,Math.min(selectedColumn,(next?.[0]?.length??1)-1));
+        setOptions(rowSelect,next?.length??0,selectedRow,i=>i===0&&hasHeader()?'1. sor (fejléc)':`${i+1}. sor`);
+        setOptions(columnSelect,next?.[0]?.length??0,selectedColumn,i=>`${i+1}. oszlop`);
+        rowSelect.disabled=columnSelect.disabled=cellInput.disabled=!available;
+        if(updateCell){syncCell(next?.[selectedRow]?.[selectedColumn]??'');cellInput.dataset.typingGroup=crypto.randomUUID();}
+        for(const {button,allowed} of actions)button.disabled=!available||!allowed(next);
+        status.textContent=next?`${next.length} / ${AUTHORED_TABLE_LIMITS.rows} sor · ${next[0].length} / ${AUTHORED_TABLE_LIMITS.columns} oszlop. A kijelölt cella közvetlenül szerkeszthető.`:'A mentett táblázat szerkezete hibás. A szöveges táblázatmezőben javítható.';
+      };
+      const selectCell=()=>{
+        try{ensureReady();selectedRow=Number(rowSelect.value);selectedColumn=Number(columnSelect.value);refreshTableTools();fail.textContent='';}
+        catch(error){rowSelect.value=String(selectedRow);columnSelect.value=String(selectedColumn);fail.textContent=error.message;}
+      };
+      rowSelect.onchange=columnSelect.onchange=selectCell;
+      // Retain the fully lossless bulk paste field for power users and valid
+      // legacy content; updating it also refreshes the selected-cell controls.
+      const note=document.createElement('p');note.className='content-field-help';note.textContent='Soronként egy sor, tabulátorral elválasztott cellák. Excelből másolt egyszerű táblázat is beilleszthető; az idézőjeles cellák tabulátort és sortörést is megőrizhetnek. A cellák szöveget tárolnak, képletek nem futnak.';
+      const bulk=control({...definition,type:'textarea'},serializeTableTsv(rows),(value,typingGroup)=>{
+        const next=normalizeContentField(definition,parseTableTsv(value));ensureReady();save(next,typingGroup);refreshTableTools();
+      },update=>{syncTsv=update;top.register(definition.key,update)},'rows[][]',ready=>{tsvReady=ready});
+      root.append(tools,note,bulk);refreshTableTools();
     }else root.append(control(definition,working[definition.key],(value,typingGroup,asset)=>top.save(definition.key,value,typingGroup,asset),update=>top.register(definition.key,update)));
   }
   root.addEventListener('editor:external-content-updated',event=>{

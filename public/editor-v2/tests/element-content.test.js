@@ -781,3 +781,42 @@ test('tabs optionally render a semantic panel title and SANCI appearance, while 
  assert.match(authoredNodeHtml(enabled),/<h2 class="creator-tab-panel-title">Videók<\/h2>/);
  assert.throws(()=>validateElementContent({...enabled,props:{...enabled.props,appearance:'evil'}}));
 });
+
+test('authored table TSV keeps an explicit blank one-cell row including at the end',()=>{
+ for(const rows of [[['']], [['A'],['']], [[''],['A'],['']], [['A'],[''],['']], [['',''],['','']]]){
+  const encoded=serializeTableTsv(rows);
+  assert.deepEqual(parseTableTsv(encoded),rows,JSON.stringify(rows));
+ }
+ assert.deepEqual(parseTableTsv('A\r\n'),[['A']],'a pasted spreadsheet row terminator is still not an extra row');
+ assert.deepEqual(parseTableTsv('A\r\n""'),[['A'],['']]);
+});
+
+test('authored table visual structure operations preserve data, canonical boundaries and command history',async()=>{
+ const {applyAuthoredTableOperation}=await import('../ui/element-content-controls.js');
+ const before=[['Name','Point'],['A','10'],['B','2']];
+ const edit=(rows,row,column,action,header=true)=>applyAuthoredTableOperation(rows,{row,column},action,header);
+ assert.equal(edit(before,0,0,'remove-row'),null);assert.equal(edit(before,1,0,'row-up'),null);assert.equal(edit(before,0,1,'row-down'),null);
+ assert.equal(edit(before,-1,0,'insert-row'),null);assert.equal(edit(before,1,20,'duplicate-column'),null);assert.equal(edit(before,1,0,'toString'),null);
+ let result=edit(before,1,0,'duplicate-row');assert.deepEqual(result,{rows:[before[0],before[1],before[1],before[2]],row:2,column:0});
+ result=edit(result.rows,result.row,result.column,'row-down');assert.deepEqual(result.rows,[before[0],before[1],before[2],before[1]]);
+ result=edit(result.rows,3,1,'duplicate-column');assert.deepEqual(result.rows,[['Name','Point','Point'],['A','10','10'],['B','2','2'],['A','10','10']]);
+ result=edit(result.rows,3,2,'column-left');assert.equal(result.column,1);
+ result=edit(result.rows,3,1,'remove-column');assert.deepEqual(result.rows,[before[0],before[1],before[2],before[1]]);
+ result=edit(result.rows,3,1,'insert-row');assert.deepEqual(result.rows.at(-1),['','']);
+ result=edit(result.rows,4,0,'remove-column');assert.deepEqual(result.rows.at(-1),['']);assert.deepEqual(parseTableTsv(serializeTableTsv(result.rows)),result.rows);
+ result=edit(result.rows,4,0,'remove-row');assert.deepEqual(result.rows,[['Point'],['10'],['2'],['10']]);
+ assert.deepEqual(before,[['Name','Point'],['A','10'],['B','2']],'operations never mutate the original table');
+ const max=Array.from({length:100},()=>Array(16).fill('x'));
+ assert.equal(edit(max,1,1,'insert-row'),null);assert.equal(edit(max,1,1,'duplicate-column'),null);
+ assert.equal(edit([['x']],0,0,'remove-column',false),null);assert.equal(edit([['x']],0,0,'remove-row',false),null);
+ assert.throws(()=>edit([['x','y'],['a']],1,0,'remove-column'),/azonos számú/);
+ const dense=Array.from({length:3},()=>Array(16).fill('x'.repeat(2000)));
+ assert.throws(()=>edit(dense,1,0,'duplicate-row'),/120\s?000/,'visual duplication must also obey the persisted page content budget');
+ const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'table',props:{header:true,rows:before}}});
+ const id=state.selection.primaryId;
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{rows:result.rows}}});
+ assert.deepEqual(activePage(state).nodes[id].props.rows,result.rows);
+ assert.match(authoredNodeHtml(activePage(state).nodes[id]),/<th scope="col">Point<\/th>/);
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.rows,before);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id].props.rows,result.rows);
+});

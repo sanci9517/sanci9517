@@ -1169,6 +1169,139 @@ test("a D1 acknowledgement lost after commit must not delete the successfully st
   assert.deepEqual(new Uint8Array(await read.arrayBuffer()),png);
 });
 
+test("acknowledgement loss and tenant revocation cannot destroy an already committed asset",async t=>{
+  const f=await fixture(t);
+  f.db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run("other-editor","other@test.local","Other","editor");
+  f.db.prepare("INSERT INTO site_memberships VALUES ('other','other-editor','editor','active')").run();
+  f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken("other-editor"),"other-editor","2999-01-01");
+  const foreign=await f.call("POST","other-editor",png,{name:"foreign.png",site:"other"});
+  assert.equal(foreign.status,201);
+  const foreignId=(await foreign.json()).data.id;
+  const foreignKey=f.db.prepare("SELECT object_key FROM media WHERE id=?").get(foreignId).object_key;
+  const originalPrepare=f.env.DB.prepare;
+  f.env.DB.prepare=sql=>{
+    const statement=originalPrepare(sql);
+    if(sql.startsWith("INSERT INTO media(")) {
+      const oldRun=statement.run;
+      statement.run=async()=>{
+        await oldRun();
+        f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='editor'").run();
+        throw new Error("lost acknowledgement after authorized commit; role revoked immediately afterwards");
+      };
+    }
+    return statement;
+  };
+  const response=await f.call("POST","editor",png,{name:"committed-then-revoked.png"});
+  assert.equal(response.status,403,"revoked editor gets no asset metadata");
+  const owned=f.db.prepare("SELECT id,object_key FROM media WHERE site_id='site-default'").get();
+  assert.ok(owned,"the authorized INSERT really committed before revocation");
+  assert.notEqual(owned.id,foreignId,"identical content must not merge across tenant scopes");
+  assert.deepEqual(f.files.get(owned.object_key),png,"the committed asset retains its R2 object");
+  assert.deepEqual(f.files.get(foreignKey),png,"the other tenant's object is untouched");
+  assert.equal(f.files.size,2);
+  assert.equal((await f.call("GET","editor",null,{id:owned.id})).status,403);
+  assert.equal((await f.call("GET","other-editor",null,{site:"other",id:owned.id})).status,404);
+  assert.equal((await f.call("GET","other-editor",null,{site:"other",id:foreignId})).status,200);
+  // Saving a reference is not equivalent to publishing it: only the explicit
+  // published snapshot should make the now-preserved binary publicly readable.
+  const document=JSON.stringify({pages:{"recovered-page":{rootId:"root",nodes:{root:{type:"root",children:["picture"]},picture:{type:"image",metadata:{editorContentVersion:1},props:{assetId:owned.id}}}}}});
+  f.db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,?,?)").run("recovered-page","site-default",null,0,null,document,"Recovery","recovery");
+  const publicMedia=(site="site-default")=>publishedMediaRoute(new Request("https://example.test/media/"+owned.id),f.env,site,owned.id);
+  assert.equal((await publicMedia()).status,404);
+  f.db.prepare("UPDATE pages SET is_published=1,published_content_json=? WHERE id='recovered-page'").run(document);
+  const delivered=await publicMedia();
+  assert.equal(delivered.status,200,"separately published references still work after an interrupted upload");
+  assert.deepEqual(new Uint8Array(await delivered.arrayBuffer()),png);
+  assert.equal((await publicMedia("other")).status,404);
+});
+
+test("uncertain upload ownership is non-destructive when D1 recovery reads fail or return no row",async t=>{
+  for(const committed of [true,false]){
+    const f=await fixture(t);
+    const originalPrepare=f.env.DB.prepare;
+    let acknowledgementLost=false;
+    f.env.DB.prepare=sql=>{
+      const statement=originalPrepare(sql);
+      if(sql.startsWith("INSERT INTO media(")){
+        const oldRun=statement.run;
+        statement.run=async()=>{
+          if(committed)await oldRun();
+          acknowledgementLost=true;
+          throw new Error("uncertain D1 upload result");
+        };
+      }else if(committed&&sql.startsWith("SELECT id,site_id,object_key")&&sql.includes("WHERE id=? AND site_id=?")){
+        const oldFirst=statement.first;
+        statement.first=async()=>{
+          if(acknowledgementLost)throw new Error("D1 ownership lookup unavailable");
+          return oldFirst();
+        };
+      }
+      return statement;
+    };
+    const response=await f.call("POST","editor",png,{name:"uncertain.png"});
+    assert.equal(response.status,503);
+    assert.equal((await response.json()).error.code,"MEDIA_METADATA_FAILED");
+    assert.equal(f.files.size,1,"unknown ownership is not sufficient evidence for deletion");
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,Number(committed));
+    f.env.DB.prepare=originalPrepare;
+    if(committed){
+      const retry=await f.call("POST","editor",png,{name:"retry.png"});
+      assert.equal(retry.status,200,"retry reuses the already committed binary");
+      assert.equal((await retry.json()).data.duplicate,true);
+      assert.equal(f.files.size,1);
+    }else{
+      const report=await (await f.call("GET","editor",null,{orphanAudit:true})).json();
+      assert.equal(report.data.mode,"read-only");
+      assert.equal(report.data.unregisteredCandidates.length,1,"unowned object is discoverable in the existing read-only audit");
+      assert.equal(report.data.deletionAuthorized,false);
+    }
+  }
+});
+
+test("deduplicated uploads recheck active membership before exposing existing metadata",async t=>{
+  const f=await fixture(t);
+  const upload=await f.call("POST","editor",png,{name:"private.png"});
+  assert.equal(upload.status,201);
+  const asset=(await upload.json()).data;
+  const originalGet=f.env.MEDIA.get;
+  f.env.MEDIA.get=async key=>{
+    const result=await originalGet(key);
+    f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='editor'").run();
+    return result;
+  };
+  const response=await f.call("POST","editor",png,{name:"retry.png"});
+  assert.equal(response.status,403,"a role revoked during verification cannot return private asset details");
+  assert.equal((await response.json()).data,undefined);
+  assert.equal(f.files.size,1);
+  assert.equal(f.db.prepare("SELECT id FROM media").get().id,asset.id);
+});
+
+test("an archived row still owns its object after an interrupted upload",async t=>{
+  const f=await fixture(t);
+  const originalPrepare=f.env.DB.prepare;
+  f.env.DB.prepare=sql=>{
+    const statement=originalPrepare(sql);
+    if(sql.startsWith("INSERT INTO media(")){
+      const oldRun=statement.run;
+      statement.run=async()=>{
+        await oldRun();
+        f.db.prepare("UPDATE media SET archived_at=CURRENT_TIMESTAMP").run();
+        throw new Error("lost acknowledgement after concurrent archive");
+      };
+    }
+    return statement;
+  };
+  const response=await f.call("POST","editor",png,{name:"raced-archive.png"});
+  assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,"MEDIA_ARCHIVED_EXISTS");
+  const row=f.db.prepare("SELECT id,object_key,archived_at FROM media").get();
+  assert.ok(row.archived_at);
+  assert.deepEqual(f.files.get(row.object_key),png,"a recovery error cannot remove a restorable archived object");
+  const restore=await f.call("PATCH","editor",{archived:false},{id:row.id});
+  assert.equal(restore.status,200);
+  assert.equal(f.db.prepare("SELECT archived_at FROM media").get().archived_at,null);
+});
+
 
 test("archived media stays in R2 and quota, disappears from picker and returns with identity and metadata",async t=>{
  const f=await fixture(t);

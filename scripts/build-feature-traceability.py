@@ -150,7 +150,8 @@ LIVE_TESTS = ['tests/creator-live-route.test.js','public/editor-v2/tests/authore
 for requirement in ['DSN-010','DSN-011','DSN-012','DSN-014','DSN-015','EDT-015']:
     EXACT_TESTS[requirement] = BLOCK_TESTS + (['tests/browser/editor-element-insertion.test.js','tests/editor-palette-capability.test.js','public/editor-v2/tests/authored-widget-contract.test.js','tests/browser/editor-form-field-palette.test.js'] if requirement == 'EDT-015' else [])
 EXACT_TESTS['WEB-020'] += FORM_TESTS
-EXACT_TESTS['EDT-019'] = FORM_TESTS + ['tests/browser/editor-structured-content.test.js','tests/browser/editor-modal.test.js']
+EXACT_TESTS['EDT-019'] = FORM_TESTS + ['tests/browser/editor-structured-content.test.js','tests/browser/editor-modal.test.js','public/editor-v2/tests/element-content.test.js','public/editor-v2/tests/tooltip-interactions.test.js','tests/browser/editor-content-system.test.js']
+EXACT_SOURCES['EDT-019'] += ['public/editor-v2/core/table-tsv.js','public/editor-v2/editor-refresh.css']
 EXACT_TESTS['EDT-013'] = ['tests/browser/editor-selection-draft-guard.test.js','tests/browser/editor-selection-breadcrumb.test.js','tests/browser/editor-inspector-richtext-controls.test.js']
 for requirement in ['EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']:
     EXACT_TESTS[requirement] = LIVE_TESTS + ['public/editor-v2/tests/schedule-source.test.js']

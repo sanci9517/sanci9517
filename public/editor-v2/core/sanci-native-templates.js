@@ -1,7 +1,7 @@
 import {SANCI_BRAND_ROUTES} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 /* SANCI-owned, declarative template content. No networking or publishing. */
 import {createPage, createDocument, createNode} from './schema.js?v=20261205-runtime-parity-v1';
-import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261207-editor-fix-batch-v1';
+import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261208-editor-d-completion-v1';
 import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
 import {catalogTemplates} from './sanci-native-catalog-templates.js?v=20261205-runtime-parity-v1';
 import {creatorTemplates} from './sanci-native-creator-templates.js?v=20261205-runtime-parity-v1';

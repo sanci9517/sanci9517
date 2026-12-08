@@ -213,6 +213,11 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       }
     }
   }
+  await select('tooltip');
+  const tooltipDescription=editor.getByLabel('Magyarázat',{exact:true});
+  await tooltipDescription.fill('Új, billentyűzettel bezárható magyarázat');
+  assert.equal(await node(editor,'tooltip').locator('[role=tooltip]').textContent(),'Új, billentyűzettel bezárható magyarázat');
+  assert.equal(posts.length,0,'tooltip edit is still local until Save');
   await select('icon');const iconName=editor.getByLabel('Ikon leírása',{exact:true});
   await iconName.fill('   ');
   assert.equal(await node(editor,'icon').getAttribute('aria-label'),null,'whitespace-only icon name is omitted from the Canvas');
@@ -888,6 +893,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     'Save persists the inherited Media Library description on the carousel item');
   assert.equal(posts.at(-1).document.pages[pageId].nodes[ids.button].responsive.desktop.backgroundAssetId,assetId,'Save stores the background asset ID');
   await live.goto(base+'/p/test');assert.equal(await live.locator('h1[data-node-id]').textContent(),'Alkotói főcím');
+  assert.equal(await node(live,'tooltip').locator('[role=tooltip]').textContent(),'Részletes magyarázat','draft Save does not publish the new tooltip description');
   assert.equal(await galleryTracks(live),3,'draft Save leaves the original published gallery column count unchanged');
   assert.equal(await node(live,'gallery').locator('img').first().evaluate(el=>getComputedStyle(el).objectFit),'cover',
     'draft Save leaves the previously published gallery item fit unchanged');
@@ -953,7 +959,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(live,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'1 / 1','draft Save keeps the original published image ratio');
   assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectFit),'contain','draft Save keeps the original published image fit');
   assert.equal(await node(live,'image').locator('img').getAttribute('loading'),'lazy','draft Save does not publish the authored image loading strategy');
-  await editor.reload();await select('table');
+  await editor.reload();await select('tooltip');
+  assert.equal(await tooltipDescription.inputValue(),'Új, billentyűzettel bezárható magyarázat','reload restores the tooltip draft');
+  await select('table');
   await select('list');
   assert.deepEqual(await node(editor,'list').locator('ol li').evaluateAll(items=>items.map(item=>item.textContent)),
     ['Második elem','Új listapont'],'Editor reload restores the saved list order before separate Publish');
@@ -1548,7 +1556,26 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await live.getByRole('dialog').count(),0);
   assert.equal(await node(live,'gallery').locator('.creator-image-zoom').first().evaluate(el=>document.activeElement===el),true,
     'Escape restores keyboard focus to the exact thumbnail that opened the preview');
-  await node(live,'tooltip').locator('button').focus();assert.equal(await node(live,'tooltip').getByRole('tooltip').isVisible(),true);
+  const tooltipTrigger=node(live,'tooltip').locator('button'),publishedTooltip=node(live,'tooltip').locator('[role=tooltip]');
+  assert.equal(await publishedTooltip.textContent(),'Új, billentyűzettel bezárható magyarázat','separate Publish exposes the saved tooltip text');
+  await tooltipTrigger.focus();await publishedTooltip.waitFor({state:'visible'});
+  assert.equal(await tooltipTrigger.getAttribute('aria-describedby'),await publishedTooltip.getAttribute('id'));
+  await live.keyboard.press('Escape');await publishedTooltip.waitFor({state:'hidden'});
+  assert.equal(await tooltipTrigger.evaluate(el=>document.activeElement===el),true,'dismissing the tooltip retains trigger focus');
+  await live.keyboard.press('Enter');await publishedTooltip.waitFor({state:'visible'});
+  await tooltipTrigger.evaluate(el=>el.blur());await live.mouse.move(1,1);
+  await publishedTooltip.waitFor({state:'hidden'});
+  await tooltipTrigger.hover();await publishedTooltip.waitFor({state:'visible'});
+  await live.keyboard.press('Escape');await publishedTooltip.waitFor({state:'hidden'});
+  await live.mouse.move(1,1);await tooltipTrigger.hover();await publishedTooltip.waitFor({state:'visible'});
+  const touchLive=await touchContext.newPage();touchLive.setDefaultTimeout(15000);touchLive.on('pageerror',e=>errors.push(e.message));
+  await touchLive.goto(base+'/p/test');
+  const touchTrigger=node(touchLive,'tooltip').locator('button'),touchTooltip=node(touchLive,'tooltip').locator('[role=tooltip]');
+  await touchTrigger.tap();await touchTooltip.waitFor({state:'visible'});
+  await touchTrigger.tap();await touchTooltip.waitFor({state:'hidden'});
+  await touchTrigger.tap();await touchTooltip.waitFor({state:'visible'});
+  await touchLive.touchscreen.tap(1,1);await touchTooltip.waitFor({state:'hidden'});
+  await touchLive.close();
   for(const width of [1366,768,390]){
     await live.setViewportSize({width,height:900});await live.reload();await node(live,'gallery').waitFor();
     assert.ok(await live.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'modern root does not inherit a narrower legacy template or horizontal overflow');

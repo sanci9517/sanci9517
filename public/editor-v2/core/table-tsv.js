@@ -3,7 +3,9 @@
 export function serializeTableTsv(rows){
   return (Array.isArray(rows)?rows:[]).map(row=>(Array.isArray(row)?row:[]).map(value=>{
     const cell=typeof value==='string'?value:typeof value==='number'&&Number.isFinite(value)?String(value):'';
-    return /["\t\r\n]/.test(cell)?`"${cell.replaceAll('"','""')}"`:cell;
+    // A one-cell empty row needs an explicit record: a bare final newline
+    // is an imported spreadsheet row terminator, not an additional row.
+    return (row.length===1&&cell===''||/["\t\r\n]/.test(cell))?`"${cell.replaceAll('"','""')}"`:cell;
   }).join('\t')).join('\n');
 }
 

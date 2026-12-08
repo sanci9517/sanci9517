@@ -996,10 +996,16 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
   ).bind(id,siteId).first<MediaRow>();
   if (matching) {
+    const denied=await membershipDeniedAfterRace();
+    if(denied)return denied;
     if (matching.archived_at) return error('MEDIA_ARCHIVED_EXISTS',409);
+    let same:boolean;
     try {
-      if (!await sameStoredImage(env, matching, bytes, mime)) return error("MEDIA_DUPLICATE_CONFLICT", 409);
+      same=await sameStoredImage(env, matching, bytes, mime);
     } catch { return error("MEDIA_STORAGE_FAILED", 503); }
+    const deniedAfterRead=await membershipDeniedAfterRace();
+    if(deniedAfterRead)return deniedAfterRead;
+    if (!same) return error("MEDIA_DUPLICATE_CONFLICT", 409);
     return Response.json({ok:true,data:{...dto(matching),duplicate:true}}, {status:200,headers:{"Cache-Control":"no-store"}});
   }
   // Never share an R2 key between requests: only the losing request's object
@@ -1010,39 +1016,54 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   } catch {
     return error("MEDIA_STORAGE_FAILED", 503);
   }
-  let inserted = false;
+  let inserted = false,confirmedNoInsert = false;
   try {
     const saved = await env.DB.prepare(
       "INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) " +
       "SELECT ?,?,?,?,?,?,? WHERE " +
       "(SELECT COALESCE(SUM(size_bytes),0) FROM media WHERE site_id=?) + ? <= ? AND " + writeFence.sql
     ).bind(id,key,filename,mime,bytes.byteLength,"",siteId,siteId,bytes.byteLength,SITE_MEDIA_LIMIT_BYTES,...writeFence.args).run();
-    inserted = Number(saved.meta?.changes ?? 0) === 1;
+    inserted = saved.meta?.changes === 1;
+    confirmedNoInsert = saved.meta?.changes === 0;
   } catch {
-    // A concurrent upload may have committed the same content. In either
-    // case our randomly named R2 object is not owned by the winning row.
+    // The same content may belong to a concurrent winner, or this request's
+    // INSERT may have committed despite losing its acknowledgement. Resolve
+    // object ownership before any cleanup, even when access was revoked.
   }
   if (!inserted) {
-    const denied=await membershipDeniedAfterRace();
-    if(denied){await removeOrphan(env,key);return denied;}
     let existing: MediaRow | null = null;
     try {
       existing = await env.DB.prepare(
         "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
       ).bind(id,siteId).first<MediaRow>();
-      if (existing) {
-        if (existing.archived_at) { await removeOrphan(env,key); return error('MEDIA_ARCHIVED_EXISTS',409); }
-        // A D1 client error can occur after a committed INSERT. Never delete
-        // the object that a successfully committed row actually owns.
-        if (existing.object_key === key) {
-          return Response.json({ok:true,data:{...dto(existing),duplicate:false}}, {status:201,headers:{"Cache-Control":"no-store"}});
-        }
-        await removeOrphan(env,key);
-        if (!await sameStoredImage(env, existing, bytes, mime)) return error("MEDIA_DUPLICATE_CONFLICT", 409);
-        return Response.json({ok:true,data:{...dto(existing),duplicate:true}}, {status:200,headers:{"Cache-Control":"no-store"}});
+    } catch {
+      // If the INSERT result and ownership lookup are both uncertain, deleting
+      // the object can leave a committed (even published) asset permanently
+      // broken. Keep it as a candidate for the existing read-only orphan audit.
+      if(confirmedNoInsert)await removeOrphan(env,key);
+      return await membershipDeniedAfterRace() ?? error("MEDIA_METADATA_FAILED",503);
+    }
+    const ownsObject=existing?.object_key===key;
+    // An existing row with a different object key is the concurrent winner.
+    // A confirmed zero-row write also proves that our unique key is unused.
+    // An ambiguous write with no visible row is not evidence for deletion.
+    if(!ownsObject&&(existing||confirmedNoInsert))await removeOrphan(env,key);
+    const denied=await membershipDeniedAfterRace();
+    if(denied)return denied;
+    if (existing) {
+      // Preserve an owned object even if the asset was concurrently archived.
+      if (existing.archived_at) return error('MEDIA_ARCHIVED_EXISTS',409);
+      if (ownsObject) {
+        return Response.json({ok:true,data:{...dto(existing),duplicate:false}}, {status:201,headers:{"Cache-Control":"no-store"}});
       }
-    } catch { await removeOrphan(env,key); return error("MEDIA_METADATA_FAILED",503); }
-    await removeOrphan(env,key);
+      let same:boolean;
+      try {same=await sameStoredImage(env, existing, bytes, mime);}
+      catch {return error("MEDIA_METADATA_FAILED",503);}
+      const deniedAfterRead=await membershipDeniedAfterRace();
+      if(deniedAfterRead)return deniedAfterRead;
+      if (!same) return error("MEDIA_DUPLICATE_CONFLICT", 409);
+      return Response.json({ok:true,data:{...dto(existing),duplicate:true}}, {status:200,headers:{"Cache-Control":"no-store"}});
+    }
     // Either quota rejection or a DB failure. Do not claim quota exhaustion
     // until the condition can actually be verified.
     try {
@@ -1053,6 +1074,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     } catch { /* Report metadata failure below. */ }
     return error("MEDIA_METADATA_FAILED",503);
   }
+  const denied=await membershipDeniedAfterRace();
+  if(denied)return denied;
   return Response.json({ ok: true, data: {
     id, name: filename, mimeType: mime, sizeBytes: bytes.byteLength, altText: "", duplicate:false,
     previewUrl: "/api/admin/media?id=" + encodeURIComponent(id)
