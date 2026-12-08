@@ -11,6 +11,24 @@
  const refresh=element("button","Diagnosztika lekérése");refresh.type="button";
  const status=element("p","Még nincs lekérés.");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  const content=element("div");const summary=element("div",undefined,"bot-cards");content.append(summary);host.replaceChildren(title,element("p","Az egyszeri, helyben rögzített adatokból képzett állapotjelentés nem kérdez le Twitch-et és nem küld üzenetet. A csendes chat nem bizonyít kapcsolathibát; a korábbi esemény nem igazolja a jelenlegi kapcsolat működését.","note"),refresh,status,content);
+ // A support report is an opt-in, local-only text projection. Never serialize
+ // the response, DOM, receipt details, search text or provider data.
+ const support=element("section",undefined,"bot-panel");support.hidden=true;
+ const supportTitle=element("h3","Biztonságos hibajelentés");supportTitle.id="chatbot-health-support-title";support.setAttribute("aria-labelledby",supportTitle.id);
+ const supportText=element("textarea");supportText.id="chatbot-health-support-summary";supportText.readOnly=true;supportText.disabled=true;supportText.rows=12;supportText.setAttribute("aria-label","Redaktált támogatási összefoglaló");
+ const supportCopy=element("button","Hibajelentés másolása");supportCopy.id="chatbot-health-support-copy";supportCopy.type="button";supportCopy.disabled=true;
+ const supportStatus=element("p");supportStatus.id="chatbot-health-support-status";supportStatus.setAttribute("role","status");supportStatus.setAttribute("aria-live","polite");
+ support.append(supportTitle,element("p","Kizárólag helyi állapot és összesített adatok; nincs token, fiókazonosító, üzenet vagy nyers nyugta. Nézd át a szöveget, mielőtt megosztod. A másolás nem küldi el automatikusan.","note"),supportText,supportCopy,supportStatus);content.append(support);
+ let supportReport="",supportEpoch=-1,copyPending=false;
+ const clearSupport=()=>{supportReport="";supportEpoch=-1;copyPending=false;supportText.value="";supportText.disabled=true;supportCopy.disabled=true;supportStatus.textContent="";support.hidden=true;};
+ const supportCurrent=()=>!workspaceInvalidated&&supportEpoch===healthEpoch&&supportReport!=="";
+ supportCopy.addEventListener("click",async()=>{
+  if(!supportCurrent()||copyPending||supportCopy.disabled)return;
+  const epoch=supportEpoch,report=supportReport;copyPending=true;supportCopy.disabled=true;supportStatus.textContent="";
+  try{if(typeof navigator.clipboard?.writeText!=="function")throw Error("clipboard unavailable");await navigator.clipboard.writeText(report);if(supportCurrent()&&supportEpoch===epoch)supportStatus.textContent="A hibajelentés a vágólapra került.";}
+  catch{if(supportCurrent()&&supportEpoch===epoch){supportText.focus();supportText.select();supportStatus.textContent="Az automatikus másolás nem sikerült. A kijelölt szöveget kézzel másolhatod.";}}
+  finally{if(supportCurrent()&&supportEpoch===epoch){copyPending=false;supportCopy.disabled=false;}}
+ });
  const labels={never_connected:"Még nincs csatlakoztatva",unconfigured:"Szerveroldali konfiguráció hiányos",needs_consent:"Új engedélyezés szükséges",revocation_pending:"Visszavonás folyamatban",revoked_recorded:"Fiókengedély visszavonva",provider_revoked:"Twitch-eseménykapcsolat visszavonva",binding_mismatch:"Fiók vagy eseménykapcsolat eltér",grant_unknown:"Jogosultság nincs frissen igazolva",unknown:"Nem állapítható meg",connected_recorded:"Rögzített csatlakozás",not_registered:"Nincs feliratkozva",pending:"Ellenőrzés folyamatban",enabled_recorded:"Rögzített engedélyezés",uncertain:"Bizonytalan állapot",deleting:"Törlés folyamatban",eventsub_not_registered:"Chat EventSub nincs csatlakoztatva",eventsub_pending:"Chat EventSub ellenőrzés alatt",eventsub_unknown:"Chat EventSub állapota bizonytalan",no_active_config:"Nincs éles konfiguráció",paused:"Szüneteltetve",throttled:"Helyi feldolgozási vagy küldési korlátozás",ready_recorded:"Helyi feltételek rögzítve",observed_recent:"Az elmúlt 5 percben rögzített esemény",quiet:"Nincs friss rögzített esemény",not_measured:"Nincs ilyen telemetria",channel_bot_scope_recorded:"channel:bot engedély rögzítve",moderator_role_requires_check:"Moderátori szerep külön ellenőrzendő",consent_missing:"Csatornaengedély hiányzik"};
  const yes=v=>v===true?"Igen":v===false?"Nem":"Ismeretlen";
  const fmt=v=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0?v.toLocaleString("hu-HU"):"Nem mérhető";
@@ -188,10 +206,29 @@
   disposeActivity=()=>{entries.length=0;for(const m of models)m.entries.length=0;clear();for(const control of [source,kind,outcome,period]){control.replaceChildren();control.disabled=true;}search.disabled=true;reset.disabled=true;results.replaceChildren();count.textContent="";disposeActivity=()=>{};};
   item.append(controls,count,results);update();return item;
  }
+ function showSupport(d,models){
+  clearSupport();
+  if(d?.source!=="stored_site_telemetry"||d.liveProviderCheck!==false||!Number.isSafeInteger(d.sampledAtMs)||d.sampledAtMs<0||d.sampledAtMs>=8.64e15)return;
+  const known=(value,allowed)=>typeof value==="string"&&Object.hasOwn(allowed,value)?value:"unknown";
+  const number=v=>Number.isSafeInteger(v)&&v>=0?String(v):"unknown";
+  const flag=v=>v===true?"yes":v===false?"no":"unknown";
+  const missing=v=>Array.isArray(v)&&v.length<=32?[...knownScopes].filter(scope=>v.includes(scope)).join(", ")|| (v.length===0?"none":"unknown"):"unknown";
+  const managed=d.managed,validManaged=managed?.source==="stored_managed_setup"&&managed.liveProviderCheck===false;
+  const lines=["SANCI Creator Platform — chatbot support v1","Source: stored local telemetry only; NOT a live Twitch/provider check.","Sample (UTC): "+new Date(d.sampledAtMs).toISOString(),"Mode: "+(managedOnly?"managed only":"managed + private"),"Managed setup: "+(validManaged?known(managed.reason,managedAdvice):"unknown")];
+  if(validManaged){const r=managed.release;lines.push("Managed activation version: "+number(r?.activationVersion),"Managed draft revision: "+number(r?.draftRevision),"Managed active revision: "+number(r?.activeRevision),"Managed draft locally activatable: "+flag(r?.canActivate));}
+  for(const model of models)lines.push((model.source==="managed"?"Managed":"Private")+" activity: "+(model.availability?"unavailable":"validated sample, "+number(model.entries.length)+" receipts (max 20, not complete history)"));
+  if(!managedOnly){
+   const c=d.connection,s=d.eventSub,cfg=d.configuration,i=d.ingress,b=d.inbox,send=d.sends,flow=d.flowUncertainty;
+   lines.push("Private readiness: "+known(d.readiness,labels),"Broadcaster: "+known(c?.broadcasterState,labels),"Bot account: "+known(c?.botState,labels),"Account binding: "+flag(c?.bindingMatches),"EventSub: "+known(s?.state,labels),"EventSub binding: "+flag(s?.bindingMatches),"Bot validation fresh (stored): "+flag(c?.botValidationFresh),"Broadcaster validation fresh (stored): "+flag(c?.broadcasterValidationFresh),"Missing chat scopes (known only): "+missing(c?.chatScopesMissing),"Missing moderation scopes (known only): "+missing(c?.moderationScopesMissing),"Private draft revision: "+number(cfg?.draftRevision),"Private active revision: "+number(cfg?.activeRevision),"Private paused: "+flag(cfg?.paused),"Verified accepted chat (24h): "+number(i?.verifiedChatAccepted24h),"Command receipts (24h): "+number(i?.commandReceipts24h),"Inbox uncertain (24h): "+number(b?.counts24h?.uncertain),"Inbox interrupted (24h): "+number(b?.interruptedProcessing24h),"Send confirmed reservations (24h): "+number(send?.counts24h?.sent),"Send uncertain (24h): "+number(send?.counts24h?.uncertain),"Flow uncertain (24h): "+number(flow?.uncertain24h),"Inbox local limit reached: "+flag(b?.budgetExhausted),"Send local limit reached: "+flag(send?.budgetExhausted));
+  }
+  lines.push("Counts may overlap or be incomplete. Quiet chat is not proof of failure. Uncertain actions must not be retried automatically.","No credentials, account/site IDs, message text, raw receipts or URLs are included.");
+  supportReport=lines.join("\n");supportEpoch=healthEpoch;supportText.value=supportReport;supportText.disabled=false;supportCopy.disabled=false;support.hidden=false;
+ }
  function render(d){
   const models=[managedTimeline(d.managedTimeline,d.sampledAtMs)];
   if(!managedOnly)models.push(privateTimeline(d.privateTimeline,d.sampledAtMs));
   const timeline=activityTimeline(models,d.sampledAtMs);
+  showSupport(d,models);
   if(managedOnly){summary.replaceChildren(managedSetup(d.managed),timeline);return;}
   const c=d.connection||{},s=d.eventSub||{},i=d.ingress||{},b=d.inbox||{},send=d.sends||{},cfg=d.configuration||{},limits=d.limits||{},flow=d.flowUncertainty||{},mod=d.moderation||{};
   const cards=[
@@ -210,10 +247,10 @@
  // chatbot-status event is not new authorization; reload the protected page.
  let healthEpoch=0,workspaceInvalidated=false;
  const accessMessage="A munkaterület jogosultsága nem igazolt. A diagnosztika új lekérést igényel az oldal újbóli betöltése után.";
- const invalidateHealth=()=>{if(!workspaceInvalidated&&!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;disposeActivity();summary.replaceChildren();status.textContent=workspaceInvalidated?accessMessage:"A diagnosztika új lekérést igényel.";refresh.disabled=workspaceInvalidated;content.removeAttribute("aria-busy");};
- refresh.addEventListener("click",async()=>{if(workspaceInvalidated||refresh.disabled)return;const epoch=++healthEpoch;disposeActivity();summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
+ const invalidateHealth=()=>{if(!workspaceInvalidated&&!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;clearSupport();disposeActivity();summary.replaceChildren();status.textContent=workspaceInvalidated?accessMessage:"A diagnosztika új lekérést igényel.";refresh.disabled=workspaceInvalidated;content.removeAttribute("aria-busy");};
+ refresh.addEventListener("click",async()=>{if(workspaceInvalidated||refresh.disabled)return;const epoch=++healthEpoch;clearSupport();disposeActivity();summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
   try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});if(epoch!==healthEpoch||workspaceInvalidated)return;if(accessDenied(response))return;if(!response.ok)throw Error("unavailable");const result=await response.json();if(epoch!==healthEpoch||workspaceInvalidated)return;if(!result?.ok||result.data?.source!=="stored_site_telemetry")throw Error("unavailable");render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
-  catch{if(epoch!==healthEpoch||workspaceInvalidated)return;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  catch{if(epoch!==healthEpoch||workspaceInvalidated)return;clearSupport();disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
   finally{if(epoch===healthEpoch&&!workspaceInvalidated){refresh.disabled=false;content.removeAttribute("aria-busy");}}
  });
 

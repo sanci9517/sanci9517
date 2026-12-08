@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208223317-d0c04eeb",
+  "task": "INT-011-P0.1",
+  "trigger": "manual",
+  "started_at": "2026-12-08T22:33:17.478Z",
+  "finished_at": "2026-12-08T22:36:21.944Z",
+  "wall_seconds": 184,
+  "paused_seconds": 0,
+  "measured_seconds": 184,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "P0.1 redacted local support summary and workspace invalidation; focused, broad and bundled Worker regression passed; hosted release pending.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-support-summary.md"
+  ],
+  "checks": "17 focused + 795 broad + 11 bundle passes; native Chromium blocked locally; typecheck dry-run plan PASS",
+  "started_revision": "a7ffd283f0984707eef8e93eadb73dc3f80a3a3d",
+  "finished_revision": "a7ffd283f0984707eef8e93eadb73dc3f80a3a3d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

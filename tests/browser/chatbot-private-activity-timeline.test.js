@@ -189,3 +189,36 @@ test("unified activity native mobile Chromium: labeled controls, local combined 
  assert.equal(await pages[0].getByRole("button",{name:"Diagnosztika lekérése",exact:true}).isDisabled(),true);assert.equal(await pages[0].locator("#managed-moderation-diagnostics-refresh").isDisabled(),true);
  assert.deepEqual(await pages[0].evaluate(()=>window.healthCalls),[["/api/admin/chatbot/health","same-origin","no-store"]]);assert.equal(await pages[1].getByRole("button",{name:"Diagnosztika lekérése",exact:true}).isDisabled(),false);
 });
+
+test("native mobile Chromium support summary: two distinct shell modes, readonly copy, fallback selection and lifecycle",async t=>{
+ const {chromium}=await import("playwright");const browser=await chromium.launch();t.after(()=>browser.close());
+ const commonCss=await readFile(new URL("../../public/admin-chatbot.css",import.meta.url),"utf8");
+ const bases=await Promise.all(["admin-integrations.css","assets/admin-tenant-home.css"].map(name=>readFile(new URL("../../public/"+name,import.meta.url),"utf8")));
+ const pages=[];
+ for(const tenant of [false,true]){
+  const page=await browser.newPage({viewport:{width:375,height:720},isMobile:true,hasTouch:true});pages.push(page);const errors=[];page.on("pageerror",e=>errors.push(e.message));
+  const snapshot={...mount(tenant).snapshot,liveProviderCheck:false,managed:{source:"stored_managed_setup",liveProviderCheck:false,reason:tenant?"not_registered":"tenant_scope_missing",secret:"RAW_DO_NOT_COPY"},connection:{chatScopesMissing:["user:read:chat","RAW_DO_NOT_COPY"],moderationScopesMissing:["moderator:manage:chat_messages"]},configuration:{draftRevision:77,activeRevision:76},ingress:{commandReceipts24h:75},readiness:"needs_consent"};
+  await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${bases[Number(tenant)]}${commonCss}</style><main class="wrap"><section class="bot-panel" id="chatbot-health" ${tenant?"hidden":""}></section></main>`);
+  await page.evaluate(snapshot=>{
+   window.healthCalls=[];window.copied=[];window.rejectClipboard=false;
+   Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{if(window.rejectClipboard)throw Error("PRIVATE_CLIPBOARD_ERROR");window.copied.push(text);}}});
+   window.fetch=async(path,opt)=>{window.healthCalls.push([path,opt.credentials,opt.cache]);return {ok:true,status:200,json:async()=>({ok:true,data:snapshot})};};
+  },snapshot);
+  await page.addScriptTag({content:source});
+  const field=page.getByRole("textbox",{name:"Redaktált támogatási összefoglaló"}),button=page.getByRole("button",{name:"Hibajelentés másolása"});
+  const control=page.locator("#chatbot-health-support-summary"),copy=page.locator("#chatbot-health-support-copy");
+  assert.equal(await control.inputValue(),"");assert.equal(await control.isDisabled(),true);assert.equal(await copy.isDisabled(),true);
+  await page.getByRole("button",{name:"Diagnosztika lekérése",exact:true}).click();await field.waitFor();
+  assert.equal(await field.evaluate(e=>e.readOnly),true);assert.equal(await field.isDisabled(),false);assert.equal(await button.isDisabled(),false);
+  const value=await field.inputValue();assert.match(value,tenant?/Mode: managed only.*not_registered/s:/Mode: managed \+ private.*tenant_scope_missing/s);assert.match(value,/NOT a live Twitch\/provider check/);assert.doesNotMatch(value,/RAW_DO_NOT_COPY|DO_NOT_RENDER_SECRET/);
+  if(tenant)assert.doesNotMatch(value,/user:read:chat|moderator:manage:chat_messages|Private activity|Private draft revision/);else assert.match(value,/user:read:chat/);
+  assert.deepEqual(await page.evaluate(()=>window.copied),[]);await button.click();await page.getByText("A hibajelentés a vágólapra került.").waitFor();assert.deepEqual(await page.evaluate(()=>window.copied),[value]);
+  await page.evaluate(()=>{window.rejectClipboard=true;});await button.click();await page.getByText(/A kijelölt szöveget kézzel másolhatod/).waitFor();
+  assert.deepEqual(await control.evaluate(e=>[e.selectionStart,e.selectionEnd]),[0,value.length]);assert.equal(await control.evaluate(e=>e===document.activeElement),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true);
+  assert.deepEqual(await page.evaluate(()=>window.healthCalls),[["/api/admin/chatbot/health","same-origin","no-store"]]);assert.deepEqual(errors,[]);
+ }
+ await pages[0].evaluate(()=>{document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));document.getElementById("chatbot-health-support-copy").dispatchEvent(new Event("click"));document.dispatchEvent(new CustomEvent("chatbot-status"));});
+ assert.equal(await pages[0].locator("#chatbot-health-support-summary").inputValue(),"");assert.equal(await pages[0].locator("#chatbot-health-support-copy").isDisabled(),true);
+ assert.equal(await pages[0].evaluate(()=>window.copied.length),1);assert.equal(await pages[1].locator("#chatbot-health-support-copy").isDisabled(),false);assert.match(await pages[1].locator("#chatbot-health-support-summary").inputValue(),/Mode: managed only/);
+});
