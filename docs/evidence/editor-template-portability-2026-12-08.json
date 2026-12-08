@@ -1,0 +1,461 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D / EDT-041",
+  "captured_at": "2026-12-08T14:04:17Z",
+  "change_kind": "runtime feature: bounded portable template file transfer",
+  "summary": "Saved Editor templates can be exported as generic site-independent JSON and imported at another site as a new private, detached template. No public catalogue is introduced.",
+  "branch": "v2/foundation",
+  "runtime_commit": "96d24ed34ce18ecb669c7532f77ef1bd5335dea3",
+  "runtime_files": [
+    "public/editor-v2/app.js",
+    "public/editor-v2/core/component-instances.js",
+    "public/editor-v2/core/component-instances.d.ts",
+    "src/routes/admin/editor-templates.ts",
+    "src/routes/public/sanci-brand.ts"
+  ],
+  "changed_public_assets": [
+    {
+      "path": "public/assets/page-renderer.js",
+      "expected_sha256": "a86fcd45eed1ed878caafec63e601f90d34e16d0563edd4c03faf933dc020d47",
+      "live_sha256": "a86fcd45eed1ed878caafec63e601f90d34e16d0563edd4c03faf933dc020d47",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/assets/sanci-home-next.js",
+      "expected_sha256": "6685fcaab9511388dea7da72f72d54770b1b24ade5fedf6a57c7eb4dfaed11b9",
+      "live_sha256": "6685fcaab9511388dea7da72f72d54770b1b24ade5fedf6a57c7eb4dfaed11b9",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/assets/sanci-native-polish.js",
+      "expected_sha256": "59cb2663fce8b8502acfebeb8fd1b5c5025f7f1f9b5dbecb9f95626f0a14b9ea",
+      "live_sha256": "59cb2663fce8b8502acfebeb8fd1b5c5025f7f1f9b5dbecb9f95626f0a14b9ea",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/assets/sanci-schedule-spotlight.js",
+      "expected_sha256": "0fbd5e2bab2e59e6eeffda6202430fcf93ae127ff94c052f198edc27a21a0d79",
+      "live_sha256": "0fbd5e2bab2e59e6eeffda6202430fcf93ae127ff94c052f198edc27a21a0d79",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/assets/sanci-watch.js",
+      "expected_sha256": "b56c71915f09d97049fa66c4d2f8d7de3a6e7409ed3be3c2f4fe476240f66d60",
+      "live_sha256": "b56c71915f09d97049fa66c4d2f8d7de3a6e7409ed3be3c2f4fe476240f66d60",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/app.js",
+      "expected_sha256": "26aee65e470d989d0a13b57784c8fc6ceeb6da7fe1f4a6f259f8d8be8eb1501d",
+      "live_sha256": "26aee65e470d989d0a13b57784c8fc6ceeb6da7fe1f4a6f259f8d8be8eb1501d",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/authored-content.js",
+      "expected_sha256": "596b5c715e88ac04330a61e18001f13114e2f520c94c59165b6ed01bdab7db2d",
+      "live_sha256": "596b5c715e88ac04330a61e18001f13114e2f520c94c59165b6ed01bdab7db2d",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/authored-live-content.js",
+      "expected_sha256": "a542eb226d907e4ebab4105a4baaee3945f1675ca91050b47ca92112c3f6b551",
+      "live_sha256": "a542eb226d907e4ebab4105a4baaee3945f1675ca91050b47ca92112c3f6b551",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/background-asset.js",
+      "expected_sha256": "bda4e90b41dd152dab9d5171630269dacde524d714b97d3d610b12bba33dfac3",
+      "live_sha256": "bda4e90b41dd152dab9d5171630269dacde524d714b97d3d610b12bba33dfac3",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/canvas-engine.js",
+      "expected_sha256": "7451662c8bab83686435860750b2e6575f661d793d6385499f9d416ef5826d12",
+      "live_sha256": "7451662c8bab83686435860750b2e6575f661d793d6385499f9d416ef5826d12",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/capability-matrix.js",
+      "expected_sha256": "73646a267da95b195cec89736fe71e2095154a9c1b4f0b90727d376c864bedfe",
+      "live_sha256": "73646a267da95b195cec89736fe71e2095154a9c1b4f0b90727d376c864bedfe",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/commands.js",
+      "expected_sha256": "b9639529994a88b764841312179e247aedcb8193195a2f4926f7c98955d51dab",
+      "live_sha256": "b9639529994a88b764841312179e247aedcb8193195a2f4926f7c98955d51dab",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.d.ts",
+      "expected_sha256": "2c0a1bb74b8605224c85ea28eb812487912c94f2a7a49c32b56ca9c23c08768d",
+      "live_sha256": "2c0a1bb74b8605224c85ea28eb812487912c94f2a7a49c32b56ca9c23c08768d",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.js",
+      "expected_sha256": "1a8ad66eda4a44b678ac9dfd7a3ce0b1f646289b2cb1caf97504fbe928c40535",
+      "live_sha256": "1a8ad66eda4a44b678ac9dfd7a3ce0b1f646289b2cb1caf97504fbe928c40535",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/content-profiles.js",
+      "expected_sha256": "7b038a478d0d68e4e95de5b33553ec523f52cf23ad380ae306d402d415b1e812",
+      "live_sha256": "7b038a478d0d68e4e95de5b33553ec523f52cf23ad380ae306d402d415b1e812",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/design-audit.js",
+      "expected_sha256": "d9668d151bcaf429b10dfa32a986432b698d41d37c00b3983e9cfc8a72afc0d2",
+      "live_sha256": "d9668d151bcaf429b10dfa32a986432b698d41d37c00b3983e9cfc8a72afc0d2",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/design-system/block-catalog.js",
+      "expected_sha256": "ac7de7f5db658e221472cb3b70c7c1d85bb5297b23ca1ce9e670a5b344bd357c",
+      "live_sha256": "ac7de7f5db658e221472cb3b70c7c1d85bb5297b23ca1ce9e670a5b344bd357c",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/design-system/template-catalog.js",
+      "expected_sha256": "0dd5efe63ca677ffa36a4c1951277cbba7c7a6f0f6b1ca25a8ae33557b9b7633",
+      "live_sha256": "0dd5efe63ca677ffa36a4c1951277cbba7c7a6f0f6b1ca25a8ae33557b9b7633",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/editor-blocks.js",
+      "expected_sha256": "27303a3b92145c4a747575905ddc2cf25e71ff0bfc534f573a551925d985be3c",
+      "live_sha256": "27303a3b92145c4a747575905ddc2cf25e71ff0bfc534f573a551925d985be3c",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/editor-templates.js",
+      "expected_sha256": "a177df7cd270c780c6d1fb71c5c561439db5e1c37b493dd986e436abdc62beb4",
+      "live_sha256": "a177df7cd270c780c6d1fb71c5c561439db5e1c37b493dd986e436abdc62beb4",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/element-insertion.js",
+      "expected_sha256": "3d8caea601fee5df1d57520a3e2d1b0e204a069a2cfadd5df15b9adfe67aa1f6",
+      "live_sha256": "3d8caea601fee5df1d57520a3e2d1b0e204a069a2cfadd5df15b9adfe67aa1f6",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/inspector-style-contract.js",
+      "expected_sha256": "df11829df5fcefe12f03e37c7fc09f4bc1911694b32c9cf36237b73316503a64",
+      "live_sha256": "df11829df5fcefe12f03e37c7fc09f4bc1911694b32c9cf36237b73316503a64",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/layer-drop.js",
+      "expected_sha256": "509baf4d2794d36ae2d493d8817f4690c075289ab0c463bcefd1c0fd1b27625d",
+      "live_sha256": "509baf4d2794d36ae2d493d8817f4690c075289ab0c463bcefd1c0fd1b27625d",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/layer-selection.js",
+      "expected_sha256": "600651aeaf9623142816b31d47db73ab8c309f102c4881392e37d0037870d8eb",
+      "live_sha256": "600651aeaf9623142816b31d47db73ab8c309f102c4881392e37d0037870d8eb",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/layout-presets.js",
+      "expected_sha256": "f696a968831b91003a042497729a0e6d40982127235aae012bc7c7f7f0b16f2d",
+      "live_sha256": "f696a968831b91003a042497729a0e6d40982127235aae012bc7c7f7f0b16f2d",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/local-draft-recovery.js",
+      "expected_sha256": "4152d34e3bbeec071a409a8e6a55cfac3b9777e561a635a4776066966be63109",
+      "live_sha256": "4152d34e3bbeec071a409a8e6a55cfac3b9777e561a635a4776066966be63109",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/motion-batch.js",
+      "expected_sha256": "17c9223ae0d8532944b2d6bbaeff5e90850006cfc18f3d89976d8c20318ff73c",
+      "live_sha256": "17c9223ae0d8532944b2d6bbaeff5e90850006cfc18f3d89976d8c20318ff73c",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/page-text-replace.js",
+      "expected_sha256": "18d716c88fa93c781243f7a53f3bc5f36eeab5c13bb39bc5c59ddeec951af2c7",
+      "live_sha256": "18d716c88fa93c781243f7a53f3bc5f36eeab5c13bb39bc5c59ddeec951af2c7",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/property-registry.js",
+      "expected_sha256": "43c4ae8ea239e3f1649b672cd649c383a794f458ee54fd077b3fcd4f25f985d0",
+      "live_sha256": "43c4ae8ea239e3f1649b672cd649c383a794f458ee54fd077b3fcd4f25f985d0",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/property-values.js",
+      "expected_sha256": "9ce5c2bebc136b2fd6a1e75773d19c49b06c705b9549139d80725f33d74d6738",
+      "live_sha256": "9ce5c2bebc136b2fd6a1e75773d19c49b06c705b9549139d80725f33d74d6738",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/publication-recovery.js",
+      "expected_sha256": "d1665e23f3778cdc66e4e4bfc11331566b5c8860e20e48ca4445c73e0b8c2932",
+      "live_sha256": "d1665e23f3778cdc66e4e4bfc11331566b5c8860e20e48ca4445c73e0b8c2932",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/richtext-engine.js",
+      "expected_sha256": "f1fe34ec85f097155124b29517e7d388462852a40f1c92c2736043fb64b9862c",
+      "live_sha256": "f1fe34ec85f097155124b29517e7d388462852a40f1c92c2736043fb64b9862c",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/richtext-import.js",
+      "expected_sha256": "b1360cce5c5e08d04a55f5ce043c4bb456e4bb9da2a3dc3cd8683057b2f07383",
+      "live_sha256": "b1360cce5c5e08d04a55f5ce043c4bb456e4bb9da2a3dc3cd8683057b2f07383",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/richtext-links.js",
+      "expected_sha256": "9bceddb478d925585b13c66b18bf2c06bdd081df8e054985aba0f17f42a89d62",
+      "live_sha256": "9bceddb478d925585b13c66b18bf2c06bdd081df8e054985aba0f17f42a89d62",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/richtext-paste.js",
+      "expected_sha256": "2108b1c05ac682696f277c5ee0ec9e0743b3d85ce616df24fa9474eaecce72d5",
+      "live_sha256": "2108b1c05ac682696f277c5ee0ec9e0743b3d85ce616df24fa9474eaecce72d5",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/richtext-table-operations.js",
+      "expected_sha256": "be76235b015f4da0e2156501cc462e2fcf5b8ecfca58c18629f21886ffd5f730",
+      "live_sha256": "be76235b015f4da0e2156501cc462e2fcf5b8ecfca58c18629f21886ffd5f730",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/sanci-native-templates.js",
+      "expected_sha256": "a0331a132bbba5f0884c66ca1a2a3d4fa8c8d33040c5be8de2e375af464c1d39",
+      "live_sha256": "a0331a132bbba5f0884c66ca1a2a3d4fa8c8d33040c5be8de2e375af464c1d39",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/sanci-site-shell.js",
+      "expected_sha256": "7c240f441479f8cac078cb2baa814ec1d35efe88f59187639fb0967a628355ac",
+      "live_sha256": "7c240f441479f8cac078cb2baa814ec1d35efe88f59187639fb0967a628355ac",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/schedule-preview.js",
+      "expected_sha256": "5e49167b87d197d84c982075fee33531302e455bec71703ce4f480837e87fb31",
+      "live_sha256": "5e49167b87d197d84c982075fee33531302e455bec71703ce4f480837e87fb31",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/schema.js",
+      "expected_sha256": "e5664ad3c9493058a5572dc8362393180344f5e779a6f09f440d18e8bb9d3c77",
+      "live_sha256": "e5664ad3c9493058a5572dc8362393180344f5e779a6f09f440d18e8bb9d3c77",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/state-styles.js",
+      "expected_sha256": "8959bd110a36e2e175dd2d538e2cb72dd5d7961945bc08ece3d852f04003a031",
+      "live_sha256": "8959bd110a36e2e175dd2d538e2cb72dd5d7961945bc08ece3d852f04003a031",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/state.js",
+      "expected_sha256": "90b718e48b04c2da961312c17fe08799a8ea6d47de1b508b81d07f61a196d7bf",
+      "live_sha256": "90b718e48b04c2da961312c17fe08799a8ea6d47de1b508b81d07f61a196d7bf",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/stretched-link.js",
+      "expected_sha256": "b35312b71c7e2c5f168f86d9dd0bae38a539383c6d4f6f2ade96e4a57917a7d9",
+      "live_sha256": "b35312b71c7e2c5f168f86d9dd0bae38a539383c6d4f6f2ade96e4a57917a7d9",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/style-snapshot.js",
+      "expected_sha256": "84b05795ad78e117c604297ece1966298dbab8a08c5111a7b2330ff8a83d64b6",
+      "live_sha256": "84b05795ad78e117c604297ece1966298dbab8a08c5111a7b2330ff8a83d64b6",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/core/validation.js",
+      "expected_sha256": "e8a28a8dd2244e9cd0c622c5bf3b626284dcd1afb3692f0040f6ff407488e0c6",
+      "live_sha256": "e8a28a8dd2244e9cd0c622c5bf3b626284dcd1afb3692f0040f6ff407488e0c6",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/index.html",
+      "expected_sha256": "4986d5d43677af0ff5a7d14c57fa1d4ef332d3b26768ba743de5e16c35ea1633",
+      "live_sha256": "4986d5d43677af0ff5a7d14c57fa1d4ef332d3b26768ba743de5e16c35ea1633",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/tests/capability-contract.test.js",
+      "expected_sha256": "acbeca66525db1e0a47b032c28960ab0adfe230cd243f43ae9e3ec72d8e269d6",
+      "live_sha256": "acbeca66525db1e0a47b032c28960ab0adfe230cd243f43ae9e3ec72d8e269d6",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/tests/editor-templates.test.js",
+      "expected_sha256": "e9c901fdf16993edde2c480649300f5ccb5feeaf94aaae677819b4c99458b732",
+      "live_sha256": "e9c901fdf16993edde2c480649300f5ccb5feeaf94aaae677819b4c99458b732",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/accessibility-fields.js",
+      "expected_sha256": "3fb051b811b9aba858829faf7dffc2915012ec9a6e21850b00c28c266139ae06",
+      "live_sha256": "3fb051b811b9aba858829faf7dffc2915012ec9a6e21850b00c28c266139ae06",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/card-content-inspector.js",
+      "expected_sha256": "d4077811c8b6eb3e0e4da99e04d9ff82db75fc8a9e2592fac46c14a89aa46ade",
+      "live_sha256": "d4077811c8b6eb3e0e4da99e04d9ff82db75fc8a9e2592fac46c14a89aa46ade",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/component-library.js",
+      "expected_sha256": "fbd3f2790c245d3c99e9e759adc7704531f8c5f6b11ef1cbaa14e167de3a871c",
+      "live_sha256": "fbd3f2790c245d3c99e9e759adc7704531f8c5f6b11ef1cbaa14e167de3a871c",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/design-audit.js",
+      "expected_sha256": "73a7d88e6139acf7ced8a2be2ae47aec7282c867379610c6d626c6365fa046de",
+      "live_sha256": "73a7d88e6139acf7ced8a2be2ae47aec7282c867379610c6d626c6365fa046de",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/element-content-controls.js",
+      "expected_sha256": "59d1c3921050c93a4d8e1a693b9134dd4339257d3b76c814c39d922b4807cd1a",
+      "live_sha256": "59d1c3921050c93a4d8e1a693b9134dd4339257d3b76c814c39d922b4807cd1a",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/geometry-presets.js",
+      "expected_sha256": "408de131d46832030ead5f65920a70e73012fb348719dd6e5ee3af09aec887ec",
+      "live_sha256": "408de131d46832030ead5f65920a70e73012fb348719dd6e5ee3af09aec887ec",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/legacy-media-inspector.js",
+      "expected_sha256": "741031cb80cf88cd474f520566a842aadb68a629684f1941337e9f874e7eb5c7",
+      "live_sha256": "741031cb80cf88cd474f520566a842aadb68a629684f1941337e9f874e7eb5c7",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/page-interaction-controls.js",
+      "expected_sha256": "b2fa89019f263ea774700b252693d8a4efb4f0bf5303c3e7e04a80e98e8744ae",
+      "live_sha256": "b2fa89019f263ea774700b252693d8a4efb4f0bf5303c3e7e04a80e98e8744ae",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/property-controls.js",
+      "expected_sha256": "3d2fa0bf8358da45c5db7d99f0c1fd38400a89979fd9137add063bcc18f648b9",
+      "live_sha256": "3d2fa0bf8358da45c5db7d99f0c1fd38400a89979fd9137add063bcc18f648b9",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/editor-v2/ui/selection-breadcrumb.js",
+      "expected_sha256": "0ad3afba066b82d7341664dd69965c623f0eea1fdcae98960760645e72364e50",
+      "live_sha256": "0ad3afba066b82d7341664dd69965c623f0eea1fdcae98960760645e72364e50",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    },
+    {
+      "path": "public/visual-page.html",
+      "expected_sha256": "21c6ebef46a6a62e0c074bab7d24f14a4bc2eb05286b798cbb5ee4c76ea7d88b",
+      "live_sha256": "21c6ebef46a6a62e0c074bab7d24f14a4bc2eb05286b798cbb5ee4c76ea7d88b",
+      "status": "MATCH via exact-SHA Production Worker source smoke 48076159156"
+    }
+  ],
+  "behavior": [
+    "Site-local JSON remains site-bound.",
+    "Portable JSON carries transferScope=portable and a neutral siteId=*; tenant-specific source identifiers are not exported.",
+    "A bounded allowlist permits generic page structure and common authored content only. Platform/provider nodes, form/data bindings, media-library IDs/paths and custom code are rejected.",
+    "The server checks the current tenant membership and the portable contract, then binds the document to the destination site and persists a fresh private owner-scoped template.",
+    "Page/node/interaction IDs are remapped. Import does not mutate pages, the active draft or published content; Save and Publish remain separate."
+  ],
+  "local_checks": {
+    "npm_run_test_editor": "PASS: 62/62 Editor unit/contract test files in the complete package.",
+    "portable_template_chromium": "PASS: tests/browser/editor-template-start.test.js 1/1.",
+    "template_route_and_unit": "PASS: tests/editor-templates-routes.test.js and public/editor-v2/tests/editor-templates.test.js.",
+    "security_contracts": "PASS: integrations-admin-contract 4/4 and F0 editor-route regression.",
+    "typecheck_and_syntax": "PASS: npm run typecheck; node --check for changed JavaScript; git diff --check.",
+    "cache_contract": "PASS: 17/17 tests/editor-public-asset-cache-bust.test.js after release-closure token update.",
+    "plan_and_traceability": "PASS: plan-contract 17/17; 13 master files; 396/396 traceability mappings; active-point and canonical-plan audits.",
+    "migration_safety": "PASS: deploy:safe invokes the safety gate and no D1 migration apply."
+  },
+  "production_d1_preflight": {
+    "mode": "Cloudflare D1 REST query API; SELECT only plus read-only PRAGMA quick_check.",
+    "queries": [
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 10",
+      "SELECT COUNT(*) AS template_rows FROM editor_templates",
+      "SELECT name,sql FROM sqlite_master WHERE type='table' AND name='editor_templates'",
+      "PRAGMA quick_check"
+    ],
+    "latest_migration": "0070_twitch_managed_viewer_rewards.sql",
+    "editor_templates_table": "present; 0066_editor_site_template_library.sql applied",
+    "existing_template_rows": 0,
+    "quick_check": "ok",
+    "rows_read": 2857,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "database_size_bytes": 9818112,
+    "migration_needed": false
+  },
+  "observed_free_usage": {
+    "d1_usage_today_utc": {
+      "rows_read": 80691,
+      "rows_written": 1513,
+      "queries": 12982
+    },
+    "d1_included_daily_limits": {
+      "rows_read": 5000000,
+      "rows_written": 100000
+    },
+    "build_minutes_limit_reached": false,
+    "worker_usage_model": "standard",
+    "invoice_level_billing": "UNVERIFIED; billing usage API not available in this session",
+    "new_paid_services": false,
+    "new_cost_huf": 0
+  },
+  "wrangler_dry_run": {
+    "command": "npm run deploy:safe -- --dry-run",
+    "wrangler": "4.130.0",
+    "assets_read": 494,
+    "upload_kib": 2639.66,
+    "gzip_kib": 566.61,
+    "deployment_performed": false
+  },
+  "worker_release": {
+    "build_id": "8149bfbd-049d-4c32-a00b-f03a644da299",
+    "build_status": "success",
+    "source_sha": "96d24ed34ce18ecb669c7532f77ef1bd5335dea3",
+    "deploy_command": "npm run deploy:safe",
+    "deployment_id": "4d5212b0-46c4-42c5-b62b-6909d7221a56",
+    "worker_version": "9984fcf4-8c38-499f-ac8d-a82884ce511b",
+    "traffic": "100%",
+    "production_health": "PASS: exact-SHA source smoke 48076159156 returned HTTP 200",
+    "changed_public_asset_hashes": "All added/changed public files in the push range SHA-256 MATCH per exact-SHA production smoke 48076159156."
+  },
+  "github_actions": {
+    "exact_sha": "96d24ed34ce18ecb669c7532f77ef1bd5335dea3",
+    "Editor_Core_Test": "IN_PROGRESS at Forms Inspector/public-page browser step 12",
+    "Twitch_Integration_Check": "IN_PROGRESS at browser integration step 12",
+    "Canonical_Plan_Active_Point_Audit": "SUCCESS",
+    "Canonical_Creator_Platform_Plan": "SUCCESS",
+    "F0_baseline_checks": "SUCCESS",
+    "Production_Worker_source_smoke": "SUCCESS"
+  },
+  "acceptance": {
+    "portable_template_transfer": "IMPLEMENTED, deployed and exact-SHA production smoke verified.",
+    "public_cross_tenant_template_catalog": "OPEN; portable file transfer is not a public catalogue.",
+    "two_account_manual_acceptance": "OPEN / NOT CERTIFIED",
+    "77_44_7_D": "OPEN / NOT CERTIFIED",
+    "D06_and_full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "PRESERVED"
+  }
+}
