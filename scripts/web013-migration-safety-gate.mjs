@@ -189,7 +189,11 @@ if(refreshRepairApplied){
  expectedNames.push(operatorRefreshRepair.name);expectedPaths.set(operatorRefreshRepair.name,operatorRefreshRepair.path);
  if(candidateManifest.some(e=>e.name===operatorRefreshRepair.name)||JSON.stringify(manualManifest.find(e=>e.name===operatorRefreshRepair.name))!==JSON.stringify(operatorRefreshRepair))throw new Error("0069 applied ledger mismatch");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===operatorRefreshRepair.name))!==JSON.stringify(operatorRefreshRepair))throw new Error("0069 must remain review-only until verified targeted manual repair");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[])];
+// 0070 is review-only. Do not advance it to the applied ledger or enable
+// the managed viewer reward flag until separately verified bounded D1 rollout.
+const viewerRewardCandidate={"name":"0070_twitch_managed_viewer_rewards.sql","path":"scripts/pending/0070_twitch_managed_viewer_rewards.sql","sha256":"629bfa3ce1e627a8d390ec171435d0bcdff601afe271749239c1db83a614f804"};
+if(createHash("sha256").update(readFileSync(resolve(root,viewerRewardCandidate.path))).digest("hex")!==viewerRewardCandidate.sha256||migrations.includes(viewerRewardCandidate.name)||manualManifest.some(e=>e.name===viewerRewardCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY==="enabled")throw new Error("0070 must stay exact review-only and disabled until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),viewerRewardCandidate];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -220,8 +224,8 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0069 and other reviewed schema changes must never auto-replay from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|0070)[_-]/.test(name))) {
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0070 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {

@@ -299,6 +299,10 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-keyword-flow.test.mjs','tes
 # 2026-12-08 tenant reward administration and moderation UI, source-only.
 EXACT_SOURCES['INT-011'] += ['public/assets/admin-tenant-chatbot-rewards.js']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-managed-rewards.test.js','tests/browser/chatbot-managed-rewards.test.mjs','tests/browser/chatbot-managed-tenant-moderation-ui.test.mjs']
+# 2026-12-08 fourth tenant tranche: exact native channel policy and conditional FAQ UI.
+EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-tenant-automation-ui.test.mjs']
+EXACT_SOURCES['INT-011'] += ['scripts/pending/0070_twitch_managed_viewer_rewards.sql','src/core/twitch-managed-bot-viewer-rewards-capability.ts','src/core/twitch-managed-bot-viewer-rewards.ts']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-loyalty.test.mjs']
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],

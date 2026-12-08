@@ -61,14 +61,14 @@ async function snapshot(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRo
   if(!row||!Number.isSafeInteger(row.active_revision)||row.active_revision<1||!Number.isSafeInteger(row.updated_at)||row.updated_at<0)return null;
   try{const raw=JSON.parse(row.active_json);return normalizeChatbotViewerRewardsPolicy(raw?.viewerRewards)?.enabled===true&&normalizeChatbotLoyaltyPolicy(raw?.loyalty)?.enabled===true?row:null;}catch{return null;}
 }
-async function stableRedemptionId(evt:TwitchChatbotInboundEvent):Promise<string>{
+export async function stableRedemptionId(evt:TwitchChatbotInboundEvent):Promise<string>{
   // Stable across delivery retries, subscription rotations and isolates.
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(`${evt.siteId}\0${evt.messageId}`));
   return "viewer-"+[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 const clip=(s:string,max:number)=>[...s].slice(0,max).join("");
 const publicTitle=(s:string)=>clip(s.replace(/@/gu,"＠").replace(CONTROL," "),24);
-function formatCatalog(rewards:ChatbotPublicReward[]):string{
+export function formatCatalog(rewards:ChatbotPublicReward[]):string{
   if(!rewards.length)return "Nincs jelenleg listázható SANCI jutalom.";
   const suffix=" | !bevalt <id>: aktuális ár, készlet és cooldown alapján. Kézi teljesítés.";
   let message="SANCI jutalmak: ";let size=0;

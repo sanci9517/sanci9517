@@ -219,14 +219,18 @@
     const value=raw.trim().normalize('NFC').toLowerCase().normalize('NFC');
     return [...value].length<=40&&/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(value)&&! /[_-]$/u.test(value)?value:null;
   }
-  function literalFaqText(raw){
-    if(typeof raw!=='string'||/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(raw))return null;
-    const text=raw.normalize('NFC').trim();return text&&[...text].length<=500&&!text.startsWith('/')?text:null;
+  const faqDisplayNameToken='{{user.display_name}}',faqNumericOperators={gte:'≥',gt:'>',lte:'≤',lt:'<',eq:'=',neq:'≠'};
+  const faqNumericVariables={clock:'clock.minute',balance:'points.balance'};
+  const faqMax=mode=>mode==='clock'?1439:1000000;
+  function faqTime(minutes){return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');}
+  function faqReplyText(raw){
+    if(typeof raw!=='string'||/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(raw.replaceAll(faqDisplayNameToken,'')))return null;
+    const text=raw.normalize('NFC').trim();return text&&[...text].length<=500&&text.split(faqDisplayNameToken).length<=17&&!text.startsWith('/')?text:null;
   }
   const faqRoles={'role.owner':'Csatornatulajdonos','role.moderator':'Moderátor','role.vip':'VIP','role.subscriber':'Feliratkozó'};
   function faqLeaf(node){
     if(exactKeys(node,['id','kind'])&&validFlowId(node.id)&&node.kind==='stop')return {id:node.id,kind:'stop',message:''};
-    if(exactKeys(node,['id','kind','action'])&&validFlowId(node.id)&&node.kind==='action'&&exactKeys(node.action,['kind','text'])&&node.action.kind==='chat.reply'&&literalFaqText(node.action.text))return {id:node.id,kind:'reply',message:node.action.text};
+    if(exactKeys(node,['id','kind','action'])&&validFlowId(node.id)&&node.kind==='action'&&exactKeys(node.action,['kind','text'])&&node.action.kind==='chat.reply'&&faqReplyText(node.action.text))return {id:node.id,kind:'reply',message:node.action.text};
     return null;
   }
   // Lossless editor projection for either a literal V1 reply or an exact
@@ -240,7 +244,8 @@
     if(flow.nodes.length!==3||flow.edges.length!==2||!flow.nodes.every(n=>n&&validFlowId(n.id))||new Set(flow.nodes.map(n=>n.id)).size!==3)return null;
     const root=flow.nodes.find(n=>n.id===flow.entry);if(!root)return null;
     let condition;
-    if(exactKeys(root,['id','kind','variable','operator','value'])&&root.kind==='condition'&&typeof root.variable==='string'&&Object.hasOwn(faqRoles,root.variable)&&root.operator==='eq'&&typeof root.value==='boolean')condition={mode:'role',role:root.variable,roleValue:root.value};
+    if(exactKeys(root,['id','kind','variable','operator','value'])&&root.kind==='condition'&&typeof root.variable==='string'&&Object.hasOwn(faqRoles,root.variable)&&['eq','neq'].includes(root.operator)&&typeof root.value==='boolean')condition={mode:'role',role:root.variable,roleOperator:root.operator,roleValue:root.value};
+    else if(exactKeys(root,['id','kind','variable','operator','value'])&&root.kind==='condition'&&Object.values(faqNumericVariables).includes(root.variable)&&Object.hasOwn(faqNumericOperators,root.operator)&&Number.isSafeInteger(root.value)&&root.value>=0&&root.value<=(root.variable==='clock.minute'?1439:1000000))condition={mode:root.variable==='clock.minute'?'clock':'balance',operator:root.operator,value:root.value};
     else if(exactKeys(root,['id','kind','percent'])&&root.kind==='chance'&&Number.isSafeInteger(root.percent)&&root.percent>=0&&root.percent<=100)condition={mode:'chance',chance:root.percent};
     else return null;
     if(!flow.edges.every(e=>exactKeys(e,['from','to','when'])&&e.from===root.id&&e.to!==root.id&&['true','false'].includes(e.when)))return null;
@@ -249,36 +254,48 @@
     return yes&&no&&(yes.kind==='reply'||no.kind==='reply')?{...condition,keyword,yes,no}:null;
   }
   function syncFaqForm(){
-    const active=loaded&&!busy&&faqEditable,mode=$('tenant-faq-kind').value,graph=mode==='role'||mode==='chance';
+    const active=loaded&&!busy&&faqEditable,mode=$('tenant-faq-kind').value,graph=['role','chance','clock','balance'].includes(mode),numeric=mode==='clock'||mode==='balance';
     $('tenant-faq-kind').disabled=!active||faqEdit!==null;
     for(const id of ['tenant-faq-keyword','tenant-faq-enabled','tenant-faq-apply','tenant-faq-cancel'])$(id).disabled=!active;
-    $('tenant-faq-literal').hidden=mode!=='literal';$('tenant-faq-message').disabled=!active||mode!=='literal';$('tenant-faq-message').required=mode==='literal';
-    $('tenant-faq-role-wrap').hidden=mode!=='role';$('tenant-faq-role').disabled=!active||mode!=='role';$('tenant-faq-role-value').disabled=!active||mode!=='role';
+    $('tenant-faq-literal').hidden=mode!=='literal';$('tenant-faq-message').disabled=!active||mode!=='literal';$('tenant-faq-message').required=mode==='literal';$('tenant-faq-insert-literal').disabled=!active||mode!=='literal';
+    $('tenant-faq-role-wrap').hidden=mode!=='role';$('tenant-faq-role').disabled=!active||mode!=='role';$('tenant-faq-role-value').disabled=!active||mode!=='role';$('tenant-faq-role-operator').disabled=!active||mode!=='role';
     $('tenant-faq-chance-wrap').hidden=mode!=='chance';$('tenant-faq-chance').disabled=!active||mode!=='chance';$('tenant-faq-chance').required=mode==='chance';$('tenant-faq-branches').hidden=!graph;
+    $('tenant-faq-numeric-wrap').hidden=!numeric;$('tenant-faq-numeric-op').disabled=!active||!numeric;
+    for(const kind of ['clock','balance']){$('tenant-faq-'+kind+'-wrap').hidden=mode!==kind;$('tenant-faq-'+kind).disabled=!active||mode!==kind;$('tenant-faq-'+kind).required=mode===kind;}
+    let canBalance=false;try{canBalance=loyaltyPolicy(readDraft().loyalty)?.enabled===true;}catch{}
+    $('tenant-faq-balance-note').textContent=!active?'':canBalance?'A piszkozat pontszerzése engedélyezett. Az éles szolgáltatás és az aktiválás külön ellenőrzés szükséges.':'A piszkozat pontszerzése nincs engedélyezve: a pontfeltétel csak letiltva állítható be, vagy előbb engedélyezd a Hűségpontok alatt.';
+
     for(const branch of ['yes','no']){
       const kind=$('tenant-faq-'+branch+'-kind'),message=$('tenant-faq-'+branch+'-message'),reply=graph&&kind.value==='reply';
-      kind.disabled=!active||!graph;message.disabled=!active||!reply;message.required=reply;$('tenant-faq-'+branch+'-wrap').hidden=!reply;
+      kind.disabled=!active||!graph;message.disabled=!active||!reply;message.required=reply;$('tenant-faq-'+branch+'-wrap').hidden=!reply;$('tenant-faq-insert-'+branch).disabled=!active||!reply;
     }
   }
   function faqFormCondition(mode){
     if(mode==='role'){
-      const role=$('tenant-faq-role').value,value=$('tenant-faq-role-value').value;
-      if(!Object.hasOwn(faqRoles,role)||!['true','false'].includes(value))throw Error('Érvényes szerepkörfeltétel szükséges.');return {kind:'condition',variable:role,operator:'eq',value:value==='true'};
+      const role=$('tenant-faq-role').value,value=$('tenant-faq-role-value').value,operator=$('tenant-faq-role-operator').value;
+      if(!Object.hasOwn(faqRoles,role)||!['true','false'].includes(value)||!['eq','neq'].includes(operator))throw Error('Érvényes szerepkörfeltétel szükséges.');return {kind:'condition',variable:role,operator,value:value==='true'};
     }
     if(mode==='chance'){
       const raw=$('tenant-faq-chance').value,percent=Number(raw);if(!raw||!Number.isSafeInteger(percent)||percent<0||percent>100)throw Error('Az esély egész szám legyen 0 és 100 között.');return {kind:'chance',percent};
+    }
+    if(mode==='clock'||mode==='balance'){
+      const operator=$('tenant-faq-numeric-op').value,raw=$('tenant-faq-'+mode).value;let value;
+      if(mode==='clock'){if(!/^([01]\d|2[0-3]):[0-5]\d$/u.test(raw))throw Error('Érvényes UTC-idő szükséges, óra:perc alakban.');const [h,m]=raw.split(':').map(Number);value=h*60+m;}
+      else {if(!/^\d+$/u.test(raw))throw Error('A pontküszöb 0–1 000 000 egész pont.');value=Number(raw);}
+      if(!Object.hasOwn(faqNumericOperators,operator)||!Number.isSafeInteger(value)||value<0||value>faqMax(mode))throw Error('Érvényes összehasonlítás és küszöbérték szükséges.');
+      return {kind:'condition',variable:faqNumericVariables[mode],operator,value};
     }
     throw Error('Ismeretlen feltétel.');
   }
   function faqFormLeaf(branch,id){
     const kind=$('tenant-faq-'+branch+'-kind').value;if(kind==='stop')return {id,kind:'stop'};
-    const text=literalFaqText($('tenant-faq-'+branch+'-message').value);if(kind!=='reply'||!text)throw Error('A válaszágban változó nélküli, 1–500 karakteres szöveg szükséges, tiltott vezérlőkarakter és slash-parancs nélkül.');
+    const text=faqReplyText($('tenant-faq-'+branch+'-message').value);if(kind!=='reply'||!text)throw Error('A válaszágban 1–500 karakteres szöveg szükséges. Csak a nézőnév-változó engedett, tiltott vezérlőkarakter és slash-parancs nélkül.');
     return {id,kind:'action',action:{kind:'chat.reply',text}};
   }
   function buildFaqForm(mode,existing=null){
     if(existing&&existing.mode!==mode)throw Error('Szerkesztéskor a folyamat típusa nem módosítható.');
     if(mode==='literal'){
-      const text=literalFaqText($('tenant-faq-message').value);if(!text)throw Error('Változó nélküli, 1–500 karakteres szöveges válasz szükséges, tiltott karakterek nélkül.');
+      const text=faqReplyText($('tenant-faq-message').value);if(!text)throw Error('1–500 karakteres szöveges válasz szükséges. Csak a nézőnév-változó engedett, tiltott karakterek nélkül.');
       return {literal:{kind:'action',action:{kind:'chat.reply',text}}};
     }
     const condition=faqFormCondition(mode),yes=faqFormLeaf('yes',existing?.yes.id??crypto.randomUUID()),no=faqFormLeaf('no',existing?.no.id??crypto.randomUUID());
@@ -286,7 +303,7 @@
     return {condition,yes,no};
   }
   function uniqueFlows(d){return Array.isArray(d.flows)&&d.flows.length<=20&&d.flows.every(f=>f&&typeof f==='object'&&typeof f.id==='string')&&new Set(d.flows.map(f=>f.id)).size===d.flows.length;}
-  function clearFaqEdit(){faqEdit=null;$('tenant-faq-form').reset();$('tenant-faq-form-title').textContent='Új egyszerű GYIK-folyamat';$('tenant-faq-apply').textContent='Hozzáadás a piszkozathoz';$('tenant-faq-cancel').hidden=true;syncFaqForm();}
+  function clearFaqEdit(){faqEdit=null;$('tenant-faq-form').reset();$('tenant-faq-form-title').textContent='Új egyszerű GYIK-folyamat';$('tenant-faq-apply').textContent='Hozzáadás a piszkozathoz';$('tenant-faq-cancel').hidden=true;$('tenant-faq-variable-note').textContent='';syncFaqForm();}
   function findFaq(d,id){if(!uniqueFlows(d))throw Error('A folyamatlista nem ellenőrizhető.');const index=d.flows.findIndex(f=>f.id===id);if(index<0||!simpleFaq(d.flows[index]))throw Error('A GYIK megváltozott, vagy haladó folyamat.');return index;}
   function keywordCollision(d,id,keyword){return d.flows.some(f=>f.id!==id&&f.enabled===true&&f.trigger?.kind==='chat.keyword'&&keywordValue(f.trigger.reference)===keyword);}
   function editFaq(id){
@@ -294,13 +311,14 @@
     $('tenant-faq-form-title').textContent='Egyszerű GYIK-folyamat szerkesztése';$('tenant-faq-keyword').value=entry.keyword;$('tenant-faq-kind').value=entry.mode;$('tenant-faq-enabled').value=String(flow.enabled);
     if(entry.mode==='literal')$('tenant-faq-message').value=entry.message;
     else{
-      if(entry.mode==='role'){$('tenant-faq-role').value=entry.role;$('tenant-faq-role-value').value=String(entry.roleValue);}else $('tenant-faq-chance').value=String(entry.chance);
+      if(entry.mode==='role'){$('tenant-faq-role').value=entry.role;$('tenant-faq-role-value').value=String(entry.roleValue);$('tenant-faq-role-operator').value=entry.roleOperator;}else if(entry.mode==='chance')$('tenant-faq-chance').value=String(entry.chance);else{$('tenant-faq-numeric-op').value=entry.operator;$('tenant-faq-'+entry.mode).value=entry.mode==='clock'?faqTime(entry.value):String(entry.value);}
       for(const branch of ['yes','no']){$('tenant-faq-'+branch+'-kind').value=entry[branch].kind;$('tenant-faq-'+branch+'-message').value=entry[branch].message;}
     }
     $('tenant-faq-apply').textContent='Módosítás a piszkozatban';$('tenant-faq-cancel').hidden=false;syncFaqForm();$('tenant-faq-keyword').focus();
   }
   function toggleFaq(id){
     const d=readDraft(),flow=d.flows[findFaq(d,id)],entry=simpleFaq(flow);
+    if(!flow.enabled&&entry.mode==='balance'&&loyaltyPolicy(d.loyalty)?.enabled!==true)throw Error('A pontfeltételhez engedélyezett pontszerzési piszkozat szükséges.');
     if(!flow.enabled&&keywordCollision(d,id,entry.keyword))throw Error('Már van engedélyezett folyamat ezzel a kulcsszóval. A meglévő elsőbbség változatlan.');
     flow.enabled=!flow.enabled;if(faqEdit?.id===id)clearFaqEdit();updateDraft(d);
   }
@@ -328,7 +346,7 @@
     let shown=0;
     for(const [index,f] of d.flows.entries()){
       const entry=simpleFaq(f);
-      if(!matches('faq',f,[f.id,f.trigger?.reference,entry?.keyword,entry?.message,entry?.yes?.message,entry?.no?.message,faqRoles[entry?.role],entry?.mode]))continue;
+      if(!matches('faq',f,[f.id,f.trigger?.reference,entry?.keyword,entry?.message,entry?.yes?.message,entry?.no?.message,faqRoles[entry?.role],entry?.mode,entry?.mode==='clock'?'UTC-idő':entry?.mode==='balance'?'pontfeltétel':'']))continue;
       shown++;const card=element('article');card.className='bot-card';
       if(!entry){card.append(element('strong',(index+1)+'. Haladó folyamat · '+f.id),element('p','Csak a teljes JSON-konfigurációban szerkeszthető. A sorrend és beállítások változatlanok.'));}
       else{
@@ -336,7 +354,7 @@
         card.append(element('strong',(index+1)+'. '+entry.keyword));
         if(entry.mode==='literal')card.append(element('p',entry.message));
         else{
-          card.append(element('p',entry.mode==='role'?'Szerepkör: '+faqRoles[entry.role]+' · '+(entry.roleValue?'rendelkezik vele':'nem rendelkezik vele'):'Igaz ág esélye: '+entry.chance+'%'));
+          card.append(element('p',entry.mode==='role'?'Szerepkör: '+faqRoles[entry.role]+' · '+((entry.roleValue!== (entry.roleOperator==='neq'))?'rendelkezik vele':'nem rendelkezik vele'):entry.mode==='chance'?'Igaz ág esélye: '+entry.chance+'%':entry.mode==='clock'?'UTC-idő '+faqNumericOperators[entry.operator]+' '+faqTime(entry.value):'Saját SANCI-pont '+faqNumericOperators[entry.operator]+' '+entry.value));
           for(const [branch,label] of [['yes','Igaz ág'],['no','Hamis ág']])card.append(element('p',label+': '+(entry[branch].kind==='reply'?entry[branch].message:'Leállítás, nincs válasz')));
         }
         card.append(element('p',f.enabled?'Engedélyezett a piszkozatban':'Letiltva a piszkozatban'),actions);
@@ -663,6 +681,12 @@
   $('reload').addEventListener('click',load);
   $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearHistory('A mentett piszkozat megváltozott. Kérj új összehasonlítást.');clearModerationSample('A mentett piszkozat változott. Kérj új mintát.');clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
   for(const id of ['tenant-faq-kind','tenant-faq-yes-kind','tenant-faq-no-kind'])$(id).addEventListener('change',syncFaqForm);
+  for(const branch of ['literal','yes','no'])$('tenant-faq-insert-'+branch).addEventListener('click',()=>{
+    const control=$('tenant-faq-insert-'+branch);if(!loaded||busy||control.disabled)return;
+    const field=$(branch==='literal'?'tenant-faq-message':'tenant-faq-'+branch+'-message'),start=Number.isInteger(field.selectionStart)?field.selectionStart:field.value.length,end=Number.isInteger(field.selectionEnd)?field.selectionEnd:start,next=field.value.slice(0,start)+faqDisplayNameToken+field.value.slice(end);
+    if(next.length>500||next.split(faqDisplayNameToken).length>17){notice('Legfeljebb 500 karakter és 16 nézőnév-változó illeszthető be.',true);return;}
+    field.value=next;field.focus();field.setSelectionRange?.(start+faqDisplayNameToken.length,start+faqDisplayNameToken.length);$('tenant-faq-variable-note').textContent='Nézőnév-változó beillesztve a helyi mezőbe. Alkalmazd a piszkozathoz, majd mentsd; ez nem éles küldés.';
+  });
   $('tenant-faq-cancel').addEventListener('click',clearFaqEdit);
   $('tenant-faq-form').addEventListener('submit',e=>{
     e.preventDefault();if(busy||!loaded||!faqEditable)return;
@@ -670,6 +694,7 @@
       const d=readDraft();if(!uniqueFlows(d))throw Error('A folyamatlista nem ellenőrizhető.');
       const keyword=keywordValue($('tenant-faq-keyword').value),mode=$('tenant-faq-kind').value,enabled=$('tenant-faq-enabled').value==='true';
       if(!keyword)throw Error('Egyetlen teljes, érvényes kulcsszó szükséges.');
+      if(enabled&&mode==='balance'&&loyaltyPolicy(d.loyalty)?.enabled!==true)throw Error('A pontfeltételhez engedélyezett pontszerzési piszkozat szükséges.');
       if(enabled&&keywordCollision(d,faqEdit?.id,keyword))throw Error('Már van engedélyezett folyamat ezzel a kulcsszóval. A meglévő sorrend változatlan.');
       if(faqEdit){
         const index=findFaq(d,faqEdit.id),flow=d.flows[index],existing=simpleFaq(flow);if(format(flow)!==faqEdit.snapshot)throw Error('A szerkesztett GYIK időközben megváltozott.');
@@ -695,6 +720,7 @@
       const policy=loyaltyPolicy({enabled:$('tenant-loyalty-enabled').value==='true',award:Number($('tenant-loyalty-award').value),dailyCap:Number($('tenant-loyalty-cap').value),minIntervalSeconds:Number($('tenant-loyalty-interval').value)});
       if(!policy)throw Error('Ellenőrizd a pontszerzés korlátait. A jóváírás nem lehet nagyobb a napi maximumnál.');
       if(!policy.enabled&&d.viewerRewards?.enabled===true)throw Error('Engedélyezett nézői jutalmi funkció mellett a pontszerzés nem kapcsolható ki. A többi beállítás változatlan.');
+      if(!policy.enabled&&d.flows?.some(f=>f?.enabled===true&&f.trigger?.kind==='chat.keyword'&&Array.isArray(f.nodes)&&f.nodes.some(node=>node?.kind==='condition'&&node.variable==='points.balance')))throw Error('Engedélyezett pontfeltételes GYIK mellett a pontszerzés nem kapcsolható ki. Előbb tiltsd le a folyamatot.');
       d.loyalty=policy;updateDraft(d);notice('Pontszerzési beállítás a helyi piszkozatban. Egyetlen pontegyenleg és az éles kiadás sem változott.');
     }catch(error){notice(error.message,true);}
   });

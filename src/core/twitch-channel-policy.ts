@@ -44,6 +44,21 @@ function anyLabel(value: unknown): value is TwitchClassificationLabel { return m
 function invalidRequest(): never { throw new Error("TWITCH_CHANNEL_POLICY_INVALID_REQUEST"); }
 function invalidResponse(): never { throw new Error("TWITCH_CHANNEL_POLICY_INVALID_RESPONSE"); }
 
+/** A browser observation is only a compare-and-dispatch precondition,
+ * never authority. Exact fields and known provider labels only. */
+export function normalizeTwitchChannelPolicySnapshot(value:unknown):TwitchChannelPolicy|null{
+  const row=record(value);
+  if(!row||!only(row,"language","delaySeconds","classificationLabels","brandedContent")||
+     !language(row.language)||!delay(row.delaySeconds)||typeof row.brandedContent!=="boolean"||
+     !Array.isArray(row.classificationLabels)||row.classificationLabels.length>7||
+     !row.classificationLabels.every(anyLabel)||new Set(row.classificationLabels).size!==row.classificationLabels.length)return null;
+  return {language:row.language,delaySeconds:row.delaySeconds,classificationLabels:[...row.classificationLabels],brandedContent:row.brandedContent};
+}
+export function sameTwitchChannelPolicy(a:TwitchChannelPolicy,b:TwitchChannelPolicy):boolean{
+  return a.language===b.language&&a.delaySeconds===b.delaySeconds&&a.brandedContent===b.brandedContent&&
+    a.classificationLabels.length===b.classificationLabels.length&&a.classificationLabels.every(label=>b.classificationLabels.includes(label));
+}
+
 export function normalizeTwitchChannelPolicyAction(value: unknown): TwitchChannelPolicyAction | null {
   const row = record(value);
   if (!row) return null;

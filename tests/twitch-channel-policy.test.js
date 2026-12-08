@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   TWITCH_CHANNEL_POLICY_WRITE_SCOPES, TWITCH_MUTABLE_CLASSIFICATION_LABELS,
-  normalizeTwitchChannelPolicyAction, readTwitchChannelPolicy, executeTwitchChannelPolicyAction
+  normalizeTwitchChannelPolicyAction, normalizeTwitchChannelPolicySnapshot, sameTwitchChannelPolicy, readTwitchChannelPolicy, executeTwitchChannelPolicyAction
 } from "../src/core/twitch-channel-policy.ts";
 
 const originalFetch = globalThis.fetch;
@@ -116,4 +116,13 @@ test("provider retains eligibility and moderation authority; conflict/429 and un
   await assert.rejects(executeTwitchChannelPolicyAction({ ...input, action }), error("RESULT_UNCONFIRMED"));
   await assert.rejects(readTwitchChannelPolicy(input), error("UNAVAILABLE"));
   assert.equal(calls.length, statuses.length + 2);
+});
+
+test("expected policy is an exact immutable snapshot and label order is not a state change",()=>{
+ const value={language:"hu",delaySeconds:0,classificationLabels:["Gambling","MatureGame"],brandedContent:false};
+ const normalized=normalizeTwitchChannelPolicySnapshot(value);
+ assert.deepEqual(normalized,value);assert.notEqual(normalized.classificationLabels,value.classificationLabels);
+ assert.equal(sameTwitchChannelPolicy(normalized,{...value,classificationLabels:["MatureGame","Gambling"]}),true);
+ for(const changed of [{...value,language:"en"},{...value,delaySeconds:1},{...value,classificationLabels:["MatureGame"]},{...value,brandedContent:true}])assert.equal(sameTwitchChannelPolicy(normalized,changed),false);
+ for(const invalid of [null,[],{...value,unexpected:true},{...value,language:"zz"},{...value,delaySeconds:901},{...value,brandedContent:"false"},{...value,classificationLabels:["Gambling","Gambling"]},{...value,classificationLabels:["Unknown"]},{language:"hu",delaySeconds:0,classificationLabels:[]}])assert.equal(normalizeTwitchChannelPolicySnapshot(invalid),null);
 });

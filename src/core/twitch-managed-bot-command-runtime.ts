@@ -5,6 +5,10 @@
  * At-most-once deliberately means a crash before or during dispatch may
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
+import {parseChatbotViewerRewardCommand,formatCatalog,type ViewerCommand} from "./chatbot-viewer-rewards";
+import {listChatbotPublicRewards} from "./chatbot-rewards";
+import {managedViewerRewardsReady,managedViewerRewardFlag,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN} from "./twitch-managed-bot-viewer-rewards-capability";
+import {reserveManagedViewerReward} from "./twitch-managed-bot-viewer-rewards";
 import {observeManagedModeration} from "./twitch-managed-bot-moderation-observer";
 import {recordManagedTimerActivity} from "./twitch-managed-bot-timer-store.ts";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
@@ -88,6 +92,13 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   }
   if(active.moderation){
     try{await observeManagedModeration(env,active,event,deliveryId,actualNow);}catch{/* Advisory moderation must never block command handling. */}
+  }
+  if(active.viewerRewards){
+    const viewerCommand=parseChatbotViewerRewardCommand(event.text);
+    if(viewerCommand){
+      if(viewerCommand.kind==="invalid"||!await managedViewerRewardsReady(env))return blocked("ignored");
+      return prepareViewerRewardReply(env,active,event,deliveryId,viewerCommand,actualNow);
+    }
   }
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed){
@@ -227,6 +238,47 @@ async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event
    status=sent.status;
    if(sent.status==="dropped")console.warn("Managed chatbot keyword reply dropped: "+sent.dropCode);
   }catch{/* no replay or logging of private provider data */}
+  finally{try{await finalizeManagedCommandSend(env.DB,reservation,status,actualNow());}catch{/* durable one-shot receipt remains */}}
+ }});
+}
+
+/** A signed viewer's manual reward request is a canonical local reservation,
+ * not Twitch Channel Points or provider fulfillment. Receipt admitted before
+ * ACK, grant/current policy verified before the one-shot debit, chat reply
+ * independent of fulfillment; unknown persistence/send never replays/refunds. */
+async function prepareViewerRewardReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,command:Exclude<ViewerCommand,{kind:"invalid"}>,actualNow:()=>number):Promise<ManagedCommandAdmission>{
+ const registration=active.registration;
+ const admitted=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},{commandId:MANAGED_VIEWER_REWARD_COMMANDS[command.kind],globalCooldownSeconds:MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,userCooldownSeconds:MANAGED_VIEWER_REWARD_USER_COOLDOWN},actualNow());
+ if(!admitted.ok)return blocked(admitted.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
+ const reservation=admitted.reservation;let used=false;
+ return Object.freeze({code:"reserved",dispatch:async()=>{
+  if(used)return;used=true;
+  const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&managedViewerRewardFlag(env)&&actualNow()<reservation.leaseUntilMs;
+  let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
+  try{
+   if(!fresh()||!await managedViewerRewardsReady(env))return;
+   const proof=await readManagedRegistrationPreflight(env,registration.siteId,fetch,actualNow());
+   if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+   const appToken=await getTwitchBotAppToken(env);if(!fresh())return;
+   const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!,beforeProviderRequest:async()=>fresh()});
+   if(provider?.status!=="enabled"||!fresh()||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+   let message:string,pointsBalance:number|undefined;
+   if(command.kind==="balance"){
+    pointsBalance=await readManagedLoyaltyBalance(env,active,event,actualNow());if(pointsBalance===undefined)return;
+    message=`SANCI virtuális pontjaid: ${pointsBalance}. Ez nem Twitch csatornapont.`;
+   }else if(command.kind==="catalog"){
+    const rows=await listChatbotPublicRewards(env.DB,{siteId:registration.siteId},actualNow());if(!rows)return;
+    message=formatCatalog(rows);
+   }else{
+    const result=await reserveManagedViewerReward(env,active,reservation,event,command.rewardId,actualNow);
+    message=result.status==="reserved"?`SANCI jutalom lefoglalva: ${result.rewardId} (${result.cost} pont). Kézi teljesítésre vár.`:"A SANCI jutalom most nem váltható be (elérhetőség, készlet, cooldown vagy egyenleg).";
+   }
+   if(!fresh()||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh()||
+    !await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),undefined,undefined,pointsBalance)||!fresh())return;
+   status="uncertain";
+   const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,replyParentMessageId:event.messageId});
+   status=sent.status;
+  }catch{/* No ambiguous local debit or chat acknowledgement is retried. */}
   finally{try{await finalizeManagedCommandSend(env.DB,reservation,status,actualNow());}catch{/* durable one-shot receipt remains */}}
  }});
 }

@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "name": "0070_twitch_managed_viewer_rewards.sql",
+    "path": "scripts/pending/0070_twitch_managed_viewer_rewards.sql",
+    "sha256": "629bfa3ce1e627a8d390ec171435d0bcdff601afe271749239c1db83a614f804"
+  }
+]

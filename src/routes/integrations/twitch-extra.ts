@@ -3,7 +3,7 @@ import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, T
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
 import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
-import { readTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
+import { readTwitchChannelPolicy, normalizeTwitchChannelPolicySnapshot, sameTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
 import { managedLifecycleActor, managedLifecycleActorFence } from '../../core/twitch-managed-bot-admin-authorization.ts';
 import { DEFAULT_SITE_ID } from '../../core/site-context.ts';
 import { requestHostSiteBinding,resolvedRequestSite } from '../../core/site-domain.ts';
@@ -16,11 +16,11 @@ import { twitchChatTimestamp, executeTwitchChatAction, normalizeTwitchChatAction
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
 import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
-import { twitchTenantManagementExtraReadAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
+import { twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'automod-check', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'automod-check', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -329,6 +329,29 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       scopes = [TWITCH_ACCOUNT_WRITE_SCOPES[action.action]]; intent = `account.${action.action}`;
       invoke = ctx => executeTwitchAccountAction({...ctx,action});
     }
+  } else if (route === 'channel-policy-update') {
+    // Exact staged tenant writes, independent from the legacy broad handler.
+    if(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||!twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(method!=='POST')return error('METHOD_NOT_ALLOWED',405);
+    if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+    const {confirmed:_confirmed,expectedPolicy,...input}=body!;
+    const expected=normalizeTwitchChannelPolicySnapshot(expectedPolicy),action=normalizeTwitchChannelPolicyAction(input);
+    if(!expectedBroadcasterId||!expected||!action)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=['channel:manage:broadcast'];
+    intent=`channel_policy.${action.action}`;
+    invoke=async ctx=>{
+      const current=await readTwitchChannelPolicy(ctx);
+      if(!sameTwitchChannelPolicy(current,expected))throw Error('TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED');
+      // Avoid no-op writes, including potentially rate-limited branded toggles.
+      const unchanged=action.action==='set-language'?action.language===current.language:
+        action.action==='set-delay'?action.delaySeconds===current.delaySeconds:
+        action.action==='set-label'?current.classificationLabels.includes(action.labelId)===action.enabled:
+        action.enabled===current.brandedContent;
+      if(unchanged)throw Error('TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED');
+      // Provider decides Partner/account eligibility. One exact single-field
+      // write, with a separate audited live authorization/credential fence.
+      return executeTwitchChannelPolicyAction({...ctx,action});
+    };
   } else if (route === 'channel-policy') {
     if (method === 'GET') {
       if (kind !== 'settings' || query !== undefined || cursor !== undefined) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
@@ -434,6 +457,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   } catch (cause) {
     if(cause instanceof ExtraWriteDenied)return cause.response;
     const code = cause instanceof Error ? cause.message : '';
+    if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_PINNED_CHAT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);
     if (['TWITCH_CONNECTION_NOT_FOUND','INTEGRATION_CONNECTION_NOT_FOUND'].includes(code)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);

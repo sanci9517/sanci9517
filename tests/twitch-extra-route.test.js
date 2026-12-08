@@ -885,3 +885,46 @@ test("provider errors cannot bypass a post-effect grant fence or disclose stale 
  await expectStatus(await write(),429,"TWITCH_EXTRA_RATE_LIMITED");
  await expectStatus(await read(),429,"TWITCH_EXTRA_RATE_LIMITED");
 });
+
+test("tenant policy update re-reads current state, sends each exact field once, refuses no-op, provider rejects and post-effect role drift",async t=>{
+ const f=await fixture(t);f.connect(["channel:manage:broadcast"]);
+ Object.assign(f.env,{TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:"enabled",TWITCH_TENANT_MANAGEMENT_WRITE_READY:"enabled",TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:"enabled"});
+ let snapshot={language:"hu",delaySeconds:0,classificationLabels:["MatureGame"],brandedContent:false},mode="ready",writes=[];
+ const post=(action,expectedPolicy=structuredClone(snapshot))=>f.route("channel-policy-update",{method:"POST",body:{confirmed:true,expectedBroadcasterId:BROADCASTER,expectedPolicy,...action}});
+ f.setRespond((u,init)=>{
+  assert.equal(u.href,"https://api.twitch.tv/helix/channels?broadcaster_id="+BROADCASTER);
+  if(init.method==="GET"){
+   if(mode==="foreign")return Response.json({data:[{broadcaster_id:TARGET,broadcaster_language:"hu",delay:0,content_classification_labels:["MatureGame"],is_branded_content:false}]});
+   if(mode==="scope-read")f.connect([]);
+   return Response.json({data:[{broadcaster_id:BROADCASTER,broadcaster_language:snapshot.language,delay:snapshot.delaySeconds,content_classification_labels:[...snapshot.classificationLabels].reverse(),is_branded_content:snapshot.brandedContent}]});
+  }
+  assert.equal(init.method,"PATCH");const body=JSON.parse(init.body);assert.equal(Object.keys(body).length,1);writes.push(body);
+  if(mode==="provider400")return Response.json({message:"private eligibility reason"},{status:400});
+  if(mode==="provider429")return Response.json({message:"private limit reason"},{status:429});
+  if(Object.hasOwn(body,"broadcaster_language"))snapshot.language=body.broadcaster_language;
+  if(Object.hasOwn(body,"delay"))snapshot.delaySeconds=body.delay;
+  if(Object.hasOwn(body,"content_classification_labels")){const label=body.content_classification_labels[0];snapshot.classificationLabels=snapshot.classificationLabels.filter(id=>id!==label.id);if(label.is_enabled)snapshot.classificationLabels.push(label.id);}
+  if(Object.hasOwn(body,"is_branded_content"))snapshot.brandedContent=body.is_branded_content;
+  if(mode==="revoke-write")f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'");
+  return new Response(null,{status:204});
+ });
+ const before=f.calls.length;
+ for(const [action,provider] of [[{action:"set-language",language:"de"},{broadcaster_language:"de"}],[{action:"set-delay",delaySeconds:120},{delay:120}],[{action:"set-label",labelId:"Gambling",enabled:true},{content_classification_labels:[{id:"Gambling",is_enabled:true}]}],[{action:"set-branded-content",enabled:true},{is_branded_content:true}]]){
+  assert.deepEqual((await expectStatus(await post(action),200)).data,{ok:true});assert.deepEqual(writes.at(-1),provider);
+ }
+ assert.equal(f.calls.length,before+8);assert.equal(f.audit().length,4);
+ await expectStatus(await post({action:"set-language",language:"de"}),409,"TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED");
+ await expectStatus(await post({action:"set-label",labelId:"MatureGame",enabled:false}),400);
+ await expectStatus(await post({action:"set-language",language:"en"},{...snapshot,otherProperty:true}),400);
+ await expectStatus(await post({action:"set-delay",delaySeconds:900},{...snapshot,delaySeconds:0}),409,"TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED");
+ const [saved]=[...snapshot.classificationLabels];assert.equal(saved,"MatureGame");
+ f.connect(["user:edit:broadcast"]);await expectStatus(await post({action:"set-language",language:"en"}),403,"TWITCH_EXTRA_SCOPE_REQUIRED");f.connect(["channel:manage:broadcast"]);
+ mode="foreign";await expectStatus(await post({action:"set-language",language:"en"}),502);
+ mode="scope-read";await expectStatus(await post({action:"set-language",language:"en"}),403);f.connect(["channel:manage:broadcast"]);
+ assert.equal(writes.length,4);assert.equal(f.audit().length,4);
+ mode="provider400";await expectStatus(await post({action:"set-delay",delaySeconds:240}),400,"TWITCH_EXTRA_PROVIDER_REJECTED");
+ mode="provider429";await expectStatus(await post({action:"set-branded-content",enabled:false}),429,"TWITCH_EXTRA_RATE_LIMITED");
+ mode="revoke-write";await expectStatus(await post({action:"set-branded-content",enabled:false}),502,"TWITCH_EXTRA_RESULT_UNCONFIRMED");
+ assert.equal(writes.length,7);assert.equal(f.audit().length,7);assert.doesNotMatch(JSON.stringify(f.audit()),/MatureGame|Gambling|expectedPolicy|private eligibility/);
+ await expectStatus(await post({action:"set-language",language:"en"}),403);assert.equal(writes.length,7);
+});

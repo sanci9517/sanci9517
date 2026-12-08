@@ -33,6 +33,7 @@ export function twitchTenantManagementExtraReadAllowed(env:Flags,siteId:string):
 }
 const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boolean>>([
  ["/api/integrations/twitch/chat-actions",new Map([["pinned",false],["shared-session",false]])],
+ ["/api/integrations/twitch/channel-policy",new Map([["settings",false]])],
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
  ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
@@ -151,6 +152,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
   (twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/automod-check"&&(!query||query.size===0))||
+  (twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/channel-policy-update"&&(!query||query.size===0))||
   twitchTenantManagementWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_INTERACTIONS_WRITE.has(pathname)||

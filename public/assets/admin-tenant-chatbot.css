@@ -6,3 +6,5 @@
 .tenant-command-policy{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:8px}.tenant-command-policy summary{cursor:pointer;min-height:44px;display:list-item;padding-block:10px}.tenant-role-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:8px;min-width:0}.tenant-role-grid label{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;margin:0;overflow-wrap:anywhere}.tenant-role-grid input[type="checkbox"]{width:20px;height:20px;flex:0 0 20px;margin:0}.tenant-role-grid legend{max-width:100%;overflow-wrap:anywhere}@media(max-width:540px){.tenant-role-grid{grid-template-columns:minmax(0,1fr)}}
 
 #tenant-mod-sample-results .bot-card p,#tenant-mod-list .bot-card p{overflow-wrap:anywhere}#tenant-mod-phrase textarea{resize:vertical}
+
+.tenant-faq-insert{margin-top:8px;min-height:44px;max-width:100%;white-space:normal}#tenant-faq-numeric-wrap{min-width:0}#tenant-faq-clock,#tenant-faq-balance,#tenant-faq-numeric-op{max-width:100%}

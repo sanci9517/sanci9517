@@ -17,9 +17,10 @@ import {chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbo
 import {compileManagedKeywordGraph,managedKeywordRuleNeedsBalance,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
 import {CHATBOT_POINTS_BALANCE_LIMIT,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot-loyalty-capability";
+import {managedViewerRewardCommandId,managedViewerRewardsReady,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN,type ManagedViewerRewardFlags} from "./twitch-managed-bot-viewer-rewards-capability";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -55,9 +56,9 @@ export function managedCommandNeedsStream(command:ChatbotCommand):boolean{
 /** One shared policy for the read-only compatibility report and the write gate.
  * Return only draft item IDs and fixed reason codes, never response text, tokens
  * or provider payloads. Disabled draft features do not block activation. */
-function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv) :{config:ChatbotConfig|null;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;issues:ManagedDraftIssue[]}{
+async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv):Promise<{config:ChatbotConfig|null;keywordReplies:ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;issues:ManagedDraftIssue[]}>{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
- if(!compiled.ok)return {config:null,keywordReplies:[],moderation:null,loyalty:null,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
+ if(!compiled.ok)return {config:null,keywordReplies:[],moderation:null,loyalty:null,viewerRewards:false,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
  const d=compiled.draft,issues:ManagedDraftIssue[]=[];
  for(const c of compiled.commands.commands){const reasons=commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env));if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
@@ -71,9 +72,10 @@ function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:n
  if(d.moderation.mode==="enforce")issues.push({kind:"configuration",reasons:["moderation_enforce"]});
  const loyalty=d.loyalty.enabled?d.loyalty:null;
  if(loyalty&&!managedLoyaltyReady(env))issues.push({kind:"configuration",reasons:["loyalty_not_ready"]});
- if(d.viewerRewards.enabled)issues.push({kind:"configuration",reasons:["viewer_rewards_enabled"]});
- if(serializeManagedCommandConfig(compiled.commands,keywordReplies,moderation,loyalty).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
- return {config:issues.length?null:compiled.commands,keywordReplies,moderation,loyalty,issues};
+ const viewerRewards=d.viewerRewards.enabled;
+ if(viewerRewards&&(!await managedViewerRewardsReady(env)||compiled.commands.commands.some(c=>managedViewerRewardCommandId(c.id))))issues.push({kind:"configuration",reasons:["viewer_rewards_enabled"]});
+ if(serializeManagedCommandConfig(compiled.commands,keywordReplies,moderation,loyalty,viewerRewards).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
+ return {config:issues.length?null:compiled.commands,keywordReplies,moderation,loyalty,viewerRewards,issues};
 }
 /** Identical durable registration identity, grants, correlation and lease-
  * independent verified state; verified records can outlive setup lease.
@@ -121,7 +123,7 @@ const COLS=`a.site_id AS siteId,a.attempt_id AS attemptId,a.subscription_id AS s
  a.channel_generation AS channelGeneration,a.operator_generation AS operatorGeneration,a.bot_user_id AS botUserId,a.client_id AS clientId,a.callback,a.registration_version AS registrationVersion,
  a.activation_version AS activationVersion,a.draft_revision AS draftRevision,a.compiled_commands_json AS configJson,a.paused,a.activated_at_ms AS activatedAtMs,a.updated_at_ms AS updatedAtMs`;
 type ActiveRow=ActivationRow&{createdAtMs:number;expiresAtMs:number;registrationUpdatedAtMs:number;currentChannelGeneration:string;currentOperatorGeneration:string};
-export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;activatedAtMs:number;updatedAtMs:number}>;
+export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;activatedAtMs:number;updatedAtMs:number}>;
 const trusted=new WeakMap<ManagedCommandActivation,{json:string;pair:ManagedRegistrationEpochPair}>();
 function deepFreeze<T>(value:T):T{
  if(value&&typeof value==="object"){for(const child of Object.values(value))deepFreeze(child);Object.freeze(value);}return value;
@@ -132,7 +134,7 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
   const compiled=decodeManagedCommandConfig(JSON.parse(a.configJson));
   if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty))||compiled.config.automationUserIds.length!==0)return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
-  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),moderation:deepFreeze(compiled.moderation),loyalty:deepFreeze(compiled.loyalty),activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
+  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),moderation:deepFreeze(compiled.moderation),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   const currentPair={channelGeneration:a.currentChannelGeneration,operatorGeneration:a.currentOperatorGeneration};
   if(!/^[0-9a-f]{32}$/u.test(currentPair.channelGeneration)||!(/^[1-9]\d{0,15}$/u.test(currentPair.operatorGeneration)&&Number.isSafeInteger(Number(currentPair.operatorGeneration))))return null;
   trusted.set(result,{json:a.configJson,pair:Object.freeze(currentPair)});return result;
@@ -206,7 +208,7 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   let reason="registration_not_ready",issues:ManagedDraftIssue[]=[];
   if(!d||!version(d.draftRevision))reason="no_draft";
   else if(r?.state==="verified"&&managedCommandBindingMatches(env,r)&&await isManagedRegistrationCorrelationComplete(env.DB,r,now)){
-   try{const inspected=inspectCommandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env);issues=inspected.issues;reason=inspected.config!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";issues=[{kind:"configuration",reasons:["invalid_draft"]}];}
+   try{const inspected=await inspectCommandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env);issues=inspected.issues;reason=inspected.config!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";issues=[{kind:"configuration",reasons:["invalid_draft"]}];}
   }
   const eligible=reason==="ready";
   if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason,issues);
@@ -231,9 +233,9 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const r=current.record;
   if(!r||r.state!=="verified"||!r.subscriptionId||!managedCommandBindingMatches(env,r))return status("registration_not_ready",d,previous);
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
-  const inspected=inspectCommandConfig(raw,r,d.draftRevision,env),config=inspected.config;
+  const inspected=await inspectCommandConfig(raw,r,d.draftRevision,env),config=inspected.config;
   if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
-  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty);
+  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty,inspected.viewerRewards);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
   // Repeating the exact already-active revision is an idempotent no-op.
   // Advancing its version without a change would invalidate live timers
@@ -258,6 +260,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(!latest.record||!sameRegistration(r,latest.record))return status("connection_changed",d,previous);
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
   if(!managedTenantRuntimeAllowed(env,siteId)||managedCommandRuntimeAvailability(env)!=="ready"||!managedCommandBindingMatches(env,r))return status("connection_changed",d,previous);
+  if(inspected.viewerRewards&&!await managedViewerRewardsReady(env))return status("unsupported_draft",d,previous);
   const authorization=adminFence(env,siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
@@ -366,7 +369,8 @@ export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation
  if(!eventValid(a,e,now)||!c)return deny("invalid");
  const native=a.config.commands.find(x=>x.id===c.commandId&&x.enabled);
  const keyword=a.keywordReplies.find(x=>x.id===c.commandId);
- const command=native&&managedCommandSupported(native,!!a.loyalty)?native:keyword?{id:keyword.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS}:null;
+ const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(c.commandId);
+ const command=builtin?{id:c.commandId,globalCooldownSeconds:MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,userCooldownSeconds:MANAGED_VIEWER_REWARD_USER_COOLDOWN}:native&&managedCommandSupported(native,!!a.loyalty)?native:keyword?{id:keyword.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS}:null;
  if(!command||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
  const r=a.registration,key=nonce();
  try{
@@ -378,12 +382,14 @@ export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND command_id=? AND reserved_at_ms>?)
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND command_id=? AND user_id=? AND reserved_at_ms>?)
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND state='rate_limited' AND finalized_at_ms>=?)
+   ${builtin?`AND (SELECT count(*) FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND command_id IN ('builtin-viewer-reward-pont','builtin-viewer-reward-catalog','builtin-viewer-reward-redeem') AND reserved_at_ms>=?)<100
+   AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND user_id=? AND command_id IN ('builtin-viewer-reward-pont','builtin-viewer-reward-catalog','builtin-viewer-reward-redeem') AND reserved_at_ms>?)`:""}
    THEN 1 ELSE 0 END AS send)
    INSERT INTO twitch_managed_chatbot_command_receipts(site_id,channel_user_id,message_id,delivery_id,attempt_id,activation_version,draft_revision,nonce,user_id,command_id,state,occurred_at_ms,reserved_at_ms,lease_until_ms,expires_at_ms,finalized_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,CASE WHEN send=1 THEN ? ELSE NULL END,CASE WHEN send=1 THEN 'reserved' ELSE 'ignored' END,?,?,?,?,CASE WHEN send=1 THEN NULL ELSE ? END FROM allowed
    WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING`)
    .bind(r.siteId,now-MINUTE,r.siteId,now-DAY,r.siteId,r.channelUserId,command.id,now-command.globalCooldownSeconds*1000,
-    r.siteId,r.channelUserId,command.id,e.userId,now-command.userCooldownSeconds*1000,r.siteId,now-MINUTE,
+    r.siteId,r.channelUserId,command.id,e.userId,now-command.userCooldownSeconds*1000,r.siteId,now-MINUTE,...(builtin?[r.siteId,now-DAY,r.siteId,e.userId,now-MANAGED_VIEWER_REWARD_USER_COOLDOWN*1000]:[]),
     r.siteId,r.channelUserId,e.messageId,e.deliveryId,r.attemptId,a.activationVersion,a.draftRevision,key,e.userId,command.id,e.occurredAtMs,now,now+LEASE,now+RETENTION,now,
     ...exactActivationValues(a,now),r.siteId,now-DAY).run();
   if(result.meta.changes!==1)return deny("blocked");
@@ -402,12 +408,13 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
  try{
   const command=a.config.commands.find(c=>c.id===r.commandId);
   const keyword=a.keywordReplies.find(k=>k.id===r.commandId);
-  if(!command&&!keyword)return false;
+  const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(r.commandId);
+  if(!command&&!keyword&&!builtin)return false;
   const fence=command&&managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
   const needsSite=!!command&&chatbotTemplateVariableNames(command.template).has("site.url");
   if(needsSite&&(!siteHostname||typeof siteHostname!=="string"))return false;
   const siteFence=needsSite?" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)":"";
-  const needsBalance=!!(command&&chatbotTemplateVariableNames(command.template).has("points.balance")||keyword&&managedKeywordRuleNeedsBalance(keyword));
+  const needsBalance=!!(command&&chatbotTemplateVariableNames(command.template).has("points.balance")||keyword&&managedKeywordRuleNeedsBalance(keyword)||builtin&&r.commandId===MANAGED_VIEWER_REWARD_COMMANDS.balance);
   if(needsBalance&&(!a.loyalty||typeof pointsBalance!=="number"||!Number.isSafeInteger(pointsBalance)||pointsBalance<0||pointsBalance>CHATBOT_POINTS_BALANCE_LIMIT))return false;
   // A concurrent point adjustment/earn cannot authorize a stale self-balance
   // command or graph branch. This is read-only and the exact receipt's scope
@@ -434,4 +441,11 @@ export async function purgeManagedCommandReceipts(db:DB,siteId:string,now=Date.n
   const result=await db.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE rowid IN (SELECT rowid FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=? ORDER BY expires_at_ms LIMIT 200)").bind(siteId,now).run();
   return Number(result.meta.changes)||0;
  }catch{return 0;}
+}
+
+/** No generic SQL authorization escape hatch: only an actual in-process,
+ * active redeem receipt is allowed to create the durable manual request. */
+export function managedRewardReservationFence(a:ManagedCommandActivation,r:ManagedCommandSendReservation,now:number){
+ if(!a.viewerRewards||!a.loyalty||r.commandId!==MANAGED_VIEWER_REWARD_COMMANDS.redeem||!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return {sql:"0",values:[] as readonly unknown[]};
+ return {sql:`(${exactActivation}) AND EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE ${exactReservation} AND state='reserved' AND lease_until_ms>?)`,values:[...exactActivationValues(a,now),...reservationValues(r),now]};
 }
