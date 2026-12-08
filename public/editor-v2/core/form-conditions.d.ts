@@ -1,0 +1,12 @@
+export const MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION:13;
+export const MAX_FORM_CONDITION_RULES:4;
+export const hasFormCondition:(field:any)=>boolean;
+export function formConditionRules(field:any):Array<{fieldId:string;equals:string|boolean}>;
+export function validFormConditionSource(field:any,source:any):boolean;
+export function validFormConditionValue(source:any,value:unknown):boolean;
+export function getFormFieldConditionError(definition:any,field:any):{fieldId:string;code:string}|null;
+export function getFormConditionError(definition:any):{fieldId:string;code:string}|null;
+export function evaluateFormFieldVisibility<T extends {fields:Array<any>}>(definition:T,field:any,getSourceValue:(source:T['fields'][number])=>unknown):boolean;
+export function formFieldDependsOn(field:any,ids:Set<string>):boolean;
+export function clearFormFieldCondition(field:any):void;
+export function remapFormFieldConditions(field:any,remap:Map<string,string>):void;

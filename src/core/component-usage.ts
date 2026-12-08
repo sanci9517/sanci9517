@@ -2,9 +2,10 @@ import { isLinkedComponentInstance } from "../../public/editor-v2/core/component
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_HIERARCHY_DEPTH, MAX_PAGE_CHILD_REFERENCE_COUNT } from "../../public/editor-v2/core/hierarchy-limits.js";
 
 // Snapshot-sized keyset batches bound D1 response bytes, Worker JSON parsing
-// and UI rendering. The client explicitly requests subsequent batches; no
-// history table or user-owned private template is read by this report.
+// and UI rendering. The client explicitly requests subsequent batches. The
+// current-snapshot and recorded-revision reports never read private templates.
 export const COMPONENT_USAGE_PAGE_LIMIT = 8;
+export const COMPONENT_USAGE_HISTORY_LIMIT = 8;
 export const COMPONENT_USAGE_SNAPSHOT_BYTES = 180_000;
 export const COMPONENT_USAGE_PAGE_ID = /^[A-Za-z0-9_-]{1,120}$/;
 const MAX_REVISION=2_147_483_647;
@@ -18,7 +19,7 @@ const incomplete=():ComponentUsageSnapshot=>({complete:false,items:[]});
 const empty=():ComponentUsageSnapshot=>({complete:true,items:[]});
 const revision=(value:unknown,min:number):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=min&&value<=MAX_REVISION;
 
-/** Inspect only the current row's reachable canonical Page Model. A pin is a
+/** Inspect only the supplied row's reachable canonical Page Model. A pin is a
  * typed same-site node reference, not a string match against rich text, URLs,
  * arbitrary metadata, detached copies or other page maps. Legacy/unknown or
  * corrupted snapshots are explicitly reported incomplete instead of claiming
@@ -72,4 +73,17 @@ export function inspectComponentUsagePage(row:ComponentUsageRow,siteId:string,co
   const published=row.publishedPresent===1?inspectComponentUsageSnapshot(row.publishedJson,siteId,row.id,componentId):live?incomplete():empty();
   return {pageId:row.id,title:safeLabel(row.title,'Névtelen oldal'),slug:safeLabel(row.slug,'—'),archived,draftVersion:row.draftVersion,publishedVersion:row.publishedVersion,publishedState,
     draft:inspectComponentUsageSnapshot(row.draftJson,siteId,row.id,componentId),published};
+}
+
+export type ComponentUsageRevisionRow={pageId:string;revisionId:string;version:number;title:string;slug:string;archivedAt:string|null;documentJson:string|null};
+export type ComponentUsageRevision={pageId:string;version:number;title:string;slug:string;archived:boolean;snapshot:ComponentUsageSnapshot};
+export type ComponentUsageHistoryCursor={pageId:string;version:number};
+/** The row is an existing immutable save, not a reconstruction of current or
+ * public content. Return only pin labels and identifiers; no author, note,
+ * history document, former slug or arbitrary properties are exposed. */
+export function inspectComponentUsageRevision(row:ComponentUsageRevisionRow,siteId:string,componentId:string):ComponentUsageRevision|null {
+  if(typeof row.pageId!=='string'||!COMPONENT_USAGE_PAGE_ID.test(row.pageId)||typeof row.revisionId!=='string'||!COMPONENT_USAGE_PAGE_ID.test(row.revisionId)||!revision(row.version,1)||
+     typeof row.title!=='string'||typeof row.slug!=='string'||row.archivedAt!==null&&(typeof row.archivedAt!=='string'||!Number.isFinite(Date.parse(row.archivedAt))))return null;
+  return {pageId:row.pageId,version:row.version,title:safeLabel(row.title,'Névtelen oldal'),slug:safeLabel(row.slug,'—'),archived:row.archivedAt!==null,
+    snapshot:inspectComponentUsageSnapshot(row.documentJson,siteId,row.pageId,componentId)};
 }

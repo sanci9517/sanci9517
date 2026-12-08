@@ -29,7 +29,7 @@ test('Form appearance rejects unknown unsafe options, invalid versions, CSS inje
 });
 
 test('actual definition visual preview is inert, escapes labels/defaults/options/submit caption and mirrors initial condition state',()=>{
- const definition={name:'Név<script>alert(1)</script>',fields:[
+ const definition={schemaVersion:12,name:'Név<script>alert(1)</script>',fields:[
   {id:'name',type:'text',label:'Név',defaultValue:'" onfocus="x'},
   {id:'message',type:'textarea',label:'Üzenet',defaultValue:'</textarea><img src=x>'},
   {id:'kind',type:'select',label:'Téma',options:['A','<B>'],defaultValue:'A'},
@@ -62,4 +62,16 @@ test('shared authored Form accepts visual props without modifying form binding; 
  const published=authoredNodeHtml(custom,{pageId,device:'tablet'});assert.match(published,/data-form-appearance="1"/);assert.match(published,/data-form-columns="1"/);assert.match(published,new RegExp(`data-public-form-id="${formId}"`));
  const invalid={...node,props:{...node.props,formAppearance:{version:1,panelColor:'red" onclick="alert(1)'}}};
  assert.throws(()=>validateElementContent(invalid),/Érvénytelen űrlapmegjelenés/);assert.doesNotMatch(authoredNodeHtml(invalid,{pageId}),/onclick|data-form-appearance/);
+});
+
+test('canvas visual preview uses the same default ALL/ANY visibility and safely omits hidden controls',()=>{
+ const definition={schemaVersion:13,name:'Teszt',consent:{text:'Elfogadom'},fields:[
+  {id:'all',type:'text',label:'Mind teljesül',conditionGroup:{mode:'all',rules:[{fieldId:'flag',equals:true},{fieldId:'topic',equals:'B'}]}},
+  {id:'any',type:'text',label:'Egy teljesül',conditionGroup:{mode:'any',rules:[{fieldId:'flag',equals:true},{fieldId:'topic',equals:'B'}]}},
+  {id:'flag',type:'checkbox',label:'Jelölés',defaultValue:false},
+  {id:'topic',type:'select',label:'Téma',options:['A','B'],defaultValue:'B'}
+ ]};
+ const markup=formAppearancePreviewMarkup(definition);assert.doesNotMatch(markup,/Mind teljesül/);assert.match(markup,/Egy teljesül/);
+ const invalid=structuredClone(definition);invalid.fields[1].conditionGroup.rules[1].equals='ismeretlen';assert.doesNotMatch(formAppearancePreviewMarkup(invalid),/Egy teljesül/);
+ definition.fields[2].defaultValue=true;assert.match(formAppearancePreviewMarkup(definition),/Mind teljesül/);
 });

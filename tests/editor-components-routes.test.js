@@ -746,3 +746,98 @@ test('usage UI validates scoped bounded result shapes and drops unrecognized nod
  }
  assert.throws(()=>validateComponentUsageResponse(response,target,'p1'),/INVALID_RESPONSE/,'cursor cannot repeat a page');
 });
+
+test('historical component usage scans only retained, same-site recorded revisions with bounded compound cursor and no writes',async t=>{
+ const {db,request}=await fixture(t);const insert=usageFixture(db);
+ const master=await data(await request({body:{action:'create',snapshot:snapshot()}}));
+ const other=await data(await request({user:'bob',siteId:'site-b',body:{action:'create',snapshot:snapshot('site-b')}}));
+ const pin={libraryId:master.id},usage={id:master.id,usage:'history',expectedRevision:master.revision};
+ const put=(pageId,version,document)=>db.prepare('INSERT INTO editor_revisions VALUES(?,?,?,?)').run(`revision-${pageId}-${version}`,pageId,version,document);
+ for(const row of [{pageId:'a01'},{pageId:'a02',archived:true},{pageId:'a03'},{pageId:'a00-foreign',siteId:'site-b',title:'OTHER TENANT SECRET'},{pageId:'z99-foreign',siteId:'site-b',title:'SECOND TENANT SECRET'}])insert({...row,draft:usageDocument(row.siteId??'site-a',row.pageId,row.pageId==='a03'?[pin]:[]),draftVersion:0});
+ put('a00-foreign',1,usageDocument('site-b','a00-foreign',[{...pin,siteId:'site-a'}]));
+ put('z99-foreign',1,usageDocument('site-b','z99-foreign',[{libraryId:other.id}]));
+ put('a01',1,usageDocument('site-a','a01',[pin]));
+ put('a01',2,usageDocument('site-a','a01',[],{text:master.id}));
+ put('a01',3,usageDocument('site-a','a01',[pin,{...pin,revision:2,modern:true}],{nested:true}));
+ put('a01',4,'{"malformed":true}');
+ put('a01',5,usageDocument('site-b','a01',[pin]));
+ put('a01',6,usageDocument('site-a','a01',[],{text:'ő'.repeat(100000)}));
+ put('a01',7,usageDocument('site-a','a01',[{libraryId:other.id}]));
+ put('a01',8,usageDocument('site-a','a01',[]));
+ put('a01',9,usageDocument('site-a','a01',[{...pin,revision:3}]));
+ put('a01',10,usageDocument('site-a','a01',[pin,{libraryId:other.id,siteId:'site-b'}]));
+ put('a02',1,usageDocument('site-a','a02',[pin]));
+ const before=db.prepare('SELECT total_changes() n').get().n;
+ const first=await data(await request({query:usage}));
+ assert.equal(first.mode,'history');assert.equal(first.scannedRevisions,8);assert.equal(first.incompleteSnapshots,3);assert.deepEqual(first.nextAfter,{pageId:'a01',version:8});
+ assert.deepEqual(first.items.map(r=>[r.pageId,r.version]),[['a01',1],['a01',3],['a01',4],['a01',5],['a01',6]]);
+ assert.equal(first.items[1].snapshot.items.length,2);assert.equal(first.items[1].snapshot.items[1].nested,true);assert.equal(first.items[1].snapshot.items[1].revision,2);
+ for(const row of first.items.slice(2))assert.deepEqual(row.snapshot,{complete:false,items:[]});
+ assert.doesNotMatch(JSON.stringify(first),/RAW_PRIVATE_PAGE_TEXT|OTHER TENANT SECRET|SECOND TENANT SECRET|a00-foreign|z99-foreign|sourceMap|baseline|clipboard|documentJson|revisionId|draftVersion|publishedState/);
+ const second=await data(await request({query:{...usage,usageAfter:first.nextAfter.pageId,usageAfterRevision:first.nextAfter.version}}));
+ assert.deepEqual(second.items.map(r=>[r.pageId,r.version,r.archived]),[['a01',9,false],['a01',10,false],['a02',1,true]]);assert.equal(second.scannedRevisions,3);assert.equal(second.incompleteSnapshots,1);assert.equal(second.nextAfter,null);
+ assert.equal(second.items[0].snapshot.items[0].revision,3);assert.equal(second.items[1].snapshot.complete,false);
+ const foreignUsage={id:other.id,usage:'history',expectedRevision:other.revision};
+ const otherReport=await data(await request({user:'bob',siteId:'site-b',query:foreignUsage}));assert.deepEqual(otherReport.items.map(r=>[r.pageId,r.snapshot.complete]),[['a00-foreign',false],['z99-foreign',true]]);assert.doesNotMatch(JSON.stringify(otherReport),/a01|a02|a03|RAW_PRIVATE_PAGE_TEXT/);
+ await rejects(await request({user:'bob',siteId:'site-b',query:{...foreignUsage,usageAfter:'a01',usageAfterRevision:8}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ assert.equal(db.prepare('SELECT total_changes() n').get().n,before);
+ // The current report omits historical-only usage and includes a current
+ // draft with no recorded revision; the new report does the opposite.
+ const current=await data(await request({query:{...usage,usage:'1'}}));assert.deepEqual(current.items.map(r=>r.pageId),['a03']);
+ await rejects(await request({query:{...usage,usageAfter:'a00-foreign',usageAfterRevision:1}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ await rejects(await request({query:{...usage,usageAfter:'a01',usageAfterRevision:99}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ for(const query of [{usageAfter:'a01'},{usageAfterRevision:1},{usageAfter:'a01',usageAfterRevision:0},{usageAfter:'a01',usageAfterRevision:'1.0'},{usageAfter:'a01',usageAfterRevision:2147483648},{usage:'1',usageAfter:'a01',usageAfterRevision:1},{checkpoint:1},{history:1},{sourceRevision:1},{expectedRevision:null}])await rejects(await request({query:{...usage,...query}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...usage,expectedRevision:2}}),409,'COMPONENT_REVISION_CONFLICT');
+ await rejects(await request({query:{...usage,expectedOwnerId:'bob'}}),409,'COMPONENT_OWNER_CHANGED');
+ await rejects(await request({query:{...usage,expectedSiteId:'site-b'}}),409,'COMPONENT_SITE_CHANGED');
+ await rejects(await request({user:'bob',siteId:'site-b',query:usage}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({user:'alice',siteId:'site-b',query:usage}),403,'SITE_ACCESS_DENIED');
+ const archived=await data(await request({body:{action:'archive',id:master.id,expectedRevision:1}}));
+ await rejects(await request({query:usage}),404,'COMPONENT_NOT_FOUND');
+ const archivedReport=await data(await request({query:{...usage,archived:1,expectedRevision:archived.revision}}));assert.equal(archivedReport.archived,true);assert.equal(archivedReport.items[0].version,1);
+});
+
+test('historical component usage fails closed on in-flight session/role/master/cursor/revision scope changes',async t=>{
+ const {db,binding,request}=await fixture(t);const insert=usageFixture(db);
+ const master=await data(await request({body:{action:'create',snapshot:snapshot()}}));
+ for(const pageId of ['a','b','c'])insert({pageId,draft:usageDocument('site-a',pageId,[{libraryId:master.id}])});
+ const usage={id:master.id,usage:'history',expectedRevision:master.revision};
+ const readRace=fn=>binding.afterRead=sql=>{if(sql.includes('WITH usage_pages AS MATERIALIZED')){binding.afterRead=null;fn();}};
+ const token=await hashSessionToken('alice');
+ readRace(()=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(token));const revoked=await rejects(await request({query:usage}),401,'UNAUTHORIZED');assert.doesNotMatch(JSON.stringify(revoked),/Saved pin|pageId/);
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(token,'alice','2999-01-01T00:00:00Z');
+ readRace(()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'"));await rejects(await request({query:usage}),403,'SITE_ACCESS_DENIED');
+ db.exec("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'");
+ readRace(()=>db.exec("UPDATE pages SET site_id='site-b' WHERE id='b'"));await rejects(await request({query:usage}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ db.exec("UPDATE pages SET site_id='site-a' WHERE id='b'");
+ readRace(()=>db.prepare('DELETE FROM editor_revisions WHERE page_id=?').run('a'));await rejects(await request({query:{...usage,usageAfter:'a',usageAfterRevision:3}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ readRace(()=>db.prepare("UPDATE editor_components SET component_json=component_json || ' ' WHERE id=?").run(master.id));await rejects(await request({query:usage}),409,'COMPONENT_REVISION_CONFLICT');
+ db.prepare('UPDATE editor_components SET component_json=trim(component_json) WHERE id=?').run(master.id);
+ readRace(()=>db.prepare('UPDATE editor_components SET revision=revision+1 WHERE id=?').run(master.id));await rejects(await request({query:usage}),409,'COMPONENT_REVISION_CONFLICT');
+ assert.equal(binding.afterRead,null);
+ const current=await data(await request({query:{...usage,expectedRevision:master.revision+1}}));assert.equal(current.scannedRevisions,2);
+});
+
+test('historical component usage rechecks exact verified host and rejects copied tenant cookie',async t=>{
+ const {db,env,binding,request}=await fixture(t);const insert=usageFixture(db);
+ Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.creator.test':'site-a','b.creator.test':'site-b'})});
+ const token=generateTenantSessionToken(),origin='https://a.creator.test',ctx={token,origin,user:'both'};
+ const hash=await hashTenantSessionToken(token,'site-a',new Request(origin));db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash,'both','2999-01-01');
+ const master=await data(await request({...ctx,body:{action:'create',snapshot:snapshot()}}));insert({pageId:'a01',draft:usageDocument('site-a','a01',[{libraryId:master.id}])});
+ const query={id:master.id,usage:'history',expectedRevision:1};assert.equal((await data(await request({...ctx,query}))).items[0].pageId,'a01');
+ await rejects(await request({...ctx,siteId:'site-b',origin:'https://b.creator.test',query}),401,'UNAUTHORIZED');
+ binding.afterRead=sql=>{if(sql.includes('WITH usage_pages AS MATERIALIZED')){binding.afterRead=null;db.exec("UPDATE site_domains SET site_id='site-b' WHERE hostname='a.creator.test'");}};
+ const denied=await rejects(await request({...ctx,query}),403,'SITE_ACCESS_DENIED');assert.doesNotMatch(JSON.stringify(denied),/Saved pin|pageId/);
+});
+
+test('historical usage UI enforces bounded scoped ordered revision keys, accurate counts and no raw payload',async t=>{
+ const {validateComponentHistoricalUsageResponse,validateComponentUsageResponse}=await import('../public/editor-v2/ui/component-usage.js');
+ const target={ownerId:'alice',siteId:'site-a',componentId:'11111111-1111-4111-8111-111111111111',componentRevision:2,archived:false};
+ const pin={nodeId:'pin',name:'Saved pin',revision:1,nested:false,privateBlob:'secret'};
+ const item={pageId:'p1',version:1,slug:'same-slug',title:'A page',archived:false,snapshot:{complete:true,items:[pin]},rawPage:{text:'secret'}};
+ const response={id:target.componentId,siteId:target.siteId,currentRevision:target.componentRevision,archived:false,mode:'history',scannedRevisions:8,incompleteSnapshots:1,items:[item,{...item,version:2,snapshot:{complete:false,items:[]}}],nextAfter:{pageId:'p1',version:8}};
+ const clean=validateComponentHistoricalUsageResponse(response,target);assert.doesNotMatch(JSON.stringify(clean),/secret|rawPage|privateBlob/);assert.deepEqual(clean.nextAfter,{pageId:'p1',version:8});assert.throws(()=>validateComponentUsageResponse(response,target),/INVALID_RESPONSE/);
+ const corrupt=[r=>r.siteId='site-b',r=>r.currentRevision=3,r=>r.archived=true,r=>r.mode='current',r=>r.scannedRevisions=9,r=>r.nextAfter.version=1,r=>r.items[1].version=1,r=>r.items[0].snapshot.items.push(r.items[0].snapshot.items[0]),r=>r.items[0].snapshot.complete=false,r=>r.incompleteSnapshots=0,r=>r.items[0].snapshot.items[0].name='\0secret'];
+ for(const transform of corrupt){const invalid=structuredClone(response);transform(invalid);assert.throws(()=>validateComponentHistoricalUsageResponse(invalid,target),/INVALID_RESPONSE/);}
+ assert.throws(()=>validateComponentHistoricalUsageResponse(response,target,{pageId:'p1',version:1}),/INVALID_RESPONSE/);
+});

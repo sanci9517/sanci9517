@@ -567,3 +567,73 @@ test('EDT-040 real Inspector segment curves and finite alternate playback round-
   await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.headingId);
   assert.equal((await baseline(rendered)).opacity,'0.5');assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 real mouse/keyboard keyframe marker authoring clamps, cancels and applies one undoable exact retiming to shared and native timelines',async t=>{
+  const f=await fixture(t,{multi:true,shared:true}),page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',err=>errors.push(err.message));
+  await page.goto(`${f.origin}/editor-v2/index.html`);
+  const heading=page.locator(`.node[data-node-id="${f.headingId}"]`);let panel=await selectInspector(page,heading,{layerId:f.headingId});
+  const frame=index=>panel.locator(`[data-motion-keyframe-index="${index}"]`),marker=index=>panel.locator(`[data-motion-keyframe-marker="${index}"]`);
+  // Establish two interior anchors in the model before exercising a separate
+  // retiming transaction, so Undo must restore the original positions.
+  await panel.locator(field('easing')).selectOption('linear');
+  await frame(0).locator(selector('insert-after')).click();await frame(1).locator(selector('insert-after')).click();
+  await frame(1).locator(field('x')).fill('18');await frame(1).locator(field('segmentEasing')).selectOption('linear');
+  await panel.locator(selector('apply')).click();await marker(1).waitFor({state:'visible'});
+  assert.equal(await marker(1).getAttribute('aria-valuenow'),'50');assert.equal(await marker(1).getAttribute('aria-valuemax'),'74');
+  assert.equal(await panel.locator('[data-motion-keyframe-marker]').count(),2,'0/100 endpoints remain fixed');
+  assert.equal(await marker(1).getAttribute('role'),'slider');assert.equal(await marker(1).getAttribute('aria-label'),'2. kulcskocka pozíciója');
+  const beginDrag=async(delta)=>{
+    const handle=marker(1),rail=panel.locator('[data-motion-keyframe-rail="1"]');await handle.scrollIntoViewIfNeeded();
+    const h=await handle.boundingBox(),r=await rail.boundingBox();
+    assert.ok(h.width>=44&&h.height>=44&&r.width>100);
+    const x=h.x+h.width/2,y=h.y+h.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+delta*r.width/100,y,{steps:5});
+  };
+  await beginDrag(20);assert.equal(await frame(1).locator(field('offset')).inputValue(),'70');assert.equal(await marker(1).getAttribute('aria-valuenow'),'70');
+  await page.keyboard.press('Escape');await page.mouse.up();assert.equal(await frame(1).locator(field('offset')).inputValue(),'50');
+  assert.match(await panel.locator('[data-motion-keyframes-status]').textContent(),/megszakítva/);
+  await beginDrag(35);await page.mouse.up();assert.equal(await frame(1).locator(field('offset')).inputValue(),'74','cannot cross the next 75% anchor');
+  assert.equal(await marker(1).evaluate(el=>document.activeElement===el),true);
+  await marker(1).press('Home');assert.equal(await frame(1).locator(field('offset')).inputValue(),'1');
+  await marker(1).press('PageUp');assert.equal(await frame(1).locator(field('offset')).inputValue(),'11');
+  await marker(1).press('Shift+ArrowRight');assert.equal(await frame(1).locator(field('offset')).inputValue(),'21');
+  await marker(1).press('End');assert.equal(await frame(1).locator(field('offset')).inputValue(),'74');
+  await marker(1).press('ArrowLeft');assert.equal(await frame(1).locator(field('offset')).inputValue(),'73');
+  await panel.locator(selector('discard')).click();assert.equal(await marker(1).getAttribute('aria-valuenow'),'50','explicit discard restores the applied timeline');
+  // Typed invalid topology also fails close; no implicit snapping/coercion.
+  await frame(1).locator(field('offset')).fill('75');assert.equal(await marker(1).getAttribute('aria-disabled'),'true');
+  await panel.locator(selector('apply')).click();assert.match(await panel.locator('[data-motion-keyframes-status]').textContent(),/egyediek/);
+  await frame(1).locator(field('offset')).fill('50');
+  await beginDrag(15);await page.mouse.up();
+  assert.equal(await frame(1).locator(field('offset')).inputValue(),'65');
+  assert.equal((await baseline(heading)).count,0,'marker drafting never auto-animates the canvas');
+  assert.equal(f.writes.length,0);await panel.locator(selector('apply')).click();
+  await page.locator('#undo').click();await marker(1).waitFor({state:'visible'});assert.equal(await marker(1).getAttribute('aria-valuenow'),'50');
+  await page.locator('#redo').click();await marker(1).waitFor({state:'visible'});assert.equal(await marker(1).getAttribute('aria-valuenow'),'65');
+  assert.equal(await frame(1).locator(field('x')).inputValue(),'18');assert.equal(await frame(1).locator(field('segmentEasing')).inputValue(),'linear');
+  // Real shared timeline derives precise absolute time from committed offset.
+  await openLayers(page);
+  await page.locator(`#layersTree .layer-row[data-node-id="${f.targetId}"]`).click();
+  await page.locator(`#layersTree .layer-row[data-node-id="${f.headingId}"]`).click({modifiers:['Control']});
+  if(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await page.locator('#openInspector').click();
+  const shared=page.locator('[data-shared-motion-timeline]');await shared.waitFor({state:'visible'});
+  const seek=shared.locator('[data-shared-motion-seek]'),markers=shared.locator('[data-shared-motion-marker]');
+  await markers.selectOption({label:'1. Keyframe heading · 65% · 1320 ms'});assert.equal(await seek.inputValue(),'1320');
+  const sharedEffect=await heading.evaluate(el=>{const a=el.getAnimations().find(x=>x.constructor.name==='Animation');return {time:a.currentTime,offsets:a.effect.getKeyframes().map(k=>k.offset)}});
+  assert.deepEqual(sharedEffect,{time:1320,offsets:[0,.65,.75,1]});await shared.locator('[data-shared-motion-action="stop"]').click();
+  assert.equal(f.writes.length,0);await page.locator('#save').click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const timeline=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;
+  assert.deepEqual(timeline.frames.map(k=>[k.offset,k.x]),[[0,16],[65,18],[75,4],[100,0]]);
+  assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes.desktop.frames.length,2,'applied retiming and Save do not alter the published snapshot');
+  await page.reload();panel=await selectInspector(page,heading,{layerId:f.headingId});
+  assert.equal(await marker(1).getAttribute('aria-valuenow'),'65');
+  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(`${f.origin}/p/keyframes`);
+  const rendered=visitor.locator(`.creator-node[data-node-id="${f.headingId}"]`);
+  await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+  assert.deepEqual(await rendered.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getKeyframes().map(k=>k.offset)),[0,.65,.75,1]);
+  await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.headingId);
+  assert.equal((await baseline(rendered)).opacity,'0.5');assert.deepEqual(errors,[]);
+});

@@ -1,4 +1,4 @@
-import {DEFAULT_FORM_APPEARANCE,FORM_APPEARANCE_PRESETS,normalizeFormAppearance} from '../core/form-appearance.js?v=20261202-editor-advanced-v1';
+import {DEFAULT_FORM_APPEARANCE,FORM_APPEARANCE_PRESETS,normalizeFormAppearance} from '../core/form-appearance.js?v=20261208-editor-d-deep-v1';
 
 // Page Model control, deliberately independent of the Forms definition editor.
 export function renderFormAppearanceInspector(node,{onChange=()=>{},locked=false}={}){

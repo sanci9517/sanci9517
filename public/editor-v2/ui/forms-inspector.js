@@ -1,3 +1,5 @@
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-deep-v1";
+export {getFormConditionError};
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
   ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"], ["file", "Fájl csatolása"]
@@ -5,31 +7,10 @@ const FIELD_TYPES = Object.freeze([
 // Real palette actions are scoped to a canonical Form draft. They never create Page Model field nodes.
 export const FORM_PALETTE_TYPES = Object.freeze(["input", "textarea", "checkbox", "radio", "select", "slider", "file", "submit"]);
 const FORM_PALETTE_LABELS = Object.freeze({input: "Rövid szöveg", textarea: "Hosszú szöveg", checkbox: "Jelölőnégyzet", radio: "Választógombok", select: "Legördülő választás", slider: "Csúszka", file: "Fájl csatolása", submit: "Küldés gomb"});
-const CONDITIONAL_SOURCE_TYPES = ["select", "radio", "checkbox", "checkbox_group"];
-const validConditionSource = (field, source) => Boolean(source && source !== field &&
-  source.id !== field.id && source.condition === undefined && CONDITIONAL_SOURCE_TYPES.includes(source.type));
-const validConditionValue = (source, value) => source?.type === "checkbox"
-  ? typeof value === "boolean" : typeof value === "string" && Boolean(source?.options?.includes(value));
 const conditionChoices = source => source?.type === "checkbox" ? [["true", "Bejelölve"], ["false", "Nincs bejelölve"]] :
   (source?.options || []).map(value => [value, value]);
-export function getFormConditionError(definition) {
-  const fields = definition?.fields;
-  if (!Array.isArray(fields)) return null;
-  for (const field of fields) {
-    if (field.condition === undefined) continue;
-    if (definition.schemaVersion < 2 || !field.condition || typeof field.condition !== "object" || Array.isArray(field.condition) ||
-        Object.keys(field.condition).some(key => key !== "fieldId" && key !== "equals") ||
-        typeof field.condition.fieldId !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(field.condition.fieldId)) {
-      return {fieldId: field.id, code: "INVALID_FORM_FIELD_CONDITION"};
-    }
-    const source = fields.find(candidate => candidate.id === field.condition.fieldId);
-    if (!validConditionSource(field, source)) return {fieldId: field.id, code: "INVALID_FORM_CONDITION_SOURCE"};
-    if (!validConditionValue(source, field.condition.equals)) return {fieldId: field.id, code: "INVALID_FORM_CONDITION_VALUE"};
-  }
-  return null;
-}
 const FORM_HISTORY_PROPERTIES = Object.freeze({ schemaVersion: "Sémaverzió", name: "Űrlap neve", retentionDays: "Megőrzési idő (nap)", successMessage: "Sikerüzenet", errorMessage: "Hibaüzenet", submitLabel: "Küldés gomb felirata" });
-const FORM_HISTORY_FIELD_PROPERTIES = Object.freeze({ type: "típus", label: "címke", required: "kötelező", helpText: "súgó", options: "választások", maxLength: "maximális karakterszám", minLength: "minimális karakterszám", min: "minimum", max: "maximum", step: "lépésköz", minDate: "legkorábbi dátum", maxDate: "legkésőbbi dátum", condition: "megjelenési feltétel", defaultValue: "alapérték" });
+const FORM_HISTORY_FIELD_PROPERTIES = Object.freeze({ type: "típus", label: "címke", required: "kötelező", helpText: "súgó", options: "választások", maxLength: "maximális karakterszám", minLength: "minimális karakterszám", min: "minimum", max: "maximum", step: "lépésköz", minDate: "legkorábbi dátum", maxDate: "legkésőbbi dátum", condition: "megjelenési feltétel", conditionGroup: "feltételcsoport", defaultValue: "alapérték" });
 const canonicalHistoryValue = value => Array.isArray(value) ? value.map(canonicalHistoryValue)
   : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalHistoryValue(value[key])])) : value;
 const historyFingerprint = value => JSON.stringify(canonicalHistoryValue(value));
@@ -151,7 +132,7 @@ export function getFormFieldGroupActionState(definition, fieldIds, action, {file
     if (moved.every((field, index) => field === fields[index])) return unavailable(action === "up" ? "A kijelölt mezők már az elején vannak." : "A kijelölt mezők már a végén vannak.");
   }
   const dependentCount = action === "delete"
-    ? fields.filter(field => !selection.has(field.id) && selection.has(field.condition?.fieldId)).length : 0;
+    ? fields.filter(field => !selection.has(field.id) && formFieldDependsOn(field,selection)).length : 0;
   const reason = action === "duplicate" ? "Helyi másolat új mezőazonosítókkal; a kijelölt feltételforrás másolatára mutató feltételek átvezetve."
     : action === "delete" ? `Csak a helyi piszkozatból töröl. ${dependentCount ? `${dependentCount} megmaradó mező feltételét is törli.` : "A többi mező feltétele változatlan."}`
     : "A kijelölt mezők relatív sorrendjét megőrző helyi mozgatás.";
@@ -164,8 +145,8 @@ export function planFormFieldGroupAction(definition, fieldIds, action, options =
   if (action === "delete") {
     const clearedConditions = [];
     const next = fields.filter(field => !selection.has(field.id)).map(field => {
-      if (!selection.has(field.condition?.fieldId)) return field;
-      const remaining = {...field}; delete remaining.condition; clearedConditions.push(field.id); return remaining;
+      if (!formFieldDependsOn(field,selection)) return field;
+      const remaining = {...field}; clearFormFieldCondition(remaining); clearedConditions.push(field.id); return remaining;
     });
     return {fields: next, selectedIds: [], clearedConditions};
   }
@@ -182,7 +163,7 @@ export function planFormFieldGroupAction(definition, fieldIds, action, options =
       copy.id = remap.get(field.id);
       const labelSuffix = " (másolat)";
       copy.label = field.label.slice(0, 120 - labelSuffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + labelSuffix;
-      if (copy.condition && remap.has(copy.condition.fieldId)) copy.condition.fieldId = remap.get(copy.condition.fieldId);
+      remapFormFieldConditions(copy,remap);
       return copy;
     });
   } catch { return null; }
@@ -682,7 +663,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       const state = groupActionState(ids, action);
       if (!state.enabled) { announce(state.reason); return; }
       if (action === "delete") {
-        const impact = state.dependentCount ? ` ${state.dependentCount} megmaradó mező feltétele is törlődik (${definition.fields.filter(field => !ids.includes(field.id) && ids.includes(field.condition?.fieldId)).map(field => field.label).join(", ")}).` : "";
+        const impact = state.dependentCount ? ` ${state.dependentCount} megmaradó mező feltétele is törlődik (${definition.fields.filter(field => !ids.includes(field.id) && formFieldDependsOn(field,new Set(ids))).map(field => field.label).join(", ")}).` : "";
         if (!confirm(`Törlöd a kijelölt ${state.selectedCount} mezőt a helyi űrlappiszkozatból?${impact} Ez nem menti és nem publikálja az űrlapot.`)) return;
         if (!activeGroup() || !groupActionState(ids, action).enabled) return;
       }
@@ -759,7 +740,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         // Keep dependency identities unambiguous. Standalone duplicate IDs can
         // still be corrected in the local draft, but may not hijack a source.
         const hasDependency = definition.fields.some(candidate =>
-          candidate.condition?.fieldId === previousId || candidate.condition?.fieldId === nextId);
+          formFieldDependsOn(candidate,new Set([previousId,nextId])));
         if (hasDependency && (!nextId || definition.fields.some(candidate => candidate !== field && candidate.id === nextId))) {
           idInput.input.value = previousId;
           announce("A feltételforrás mezőazonosítójának egyedinek és nem üresnek kell lennie.");
@@ -767,7 +748,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         }
         field.id = nextId;
         idInput.input.value = field.id; card.dataset.formFieldId = field.id;
-        for (const candidate of definition.fields) if (candidate.condition?.fieldId === previousId) candidate.condition.fieldId = field.id;
+        for (const candidate of definition.fields) remapFormFieldConditions(candidate,new Map([[previousId,field.id]]));
         refreshConditions(); markDirty();
       };
       const labelInput = control("input", "Mezőcímke", field.label, { maxLength: 120 });
@@ -785,6 +766,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       type.onchange = () => {
         const focusFieldId = field.id;
         const previousType = field.type;
+        const groupDependents=definition.fields.filter(candidate=>candidate.conditionGroup&&formFieldDependsOn(candidate,new Set([field.id])));
+        if(previousType!==type.value&&groupDependents.length&&(!groupEditorState().enabled||!confirm(`A mezőtípus megváltoztatása ${groupDependents.length} feltételcsoportot töröl a helyi piszkozatból. Folytatod?`))){type.value=previousType;return;}
         let invalidatedConditions = false;
         field.type = type.value;
         if (field.type === "file" && definition.fields.filter(candidate => candidate !== field && candidate.type === "file").length >= 3) {
@@ -804,8 +787,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
           delete field.min; delete field.max; delete field.step;
         }
         if (previousType !== field.type) {
-          const dependent = definition.fields.filter(candidate => candidate.condition?.fieldId === field.id);
-          for (const candidate of dependent) delete candidate.condition;
+          const dependent = definition.fields.filter(candidate => formFieldDependsOn(candidate,new Set([field.id])));
+          for (const candidate of dependent) clearFormFieldCondition(candidate);
           invalidatedConditions = dependent.length > 0;
         }
         if ((field.type === "select" || field.type === "radio" || field.type === "checkbox_group") && !field.options?.length) field.options = ["Első választás"];
@@ -1026,8 +1009,83 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       conditionHelp.id = conditionHelpId;
       conditionSource.setAttribute("aria-describedby", conditionHelpId);
       conditionValue.setAttribute("aria-describedby", conditionHelpId);
+      const conditionGroupPanel = document.createElement("section"); conditionGroupPanel.className = "form-inspector-condition-group";
+      conditionGroupPanel.setAttribute("role","group"); conditionGroupPanel.setAttribute("aria-label","Több feltétel szerkesztése");
+      const conditionGroupAttached = () => selected?.definition === definition && card.isConnected && editor.contains(card) && groupEditorState().enabled;
+      const sourceCandidates = () => definition.fields.some(candidate => candidate !== field && formFieldDependsOn(candidate,new Set([field.id]))) ? []
+        : definition.fields.filter(candidate => validConditionSource(field,candidate) && formFieldId.test(candidate.id) && definition.fields.filter(other=>other.id===candidate.id).length===1);
+      const sameRule = (left,right) => left?.fieldId===right?.fieldId && left?.equals===right?.equals;
+      const availableRuleChoices = (source,rules) => conditionChoices(source).filter(([value]) =>
+        !rules.some(rule=>sameRule(rule,{fieldId:source.id,equals:source.type==="checkbox"?value==="true":value})));
+      const nextRule = (rules) => {
+        const candidates=sourceCandidates().sort((a,b)=>Number(rules.some(rule=>rule?.fieldId===a.id))-Number(rules.some(rule=>rule?.fieldId===b.id)));
+        for(const source of candidates){
+          const option=availableRuleChoices(source,rules)[0];
+          if(option)return {fieldId:source.id,equals:source.type==="checkbox"?option[0]==="true":option[0]};
+        }
+        return null;
+      };
+      const groupRuleCommit = (mode,rules,focusName) => {
+        if(!conditionGroupAttached())return;
+        clearFormFieldCondition(field);
+        if(rules.length===1){field.condition=rules[0];definition.schemaVersion=Math.max(definition.schemaVersion||1,2);}
+        else if(rules.length>=2){field.conditionGroup={mode,rules};definition.schemaVersion=Math.max(definition.schemaVersion||1,MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION);}
+        markDirty();renderEditor();if(focusName)focusFieldControl(field.id,focusName);
+      };
+      const appendOption = (select,value,title) => {const option=document.createElement("option");option.value=value;option.textContent=title;select.append(option);};
+      const refreshGroupConditions = () => {
+        conditionGroupPanel.replaceChildren();
+        const group=field.conditionGroup;
+        conditionLabel.hidden=Boolean(group);conditionLabel.style.display=group?"none":"";
+        if(!showGroupControls)return;
+        const rules=formConditionRules(field),candidate=nextRule(rules);
+        if(group){
+          const modeLabel=document.createElement("label");modeLabel.className="form-inspector-field";
+          const modeCaption=document.createElement("span");modeCaption.textContent="Megjelenítés szabálya";
+          const mode=document.createElement("select");mode.setAttribute("aria-label","Feltételcsoport módja");
+          appendOption(mode,"all","Minden feltétel teljesül (ÉS)");appendOption(mode,"any","Bármelyik feltétel teljesül (VAGY)");mode.value=group.mode;
+          mode.onchange=()=>{if(["all","any"].includes(mode.value))groupRuleCommit(mode.value,structuredClone(rules),"Feltételcsoport módja");};
+          modeLabel.append(modeCaption,mode);conditionGroupPanel.append(modeLabel);
+          rules.forEach((rule,ruleIndex)=>{
+            const otherRules=rules.filter((_,index)=>index!==ruleIndex),row=document.createElement("div");row.className="form-inspector-condition-rule";
+            const sourceControl=control("select",`Feltétel ${ruleIndex+1} forrása`,"");
+            // control() uses generic labeled native controls; values are IDs, never code.
+            const sources=sourceCandidates().filter(source=>source.id===rule?.fieldId||availableRuleChoices(source,otherRules).length>0);
+            for(const source of sources)appendOption(sourceControl.input,source.id,`${source.label} (${source.id})`);
+            const currentSource=sources.find(source=>source.id===rule?.fieldId);
+            if(!currentSource)appendOption(sourceControl.input,rule?.fieldId||"","Érvénytelen forrás — válassz újat");
+            sourceControl.input.value=rule?.fieldId||"";
+            sourceControl.input.setAttribute("aria-invalid",String(!currentSource));
+            const valueControl=control("select",`Feltétel ${ruleIndex+1} értéke`,"");
+            const choices=currentSource?availableRuleChoices(currentSource,otherRules):[];
+            for(const [value,title] of choices)appendOption(valueControl.input,value,title);
+            const validValue=currentSource&&choices.some(([value])=>value===String(rule?.equals))&&validConditionValue(currentSource,rule?.equals);
+            if(!validValue)appendOption(valueControl.input,"","Érvénytelen választás — válassz újat");
+            valueControl.input.value=validValue?String(rule.equals):"";valueControl.input.disabled=!currentSource;
+            valueControl.input.setAttribute("aria-invalid",String(!validValue));
+            sourceControl.input.onchange=()=>{
+              const source=sourceCandidates().find(candidate=>candidate.id===sourceControl.input.value),option=source&&availableRuleChoices(source,otherRules)[0];
+              if(!option)return;const next=structuredClone(rules);next[ruleIndex]={fieldId:source.id,equals:source.type==="checkbox"?option[0]==="true":option[0]};
+              groupRuleCommit(group.mode,next,`Feltétel ${ruleIndex+1} értéke`);
+            };
+            valueControl.input.onchange=()=>{
+              if(!currentSource)return;const equals=currentSource.type==="checkbox"?valueControl.input.value==="true":valueControl.input.value;
+              if(!validConditionValue(currentSource,equals)||otherRules.some(other=>sameRule(other,{fieldId:currentSource.id,equals})))return;
+              const next=structuredClone(rules);next[ruleIndex]={fieldId:currentSource.id,equals};groupRuleCommit(group.mode,next,`Feltétel ${ruleIndex+1} értéke`);
+            };
+            const removeRule=document.createElement("button");removeRule.type="button";removeRule.textContent=`${ruleIndex+1}. feltétel törlése`;
+            removeRule.setAttribute("aria-label",`Feltétel ${ruleIndex+1} törlése`);removeRule.onclick=()=>groupRuleCommit(group.mode,structuredClone(otherRules),otherRules.length===1?"Feltétel forrása":"Feltételcsoport módja");
+            row.append(sourceControl.wrapper,valueControl.wrapper,removeRule);conditionGroupPanel.append(row);
+          });
+        }
+        const addRule=document.createElement("button");addRule.type="button";addRule.textContent="További feltétel hozzáadása";addRule.setAttribute("aria-label",`${field.label}: További feltétel hozzáadása`);
+        addRule.disabled=!rules.length||rules.length>=MAX_FORM_CONDITION_RULES||!candidate||Boolean(getFormConditionError(definition))||locked||restoredConflict||selected.status==="archived";
+        addRule.title=`Legfeljebb ${MAX_FORM_CONDITION_RULES} különböző feltétel; előbb állíts be egy feltételt.`;
+        addRule.onclick=()=>{if(!addRule.disabled&&candidate)groupRuleCommit(group?.mode||"all",[...structuredClone(rules),candidate],`Feltétel ${rules.length+1} forrása`);};
+        conditionGroupPanel.append(addRule);
+      };
       const refreshCondition = () => {
-        const usedAsSource = definition.fields.some(candidate => candidate !== field && candidate.condition?.fieldId === field.id);
+        const usedAsSource = definition.fields.some(candidate => candidate !== field && formFieldDependsOn(candidate,new Set([field.id])));
         const sources = usedAsSource ? [] : definition.fields.filter(candidate =>
           validConditionSource(field, candidate) && /^[a-z][a-z0-9_-]{0,39}$/.test(candidate.id) &&
           definition.fields.filter(other => other.id === candidate.id).length === 1);
@@ -1063,14 +1121,16 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         conditionHelp.textContent = usedAsSource
           ? "Ez a mező más mezők feltételforrása. Előbb töröld vagy válaszd át az érintett feltételeket, ha ezt a mezőt feltételessé szeretnéd tenni."
           : "Csak a saját űrlap egy nem feltételes választó- vagy jelölőmezője lehet forrás. A rejtett mező értéke nem küldhető be.";
+        refreshGroupConditions();
       };
       refreshConditionControls.push(refreshCondition);
       conditionSource.onchange = () => {
+        if (field.conditionGroup) return;
         if (!conditionSource.value) delete field.condition;
         else {
           const source = definition.fields.find(candidate => candidate.id === conditionSource.value);
           if (!validConditionSource(field, source) ||
-              definition.fields.some(candidate => candidate !== field && candidate.condition?.fieldId === field.id)) {
+              definition.fields.some(candidate => candidate !== field && formFieldDependsOn(candidate,new Set([field.id])))) {
             refreshCondition(); return;
           }
           definition.schemaVersion = Math.max(definition.schemaVersion || 1, 2);
@@ -1079,6 +1139,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         markDirty(); renderEditor(); focusFieldControl(field.id, "Feltétel forrása");
       };
       conditionValue.onchange = () => {
+        if (field.conditionGroup) return;
         const source = definition.fields.find(candidate => candidate.id === conditionSource.value);
         if (!validConditionSource(field, source)) return;
         const value = source.type === "checkbox" ? conditionValue.value === "true" : conditionValue.value;
@@ -1089,7 +1150,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       };
       refreshCondition();
       conditionLabel.append(conditionCaption, conditionSource, conditionValue);
-      card.append(conditionLabel, conditionHelp);
+      card.append(conditionLabel, conditionHelp); if(showGroupControls)card.append(conditionGroupPanel);
       const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Mező törlése"; remove.setAttribute("aria-label", `Mező törlése: ${field.label}`);
       remove.disabled = definition.fields.length <= 1;
       const orderActions = document.createElement("div"); orderActions.className = "form-inspector-field-order-actions";
@@ -1114,8 +1175,9 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       fieldSelectionControls.push({field, checkbox: selectionCheckbox, caption: selectionCaption, duplicate: duplicateField});
       orderActions.append(moveUp, moveDown); if (showGroupControls) orderActions.append(duplicateField);
       remove.onclick = () => {
-        const dependent = definition.fields.filter(candidate => candidate.condition?.fieldId === field.id);
-        for (const candidate of dependent) delete candidate.condition;
+        const dependent = definition.fields.filter(candidate => formFieldDependsOn(candidate,new Set([field.id])));
+        if(dependent.some(candidate=>candidate.conditionGroup)&&(!groupEditorState().enabled||!confirm(`A mező törlése ${dependent.length} megmaradó mező teljes feltételét/feltételcsoportját törli a helyi piszkozatból. Folytatod?`)))return;
+        for (const candidate of dependent) clearFormFieldCondition(candidate);
         definition.fields.splice(index, 1); markDirty(); renderEditor();
         if (dependent.length) announce("A törölt feltételforrás miatt az érintett feltételes mezők feltételei törlődtek.");
         const focusTarget = definition.fields[Math.min(index, definition.fields.length - 1)];
@@ -1282,8 +1344,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       if (!field || typeof field !== "object" || Array.isArray(field)) continue;
       const label = String(field.label || "Mező");
       const wrapper = document.createElement("div"); wrapper.className = "form-inspector-preview-field";
-    const conditionSource = field.condition ? previewFields.find(candidate => candidate?.id === field.condition.fieldId) : null;
-    const conditionLabel = field.condition ? ` · Csak akkor jelenik meg: ${String(conditionSource?.label || field.condition.fieldId)} = ${String(field.condition.equals)}` : "";
+    const conditionRules = formConditionRules(field);
+    const conditionLabel = hasFormCondition(field) ? ` · Csak akkor jelenik meg (${field.conditionGroup?.mode === "any" ? "bármelyik" : "mind"}): ${conditionRules.map(rule => `${String(previewFields.find(candidate => candidate?.id === rule?.fieldId)?.label || rule?.fieldId || "?")} = ${String(rule?.equals)}`).join(" · ")} · Kezdetben ${evaluateFormFieldVisibility(selected.definition,field,source=>source.defaultValue)?"látható":"rejtett"}` : "";
     const minLengthLabel = Number.isInteger(field.minLength) ? ` · Minimum ${field.minLength} karakter` : "";
     const caption = document.createElement("span"); caption.textContent = `${label}${field.required === true ? " · Kötelező" : ""}${minLengthLabel}${conditionLabel}`;
       wrapper.append(caption);

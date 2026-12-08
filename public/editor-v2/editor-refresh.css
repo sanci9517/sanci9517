@@ -1048,3 +1048,6 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 /* Transient native Rich Text range preview; never part of rendered content. */
 .richtext-editor-surface [data-richtext-table-range="selected"]{outline:2px solid #8f9cff;outline-offset:-2px}
 .richtext-editor-surface [data-richtext-table-range="start"]{outline:3px solid #79e1aa;outline-offset:-3px}
+
+/* Bounded multi-rule Form conditions, with native mobile action targets. */
+.form-inspector-condition-group,.form-inspector-condition-rule{display:grid;min-width:0;gap:8px}.form-inspector-condition-rule{border-inline-start:2px solid #536274;padding-inline-start:8px}.form-inspector-condition-group button{min-height:44px;white-space:normal;overflow-wrap:anywhere}

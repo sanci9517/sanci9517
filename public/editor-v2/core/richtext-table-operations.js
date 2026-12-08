@@ -1,8 +1,9 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-next-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v1';
 import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v1';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS,MAX_RICH_TEXT_TABLE_CELLS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const emptyCell=(header=false,align)=>({header,...(align?{align}:{}),children:[{type:'text',text:'',marks:[]}]});
@@ -340,7 +341,7 @@ export function editRichTextTable(documentModel,target,action){
 /** Plan a rectangle from two explicitly chosen physical cells. A merged cell
  * intersecting but not contained by the rectangle would have to be split:
  * refuse rather than guess, expand the range, or silently change its role. */
-function planTableRange(documentModel,start,end){
+function planTableRectangle(documentModel,start,end){
   if(!validCellAddress(start)||!validCellAddress(end)||start.blockIndex!==end.blockIndex)
     throw new Error('A tartomány mindkét sarkát ugyanabban a táblázatban válaszd ki.');
   const table=documentModel?.blocks?.[start.blockIndex];
@@ -351,20 +352,28 @@ function planTableRange(documentModel,start,end){
   if(!a||!b)throw new Error('A kijelölt tartomány egyik cellája már nem létezik.');
   const top=Math.min(a.row,b.row),left=Math.min(a.column,b.column),
     bottom=Math.max(a.row+a.rowSpan,b.row+b.rowSpan),right=Math.max(a.column+a.colSpan,b.column+b.colSpan);
+  const selected=completeRectangle(layout,top,left,bottom,right);
+  return {layout,selected,cells:layout.origins.filter(o=>selected.has(o)),anchor:layout.grid[top][left],top,left,bottom,right};
+}
+function completeRectangle(layout,top,left,bottom,right){
+  if(top<0||left<0||bottom>layout.height||right>layout.width||bottom<=top||right<=left)
+    throw new Error('A vágólap tartománya nem fér bele a meglévő táblázatba.');
   const selected=new Set();
   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)selected.add(layout.grid[y][x]);
-  // Do not change the selection bounds just because another merged origin
-  // crosses one of its edges. The author can choose a larger range instead.
+  // Never expand or split a partially intersected merged origin.
   if([...selected].some(o=>o.row<top||o.column<left||o.row+o.rowSpan>bottom||o.column+o.colSpan>right))
     throw new Error('A tartomány egy összevont cellát csak részben fed le. Válassz teljes cellákat.');
+  return selected;
+}
+function planTableRange(documentModel,start,end){
+  const plan=planTableRectangle(documentModel,start,end);
+  const {selected,cells,anchor}=plan;
   if(selected.size<2)throw new Error('Válassz legalább két külön cellát az összevonáshoz.');
-  const cells=layout.origins.filter(o=>selected.has(o));
-  const anchor=layout.grid[top][left];
   if(cells.some(o=>Boolean(o.cell.header)!==Boolean(anchor.cell.header)))
     throw new Error('Fejléc- és adatcellák nem vonhatók össze egy tartományban.');
   if(cells.some(o=>o.cell.align!==anchor.cell.align))
     throw new Error('Csak azonos igazítású cellák vonhatók össze. Előbb egységesítsd az igazítást.');
-  return {layout,selected,cells,anchor,top,left,bottom,right};
+  return plan;
 }
 
 /** Availability is evaluated from the same plan as the transaction itself. */
@@ -373,6 +382,69 @@ export function richTextTableRangeState(documentModel,start,end){
     const plan=planTableRange(documentModel,start,end);
     return {allowed:true,rows:plan.bottom-plan.top,columns:plan.right-plan.left,cells:plan.cells.length,targets:plan.cells.map(origin=>physicalTarget(start.blockIndex,origin))};
   }catch(error){return {allowed:false,reason:error instanceof Error?error.message:String(error)}}
+}
+
+/** Clipboard geometry accepts mixed semantic roles and alignments, unlike
+ * merge, and can copy a single physical cell (including all its span slots). */
+export function richTextTableCopyState(documentModel,start,end){
+  try{
+    const plan=planTableRectangle(documentModel,start,end);
+    return {allowed:true,rows:plan.bottom-plan.top,columns:plan.right-plan.left,cells:plan.cells.length,targets:plan.cells.map(origin=>physicalTarget(start.blockIndex,origin))};
+  }catch(error){return {allowed:false,reason:error instanceof Error?error.message:String(error)}}
+}
+
+function checkedFragment(fragment){
+  const document=normalizeRichText(fragment);
+  if(document.blocks.length!==1||document.blocks[0].type!=='table')
+    throw new Error('Csak egyetlen táblázattartomány helyezhető cellákba.');
+  // The clipboard boundary is stricter than recovering an old draft.
+  for(const row of document.blocks[0].rows)for(const cell of row.cells)
+    for(const run of cell.children)if(run.link)run.link.href=validatedLinkHref(run.link.href);
+  return document;
+}
+
+/** Row-major physical cell origins are translated into a detached, bounded
+ * canonical fragment. No IDs, scope metadata or unrelated content travel. */
+export function copyRichTextTableRange(documentModel,start,end){
+  const {cells,top,bottom}=planTableRectangle(normalizeRichText(documentModel),start,end);
+  const rows=Array.from({length:bottom-top},()=>({cells:[]}));
+  for(const origin of cells)rows[origin.row-top].cells.push(origin.cell);
+  return checkedFragment({schemaVersion:1,type:'richtext-document',blocks:[{type:'table',rows}]});
+}
+
+/** Overlay one rectangular clipboard fragment on a physical destination
+ * cell. The existing table never grows or loses any partially-covered span.
+ * Plain TSV replaces only inline text in an unmerged rectangle, retaining
+ * destination semantic header/alignment metadata; HTML preserves source
+ * geometry, cell metadata and inline formatting. */
+export function pasteRichTextTableRange(documentModel,target,fragment,{plainText=false}={}){
+  if(!validCellAddress(target))throw new Error('Válaszd ki a beillesztés kezdőcelláját.');
+  const document=normalizeRichText(documentModel),before=JSON.stringify(document);
+  const table=document.blocks[target.blockIndex];
+  if(table?.type!=='table')throw new Error('A kijelölt táblázat már nem létezik.');
+  const layout=richTextTableGrid(table.rows);
+  const destination=layout.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+  if(!destination)throw new Error('A beillesztés kezdőcellája már nem létezik.');
+  const source=richTextTableGrid(checkedFragment(fragment).blocks[0].rows);
+  const top=destination.row,left=destination.column,bottom=top+source.height,right=left+source.width;
+  const replaced=completeRectangle(layout,top,left,bottom,right);
+  if(plainText&&(source.origins.some(o=>o.rowSpan!==1||o.colSpan!==1)||[...replaced].some(o=>o.rowSpan!==1||o.colSpan!==1)))
+    throw new Error('Egyszerű szöveg csak összevonás nélküli cellatartományba illeszthető.');
+  const pasted=source.origins.map(origin=>{
+    const row=top+origin.row,column=left+origin.column;
+    const cell=plainText?{...layout.grid[row][column].cell,children:[{type:'text',text:origin.cell.children.map(run=>run.text).join(''),marks:[]}]}:origin.cell;
+    return {...origin,row,column,cell};
+  });
+  const expected=[...layout.origins.filter(o=>!replaced.has(o)),...pasted].sort((a,b)=>a.row-b.row||a.column-b.column);
+  const rows=Array.from({length:layout.height},()=>({cells:[]}));
+  for(const origin of expected)rows[origin.row].cells.push(origin.cell);
+  const next=richTextTableGrid(rows);
+  if(next.width!==layout.width||next.height!==layout.height||next.origins.length!==expected.length||
+    next.origins.some((o,i)=>o.row!==expected[i].row||o.column!==expected[i].column||o.rowSpan!==expected[i].rowSpan||o.colSpan!==expected[i].colSpan))
+    throw new Error('A beillesztett tartomány érvénytelen cellaelrendezést eredményezne.');
+  table.rows=rows;
+  const result=normalizeRichText(document);
+  return {document:result,target:physicalTarget(target.blockIndex,next.grid[top][left]),changed:JSON.stringify(result)!==before};
 }
 
 /** Preview only the local Inspector geometry. These transient data

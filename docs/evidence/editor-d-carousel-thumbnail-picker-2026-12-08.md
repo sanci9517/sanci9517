@@ -1,0 +1,17 @@
+# EDT-019 — authored Carousel thumbnail slide picker
+
+Scope: Visual Editor 77.44.7.D, authored version-1 Carousel. Local implementation and regression evidence; this is not full EDT-019, D or physical acceptance.
+
+## Implemented
+- The existing typed `pickerStyle` field has a third allowlisted choice, `thumbnails` (Képes bélyegképgombok). The default select and existing labelled pills retain their markup and behavior; only an explicit choice with direct slide picker enabled and multiple slides activates the new presentation. Legacy structured-v1 Carousel retains its current controls.
+- Each thumbnail is the existing semantic slide-selector button with its own visible, escaped, bounded label and a decorative image (empty alt and hidden media subtree avoid a repeated accessible name). Duplicate names receive positional disambiguation; missing/unsafe sources still have a numbered visual fallback and meaningful text.
+- The thumbnail uses only the source already selected for the actual slide. Media asset IDs retain the existing authenticated Editor preview versus published media route; unsafe/private public URLs and excessively long thumbnail URLs fail closed. No new arbitrary thumbnail URL, provider, generated image, dependency, transformation service, server-side write, or persistent runtime selection state is introduced. Existing bounded item count (40) and label length (120 characters) apply; images use lazy loading and async decoding.
+- Both presentations reuse the same existing DOM interaction hooks, `aria-current`, keyboard arrows/Home/End and native Enter/Space buttons, reduced-motion-aware scrolling, native swipe/drag, rotation pausing on interaction, canvas identity/focus restoration and responsive public redraw. No new secondary carousel or nested lightbox action. The flexible thumbnail button layout wraps within its container and retains visibly underlined/current-state and keyboard-focus cues, including forced-color styling.
+- Existing typed commands, locks, Undo/Redo, Save versus Publish boundaries, and source authorization remain authoritative. No migration or changes to legacy Page Model snapshots.
+
+## Verification
+- 8/8 focused `carousel-pills-link-glyph.test.js` tests passed (pre-existing text-button behavior plus three new tests for typed choice/history/lock, safe source and bounds, nested image click and keyboard state).
+- 86/86 targeted tests passed across carousel pills/glyph, element-content, Sanci catalog, page actions and D content contract.
+- `npm run typecheck` passed (exit 0); changed JavaScript syntax checks and scoped `git diff --check` passed.
+- Extended the existing EDT-019 Save/Publish browser fixture with a *separate* authored thumbnail Carousel: actual Inspector choice, Editor keyboard and no lightbox, draft persistence separate from live, reload, public mobile touch selecting a real local WebP image, keyboard Home/End/current/focus, independence from another Carousel, reduced motion and containment/target size. The existing authored select and legacy selector scenarios are retained. The fixture closes the HTTP server even if browser launch fails.
+- Local command `CHROMIUM_PATH=/usr/bin/chromium node --test --test-name-pattern='EDT-019 modern and legacy component options' tests/browser/editor-structured-content.test.js` failed before any browser assertion: the installed shell wrapper reports `/usr/lib/chromium/chromium: not found` and exits 127. Hosted Chromium verification remains required. Do not mark the browser gate as passed.

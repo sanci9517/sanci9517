@@ -226,3 +226,73 @@ test('canvas reconciliation restores active and focused pill identities after re
   if(previousComputed===undefined)delete globalThis.getComputedStyle;else globalThis.getComputedStyle=previousComputed;
  }
 });
+
+import {createDocument} from '../core/schema.js';
+import {createEditorState,activePage} from '../core/state.js';
+import {execute} from '../core/commands.js';
+test('thumbnail-style carousel picker is a bounded, opt-in native button presentation',()=>{
+ const state=createEditorState(createDocument());
+ execute(state,{type:'element.add',payload:{type:'carousel',authored:true,props:carousel.props}});
+ const id=state.selection.primaryId,read=()=>activePage(state).nodes[id],original=structuredClone(read());
+ assert.equal(contentProperties(read()).pickerStyle,'select');
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{slidePicker:true,pickerStyle:'thumbnails'}}});
+ assert.equal(read().props.pickerStyle,'thumbnails');validateElementContent(read());
+ const markup=authoredNodeHtml(read());
+ assert.match(markup,/^<div class="creator-carousel-pills" role="group" data-carousel-pills data-carousel-picker-style="thumbnails" aria-label="Pulcsinézetek – kép kiválasztása">/);
+ assert.equal(authoredNodeHtml(read(),{editor:true}),markup,'external sources retain the same accessible markup in the Editor');
+ assert.doesNotMatch(markup,/<select data-carousel-index|role="tablist"/);
+ assert.equal((markup.match(/data-carousel-pill-index=/g)||[]).length,3);
+ assert.equal((markup.match(/aria-current="true"/g)||[]).length,1);
+ assert.match(markup,/<button[^>]*data-carousel-pill-index="0"[^>]*aria-current="true"><span class="creator-carousel-thumbnail-media" aria-hidden="true"><img src="\/front.webp" alt="" loading="lazy" decoding="async" draggable="false"><\/span><span class="creator-carousel-thumbnail-label">Elöl<\/span><\/button>/);
+ assert.doesNotMatch(markup.split('<div class="creator-carousel"')[0],/data-lightbox-src/,'thumbnail selection is not a separate image lightbox trigger');
+ assert.doesNotMatch(authoredNodeHtml({...read(),props:{...read().props,slidePicker:false}}),/data-carousel-picker-style|data-carousel-pill-index/);
+ assert.doesNotMatch(authoredNodeHtml({...read(),props:{...read().props,items:read().props.items.slice(0,1)}}),/data-carousel-picker-style|data-carousel-pill-index/);
+ execute(state,{type:'history.undo'});assert.deepEqual(read(),original);
+ execute(state,{type:'history.redo'});assert.equal(read().props.pickerStyle,'thumbnails');
+ for(const bad of ['thumbs','<img onerror=alert(1)>','constructor',{}])assert.throws(()=>normalizeElementContent(read(),{pickerStyle:bad}));
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{pickerStyle:'pills'}}}),/locked/);
+});
+
+test('thumbnail source uses only the existing safe slide reference, with bounded escaped names and missing-media fallback',()=>{
+ const assetId='0ddeb209-7992-4c79-b1d3-959124b0ea74';
+ const items=[
+  {assetId,src:'https://example.test/never-used.png',pickerLabel:'Azonos <img src=x>'},
+  {src:'/second.jpg',caption:'Azonos <img src=x>'},
+  {src:'/api/admin/media?id='+assetId,alt:'Privát'},
+  {src:'javascript:alert(1)',alt:'Hibás'},
+  {src:'/'+'a'.repeat(2048),caption:'Hosszú forrás'},
+  {src:{toString(){throw Error('must never coerce unsafe input')}}},
+ ];
+ const node={...carousel,props:{...carousel.props,slidePicker:true,pickerStyle:'thumbnails',items}};
+ const picker=options=>authoredNodeHtml(node,options).split('<div class="creator-carousel"')[0];
+ const publicHtml=picker(),editorHtml=picker({editor:true});
+ assert.match(publicHtml,new RegExp('src="/media/'+assetId+'"'));
+ assert.match(editorHtml,new RegExp('src="/api/admin/media\\?id='+assetId+'"'));
+ assert.doesNotMatch(publicHtml,/\/api\/admin\/|never-used|javascript:|<img src=x|a{2048}/);
+ assert.doesNotMatch(editorHtml,/never-used|javascript:|<img src=x|a{2048}/);
+ assert.match(publicHtml,/aria-label="1\. Azonos &lt;img src=x&gt;"/);
+ assert.match(publicHtml,/aria-label="2\. Azonos &lt;img src=x&gt;"/);
+ assert.match(publicHtml,/<span class="creator-carousel-thumbnail-empty">3<\/span>/,'a private route cannot become a published thumbnail');
+ assert.match(publicHtml,/<span class="creator-carousel-thumbnail-empty">4<\/span>/);
+ assert.match(publicHtml,/<span class="creator-carousel-thumbnail-empty">5<\/span>/);
+ assert.match(publicHtml,/<span class="creator-carousel-thumbnail-label">6\. kép<\/span>/);
+ const max={...node,props:{...node.props,items:Array.from({length:41},()=>({src:'/asset.webp',pickerLabel:'x'.repeat(140)}))}};
+ const bounded=authoredNodeHtml(max).split('<div class="creator-carousel"')[0];
+ assert.equal((bounded.match(/data-carousel-pill-index=/g)||[]).length,40);
+ assert.doesNotMatch(bounded,/x{121}/);
+ const css=readFileSync(new URL('../element-content.css',import.meta.url),'utf8');
+ assert.match(css,/\[data-carousel-picker-style=thumbnails\][^\{]*\{[^}]*align-items:stretch/);
+ assert.match(css,/\.creator-carousel-thumbnail-label\{[^}]*overflow-wrap:anywhere/);
+ assert.match(css,/\[data-carousel-picker-style=thumbnails\]>button\[aria-current=true\]\{[^}]*text-decoration:underline/);
+});
+
+test('a click on the thumbnail image is resolved to the shared button, not a second media action',()=>{
+ const h=carouselHarness(),image={closest(selector){return h.buttons[1].closest(selector)}};
+ h.dispatch('click',image);
+ assert.equal(h.status.textContent,'2 / 3');
+ assert.deepEqual(h.buttons.map(button=>button.getAttribute('aria-current')),['false','true','false']);
+ assert.equal(h.scrollCalls,1);
+ h.dispatch('keydown',h.buttons[1],{key:'End'});
+ assert.equal(h.status.textContent,'3 / 3');
+ assert.equal(h.focused,h.buttons[2]);
+});

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, FORM_SUBMIT_LABEL_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, FORM_SUBMIT_LABEL_SCHEMA_VERSION, MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -174,7 +174,7 @@ test("submission defaults apply only to omitted fields, including conditional va
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = FORM_SUBMIT_LABEL_SCHEMA_VERSION + 1; },
+    value => { value.schemaVersion = MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION + 1; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -943,4 +943,56 @@ test("radio and date definitions reject irrelevant limits and option metadata", 
     const value = validDefinition(); mutate(value);
     assert.equal(normalizeFormDefinition(value).ok, false);
   }
+});
+
+const multipleConditionsDefinition=()=>({...validDefinition(),schemaVersion:MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,fields:[
+  {id:"details",type:"textarea",label:"Részletek",required:true,maxLength:500,conditionGroup:{mode:"all",rules:[{fieldId:"topic",equals:"A"},{fieldId:"agree",equals:true},{fieldId:"interests",equals:"B"}]}},
+  {id:"attachment",type:"file",label:"Csatolmány",required:false,conditionGroup:{mode:"any",rules:[{fieldId:"topic",equals:"A"},{fieldId:"interests",equals:"B"}]}},
+  {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"],defaultValue:"B"},
+  {id:"agree",type:"checkbox",label:"Jelölés",required:false,defaultValue:false},
+  {id:"interests",type:"checkbox_group",label:"Érdeklődés",required:false,options:["A","B"],defaultValue:["A"]},
+  {id:"legacy",type:"text",label:"Régi feltétel",required:false,condition:{fieldId:"agree",equals:true}}
+]});
+
+test("v13 supports bounded typed ALL and ANY without changing v2–v12 descriptors or field order",()=>{
+  const raw=multipleConditionsDefinition();
+  assert.equal(normalizeFormDefinition({...raw,schemaVersion:12}).code,"FORM_MULTIPLE_CONDITIONS_SCHEMA_VERSION_REQUIRED");
+  for(const fields of [raw.fields,[...raw.fields].reverse()]){
+    const result=normalizeFormDefinition({...raw,fields});assert.equal(result.ok,true);
+    const def=result.value;
+    assert.deepEqual(def.fields.find(f=>f.id==="legacy").condition,{fieldId:"agree",equals:true});
+    const submit=values=>normalizeFormSubmission(def,{values,consentAccepted:true});
+    assert.equal(submit({}).ok,true,"omitted sources evaluate explicit defaults; hidden required targets skipped");
+    assert.equal(submit({topic:" A ",agree:true,interests:[" B "]}).code,"FORM_FIELD_REQUIRED");
+    const visible=submit({topic:" A ",agree:true,interests:[" B "],details:"Előnézet"});
+    assert.equal(visible.ok,true);assert.equal(visible.value.values.details,"Előnézet");
+    assert.equal(submit({topic:"A",agree:false,interests:["B"],details:"forged"}).code,"HIDDEN_FORM_FIELD_SUBMITTED");
+    assert.equal(submit({topic:"B",agree:true,interests:["A"],details:"forged"}).code,"HIDDEN_FORM_FIELD_SUBMITTED");
+    const uploadId="10000000-0000-4000-8000-000000000001",ref={fieldId:"attachment",uploadId,uploadToken:"a".repeat(32)};
+    for(const values of [{},{attachment:[uploadId]}])assert.equal(normalizeFormSubmission(def,{values,consentAccepted:true,uploads:[ref]}).code,"HIDDEN_FORM_FIELD_SUBMITTED","a hidden upload ID or token alone cannot reach attachment lookup");
+    assert.equal(normalizeFormSubmission(def,{values:{topic:"A",attachment:[uploadId]},consentAccepted:true,uploads:[ref]}).ok,true,"ANY matches its first rule");
+    assert.equal(normalizeFormSubmission(def,{values:{interests:[" B "],attachment:[uploadId]},consentAccepted:true,uploads:[ref]}).ok,true,"ANY matches its second rule");
+    assert.equal(normalizeFormSubmission(def,{values:{attachment:[uploadId]},consentAccepted:true},{allowStoredFileIds:true}).code,"HIDDEN_FORM_FIELD_SUBMITTED");
+  }
+});
+
+test("v13 rejects malformed, mixed, duplicate, stale and chained condition groups regardless of order",()=>{
+  const cases=[
+    [f=>f[0].conditionGroup.mode="xor","INVALID_FORM_FIELD_CONDITION_GROUP"],
+    [f=>f[0].conditionGroup.rules=[],"INVALID_FORM_FIELD_CONDITION_GROUP"],
+    [f=>f[0].conditionGroup.rules.push(...f[0].conditionGroup.rules),"INVALID_FORM_FIELD_CONDITION_GROUP"],
+    [f=>f[0].condition={fieldId:"topic",equals:"A"},"INVALID_FORM_FIELD_CONDITION_GROUP"],
+    [f=>f[0].conditionGroup.action="https://bad.test","INVALID_FORM_FIELD_CONDITION_GROUP"],
+    [f=>f[0].conditionGroup.rules[1].equals="true","INVALID_FORM_CONDITION_VALUE"],
+    [f=>f[0].conditionGroup.rules[2].equals="not-an-option","INVALID_FORM_CONDITION_VALUE"],
+    [f=>f[0].conditionGroup.rules[1].fieldId="foreign-form-field","INVALID_FORM_CONDITION_SOURCE"],
+    [f=>f[0].conditionGroup.rules[1].fieldId="attachment","INVALID_FORM_CONDITION_SOURCE"],
+    [f=>f[0].conditionGroup.rules[1]={...f[0].conditionGroup.rules[0]},"DUPLICATE_FORM_CONDITION_RULE"],
+    [f=>f[2].condition={fieldId:"agree",equals:true},"INVALID_FORM_CONDITION_SOURCE"],
+    [f=>f[0].conditionGroup.rules[0].predicate="eval()","INVALID_FORM_FIELD_CONDITION"]
+  ];
+  for(const [mutate,code] of cases){const def=multipleConditionsDefinition();mutate(def.fields);assert.equal(normalizeFormDefinition(def).code,code);assert.equal(normalizeFormDefinition({...def,fields:[...def.fields].reverse()}).code,code);}
+  const def=multipleConditionsDefinition();def.fields[0].conditionGroup={mode:"all",rules:[{fieldId:"interests",equals:"A"},{fieldId:"interests",equals:"B"}]};
+  const normalized=normalizeFormDefinition(def);assert.equal(normalized.ok,true,"distinct same-source options are valid typed rules");
+  assert.equal(normalizeFormSubmission(normalized.value,{values:{interests:["A","B"]},consentAccepted:true}).code,"FORM_FIELD_REQUIRED");
 });

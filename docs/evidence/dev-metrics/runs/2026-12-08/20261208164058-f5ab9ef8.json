@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208164058-f5ab9ef8",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T16:40:58.214Z",
+  "finished_at": "2026-12-08T16:53:15.769Z",
+  "wall_seconds": 738,
+  "paused_seconds": 0,
+  "measured_seconds": 738,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Deep Editor D continuation: 7 integrated native workflow slices; lifecycle remains open",
+  "evidence": [
+    "docs/evidence/editor-d-deep-integrated-2026-12-08.md"
+  ],
+  "checks": "1203 integrated test executions; 17 plan contract tests; typecheck; migration/cache/traceability gates; deploy dry-run; Chromium missing locally",
+  "started_revision": "bed6520b2ed027fa63ce75948ac6298038aad7cf",
+  "finished_revision": "bed6520b2ed027fa63ce75948ac6298038aad7cf",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

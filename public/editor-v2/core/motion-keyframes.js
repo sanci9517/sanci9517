@@ -154,6 +154,23 @@ export function editMotionFrame(timeline, operation, index) {
   return { timeline: next, index };
 }
 
+// Marker authoring moves one interior offset without sorting frames, moving
+// endpoints or changing the typed outgoing segment. Requested offsets are
+// exact integers at the model boundary; UI gestures clamp before this helper.
+export function motionFrameOffsetBounds(timeline,index) {
+  try { validateMotionTimeline(timeline); } catch { return null; }
+  if(!integer(index,1,timeline.frames.length-2))return null;
+  return {min:timeline.frames[index-1].offset+1,max:timeline.frames[index+1].offset-1};
+}
+export function retimeMotionFrame(timeline,index,offset) {
+  const bounds=motionFrameOffsetBounds(timeline,index);
+  if(!bounds||!integer(offset,bounds.min,bounds.max))return null;
+  const next=clone(timeline);
+  next.frames[index].offset=offset;
+  validateMotionTimeline(next);
+  return next;
+}
+
 function validateScopes(value) {
   if (!record(value) || !own(value, 'version') ||
       Reflect.ownKeys(value).some(key => !SCOPE_KEYS.includes(key) || !own(Object.getOwnPropertyDescriptor(value, key), 'value')) || value.version !== 1) fail('ismeretlen verzió vagy eszköz.');

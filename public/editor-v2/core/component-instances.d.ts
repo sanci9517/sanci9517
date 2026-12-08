@@ -56,11 +56,13 @@ export interface LibraryInstanceSnapshotComparison extends LibraryInstanceState 
 }
 export interface LibraryInstanceComparison extends LibraryInstanceSnapshotComparison {
   mergeSummary?:{preserved:number;masterApplied:number;agreed:number};
+  structuralSummary?:LibraryInstanceStructuralSummary;
   conflictCount?:number;
   conflicts?:string[];
   updateAvailable: boolean;
   expectation: LibraryAlternativeSwitchExpectation | null;
 }
+export interface LibraryInstanceStructuralSummary {added:number;removed:number;reparented:number;reorderedParents:number}
 export interface LibraryAlternativeSwitchExpectation {
   siteId: string;
   pageId: string;
@@ -79,6 +81,7 @@ export interface LibraryAlternativeSwitchExpectation {
   targetSnapshot: string;
   baseRevision?: number;
   baseSnapshot?: string;
+  mergedSourceMap?: Record<string,string>;
 }
 export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSnapshotComparison {
   targetLibraryId: string;
@@ -87,7 +90,7 @@ export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSna
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
 export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown,baseEntry?:unknown): LibraryInstanceComparison;
-export function planLibraryInstanceMerge(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown):{nodes?:Record<string,any>;reference?:LinkedComponentReference;summary:{preserved:number;masterApplied:number;agreed:number};conflictCount:number;conflicts:string[]};
+export function planLibraryInstanceMerge(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown):{nodes?:Record<string,any>;removedNodeIds?:string[];reference?:LinkedComponentReference;summary:{preserved:number;masterApplied:number;agreed:number};structuralSummary:LibraryInstanceStructuralSummary;conflictCount:number;conflicts:string[]};
 export function assertLibraryInstanceReplacementExpectation(comparison:LibraryInstanceComparison|LibraryInstanceAlternativeComparison,expected:unknown):void;
 export const COMPONENT_BATCH_REFRESH_LIMIT:number;
 export interface LibraryBatchRefreshSource {nodeId:string;libraryId:string;revision:number;baseline:string;parentId:string;index:number;lineage:string[];sourceTree:string}

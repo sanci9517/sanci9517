@@ -24,6 +24,7 @@ test("all contextual form controls operate on one draft, retain focus and preser
     const url = new URL(request.url, "http://localhost");
     const json = (data, status = 200) => {response.writeHead(status, {"content-type":"application/json"}); response.end(JSON.stringify({ok: status === 200, data}));};
     if (url.pathname === "/") {response.writeHead(200, {"content-type":"text/html"}); return response.end("<!doctype html><body></body>");}
+    if (url.pathname === "/core/form-conditions.js") {response.writeHead(200,{"content-type":"application/javascript"});return response.end(await readFile(resolve(import.meta.dirname,"../../public/editor-v2/core/form-conditions.js")));}
     if (url.pathname === "/forms-inspector.js") {response.writeHead(200, {"content-type":"application/javascript"}); return response.end(source);}
     if (url.pathname === "/api/admin/forms" && request.method === "GET") {
       const metadata = {id: formId, name: storedDefinition.name, currentVersion: version, publishedVersion, status: publishedVersion ? "published" : "draft"};
@@ -312,6 +313,7 @@ test("conditional field editing preserves source identity, choice defaults and e
     const url = new URL(request.url, "http://localhost");
     const json = (data, status=200) => { response.writeHead(status, {"content-type":"application/json"}); response.end(JSON.stringify({ok:status===200,data})); };
     if (url.pathname === "/") { response.writeHead(200, {"content-type":"text/html"}); return response.end("<!doctype html><body></body>"); }
+    if (url.pathname === "/core/form-conditions.js") {response.writeHead(200,{"content-type":"application/javascript"});return response.end(await readFile(resolve(import.meta.dirname,"../../public/editor-v2/core/form-conditions.js")));}
     if (url.pathname === "/forms-inspector.js") { response.writeHead(200, {"content-type":"application/javascript"}); return response.end(source); }
     if (url.pathname === "/api/admin/forms" && request.method === "GET") {
       const metadata = {id:formId,name:storedDefinition.name,currentVersion:version,publishedVersion,status:"published"};

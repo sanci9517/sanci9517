@@ -104,7 +104,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // Physical-cell keyboard traversal must skip spans, avoid changing the
     // model, and leave the normal browser Tab action at both table edges.
     const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
-      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-next-v1');
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-deep-v1');
       return getRichTextTableCellSelection(el);
     });
     const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{
@@ -269,23 +269,105 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     assert.deepEqual(await matrix(firstCanvasTable()),mergedRange);
     await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
     await page.locator('#redo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),mergedRange);
-    const expected=await matrix(table());assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
+    // Clipboard range copy accepts mixed roles and existing complete spans;
+    // merge still refuses that same selection. Test both a native copy event
+    // and the toolbar's ClipboardItem path (stub only the OS write boundary).
+    const expected=await matrix(table());
+    await caret('table:last-of-type tr:first-child th:first-child');await click('range-start');
+    await caret('table:last-of-type tr:last-child td:first-child');
+    assert.equal(await action('range-copy').isDisabled(),false);
+    assert.equal(await action('merge-range').isDisabled(),true);
+    assert.match(await page.locator('.richtext-table-range-feedback').textContent(),/3 × 2/);
+    const copied=await editor.evaluate(el=>{
+      const data=new DataTransfer(),event=new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data});
+      el.dispatchEvent(event);return {prevented:event.defaultPrevented,html:data.getData('text/html'),text:data.getData('text/plain')};
+    });
+    assert.equal(copied.prevented,true);
+    assert.match(copied.html,/colspan="2"/);
+    assert.match(copied.html,/rowspan="2"/);
+    assert.match(copied.html,/<strong>/);
+    assert.match(copied.html,/text-align: right/);
+    assert.match(copied.text,/"A\nB"/);
+    assert.doesNotMatch(copied.html,/data-richtext-table-range|data-rich-block|Unchanged introduction/);
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async items=>{
+        window.copiedToolbar={html:await (await items[0].getType('text/html')).text(),text:await (await items[0].getType('text/plain')).text()};
+      }}});
+    });
+    await click('range-copy');await page.waitForFunction(()=>Boolean(window.copiedToolbar));
+    assert.deepEqual(await page.evaluate(()=>window.copiedToolbar),{html:copied.html,text:copied.text});
+    await page.evaluate(()=>delete navigator.clipboard);
+    assert.deepEqual(await matrix(table()),expected,'copy does not change content');
+    const pasteRange=async({html='',text=''})=>editor.evaluate((el,{html,text})=>{
+      const data=new DataTransfer();if(html)data.setData('text/html',html);if(text)data.setData('text/plain',text);
+      const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data});
+      el.dispatchEvent(event);return event.defaultPrevented;
+    },{html,text});
+    // The destination is currently one 3×4 merged origin. A 3×2 overwrite
+    // would silently split it: explicitly refuse with unchanged content.
+    await caret('table:first-of-type tr:first-child td:first-child');await click('range-paste');
+    assert.equal(await action('range-paste').getAttribute('aria-pressed'),'true');
+    assert.equal(await pasteRange(copied),true);
+    assert.match(await page.locator('.richtext-table-clipboard-feedback').textContent(),/részben/);
+    assert.deepEqual(await matrix(firstTable()),mergedRange);
+    await click('split-cell');
+    const beforePaste=await matrix(firstTable());
+    // Moving the caret after arming rejects the operation, rather than
+    // overwriting the old cell or falling back to an ordinary block paste.
+    await caret('table:first-of-type tr:first-child td:first-child');await click('range-paste');
+    await caret('table:first-of-type tr:first-child td:nth-child(2)');
+    assert.equal(await pasteRange(copied),true);
+    assert.match(await page.locator('.richtext-table-clipboard-feedback').textContent(),/megváltozott/);
+    assert.deepEqual(await matrix(firstTable()),beforePaste);
+    await caret('table:first-of-type tr:first-child td:first-child');await click('range-paste');
+    assert.equal(await pasteRange(copied),true);
+    const richPasted=await matrix(firstTable());
+    const empty={text:'',rows:1,columns:1,tag:'TD',align:''};
+    assert.deepEqual(richPasted,expected.map(row=>[...row,empty,empty]));
+    assert.deepEqual(await matrix(firstCanvasTable()),richPasted);
+    assert.deepEqual(await matrix(table()),expected,'source is unchanged');
+    assert.deepEqual(await bookmark(),{target:{blockIndex:1,rowIndex:0,cellIndex:0},from:0,to:0});
+    assert.equal(await firstTable().locator('strong').textContent(),'A');
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforePaste);
+    await page.locator('#redo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),richPasted);
+    // TSV fills only the existing unmerged region and retains cell roles.
+    await caret('table:first-of-type tr:first-child td:first-of-type');await click('range-paste');
+    assert.equal(await pasteRange({text:'One\t"Two\nlines"'}),true);
+    assert.deepEqual((await physicalText(firstTable()))[0],['A\nB','One','Two\nlines']);
+    // Sanitize external HTML before overlay; do not execute or persist links,
+    // scripts, handlers, or other unsupported content. Reject mixed blocks.
+    await caret('table:first-of-type tr:nth-child(2) td:last-child');await click('range-paste');
+    const beforeBad=await matrix(firstTable());
+    await pasteRange({html:'<p>Not a table</p><table><tr><td>Unsafe shape</td></tr></table>'});
+    assert.deepEqual(await matrix(firstTable()),beforeBad);
+    assert.match(await page.locator('.richtext-table-clipboard-feedback').textContent(),/egyetlen táblázat/);
+    await click('range-paste');
+    await pasteRange({html:'<table><tr><td><a href="javascript:alert(1)" onclick="window.unsafeClipboard=true">Safe</a><script>window.unsafeClipboard=true</script></td></tr></table>'});
+    assert.equal(await firstTable().locator('tr').nth(1).locator('td').last().textContent(),'Safe');
+    assert.equal(await firstTable().locator('a,script,[onclick]').count(),0);
+    assert.equal(await page.evaluate(()=>Boolean(window.unsafeClipboard)),false);
+    const clipboardExpected=await matrix(firstTable());
+    assert.deepEqual(await matrix(firstCanvasTable()),clipboardExpected);
+    assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
     await page.locator('#save').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
     assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(published,null,'Save never publishes');
     const saved=draft.pages[pageId].nodes[nodeId].props.richText;
-    assert.equal(saved.blocks[1].rows[0].cells[0].rowSpan,3);
-    assert.equal(saved.blocks[1].rows[0].cells[0].colSpan,4);
-    assert.equal(saved.blocks[1].rows[0].cells[0].header,false);
-    assert.equal(saved.blocks[1].rows[0].cells[0].children.map(run=>run.text).join(''),'Q\nZ');
+    assert.equal(saved.blocks[1].rows[0].cells[0].colSpan,2);
+    assert.equal(saved.blocks[1].rows[0].cells[0].header,true);
+    assert.equal(saved.blocks[1].rows[0].cells[0].children.map(run=>run.text).join(''),'A\nB');
+    assert.equal(saved.blocks[1].rows[1].cells[0].rowSpan,2);
+    assert.equal(saved.blocks[1].rows[1].cells[0].align,'right');
+    assert.deepEqual(saved.blocks[1].rows[0].cells[0].children[0],{type:'text',text:'A',marks:['bold']});
+    assert.equal(saved.blocks[1].rows[0].cells[2].children[0].text,'Two\nlines');
     assert.equal(saved.blocks[2].rows[0].cells[0].colSpan,2);assert.equal(saved.blocks[2].rows[1].cells[0].rowSpan,2);
     assert.equal(saved.blocks[2].rows[1].cells[0].header,true);
     assert.equal(saved.blocks[2].rows[1].cells[0].align,'right');
     assert.deepEqual(saved.blocks[2].rows[1].cells[0].children,[{type:'text',text:'C',marks:[]}]);
-    await page.reload();await openEditor();assert.deepEqual(await matrix(table()),expected);assert.deepEqual(await matrix(firstTable()),mergedRange);
+    await page.reload();await openEditor();assert.deepEqual(await matrix(table()),expected);assert.deepEqual(await matrix(firstTable()),clipboardExpected);
     await page.locator('#publish').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
     assert.equal(posts.at(-1).publish,true);
     const live=await browser.newPage({viewport:{width,height:870}});await live.goto(base+'/p/table-controls');
-    const output=live.locator('.visual-richtext');await output.waitFor();assert.deepEqual(await matrix(output.locator('table').last()),expected);assert.deepEqual(await matrix(output.locator('table').first()),mergedRange);assert.equal(await output.locator('[data-richtext-table-range]').count(),0);
+    const output=live.locator('.visual-richtext');await output.waitFor();assert.deepEqual(await matrix(output.locator('table').last()),expected);assert.deepEqual(await matrix(output.locator('table').first()),clipboardExpected);assert.equal(await output.locator('[data-richtext-table-range]').count(),0);
     assert.equal(await output.locator('p').first().textContent(),'Unchanged introduction');assert.equal(await output.locator('p').last().textContent(),'Unchanged outro');
     assert.equal(await output.locator('table').count(),2);
     // Desktop canvas inline editing uses the exact same physical traversal;

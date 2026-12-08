@@ -1,92 +1,93 @@
-import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-next-v1';
+import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-deep-v1';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-next-v1';
+import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-deep-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-next-v1';
-import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-next-v1';
-import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-next-v1';
-import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-next-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-next-v1';
-import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-next-v1';
-import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-next-v1';
-import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-next-v1';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-next-v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-next-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-deep-v1';
+import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-deep-v1';
+import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-deep-v1';
+import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-deep-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-deep-v1';
+import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-deep-v1';
+import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-deep-v1';
+import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-deep-v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-deep-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-deep-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-next-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-next-v1';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-next-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261208-editor-d-next-v1';
+import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-deep-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-deep-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-deep-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-deep-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
-import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-next-v1';
-import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-next-v1';
-import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-next-v1';
-import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-next-v1';
+import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-deep-v1';
+import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-deep-v1';
+import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-deep-v1';
+import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-deep-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
-import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-next-v1';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-next-v1';
+import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-deep-v1';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-deep-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-next-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-next-v1';
-import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-next-v1';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-next-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-deep-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-deep-v1';
+import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-deep-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-deep-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-next-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-deep-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTemplatePreferenceIds,rememberTemplatePreferenceId,templatePreferenceId,toggleTemplatePreferenceId} from './ui/template-preferences.js?v=20261208-edt041-template-preferences-v1';
-import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-next-v1';
+import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-deep-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-next-v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-next-v1';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-next-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-next-v1';
-import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
-import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-next-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-next-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-next-v1';
-import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261208-editor-d-next-v1';
-import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-next-v1';
-import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-next-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-deep-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-deep-v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-deep-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-deep-v1';
+import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-deep-v1';
+import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-deep-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-deep-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-deep-v1';
+import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261208-editor-d-deep-v1';
+import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-deep-v1';
+import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-deep-v1';
+import {richTextTableClipboardPayload,importRichTextTableClipboard} from './core/richtext-table-clipboard.js?v=20261208-editor-d-deep-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-next-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-next-v1';
-import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-next-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-deep-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-deep-v1';
+import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-deep-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
-import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-next-v1';
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-next-v1';
-import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-next-v1';
+import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261208-editor-d-deep-v1';
+import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261208-editor-d-deep-v1';
+import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261208-editor-d-deep-v1';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
-import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261208-editor-d-next-v1';
+import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261208-editor-d-deep-v1';
 import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from './core/countdown-content.js?v=20261114-next-stream-clock-v1';
 import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-next-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-next-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-deep-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-deep-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
-import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261208-editor-d-next-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-next-v1';
+import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261208-editor-d-deep-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-deep-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-next-v1';
+import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-deep-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-next-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-deep-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-next-v1';
-import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-next-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-deep-v1';
+import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-deep-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
-import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-next-v1';
+import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-deep-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
 
 const reducedMotionQuery=typeof window.matchMedia==='function'?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
@@ -1338,7 +1339,7 @@ function commitTextSurface(nodeId,surface,typingGroup){
 function applyTextSurfaceStyle(surface,node){
   const canvasNode=canvas.querySelector(`.node[data-node-id="${CSS.escape(node.id)}"]`);
   const computed=canvasNode?getComputedStyle(canvasNode):null;
-  for(const key of ['color','fontFamily','fontSize','fontWeight','fontStyle','fontVariantNumeric','fontKerning','lineHeight','letterSpacing','textAlign','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textWrap','overflowWrap','wordBreak','hyphens','wordSpacing','textIndent','textShadow']){
+  for(const key of ['color','fontFamily','fontSize','fontWeight','fontStyle','fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast','lineHeight','letterSpacing','textAlign','textTransform','textDecoration','textDecorationStyle','textDecorationColor','textWrap','overflowWrap','wordBreak','hyphens','wordSpacing','textIndent','textShadow']){
     if(computed?.[key])surface.style[key]=computed[key];
   }
   const background=resolveNodeStyle(node,state.viewport.device).backgroundColor;
@@ -1626,6 +1627,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
     }else if(!isNodeEffectivelyLocked(currentPage,node)){
       const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-text';edit.textContent='Szöveg szerkesztése';edit.setAttribute('aria-label','Szöveg szerkesztése');edit.onpointerdown=event=>event.stopPropagation();edit.onclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(edit);
     }
+    if(!c.hasAttribute('contenteditable'))for(const [property,value] of Object.entries(textPresentationStyle(node,resolvedStyle)))c.style.setProperty(property.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase()),value);
     el.ondblclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(c);
   }
   if(isAuthoredContent(node)&&!['code','embed','social','countdown','card','divider','spacer','richtext','heading','text','button','link'].includes(node.type)){
@@ -2063,7 +2065,20 @@ function renderRegistryInspector(node,mode='primary'){
       };
       section.append(resetAll);
     }
-    if(group.id==='animation'&&node.type!=='root')section.append(renderMotionPreviewControls(node),renderMotionKeyframesInspector(node,state.viewport.device,{locked:isNodeEffectivelyLocked(page(),node),onSet:value=>command('motion.keyframes.set',{nodeId:node.id,device:state.viewport.device,value})}));
+    if(group.id==='animation'&&node.type!=='root'){
+      const motionState=state,motionPage=page(),motionSite=state.document?.siteId,motionDevice=state.viewport.device;
+      section.append(renderMotionPreviewControls(node),renderMotionKeyframesInspector(node,motionDevice,{
+        locked:isNodeEffectivelyLocked(motionPage,node),
+        onSet:value=>{
+          // A disconnected or stale Inspector must never write an overlapping
+          // logical node ID into a newly active site, page or breakpoint.
+          if(state!==motionState||page()!==motionPage||state.document?.siteId!==motionSite||state.viewport.device!==motionDevice||
+             state.selection.ids.length!==1||state.selection.primaryId!==node.id||motionPage?.nodes?.[node.id]!==node||isNodeEffectivelyLocked(motionPage,node))
+            throw new Error('Az idővonal kijelölése vagy nézete megváltozott; válaszd ki újra az elemet.');
+          if(!command('motion.keyframes.set',{nodeId:node.id,device:motionDevice,value}))throw new Error('Az idővonal nem alkalmazható.');
+        }
+      }));
+    }
     root.append(section);
   }
   return root;
@@ -2588,10 +2603,17 @@ function renderInspector(){
         const rangeStartButton=document.createElement('button');rangeStartButton.type='button';rangeStartButton.disabled=true;rangeStartButton.dataset.richtextTableAction='range-start';rangeStartButton.textContent='Tartomány kezdőcellája';rangeStartButton.setAttribute('aria-pressed','false');rangeStartButton.style.whiteSpace='normal';
         const rangeCancelButton=document.createElement('button');rangeCancelButton.type='button';rangeCancelButton.disabled=true;rangeCancelButton.dataset.richtextTableAction='range-cancel';rangeCancelButton.textContent='Tartomány kijelölésének törlése';rangeCancelButton.style.whiteSpace='normal';
         const rangeHint=document.createElement('small');rangeHint.className='richtext-table-range-feedback';rangeHint.setAttribute('role','status');rangeHint.style.cssText='flex:1 1 100%;overflow-wrap:anywhere';
-        tableToolContent.append(rangeStartButton,rangeCancelButton,rangeHint);
-        let tableRangeStart=null,rangeNotice='',inspectedTableModel=null;
+        const copyRangeButton=document.createElement('button');copyRangeButton.type='button';copyRangeButton.disabled=true;copyRangeButton.dataset.richtextTableAction='range-copy';copyRangeButton.textContent='Tartomány másolása';copyRangeButton.style.whiteSpace='normal';
+        const pasteRangeButton=document.createElement('button');pasteRangeButton.type='button';pasteRangeButton.disabled=true;pasteRangeButton.dataset.richtextTableAction='range-paste';pasteRangeButton.textContent='Beillesztés cellatartományba';pasteRangeButton.setAttribute('aria-pressed','false');pasteRangeButton.style.whiteSpace='normal';
+        const clipboardHint=document.createElement('small');clipboardHint.className='richtext-table-clipboard-feedback';clipboardHint.id='richtext-table-clipboard-feedback';clipboardHint.setAttribute('role','status');clipboardHint.style.cssText='flex:1 1 100%;overflow-wrap:anywhere';
+        for(const button of [copyRangeButton,pasteRangeButton])button.setAttribute('aria-describedby',clipboardHint.id);
+        tableToolContent.append(rangeStartButton,rangeCancelButton,rangeHint,copyRangeButton,pasteRangeButton,clipboardHint);
+        let tableRangeStart=null,rangeNotice='',inspectedTableModel=null,tablePasteRequest=null,clipboardNotice='';
+        const sameTableCell=(a,b)=>Boolean(a&&b&&a.blockIndex===b.blockIndex&&a.rowIndex===b.rowIndex&&a.cellIndex===b.cellIndex);
+        const snapshotTableTarget=(target,model)=>({target:{...target},savedModel:getNode(page(),node.id)?.props?.richText,snapshot:JSON.stringify(model)});
+        const matchesTableSnapshot=(request,model)=>Boolean(request&&sameTableScope()&&model&&request.savedModel===getNode(page(),node.id)?.props?.richText&&request.snapshot===JSON.stringify(model));
         const clearStaleTableRange=model=>{
-          if(tableRangeStart&&(!sameTableScope()||!model||tableRangeStart.savedModel!==getNode(page(),node.id)?.props?.richText||tableRangeStart.snapshot!==JSON.stringify(model))){
+          if(tableRangeStart&&!matchesTableSnapshot(tableRangeStart,model)){
             tableRangeStart=null;rangeNotice='A szöveg vagy a szerkesztési környezet megváltozott; jelöld ki újra a tartományt.';
           }
         };
@@ -2603,7 +2625,9 @@ function renderInspector(){
           const blocked=locked||composing||!sameTableScope();
           const insertion=richTextTableInsertState(model,savedTableInsertBlockIndex,tableOptions());
           const rangeState=tableRangeStart?richTextTableRangeState(model,tableRangeStart.target,savedTableTarget):{allowed:false};
-          previewRichTextTableRange(editor,blocked?null:tableRangeStart?.target,rangeState.targets);
+          const copyState=tableRangeStart?richTextTableCopyState(model,tableRangeStart.target,savedTableTarget):{allowed:false};
+          if(tablePasteRequest&&(!matchesTableSnapshot(tablePasteRequest,model)||!sameTableCell(tablePasteRequest.target,savedTableTarget)))tablePasteRequest.stale=true;
+          previewRichTextTableRange(editor,blocked?null:tableRangeStart?.target,copyState.targets);
           for(const [action,button] of tableButtons)button.disabled=blocked||(action==='insert-table'?!insertion.allowed:action==='merge-range'?!rangeState.allowed:!actionStates[action]);
           // These are prospective insertion controls, not dirty Page Model
           // fields. Native validity and live feedback disable only insertion;
@@ -2613,11 +2637,19 @@ function renderInspector(){
           tableHeaderInput.disabled=blocked;
           tableSizeFeedback.textContent=insertion.allowed?`${insertion.rows} × ${insertion.columns} · ${insertion.headerRow?'fejlécsorral':'fejléc nélkül'}`:insertion.reason;
           const cellFormat=richTextTableCellFormat(model,savedTableTarget);
-          rangeStartButton.disabled=blocked||!cellFormat;rangeStartButton.setAttribute('aria-pressed',String(Boolean(tableRangeStart)));
+          rangeStartButton.disabled=blocked||!cellFormat||Boolean(tablePasteRequest);rangeStartButton.setAttribute('aria-pressed',String(Boolean(tableRangeStart)));
           rangeCancelButton.disabled=blocked||!tableRangeStart;
           rangeHint.textContent=tableRangeStart
-            ?`Kezdőcella: ${tableRangeStart.target.rowIndex+1}. sor, ${tableRangeStart.target.cellIndex+1}. cella. ${rangeState.allowed?`${rangeState.rows} × ${rangeState.columns}, ${rangeState.cells} cella; az összes tartalom soronként egy cellába kerül.`:rangeState.reason}`
-            :rangeNotice||'Jelöld meg a kezdőcellát, majd érintsd meg vagy válaszd ki az átellenes cellát, és vond össze a teljes téglalapot. Csak azonos típusú és igazítású, teljes cellák vonhatók össze.';
+            ?`Kezdőcella: ${tableRangeStart.target.rowIndex+1}. sor, ${tableRangeStart.target.cellIndex+1}. cella. ${copyState.allowed?`${copyState.rows} × ${copyState.columns}, ${copyState.cells} cella másolható. ${rangeState.allowed?'Összevonáskor az összes tartalom soronként egy cellába kerül.':rangeState.reason}`:copyState.reason}`
+            :rangeNotice||'Jelöld meg a kezdőcellát, majd válaszd ki az átellenes cellát a teljes téglalap másolásához vagy összevonásához. Csak azonos típusú és igazítású, teljes cellák vonhatók össze.';
+          copyRangeButton.disabled=blocked||!copyState.allowed;
+          pasteRangeButton.disabled=blocked||(!tablePasteRequest&&!cellFormat);
+          pasteRangeButton.setAttribute('aria-pressed',String(Boolean(tablePasteRequest)));
+          pasteRangeButton.textContent=tablePasteRequest?'Tartománybeillesztés megszakítása':'Beillesztés cellatartományba';
+          clipboardHint.textContent=tablePasteRequest
+            ?tablePasteRequest.stale?'A cél vagy a tartalom megváltozott; a következő beillesztés elutasítva lesz. Szakítsd meg, majd jelöld ki újra a kezdőcellát.'
+              :'A következő Ctrl/Cmd+V vagy mobilos Beillesztés a kijelölt kezdőcellától felülírja a vágólap teljes tartományát. HTML: formázás és összevonások; TSV: csak cellaszöveg.'
+            :clipboardNotice||'Másolás: jelölj ki tartományt, majd használd a Másolás gombot vagy Ctrl/Cmd+C-t a szövegmezőben. Beillesztés: válassz célcellát, és kapcsold be a tartománybeillesztést. A táblázat mérete nem változik.';
           const alignLabels={default:'alapértelmezett',left:'balra',center:'középre',right:'jobbra',justify:'sorkizárt'};
           for(const [action,button] of tableButtons){
             if(action==='cell-header'||action==='cell-data')button.setAttribute('aria-pressed',String(Boolean(cellFormat&&(action==='cell-header'?cellFormat.header:!cellFormat.header))));
@@ -2710,17 +2742,8 @@ function renderInspector(){
         };
         saveRich.dirty=()=>richTextDirty||composing;
         flushRichTextDraft=saveRich;
-        const applyTableAction=action=>{
-          const fresh=getNode(page(),node.id);if(!sameTableScope()||!fresh||isNodeEffectivelyLocked(page(),fresh))return;
-          if(composing||flushRichTextDraft?.()===false){formatStatus.textContent='Fejezd be a szövegbevitelt a táblázat módosítása előtt.';return}
-          try{
-            const surface=formattingSurface?.isConnected?formattingSurface:editor;
-            const model=richTextEditorToDocument(surface);
-            clearStaleTableRange(model);
-            if(action==='merge-range'&&!tableRangeStart)throw new Error('A tartomány már nem aktuális. Jelöld ki újra a kezdőcellát.');
-            const result=action==='insert-table'?insertRichTextTable(model,savedTableInsertBlockIndex,tableOptions())
-              :action==='merge-range'?mergeRichTextTableRange(model,tableRangeStart.target,savedTableTarget):editRichTextTable(model,savedTableTarget,action);
-            if(result.changed===false)return;
+        const commitTableResult=(result,message='Táblázat módosítva. Egy Visszavonás visszaállítja; a Mentés nem publikál.')=>{
+            if(result.changed===false)return false;
             const cellSelection=result.preserveSelection&&savedTableCellSelection?{...savedTableCellSelection,target:result.target}:null;
             if(command('richtext.content.set',{nodeId:node.id,document:result.document},{render:false})){
               richTextDirty=false;renderRichTextEditor(editor,result.document);refreshCanvasRichText(result.document);
@@ -2731,19 +2754,111 @@ function renderInspector(){
                 const next=editor.children[result.blockIndex];if(next){editor.focus({preventScroll:true});const range=document.createRange();range.selectNodeContents(next);range.collapse(true);const selection=getSelection();selection.removeAllRanges();selection.addRange(range)}
               }
               rememberSelection();
-              setStatus(persistenceStatus());syncPublishControls();formatStatus.textContent='Táblázat módosítva. Egy Visszavonás visszaállítja; a Mentés nem publikál.';
+              setStatus(persistenceStatus());syncPublishControls();formatStatus.textContent=message;
+              return true;
             }
+            return false;
+        };
+        const applyTableAction=action=>{
+          const fresh=getNode(page(),node.id);if(!sameTableScope()||!fresh||isNodeEffectivelyLocked(page(),fresh))return;
+          if(composing||flushRichTextDraft?.()===false){formatStatus.textContent='Fejezd be a szövegbevitelt a táblázat módosítása előtt.';return}
+          try{
+            const surface=formattingSurface?.isConnected?formattingSurface:editor;
+            const model=richTextEditorToDocument(surface);
+            clearStaleTableRange(model);
+            if(action==='merge-range'&&!tableRangeStart)throw new Error('A tartomány már nem aktuális. Jelöld ki újra a kezdőcellát.');
+            const result=action==='insert-table'?insertRichTextTable(model,savedTableInsertBlockIndex,tableOptions())
+              :action==='merge-range'?mergeRichTextTableRange(model,tableRangeStart.target,savedTableTarget):editRichTextTable(model,savedTableTarget,action);
+            commitTableResult(result);
           }catch(error){formatStatus.textContent=error instanceof Error?error.message:String(error);refreshTableControls(inspectedTableModel)}
         };
+        const checkTableClipboardScope=()=>{
+          const fresh=getNode(page(),node.id);
+          if(!sameTableScope()||!fresh||isNodeEffectivelyLocked(page(),fresh)||composing||flushRichTextDraft?.()===false)
+            throw new Error('A szerkesztési környezet megváltozott, vagy a szöveg még szerkesztés alatt áll.');
+        };
+        const prepareRangeCopy=()=>{
+          checkTableClipboardScope();
+          const surface=formattingSurface?.isConnected?formattingSurface:editor,model=richTextEditorToDocument(surface);
+          clearStaleTableRange(model);
+          if(!tableRangeStart)throw new Error('Jelöld ki újra a másolandó tartományt.');
+          return {payload:richTextTableClipboardPayload(copyRichTextTableRange(model,tableRangeStart.target,savedTableTarget)),request:snapshotTableTarget(savedTableTarget,model),start:tableRangeStart.target};
+        };
+        const copyFeedback=message=>{
+          if(!sameTableScope())return;
+          clipboardNotice=message;refreshTableControls(inspectedTableModel);
+        };
+        copyRangeButton.onclick=async()=>{
+          let copy;
+          const isCurrent=()=>Boolean(copy&&matchesTableSnapshot(copy.request,inspectedTableModel)&&sameTableCell(copy.request.target,savedTableTarget)&&sameTableCell(copy.start,tableRangeStart?.target));
+          try{
+            copy=prepareRangeCopy();
+            const {payload}=copy;
+            // The async browser write starts in the explicit user gesture.
+            // No clipboard or persisted model is cached in the Inspector.
+            if(typeof navigator.clipboard?.write==='function'&&typeof ClipboardItem==='function'){
+              await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([payload.html],{type:'text/html'}),'text/plain':new Blob([payload.text],{type:'text/plain'})})]);
+              if(isCurrent())copyFeedback('A tartomány a vágólapra került HTML és TSV formátumban.');
+            }else{
+              if(!restoreRichTextTableCellTarget(editor,savedTableTarget))throw new Error('A kijelölt cella már nem létezik.');
+              formattingSurface=editor;rememberSelection(false);
+              if(!document.execCommand('copy'))throw new Error('A böngésző nem engedte a vágólapírást.');
+            }
+          }catch(error){
+            // Do not steal focus or announce a delayed permission error in
+            // another selection/account after an asynchronous clipboard write.
+            if(copy&&!isCurrent())return;
+            if(sameTableScope()&&savedTableTarget&&restoreRichTextTableCellTarget(editor,savedTableTarget)){formattingSurface=editor;rememberSelection(false)}
+            copyFeedback(`${error instanceof Error?error.message:String(error)} Próbáld a Ctrl/Cmd+C billentyűparancsot a szövegmezőben.`);
+          }
+        };
+        editor.addEventListener('copy',event=>{
+          if(!tableRangeStart)return; // ordinary text copy remains native
+          event.preventDefault();
+          try{
+            rememberSelection(false);
+            const {payload}=prepareRangeCopy();
+            if(!event.clipboardData)throw new Error('A böngésző nem adott vágólaphozzáférést.');
+            event.clipboardData.setData('text/html',payload.html);event.clipboardData.setData('text/plain',payload.text);
+            copyFeedback('A tartomány a vágólapra került HTML és TSV formátumban.');
+          }catch(error){copyFeedback(error instanceof Error?error.message:String(error))}
+        });
+        pasteRangeButton.onclick=()=>{
+          if(tablePasteRequest){tablePasteRequest=null;copyFeedback('A tartománybeillesztés megszakítva.');return}
+          try{
+            checkTableClipboardScope();
+            const surface=formattingSurface?.isConnected?formattingSurface:editor,model=richTextEditorToDocument(surface);
+            const target=savedTableTarget;
+            if(!richTextTableCellFormat(model,target)||!restoreRichTextTableCellTarget(editor,target))throw new Error('Válaszd ki a cél táblázat kezdőcelláját.');
+            formattingSurface=editor;rememberSelection(false);
+            const current=richTextEditorToDocument(editor);
+            if(JSON.stringify(current)!==JSON.stringify(model)||!sameTableCell(target,getRichTextTableCellTarget(editor)))throw new Error('A szerkesztési felület megváltozott. Válaszd ki újra a célcellát.');
+            tableRangeStart=null;rangeNotice='';tablePasteRequest=snapshotTableTarget(target,current);clipboardNotice='';
+            refreshTableControls(current);
+          }catch(error){copyFeedback(error instanceof Error?error.message:String(error))}
+        };
+        const applyRangePaste=(event,plainText)=>{
+          const request=tablePasteRequest;tablePasteRequest=null;
+          try{
+            checkTableClipboardScope();
+            const model=richTextEditorToDocument(editor),target=getRichTextTableCellTarget(editor);
+            if(request.stale||!matchesTableSnapshot(request,model)||!sameTableCell(request.target,target))throw new Error('A beillesztés célja vagy tartalma megváltozott; válaszd ki újra a célcellát.');
+            const imported=importRichTextTableClipboard({html:event.clipboardData?.getData('text/html')||'',text:event.clipboardData?.getData('text/plain')||'',plainText});
+            const result=pasteRichTextTableRange(model,target,imported.document,{plainText:imported.plainText});
+            if(result.changed===false){copyFeedback('A tartomány már ugyanazt a tartalmat tartalmazza.');return}
+            const saved=commitTableResult(result,'Cellatartomány beillesztve. Egy Visszavonás visszaállítja; a Mentés nem publikál.');
+            copyFeedback(saved?'A tartomány beillesztve a piszkozatba.':'A beillesztés nem sikerült.');
+          }catch(error){copyFeedback(error instanceof Error?error.message:String(error))}
+        };
         for(const input of [tableRowsInput,tableColumnsInput,tableHeaderInput])input.oninput=()=>refreshTableControls(inspectedTableModel);
-        rangeStartButton.onpointerdown=rangeCancelButton.onpointerdown=event=>{rememberSelection(false);event.preventDefault()};
+        rangeStartButton.onpointerdown=rangeCancelButton.onpointerdown=copyRangeButton.onpointerdown=pasteRangeButton.onpointerdown=event=>{rememberSelection(false);event.preventDefault()};
         rangeStartButton.onclick=()=>{
           const fresh=getNode(page(),node.id);
           if(!sameTableScope()||!fresh||isNodeEffectivelyLocked(page(),fresh)||composing||flushRichTextDraft?.()===false)return;
           try{
             const surface=formattingSurface?.isConnected?formattingSurface:editor,model=richTextEditorToDocument(surface);
             if(!richTextTableCellFormat(model,savedTableTarget))throw new Error('Előbb helyezd a kurzort a tartomány kezdőcellájába.');
-            tableRangeStart={target:{...savedTableTarget},savedModel:getNode(page(),node.id)?.props?.richText,snapshot:JSON.stringify(model)};
+            tableRangeStart=snapshotTableTarget(savedTableTarget,model);
             rangeNotice='';refreshTableControls(model);
           }catch(error){tableRangeStart=null;rangeNotice=error instanceof Error?error.message:String(error);refreshTableControls(inspectedTableModel)}
         };
@@ -2874,6 +2989,7 @@ function renderInspector(){
         removeLink.onclick=()=>changeLink(null);
         editor.addEventListener('paste',event=>{
           event.preventDefault();const plainText=pasteMode.consume();pastePlain.checked=false;
+          if(tablePasteRequest){applyRangePaste(event,plainText);return}
           if(composing||isNodeEffectivelyLocked(page(),getNode(page(),node.id)||node)){formatStatus.textContent='Fejezd be a szövegbevitelt, vagy oldd fel a zárolást.';return}
           try{
             const imported=normalizeRichText(importRichTextClipboard({html:event.clipboardData?.getData('text/html')||'',text:event.clipboardData?.getData('text/plain')||'',plainText}));
@@ -2895,6 +3011,7 @@ function renderInspector(){
         });
         editor.addEventListener('focus',()=>{flushRichTextDraft=saveRich});
         editor.addEventListener('keydown',event=>{
+          if(event.key==='Escape'&&tablePasteRequest&&!event.isComposing&&!composing){event.preventDefault();event.stopPropagation();tablePasteRequest=null;copyFeedback('A tartománybeillesztés megszakítva.');return}
           if(pasteMode.handleKeydown(event))return;
           if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.isComposing&&!composing&&navigateRichTextTableCell(editor,event.shiftKey?-1:1)){event.preventDefault();event.stopPropagation();rememberSelection();return;}
           if(!(event.ctrlKey||event.metaKey)||event.altKey)return;

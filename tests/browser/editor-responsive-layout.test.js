@@ -445,7 +445,7 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;
   const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
   const container=add({type:'grid',parentId:activePage(model).rootId,name:'Scrollable cards',style:{display:'grid',gridTemplateRows:'auto',width:'300px',height:'180px',padding:'8px',gap:'8px'}});
-  const children=['First card','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
+  const children=['First card with a long paragraph that remains available for full editing even when only two lines are visible. This is the complete card text.','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
   let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
   const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
   const server=createServer(async(req,res)=>{
@@ -497,6 +497,19 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const childStyle=await css(canvas(children[0]),childKeys);assert.equal(childStyle.borderTopWidth,'4px');assert.equal(childStyle.borderBottomWidth,'6px');assert.equal(childStyle.scrollSnapAlign,'start');assert.equal(childStyle.borderTopStyle,'dashed');assert.equal(childStyle.borderTopColor,'rgb(51, 102, 153)');assert.equal(childStyle.fontVariantNumeric,'tabular-nums');assert.equal(childStyle.textDecorationStyle,'wavy');assert.equal(childStyle.justifySelf,'end');
   await editor.locator('#undo').click();assert.notEqual((await css(canvas(children[0]),childKeys)).borderBottomWidth,'6px');
   await editor.locator('#redo').click();assert.deepEqual(await css(canvas(children[0]),childKeys),childStyle);
+  const exactText=model.document.pages[pageId].nodes[children[0]].props.text;
+  const textSurface=canvas(children[0]).locator('.plain-text-content-surface');
+  const presentationKeys=['whiteSpace','overflowX','webkitLineClamp'];
+  const logicalKeys=['direction','paddingInlineStart','paddingRight','marginBlockEnd','fontVariantCaps'];
+  for(const [id,value] of [['typography.direction','rtl'],['spacing.paddingInlineStart','24px'],['spacing.marginBlockEnd','8px'],['typography.fontVariantCaps','small-caps'],['typography.lineClamp','2']])await change(id,value);
+  assert.deepEqual(await css(canvas(children[0]),logicalKeys),{direction:'rtl',paddingInlineStart:'24px',paddingRight:'24px',marginBlockEnd:'8px',fontVariantCaps:'small-caps'});
+  assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'});
+  assert.equal(await textSurface.textContent(),exactText);
+  await canvas(children[0]).locator('.canvas-edit-text').evaluate(el=>el.click());
+  const editable=canvas(children[0]).locator('.plain-text-inline-surface');await editable.waitFor();
+  assert.equal(await editable.textContent(),exactText);assert.notEqual((await css(editable,presentationKeys)).webkitLineClamp,'2','full content remains editable');
+  await select(container);assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'});
+
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[container].responsive.mobile.scrollSnapType,'x mandatory');
   await live.reload();assert.deepEqual(await css(publicNode(container),containerKeys),original);
@@ -505,6 +518,10 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
   await live.reload();
   assert.deepEqual(await css(publicNode(container),containerKeys),await css(canvas(container),containerKeys));assert.deepEqual(await css(publicNode(children[0]),childKeys),childStyle);
+  assert.deepEqual(await css(publicNode(children[0]),logicalKeys),await css(canvas(children[0]),logicalKeys));
+  assert.deepEqual(await css(publicNode(children[0]),presentationKeys),await css(textSurface,presentationKeys));
+  assert.equal(await publicNode(children[0]).textContent(),exactText);
+
   assert.ok(await publicNode(container).evaluate(el=>el.scrollWidth>el.clientWidth),'horizontally scrollable card layout');
   assert.deepEqual(await publicNode(container).evaluate(el=>Array.from(el.children).filter(el=>el.matches('.visual-editor-node')).map(el=>el.dataset.nodeId)),children,'CSS flow preserves semantic order');
   assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);

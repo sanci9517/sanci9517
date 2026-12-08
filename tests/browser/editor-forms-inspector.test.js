@@ -41,6 +41,10 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
     response.setHeader("Access-Control-Allow-Origin", "*");
     const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
@@ -627,6 +631,10 @@ test("Forms Inspector displays inbox values with historical labels as text", asy
     response.setHeader("Access-Control-Allow-Origin", "*");
     const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js")));
@@ -682,6 +690,10 @@ test("Forms Inspector locks the selected draft while Save is pending and restore
       response.end(JSON.stringify(payload));
     };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js")));
@@ -767,6 +779,10 @@ test("consent-policy preview follows the draft while public Forms changes only a
     const url = new URL(request.url, "http://localhost");
     const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
@@ -892,6 +908,10 @@ test("Forms Inspector locks selection while creating a form and restores it when
       response.end(JSON.stringify(payload));
     };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
@@ -1011,6 +1031,10 @@ test("Forms Inspector ignores an older selection response after a faster later s
     response.setHeader("Access-Control-Allow-Origin", "*");
     const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
     if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/core/form-conditions.js") {
+      response.setHeader("Content-Type", "text/javascript");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/core/form-conditions.js")));
+    }
     if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
       return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
@@ -1096,6 +1120,7 @@ test("Form revision history compares literal authored values and restores only t
     const url=new URL(request.url,"http://localhost");
     const json=data=>{response.setHeader("Content-Type","application/json");response.end(JSON.stringify({ok:true,data}));};
     if(url.pathname==="/"){response.setHeader("Content-Type","text/html");return response.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body></body></html>');}
+    if(url.pathname==="/editor-v2/core/form-conditions.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(import.meta.dirname,"../../public/editor-v2/core/form-conditions.js")));}
     if(url.pathname==="/editor-v2/ui/forms-inspector.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(publicRoot,"editor-v2/ui/forms-inspector.js")));}
     if(url.pathname==="/editor-v2/editor-refresh.css"){response.setHeader("Content-Type","text/css");return response.end(await readFile(resolve(publicRoot,"editor-v2/editor-refresh.css")));}
     if(url.pathname==="/api/admin/forms"&&request.method==="GET"){
@@ -1184,6 +1209,7 @@ test("Scoped Form group editing preserves stable references, clears only confirm
     const url=new URL(request.url,"http://localhost");
     const json=data=>{response.setHeader("Content-Type","application/json");response.end(JSON.stringify({ok:true,data}));};
     if(url.pathname==="/"){response.setHeader("Content-Type","text/html");return response.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body></body></html>');}
+    if(url.pathname==="/editor-v2/core/form-conditions.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(import.meta.dirname,"../../public/editor-v2/core/form-conditions.js")));}
     if(url.pathname==="/editor-v2/ui/forms-inspector.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(publicRoot,"editor-v2/ui/forms-inspector.js")));}
     if(url.pathname==="/editor-v2/editor-refresh.css"){response.setHeader("Content-Type","text/css");return response.end(await readFile(resolve(publicRoot,"editor-v2/editor-refresh.css")));}
     if(url.pathname==="/api/admin/forms"&&request.method==="GET"){
@@ -1261,4 +1287,56 @@ test("Scoped Form group editing preserves stable references, clears only confirm
   await page.evaluate(()=>window.mountFormGroup(true));await page.waitForFunction(()=>Boolean(document.querySelector('[data-form-field-selection]')));
   assert.equal(await selection("topic").isDisabled(),true);assert.equal(await copy.isDisabled(),true);
   assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
+});
+
+test("Scoped Forms authoring converts one rule into bounded AND/OR groups, rewires a source ID, saves and publishes separately",async t=>{
+  const original={...structuredClone(definition),schemaVersion:12,consent:{...definition.consent,privacyUrl:"https://creator.test/privacy"},fields:[
+    {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"],defaultValue:"B"},
+    {id:"flag",type:"checkbox",label:"Jelölés",required:false,defaultValue:false},
+    {id:"details",type:"text",label:"Részletek",required:true,condition:{fieldId:"topic",equals:"A"}}
+  ]};
+  const scope={ownerId:"v13-editor",siteId:"v13-site"};let stored=structuredClone(original),version=1,publishedVersion=1;
+  const actions=[];const publicRoot=resolve(import.meta.dirname,"../../public");let browser;
+  const metadata=()=>({id:formId,name:stored.name,status:"published",currentVersion:version,publishedVersion,historyContext:{...scope}});
+  const server=createServer(async(request,response)=>{
+    const url=new URL(request.url,"http://localhost"),json=data=>{response.setHeader("Content-Type","application/json");response.end(JSON.stringify({ok:true,data}));};
+    if(url.pathname==="/"){response.setHeader("Content-Type","text/html");return response.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body></body></html>');}
+    if(["/editor-v2/ui/forms-inspector.js","/editor-v2/core/form-conditions.js","/editor-v2/editor-refresh.css"].includes(url.pathname)){
+      response.setHeader("Content-Type",url.pathname.endsWith(".css")?"text/css":"text/javascript");return response.end(await readFile(resolve(publicRoot,'.'+url.pathname)));
+    }
+    if(url.pathname==="/api/admin/forms"&&request.method==="GET")return json(url.searchParams.has("formId")?{...metadata(),definition:stored,fileUploadsEnabled:false}:[metadata()]);
+    if(url.pathname==="/api/admin/forms"&&request.method==="POST"){
+      const chunks=[];for await(const chunk of request)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString());actions.push(body);
+      assert.equal(body.expectedOwnerId,scope.ownerId);assert.equal(body.expectedSiteId,scope.siteId);assert.equal(body.expectedVersion,version);
+      if(body.action==="save"){stored=structuredClone(body.definition);version++;return json(metadata());}
+      if(body.action==="publish"){publishedVersion=version;return json(metadata());}
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolveServer=>server.listen(0,"127.0.0.1",resolveServer));
+  t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();server.close()}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async({formId})=>{
+    const {renderFormsInspector,disposeFormsInspector}=await import("/editor-v2/ui/forms-inspector.js");let panel;const node={id:"node-one",props:{formId,formBindingVersion:1}},draftSessions=new Map();
+    window.mountConditions=(locked=false)=>{if(panel){disposeFormsInspector(panel);panel.remove()}panel=renderFormsInspector(node,{locked,draftSessions});document.body.append(panel)};window.mountConditions();
+  },{formId});
+  const field=id=>page.locator(`[data-form-field-id="${id}"]`),details=field("details"),controls=details.getByRole("group",{name:"Több feltétel szerkesztése"});
+  const add=controls.getByRole("button",{name:"Részletek: További feltétel hozzáadása"});await add.waitFor();await page.waitForFunction(()=>!document.querySelector('.forms-inspector [aria-busy="true"]'));
+  assert.equal(await add.isEnabled(),true);assert.ok((await add.boundingBox()).height>=44);
+  await add.click();const mode=controls.getByLabel("Feltételcsoport módja");assert.equal(await mode.inputValue(),"all");
+  assert.equal(await controls.getByLabel("Feltétel 1 forrása").inputValue(),"topic");assert.equal(await controls.getByLabel("Feltétel 2 forrása").inputValue(),"flag");
+  await mode.selectOption("any");await controls.getByLabel("Feltétel 2 értéke").selectOption("false");
+  await field("flag").getByLabel("Belső mezőazonosító").fill("verified");await field("flag").getByLabel("Belső mezőazonosító").press("Tab");
+  assert.equal(await controls.getByLabel("Feltétel 2 forrása").inputValue(),"verified");
+  const preview=page.locator(".form-inspector-preview");assert.match(await preview.textContent(),/bármelyik.*Kezdetben látható/);
+  const saveButton=page.getByRole("button",{name:"Űrlap piszkozat mentése"}),publishButton=page.getByRole("button",{name:"Űrlap publikálása"});
+  assert.equal(await publishButton.isDisabled(),true);assert.deepEqual(actions,[]);
+  await saveButton.click();await page.getByRole("status").filter({hasText:"Űrlap piszkozat mentve: v2"}).waitFor();
+  assert.equal(version,2);assert.equal(publishedVersion,1);assert.equal(stored.schemaVersion,13);
+  assert.deepEqual(stored.fields.at(-1).conditionGroup,{mode:"any",rules:[{fieldId:"topic",equals:"A"},{fieldId:"verified",equals:false}]});assert.equal(Object.hasOwn(stored.fields.at(-1),"condition"),false);
+  await publishButton.click();await page.getByRole("status").filter({hasText:"Űrlap v2 publikálva"}).waitFor();assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
+  await controls.getByRole("button",{name:"Feltétel 2 törlése"}).click();assert.equal(await details.getByLabel("Feltétel forrása",{exact:true}).inputValue(),"topic");assert.equal(await publishButton.isDisabled(),true);
+  await page.evaluate(()=>window.mountConditions(true));await add.waitFor();assert.equal(await add.isDisabled(),true);
+  assert.equal(actions.length,2,"local group edit, removal and locked remount never issue a mutation");
 });

@@ -1,3 +1,4 @@
+import {hasFormCondition,evaluateFormFieldVisibility} from "./form-conditions.js?v=20261208-editor-d-deep-v1";
 // Page Model visual presentation only. The first-party Forms definition,
 // validation, consent, uploads, values and publish lifecycle stay server-owned.
 export const DEFAULT_FORM_APPEARANCE=Object.freeze({
@@ -111,19 +112,12 @@ function fieldMarkup(field){
 export function formAppearancePreviewMarkup(definition){
  const actual=record(definition)&&Array.isArray(definition.fields)&&record(definition.consent);
  const source=actual?definition:SAMPLE;
- const fields=source.fields.slice(0,24),shown=[],visible=new Map();
+ const fields=source.fields.slice(0,24),shown=[],conditionDefinition={...source,fields};
  for(const field of fields){
   if(!record(field))continue;
-  let isVisible=true;
-  if(record(field.condition)){
-   const dependency=fields.find(candidate=>candidate?.id===field.condition.fieldId);
-   const value=dependency&&visible.get(dependency.id)!==false?(dependency.defaultValue??(dependency.type==='checkbox'?false:dependency.type==='checkbox_group'?[]:'')):undefined;
-   isVisible=Array.isArray(value)?value.includes(field.condition.equals):value===field.condition.equals;
-  }
-  visible.set(field.id,isVisible);
-  if(isVisible)shown.push(fieldMarkup(field));
+  if(evaluateFormFieldVisibility(conditionDefinition,field,dependency=>dependency.defaultValue))shown.push(fieldMarkup(field));
  }
- const conditional=fields.some(f=>record(f?.condition));
+ const conditional=fields.some(hasFormCondition);
  const submitLabel=typeof source.submitLabel==='string'&&source.submitLabel.trim()&&source.submitLabel.length<=120?source.submitLabel.trim():'Küldés';
  const note=actual?'Űrlappiszkozat · vizuális előnézet, beküldés nélkül.':'Minta-mezők · csak vizuális előnézet, nem a hozzárendelt űrlap.';
  return `<p class="creator-form-appearance-note">${note}${conditional?' A feltételes mezők az alapértékek szerinti kezdeti állapotban láthatók.':''}</p><section inert aria-hidden="true" class="creator-form creator-form-appearance-preview"><h2>${boundedPreviewText(source.name)}</h2>${shown.join('')}<div class="creator-form-consent-wrap"><label class="creator-form-consent"><input type="checkbox" disabled tabindex="-1"><span>${boundedPreviewText(source.consent.text)}</span></label>${source.consent.privacyUrl?'<span class="creator-form-appearance-privacy">Adatkezelési tájékoztató</span>':''}</div><button type="button" disabled tabindex="-1">${boundedPreviewText(submitLabel)}</button><p class="creator-form-status"></p></section>`;

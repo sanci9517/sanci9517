@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261208-editor-d-next-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-next-v1';
+import { NODE_TYPES } from './schema.js?v=20261208-editor-d-deep-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-deep-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -7,6 +7,7 @@ import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } fro
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
 // so it can never be a flex/grid item in the published page structure.
 const nonRootNodeTypes = Object.freeze(Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT));
+const plainTextNodeTypes=Object.freeze([NODE_TYPES.TEXT,NODE_TYPES.HEADING]);
 
 const range = (start,end) => Array.from({length:end-start+1},(_,index)=>start+index);
 const gridColumnChoices=[['1 oszlop','1fr'],['Egy rugalmas oszlop','minmax(0, 1fr)'],['SANCI · 45 / 55','minmax(0, 0.92fr) minmax(0, 1.08fr)'],['SANCI · 46 / 54','minmax(0, 1.05fr) minmax(0, 1.25fr)'],['SANCI · 51 / 49','minmax(0, 1.05fr) minmax(0, 1fr)'],['SANCI · 55 / 45','minmax(0, 1fr) minmax(0, 0.82fr)'],['SANCI · 38 / 62','minmax(0, 1fr) minmax(0, 1.65fr)'],['SANCI · 37 / 63','minmax(0, 0.73fr) minmax(0, 1.27fr)'],['SANCI · 67 / 33','minmax(0, 1.65fr) minmax(0, 0.8fr)'],['SANCI · 62 / 38','minmax(0, 1.65fr) minmax(0, 1fr)'],['SANCI · 60 / 40','minmax(0, 1.48fr) minmax(0, 1fr)'],['SANCI · 50 / 50','minmax(0, 1fr) minmax(0, 1fr)'],['Tartalom és oldalsáv',GRID_SIDEBAR_TRACKS.right],['Oldalsáv és tartalom',GRID_SIDEBAR_TRACKS.left],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} oszlop`,gridTrackList(n)]),['Automatikus · minimum 160 px',GRID_FLOW_TRACKS.compact],['Automatikus · minimum 240 px',GRID_FLOW_TRACKS.spacious]];
@@ -171,6 +172,19 @@ const properties = [
     designControl('border.'+side.toLowerCase()+'Style','border'+side+'Style','border',label+' szegélystílus',['none','solid','dashed','dotted','double'],'Csak az adott oldal stílusa; az általános szegélystílus után érvényesül. Látható szegélyhez állíts be megfelelő vastagságot és színt is.'),
     {...designControl('border.'+side.toLowerCase()+'Color','border'+side+'Color','border',label+' szegélyszín',undefined,'Csak az adott oldal HEX színe vagy transparent; az öröklés visszaállításával az általános szegélyszín érvényesül.'),type:'color'}
   ]),
+  // Logical edge longhands override the logical-axis shorthand; direction remains native.
+  ...[['InlineStart','Sor kezdő'],['InlineEnd','Sor záró'],['BlockStart','Blokk kezdő'],['BlockEnd','Blokk záró']].flatMap(([side,label])=>[
+    designControl('spacing.margin'+side,'margin'+side,'spacing',label+' külső térköze',['auto',...spacingChoices],'Az adott logikai oldalt állítja, a teljes és tengelyenkénti margó után. Jobbról balra írásnál a sor kezdő oldala a jobb oldal.'),
+    designControl('spacing.padding'+side,'padding'+side,'spacing',label+' belső térköze',spacingChoices,'Csak az adott logikai oldal belső eltartását állítja, a teljes és tengelyenkénti térköz után. Ellenőrizd az írásirányt és a mobilnézetet.')
+  ]),
+  designControl('typography.direction','direction','typography','Írásirány',['ltr','rtl'],'A szöveg és a logikai sorirány balról jobbra vagy jobbról balra halad. A modellben tárolt sorrendet nem változtatja meg; a Tab-sorrendet ellenőrizd.'),
+  designControl('typography.fontOpticalSizing','fontOpticalSizing','typography','Optikai betűméretezés',['auto','none'],'Támogatott változó betűtípusnál a körvonalakat a tényleges betűmérethez igazítja. Más betűtípusoknál változatlan megjelenés várható.'),
+  designControl('typography.fontVariantCaps','fontVariantCaps','typography','Kiskapitális betűk',['normal','small-caps','all-small-caps','petite-caps','all-petite-caps','unicase','titling-caps'],'A betűtípus nagybetűs és kiskapitális változatait használja a tartalom átírása nélkül. A választott betűkészlet támogatása szükséges.'),
+  designControl('typography.fontVariantLigatures','fontVariantLigatures','typography','Betűkapcsolatok',['normal','none','common-ligatures','no-common-ligatures','discretionary-ligatures','no-discretionary-ligatures','historical-ligatures','contextual','no-contextual'],'A font által kínált betűkapcsolatok használatát szabályozza. Például az fi vagy fl betűpár összekapcsolódhat; az eredeti szöveg változatlan.'),
+  designControl('typography.textAlignLast','textAlignLast','typography','Utolsó sor igazítása',['auto','start','end','left','right','center','justify'],'A bekezdés utolsó sorát külön igazítja, főleg sorkizárt szövegnél. A teljes bekezdés alapigazítása ettől függetlenül megmarad.'),
+  designControl('typography.whiteSpace','whiteSpace','typography','Szóközök és sortörések',['normal','nowrap','pre-wrap','pre-line','break-spaces'],'Megadja, megmaradjanak-e a beírt sortörések és szóközök, illetve törhet-e a sor a rendelkezésre álló szélességnél. Szerkesztéskor a teljes szöveg látható.',{appliesTo:plainTextNodeTypes}),
+  designControl('typography.textOverflow','textOverflow','typography','Hosszú sor levágása',['clip','ellipsis'],'Egyetlen hosszú sor levágása; a három pont a látható szöveg végét jelöli. A tárolt teljes tartalom és a kijelölt szöveg szerkesztése változatlan.',{appliesTo:plainTextNodeTypes}),
+  designControl('typography.lineClamp','lineClamp','typography','Látható sorok száma',['none','1','2','3','4','5','6','8','10'],'Legfeljebb ennyi sor jelenjen meg a címsorban vagy szövegben. A hosszabb tartalom nem törlődik; a közvetlen szerkesztés és az öröklés visszaállítása megőrzi.',{appliesTo:plainTextNodeTypes}),
   { id: 'advanced.nodeName', key: 'name', group: 'advanced', label: 'Elem neve', type: 'text', command: 'element.update', responsive: false }
 ];
 
@@ -292,7 +306,10 @@ const strictDesignControlIds=Object.freeze([
   'flex.alignContent','grid.justifyItems','grid.justifySelf','grid.autoRows','grid.autoColumns',
   'typography.fontVariantNumeric','typography.fontKerning','typography.decorationStyle','typography.decorationColor',
   'background.origin','background.clip','border.topStyle','border.rightStyle','border.bottomStyle','border.leftStyle',
-  'border.topColor','border.rightColor','border.bottomColor','border.leftColor'
+  'border.topColor','border.rightColor','border.bottomColor','border.leftColor',
+  ...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['spacing.margin'+side,'spacing.padding'+side]),
+  'typography.direction','typography.fontOpticalSizing','typography.fontVariantCaps','typography.fontVariantLigatures',
+  'typography.textAlignLast','typography.whiteSpace','typography.textOverflow','typography.lineClamp'
 ]);
 const strictDesignControls=new Map(strictDesignControlIds.map(id=>[getProperty(id).key,getProperty(id)]));
 export const STRICT_DESIGN_STYLE_KEYS=Object.freeze([...strictDesignControls.keys()]);

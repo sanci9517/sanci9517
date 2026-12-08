@@ -1,5 +1,5 @@
-import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-next-v1';
-import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-next-v1';
+import {createComponentUsagePanel} from './component-usage.js?v=20261208-editor-d-deep-v1';
+import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES,validateComponentHistoryList,COMPONENT_BATCH_REFRESH_LIMIT} from '../core/component-instances.js?v=20261208-editor-d-deep-v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
@@ -500,6 +500,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    if(categories.length)additional+=' Változások: '+categories.map(([label,changed])=>label+': '+(changed?'módosult':'azonos')).join(' · ')+'.';
    if(typeof result.reason==='string'&&result.reason)additional+=` ${result.reason}`;
    if(result.mergeSummary)additional+=` Megőrzött helyi mezők: ${result.mergeSummary.preserved}; mester változtatásai: ${result.mergeSummary.masterApplied}; azonos változtatások: ${result.mergeSummary.agreed}.`;
+   if(result.structuralSummary){const s=result.structuralSummary;additional+=` Mester szerkezeti változásai: ${s.added} új, ${s.removed} törölt, ${s.reparented} áthelyezett elem, ${s.reorderedParents} újrarendezett szülő.`;}
    if(Number.isSafeInteger(result.conflictCount)&&result.conflictCount>0)additional+=` Ütköző mezők (${result.conflictCount}): ${(result.conflicts||[]).join(', ')}.`;
   }}catch(err){clearComparison();showError(err.message);refreshControls();return;}
   comparison.textContent=`${isSwitch?`Jelenlegi példány: ${context.selection.name||'Kapcsolt példány'} (${instance.revision}. verzió) → másik komponens: ${value.name} (${value.revision}. verzió).`:`Rögzített verzió: ${instance.revision} → könyvtári verzió: ${value.revision}.`} Könyvtári elemek: ${Object.keys(value.snapshot.clipboard.nodes).length}. ${instance.locallyModified?'A példány helyi módosításokat tartalmaz; automatikus felülírás nem engedélyezett.':'A példány nincs helyben módosítva.'}${additional}`;comparison.hidden=false;refreshControls();
@@ -561,7 +562,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    busy=false;clearSingleComparison();
    localCommand(isSwitch?onSwitch:onUpdate,isSwitch?[fresh,record.expectation]:[fresh,record.expectation,base],isSwitch?
     'A kijelölt példány a másik komponens verziójához kötve. Az oldal mentése és publikálása külön szükséges.':
-    base?'Példány mezői frissítve; a helyi módosítások megmaradtak. Az oldal mentése és publikálása külön szükséges.':'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
+    base?'Példány frissítve; a helyi módosítások megmaradtak. Az oldal mentése és publikálása külön szükséges.':'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
   }catch(err){
    if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){clearSingleComparison();showError(err.message);announce('A példányművelet megszakadt; az oldal változatlan.');}
   }finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
@@ -572,7 +573,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   refreshControls();const value=currentDetail();
   if(!switchAlternative.disabled&&value)ask('switch',`A kijelölt példányt lecseréled erre: ${value.name}, ${value.revision}. verzió? A helye megmarad, de belső rétegei és könyvtári kapcsolata kicserélődnek. Más példányok nem változnak. A művelet visszavonható; külön Save / Publish szükséges.`);
  });
- update.addEventListener('click',()=>{if(!update.disabled)ask('update',compared?.baseEntry?'Egyesíted a mester ütközésmentes mezőváltozásait a helyi módosítások megtartásával? A művelet visszavonható; külön Save / Publish szükséges.':'Frissíted a kijelölt példányt a megnyitott könyvtári verzióra? A művelet a Page Modelben történik; külön Save / Publish szükséges.')});
+ update.addEventListener('click',()=>{if(!update.disabled)ask('update',compared?.baseEntry?'Egyesíted a mester ütközésmentes mező- és szerkezeti változásait a helyi módosítások megtartásával? A művelet visszavonható; külön Save / Publish szükséges.':'Frissíted a kijelölt példányt a megnyitott könyvtári verzióra? A művelet a Page Modelben történik; külön Save / Publish szükséges.')});
  detach.addEventListener('click',()=>{if(!detach.disabled)ask('detach','Leválasztod a kijelölt példányt a könyvtárról? Ez megtartja az összes réteget és vizuális beállítást, de megszünteti a verziókapcsolatot.')});
  cancelButton.addEventListener('click',()=>{clearConfirmation({restoreFocus:true});refreshControls()});
  confirmButton.addEventListener('click',()=>{

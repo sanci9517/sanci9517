@@ -1,5 +1,5 @@
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import { normalizePageInteractions } from './page-interactions.js?v=20261208-editor-d-next-v1';
+import { normalizePageInteractions } from './page-interactions.js?v=20261208-editor-d-deep-v1';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 import { validateRichTextTables } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 

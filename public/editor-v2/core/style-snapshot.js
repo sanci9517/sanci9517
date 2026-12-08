@@ -1,7 +1,7 @@
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261208-editor-d-next-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261208-editor-d-next-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-next-v1';
+import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261208-editor-d-deep-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261208-editor-d-deep-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -44,7 +44,8 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'fontSize',
   'fontWeight',
   'fontStyle',
-  'fontVariantNumeric','fontKerning',
+  'fontVariantNumeric','fontKerning','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','direction','textAlignLast',
+  'whiteSpace','textOverflow','lineClamp',
   'lineHeight',
   'letterSpacing',
   'textAlign',
@@ -65,7 +66,9 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'marginInline',
   'marginBlock',
   'paddingInline',
-  'paddingBlock'
+  'paddingBlock',
+  'marginInlineStart','marginInlineEnd','marginBlockStart','marginBlockEnd',
+  'paddingInlineStart','paddingInlineEnd','paddingBlockStart','paddingBlockEnd'
 ]);
 
 const devices = Object.freeze(['desktop', 'tablet', 'mobile']);

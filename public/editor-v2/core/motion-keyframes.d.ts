@@ -43,5 +43,7 @@ export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:
 export type MotionFrameEditOperation = 'insert-largest'|'insert-after'|'duplicate-after'|'earlier'|'later'|'remove';
 export function canEditMotionFrame(timeline:unknown,operation:MotionFrameEditOperation,index?:number):boolean;
 export function editMotionFrame(timeline:MotionTimeline,operation:MotionFrameEditOperation,index?:number):{timeline:MotionTimeline;index:number}|null;
+export function motionFrameOffsetBounds(timeline:unknown,index:number):{min:number;max:number}|null;
+export function retimeMotionFrame(timeline:MotionTimeline,index:number,offset:number):MotionTimeline|null;
 export function seekMotionKeyframeAnimation(animation:unknown,timeline:MotionTimeline,percent:number):boolean;
 export function motionKeyframeProgress(animation:unknown,timeline:MotionTimeline):number;

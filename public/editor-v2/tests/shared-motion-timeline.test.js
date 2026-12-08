@@ -132,3 +132,14 @@ test('repeat-aware shared timeline exposes absolute forward/reverse markers and 
  assert.equal(h.controller.snapshot().mode,'ended');assert.equal(h.controller.snapshot().time,1650);
  assert.ok(h.animations.every(a=>a.cancelled===1));assert.deepEqual(page,before);
 });
+
+test('shared multi-node marker seek derives exact updated authored offset without writing the other row',async()=>{
+ const {retimeMotionFrame}=await import('../core/motion-keyframes.js');
+ const page=fixture(),before=structuredClone(page),original=page.nodes.a.metadata.motionKeyframes.desktop;
+ page.nodes.a.metadata=patchMotionKeyframes(page.nodes.a,'desktop',retimeMotionFrame(original,1,65));
+ const plan=derive(page),row=plan.rows.find(row=>row.id==='a');
+ assert.deepEqual(row.markers,[{offset:0,time:150},{offset:65,time:540},{offset:100,time:750}]);
+ assert.deepEqual(page.nodes.b,before.nodes.b);assert.equal(before.nodes.a.metadata.motionKeyframes.desktop.frames[1].offset,35);
+ const h=clockHarness();assert.equal(h.controller.start(plan,h.getElement,{time:540,play:false}),true);
+ assert.deepEqual(h.animations.map(a=>a.currentTime),[540,540]);h.controller.stop();
+});

@@ -1,6 +1,6 @@
-import {defaultCardContent,CARD_VARIANTS,cardActionValidationError} from '../core/card-content.js?v=20261208-editor-d-next-v1';
+import {defaultCardContent,CARD_VARIANTS,cardActionValidationError} from '../core/card-content.js?v=20261208-editor-d-deep-v1';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261208-editor-d-next-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261208-editor-d-deep-v1';
 
 export function renderCardInspector(node,update,{pending=()=>{}}={}){
  const model={...defaultCardContent(),...(node.props?.cardContent||{})};

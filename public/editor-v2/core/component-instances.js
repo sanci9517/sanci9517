@@ -4,25 +4,25 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-next-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-next-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-next-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-next-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-deep-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-deep-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-deep-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-next-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-next-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-next-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-deep-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-deep-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-deep-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
+import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-deep-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-next-v1';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-deep-v1';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-next-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-next-v1';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-next-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-next-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-deep-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-deep-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -559,7 +559,7 @@ export function getLibraryInstanceState(document,nodeId){
   }
   if(status.locallyModified){
     const mapped=ref.version===2&&validSourceMap(ref.sourceMap)&&Object.values(ref.sourceMap).length===childIds.size&&Object.values(ref.sourceMap).every(id=>childIds.has(id));
-    return {...status,canMerge:Boolean(mapped),reason:mapped?'A példány helyileg módosult. A korábbi rögzített verzió ellenőrzésével ütközésmentes mezőfrissítés lehetséges.':'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
+    return {...status,canMerge:Boolean(mapped),reason:mapped?'A példány helyileg módosult. A korábbi rögzített verzió ellenőrzésével ütközésmentes frissítés lehetséges.':'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
   }
   return {...status,canRefresh:true};
 }
@@ -681,6 +681,24 @@ function projectMappedPin(entry,ref,rootId,parentId){
   })]);
   return {nodes,rootId};
 }
+// The preview and confirmation must agree on every new local ID. Allocate
+// deterministically from the exact selected page/instance/source/version, with
+// a collision probe against *all* current page nodes (including removed ones).
+// The fingerprint is merely an ID seed, never an identity/authentication test.
+function allocateTargetMap(page,rootId,latest,ref){
+  const sourceIds=Object.keys(latest.snapshot.clipboard.nodes).sort(),previous=ref.sourceMap;
+  if(!sourceIds.some(id=>Object.hasOwn(previous,id)))fail('A mester összes forrásazonosítója megváltozott; helyi módosítások nem egyesíthetők.');
+  const occupied=new Set(Object.keys(page.nodes)),pairs=[];
+  for(const id of sourceIds){
+    if(Object.hasOwn(previous,id)){pairs.push([id,previous[id]]);continue;}
+    const seed='cmp_'+fingerprint(canonicalJson([page.id,rootId,ref.libraryId,latest.revision,id])).split(':').at(-1);
+    let candidate=seed,probe=0;
+    while(occupied.has(candidate)&&probe<=MAX_PAGE_NODE_COUNT+MAX_NODES)candidate=seed+'_'+(++probe);
+    if(occupied.has(candidate)||!validId(candidate))fail('Az új komponenselem azonosítója nem foglalható le.');
+    occupied.add(candidate);pairs.push([id,candidate]);
+  }
+  return Object.fromEntries(pairs);
+}
 const sameValue=(a,b)=>canonicalJson(a)===canonicalJson(b);
 const mapFields=(object,label)=>{
   if(!plain(object)||Object.keys(object).some(key=>forbidden.has(key)))fail('Érvénytelen mezők a példányban: '+label);
@@ -690,7 +708,9 @@ const fieldNames=new Set(['name','props','style','responsive','states','visibili
 /**
  * Deterministic three-way merge. No stored raw base content and no guessed
  * positional identity. Objects like Rich Text trees are atomic at their
- * property boundary. Simultaneous unequal edits block the entire operation.
+ * property boundary. The local hierarchy must still equal the recorded base;
+ * the master may add/remove/move/reorder nodes with stable retained source IDs.
+ * Deleting an overridden node or changing a retained node's type is a conflict.
  * All existing local hierarchy/lock/anchor/action admission remains in force.
  */
 export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
@@ -698,8 +718,12 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
   if(!status.canMerge)fail(status.reason||'A példány nem alkalmas mezőfrissítésre.');
   const ref=node.component,latest=validateLibraryEntry(entry,document?.siteId),base=validateLibraryEntry(baseEntry,document?.siteId);
   if(base.id!==ref.libraryId||base.revision!==ref.revision||latest.id!==ref.libraryId||latest.revision<=ref.revision)fail('A korábbi rögzített verzió vagy a mester azonosítója eltér.');
-  const before=projectMappedPin(base,ref,nodeId,node.parentId),target=projectMappedPin(latest,ref,nodeId,node.parentId);
+  const before=projectMappedPin(base,ref,nodeId,node.parentId);
   if(libraryInstanceFingerprint(before,nodeId)!==ref.baseline)fail('A rögzített alapverzió nem egyezik a szerződéses példánnyal.');
+  const sourceMap=allocateTargetMap(page,nodeId,latest,ref),target=projectMappedPin(latest,{...ref,sourceMap},nodeId,node.parentId);
+  const removedNodeIds=Object.keys(before.nodes).filter(id=>!Object.hasOwn(target.nodes,id));
+  const addedNodeIds=Object.keys(target.nodes).filter(id=>!Object.hasOwn(before.nodes,id));
+  const structuralSummary={added:addedNodeIds.length,removed:removedNodeIds.length,reparented:0,reorderedParents:0};
   const merged={},conflicts=[],summary={preserved:0,masterApplied:0,agreed:0};
   const mergeValue=(old,local,next,path)=>{
     const l=!sameValue(old,local),r=!sameValue(old,next);
@@ -722,9 +746,23 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
   for(const [id,old] of Object.entries(before.nodes)){
     const live=getNode(page,id),next=target.nodes[id];
     const local=live&&id===nodeId?{...live,component:null}:live;
-    if(!local||!next||!sameValue(fixed(old),fixed(local))||!sameValue({id:old.id,type:old.type,parentId:old.parentId,children:old.children},{id:next.id,type:next.type,parentId:next.parentId,children:next.children}))
-      fail('A mester vagy példány szerkezete, kapcsolatai vagy forrásazonosítói változtak; a mezőfrissítés leállt.');
-    const output=structuredClone(next),path=old.name+' ('+id+')';
+    // Independent field overrides only: even a local reorder/reparent with
+    // exact map coverage cannot silently lose its local hierarchy intent.
+    if(!local||!sameValue(fixed(old),fixed(local)))
+      fail('A példány helyi szerkezete vagy kapcsolatai változtak; a frissítés leállt.');
+    const path=old.name+' ('+id+')';
+    if(!next){
+      if(!sameValue(old,local))conflicts.push(path+'.szerkezet.törölt');
+      continue;
+    }
+    if(old.type!==next.type){conflicts.push(path+'.szerkezet.típus');continue;}
+    if(old.parentId!==next.parentId)structuralSummary.reparented++;
+    // Count only relative order changes among children retained by this same
+    // parent. Additions/removals and reparenting are reported separately.
+    const oldOrder=old.children.filter(child=>target.nodes[child]?.parentId===id);
+    const nextOrder=next.children.filter(child=>before.nodes[child]?.parentId===id);
+    if(!sameValue(oldOrder,nextOrder))structuralSummary.reorderedParents++;
+    const output=structuredClone(next);
     output.name=mergeValue(old.name,local.name,next.name,path+'.name');
     for(const key of ['props','style','states','visibility','accessibility'])
       output[key]=mergeMap(old[key],local[key],next[key],path+'.'+key);
@@ -744,14 +782,16 @@ export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
     if(!validateInspectorStyleContract(output))fail('Az egyesített Inspector-érték nem érvényes.');
     merged[id]=output;
   }
-  if(conflicts.length)return {conflicts:conflicts.slice(0,20),conflictCount:conflicts.length,summary};
-  const reference={...ref,revision:latest.revision,baseline:libraryInstanceFingerprint(target,nodeId)};
+  if(conflicts.length)return {conflicts:conflicts.slice(0,20),conflictCount:conflicts.length,summary,structuralSummary};
+  for(const id of addedNodeIds)merged[id]=structuredClone(target.nodes[id]);
+  const reference={...ref,sourceMap,revision:latest.revision,baseline:libraryInstanceFingerprint(target,nodeId)};
   merged[nodeId].component=reference;
   // Prove all merged values as one Page Model before exposing an actionable
   // comparison, and again at the actual command boundary.
   const projected=structuredClone(document),projectedPage=getPage(projected);
+  for(const id of removedNodeIds)delete projectedPage.nodes[id];
   Object.assign(projectedPage.nodes,merged);assertValidEditorDocument(projected);
-  return {nodes:merged,reference,summary,conflicts:[],conflictCount:0};
+  return {nodes:merged,removedNodeIds,reference,summary,structuralSummary,conflicts:[],conflictCount:0};
 }
 export function compareLibraryInstance(document,nodeId,entry,baseEntry){
   const status=getLibraryInstanceState(document,nodeId);
@@ -767,10 +807,10 @@ export function compareLibraryInstance(document,nodeId,entry,baseEntry){
   if(!status.canMerge||!updateAvailable||fence.reason||!baseEntry)return result;
   try{
     const plan=planLibraryInstanceMerge(document,nodeId,latest,baseEntry);
-    if(plan.conflictCount)return {...result,reason:'Azonos mező helyi és mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary};
+    if(plan.conflictCount)return {...result,reason:'A helyi módosítás és a mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary,structuralSummary:plan.structuralSummary};
     const base=validateLibraryEntry(baseEntry,document.siteId);
-    return {...result,canRefresh:true,reason:'Ütközésmentes háromutas mezőfrissítés; a helyi változtatások megmaradnak.',mergeSummary:plan.summary,
-      expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot:canonicalJson(base.snapshot)}};
+    return {...result,canRefresh:true,reason:'Ütközésmentes háromutas frissítés; a helyi változtatások megmaradnak.',mergeSummary:plan.summary,structuralSummary:plan.structuralSummary,
+      expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot:canonicalJson(base.snapshot),mergedSourceMap:plan.reference.sourceMap}};
   }catch(error){return {...result,reason:String(error.message||error)};}
 
 }

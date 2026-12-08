@@ -191,7 +191,7 @@ test('professional flow, scroll snap, logical spacing and typography controls ar
  const page=()=>activePage(state),node=id=>page().nodes[id],write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
  const layout={display:'grid',gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x proximity',scrollPadding:'24px',paddingInline:'32px',paddingBlock:'16px'};
  const appearance={scrollSnapAlign:'center',scrollSnapStop:'always',scrollMargin:'8px',marginInline:'auto',marginBlock:'12px',wordBreak:'break-all',hyphens:'manual',borderStyle:'solid',borderWidth:'1px',borderTopWidth:'4px',borderRightWidth:'3px',borderBottomWidth:'8px',borderLeftWidth:'0'};
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,37);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,53);
  write(container,'desktop',layout);write(child,'desktop',appearance);
  write(container,'tablet',{gridAutoFlow:'row',scrollSnapType:'y proximity',paddingInline:'16px'});
  write(child,'mobile',{wordBreak:'normal',hyphens:'auto',scrollSnapAlign:'start',borderTopWidth:'2px'});
@@ -275,5 +275,43 @@ test('grid alignment, implicit tracks, edge decoration and numeric typography us
  assert.equal(validatePublishDocument(forged,page().id),'INVALID_INSPECTOR_STYLE');
  invalid.responsive.mobile.borderTopColor='#123';invalid.style.gridAutoRows='80px';
  assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,37);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,53);
+});
+
+test('logical side spacing and plain-text truncation are responsive, lossless, typed and isolated from rich text/containers',async()=>{
+ const {textPresentationStyle}=await import('../core/canvas-engine.js');
+ const {validateDraftStructure,validatePublishDocument}=await import('../../../src/core/editor-validation.ts');
+ const state=createEditorState(createDocument()),root=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'section',parentId:root,authored:true}});
+ const section=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'text',parentId:section,authored:true,props:{text:'Teljes hosszú tartalom, sosem változik.'}}});
+ const id=state.selection.primaryId,page=()=>activePage(state),node=()=>page().nodes[id];
+ const write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
+ const full=node().props.text;
+ write(id,'desktop',{direction:'rtl',marginInline:'8px',marginInlineStart:'20px',marginBlockEnd:'16px',paddingBlock:'12px',paddingBlockEnd:'24px',fontOpticalSizing:'none',fontVariantCaps:'small-caps',fontVariantLigatures:'none',textAlignLast:'center',whiteSpace:'pre-wrap',lineClamp:'3'});
+ write(id,'tablet',{lineClamp:'2',paddingBlockEnd:'8px'});
+ write(id,'mobile',{lineClamp:'1',textOverflow:'clip',marginInlineStart:'4px'});
+ const mobile=resolveNodeStyle(node(),'mobile'),tablet=resolveNodeStyle(node(),'tablet');
+ assert.deepEqual(textPresentationStyle(node(),mobile),{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'clip'});
+ assert.deepEqual(textPresentationStyle(node(),tablet),{whiteSpace:'normal',overflow:'hidden',display:'-webkit-box',WebkitBoxOrient:'vertical',WebkitLineClamp:'2'});
+ assert.equal(node().props.text,full);
+ const c={style:{}};applyNodeStyle(c,node(),'mobile');
+ assert.equal(c.style.marginInlineStart,'4px');assert.equal(c.style.paddingBlockEnd,'8px');
+ assert.equal(c.style.direction,'rtl');assert.equal(c.style.fontVariantCaps,'small-caps');assert.equal(c.style.fontVariantLigatures,'none');
+ assert.equal(c.style.lineClamp,undefined);assert.equal(c.style.textOverflow,undefined);
+ assert.ok(Object.keys(c.style).indexOf('marginInline')<Object.keys(c.style).indexOf('marginInlineStart'));
+ assert.ok(Object.keys(c.style).indexOf('paddingBlock')<Object.keys(c.style).indexOf('paddingBlockEnd'));
+ const snap=captureStyleSnapshot(node());
+ assert.equal(snap.responsive.mobile.lineClamp,'1');assert.equal(snap.responsive.desktop.marginInlineStart,'20px');
+ assert.equal(validateDraftStructure(state.document,page().id),null);
+ assert.equal(validatePublishDocument(state.document,page().id),null);
+ const before=structuredClone(state.document);
+ for(const patch of [{lineClamp:'999'},{whiteSpace:'nowrap;display:none'},{textOverflow:'url(/private)'},{marginInlineStart:'calc(1px + 1%)'},{fontVariantCaps:'bad'}]){assert.throws(()=>write(id,'mobile',patch));assert.deepEqual(state.document,before);}
+ assert.throws(()=>write(section,'desktop',{lineClamp:'2'}));
+ const forged=structuredClone(state.document),invalid=forged.pages[page().id].nodes[id];delete invalid.metadata.inspectorStyleContract;invalid.responsive.mobile.lineClamp='999';
+ assert.equal(resolveNodeStyle(invalid,'mobile').lineClamp,'2');assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
+ assert.deepEqual(textPresentationStyle({type:'richtext'},{lineClamp:'2'}),{});
+ write(id,'mobile',{lineClamp:'none',textOverflow:undefined,whiteSpace:'break-spaces'});assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'mobile')),{whiteSpace:'break-spaces'});
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.equal(node().props.text,full);
 });

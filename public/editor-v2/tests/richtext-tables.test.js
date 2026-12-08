@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {normalizeRichText} from '../core/schema.js';
 import {richTextTableGrid} from '../core/richtext-table-grid.js';
-import {editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
+import {editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,copyRichTextTableRange,pasteRichTextTableRange,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
 import {richTextToPlainText} from '../core/richtext-engine.js';
+import {richTextTableClipboardText,importRichTextTableClipboard} from '../core/richtext-table-clipboard.js';
 import {createEditorState} from '../core/state.js';
 import {execute} from '../core/commands.js';
 
@@ -115,6 +116,100 @@ test('Range merge and configured insert are distinct single Page Model history o
   execute(state,{type:'history.undo'});assert.deepEqual(current(),legacy);
   execute(state,{type:'history.redo'});assert.deepEqual(current(),merged);
   execute(state,{type:'history.redo'});assert.deepEqual(current(),inserted);
+});
+
+test('Copy supports complete mixed-role/align ranges, preserves spans, styles, links and detaches the selection',()=>{
+  const rich=[{type:'text',text:'A\nquoted\t"value"',marks:['bold','italic'],styles:{color:'#12345680',fontSize:'24px'},link:{href:'/p/a',target:'_self'}}];
+  const original=doc(table([cell('outside'),cell('A',{header:true,colSpan:2,align:'right',children:rich}),cell('B')],
+    [cell('outside'),cell('C',{rowSpan:2}),cell('D',{align:'center'}),cell('E')],
+    [cell('outside'),cell('F'),cell('G')]));
+  const before=structuredClone(original);
+  const a=target(0,1),g=target(2,2);
+  assert.equal(richTextTableRangeState(original,a,g).allowed,false,'mixed roles cannot merge');
+  assert.equal(richTextTableCopyState(original,a,g).allowed,true,'same mixed roles can copy');
+  const fragment=copyRichTextTableRange(original,g,a);
+  assert.deepEqual(logicalMatrix(fragment.blocks[0]),[['A\nquoted\t"value"',null,'B'],['C','D','E'],[null,'F','G']]);
+  assert.deepEqual(fragment.blocks[0].rows[0].cells[0].children,rich);
+  assert.equal(fragment.blocks[0].rows[0].cells[0].header,true);
+  assert.equal(fragment.blocks[0].rows[0].cells[0].align,'right');
+  assert.equal(fragment.blocks[0].rows[1].cells[0].rowSpan,2);
+  const plain=importRichTextTableClipboard({text:richTextTableClipboardText(fragment)});
+  assert.equal(plain.plainText,true);
+  assert.deepEqual(logicalMatrix(plain.document.blocks[0]),[['A\nquoted\t"value"','','B'],['C','D','E'],['','F','G']]);
+  fragment.blocks[0].rows[0].cells[0].children[0].text='Changed copy';
+  assert.deepEqual(original,before,'copy must be detached');
+  const one=copyRichTextTableRange(original,a,a);
+  assert.deepEqual(logicalMatrix(one.blocks[0]),[['A\nquoted\t"value"',null]]);
+  assert.equal(richTextTableCopyState(original,target(1,2),g).allowed,true);
+  assert.throws(()=>copyRichTextTableRange(original,target(0,2),target(2,1)),/részben/);
+  assert.throws(()=>copyRichTextTableRange(original,a,{...g,blockIndex:9}),/ugyanabban/);
+});
+
+test('Rich clipboard overlay preserves source metadata and exact geometry, leaves all non-target cells and blocks intact',()=>{
+  const source=doc(table([cell('Header',{header:true,colSpan:2,align:'center',children:[run('Header',['bold'])]})],
+    [cell('Link',{rowSpan:2,children:[{...run('Link',['underline']),styles:{color:'#123456'},link:{href:'#anchor'}}]}),cell('Tail')],
+    [cell('End')]));
+  const destination=doc({type:'paragraph',children:[run('Intro')]},
+    table([cell('top',{colSpan:4})],[cell('outside'),cell('1'),cell('2'),cell('outside',{rowSpan:3})],
+      [cell('outside'),cell('3'),cell('4')],[cell('outside'),cell('5'),cell('6')]),source.blocks[0]);
+  const before=structuredClone(destination),sourceBefore=structuredClone(source);
+  const target={blockIndex:1,rowIndex:1,cellIndex:1};
+  const result=pasteRichTextTableRange(destination,target,source);
+  assert.equal(result.changed,true);
+  assert.deepEqual(result.target,target);
+  assert.deepEqual(logicalMatrix(result.document.blocks[1]),[['top',null,null,null],['outside','Header',null,'outside'],['outside','Link','Tail',null],['outside',null,'End',null]]);
+  assert.deepEqual(result.document.blocks[1].rows[1].cells[1],source.blocks[0].rows[0].cells[0]);
+  assert.deepEqual(result.document.blocks[1].rows[2].cells[1],source.blocks[0].rows[1].cells[0]);
+  assert.deepEqual(result.document.blocks[0],destination.blocks[0]);
+  assert.deepEqual(result.document.blocks[2],destination.blocks[2]);
+  assert.deepEqual(destination,before);assert.deepEqual(source,sourceBefore);
+  assert.equal(pasteRichTextTableRange(result.document,result.target,source).changed,false,'no-op overlay must not create history');
+});
+
+test('Clipboard rejects partial or overflowing spans, forged links, unsupported fragments and malformed TSV without mutation',()=>{
+  const dest=doc(table([cell('A',{colSpan:2}),cell('B')],[cell('C'),cell('D'),cell('E')]));
+  const before=structuredClone(dest);
+  for(const [where,fragment] of [
+    [target(0,0),doc(table([cell('X')]))], // only part of A
+    [target(0,1),legacy], // overflows right
+    [target(1,0),legacy], // overflows bottom
+    [target(0,0),doc(table([cell('X',{colSpan:2})]),{type:'paragraph',children:[run('Extra')]})],
+    [target(0,0),doc(table([cell('X',{colSpan:2,children:[{...run('X'),link:{href:'javascript:alert(1)'}}]})]))],
+    [target(0,0),doc(table([cell('X',{colSpan:2,children:[{...run('X'),link:{href:'/api/admin/media/x'}}]})]))],
+    [target(99,0),legacy]
+  ]){
+    assert.throws(()=>pasteRichTextTableRange(dest,where,fragment));
+    assert.deepEqual(dest,before);
+  }
+  for(const text of ['', 'a\tb\nx','"unterminated', 'x'.repeat(250001),Array.from({length:101},()=> 'a').join('\n'),Array(25).fill('a').join('\t')])
+    assert.throws(()=>importRichTextTableClipboard({text}));
+  assert.deepEqual(logicalMatrix(importRichTextTableClipboard({text:'"a\nvalue"\n"b\tvalue"'}).document.blocks[0]),[['a\nvalue'],['b\tvalue']]);
+  assert.deepEqual(logicalMatrix(importRichTextTableClipboard({text:'""'}).document.blocks[0]),[['']]);
+});
+
+test('Plain range paste retains destination role and alignment, removes local inline formatting and refuses merged geometry',()=>{
+  const original=doc(table([cell('A',{header:true,align:'right',children:[run('A',['bold'])]}),cell('B',{align:'center'})],[cell('C'),cell('D')]));
+  const fragment=importRichTextTableClipboard({text:'"two\tcolumns"\t"new\nline"'}).document;
+  const result=pasteRichTextTableRange(original,target(0,0),fragment,{plainText:true}).document;
+  assert.deepEqual(result.blocks[0].rows[0].cells,[cell('two\tcolumns',{header:true,align:'right'}),cell('new\nline',{align:'center'})]);
+  assert.deepEqual(result.blocks[0].rows[1],original.blocks[0].rows[1]);
+  const span=doc(table([cell('Merged',{colSpan:2})]));
+  assert.throws(()=>pasteRichTextTableRange(span,target(0,0),fragment,{plainText:true}),/összevonás nélküli/);
+  assert.throws(()=>pasteRichTextTableRange(original,target(0,0),span,{plainText:true}),/összevonás nélküli/);
+});
+
+test('Clipboard overlay is one discrete Page Model command, and copy creates no history entry',()=>{
+  const state=createEditorState();
+  execute(state,{type:'element.add',payload:{type:'richtext'}});const nodeId=state.selection.primaryId;
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:legacy}});
+  const current=()=>state.document.pages[state.document.activePageId].nodes[nodeId].props.richText;
+  const fragment=copyRichTextTableRange(current(),target(0,0),target(0,0));
+  const result=pasteRichTextTableRange(current(),target(1,1),fragment);
+  assert.deepEqual(current(),legacy);
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:result.document}});
+  assert.equal(textOf(current().blocks[0].rows[1].cells[1]),'A');
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),legacy);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),result.document);
 });
 
 test('Native Rich Text spans preserve geometry, legacy rectangular shape, fully-covered rows and logical TSV offsets',()=>{

@@ -1,5 +1,5 @@
 import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-next-v1';
+  canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-deep-v1';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -116,23 +116,34 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   if (invalid) panel.append(create('p', 'A tárolt idővonal hibás. Nem fut le; hozz létre újat vagy töröld a beállítást.', 'property-validation'));
   const status = create('p', '', 'motion-keyframes-status');
   status.dataset.motionKeyframesStatus = '1'; status.setAttribute('role', 'status');
-  const report = (message, error = false) => { status.textContent = message; status.classList.toggle('property-validation', error); };
+  const report = (message, error = false) => { if(status.textContent!==message)status.textContent = message; status.classList.toggle('property-validation', error); };
   const controls = create('div', '', 'motion-keyframes-actions');
   const body = create('div', '', 'motion-keyframes-body');
   panel.append(controls, body, status);
   let draft = resolved.timeline ? structuredClone(resolved.timeline) : null;
+  let cancelMarkerDrag=()=>{},generation=0;
+  const disabled = locked || typeof onSet !== 'function';
   const commit = value => {
+    if(disabled||panel.isConnected===false)return;
+    cancelMarkerDrag();
     try { onSet?.(value); }
     catch (error) { report(error?.message || 'Nem menthető az idővonal.', true); }
   };
-  const disabled = locked || typeof onSet !== 'function';
   controls.append(action('Új idővonal', 'new', () => {
+    if(disabled||panel.isConnected===false)return;
     draft = defaultMotionKeyframes(); draw(); report('Új, még nem alkalmazott idővonal.');
   }, disabled), action('Kikapcsolás ezen az eszközön', 'off', () => commit(null), disabled),
-  action('Öröklés visszaállítása', 'reset', () => commit(undefined), disabled));
+  action('Öröklés visszaállítása', 'reset', () => commit(undefined), disabled),
+  action('Helyi módosítások elvetése','discard',()=>{
+    if(disabled||panel.isConnected===false)return;
+    cancelMarkerDrag();draft=resolved.timeline?structuredClone(resolved.timeline):null;draw();
+    report('A nem alkalmazott módosítások elvetve.');
+  },disabled));
   if (locked) panel.append(create('p', 'A zárolt elem mozgása nem szerkeszthető.', 'content-field-help'));
 
   function draw() {
+    cancelMarkerDrag();cancelMarkerDrag=()=>{};
+    const version=++generation,current=()=>version===generation&&panel.isConnected!==false;
     body.replaceChildren();
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
@@ -174,20 +185,32 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     };
     syncTrigger();
     const timeline = create('div', '', 'motion-keyframes-timeline');
-    timeline.setAttribute('aria-hidden', 'true');
-    const strip = create('div', '', 'motion-keyframes-strip');
-    const scale = create('div', '', 'motion-keyframes-scale'); scale.append(create('span', '0%'), create('span', '50%'), create('span', '100%'));
-    timeline.append(strip, scale); body.append(timeline);
+    timeline.setAttribute('role','group');timeline.setAttribute('aria-label','A kulcskockák vizuális pozíciója');
+    const strip = create('div', '', 'motion-keyframes-strip');strip.dataset.motionKeyframeStrip='1';
+    const scale = create('div', '', 'motion-keyframes-scale'); scale.setAttribute('aria-hidden','true');
+    scale.append(create('span', '0%'), create('span', '50%'), create('span', '100%'));
+    timeline.append(strip, scale);
+    body.append(create('p','Az egyes belső kulcskockákat a saját sávjukban húzhatod. A nyilak 1, a Shift+nyíl és a PageUp/PageDown 10 százalékponttal lép; Home/End a szabad tartomány szélére visz. Escape megszakítja az éppen folyó húzást. A 0% és 100% végpont rögzített; az alkalmazásig a változás helyi. Érvénytelen idővonalnál előbb javítsd a számmezőket.','content-field-help'),timeline);
     const rows = [], frameActions = [], segmentControls=[];
     const frames = create('ol', '', 'motion-keyframes-frames');
+    // Keep marker elements stable during input and gestures to preserve
+    // keyboard focus/pointer capture; every interior frame has its own rail.
     const refreshMarkers = () => {
-      strip.replaceChildren();
-      for (const row of rows) {
-        const offset = row.offset.valueAsNumber;
-        if (!Number.isFinite(offset) || offset < 0 || offset > 100) continue;
-        const marker = create('span', '', 'motion-keyframes-marker');
-        marker.style.left = `${offset}%`; marker.title = `${offset}%`;
-        strip.append(marker);
+      const currentValue=read();
+      for(const [index,row] of rows.entries()){
+        if(!row.marker)continue;
+        const bounds=motionFrameOffsetBounds(currentValue,index),offset=row.offset.valueAsNumber,available=Boolean(!disabled&&bounds&&bounds.max>bounds.min);
+        row.offset.min=String(bounds?.min??1);row.offset.max=String(bounds?.max??99);
+        row.marker.setAttribute('aria-disabled',String(!available));row.marker.tabIndex=available?0:-1;
+        row.marker.setAttribute('aria-valuemin',String(bounds?.min??1));row.marker.setAttribute('aria-valuemax',String(bounds?.max??99));
+        const visible=Number.isInteger(offset)&&offset>0&&offset<100;
+        // An invalid typed value never becomes a CSS position or a slider
+        // value. Its native numeric field remains available for correction.
+        row.marker.hidden=!visible;
+        row.marker.style.left=visible?offset+'%':'0%';
+        row.marker.textContent=visible?(index+1)+'. · '+offset+'%':'';
+        row.marker.setAttribute('aria-valuenow',String(visible?offset:1));
+        row.marker.setAttribute('aria-valuetext',visible?offset+' százalék':'Érvénytelen pozíció');
       }
     };
     const read = () => {
@@ -218,8 +241,88 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       playbackHelp.textContent=`Összes mozgási idő: ${Number.isFinite(total)?total+' ms':'—'}. Legfeljebb 4 lejátszás és 2000 ms összesen, végtelen ismétlés nélkül. Ha a lejátszás 0%-nál végződik, a kezdő állapotnak is semlegesnek kell lennie.`;
       playbackHelp.classList.toggle('property-validation',!scrollMode&&(!Number.isFinite(total)||total>MOTION_KEYFRAME_LIMITS.maxDuration));
     };
-    const changed = () => {syncOptions();refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
+    const changed = () => {if(!current())return;syncOptions();refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
+    let gesture=null;
+    const setOffset=(index,requested)=>{
+      if(disabled||!current())return false;
+      const value=read(),bounds=motionFrameOffsetBounds(value,index);
+      if(!bounds||!Number.isFinite(requested))return false;
+      const offset=Math.min(bounds.max,Math.max(bounds.min,Math.round(requested)));
+      // Validate the exact final value through the same bounded typed model
+      // used by numeric input/Apply. Avoid unnecessary writes on repeat events.
+      const next=retimeMotionFrame(value,index,offset);
+      if(!next)return false;
+      if(rows[index].offset.valueAsNumber!==offset){rows[index].offset.value=String(offset);changed();}
+      return true;
+    };
+    const finishGesture=cancel=>{
+      const active=gesture;if(!active)return;
+      gesture=null;
+      const {marker,index,original,pointerId,doc,view,onLost,onHidden,onBlur}=active;
+      doc?.removeEventListener?.('lostpointercapture',onLost,true);
+      doc?.removeEventListener?.('visibilitychange',onHidden);
+      view?.removeEventListener?.('blur',onBlur);
+      marker.dataset.motionMarkerDragging='0';
+      if(cancel&&current()&&marker.isConnected!==false){
+        rows[index].offset.value=String(original);
+        changed();report('A húzás megszakítva; a korábbi helyi érték visszaállt.');
+      }
+      try{if(marker.hasPointerCapture?.(pointerId))marker.releasePointerCapture(pointerId);}catch{/* Native pointer may already be released. */}
+    };
+    cancelMarkerDrag=()=>finishGesture(true);
+    function wireMarker(row,index,rail){
+      const marker=create('div','','motion-keyframes-marker-handle');row.marker=marker;
+      marker.dataset.motionKeyframeMarker=String(index);marker.setAttribute('role','slider');
+      marker.setAttribute('aria-label',index+1+'. kulcskocka pozíciója');marker.setAttribute('aria-orientation','horizontal');
+      rail.append(marker);
+      const attached=()=>current()&&marker.isConnected!==false;
+      const matching=event=>gesture?.marker===marker&&event.pointerId===gesture.pointerId;
+      const sample=(event,last=false)=>{
+        if(!matching(event))return false;
+        if(!attached()||(!last&&event.pointerType==='mouse'&&!(event.buttons&1))){finishGesture(true);return false;}
+        const rect=rail.getBoundingClientRect();
+        // Cancel if the rail geometry changes while a pointer is captured.
+        // Never translate positions against a stale device/zoom/dock layout.
+        if(!Number.isFinite(event.clientX)||!Number.isFinite(rect.width)||Math.abs(rect.width-gesture.width)>.5||Math.abs(rect.left-gesture.left)>.5){finishGesture(true);return false;}
+        if(!setOffset(index,gesture.original+(event.clientX-gesture.x)*100/gesture.width)){finishGesture(true);return false;}
+        event.preventDefault?.();return true;
+      };
+      marker.onpointerdown=event=>{
+        const bounds=motionFrameOffsetBounds(read(),index);
+        if(disabled||!attached()||gesture||event.isPrimary===false||event.button!==0||!bounds||bounds.min===bounds.max||!Number.isFinite(event.clientX)||!Number.isInteger(event.pointerId))return;
+        if(typeof marker.setPointerCapture!=='function')return; // Numeric/keyboard editing still available.
+        const rect=rail.getBoundingClientRect();
+        if(!Number.isFinite(rect.width)||rect.width<=0||!Number.isFinite(rect.left))return;
+        try{marker.setPointerCapture(event.pointerId);}catch{return;}
+        const doc=marker.ownerDocument,view=doc?.defaultView;
+        const onLost=lost=>{if(gesture?.marker===marker&&lost.pointerId===event.pointerId)finishGesture(true);};
+        const onHidden=()=>{if(doc.hidden)finishGesture(true);},onBlur=()=>finishGesture(true);
+        gesture={marker,index,original:row.offset.valueAsNumber,pointerId:event.pointerId,x:event.clientX,width:rect.width,left:rect.left,doc,view,onLost,onHidden,onBlur};
+        doc?.addEventListener?.('lostpointercapture',onLost,true);
+        doc?.addEventListener?.('visibilitychange',onHidden);
+        view?.addEventListener?.('blur',onBlur);
+        marker.dataset.motionMarkerDragging='1';marker.focus({preventScroll:true});
+        event.preventDefault?.();event.stopPropagation?.();
+      };
+      marker.onpointermove=event=>{if(sample(event))event.stopPropagation?.();};
+      marker.onpointerup=event=>{if(sample(event,true)){finishGesture(false);event.stopPropagation?.();}};
+      marker.onpointercancel=marker.onlostpointercapture=event=>{if(matching(event))finishGesture(true);};
+      marker.onblur=()=>{if(gesture?.marker===marker)finishGesture(true);};
+      marker.onkeydown=event=>{
+        if(!attached()||disabled||event.ctrlKey||event.metaKey||event.altKey)return;
+        if(event.key==='Escape'&&gesture?.marker===marker){finishGesture(true);event.preventDefault();event.stopPropagation();return;}
+        const bounds=motionFrameOffsetBounds(read(),index);if(!bounds||bounds.min===bounds.max)return;
+        const step=event.shiftKey?10:1,offset=row.offset.valueAsNumber;
+        const positions={ArrowLeft:offset-step,ArrowDown:offset-step,ArrowRight:offset+step,ArrowUp:offset+step,PageDown:offset-10,PageUp:offset+10,Home:bounds.min,End:bounds.max};
+        if(!Object.hasOwn(positions,event.key))return;
+        event.preventDefault();event.stopPropagation();
+        if(gesture){finishGesture(true);return;}
+        setOffset(index,positions[event.key]);
+      };
+    }
     const edit = (operation, index) => {
+      if(disabled||!current())return;
+      cancelMarkerDrag();
       try {
         const result = editMotionFrame(readValidated(), operation, index);
         if (!result) throw new Error('Ez a művelet a kiválasztott kulcskockán nem végezhető el.');
@@ -233,8 +336,8 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       if (Number.isInteger(index)) button.setAttribute('aria-label', `${index + 1}. kulcskocka: ${label}`);
       frameActions.push({ button, operation, index }); return button;
     };
-    body.oninput = changed;
-    trigger.onchange=()=>{syncTrigger();changed();};easing.onchange=changed;
+    body.oninput = ()=>{cancelMarkerDrag();changed();};
+    trigger.onchange=()=>{cancelMarkerDrag();syncTrigger();changed();};easing.onchange=()=>{cancelMarkerDrag();changed();};
     for (const [index, frame] of draft.frames.entries()) {
       const first = index === 0, last = index === draft.frames.length - 1;
       const item = create('li', '', 'motion-keyframes-frame'); item.dataset.motionKeyframeIndex = String(index);
@@ -262,7 +365,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
         row.segment=segment;row.segmentCurve=curveControls(frame.segment?.curve,disabled,{segmentIndex:index});
         segmentControls.push(row);
         item.append(field('Görbe a következő kockához',segment,'segmentEasing'),row.segmentCurve.element);
-        segment.onchange=changed;
+        segment.onchange=()=>{cancelMarkerDrag();changed();};
         const tools = create('div', '', 'motion-keyframes-actions');
         tools.append(frameAction('Beszúrás utána', 'insert-after', index), frameAction('Másolat utána', 'duplicate-after', index));
         if (!first) tools.append(frameAction('Korábbra', 'earlier', index), frameAction('Későbbre', 'later', index));
@@ -270,9 +373,20 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       }
       frames.append(item);
     }
+    // A common reference rail with two fixed endpoint anchors, then one
+    // interactive lane per interior frame. Even adjacent 1% positions keep
+    // separate pointer/touch targets and an identical percentage axis.
+    const anchors=create('div','','motion-keyframes-marker-anchor-rail');anchors.setAttribute('aria-hidden','true');
+    for(const offset of [0,100]){const anchor=create('span','','motion-keyframes-marker');anchor.style.left=offset+'%';anchors.append(anchor);}
+    strip.append(anchors);
+    for(let index=1;index<rows.length-1;index++){
+      const rail=create('div','','motion-keyframes-marker-rail');rail.dataset.motionKeyframeRail=String(index);
+      wireMarker(rows[index],index,rail);strip.append(rail);
+    }
     body.append(frames); syncOptions();refreshMarkers();
     const editActions = create('div', '', 'motion-keyframes-actions');
     editActions.append(frameAction('+ Kulcskocka', 'insert-largest', undefined, 'add'), action('Idővonal alkalmazása', 'apply', () => {
+      if(disabled||!current())return;cancelMarkerDrag();
       try { commit(readValidated()); }
       catch (error) { report(error.message, true); }
     }, disabled));

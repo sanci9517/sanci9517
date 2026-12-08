@@ -133,8 +133,9 @@ async function fixture(t, { withSubmitInteraction = false, submitAction = null, 
     } catch { response.writeHead(404).end(); }
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox'] });
-  t.after(async () => { await browser.close(); await new Promise(done => server.close(done)); });
+  let browser;
+  t.after(async () => { try { await browser?.close(); } finally { server.closeAllConnections(); await new Promise(done => server.close(done)); } });
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox'] });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, ...(touch ? { isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
@@ -1063,4 +1064,24 @@ test('EDT-039 Form lifecycle styles are authentic, responsive, reduced-motion sa
   await f.page.getByRole('note').filter({hasText:'beküldése előnézetben ki van kapcsolva'}).first().waitFor();
   assert.equal(await f.page.locator('[data-creator-form-state]').count(),0);assert.equal(await f.page.locator('.creator-public-form form').count(),0);
   assert.equal(f.getFormReads(),readsBefore);assert.equal(f.submissions.length,submissionsBefore);
+});
+
+test('v13 public ALL/ANY visibility uses defaults, clears hidden edits and never submits disabled required targets',async t=>{
+ const definition={...formDefinition,schemaVersion:13,fields:[
+  {id:'topic',type:'select',label:'Téma',required:false,options:['A','B'],defaultValue:'B'},
+  {id:'flag',type:'checkbox',label:'Jelölés',required:false,defaultValue:false},
+  {id:'interests',type:'checkbox_group',label:'Érdeklődés',required:false,options:['C','D'],defaultValue:['C']},
+  {id:'details',type:'text',label:'Mind teljesül',required:true,conditionGroup:{mode:'all',rules:[{fieldId:'topic',equals:'A'},{fieldId:'flag',equals:true}]}},
+  {id:'extra',type:'text',label:'Egy teljesül',required:true,defaultValue:'Alapérték',conditionGroup:{mode:'any',rules:[{fieldId:'flag',equals:true},{fieldId:'interests',equals:'D'}]}}
+ ]};
+ const f=await fixture(t,{definitionOverride:definition,touch:true});await f.page.goto(f.base+'/p/forms-test');
+ const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),topic=region.getByLabel('Téma',{exact:true}),flag=region.getByLabel('Jelölés',{exact:true}),choice=region.getByLabel('Érdeklődés: D'),all=region.getByLabel('Mind teljesül',{exact:true}),any=region.getByLabel('Egy teljesül',{exact:true});
+ await topic.waitFor();assert.equal(await all.isVisible(),false);assert.equal(await any.isVisible(),false);assert.equal(await all.isDisabled(),true);assert.equal(await any.inputValue(),'');
+ await choice.check();assert.equal(await any.isVisible(),true);assert.equal(await any.inputValue(),'Alapérték');await any.fill('Csak látható állapotban');
+ await topic.selectOption('A');assert.equal(await all.isVisible(),false);await flag.check();assert.equal(await all.isVisible(),true);await all.fill('Két feltétel');
+ await flag.uncheck();assert.equal(await all.isVisible(),false);assert.equal(await all.inputValue(),'');assert.equal(await any.isVisible(),true);assert.equal(await any.inputValue(),'Csak látható állapotban');
+ await choice.uncheck();assert.equal(await any.isVisible(),false);assert.equal(await any.inputValue(),'');await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+ assert.equal(await region.locator('form').evaluate(form=>form.checkValidity()),true);
+ await region.getByRole('button',{name:'Küldés'}).click();await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
+ assert.deepEqual(f.submissions[0].values,{topic:'A',flag:false,interests:['C']});
 });

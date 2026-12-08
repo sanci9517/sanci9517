@@ -285,6 +285,21 @@ test('persistent component library multi-entry management, search, import/export
  assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(libraryWrites.length,mergeWrites);assert.equal(pageWrites.length,0);
  await editor.locator('#undo').click();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision}\\. verzió`));assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
  await editor.locator('#redo').click();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision+1}\\. verzió`));assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
+ // Add a source layer in the real canvas and recapture that *same* master.
+ // Historic source IDs are stable; the existing dirty pin keeps its local
+ // heading ID/text and acquires exactly one new child in a single Undo step.
+ await layer(first.id);await editor.locator('.rail-btn[data-tab="elements"]').click();await editor.locator('#elementSearch').fill('szoveg');
+ await editor.locator('#elementList [data-palette-add-type="text"]').click();const newMasterChild=await selectedId();
+ await node(first.id).locator(`.node[data-node-id="${newMasterChild}"]`).waitFor();
+ await layer(first.id);await palette();await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(mergeBaseRevision+2);
+ await layer(mergePin);await palette();await choose(master);await action('compare').click();
+ await instance.getByText(/Mester szerkezeti változásai: 1 új, 0 törölt/).waitFor();assert.equal(await action('update').isEnabled(),true);
+ const structuralWrites=libraryWrites.length;await action('update').click();await action('confirm').click();
+ await instance.getByText(new RegExp(`Rögzített ${mergeBaseRevision+2}\\. verzió`)).waitFor();
+ const mergedText=node(mergePin).locator('.node[data-content-type="text"]');await mergedText.waitFor();const newPinnedChild=await mergedText.getAttribute('data-node-id');
+ assert.notEqual(newPinnedChild,newMasterChild);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(libraryWrites.length,structuralWrites);assert.equal(pageWrites.length,0);
+ await editor.locator('#undo').click();assert.equal(await node(newPinnedChild).count(),0);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
+ await editor.locator('#redo').click();await node(newPinnedChild).waitFor();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(pageWrites.length,0);
  const batchA=await insertBatchPin(),batchB=await insertBatchPin(),unselectedBatchPin=await insertBatchPin(),batchOldRevision=entries.get(master).revision;
  await layer(second.id);await palette();await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(batchOldRevision+1);
  const batchSelected=async()=>{await layer(batchA);await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).click({modifiers:['Control']});assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchA}"]`).getAttribute('aria-selected'),'true');assert.equal(await editor.locator(`#layersTree .layer-row[data-node-id="${batchB}"]`).getAttribute('aria-selected'),'true');await palette();await choose(master);await ui.locator('#componentLibraryBatch').waitFor();};
@@ -474,4 +489,45 @@ test('site usage panel renders bounded saved snapshots, only navigates active dr
  await action('usage-load').click();await page.waitForFunction(()=>window.requests.length===3);
  await page.evaluate(()=>window.respond(2,{ok:false,error:{code:'SITE_ACCESS_DENIED'}},403));await page.waitForFunction(()=>window.denials.length===1);
  assert.equal(await panel.isVisible(),false);assert.equal(await action('usage-navigate').count(),0);
+});
+
+test('historical component usage mode is explicit, paginated, read-only and isolates stale master/account responses',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/history-usage-fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><div id="host"></div><script type="module">
+    import {createComponentUsagePanel} from '/editor-v2/ui/component-usage.js';
+    window.ctx={ownerId:'owner-A',siteId:'site-A'};window.detail={id:'11111111-1111-4111-8111-111111111111',revision:2,archivedAt:null};window.requests=[];window.targets=[];window.denials=[];window.active=true;
+    window.controller=createComponentUsagePanel({getContext:()=>window.ctx,getCurrentDetail:()=>window.detail,canRead:()=>window.active,onNavigateUsage:target=>{window.targets.push(target);return true},onUnauthorized:(code,status)=>{window.denials.push([code,status]);window.active=false;window.controller.refresh()},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
+    document.querySelector('#host').append(window.controller.element);window.controller.refresh();
+    window.respond=(index,data,status=200)=>window.requests[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }return staticFile(url.pathname,res);
+ });
+ const page=await fixture.browser.newPage({viewport:{width:420,height:900}});await page.goto(`${fixture.base}/history-usage-fixture`);
+ const panel=page.locator('#componentLibraryUsage'),action=name=>panel.locator(`[data-library-action="${name}"]`);await panel.waitFor();assert.equal(await page.evaluate(()=>window.requests.length),0);
+ const pin={nodeId:'pin-0',name:'<img src=x onerror=alert(1)>',revision:1,nested:true};
+ const currentPage={pageId:'p1',title:'Current page',slug:'same-slug',archived:false,draftVersion:4,publishedVersion:null,publishedState:'none',draft:{complete:true,items:[pin]},published:{complete:true,items:[]}};
+ const base={id:'11111111-1111-4111-8111-111111111111',siteId:'site-A',currentRevision:2,archived:false};
+ const current={...base,scannedPages:1,incompleteSnapshots:0,items:[currentPage],nextAfterPageId:null};
+ const historical={...base,mode:'history',scannedRevisions:8,incompleteSnapshots:1,nextAfter:{pageId:'p1',version:8},items:[{pageId:'p1',version:2,title:'Recorded page',slug:'same-slug',archived:false,snapshot:{complete:true,items:[pin]}},{pageId:'p1',version:3,title:'Recorded page',slug:'same-slug',archived:false,snapshot:{complete:false,items:[]}}]};
+ await action('usage-load').click();await page.waitForFunction(()=>window.requests.length===1);await page.evaluate(r=>window.respond(0,{ok:true,data:r}),current);await action('usage-navigate').waitFor();
+ await action('usage-history-load').click();await page.waitForFunction(()=>window.requests.length===2);assert.equal(await action('usage-navigate').count(),0, 'old actionable draft rows disappear during the mode change');
+ assert.equal(await page.evaluate(()=>new URL(window.requests[1].url,location.origin).searchParams.toString()),'expectedOwnerId=owner-A&expectedSiteId=site-A&id=11111111-1111-4111-8111-111111111111&usage=history&expectedRevision=2');
+ assert.equal(await page.evaluate(()=>window.requests[1].opts.cache),'no-store');await page.evaluate(r=>window.respond(1,{ok:true,data:r}),historical);
+ await panel.getByText('Recorded page (same-slug) — mentett oldalverzió v2',{exact:true}).waitFor();assert.equal(await action('usage-navigate').count(),0,'recorded revisions never expose layer navigation');assert.equal(await panel.locator('img').count(),0);
+ assert.match(await panel.innerText(),/Ellenőrzött mentett oldalverziók: 8/);assert.match(await panel.innerText(),/Előfordulások a verziókban: 1/);assert.match(await panel.innerText(),/nem ellenőrizhető/);
+ await action('usage-history-more').click();await page.waitForFunction(()=>window.requests.length===3);
+ assert.deepEqual(await page.evaluate(()=>{const q=new URL(window.requests[2].url,location.origin).searchParams;return [q.get('usageAfter'),q.get('usageAfterRevision')];}),['p1','8']);
+ await page.evaluate(r=>window.respond(2,{ok:true,data:{...r,scannedRevisions:1,incompleteSnapshots:0,nextAfter:null,items:[{...r.items[0],version:9}]}}),historical);
+ await panel.getByText('Recorded page (same-slug) — mentett oldalverzió v9',{exact:true}).waitFor();assert.match(await panel.innerText(),/Ellenőrzött mentett oldalverziók: 9/);assert.match(await panel.innerText(),/Előfordulások a verziókban: 2/);assert.equal(await action('usage-history-more').isVisible(),false);
+ await action('usage-history-load').click();await page.waitForFunction(()=>window.requests.length===4);
+ await page.evaluate(()=>{window.detail={...window.detail,revision:3};window.controller.refresh()});assert.equal(await page.evaluate(()=>window.requests[3].opts.signal.aborted),true);
+ await page.evaluate(r=>window.respond(3,{ok:true,data:{...r,items:[{...r.items[0],title:'Stale master private title'}],incompleteSnapshots:0}}),historical);
+ assert.doesNotMatch(await panel.innerText(),/Stale master private title|Recorded page/);
+ await action('usage-history-load').click();await page.waitForFunction(()=>window.requests.length===5);
+ await page.evaluate(()=>{window.ctx={ownerId:'owner-B',siteId:'site-B'};window.controller.refresh()});assert.equal(await page.evaluate(()=>window.requests[4].opts.signal.aborted),true);
+ await page.evaluate(r=>window.respond(4,{ok:true,data:{...r,currentRevision:3,items:[{...r.items[0],title:'Stale account private title'}],incompleteSnapshots:0}}),historical);
+ assert.doesNotMatch(await panel.innerText(),/Stale account private title/);
+ await action('usage-history-load').click();await page.waitForFunction(()=>window.requests.length===6);
+ await page.evaluate(()=>window.respond(5,{ok:false,error:{code:'SITE_ACCESS_DENIED'}},403));await page.waitForFunction(()=>window.denials.length===1);assert.equal(await panel.isVisible(),false);assert.equal(await page.evaluate(()=>window.targets.length),0);
 });

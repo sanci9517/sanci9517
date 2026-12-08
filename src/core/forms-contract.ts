@@ -6,7 +6,8 @@
  * editor binding, and submission handling must all consume this same schema.
  */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../../public/editor-v2/core/form-field-validation.js";
-export {MAX_FORM_EMAIL_LENGTH};
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,getFormConditionError,evaluateFormFieldVisibility,hasFormCondition} from "../../public/editor-v2/core/form-conditions.js";
+export {MAX_FORM_EMAIL_LENGTH,MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION};
 export const FORM_SCHEMA_VERSION = 1 as const;
 export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
@@ -29,6 +30,7 @@ export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
 export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider" | "file";
 export type FormFieldCondition = { fieldId: string; equals: string | boolean };
+export type FormFieldConditionGroup = { mode: "all" | "any"; rules: FormFieldCondition[] };
 
 export type FormFieldDefaultValue = string | number | boolean | string[];
 export type FormFieldDefinition = {
@@ -46,11 +48,12 @@ export type FormFieldDefinition = {
   minDate?: string;
   maxDate?: string;
   condition?: FormFieldCondition;
+  conditionGroup?: FormFieldConditionGroup;
   defaultValue?: FormFieldDefaultValue;
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION | typeof FORM_SUBMIT_LABEL_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION | typeof FORM_SUBMIT_LABEL_SCHEMA_VERSION | typeof MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -111,7 +114,7 @@ const normalizeNumberFieldValue = (value: unknown): number | null => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "submitLabel", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION && input.schemaVersion !== FORM_SUBMIT_LABEL_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION && input.schemaVersion !== FORM_SUBMIT_LABEL_SCHEMA_VERSION && input.schemaVersion !== MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -121,9 +124,8 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   }
   const ids = new Set<string>();
   const fields: FormFieldDefinition[] = [];
-  const conditions: Array<{ fieldId: string; condition: unknown }> = [];
   for (const raw of input.fields) {
-    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "minDate", "maxDate", "condition", "defaultValue"]) ||
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "minDate", "maxDate", "condition", "conditionGroup", "defaultValue"]) ||
         typeof raw.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(raw.id) || ids.has(raw.id)) {
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
@@ -263,31 +265,21 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       }
       field.defaultValue = normalizedDefault.value.values[field.id];
     }
-    if (raw.condition !== undefined) conditions.push({ fieldId: raw.id, condition: raw.condition });
+    // Hold descriptors until every normalized source is available for graph validation.
+    if (raw.condition !== undefined) field.condition = raw.condition as FormFieldCondition;
+    if (raw.conditionGroup !== undefined) field.conditionGroup = raw.conditionGroup as FormFieldConditionGroup;
     fields.push(field);
   }
   if (fields.filter(field => field.type === "file").length > MAX_FORM_UPLOADS_PER_SUBMISSION) {
     return { ok: false, code: "TOO_MANY_FORM_FILE_FIELDS" };
   }
-  // Check the whole graph, not whichever conditions have already been assigned
-  // to normalized fields. A forward reference must not make a chained rule valid.
-  const conditionalFieldIds = new Set(conditions.map(({ fieldId }) => fieldId));
-  for (const { fieldId, condition } of conditions) {
-    const target = fields.find(field => field.id === fieldId)!;
-    if (schemaVersion < CONDITIONAL_FORM_SCHEMA_VERSION || !isRecord(condition) || !hasOnlyKeys(condition, ["fieldId", "equals"]) ||
-        typeof condition.fieldId !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(condition.fieldId)) {
-      return { ok: false, code: "INVALID_FORM_FIELD_CONDITION", fieldId };
-    }
-    const source = fields.find(field => field.id === condition.fieldId);
-    if (!source || source.id === target.id || conditionalFieldIds.has(source.id) || !["select", "radio", "checkbox", "checkbox_group"].includes(source.type)) {
-      return { ok: false, code: "INVALID_FORM_CONDITION_SOURCE", fieldId };
-    }
-    if (source.type === "checkbox") {
-      if (typeof condition.equals !== "boolean") return { ok: false, code: "INVALID_FORM_CONDITION_VALUE", fieldId };
-    } else if (typeof condition.equals !== "string" || !source.options?.includes(condition.equals)) {
-      return { ok: false, code: "INVALID_FORM_CONDITION_VALUE", fieldId };
-    }
-    target.condition = { fieldId: source.id, equals: condition.equals as string | boolean };
+  // Check the complete graph, including both legacy and grouped targets; a
+  // forward/chained reference must never become valid due to field order.
+  const conditionError = getFormConditionError({schemaVersion,fields});
+  if (conditionError) return {ok:false,...conditionError};
+  for (const field of fields) {
+    if (field.condition) field.condition = {fieldId:field.condition.fieldId,equals:field.condition.equals};
+    if (field.conditionGroup) field.conditionGroup = {mode:field.conditionGroup.mode,rules:field.conditionGroup.rules.map(rule=>({fieldId:rule.fieldId,equals:rule.equals}))};
   }
   if (!isRecord(input.consent) || !hasOnlyKeys(input.consent, ["text", "version", "privacyUrl"]) || !boundedText(input.consent.text, 2_000) ||
       !boundedText(input.consent.version, 64) || !validPrivacyUrl(input.consent.privacyUrl)) {
@@ -352,6 +344,8 @@ export function normalizeFormSubmission(
   // behavior to common bot probes. It is never persisted or echoed.
   const spam = typeof input.website === "string" && input.website.length > 0;
   if (input.consentAccepted !== true) return { ok: false, code: "FORM_CONSENT_REQUIRED" };
+  const conditionError = getFormConditionError(definition);
+  if (conditionError) return {ok:false,...conditionError};
   const allowedIds = new Set(definition.fields.map(field => field.id));
   if (Object.keys(input.values).some(id => !allowedIds.has(id))) return { ok: false, code: "UNKNOWN_FORM_FIELD" };
   const values: Record<string, string | number | boolean | string[]> = {};
@@ -372,25 +366,11 @@ export function normalizeFormSubmission(
   const seenFileUploadIds = new Set<string>();
   let fileUploadCount = 0;
   for (const field of definition.fields) {
-    if (field.condition) {
-      const source = definition.fields.find(candidate => candidate.id === field.condition!.fieldId);
-      // An omitted optional checkbox has the same meaning as an unchecked one.
-      const sourceSubmitted = source ? Object.hasOwn(input.values, source.id) : false;
-      const rawConditionValue = sourceSubmitted ? input.values[source!.id] : source?.defaultValue;
-      const conditionValue = source?.type === "checkbox" && rawConditionValue === undefined ? false : rawConditionValue;
-      // Choice values are trimmed by their normal field validators below. Use
-      // that same representation here so whitespace-normalized submissions do
-      // not hide a dependent field before the source field is normalized.
-      const conditionMatches = source?.type === "checkbox_group"
-        ? Array.isArray(conditionValue) && conditionValue.some(value =>
-          typeof value === "string" && value.trim() === field.condition!.equals)
-        : source?.type === "select" || source?.type === "radio"
-          ? typeof conditionValue === "string" && conditionValue.trim() === field.condition.equals
-          : conditionValue === field.condition.equals;
-      if (!conditionMatches) {
-        if (Object.hasOwn(input.values, field.id)) return { ok: false, code: "HIDDEN_FORM_FIELD_SUBMITTED", fieldId: field.id };
-        continue;
-      }
+    if (hasFormCondition(field) && !evaluateFormFieldVisibility(definition,field,source=>
+      Object.hasOwn(input.values as Record<string,unknown>,source.id)
+        ? (input.values as Record<string,unknown>)[source.id] : source.defaultValue)) {
+      if (Object.hasOwn(input.values, field.id) || uploadReferences.has(field.id)) return { ok:false,code:"HIDDEN_FORM_FIELD_SUBMITTED",fieldId:field.id };
+      continue;
     }
     // A default applies only when the request omitted the key. Explicit empty
     // strings, false, and [] remain intentional user choices.

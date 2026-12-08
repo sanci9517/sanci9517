@@ -216,3 +216,23 @@ test("Form group actions reject stale or ambiguous IDs, malformed references, ca
   const otherOriginal=structuredClone(other); const planned=planFormFieldGroupAction(def,["topic"],"duplicate");
   assert.ok(planned); assert.deepEqual(other,otherOriginal);
 });
+
+test("group field plans remap every condition edge and clear a dependent whole group rather than silently broadening it",()=>{
+  const def={...legacyDefinition(),schemaVersion:13,fields:[
+    {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"]},
+    {id:"flag",type:"checkbox",label:"Jelölés",required:false},
+    {id:"target",type:"text",label:"Cél",required:false,conditionGroup:{mode:"all",rules:[{fieldId:"topic",equals:"A"},{fieldId:"flag",equals:true}]}},
+    {id:"other",type:"text",label:"Másik",required:false,conditionGroup:{mode:"any",rules:[{fieldId:"topic",equals:"B"},{fieldId:"flag",equals:false}]}}
+  ]};
+  const before=structuredClone(def),plan=planFormFieldGroupAction(def,["topic","target"],"duplicate");
+  assert.deepEqual(plan.fields.find(f=>f.id==="target-copy").conditionGroup.rules,[{fieldId:"topic-copy",equals:"A"},{fieldId:"flag",equals:true}]);
+  assert.deepEqual(plan.fields.find(f=>f.id==="other").conditionGroup,def.fields[3].conditionGroup);assert.deepEqual(def,before);
+  assert.equal(normalizeFormDefinition({...def,fields:plan.fields}).ok,true);
+  const reordered=planFormFieldGroupAction(def,["target","other"],"up");assert.equal(normalizeFormDefinition({...def,fields:reordered.fields}).ok,true);
+  assert.equal(getFormFieldGroupActionState(def,["flag"],"delete").dependentCount,2);
+  const deleted=planFormFieldGroupAction(def,["flag"],"delete");assert.deepEqual(deleted.clearedConditions,["target","other"]);assert.ok(deleted.fields.every(f=>!Object.hasOwn(f,"conditionGroup")));
+  assert.equal(normalizeFormDefinition({...def,fields:deleted.fields}).ok,true);
+  const groupInvalid=structuredClone(def);groupInvalid.fields[2].conditionGroup.rules[1].equals="true";
+  assert.equal(getFormConditionError(groupInvalid).code,normalizeFormDefinition(groupInvalid).code);
+  assert.ok(compareFormDefinitions(def,groupInvalid).some(change=>change.label.includes("feltételcsoport")));
+});

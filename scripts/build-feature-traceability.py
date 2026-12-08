@@ -474,6 +474,22 @@ add_editor_scope(['EDT-019','WEB-020'],
 add_editor_scope(['EDT-018','EDT-041','RES-008','RES-010'],
     ['src/core/media-reference-sql.js','src/core/media-retention-queries.js','src/routes/admin/media.ts','src/routes/admin/editor-templates.ts','public/assets/admin-media-retention-actions.js','public/assets/admin-media.js'],
     ['tests/media-api.test.js','tests/media-retention-queries.test.js','tests/editor-templates-routes.test.js','tests/browser/admin-media-library.test.js','tests/browser/media-worker-storage.test.mjs'])
+# Deep D continuation: exact new workflow implementations; no lifecycle promotion.
+add_editor_scope(['EDT-019','WEB-020'],
+    ['public/editor-v2/core/form-conditions.js','public/editor-v2/core/form-conditions.d.ts','public/editor-v2/core/form-appearance.js','public/editor-v2/ui/forms-inspector.js','src/core/forms-contract.ts','public/assets/page-renderer.js'],
+    ['tests/forms-contract.test.js','tests/forms-palette-contract.test.js','tests/forms-routes.test.js','public/editor-v2/tests/form-appearance.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-forms-inspector.test.js'])
+add_editor_scope(['EDT-043','EDT-038'],
+    ['public/editor-v2/core/richtext-table-clipboard.js','public/editor-v2/core/table-tsv.js','public/editor-v2/core/richtext-table-operations.js','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/richtext-tables.test.js','tests/browser/editor-richtext-table-operations.test.js'])
+add_editor_scope(['EDT-019','EDT-038'],
+    ['public/editor-v2/core/authored-content.js','public/editor-v2/element-content.css'],
+    ['public/editor-v2/tests/carousel-pills-link-glyph.test.js','tests/browser/editor-structured-content.test.js'])
+add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
+    ['src/core/component-usage.ts','src/routes/admin/editor-components.ts','public/editor-v2/ui/component-usage.js','public/editor-v2/core/component-instances.js','public/editor-v2/core/commands.js','public/editor-v2/ui/component-library.js'],
+    ['tests/editor-components-routes.test.js','public/editor-v2/tests/component-instances.test.js','tests/browser/editor-component-library.test.js'])
+add_editor_scope(['EDT-020','EDT-021','EDT-023','EDT-024'],
+    ['public/editor-v2/core/property-registry.js','public/editor-v2/core/canvas-engine.js','public/editor-v2/core/style-snapshot.js','public/editor-v2/core/inspector-style-contract.js','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/visual-effects.test.js','public/editor-v2/tests/capability-contract.test.js','tests/browser/editor-responsive-layout.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

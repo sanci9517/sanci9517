@@ -7,12 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261208-editor-d-next-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-next-v1';
+import { contentDefaults } from './authored-content.js?v=20261208-editor-d-deep-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-deep-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-next-v1';
-import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-next-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-next-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-deep-v1';
+import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-deep-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-deep-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -102,6 +102,11 @@ export const STYLE_MAP = Object.freeze({
   fontWeight: 'fontWeight',
   fontStyle: 'fontStyle',
   fontVariantNumeric:'fontVariantNumeric',
+  fontOpticalSizing:'fontOpticalSizing',
+  fontVariantCaps:'fontVariantCaps',
+  fontVariantLigatures:'fontVariantLigatures',
+  direction:'direction',
+  textAlignLast:'textAlignLast',
   fontKerning:'fontKerning',
   lineHeight: 'lineHeight',
   letterSpacing: 'letterSpacing',
@@ -126,6 +131,10 @@ export const STYLE_MAP = Object.freeze({
   marginBlock:'marginBlock',
   paddingInline:'paddingInline',
   paddingBlock:'paddingBlock',
+  marginInlineStart:'marginInlineStart',marginInlineEnd:'marginInlineEnd',
+  marginBlockStart:'marginBlockStart',marginBlockEnd:'marginBlockEnd',
+  paddingInlineStart:'paddingInlineStart',paddingInlineEnd:'paddingInlineEnd',
+  paddingBlockStart:'paddingBlockStart',paddingBlockEnd:'paddingBlockEnd',
   position: 'position',
   left: 'left',
   top: 'top'
@@ -176,6 +185,22 @@ export function resolveNodeStyle(node, device = 'desktop') {
     if(Object.hasOwn(base,key)&&!isCheckedStyle(key,base[key],node?.type))delete base[key];
   }
   return base;
+}
+
+// Plain text is a separate editable surface in Canvas; never clamp its wrapper or
+// text while editing. The public renderer uses the same declarations on its leaf.
+export function textPresentationStyle(node,style=resolveNodeStyle(node)){
+  if(!['heading','text'].includes(node?.type))return {};
+  const out={};
+  if(isAllowlistedDesignControlStyle('whiteSpace',style.whiteSpace,node.type))out.whiteSpace=style.whiteSpace;
+  const line=isAllowlistedDesignControlStyle('lineClamp',style.lineClamp,node.type)?style.lineClamp:'none';
+  const overflow=isAllowlistedDesignControlStyle('textOverflow',style.textOverflow,node.type)?style.textOverflow:null;
+  if(line==='1'||(line==='none'&&overflow)){
+    Object.assign(out,{whiteSpace:'nowrap',overflow:'hidden',textOverflow:overflow||'ellipsis'});
+  }else if(line!=='none'){
+    Object.assign(out,{whiteSpace:'normal',overflow:'hidden',display:'-webkit-box',WebkitBoxOrient:'vertical',WebkitLineClamp:line});
+  }
+  return out;
 }
 
 export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth}={}) {

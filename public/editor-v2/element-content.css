@@ -186,3 +186,19 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 }
 [data-carousel-dragging]{scroll-snap-type:none!important;scroll-behavior:auto!important;cursor:grabbing!important;user-select:none}
 [data-carousel-dragging] *{cursor:grabbing!important;user-select:none}
+
+/* Thumbnail slide buttons use the same accessible selection and interaction
+ * hooks as labelled pills. No independent scroller or nested focus target. */
+.creator-carousel-pills[data-carousel-picker-style=thumbnails]{align-items:stretch}
+.creator-carousel-pills[data-carousel-picker-style=thumbnails]>button[data-carousel-pill-index]{
+  flex:0 1 7rem;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:min(44px,100%);max-width:100%;
+  padding:6px;border-radius:10px;text-align:center;overflow-wrap:anywhere;position:relative
+}
+.creator-carousel-thumbnail-media{display:grid;place-items:center;aspect-ratio:4/3;min-width:0;overflow:hidden;border:1px solid currentColor;border-radius:5px}
+.creator-carousel-thumbnail-media>img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain}
+.creator-carousel-thumbnail-empty{display:grid;place-items:center;width:100%;height:100%;min-width:0;font:inherit}
+.creator-carousel-thumbnail-label{display:block;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.creator-carousel-pills[data-carousel-picker-style=thumbnails]>button[aria-current=true]{box-shadow:inset 0 0 0 2px currentColor;text-decoration:underline;text-underline-offset:.2em}
+@media(forced-colors:active){
+  .creator-carousel-pills[data-carousel-picker-style=thumbnails]>button[aria-current=true]{border:3px double Highlight;box-shadow:none}
+}

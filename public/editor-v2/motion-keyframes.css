@@ -10,9 +10,19 @@
 .motion-keyframes-timing,.motion-keyframes-tracks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
 .motion-keyframes-field {display:grid;gap:2px;min-width:0;align-content:start;font-size:11px;}
 .motion-keyframes-field input,.motion-keyframes-field select {width:100%;min-width:0;box-sizing:border-box;font:inherit;}
-.motion-keyframes-timeline {padding:8px 7px 0;min-width:0;}
-.motion-keyframes-strip {position:relative;height:3px;background:currentColor;opacity:.8;margin:2px 0 6px;}
+.motion-keyframes-timeline {padding:8px 22px 0;min-width:0;}
+.motion-keyframes-strip {position:relative;display:grid;gap:2px;margin:2px 0 6px;min-width:0;}
+.motion-keyframes-marker-anchor-rail,.motion-keyframes-marker-rail {position:relative;min-width:0;}
+.motion-keyframes-marker-anchor-rail {height:12px;}
+.motion-keyframes-marker-rail {height:44px;}
+.motion-keyframes-marker-anchor-rail::before,.motion-keyframes-marker-rail::before {content:'';position:absolute;left:0;right:0;top:50%;height:2px;background:currentColor;opacity:.4;pointer-events:none;}
 .motion-keyframes-marker {position:absolute;top:50%;width:7px;height:7px;border-radius:1px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg);}
+.motion-keyframes-marker-handle {position:absolute;top:0;width:44px;height:44px;box-sizing:border-box;transform:translateX(-50%);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;border:1px solid currentColor;border-radius:6px;color:inherit;background:var(--panel,var(--panel-bg,Canvas));font:inherit;font-size:10px;font-weight:600;line-height:1.15;text-align:center;cursor:ew-resize;user-select:none;touch-action:none;font-variant-numeric:tabular-nums;}
+.motion-keyframes-marker-handle::before {content:'';width:8px;height:8px;background:currentColor;transform:rotate(45deg);border-radius:1px;flex-shrink:0;}
+.motion-keyframes-marker-handle:focus-visible {outline:2px solid currentColor;outline-offset:2px;z-index:1;}
+.motion-keyframes-marker-handle[data-motion-marker-dragging='1'] {cursor:grabbing;outline:2px solid currentColor;z-index:1;}
+.motion-keyframes-marker-handle[aria-disabled='true'] {cursor:default;opacity:.6;touch-action:auto;}
+.motion-keyframes-marker-handle[hidden] {display:none!important;}
 .motion-keyframes-scale {display:flex;justify-content:space-between;font-size:10px;}
 .motion-keyframes-frames {display:grid;gap:8px;list-style:none;padding:0;margin:0;}
 .motion-keyframes-frame {display:grid;gap:6px;min-width:0;padding:7px;border:1px solid var(--border, rgb(140 140 140 / .25));border-radius:5px;}

@@ -459,7 +459,7 @@ test('mapped pins perform a bounded historical three-way merge, retain local res
   assert.equal(activePage(reloaded).nodes[id].component.revision,3);
 });
 
-test('three-way pin merge blocks conflicting fields, changed structure, historical scope and legacy dirty references atomically',()=>{
+test('three-way pin merge blocks conflicting fields, source/type loss, historical scope and legacy dirty references atomically',()=>{
   const entry=libraryEntry(source().snapshot),state=stateAtSite(),id=linked(state,entry);
   const title=below(activePage(state),id).find(n=>n.type==='heading'),sourceId=Object.values(entry.snapshot.clipboard.nodes).find(n=>n.type==='heading').id;
   command(state,'content.properties.set',{nodeId:title.id,patch:{text:'Helyi érték'}});
@@ -470,7 +470,12 @@ test('three-way pin merge blocks conflicting fields, changed structure, historic
   const equal=libraryEntry(mutate(entry.snapshot,s=>s.clipboard.nodes[sourceId].props.text='Helyi érték'),2,entry.id);
   const e=compareLibraryInstance(state.document,id,equal,entry);assert.equal(e.canRefresh,true,e.reason);assert.equal(e.mergeSummary.agreed,1);
   const structural=libraryEntry(mutate(entry.snapshot,(s,root)=>{const extra=createNode('text',{parentId:root.id,props:{text:'Új'}});root.children.push(extra.id);s.clipboard.nodes[extra.id]=extra;}),2,entry.id);
-  assert.equal(compareLibraryInstance(state.document,id,structural,entry).canRefresh,false);
+  assert.equal(compareLibraryInstance(state.document,id,structural,entry).canRefresh,true,'independent master insertion is safe');
+  const deletion=libraryEntry(mutate(entry.snapshot,s=>{const title=s.clipboard.nodes[sourceId];s.clipboard.nodes[title.parentId].children=s.clipboard.nodes[title.parentId].children.filter(child=>child!==sourceId);delete s.clipboard.nodes[sourceId];}),2,entry.id);
+  const deleted=compareLibraryInstance(state.document,id,deletion,entry);assert.equal(deleted.canRefresh,false);assert.equal(deleted.conflictCount,1);assert.match(deleted.conflicts[0],/szerkezet.törölt/);
+  unchanged(state,()=>command(state,'block.refresh-library',{nodeId:id,entry:deletion,baseEntry:entry,expectedSource:deleted.expectation,confirm:true}),/ütközik/);
+  const retyped=libraryEntry(mutate(entry.snapshot,s=>{const t=s.clipboard.nodes[sourceId];s.clipboard.nodes[sourceId]=createNode('text',{id:t.id,parentId:t.parentId,name:t.name,props:{text:'Típusváltás'}})}),2,entry.id);
+  const typeChange=compareLibraryInstance(state.document,id,retyped,entry);assert.equal(typeChange.canRefresh,false);assert.match(typeChange.conflicts[0],/szerkezet.típus/);
   const foreign={...entry,snapshot:{...entry.snapshot,clipboard:{...entry.snapshot.clipboard,siteId:'foreign'}}};
   assert.equal(compareLibraryInstance(state.document,id,equal,foreign).canRefresh,false);
   const targetForeign={...equal,snapshot:{...equal.snapshot,clipboard:{...equal.snapshot.clipboard,siteId:'foreign'}}};
@@ -487,4 +492,77 @@ test('three-way pin merge blocks conflicting fields, changed structure, historic
   const ref=activePage(state).nodes[id].component;ref.version=1;delete ref.sourceMap;
   const legacy=getLibraryInstanceState(state.document,id);assert.equal(legacy.linked,true);assert.equal(legacy.canMerge,false);
   assert.equal(compareLibraryInstance(state.document,id,equal,entry).canRefresh,false);
+});
+
+
+// A reusable master with multiple sibling containers provides stable source IDs
+// for independently reparented, retained, added, removed and reordered nodes.
+function structuralFixture(){
+ const master=stateAtSite();
+ const add=(type,parentId,name,props={})=>{command(master,'element.add',{type,parentId,name,props,authored:true});return master.selection.primaryId;};
+ const root=add('section',activePage(master).rootId,'Mester'),left=add('container',root,'Bal'),right=add('container',root,'Jobb');
+ const title=add('heading',left,'Cím',{text:'Mester cím',level:2}),discard=add('text',left,'Törölhető',{text:'Régi tartalom'}),a=add('button',right,'A',{text:'A'}),b=add('text',right,'B',{text:'B'});
+ activePage(master).nodes[a].interactions=[{schemaVersion:1,event:'click',action:'scroll-to',targetId:title}];
+ const entry=libraryEntry(captureEditorBlock(master.document,root)),newSourceId='new-source-text';
+ const next=libraryEntry(mutate(entry.snapshot,s=>{const nodes=s.clipboard.nodes;
+  nodes[left].children=[newSourceId];nodes[right].children=[b,a,title];nodes[title].parentId=right;delete nodes[discard];
+  nodes[newSourceId]=createNode('text',{id:newSourceId,parentId:left,name:'Új',props:{text:'Új tartalom'}});
+  nodes[a].style.color='#ff0000';nodes[a].interactions[0].targetId=newSourceId;
+ }),2,entry.id);
+ return {entry,next,root,left,right,title,discard,a,b,newSourceId};
+}
+
+test('dirty mapped pin safely adopts structural master additions/removals/reparent/reorder while retaining node IDs and local fields, with exact CAS and undo',()=>{
+ const {entry,next,left,right,title,discard,a,b,newSourceId}=structuralFixture(),state=stateAtSite(),id=linked(state,entry),other=linked(state,entry);
+ const oldMap=structuredClone(activePage(state).nodes[id].component.sourceMap),page=activePage(state);
+ const originalOther=structuredClone(below(page,other));
+ command(state,'content.properties.set',{nodeId:oldMap[title],patch:{text:'Helyi főcím'}});
+ command(state,'responsive.set',{nodeId:oldMap[b],device:'mobile',patch:{fontSize:'32px'}});
+ command(state,'selection.set',{ids:[id],primaryId:id});
+ const beforeCollision=compareLibraryInstance(state.document,id,next,entry);assert.equal(beforeCollision.canRefresh,true,beforeCollision.reason);
+ assert.deepEqual(beforeCollision.structuralSummary,{added:1,removed:1,reparented:1,reorderedParents:1});
+ assert.equal(beforeCollision.mergeSummary.preserved,2);assert.equal(beforeCollision.mergeSummary.masterApplied,1);
+ assert.deepEqual(compareLibraryInstance(state.document,id,next,entry).expectation,beforeCollision.expectation,'comparison is deterministic, including new IDs');
+ // Deliberately create a valid unrelated node with the reserved candidate ID,
+ // without changing the compare revision: the exact structural map fence still
+ // rejects the stale expectation and the new plan collision-probes safely.
+ const livePage=activePage(state),collisionId=beforeCollision.expectation.mergedSourceMap[newSourceId],outside=createNode('text',{id:collisionId,parentId:livePage.rootId,props:{text:'Nem érintett'}});
+ livePage.nodes[outside.id]=outside;livePage.nodes[livePage.rootId].children.push(outside.id);
+ unchanged(state,()=>command(state,'block.refresh-library',{nodeId:id,entry:next,baseEntry:entry,expectedSource:beforeCollision.expectation,confirm:true}),/változott/);
+ const comparison=compareLibraryInstance(state.document,id,next,entry),mapping=comparison.expectation.mergedSourceMap,newId=mapping[newSourceId];
+ assert.notEqual(newId,collisionId);assert.equal(comparison.canRefresh,true,comparison.reason);
+ assert.deepEqual(Object.fromEntries(Object.entries(mapping).filter(([sourceId])=>sourceId!==newSourceId)),Object.fromEntries(Object.entries(oldMap).filter(([sourceId])=>sourceId!==discard)));
+ const action={nodeId:id,entry:next,baseEntry:entry,expectedSource:comparison.expectation,confirm:true};
+ const before=structuredClone(state.document),past=state.history.past.length;
+ command(state,'block.refresh-library',action);
+ const afterPage=activePage(state),nodes=afterPage.nodes;
+ assert.equal(nodes[oldMap[discard]],undefined);assert.equal(nodes[newId].props.text,'Új tartalom');assert.equal(nodes[newId].parentId,oldMap[left]);
+ assert.deepEqual(nodes[oldMap[left]].children,[newId]);assert.deepEqual(nodes[oldMap[right]].children,[oldMap[b],oldMap[a],oldMap[title]]);
+ assert.equal(nodes[oldMap[title]].parentId,oldMap[right]);assert.equal(nodes[oldMap[title]].props.text,'Helyi főcím');assert.equal(nodes[oldMap[b]].responsive.mobile.fontSize,'32px');assert.equal(nodes[oldMap[a]].style.color,'#ff0000');assert.equal(nodes[oldMap[a]].interactions[0].targetId,newId,'master internal references map to the newly allocated ID');
+ assert.equal(nodes[collisionId].props.text,'Nem érintett');assert.deepEqual(below(afterPage,other),originalOther);
+ assert.deepEqual(nodes[id].component.sourceMap,mapping);assert.equal(nodes[id].component.revision,2);assert.equal(getLibraryInstanceState(state.document,id).canMerge,true);
+ assert.equal(state.history.past.length,past+1);assert.equal(state.persistence.dirty,true);assert.doesNotThrow(()=>validatePageForPublication(afterPage));
+ const after=structuredClone(state.document);command(state,'history.undo');assert.deepEqual(state.document,before);command(state,'history.redo');assert.deepEqual(state.document,after);
+ // Re-open the persisted pin; the next revision uses the newly recorded map
+ // and preserves the same local override and new local ID.
+ const reloaded=createEditorState(JSON.parse(JSON.stringify(state.document)));command(reloaded,'selection.set',{ids:[id],primaryId:id});
+ const v3=libraryEntry(mutate(next.snapshot,s=>s.clipboard.nodes[newSourceId].props.text='Következő mester'),3,entry.id),c3=compareLibraryInstance(reloaded.document,id,v3,next);
+ assert.equal(c3.canRefresh,true,c3.reason);command(reloaded,'block.refresh-library',{nodeId:id,entry:v3,baseEntry:next,expectedSource:c3.expectation,confirm:true});
+ assert.equal(activePage(reloaded).nodes[newId].props.text,'Következő mester');assert.equal(activePage(reloaded).nodes[oldMap[title]].props.text,'Helyi főcím');
+});
+
+test('structural merge refuses local hierarchy conflicts, deleted overrides, foreign scope and unsafe incoming references atomically',()=>{
+ const {entry,next,left,right,title,discard,a}=structuralFixture();
+ const run=change=>{const state=stateAtSite(),nodeId=linked(state,entry),map=activePage(state).nodes[nodeId].component.sourceMap;command(state,'content.properties.set',{nodeId:map[title],patch:{text:'Helyi érték'}});change(state,map,nodeId);command(state,'selection.set',{ids:[nodeId],primaryId:nodeId});const c=compareLibraryInstance(state.document,nodeId,next,entry);assert.equal(c.canRefresh,false);unchanged(state,()=>command(state,'block.refresh-library',{nodeId,entry:next,baseEntry:entry,expectedSource:c.expectation,confirm:true}));return c;};
+ assert.match(run((state,map)=>command(state,'content.properties.set',{nodeId:map[discard],patch:{text:'Helyi törlendő érték'}})).conflicts[0],/törölt/);
+ assert.match(run((state,map)=>{activePage(state).nodes[map[left]].children.reverse()}).reason,/helyi szerkezete/);
+ assert.match(run((state,map)=>{const nodes=activePage(state).nodes;nodes[map[left]].children=nodes[map[left]].children.filter(id=>id!==map[title]);nodes[map[right]].children.push(map[title]);nodes[map[title]].parentId=map[right];}).reason,/helyi szerkezete/);
+ assert.match(run((state,map)=>{activePage(state).nodes[map[discard]].locked=true}).reason,/zárolt/);
+ assert.match(run((state,map)=>{activePage(state).nodes[map[a]].interactions[0].targetId=map[discard]}).reason,/kapcsolatai változtak/);
+ assert.match(run((state,map)=>{const page=activePage(state);const outside=createNode('button',{parentId:page.rootId,props:{text:'Ugrás'},interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:map[discard]}]});page.nodes[outside.id]=outside;page.nodes[page.rootId].children.push(outside.id)}).reason,/oldalinterakció/);
+ assert.match(run(state=>{activePage(state).nodes[state.selection.primaryId].accessibility.anchorId='helyi-horgony'}).reason,/horgonyazonosító/);
+ const unrelated=stateAtSite(),unrelatedPin=linked(unrelated,entry);const map=activePage(unrelated).nodes[unrelatedPin].component.sourceMap;command(unrelated,'content.properties.set',{nodeId:map[title],patch:{text:'Helyi érték'}});
+ const independent=libraryEntry(source().snapshot,2,entry.id);const unrelatedResult=compareLibraryInstance(unrelated.document,unrelatedPin,independent,entry);assert.equal(unrelatedResult.canRefresh,false);assert.match(unrelatedResult.reason,/összes forrásazonosítója/);
+ const foreign=stateAtSite('other-site'),foreignEntry={...entry,snapshot:{...entry.snapshot,clipboard:{...entry.snapshot.clipboard,siteId:'other-site'}}},foreignId=linked(foreign,foreignEntry);
+ assert.throws(()=>compareLibraryInstance(foreign.document,foreignId,next,foreignEntry),/webhelyen/);
 });

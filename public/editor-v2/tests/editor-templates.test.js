@@ -295,9 +295,9 @@ test('cross-site template files remove the source site binding and reject tenant
  assert.throws(()=>createSavedTemplateTransfer({...source,document:withProvider},'site-a','portable'));
 });
 
-import {captureEditorBlock} from '../core/editor-blocks.js?v=20261208-editor-d-next-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261208-editor-d-next-v1';
-import {execute} from '../core/commands.js?v=20261208-editor-d-next-v1';
+import {captureEditorBlock} from '../core/editor-blocks.js?v=20261208-editor-d-deep-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261208-editor-d-deep-v1';
+import {execute} from '../core/commands.js?v=20261208-editor-d-deep-v1';
 test('portable page template exports detach a same-site pinned component but never accept foreign or live imported pins',()=>{
  const sourceDocument=createDocument(createPage({id:'source',name:'Forrás',slug:'forras'}),{modern:true});sourceDocument.siteId='site-a';
  const master=createEditorState(sourceDocument);

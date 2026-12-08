@@ -1168,6 +1168,11 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   add(prefix+'Tabs','tabs',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom'},{label:'Második',content:'Második tartalom'}]}}:{items:[{title:'Első',text:'Első tartalom'},{title:'Második',text:'Második tartalom'}]},legacy?root:section);
   add(prefix+'Carousel','carousel',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom',src:'',alt:''},{label:'Második',content:'Második tartalom',src:'',alt:''},{label:'Harmadik',content:'Harmadik tartalom',src:'',alt:''}]}}:{items:[{src:'/first.jpg',alt:'Első'},{src:'/second.jpg',alt:'Második'},{src:'/third.jpg',alt:'Harmadik'}]});
  }
+ add('thumbnailCarousel','carousel',true,{ariaLabel:'Képes diaválasztó',items:[
+  {src:'/assets/sanci-v3/shop-photo-hoodie-front.webp',alt:'Elölnézet',pickerLabel:'Elöl'},
+  {src:'/assets/sanci-v3/shop-photo-hoodie-back.webp',alt:'Hátulnézet',pickerLabel:'Hátul'},
+  {src:'/assets/sanci-v3/shop-photo-hoodie-mark.webp',alt:'Logó részlete',pickerLabel:'Logó'}
+ ]});
  let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
  const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
  const server=createServer(async(req,res)=>{
@@ -1186,11 +1191,12 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
   const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
   if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
-  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
- t.after(async()=>{server.closeAllConnections();await browser.close();await new Promise(done=>server.close(done));});
+ let browser;
+ t.after(async()=>{server.closeAllConnections();await browser?.close();await new Promise(done=>server.close(done));});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
  await live.emulateMedia({reducedMotion:'reduce'});
  const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
@@ -1213,6 +1219,15 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   const canvasRotation=editor.locator(`.node[data-node-id="${ids[profile+'Carousel']}"] [data-carousel-rotation]`);await canvasRotation.waitFor();
   assert.match(await canvasRotation.textContent(),/indítása|csökkentett mozgás/,'authoring does not implicitly start motion');
  }
+ await select('thumbnailCarousel');
+ await modernField('slidePicker').locator('input').check();
+ await modernField('pickerStyle').locator('select').selectOption('thumbnails');
+ const editorThumbnail=editor.locator(`.node[data-node-id="${ids.thumbnailCarousel}"] [data-carousel-picker-style="thumbnails"]`);
+ await editorThumbnail.waitFor();
+ assert.equal(await editorThumbnail.getByRole('button',{name:'Hátul',exact:true}).locator('img').getAttribute('alt'),'');
+ await editorThumbnail.getByRole('button',{name:'Hátul',exact:true}).press('Enter');
+ await editorThumbnail.locator('[data-carousel-pill-index="1"][aria-current="true"]').waitFor();
+ assert.equal(await editor.locator('dialog.creator-lightbox[open]').count(),0,'canvas thumbnail selection does not open the lightbox');
  assert.equal(posts.length,0,'component configuration edits never save or publish automatically');
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
  assert.equal(posts.at(-1).publish,false);
@@ -1222,13 +1237,18 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   assert.equal(saved(profile,'Tabs').tabActivation,'manual');assert.equal(saved(profile,'Carousel').slidePicker,true);assert.equal(saved(profile,'Carousel').wrapNavigation,profile==='modern');
  }
  for(const profile of ['modern','legacy']){assert.equal(saved(profile,'Carousel').autoRotate,true);assert.equal(saved(profile,'Carousel').rotationSeconds,'5');}
+ assert.equal(draft.pages[pageId].nodes[ids.thumbnailCarousel].props.pickerStyle,'thumbnails');
+ assert.equal(draft.pages[pageId].nodes[ids.thumbnailCarousel].props.slidePicker,true);
  await live.goto(base+'/p/test');await live.locator('[data-node-id="'+ids.modernTable+'"]').waitFor();
+ assert.equal(await live.locator('[data-carousel-picker-style="thumbnails"]').count(),0,'draft Save does not expose a public thumbnail picker');
  assert.equal(await live.locator('[data-carousel-rotation]').count(),0,'draft Save does not enable public rotation');
  assert.equal(await live.locator('[data-content-sort-column]').count(),0,'draft Save leaves public table interactivity unchanged');
  assert.equal(await live.locator('[data-tab-activation="manual"]').count(),0,'draft Save leaves public tab mode unchanged');
  await editor.reload();await select('modernTabs');assert.equal(await modernField('tabActivation').locator('select').inputValue(),'manual','reopening the draft shows the persisted options');
  await select('modernCarousel');assert.equal(await modernField('autoRotate').locator('input').isChecked(),true);assert.equal(await modernField('rotationSeconds').locator('select').inputValue(),'5');
  await select('legacyCarousel');assert.equal(await legacyField('autoRotate').locator('input').isChecked(),true);assert.equal(await legacyField('rotationSeconds').locator('select').inputValue(),'5');
+ await select('thumbnailCarousel');assert.equal(await modernField('pickerStyle').locator('select').inputValue(),'thumbnails');
+ assert.equal(await editorThumbnail.getByRole('button').count(),3,'thumbnail layout persists after draft reload');
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
  assert.equal(posts.at(-1).publish,true);
  await live.reload();
@@ -1265,6 +1285,26 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
    await carousel.locator('[data-structured-carousel]').press('Home');assert.equal(await counter.textContent(),'1 / 3');assert.equal(await picker.inputValue(),'0');
   }
  }
+ // The public thumbnail picker is a native labelled button group on mobile.
+ const thumbnail=liveNode('thumbnailCarousel'),group=thumbnail.getByRole('group',{name:'Képes diaválasztó – kép kiválasztása',exact:true});
+ const thumbButtons=group.getByRole('button'),back=group.getByRole('button',{name:'Hátul',exact:true});
+ await group.scrollIntoViewIfNeeded();
+ assert.equal(await thumbButtons.count(),3);
+ assert.equal(await group.locator('img[alt=""]').count(),3);
+ await live.waitForFunction(id=>[...document.querySelectorAll(`[data-node-id="${id}"] [data-carousel-picker-style] img`)].every(image=>image.complete&&image.naturalWidth>0),ids.thumbnailCarousel);
+ await back.locator('img').tap();
+ await group.locator('[data-carousel-pill-index="1"][aria-current="true"]').waitFor();
+ assert.equal(await thumbnail.locator('[data-carousel-status]').textContent(),'2 / 3');
+ assert.equal(await live.locator('dialog.creator-lightbox[open]').count(),0,'a nested thumbnail image tap selects the corresponding slide, not the lightbox');
+ await back.press('End');
+ await group.locator('[data-carousel-pill-index="2"][aria-current="true"]').waitFor();
+ assert.equal(await group.getByRole('button',{name:'Logó',exact:true}).evaluate(el=>document.activeElement===el),true);
+ assert.equal(await thumbnail.locator('[data-carousel-status]').textContent(),'3 / 3');
+ await thumbButtons.nth(2).press('Home');
+ await group.locator('[data-carousel-pill-index="0"][aria-current="true"]').waitFor();
+ assert.equal(await thumbnail.locator('[data-carousel-status]').textContent(),'1 / 3');
+ assert.equal(await liveNode('modernCarousel').locator('[data-carousel-status]').textContent(),'1 / 3','separate Carousel state is unaffected');
+ assert.equal(await group.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&[...el.querySelectorAll('button')].every(button=>button.getBoundingClientRect().height>=44)),true,'thumbnail controls wrap and stay usable at the mobile width');
  // Deep link for the containing section must not override its descendant tab.
  await live.goto(base+'/p/test?creator-tab='+encodeURIComponent(ids.modernTabs+':1')+'&creator-tab='+encodeURIComponent(ids.section+':0'));
  assert.equal(await liveNode('modernTabs').getByRole('tab').nth(1).getAttribute('aria-selected'),'true');

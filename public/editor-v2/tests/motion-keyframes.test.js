@@ -529,3 +529,100 @@ test('EDT-040 M2 finite repeats use total active scrub duration and total cooldo
   o.win.fire('pageshow');assert.equal(o.animations.length,1,'on-load is not restarted on bfcache restore');close();
   assert.equal(o.win.count()+o.root.count()+o.doc.count()+o.media.count(),0);
 });
+
+test('EDT-040 exact visual retiming preserves anchored order, tracks and curves, responsive inheritance and one atomic undo',async()=>{
+  const {motionFrameOffsetBounds,retimeMotionFrame,motionAnimationFrames,motionTimelineMarkers}=await import('../core/motion-keyframes.js');
+  const {createEditorState,activePage}=await import('../core/state.js');
+  const {execute}=await import('../core/commands.js');
+  const value={...defaultMotionKeyframes(),duration:500,delay:150,playback:{iterations:3,direction:'alternate'},
+    frames:[defaultMotionKeyframes().frames[0],{...neutralMotionFrame(20),x:16,segment:{easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}}},{...neutralMotionFrame(60),opacity:.8},neutralMotionFrame(100)]};
+  const before=structuredClone(value);
+  assert.deepEqual(motionFrameOffsetBounds(value,1),{min:1,max:59});
+  assert.deepEqual(motionFrameOffsetBounds(value,2),{min:21,max:99});
+  for(const index of [0,3,-1,1.5,undefined])assert.equal(motionFrameOffsetBounds(value,index),null);
+  for(const unsafe of [0,60,100,-1,NaN,Infinity,'35',35.5])assert.equal(retimeMotionFrame(value,1,unsafe),null);
+  const cramped={...value,frames:[neutralMotionFrame(0),neutralMotionFrame(1),neutralMotionFrame(2),neutralMotionFrame(100)]};
+  assert.deepEqual(motionFrameOffsetBounds(cramped,1),{min:1,max:1});assert.equal(retimeMotionFrame(cramped,1,2),null);
+  const malformed=structuredClone(value);malformed.frames[1].offset=60;
+  assert.equal(motionFrameOffsetBounds(malformed,1),null);assert.equal(retimeMotionFrame(malformed,1,35),null);
+  const moved=retimeMotionFrame(value,1,35);
+  assert.deepEqual(moved.frames.map(x=>x.offset),[0,35,60,100]);assert.deepEqual(moved.frames[1],{...value.frames[1],offset:35});
+  assert.notEqual(moved.frames[1].segment.curve,value.frames[1].segment.curve);assert.deepEqual(value,before);
+  assert.deepEqual(motionAnimationFrames(moved).map(x=>x.offset),[0,.35,.60,1]);
+  assert.deepEqual(motionTimelineMarkers(moved).filter(x=>x.offset===35).map(x=>x.time),[325,975,1325]);
+  const state=createEditorState();
+  execute(state,{type:'element.add',payload:{type:'heading'}});const nodeId=state.selection.primaryId;
+  const read=()=>activePage(state).nodes[nodeId],send=(device,value)=>execute(state,{type:'motion.keyframes.set',payload:{nodeId,device,value}});
+  send('desktop',value);const history=state.history.past.length;
+  send('mobile',moved);assert.equal(state.history.past.length,history+1);
+  assert.deepEqual(resolveMotionKeyframes(read(),'tablet').timeline,before);
+  assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,moved);
+  execute(state,{type:'history.undo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,before);
+  execute(state,{type:'history.redo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,moved);
+  const document=structuredClone(state.document);assert.throws(()=>send('mobile',malformed),/Kulcskockás animáció/);assert.deepEqual(state.document,document);
+  execute(state,{type:'element.lock.set',payload:{nodeId,locked:true}});assert.throws(()=>send('desktop',moved));
+  assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,before);
+});
+
+test('EDT-040 real Inspector marker controller preserves focus and local drafts, clamps pointer/keyboard, and cancels all transient gestures',async t=>{
+  const {renderMotionKeyframesInspector}=await import('../ui/motion-keyframes.js');
+  class Surface extends MotionSurface{
+    constructor(tag,doc){super();this.tagName=tag;this.ownerDocument=doc;this.children=[];this.dataset={};this.style={};this.attrs={};this.classList={toggle(){}};this.value='';this.textContent='';this.isConnected=true;this.rect={left:10,width:100};this.captured=null;}
+    get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
+    get firstElementChild(){return this.children[0]||null;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){for(const child of this.children)child.disconnect();this.children=children;}
+    disconnect(){this.isConnected=false;for(const c of this.children)c.disconnect();}
+    setAttribute(key,value){this.attrs[key]=String(value);}
+    getBoundingClientRect(){return this.rect;}
+    setPointerCapture(id){this.captured=id;}
+    hasPointerCapture(id){return this.captured===id;}
+    releasePointerCapture(id){if(this.captured===id)this.captured=null;}
+    focus(){this.ownerDocument.activeElement=this;}
+  }
+  const doc=new MotionSurface(),win=new MotionSurface();doc.defaultView=win;doc.hidden=false;
+  doc.createElement=tag=>new Surface(tag,doc);doc.createElementNS=(ns,tag)=>new Surface(tag,doc);
+  const prior=globalThis.document;globalThis.document=doc;t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;});
+  const value={...defaultMotionKeyframes(),frames:[defaultMotionKeyframes().frames[0],{...neutralMotionFrame(20),x:16},{...neutralMotionFrame(60),opacity:.8},neutralMotionFrame(100)]};
+  const original=set(sampleNode(),'desktop',value),before=structuredClone(original),patches=[],otherPatches=[];
+  const panel=renderMotionKeyframesInspector(original,'desktop',{onSet:x=>patches.push(x)});
+  const other=renderMotionKeyframesInspector(original,'desktop',{onSet:x=>otherPatches.push(x)});
+  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(root,key,value)=>walk(root,e=>e.dataset?.[key]===value)[0];
+  const marker=one(panel,'motionKeyframeMarker','1'),second=one(panel,'motionKeyframeMarker','2'),rail=one(panel,'motionKeyframeRail','1');
+  const row=one(panel,'motionKeyframeIndex','1'),offset=one(row,'motionKeyframeField','offset'),apply=one(panel,'motionKeyframesAction','apply');
+  const body=walk(panel,el=>el.className==='motion-keyframes-body')[0],status=one(panel,'motionKeyframesStatus','1');
+  assert.equal(walk(panel,el=>el.attrs.role==='slider').length,2,'endpoints are fixed');
+  assert.deepEqual([marker.attrs['aria-valuemin'],marker.attrs['aria-valuemax'],marker.attrs['aria-valuenow'],marker.tabIndex],['1','59','20',0]);
+  const key=(name,extra={})=>marker.onkeydown({key:name,preventDefault(){},stopPropagation(){},...extra});
+  key('ArrowRight');assert.equal(offset.value,'21');key('ArrowUp',{shiftKey:true});assert.equal(offset.value,'31');
+  key('End');assert.equal(offset.value,'59');assert.equal(second.attrs['aria-valuemin'],'60');
+  key('Home');assert.equal(offset.value,'1');key('PageUp');assert.equal(offset.value,'11');
+  assert.equal(marker.style.left,'11%');assert.equal(marker.attrs['aria-valuenow'],'11');
+  assert.equal(one(panel,'motionKeyframeMarker','1'),marker,'refresh must not replace the control');
+  assert.equal(one(other,'motionKeyframeMarker','1').attrs['aria-valuenow'],'20','colliding node IDs in separate panels are isolated');
+  const evt=(clientX=21,pointerId=7,extra={})=>({clientX,pointerId,button:0,buttons:1,pointerType:'mouse',isPrimary:true,preventDefault(){},stopPropagation(){},...extra});
+  marker.onpointerdown(evt());assert.equal(marker.captured,7);assert.equal(doc.activeElement,marker);
+  marker.onpointermove(evt(100,8));assert.equal(offset.value,'11','another pointer is ignored');
+  marker.onpointermove(evt(100));assert.equal(offset.value,'59');assert.equal(marker.dataset.motionMarkerDragging,'1');key('Escape');
+  assert.equal(offset.value,'11');assert.equal(marker.captured,null);assert.match(status.textContent,/megszakítva/);assert.equal(doc.count()+win.count(),0);
+  for(const cancel of [
+    ()=>marker.onpointercancel(evt()),()=>doc.fire('lostpointercapture',evt()),()=>win.fire('blur'),
+    ()=>{doc.hidden=true;doc.fire('visibilitychange');doc.hidden=false;},
+    ()=>{rail.rect.width=120;marker.onpointermove(evt(44));rail.rect.width=100;}
+  ]){
+    marker.onpointerdown(evt());marker.onpointermove(evt(44));assert.equal(offset.value,'34');cancel();assert.equal(offset.value,'11');assert.equal(marker.captured,null);assert.equal(doc.count()+win.count(),0);
+  }
+  marker.onpointerdown(evt());marker.onpointerup(evt(45,7,{buttons:0}));
+  assert.equal(offset.value,'35');assert.equal(marker.attrs['aria-valuenow'],'35');assert.equal(marker.captured,null);assert.equal(doc.count()+win.count(),0);
+  assert.equal(patches.length,0);assert.deepEqual(original,before);assert.equal(otherPatches.length,0);
+  apply.onclick();assert.equal(patches.length,1);assert.deepEqual(patches[0].frames.map(x=>x.offset),[0,35,60,100]);assert.deepEqual(patches[0].frames[1],{...value.frames[1],offset:35});
+  offset.value='60';body.oninput();assert.equal(marker.attrs['aria-disabled'],'true');apply.onclick();assert.equal(patches.length,1);assert.match(status.textContent,/egyediek/);
+  offset.value='35';body.oninput();assert.equal(marker.attrs['aria-disabled'],'false');assert.equal(marker.tabIndex,0);
+  const locked=renderMotionKeyframesInspector(original,'desktop',{locked:true,onSet:x=>patches.push(x)}),lockedMarker=one(locked,'motionKeyframeMarker','1');
+  assert.equal(lockedMarker.attrs['aria-disabled'],'true');lockedMarker.onpointerdown(evt());assert.equal(lockedMarker.captured,null);
+  lockedMarker.onkeydown({key:'ArrowRight'});assert.equal(lockedMarker.attrs['aria-valuenow'],'20');
+  const discard=one(panel,'motionKeyframesAction','discard');discard.onclick();
+  assert.equal(one(panel,'motionKeyframeMarker','1').attrs['aria-valuenow'],'20');assert.equal(patches.length,1,'discard is local');
+  apply.onclick();assert.equal(patches.length,1,'old draw generation cannot commit');
+  panel.disconnect();marker.onpointerdown(evt());one(panel,'motionKeyframesAction','apply').onclick();assert.equal(patches.length,1,'stale detached inspector cannot commit matching logical ID');
+});
