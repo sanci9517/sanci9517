@@ -241,7 +241,7 @@ type ViewerStatus="not_joined"|"waiting"|"left"|"called";
 type QueueCounts=ReturnType<typeof queueCounts>;
 type ViewerState={state:ParticipationState;status:ViewerStatus;position:number|null;roleAllowed:boolean;count:number;queue:QueueCounts|null};
 type ViewerRow={status:string;opened_at:number;deadline_at:number|null;capacity:number;required_role:RequiredRole;participant_status:ViewerStatus|null;
-  position:number|null;waiting_count:number;eligible_count:number|null;stream_type:string|null};
+  position:number|null;waiting_count:number;eligible_count:number|null;stream_type:string|null;participant_event_at:number|null};
 const roleBit=(role:RequiredRole)=>({all:0,subscriber:1,vip:2,moderator:4}[role]);
 function projectedPhase(row:{status:string;deadline_at:number|null;stream_type:string|null},now:number,channelReady:boolean):ParticipationState{
   return row.status!=="open"||(row.deadline_at!==null&&row.deadline_at<=now)?"closed":
@@ -259,7 +259,7 @@ export async function readCommunityViewerState(db:D1Database,site:string,kind:Ki
 }
 function viewerStateQuery(site:string,kind:Kind,userId:string,channelId:string,now:number,target?:string){
   const sql=`SELECT r.status,r.opened_at,r.deadline_at,COALESCE(o.capacity,${roundLimit}) AS capacity,
-    COALESCE(o.required_role,'all') AS required_role,e.status AS participant_status,
+    COALESCE(o.required_role,'all') AS required_role,e.status AS participant_status,e.event_at AS participant_event_at,
     CASE WHEN e.status='waiting' THEN 1+(SELECT COUNT(*) FROM community_entries q
       WHERE q.round_id=r.id AND q.status='waiting' AND (q.joined_at<e.joined_at OR (q.joined_at=e.joined_at AND q.participant_id<e.participant_id))) ELSE NULL END AS position,
     (SELECT COUNT(*) FROM community_entries q WHERE q.round_id=r.id AND q.status='waiting') AS waiting_count,
@@ -284,24 +284,25 @@ function projectViewerState(row:ViewerRow|null,kind:Kind,badges:readonly string[
 /** Exact, current live-round read only; never falls back to another round.
  * The managed caller binds the opaque proof to its own signed viewer and
  * activation; the final claim compares the same canonical projection in SQL. */
-export type TargetedCommunityQueueProof=Readonly<{siteId:string;channelId:string;roundId:string;userId:string;state:ViewerState}>;
-const queueProofs=new WeakMap<TargetedCommunityQueueProof,ViewerRow>();
-export async function readTargetedCommunityQueue(db:D1Database,siteId:string,channelId:string,roundId:string,userId:string,badges:readonly string[],now:number):Promise<TargetedCommunityQueueProof|null>{
+export type QueueOperation="position"|"join"|"leave";
+export type TargetedCommunityQueueProof=Readonly<{siteId:string;channelId:string;roundId:string;userId:string;operation:QueueOperation;state:ViewerState}>;
+const queueProofs=new WeakMap<TargetedCommunityQueueProof,{row:ViewerRow;badges:readonly string[]}>();
+export async function readTargetedCommunityQueue(db:D1Database,siteId:string,channelId:string,roundId:string,userId:string,badges:readonly string[],now:number,operation:QueueOperation="position"):Promise<TargetedCommunityQueueProof|null>{
   const query=viewerStateQuery(siteId,"game",userId,channelId,now,roundId);
   const row=await db.prepare(query.sql).bind(...query.args).first<ViewerRow>();
   const state=projectViewerState(row,"game",badges,now);
-  if(!row||!state||!state.roleAllowed||state.state==="closed"||!state.queue)return null;
+  if(!row||!state||(operation!=="leave"&&!state.roleAllowed)||state.state==="closed"||operation==="join"&&state.state!=="open"||!state.queue)return null;
   Object.freeze(state.queue);Object.freeze(state);
-  const proof=Object.freeze({siteId,channelId,roundId,userId,state});
-  queueProofs.set(proof,row);return proof;
+  const proof=Object.freeze({siteId,channelId,roundId,userId,operation,state});
+  queueProofs.set(proof,{row,badges:Object.freeze([...badges])});return proof;
 }
 export function targetedCommunityQueueFence(proof:TargetedCommunityQueueProof,now:number){
-  const row=queueProofs.get(proof);
+  const row=queueProofs.get(proof)?.row;
   if(!row)return {sql:"0",args:[] as readonly unknown[]};
   const query=viewerStateQuery(proof.siteId,"game",proof.userId,proof.channelId,now,proof.roundId);
   // Compare only the bounded projection, not names, rules, winner or a list
   // of participants. NULL-safe equality handles absent viewers/deadlines.
-  const columns=["status","opened_at","deadline_at","capacity","required_role","participant_status","position","waiting_count","eligible_count","stream_type"] as const;
+  const columns=["status","opened_at","deadline_at","capacity","required_role","participant_status","position","waiting_count","eligible_count","stream_type","participant_event_at"] as const;
   return {sql:`EXISTS(WITH queue_state AS MATERIALIZED(${query.sql}) SELECT 1 FROM queue_state WHERE ${columns.map(c=>c+" IS ?").join(" AND ")})`,
     args:[...query.args,...columns.map(c=>row[c])]};
 }
@@ -332,6 +333,62 @@ export async function readCommunitySlotProjection(db:D1Database,site:string,chan
  * the existing round/receipt transaction atomic with the active bot revision. */
 export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string; callback:string; workspaceUpdatedAt?:number; botConnectionId?:string; channelConnectionId?:string; execution?:PrivateChatbotExecutionBinding };
 type EntryEvent={ site:string; command:Command; id:string; login:string; at:number; now:number; rehearsal:boolean; receipt:string; roundId?:string; chatbotGuard?:ChatbotCommunityGuard; verifiedRoleMask?:number; verifiedBroadcasterId?:string };
+// Single canonical join/leave mutation used by the private bridge and the
+// exact managed claim batch. The caller supplies only server-built predicates.
+function prepareParticipantApply(db:D1Database,v:Pick<EntryEvent,"id"|"login"|"at"|"now">,join:boolean,gate:string,args:readonly unknown[],liveChannel:string|undefined,verifiedRoleMask:number){
+  const streamGate=liveChannel?`AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'
+    AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'`:"";
+  return join?db.prepare(`INSERT INTO community_entries(round_id,participant_id,login,status,joined_at,event_at)
+    SELECT r.id,?,?,'waiting',?,? FROM community_rounds r WHERE ${gate}
+    AND ((SELECT COUNT(*) FROM community_entries WHERE round_id=r.id)<${roundLimit}
+      OR EXISTS(SELECT 1 FROM community_entries WHERE round_id=r.id AND participant_id=?))
+    AND (COALESCE((SELECT CASE required_role WHEN 'all' THEN 0 WHEN 'subscriber' THEN 1 WHEN 'vip' THEN 2
+      WHEN 'moderator' THEN 4 ELSE 8 END FROM community_round_options WHERE round_id=r.id),0) & ?)
+      =COALESCE((SELECT CASE required_role WHEN 'all' THEN 0 WHEN 'subscriber' THEN 1 WHEN 'vip' THEN 2
+      WHEN 'moderator' THEN 4 ELSE 8 END FROM community_round_options WHERE round_id=r.id),0)
+    ${streamGate}
+    ON CONFLICT(round_id,participant_id) DO UPDATE SET status='waiting',login=excluded.login,
+      joined_at=excluded.joined_at,event_at=excluded.event_at
+    WHERE community_entries.status='left' AND community_entries.event_at < excluded.event_at`)
+    .bind(v.id,v.login,v.at,v.at,...args,v.id,verifiedRoleMask&7,...(liveChannel?[...streamArgs(liveChannel,v.now),...streamArgs(liveChannel,v.now,Math.min(v.at,v.now))]:[])):
+    db.prepare(`INSERT INTO community_entries(round_id,participant_id,login,status,joined_at,event_at)
+      SELECT r.id,?,?,'left',?,? FROM community_rounds r WHERE ${gate}
+      AND ((SELECT COUNT(*) FROM community_entries WHERE round_id=r.id)<${roundLimit}
+        OR EXISTS(SELECT 1 FROM community_entries WHERE round_id=r.id AND participant_id=?))
+      ON CONFLICT(round_id,participant_id) DO UPDATE SET status='left',event_at=excluded.event_at
+      WHERE community_entries.status<>'called' AND community_entries.event_at < excluded.event_at`)
+      .bind(v.id,v.login,v.at,v.at,...args,v.id);
+}
+// Managed queue mutations reuse the canonical participant transition, but
+// only after a one-shot managed send claim in the SAME atomic D1 batch.
+// No arbitrary query/guard is accepted from callers.
+type ClaimedQueueReservation={siteId:string;channelUserId:string;userId:string;messageId:string;deliveryId:string;nonce:string;commandId:string;attemptId:string;activationVersion:number;draftRevision:number;reservedAtMs:number;leaseUntilMs:number};
+export function managedCommunityMutationBatch(db:D1Database,proof:TargetedCommunityQueueProof,r:ClaimedQueueReservation,login:string,occurredAt:number,now:number){
+  const trusted=queueProofs.get(proof),row=trusted?.row;
+  if(!trusted||!row||proof.operation==="position"||proof.siteId!==r.siteId||proof.channelId!==r.channelUserId||proof.userId!==r.userId||
+    !/^[A-Za-z0-9_]{1,25}$/u.test(login)||!Number.isSafeInteger(occurredAt)||occurredAt<row.opened_at||occurredAt>now||
+    !Number.isSafeInteger(now)||now<r.reservedAtMs||now>=r.leaseUntilMs||
+    !/^[-a-zA-Z0-9_]{1,128}$/u.test(r.messageId)||!/^[-a-zA-Z0-9_]{1,128}$/u.test(r.deliveryId))return null;
+  const deliveryReceipt="delivery:"+r.deliveryId;
+  // Also recognize the private bridge receipt namespaces during migration.
+  const dedup="NOT EXISTS(SELECT 1 FROM community_chat_receipts WHERE site_id=? AND message_id IN (?,?))";
+  const dedupArgs=[r.siteId,r.messageId,deliveryReceipt];
+  const claim=`EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND message_id=? AND delivery_id=? AND nonce=? AND command_id=? AND attempt_id=? AND activation_version=? AND draft_revision=? AND user_id=? AND reserved_at_ms=? AND lease_until_ms=? AND occurred_at_ms=? AND state='sending' AND lease_until_ms>?)`;
+  const claimArgs=[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.nonce,r.commandId,r.attemptId,r.activationVersion,r.draftRevision,r.userId,r.reservedAtMs,r.leaseUntilMs,occurredAt,now];
+  const gate=`r.site_id=? AND r.kind='game' AND r.rehearsal=0 AND r.id=? AND r.status='open' AND r.opened_at=? AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?) AND ${dedup} AND ${claim}`;
+  const args=[r.siteId,proof.roundId,row.opened_at,occurredAt,now,...dedupArgs,...claimArgs];
+  const apply=prepareParticipantApply(db,{id:r.userId,login:login.toLowerCase(),at:occurredAt,now},proof.operation==="join",gate,args,r.channelUserId,roleMask(trusted.badges));
+  const consume=db.prepare(`INSERT INTO community_chat_receipts(site_id,message_id,expires_at)
+      SELECT ?,ids.id,? FROM (SELECT ? AS id UNION ALL SELECT ?) ids
+      WHERE EXISTS(SELECT 1 FROM community_rounds r WHERE ${gate}) RETURNING message_id`)
+    .bind(r.siteId,now+60*60*1000,r.messageId,deliveryReceipt,...args);
+  const post=viewerStateQuery(proof.siteId,"game",proof.userId,proof.channelId,now,proof.roundId);
+  const read=db.prepare(post.sql).bind(...post.args);
+  return {dedup,dedupArgs,statements:[apply,consume,read],project(result:D1Result<unknown>):ViewerState|null{
+    const value=(result.results?.[0]??null) as ViewerRow|null;
+    return projectViewerState(value,"game",trusted.badges,now);
+  }};
+}
 export async function receiveParticipant(db:D1Database,v:EntryEvent){
   const [kind,join]=commands[v.command];
   // The target round, deadline and idempotence predicates are evaluated by D1, not the client.
@@ -355,28 +412,7 @@ export async function receiveParticipant(db:D1Database,v:EntryEvent){
     ...(v.chatbotGuard ? [v.site,deliveryReceipt,v.chatbotGuard.activeRevision,v.chatbotGuard.subscriptionId,v.chatbotGuard.channelId,v.chatbotGuard.botId,v.chatbotGuard.callback,
       ...(v.chatbotGuard.workspaceUpdatedAt!==undefined?[v.chatbotGuard.workspaceUpdatedAt,v.chatbotGuard.botConnectionId??null,v.chatbotGuard.channelConnectionId??null]:[]),...(fence?.args??[])] : [])];
   const liveChannel=!v.rehearsal&&kind==="game"?(v.chatbotGuard?.channelId??v.verifiedBroadcasterId):undefined;
-  const streamGate=liveChannel?`AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'
-    AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'`:"";
-  const apply=join?db.prepare(`INSERT INTO community_entries(round_id,participant_id,login,status,joined_at,event_at)
-    SELECT r.id,?,?,'waiting',?,? FROM community_rounds r WHERE ${gate}
-    AND ((SELECT COUNT(*) FROM community_entries WHERE round_id=r.id)<${roundLimit}
-      OR EXISTS(SELECT 1 FROM community_entries WHERE round_id=r.id AND participant_id=?))
-    AND (COALESCE((SELECT CASE required_role WHEN 'all' THEN 0 WHEN 'subscriber' THEN 1 WHEN 'vip' THEN 2
-      WHEN 'moderator' THEN 4 ELSE 8 END FROM community_round_options WHERE round_id=r.id),0) & ?)
-      =COALESCE((SELECT CASE required_role WHEN 'all' THEN 0 WHEN 'subscriber' THEN 1 WHEN 'vip' THEN 2
-      WHEN 'moderator' THEN 4 ELSE 8 END FROM community_round_options WHERE round_id=r.id),0)
-    ${streamGate}
-    ON CONFLICT(round_id,participant_id) DO UPDATE SET status='waiting',login=excluded.login,
-      joined_at=excluded.joined_at,event_at=excluded.event_at
-    WHERE community_entries.status='left' AND community_entries.event_at < excluded.event_at`)
-    .bind(v.id,v.login,v.at,v.at,...args,v.id,(v.chatbotGuard||v.rehearsal)?(v.verifiedRoleMask??0)&7:0,...(liveChannel?[...streamArgs(liveChannel,v.now),...streamArgs(liveChannel,v.now,Math.min(v.at,v.now))]:[])):
-    db.prepare(`INSERT INTO community_entries(round_id,participant_id,login,status,joined_at,event_at)
-      SELECT r.id,?,?,'left',?,? FROM community_rounds r WHERE ${gate}
-      AND ((SELECT COUNT(*) FROM community_entries WHERE round_id=r.id)<${roundLimit}
-        OR EXISTS(SELECT 1 FROM community_entries WHERE round_id=r.id AND participant_id=?))
-      ON CONFLICT(round_id,participant_id) DO UPDATE SET status='left',event_at=excluded.event_at
-      WHERE community_entries.status<>'called' AND community_entries.event_at < excluded.event_at`)
-      .bind(v.id,v.login,v.at,v.at,...args,v.id);
+  const apply=prepareParticipantApply(db,v,join,gate,args,liveChannel,(v.chatbotGuard||v.rehearsal)?v.verifiedRoleMask??0:0);
   const receiptStatement=deliveryReceipt===null ? db.prepare(`INSERT OR IGNORE INTO community_chat_receipts (site_id,message_id,expires_at)
       SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM community_rounds r WHERE ${gate})`)
       .bind(v.site,v.receipt,v.now+60*60*1000,...args) :

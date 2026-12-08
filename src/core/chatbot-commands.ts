@@ -7,6 +7,7 @@
  * recheck the active revision, deduplication, cooldown, budget, kill switch and
  * point reservation before creating an outbox entry.
  */
+import {normalizeCommandArgumentPolicy,argumentPolicyTemplateCompatible,checkCommandArgumentPolicy,type CommandArgumentPolicy} from "../../public/admin-chatbot-arguments.js";
 const MAX_COMMANDS = 200;
 const MAX_ALIASES = 10;
 const MAX_ARGUMENTS = 10;
@@ -49,6 +50,8 @@ export type ChatbotCommand = {
   /** Resolved by a separate server-side allowlist, never executed by this module. */
   actionRef: string | null;
   locale: string;
+  /** Optional, exact positional policy. Absence preserves legacy free-form input. */
+  argumentPolicy?: CommandArgumentPolicy;
 };
 export type ChatbotConfig = {
   siteId: string;
@@ -96,6 +99,13 @@ export type ChatbotDecisionContext = {
   variables?: ChatbotTemplateVariables;
 };
 export type ChatbotParsedCommand = { trigger: string; args: string[]; argsText: string };
+
+/** The policy is rechecked in canonical evaluation; callers can reject an
+ * invalid input earlier without resolving any provider-dependent variables. */
+export function checkChatbotCommandArgumentPolicy(command:ChatbotCommand,parsed:ChatbotParsedCommand):boolean{
+ return command.argumentPolicy===undefined||checkCommandArgumentPolicy(command.argumentPolicy,parsed.argsText).ok;
+}
+
 
 export type ChatbotIntent = {
   siteId: string;
@@ -260,7 +270,7 @@ function readTags(value: unknown): string[] | null {
 const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
 const COMMAND_KEYS = [
   "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
-  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale"
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale", "argumentPolicy"
 ];
 
 /**
@@ -353,6 +363,9 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     }
     if ((replyMode === "chat" || replyMode === "reply") && template === null) fail("MISSING_REPLY_TEMPLATE", path + ".template");
     if (replyMode === "none" && (template !== null || actionRef === null)) fail("INVALID_ACTION_ONLY_COMMAND", path + ".replyMode");
+    const argumentPolicy=item.argumentPolicy===undefined?undefined:normalizeCommandArgumentPolicy(item.argumentPolicy);
+    if(item.argumentPolicy!==undefined&&(!argumentPolicy||actionRef!==null||replyMode==="none"||template===null||
+        !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
 
@@ -361,7 +374,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
         availability: availability as ChatbotAvailability, roles: roles!,
         globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
-        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string, ...(argumentPolicy?{argumentPolicy}:{})
       });
     }
   }
@@ -481,6 +494,7 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
   if (!command.enabled) return blocked("COMMAND_DISABLED");
   if (!rolesMatch(command.roles, eventRoles(event, config.channelId))) return blocked("ROLE_DENIED");
   if (command.availability !== "always" && ctx.liveStatus !== command.availability) return blocked("AVAILABILITY_DENIED");
+  if(!checkChatbotCommandArgumentPolicy(command,parsed))return blocked("ARGUMENT_POLICY_DENIED");
   if (command.replyMode !== "none") {
     if (!intInRange(ctx.remainingMessageBudget, 0, Number.MAX_SAFE_INTEGER)) return blocked("BUDGET_UNKNOWN");
     if (ctx.remainingMessageBudget === 0) return blocked("BUDGET_EXHAUSTED");

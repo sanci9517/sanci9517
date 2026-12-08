@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { readChatbotHealth, readManagedChatbotHealth, CHATBOT_HEALTH_LIMITS } from "../src/core/chatbot-health.ts";
+import { readChatbotHealth, readManagedChatbotHealth, readManagedChatbotHealthSnapshot, CHATBOT_HEALTH_LIMITS } from "../src/core/chatbot-health.ts";
 const site="site-default",other="other",now=Date.parse("2026-12-06T12:00:00Z"),day=86400000;
 const sentinel="PRIVATE_TEST_SENTINEL_NOT_A_REAL_SECRET";
 const states=["queued","leased","processing","done","suppressed","cancelled","uncertain","expired"];
@@ -29,7 +29,7 @@ function inbox(db,s,key,state,at,lease=now+1000){
 }
 test("read-only never-connected snapshot versus absent optional schema, no fabricated heartbeat or counts",async t=>{
  const {env,queries}=fixture(t);const h=await readChatbotHealth(env,site,now);
- assert.equal(h.readiness,"never_connected");assert.equal(h.ingress.state,"unknown");assert.equal(h.liveProviderCheck,false);assert.equal(h.inbox.available,true);assert.equal(h.inbox.accepted24h,0);assert.equal(h.inbox.lastAcceptedAtMs,null);assert.equal(h.ingress.lastVerifiedAcceptedAtMs,null);assert.equal(h.providerEvents.available,true);assert.deepEqual(h.connection.chatScopesMissing,scope);assert.equal(h.sends.counts24h.sent,0);assert.ok(queries.length<=12);assert.equal(h.managed.reason,"disabled");assert.equal(h.managed.liveProviderCheck,false);
+ assert.equal(h.readiness,"never_connected");assert.equal(h.ingress.state,"unknown");assert.equal(h.liveProviderCheck,false);assert.equal(h.inbox.available,true);assert.equal(h.inbox.accepted24h,0);assert.equal(h.inbox.lastAcceptedAtMs,null);assert.equal(h.ingress.lastVerifiedAcceptedAtMs,null);assert.equal(h.providerEvents.available,true);assert.deepEqual(h.connection.chatScopesMissing,scope);assert.equal(h.sends.counts24h.sent,0);assert.ok(queries.length<=16);assert.equal(h.managed.reason,"disabled");assert.equal(h.managed.liveProviderCheck,false);
  const noSchema=fixture(t,false);const missing=await readChatbotHealth(noSchema.env,site,now);
  assert.equal(missing.inbox.available,false);assert.equal(missing.inbox.counts24h,null);assert.equal(missing.ingress.verifiedChatAccepted24h,null);assert.equal(missing.providerEvents.available,false);assert.equal(missing.ingress.providerAccepted24h,null);assert.equal(missing.providerEvents.subscriptions[0].state,"unknown");
  assert.ok(!JSON.stringify(h).includes(sentinel));
@@ -57,7 +57,7 @@ test("verified inbox counts and times are tenant-bound, privacy preserving and e
  assert.equal(h.ingress.state,"observed_recent");assert.equal(h.ingress.lastObservedAtMs,now-4000);assert.equal(h.ingress.lastVerifiedAcceptedAtMs,now-10000);assert.equal(h.inbox.lastAcceptedAtMs,now-10000);assert.equal(h.inbox.accepted24h,9);assert.equal(h.inbox.minuteAccepted,8);assert.equal(h.inbox.expiredPending24h,1);assert.equal(h.inbox.interruptedProcessing24h,1);assert.equal(h.inbox.projectionTtlMs,90000);
  assert.deepEqual(h.inbox.counts24h,{queued:2,leased:1,processing:1,done:1,suppressed:1,cancelled:1,uncertain:1,expired:1});
  assert.equal(h.ingress.providerAccepted24h,1);assert.equal(h.ingress.commandReceipts24h,1);assert.equal(h.ingress.chatActivity24h,1);assert.equal(h.moderation.counts24h.dry_run,1);assert.equal(h.providerEvents.subscriptions.find(e=>e.type==="channel.follow").state,"enabled_recorded");assert.ok(!JSON.stringify(h).includes(sentinel));
- const h2=await readChatbotHealth(env,other,now);assert.equal(h2.inbox.accepted24h,1);assert.equal(h2.providerEvents.supported,false);assert.equal(h2.ingress.providerAccepted24h,null);assert.equal(h2.ingress.lastVerifiedAcceptedAtMs,now-1);
+ const h2=await readChatbotHealth(env,other,now);assert.equal(h2.inbox.accepted24h,1);assert.equal(h2.providerEvents.supported,false);assert.equal(h2.privateTimeline,null);assert.equal(h2.ingress.providerAccepted24h,null);assert.equal(h2.ingress.lastVerifiedAcceptedAtMs,now-1);
  // Beyond configured cap (e.g. migrated/corrupt historical rows), the read
  // is a bounded sample, with a saturation flag rather than an exact total.
  for(let k=0;k<CHATBOT_HEALTH_LIMITS.inboxDay+20;k++)inbox(db,site,"cap"+k,"done",now-20000);
@@ -83,4 +83,32 @@ test("managed setup projection makes no DB reads for closed tenant or managed ga
  assert.deepEqual(result,{source:"stored_managed_setup",liveProviderCheck:false,reason:"disabled",grantCode:null,registration:null,release:null});
  assert.deepEqual(await readManagedChatbotHealth({DB,TWITCH_MANAGED_BOT_ENABLED:"enabled"},other,now),result);
  assert.equal((await readManagedChatbotHealth({DB,TWITCH_MANAGED_BOT_ENABLED:"enabled"},site,now)).reason,"registration_disabled");
+});
+
+
+test("private retained activity timeline is bounded, ordered and redacted across colliding tenant IDs",async t=>{
+ const {db,env,queries}=fixture(t);connected(db);connected(db,other);
+ const out=db.prepare("INSERT INTO chatbot_outbox VALUES(?,?,?,?,?,?,?)");
+ for(let i=0;i<24;i++)out.run(site,"collide"+i,1,sentinel,sentinel,now-i-100,"sent");
+ out.run(other,"collide0",1,sentinel,sentinel,now-1,"uncertain");
+ inbox(db,site,"same","done",now-80);inbox(db,other,"same","uncertain",now-1);
+ // terminal timestamps must not be in the future
+ db.exec("UPDATE chatbot_chat_inbox SET finalized_at_ms=accepted_at_ms");
+ db.prepare("INSERT INTO chatbot_provider_event_receipts VALUES(?,?,?,?,?,?,?,?,?,?)").run(site,sentinel,sentinel,sentinel,sentinel,"channel.follow",1,now-80,now-70,sentinel);
+ db.prepare(`INSERT INTO chatbot_flow_runs(site_id,run_id,flow_id,revision,channel_id,bot_user_id,occurrence_id,trigger_json,flow_json,variables_json,occurred_at,created_at,expires_at,next_at,status) VALUES(?,?,?,1,?,?,?,'{}','{}','{}',?,?,?,?,'active')`).run(site,sentinel,sentinel,sentinel,sentinel,sentinel,now-10000,now-10000,now+1000,now);
+ db.prepare("INSERT INTO chatbot_flow_effects VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(site,sentinel,"x",sentinel,"action","twitch.shoutout","uncertain",now-90,now-90,now-85,null);
+ const h=await readChatbotHealth(env,site,now),d=h.privateTimeline;
+ assert.equal(d.source,"stored_private_activity_timeline");assert.equal(d.historyCorrelated,false);assert.equal(d.liveProviderCheck,false);assert.equal(d.code,"ready");assert.equal(d.limited,true);assert.equal(d.events.length,20);
+ assert.equal(d.events[0].kind,"provider");assert.equal(d.events[0].detail,"channel.follow");assert.equal(d.events[1].kind,"inbox");assert.deepEqual(d.events[2],{kind:"flow",code:"uncertain",atMs:now-90,finalizedAtMs:now-85,revision:null,detail:"twitch.shoutout"});assert.ok(d.events.slice(3).every(e=>e.kind==="send"&&e.code==="sent"));
+ assert.ok(d.events.every((e,i)=>!i||d.events[i-1].atMs>=e.atMs));assert.doesNotMatch(JSON.stringify(d),/PRIVATE_TEST_SENTINEL|collide|user_id|message_id/);
+ assert.equal(queries.filter(q=>q.includes("INDEXED BY")&&q.includes("LIMIT 21")).length,4);
+ // No private history on the secondary tenant route snapshot, even for an
+ // orphan row whose logical IDs collide with the first site.
+ const before=queries.length,secondary=await readManagedChatbotHealthSnapshot(env,other,now);
+ assert.deepEqual(Object.keys(secondary).sort(),["liveProviderCheck","managed","managedTimeline","sampledAtMs","source"]);assert.equal(queries.length,before);
+ const partial=fixture(t,false);const missing=(await readChatbotHealth(partial.env,site,now)).privateTimeline;
+ assert.equal(missing.code,"partial");assert.deepEqual(missing.available,["send","flow"]);assert.deepEqual(missing.events,[]);
+ db.prepare("INSERT INTO chatbot_provider_event_receipts VALUES(?,?,?,?,?,?,?,?,?,?)").run(site,"bad"+sentinel,sentinel,sentinel,sentinel,sentinel,1,now-1,now-1,sentinel);
+ const malformed=(await readChatbotHealth(env,site,now)).privateTimeline;
+ assert.equal(malformed.code,"partial");assert.ok(!malformed.available.includes("provider"));assert.doesNotMatch(JSON.stringify(malformed),/PRIVATE_TEST_SENTINEL/);
 });

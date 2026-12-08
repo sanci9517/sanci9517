@@ -26,7 +26,7 @@ import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,managedLoyaltyR
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
-import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand } from "./chatbot-commands.ts";
+import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand,checkChatbotCommandArgumentPolicy } from "./chatbot-commands.ts";
 import { readChatbotCommandContext } from "./chatbot-runtime.ts";
 import {requestHostSiteBinding} from "./site-domain";
 import type { SubscriptionRow } from "./chatbot-runtime.ts";
@@ -34,7 +34,7 @@ import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registrat
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  type ManagedCommandActivation,managedCostCommandEpochOriginal,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+  type ManagedCommandActivation,managedCostCommandEpochOriginal,managedCommandBindingMatches,managedCommandSupported,managedCommandNeedsStream,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,confirmManagedCommunityMutationSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
@@ -117,9 +117,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
   }
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
-  if(!command||!command.enabled)return blocked("ignored");
+  if(!command||!command.enabled||!checkChatbotCommandArgumentPolicy(command,parsed))return blocked("ignored");
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
-  if(queue&&(!managedCommunityQueueFlag(communityEnv)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId))return blocked("ignored");
+  if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");
   const paid=command.pointsCost>0;
   if(!managedCommandSupported(command,!!active.loyalty&&managedLoyaltyReady(env),active.costCommands)||paid&&(!active.costCommands||!managedCostCommandEpochOriginal(active)||!await managedCostCommandsReady(env)))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
@@ -152,7 +152,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&(!paid||managedCostCommandFlag(env))&&(!queue||managedCommunityQueueFlag(communityEnv,queue.operation))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh()||paid&&!await managedCostCommandsReady(env))return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -190,14 +190,22 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const needsSite=context.names.has("site.url"),siteUrl=variables["site.url"];
       const host=needsSite&&typeof siteUrl==="string"?new URL(siteUrl).hostname:undefined;
       const siteBindingCurrent=()=>!needsSite||!!host&&requestHostSiteBinding(new Request("https://"+host+"/"),env)?.siteId===siteId;
-      // Resolve the explicit canonical queue only after provider checks; no
-      // write, viewer-selected target, or information on other participants.
-      const queueProof=queue?await readTargetedCommunityQueue(env.DB,siteId,event.channelId,queue.roundId,event.userId,event.badges,actualNow()):undefined;
+      // Exact target only, from the activation; signed viewer identity and
+      // current canonical round proof. A join/leave is atomic with the
+      // durable send claim, never coupled to an ambiguous Twitch reply.
+      const queueProof=queue?await readTargetedCommunityQueue(env.DB,siteId,event.channelId,queue.roundId,event.userId,event.badges,actualNow(),queue.operation):undefined;
       if(queue&&!queueProof)return;
-      if(queueProof)message=formatManagedCommunityQueue(queueProof);
-      // Exact activation/revision, lineage, live grants, receipt and
-      // deadline fence immediately before the single provider effect.
-      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+      if(queue&&queue.operation!=="position"){
+        if(!queueProof||!event.login)return;
+        const state=await confirmManagedCommunityMutationSendCurrent(communityEnv,active,reservation,queueProof,event.login,event.occurredAtMs,actualNow());
+        if(!state)return;
+        message=formatManagedCommunityQueue({operation:queue.operation,state});
+      }else{
+        if(queueProof)message=formatManagedCommunityQueue(queueProof);
+        if(!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance,paid||queue?communityEnv:undefined,queueProof??undefined))return;
+      }
+      if(!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});

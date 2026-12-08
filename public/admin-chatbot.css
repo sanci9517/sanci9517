@@ -170,3 +170,10 @@
 .loyalty-sample-result{border-left:3px solid #a48be4;background:#211b33;padding:10px;overflow-wrap:anywhere}
 #managed-operator-panel[hidden],#managed-operator-panel [hidden]{display:none!important}
 #managed-operator-grant-profile li{overflow-wrap:anywhere}
+/* Shared typed positional arguments. Bound fieldsets even at 320px. */
+.command-argument-editor{min-width:0;grid-column:1/-1;overflow-wrap:anywhere}
+.command-argument-editor summary{cursor:pointer;font-weight:650}
+.command-argument-editor label{display:block;min-width:0;margin:6px 0}
+.command-argument-editor select,.command-argument-editor input{display:block;width:100%;max-width:100%;min-width:0}
+.command-argument-editor fieldset{min-width:0;max-width:100%;margin:8px 0;padding:8px;border:1px solid #44445b;border-radius:8px}
+.command-argument-editor button{margin:4px 4px 4px 0;white-space:normal;max-width:100%}

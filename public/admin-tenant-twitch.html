@@ -6,11 +6,11 @@
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=6">
-  <script defer src="/assets/admin-tenant-twitch.js?v=18"></script>
+  <script defer src="/assets/admin-tenant-twitch.js?v=19"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script></head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
-<main data-site-role="admin" class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-extra-read-ready="disabled" data-twitch-pinned-write-ready="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-interactions-write-ready="disabled" data-twitch-points-write-ready="disabled" data-twitch-moderation-write-ready="disabled" data-twitch-chat-write-ready="disabled" data-twitch-media-write-ready="disabled" data-twitch-oauth-ready="disabled">
+<main data-site-role="admin" class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-extra-read-ready="disabled" data-twitch-pinned-write-ready="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-interactions-write-ready="disabled" data-twitch-points-write-ready="disabled" data-twitch-moderation-write-ready="disabled" data-twitch-automod-review-ready="disabled" data-twitch-chat-write-ready="disabled" data-twitch-media-write-ready="disabled" data-twitch-oauth-ready="disabled">
   <p class="eyebrow">INTEGRÁCIÓK · TWITCH</p>
   <h1>Twitch Management</h1>
   <p class="workspace">Munkaterület: <strong>__TENANT_SITE_NAME__</strong></p>
@@ -178,6 +178,12 @@
         <fieldset id="shield-fields" class="native-fields" disabled><legend>Shield Mode</legend><div class="native-actions"><button id="shield-enable" type="button" disabled>Shield Mode bekapcsolása</button><button id="shield-disable" type="button" disabled>Shield Mode kikapcsolása</button></div></fieldset>
         <form id="warning-form"><fieldset id="warning-fields" class="native-fields" disabled><legend>Figyelmeztetés</legend><p class="note">A fenti friss listában kiválasztott célpontnak.</p><label>Indoklás (1–500 karakter)<input id="warning-reason" maxlength="500" required></label><button id="warning-submit" type="submit">Figyelmeztetés küldése</button></fieldset></form>
         <p id="moderation-controls-write-state" class="panel-state" role="status">Friss állapot vagy kiválasztott célpont és a megfelelő kezelési engedély szükséges.</p></div></div>
+    <section id="automod-review-panel" class="tool-panel" hidden aria-labelledby="automod-review-title">
+      <div class="tool-head"><h3 id="automod-review-title">AutoMod · visszatartott üzenetek</h3><button type="button" id="automod-review-refresh">Saját állapot lekérése</button></div>
+      <p class="note">Kizárólag az ellenőrzött saját csatornához tartozó aláírt események. A szöveg legfeljebb két percig visszanézhető; a Twitch ennél korábban is lezárhatja. Az összes esemény nem garantált (pl. privát tiltott kifejezés). Nincs automatikus döntés vagy ismételt küldés.</p>
+      <p id="automod-review-state" class="panel-state" role="status" aria-live="polite">Még nincs lekérés.</p>
+      <div id="automod-review-items" class="item-list"></div>
+    </section>
     <div class="tool-panel"><div class="tool-head"><h3>Tiltott felhasználók</h3><button type="button" id="moderation-bans-refresh">Lekérés</button></div><p id="moderation-bans-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="moderation-bans-items" class="item-list"></div>
       <div id="moderation-bans-write-panel" class="tool-panel" hidden><h3>Tiltás és időkorlát</h3><form id="ban-form"><fieldset id="ban-fields" class="native-fields" disabled><legend>A kiválasztott chatrésztvevő tiltása</legend><div class="native-grid"><label>Művelet<select id="ban-mode"><option value="">Válassz műveletet</option><option value="ban">Határozatlan idejű tiltás</option><option value="timeout">Időkorlát</option></select></label><label id="ban-duration-label" hidden>Időtartam (1–1209600 másodperc)<input id="ban-duration" type="number" min="1" max="1209600" disabled></label><label>Indoklás (opcionális, max. 500 karakter)<input id="ban-reason" maxlength="500"></label></div><button id="ban-submit" type="submit" disabled>Tiltás / időkorlát alkalmazása</button></fieldset></form>
         <fieldset id="ban-remove-fields" class="native-fields" disabled><legend>Meglévő tiltás feloldása</legend><label>Frissen lekért tiltott résztvevő<select id="ban-remove-select"><option value="">Válassz résztvevőt</option></select></label><button id="ban-remove" type="button" disabled>Tiltás feloldása</button></fieldset>

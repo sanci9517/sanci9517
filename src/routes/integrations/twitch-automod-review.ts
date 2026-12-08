@@ -2,6 +2,7 @@ import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { error, ok } from "../../core/response";
 import { managedLifecycleActor } from "../../core/twitch-managed-bot-admin-authorization";
 import { requestHostSiteBinding } from "../../core/site-domain";
+import { twitchTenantAutoModReviewAllowed } from "../../core/tenant-admin-boundary";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { autoModReviewEnabled, acceptVerifiedAutoModReview, readAutoModReview, mutateAutoModReviewSubscription,
  decideAutoModReview, type AutoModReviewEnv, type AutoModReviewPorts } from "../../core/twitch-automod-review";
@@ -26,6 +27,7 @@ export async function adminTwitchAutoModReviewRoute(request:Request,env:AutoModR
  // This read exposes short-lived private moderation content; the same
  // existing site-admin gate protects every operation, not just mutations.
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
+ if(!twitchTenantAutoModReviewAllowed(env,siteId))return fail("NOT_CONFIGURED",503);
  try{
   const identity=await managedLifecycleActor(request,env,siteId,user.id),host=requestHostSiteBinding(request,env);
   if(!identity||host&&host.siteId!==siteId||siteId!==DEFAULT_SITE_ID&&!host)return fail("AUTHORIZATION_FAILED",403);
@@ -51,7 +53,9 @@ export async function adminTwitchAutoModReviewRoute(request:Request,env:AutoModR
 }
 
 export async function twitchAutoModReviewWebhookRoute(request:Request,env:AutoModReviewEnv,siteId:string,now=Date.now()):Promise<Response>{
- if(!autoModReviewEnabled(env))return fail("NOT_CONFIGURED",503);
+ if(!autoModReviewEnabled(env)||!twitchTenantAutoModReviewAllowed(env,siteId))return fail("NOT_CONFIGURED",503);
+ const host=requestHostSiteBinding(request,env);
+ if(host&&host.siteId!==siteId||siteId!==DEFAULT_SITE_ID&&!host)return fail("INVALID_EVENT",403);
  if(request.method!=="POST")return fail("METHOD_NOT_ALLOWED",405);
  let event;
  try{event=await verifyTwitchAutoModReviewEvent(request,env,siteId,now);}
@@ -60,7 +64,7 @@ export async function twitchAutoModReviewWebhookRoute(request:Request,env:AutoMo
   return code===PREFIX+"BODY_TOO_LARGE"?fail("BODY_TOO_LARGE",413):fail("INVALID_EVENT",403);
  }
  try{
-  const result=await acceptVerifiedAutoModReview(env,event,now);
+  const result=await acceptVerifiedAutoModReview(env,event,now,host?.requiresVerifiedDomain?host.hostname:undefined);
   return new Response(result.challenge??null,{status:result.challenge===undefined?204:200,headers:{"Cache-Control":"no-store",...(result.challenge===undefined?{}:{"Content-Type":"text/plain; charset=utf-8"})}});
  }catch(cause){return cause instanceof Error&&cause.message===PREFIX+"INVALID_EVENT"?fail("INVALID_EVENT",403):fail("UNAVAILABLE",503);}
 }

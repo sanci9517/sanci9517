@@ -151,12 +151,13 @@ test('private status and simulation withhold results after exact initiating logo
  await denied(await request('a','alice','status'));assert.equal(env.DB.afterRead,null);
  assert.equal((await data(await request('a','alice2','status'))).draft.commands[0].template,'Alice private data');
  assert.equal((await data(await request('b','bob','status'))).draft.commands[0].template,'Bob private data');login();
- // The health rollup may span independent table reads. Revocation after an
- // actual site's outbox aggregate must suppress the completed projection.
- env.DB.afterRead=[sql=>sql.includes('FROM chatbot_outbox'),()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'")];
+ // Secondary health intentionally reads only the common-bot store, not
+ // historical private rows. Revoke during its real active-site gate.
+ Object.assign(env,{TWITCH_MANAGED_BOT_ENABLED:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:'d1',TWITCH_MANAGED_BOT_REGISTRATION_READY:'enabled',TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:'A'.repeat(48),TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:hosts.first+'/api/integrations/twitch/chatbot/webhook'});
+ env.DB.afterRead=[sql=>sql.includes("SELECT 1 AS active FROM sites"),()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'")];
  await denied(await request('a','alice','health'));assert.equal(env.DB.afterRead,null);
  db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-a' AND user_id='alice'");
- assert.equal((await request('b','bob','health')).status,200);
+ const otherHealth=await data(await request('b','bob','health'));assert.deepEqual(Object.keys(otherHealth).sort(),['liveProviderCheck','managed','managedTimeline','sampledAtMs','source']);delete env.TWITCH_MANAGED_BOT_SCHEMA_READY;delete env.TWITCH_MANAGED_BOT_ENABLED;
  // Revoke precisely when the input stream is being read, not before request auth.
  let pulled=false;const body={revision:1,draft:aDraft,text:'!hello',badges:[],liveStatus:'unknown'};
  const stream=new ReadableStream({pull(controller){pulled=true;logout();controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));controller.close();}},{highWaterMark:0});

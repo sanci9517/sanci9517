@@ -48,7 +48,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(sql.startsWith("INSERT INTO site_twitch_connections")&&env.DB.beforeConnectionWrite){const hook=env.DB.beforeConnectionWrite;env.DB.beforeConnectionWrite=null;hook();}return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/assets/admin-chatbot-moderation-preview.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/admin-chatbot-arguments.js','/assets/admin-chatbot-moderation-preview.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -143,7 +143,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  }
  const shell=await fetch(a,"/admin/chatbot","alice");assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"private, no-store");
  assert.doesNotMatch(await shell.text(),/SANCI9517|Bob-only|__TENANT_SITE_NAME__/);
- for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/assets/admin-chatbot-moderation-preview.js"]){
+ for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/assets/admin-chatbot-moderation-preview.js"]){
   const res=await fetch(a,asset+"?v=12","alice");assert.equal(res.status,200,asset);
   assert.equal(await res.text(),file("public"+asset));
   assert.equal((await fetch(a,asset,"alice","POST",{})).status,403);
@@ -152,7 +152,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  assert.equal((await fetch(a,"/admin-chatbot-import.js?v=1","alice","HEAD")).status,200);
  assert.equal((await fetch(b,"/assets/admin-chatbot-timer-preview.js?v=1","bob")).status,200);
  assert.equal((await fetch(a,"/assets/admin-chatbot-timer-preview.js?v=1","alice","HEAD")).status,200);
- for(const asset of ["/admin-chatbot-presets.js","/assets/admin-chatbot-moderation-preview.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
+ for(const asset of ["/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/assets/admin-chatbot-moderation-preview.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
   assert.equal((await fetch(host,asset+"?v=1",user)).status,200);assert.equal((await fetch(host,asset+"?v=1",user,"HEAD")).status,200);assert.equal((await fetch(host,asset,user,"POST",{})).status,403);
   env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="disabled";assert.equal((await fetch(host,asset,user)).status,403);assert.equal((await fetch(host,asset,user,"HEAD")).status,403);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="enabled";
  }
@@ -1112,4 +1112,44 @@ test('tenant Raid start and own current pending cancellation have exact target, 
   assert.equal((await fetch(a,path,'alice','POST',cancel('501'))).status,403);mode='ready';assert.deepEqual(await data(await fetch(b,path,'bob','POST',cancel('502'))),{ok:true,status:'canceled'});assert.equal(auditCount(),11);
   assert.doesNotMatch(JSON.stringify(db.prepare('SELECT user_id,action,entity_type,entity_id,metadata_json FROM audit_log').all()),/friend|900|PRIVATE-|token-|refresh-|RAID TÖRLÉSE/);
  }finally{globalThis.fetch=original;}
+});
+
+test('held AutoMod Worker stages exact own callback, inbox, optional scope and confirmed review on two tenants',async t=>{
+ const {env,db,fetch}=await fixture(t),{createHmac}=await import('node:crypto'),{TWITCH_AUTOMOD_REVIEW_TYPES,deriveTwitchAutoModReviewSecret,reviewCallback}=await import('../src/core/twitch-automod-review-eventsub.ts');
+ const path='/api/integrations/twitch/automod-review',scope='moderator:manage:automod',flags=['TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY','TWITCH_AUTOMOD_REVIEW_ENABLED'];
+ Object.assign(env,Object.fromEntries(flags.map(x=>[x,'enabled'])),{TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled',TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'fixture-long-encryption-key-for-held-automod',TWITCH_EVENTSUB_SECRET:'fixture-secret-for-eventsub'});
+ db.exec("CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT)");
+ db.exec(file('scripts/pending/0052_twitch_automod_review.sql'));
+ const now=Date.now(),stamp=new Date(now).toISOString();
+ for(const [site,user,id,origin] of [['site-a','alice','501',a],['site-b','bob','502',b]]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('conn-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify([scope]),new Date(now+3600000).toISOString(),stamp);
+  for(const [index,type] of TWITCH_AUTOMOD_REVIEW_TYPES.entries()){const gen='00000000-0000-4000-8000-000000000'+id.slice(1)+index;
+   db.prepare('INSERT INTO twitch_automod_review_subscriptions VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(site,type,'conn-'+id,id,'sub-'+id+'-'+index,gen,reviewCallback(origin,gen),'enabled',now-1000,now-1000,0);
+  }
+ }
+ const signed=async(site,id,origin,delivery,callbackOrigin=origin)=>{const type=TWITCH_AUTOMOD_REVIEW_TYPES[0],gen='00000000-0000-4000-8000-000000000'+id.slice(1)+'0',callback=reviewCallback(origin,gen),secret=await deriveTwitchAutoModReviewSecret(env,site,type,gen),body=JSON.stringify({subscription:{id:'sub-'+id+'-0',type,version:'2',status:'enabled',condition:{broadcaster_user_id:id,moderator_user_id:id},transport:{method:'webhook',callback}},event:{message_id:'colliding-provider-message',broadcaster_user_id:id,user_id:'900',held_at:new Date(now-50).toISOString(),reason:'automod',automod:{category:'aggression',level:3,boundaries:[]},message:{text:'Private held '+id+' <img src=x>',fragments:[]}}});
+  return worker.fetch(new Request(reviewCallback(callbackOrigin,gen),{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':stamp,'Twitch-Eventsub-Message-Signature':'sha256='+createHmac('sha256',secret).update(delivery+stamp+body).digest('hex'),'Twitch-Eventsub-Message-Type':'notification','Twitch-Eventsub-Subscription-Type':type,'Twitch-Eventsub-Subscription-Version':'2'},body}),env,{});
+ };
+ assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),true);
+ assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-b',[scope],false),false);
+ for(const flag of flags){env[flag]='disabled';assert.equal((await fetch(a,path,'alice')).status,403,flag);assert.equal((await signed('site-a','501',a,'off-'+flag)).status,404,flag);assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),false,flag);env[flag]='enabled';}
+ assert.match(await (await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-automod-review-ready="enabled"/);
+ for(const user of ['reader','editor'])assert.equal((await fetch(a,path,user)).status,403);
+ assert.equal((await fetch(a,path,'bob')).status,401);assert.equal((await fetch(a,path+'?siteId=site-b','alice')).status,403);assert.equal((await fetch(a,path,'alice','PUT',{})).status,403);
+ assert.equal((await signed('site-a','501',a,'wrong-host',b)).status,403);
+ assert.equal((await signed('site-a','501',a,'same-delivery')).status,204);assert.equal((await signed('site-b','502',b,'same-delivery')).status,204);
+ const ra=await fetch(a,path,'alice'),rb=await fetch(b,path,'bob');assert.match(ra.headers.get('Cache-Control'),/no-store/);
+ const A=await data(ra),B=await data(rb);assert.equal(A.canReview,true);assert.equal(B.canReview,true);assert.equal(A.items.length,1);assert.equal(B.items.length,1);assert.match(A.items[0].text,/Private held 501/);assert.match(B.items[0].text,/Private held 502/);assert.notEqual(A.items[0].reviewId,B.items[0].reviewId);
+ const decision={action:'decide',confirmed:true,expectedBroadcasterId:'501',reviewId:A.items[0].reviewId,decision:'ALLOW'};
+ assert.equal((await fetch(a,path,'alice','POST',{...decision,expectedBroadcasterId:'502'})).status,409);
+ assert.equal((await fetch(a,path,'alice','POST',{...decision,reviewId:B.items[0].reviewId})).status,409);
+ assert.equal((await fetch(a,path,'alice','POST',decision,{Origin:b})).status,403);
+ const original=globalThis.fetch;let writes=[];globalThis.fetch=async (target,init={})=>{const url=new URL(String(target)),headers=new Headers(init.headers);
+  if(url.origin==='https://id.twitch.tv'&&url.pathname==='/oauth2/validate')return Response.json({client_id:env.TWITCH_CLIENT_ID,login:'creator501',user_id:'501',scopes:[scope],expires_in:3600});
+  assert.equal(url.origin,'https://api.twitch.tv');assert.equal(url.pathname,'/helix/moderation/automod/message');assert.equal(init.method,'POST');assert.equal(headers.get('Authorization'),'Bearer token-501');const body=JSON.parse(init.body);assert.deepEqual(body,{user_id:'501',msg_id:'colliding-provider-message',action:'ALLOW'});writes.push(body);return new Response(null,{status:204});
+ };t.after(()=>globalThis.fetch=original);
+ const approved=await data(await fetch(a,path,'alice','POST',decision));assert.equal(approved.status,'approved');assert.equal(writes.length,1);
+ assert.equal((await fetch(a,path,'alice','POST',decision)).status,409);assert.equal(writes.length,1);
+ assert.equal((await data(await fetch(b,path,'bob'))).items[0].text,B.items[0].text);
 });

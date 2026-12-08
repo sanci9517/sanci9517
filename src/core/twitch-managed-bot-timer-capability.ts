@@ -51,7 +51,7 @@ export function resolveManagedTimerRotationItem(timer:ChatbotTimer,item:ChatbotT
   if(!config?.enabled||config.platform!=="twitch"||config.revision!==timer.revision||
    (timer.channelId!==null&&timer.channelId!==config.channelId))return null;
   const command=config.commands.find(c=>c.id===item.value);
-  if(!command?.enabled||command.replyMode!=="chat"||command.actionRef!==null||command.pointsCost!==0||
+  if(!command?.enabled||command.replyMode!=="chat"||command.actionRef!==null||command.argumentPolicy!==undefined||command.pointsCost!==0||
    command.globalCooldownSeconds!==0||command.userCooldownSeconds!==0||command.roles.ownerBypass||
    command.roles.anyOf.length||command.roles.allOf.length||command.roles.noneOf.length||
    (command.availability==="live"&&timer.livePolicy!=="live-only")||

@@ -34,3 +34,15 @@ test("0042 enforces tenant-scoped EventSub receipt deduplication and bounded pro
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
   } finally { db.close(); }
 });
+
+test("0074 native correlation candidate is exact pinned review-only, adds nullable provenance, never enables runtime",()=>{
+  const name="0074_twitch_native_eventsub_correlation.sql",path="scripts/pending/"+name;
+  const bytes=readFileSync(new URL("../"+path,import.meta.url)),sql=bytes.toString("utf8");
+  assert.deepEqual(candidates.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(bytes).digest("hex")});
+  assert.ok(!JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json",import.meta.url),"utf8")).some(x=>x.name===name));
+  assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));
+  const config=JSON.parse(readFileSync(new URL("../wrangler.jsonc",import.meta.url),"utf8"));
+  assert.notEqual(config.vars?.TWITCH_EVENTSUB_CORRELATION_READY,"enabled");
+  assert.doesNotMatch(sql,/\b(?:DROP\s|TRUNCATE|DELETE\s+FROM|UPDATE\s+twitch_eventsub_events\s+SET)\b/i);
+  assert.equal((sql.match(/ALTER TABLE twitch_eventsub_events ADD COLUMN correlation_/g)||[]).length,3);
+});

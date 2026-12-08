@@ -8,7 +8,7 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string; TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
+export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string; TWITCH_AUTOMOD_REVIEW_ENABLED?:string; TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
 type Flags=TenantManagementFlags;
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
@@ -99,6 +99,12 @@ const TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE=new Map<string,readonly string[]>(
 const TWITCH_MANAGEMENT_INTERACTIONS_WRITE=new Set(["/api/integrations/twitch/polls","/api/integrations/twitch/predictions"]);
 const TWITCH_MANAGEMENT_POINTS_WRITE=new Set(["/api/integrations/twitch/channel-points"]);
 // Only exact native moderation and channel-role mutation methods.
+// Held plaintext and confirmed decisions share the exact same stage. The
+// independently signed callback is routed separately before browser auth.
+export function twitchTenantAutoModReviewAllowed(env:Flags,siteId:string):boolean{
+ return isSiteId(siteId)&&(siteId===DEFAULT_SITE_ID||env.TWITCH_AUTOMOD_REVIEW_ENABLED==="enabled"&&
+ twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementModerationWriteAllowed(env,siteId));
+}
 const TWITCH_MANAGEMENT_MODERATION_WRITE=new Map<string,readonly string[]>([
  ["/api/integrations/twitch/moderation-bans",["POST"]],
  ["/api/integrations/twitch/moderation-controls",["POST"]],
@@ -129,7 +135,7 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
 // registration, and platform operator controls remain explicitly unavailable.
 // Shared immutable presentation/code assets have no tenant data. The
 // backing HTML and operator assets are deliberately not included.
-const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/assets/admin-chatbot-moderation-preview.js"]);
+const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/assets/admin-chatbot-moderation-preview.js"]);
 export const isManagedChatbotStatic=(pathname:string,method:string):boolean=>MANAGED_CHATBOT_ASSETS.has(pathname)&&["GET","HEAD"].includes(method);
 const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/admin/chatbot",["GET"]],
@@ -167,6 +173,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
   twitchPublicCountersAllowed(env,siteId)&&pathname==="/api/admin/twitch-public-counters"&&["GET","PUT"].includes(method)&&(!query||query.size===0)||
+  twitchTenantAutoModReviewAllowed(env,siteId)&&["GET","POST"].includes(method)&&pathname==="/api/integrations/twitch/automod-review"&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&pathname==="/api/integrations/twitch/eventsub"&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||

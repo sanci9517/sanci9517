@@ -1,7 +1,7 @@
 import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "../../core/twitch-managed-bot-private-fence.ts";
 import {readManagedTwitchBotReadiness,verifyManagedTwitchBotReadiness} from "../../core/twitch-managed-bot.ts";
 import {validateChatbotTimerRuntimeReferences,previewChatbotTimerSchedule} from "../../core/chatbot-timers";
-import {readChatbotHealth} from "../../core/chatbot-health";
+import {readChatbotHealth,readManagedChatbotHealthSnapshot} from "../../core/chatbot-health";
 import {previewChatbotModerationScenario} from "../../core/chatbot-moderation-preview";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
@@ -216,7 +216,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
    return await protectedOk(await restoreManagedCommandsToDraft(env,siteId,selection,proof!));
   }
-  if(action==="health"&&request.method==="GET")return await protectedOk(await readChatbotHealth(env,siteId));
+  if(action==="health"&&request.method==="GET")return await protectedOk(await (secondary?readManagedChatbotHealthSnapshot(env,siteId):readChatbotHealth(env,siteId)));
   if(action==="managed-bot-verify"){
    if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
    const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);

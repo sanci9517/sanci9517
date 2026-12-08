@@ -282,3 +282,13 @@ test('P1.2 portable v1 rejects unknown schema, privileged rows, secret-bearing t
  const dup=previewChatbotPortableImport(JSON.stringify({...envelope,commands:[...envelope.commands,{...envelope.commands[0],trigger:'different',aliases:['safe']}]}),d,now);assert.ok(dup.ok);assert.deepEqual(dup.counts,{ready:0,skipped:2});
  assert.equal(appendChatbotPortableDraft(d,{commands:[{enabled:true}],timers:[],flows:[],rules:[]}),null);
 });
+
+test('typed command policy is explicitly excluded from V1 portable projection, never degrades to a free-input command',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft,compileDraft,syntheticIdentity}=await import('../src/core/chatbot-workspace.ts');
+ const d=structuredClone(emptyDraft),raw={...d,commands:[{id:'safe',trigger:'safe',template:'Hello'},{id:'typed',trigger:'typed',template:'Typed {{args[0]}}',argumentPolicy:{fields:[{kind:'choice',required:true,values:['secret-choice','other']}]} }]};
+ const c=compileDraft(raw,syntheticIdentity('site-a'),1);assert.ok(c.ok);
+ const out=createChatbotPortableBundle(c.draft);assert.ok(out.ok);assert.deepEqual(out.counts,{ready:1,skipped:1});assert.equal(out.rows.find(r=>r.kind==='commands'&&r.index===1).status,'skipped');assert.match(out.rows.find(r=>r.kind==='commands'&&r.index===1).reason,/Nem hordozható/);assert.doesNotMatch(out.text,/secret-choice|typed|argumentPolicy/);
+ const malicious={...out.bundle,commands:[{...out.bundle.commands[0],argumentPolicy:raw.commands[1].argumentPolicy}]},preview=previewChatbotPortableImport(JSON.stringify(malicious),d);
+ assert.ok(preview.ok);assert.equal(preview.counts.ready,0);
+});

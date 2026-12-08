@@ -1,6 +1,8 @@
 import { error } from "../../core/response.ts";
 import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { projectTwitchEventSubNotification, verifyTwitchEventSubMessage } from "../../core/twitch-eventsub-webhook.ts";
+import {normalizeTwitchEventSubCallbackUrl,normalizeTwitchEventSubType,TWITCH_EVENTSUB_VERSIONS} from "../../core/twitch-eventsub.ts";
+import {deriveNativeEventSubSecret,nativeAttemptIdentity,nativeEventSubCorrelationReady,readNativeEventSubAttempt,readyNativeEventSubAttempt,observeNativeEventSubProof,markNativeEventSubTerminal,NATIVE_EVENTSUB_ATTEMPT_LEASE,type NativeEventSubAttempt} from "../../core/twitch-native-eventsub-correlation.ts";
 import type { Env } from "../../types/env.ts";
 
 const SITE_ID = /^[a-zA-Z0-9_-]{1,80}$/u;
@@ -27,10 +29,25 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   if (!SITE_ID.test(siteId)) return error("TWITCH_EVENTSUB_INVALID_MESSAGE", 400);
   if (env.TWITCH_EVENTSUB_DELIVERY_READY !== "enabled") return error("TWITCH_EVENTSUB_NOT_CONFIGURED", 503);
-  const secret=env.TWITCH_EVENTSUB_SECRET??"",started=Date.now();
+  const secret=env.TWITCH_EVENTSUB_SECRET??"",started=Date.now(),correlation=nativeEventSubCorrelationReady(env),clientId=env.TWITCH_CLIENT_ID;
   const currentTime=()=>now+Math.max(0,Date.now()-started);
+  let attempt:NativeEventSubAttempt|null=null,webhookSecret=secret;
+  // The unsigned type header is just a bounded lookup hint. Only the exact
+  // tenant's one submitted attempt provides a key; HMAC and signed body
+  // metadata are verified before any effect. No legacy-secret fallback.
+  if(correlation){
+    const type=normalizeTwitchEventSubType(request.headers.get("Twitch-Eventsub-Subscription-Type"));
+    const host=requestHostSiteBinding(request,env),callback=normalizeTwitchEventSubCallbackUrl(request.url);
+    if(!type||!host||host.siteId!==siteId||!callback)return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+    try{
+      attempt=await readNativeEventSubAttempt(env,siteId,type);
+      if(!attempt||attempt.callbackUrl!==callback||attempt.clientId!==clientId||!["submitted","delete_pending","revoked"].includes(attempt.state))
+        return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+      webhookSecret=await deriveNativeEventSubSecret(secret,attempt);
+    }catch(cause){return error(cause instanceof Error&&cause.message==="TWITCH_EVENTSUB_NOT_CONFIGURED"?"TWITCH_EVENTSUB_NOT_CONFIGURED":"TWITCH_EVENTSUB_STORAGE_UNAVAILABLE",503);}
+  }
   let message;
-  try { message = await verifyTwitchEventSubMessage(request, secret, now); }
+  try { message = await verifyTwitchEventSubMessage(request, webhookSecret, now); }
   catch (cause) {
     const code = cause instanceof Error ? cause.message : "TWITCH_EVENTSUB_INVALID_MESSAGE";
     if (code === "TWITCH_EVENTSUB_BODY_TOO_LARGE") return error(code, 413);
@@ -48,14 +65,14 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
     if(!host||host.siteId!==siteId)return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
     const currentBinding=()=>{
       const bound=requestHostSiteBinding(request,env);
-      return env.TWITCH_EVENTSUB_DELIVERY_READY==="enabled"&&env.TWITCH_EVENTSUB_SECRET===secret&&!!bound&&
+      return env.TWITCH_EVENTSUB_DELIVERY_READY==="enabled"&&env.TWITCH_EVENTSUB_SECRET===secret&&nativeEventSubCorrelationReady(env)===correlation&&(!correlation||env.TWITCH_CLIENT_ID===clientId)&&!!bound&&
         bound.siteId===siteId&&bound.hostname===host.hostname&&bound.requiresVerifiedDomain===host.requiresVerifiedDomain;
     };
     if(!currentBinding())return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
     // A verified, callback-bound revocation remains advisory under 0042.
     // The existing schema has no durable subscription/epoch binding, so
     // never modify the tenant grant, receipts, or a peer's registrations.
-    if(message.messageType==="revocation")return new Response(null,{status:204,headers:NO_STORE});
+    if(message.messageType==="revocation"&&!correlation)return new Response(null,{status:204,headers:NO_STORE});
     const hostFence = `s.status='active' AND (?=0 OR EXISTS (
       SELECT 1 FROM site_domains d WHERE d.site_id=s.id AND d.hostname=? AND d.status='verified' AND d.verified_at IS NOT NULL))`;
     const hostParams = [host.requiresVerifiedDomain?1:0,host.hostname] as const;
@@ -71,15 +88,32 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
     const condition = envelope.condition && typeof envelope.condition === "object" && !Array.isArray(envelope.condition)
       ? envelope.condition as Record<string, unknown> : null;
     if (!condition || condition.broadcaster_user_id !== connection.broadcaster_id) return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH", 403);
+    const subscriptionId=String(envelope.id);
+    if(attempt&&(attempt.connectionId!==connection.id||attempt.broadcasterId!==connection.broadcaster_id||message.subscriptionType!==attempt.eventType||
+      envelope.version!==TWITCH_EVENTSUB_VERSIONS[attempt.eventType]||Date.parse(message.sentAt)<attempt.submittedAtMs))
+      return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+    const correlationFence=()=>({sql:`EXISTS(SELECT 1 FROM site_twitch_connections c JOIN sites s ON s.id=c.site_id WHERE c.site_id=? AND ${exactGrant})`,
+      values:[siteId,...grantValues()]});
+    if(message.messageType==="revocation"){
+      if(!attempt||!currentBinding()||!await markNativeEventSubTerminal(env,attempt,"revoked",subscriptionId,correlationFence()))
+        return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+      return new Response(null,{status:204,headers:NO_STORE});
+    }
     if (message.messageType === "webhook_callback_verification") {
       const challenge = message.body.challenge;
       if (typeof challenge !== "string" || challenge.length < 1 || challenge.length > 2048 || /[\r\n\u0000]/u.test(challenge)) return error("TWITCH_EVENTSUB_INVALID_MESSAGE", 400);
       // Recheck the exact grant and persisted host before returning proof;
       // a challenge must not certify a connection superseded during HMAC.
-      const current=await env.DB.prepare(`SELECT 1 AS accepted FROM site_twitch_connections c
-        JOIN sites s ON s.id=c.site_id WHERE c.site_id=? AND ${exactGrant} LIMIT 1`)
-        .bind(siteId,...grantValues()).first<{accepted:number}>();
-      if(current?.accepted!==1||!currentBinding())return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+      if(attempt){
+        if(!currentBinding()||currentTime()>=attempt.submittedAtMs+NATIVE_EVENTSUB_ATTEMPT_LEASE||
+          !await observeNativeEventSubProof(env,attempt,"challenge",subscriptionId,message.messageId,correlationFence())||!currentBinding())
+          return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+      }else{
+        const current=await env.DB.prepare(`SELECT 1 AS accepted FROM site_twitch_connections c
+          JOIN sites s ON s.id=c.site_id WHERE c.site_id=? AND ${exactGrant} LIMIT 1`)
+          .bind(siteId,...grantValues()).first<{accepted:number}>();
+        if(current?.accepted!==1||!currentBinding())return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+      }
       return new Response(challenge, { status: 200, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8", "Content-Length": String(new TextEncoder().encode(challenge).byteLength) } });
     }
     const projection = projectTwitchEventSubNotification(message, connection.broadcaster_id);
@@ -88,14 +122,22 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
     // separate precheck. Suppress only the unique message-ID collision, not
     // other invalid constraints/errors a generic INSERT OR IGNORE can hide.
     const eventJson=JSON.stringify(projection.event);
+    if(attempt&&(!readyNativeEventSubAttempt(attempt)||attempt.createSubscriptionId!==subscriptionId))
+      return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+    const identity=attempt?nativeAttemptIdentity(attempt,"a."):null;
+    const registrySql=identity?` AND EXISTS(SELECT 1 FROM twitch_native_eventsub_attempts a WHERE ${identity.sql}
+      AND a.state='submitted' AND a.create_subscription_id=? AND a.challenge_subscription_id=? AND a.challenge_delivery_id IS NOT NULL)`:"";
+    const provenance=attempt?[attempt.attemptId,attempt.connectionId,subscriptionId]:[];
+    const registryValues=identity?[...identity.values,subscriptionId,subscriptionId]:[];
+    if(!currentBinding())return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
     const insert = await env.DB.prepare(`INSERT INTO twitch_eventsub_events
-      (site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json)
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM site_twitch_connections c JOIN sites s ON s.id=c.site_id
-        WHERE c.site_id=? AND ${exactGrant})
+      (site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json${attempt?",correlation_attempt_id,correlation_connection_id,correlation_subscription_id":""})
+      SELECT ?,?,?,?,?,?,?,?${attempt?",?, ?,?":""} WHERE EXISTS(SELECT 1 FROM site_twitch_connections c JOIN sites s ON s.id=c.site_id
+        WHERE c.site_id=? AND ${exactGrant})${registrySql}
       ON CONFLICT(site_id,message_id) DO NOTHING`)
       .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, projection.occurredAt,
-        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, eventJson,
-        siteId,...grantValues()).run();
+        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, eventJson,...provenance,
+        siteId,...grantValues(),...registryValues).run();
     const changes = insert.meta?.changes;
     if (changes === 1) return new Response(null, { status: 204, headers: NO_STORE });
     if (changes === 0) {
@@ -103,9 +145,9 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
         JOIN site_twitch_connections c ON c.site_id=e.site_id AND c.broadcaster_id=e.broadcaster_id
         JOIN sites s ON s.id=c.site_id
         WHERE e.site_id=? AND e.message_id=? AND e.event_type=? AND e.broadcaster_id=? AND e.occurred_at=? AND e.event_json=?
-          AND ${exactGrant} LIMIT 1`)
+          AND ${exactGrant}${attempt?" AND e.correlation_attempt_id=? AND e.correlation_connection_id=? AND e.correlation_subscription_id=?":""}${registrySql} LIMIT 1`)
         .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, projection.occurredAt,eventJson,
-          ...grantValues()).first<{ accepted: number }>();
+          ...grantValues(),...provenance,...registryValues).first<{ accepted: number }>();
       if (existing?.accepted === 1&&currentBinding()) return new Response(null, { status: 204, headers: NO_STORE });
       return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH", 403);
     }

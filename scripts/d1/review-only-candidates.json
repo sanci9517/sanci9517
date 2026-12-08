@@ -8,5 +8,10 @@
     "name": "0072_twitch_managed_cost_hold_review.sql",
     "path": "scripts/pending/0072_twitch_managed_cost_hold_review.sql",
     "sha256": "bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"
+  },
+  {
+    "name": "0074_twitch_native_eventsub_correlation.sql",
+    "path": "scripts/pending/0074_twitch_native_eventsub_correlation.sql",
+    "sha256": "7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856"
   }
 ]

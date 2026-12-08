@@ -212,7 +212,10 @@ if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY==="enabled
 const componentHistoryCandidate={"name":"0073_editor_component_revision_history.sql","path":"scripts/pending/0073_editor_component_revision_history.sql","sha256":"1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"};
 if(createHash("sha256").update(readFileSync(resolve(root,componentHistoryCandidate.path))).digest("hex")!==componentHistoryCandidate.sha256||migrations.includes(componentHistoryCandidate.name)||candidateManifest.some(e=>e.name===componentHistoryCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===componentHistoryCandidate.name))!==JSON.stringify(componentHistoryCandidate))throw new Error("0073 exact verified manual migration mismatch");
 expectedNames.push(componentHistoryCandidate.name);expectedPaths.set(componentHistoryCandidate.name,componentHistoryCandidate.path);
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate,costHoldReviewCandidate];
+// 0074 is a review-only correlation registry and nullable receipt provenance.
+const nativeEventSubCandidate={"name":"0074_twitch_native_eventsub_correlation.sql","path":"scripts/pending/0074_twitch_native_eventsub_correlation.sql","sha256":"7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856"};
+if(createHash("sha256").update(readFileSync(resolve(root,nativeEventSubCandidate.path))).digest("hex")!==nativeEventSubCandidate.sha256||migrations.includes(nativeEventSubCandidate.name)||manualManifest.some(e=>e.name===nativeEventSubCandidate.name)||activityConfig.vars?.TWITCH_EVENTSUB_CORRELATION_READY==="enabled")throw new Error("0074 must remain exact review-only and disabled");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate,costHoldReviewCandidate,nativeEventSubCandidate];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -347,7 +350,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 stay hash-pinned; 0071-0072 remain review-only and outside automatic replay. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 stay hash-pinned; 0071-0072 and 0074 remain review-only and outside automatic replay. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

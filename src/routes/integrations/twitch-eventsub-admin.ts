@@ -7,6 +7,7 @@ import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/tw
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, normalizeTwitchEventSubCallbackUrl,
   readTwitchEventSubSubscriptions, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
   type TwitchEventSubSubscription } from "../../core/twitch-eventsub.ts";
+import {nativeEventSubCorrelationReady,deriveNativeEventSubSecret,markNativeEventSubTerminal,observeNativeEventSubProof,readNativeEventSubAttempt,reserveNativeEventSubAttempt,type NativeEventSubAttempt,type SqlFence} from "../../core/twitch-native-eventsub-correlation.ts";
 import type { Env } from "../../types/env.ts";
 
 type Access={siteId:string;user:{id:string}};
@@ -76,21 +77,22 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     // App credential identity and webhook configuration cannot silently switch
     // mid-operation. Secret values remain in the isolate, never returned/audited.
     const app=Object.freeze({TWITCH_CLIENT_ID:env.TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET:env.TWITCH_CLIENT_SECRET,
-      secret:env.TWITCH_EVENTSUB_SECRET,delivery:env.TWITCH_EVENTSUB_DELIVERY_READY});
+      secret:env.TWITCH_EVENTSUB_SECRET,delivery:env.TWITCH_EVENTSUB_DELIVERY_READY,correlation:nativeEventSubCorrelationReady(env)});
+    const actorFence=(now:number)=>membership?managedLifecycleActorFence(siteId,actor,now):{
+      sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+        JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,
+      values:[siteId,actor.sessionHash,actor.userId,new Date(now).toISOString()]
+    };
     const readEpoch=async():Promise<Epoch>=>{
       const currentHost=requestHostSiteBinding(request,env);
       if(!currentHost||currentHost.hostname!==host.hostname||currentHost.siteId!==siteId||
           currentHost.requiresVerifiedDomain!==host.requiresVerifiedDomain||
           env.TWITCH_CLIENT_ID!==app.TWITCH_CLIENT_ID||env.TWITCH_CLIENT_SECRET!==app.TWITCH_CLIENT_SECRET||
-          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||
+          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||nativeEventSubCorrelationReady(env)!==app.correlation||
           (env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership||
           (secondaryRead&&!twitchTenantManagementReadAllowed(env,siteId)))throw changed();
       const now=Date.now(),expiresAfter=new Date(now).toISOString();
-      const grant=membership?managedLifecycleActorFence(siteId,actor,now):{
-        sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
-          JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,
-        values:[siteId,actor.sessionHash,actor.userId,expiresAfter]
-      };
+      const grant=actorFence(now);
       // The exact active tenant, callback host, initiating session/admin role,
       // and credential epoch must be measured in the same SQLite snapshot.
       let current:Epoch|null;
@@ -116,8 +118,19 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       if(!validEpoch(current)||!sameEpoch(initial,current))throw changed();
       // Environment could change while the SQL result is in flight.
       if(env.TWITCH_CLIENT_ID!==app.TWITCH_CLIENT_ID||env.TWITCH_CLIENT_SECRET!==app.TWITCH_CLIENT_SECRET||
-          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||
+          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||nativeEventSubCorrelationReady(env)!==app.correlation||
           (secondaryRead&&!twitchTenantManagementReadAllowed(env,siteId)))throw changed();
+    };
+    // Every correlation mutation uses one SQL predicate with the initiating
+    // actor and exact observed grant, not merely a pre-write session check.
+    const correlationFence=():SqlFence=>{
+      const now=Date.now(),grant=actorFence(now);
+      return {sql:`(${grant.sql}) AND EXISTS(SELECT 1 FROM site_twitch_connections c JOIN sites s ON s.id=c.site_id
+        WHERE c.site_id=? AND c.id=? AND c.broadcaster_id=? AND c.status='connected' AND c.refresh_lock_token IS NULL
+          AND c.scopes_json=? AND c.access_token_ciphertext=? AND c.access_token_iv=? AND c.refresh_token_ciphertext=? AND c.refresh_token_iv=?
+          AND c.access_token_expires_at=? AND julianday(c.access_token_expires_at)>julianday(?) AND s.status='active'
+          AND (?=0 OR EXISTS(SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=s.id AND d.status='verified' AND d.verified_at IS NOT NULL)))`,
+        values:[...grant.values,siteId,initial.id,initial.broadcasterId,initial.scopesJson,initial.accessCiphertext,initial.accessIv,initial.refreshCiphertext,initial.refreshIv,initial.expiresAt,new Date(now).toISOString(),host.requiresVerifiedDomain?1:0,host.hostname]};
     };
     const credentials={TWITCH_CLIENT_ID:app.TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET:app.TWITCH_CLIENT_SECRET,broadcasterId:initial.broadcasterId,
       beforeRead:assertCurrent};
@@ -147,15 +160,30 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       };
       const existing=await inspect();
       if(existing)return ok({created:false,subscription:existing});
+      const attempt:NativeEventSubAttempt|null=app.correlation?{siteId,eventType:type,attemptId:crypto.randomUUID(),connectionId:initial.id,broadcasterId:initial.broadcasterId,
+        callbackUrl,clientId:app.TWITCH_CLIENT_ID??"",submittedAtMs:Date.now(),state:"submitted",createSubscriptionId:null,challengeSubscriptionId:null,challengeDeliveryId:null}:null;
+      const webhookSecret=attempt?await deriveNativeEventSubSecret(app.secret,attempt):app.secret;
       try{
-        const subscription=await createTwitchEventSubSubscription({...credentials,type,callback:callbackUrl,secret:app.secret,
-          beforeWrite:()=>auditWrite("integration.twitch.eventsub.subscription_create_requested",{type})});
+        const subscription=await createTwitchEventSubSubscription({...credentials,type,callback:callbackUrl,secret:webhookSecret,
+          beforeWrite:async()=>{
+            await auditWrite("integration.twitch.eventsub.subscription_create_requested",{type});
+            if(attempt){
+              // Never adopt IDs from inventory or dispatch another POST after
+              // an unresolved attempt in the same grant generation.
+              if(!await reserveNativeEventSubAttempt(env,attempt,correlationFence()))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+              await assertCurrent();
+            }
+          }});
         await afterWrite();
+        if(attempt){
+          if(!await observeNativeEventSubProof(env,attempt,"create",subscription.id,null,correlationFence()))throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+          await afterWrite();
+        }
         return ok({created:true,subscription});
       }catch(cause){
         // A definitive 409 permits one read-only inventory reconciliation,
         // never a retry of the provider POST. Recheck before any such read.
-        if(!(cause instanceof Error)||cause.message!=="TWITCH_EVENTSUB_ALREADY_EXISTS")throw cause;
+        if(app.correlation||!(cause instanceof Error)||cause.message!=="TWITCH_EVENTSUB_ALREADY_EXISTS")throw cause;
         await assertCurrent();
         const matched=await inspect();
         if(!matched)throw cause;
@@ -163,19 +191,42 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       }
     }
     if(method==="DELETE"){
-      await deleteTwitchEventSubSubscription({...credentials,subscriptionId:input!.id as string,callbackUrl,
-        beforeWrite:()=>auditWrite("integration.twitch.eventsub.subscription_delete_requested",{})});
+      let deleting:NativeEventSubAttempt|null=null;
+      const id=input!.id as string;
+      await deleteTwitchEventSubSubscription({...credentials,subscriptionId:id,callbackUrl,
+        beforeWrite:async target=>{
+          await auditWrite("integration.twitch.eventsub.subscription_delete_requested",{});
+          if(app.correlation){
+            const type=normalizeTwitchEventSubType(target.type)!;
+            const candidate=await readNativeEventSubAttempt(env,siteId,type);
+            if(candidate&&(candidate.createSubscriptionId===id||candidate.challengeSubscriptionId===id)){
+              if(candidate.callbackUrl!==callbackUrl||candidate.broadcasterId!==initial.broadcasterId||candidate.clientId!==app.TWITCH_CLIENT_ID||
+                !await markNativeEventSubTerminal(env,candidate,"delete_pending",id,correlationFence()))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+              deleting=candidate;
+            }
+            await assertCurrent();
+          }
+        }});
       await afterWrite();
+      if(deleting){
+        if(!await markNativeEventSubTerminal(env,deleting,"deleted",id,correlationFence()))throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+        await afterWrite();
+      }
       return ok({deleted:true});
     }
     const result=await readTwitchEventSubSubscriptions({...credentials,callbackUrl});
     await assertCurrent();
     const events=app.delivery==="enabled"&&Boolean(app.secret)
-      ?await env.DB.prepare(`WITH recent AS MATERIALIZED(SELECT message_id,event_type,occurred_at,received_at,event_json,broadcaster_id,expires_at
+      ?await env.DB.prepare(app.correlation?`WITH recent AS MATERIALIZED(SELECT * FROM twitch_eventsub_events WHERE site_id=? ORDER BY received_at DESC,message_id DESC LIMIT 101)
+          SELECT e.message_id,e.event_type,e.occurred_at,e.received_at,e.event_json FROM recent e JOIN twitch_native_eventsub_attempts a ON
+            a.site_id=e.site_id AND a.event_type=e.event_type AND a.attempt_id=e.correlation_attempt_id AND a.connection_id=e.correlation_connection_id
+            AND a.create_subscription_id=e.correlation_subscription_id AND a.challenge_subscription_id=e.correlation_subscription_id
+          WHERE e.broadcaster_id=? AND e.expires_at>? AND a.connection_id=? AND a.broadcaster_id=e.broadcaster_id AND a.callback_url=? AND a.client_id=? AND a.state='submitted'
+          ORDER BY e.received_at DESC,e.message_id DESC LIMIT 50`:`WITH recent AS MATERIALIZED(SELECT message_id,event_type,occurred_at,received_at,event_json,broadcaster_id,expires_at
           FROM twitch_eventsub_events WHERE site_id=? ORDER BY received_at DESC,message_id DESC LIMIT 101)
           SELECT message_id,event_type,occurred_at,received_at,event_json FROM recent WHERE broadcaster_id=? AND expires_at>?
           ORDER BY received_at DESC,message_id DESC LIMIT 50`)
-        .bind(siteId,initial.broadcasterId,Date.now()).all<{message_id:string;event_type:string;occurred_at:string;received_at:string;event_json:string}>()
+        .bind(siteId,initial.broadcasterId,Date.now(),...(app.correlation?[initial.id,callbackUrl,app.TWITCH_CLIENT_ID]:[])).all<{message_id:string;event_type:string;occurred_at:string;received_at:string;event_json:string}>()
       :{results:[] as Array<{message_id:string;event_type:string;occurred_at:string;received_at:string;event_json:string}>};
     await assertCurrent();
     // Inventory is app-wide; another site can use the same broadcaster.
@@ -186,9 +237,9 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       !subscriptions.some(item=>item.type===type&&currentType(item)));
     return ok({...result,subscriptions,total:subscriptions.length,totalCost:subscriptions.reduce((sum,item)=>sum+item.cost,0),
       blockedByOtherCallbackTypes,supportedTypes:[...TWITCH_EVENTSUB_TYPES],webhookConfigured:app.delivery==="enabled"&&Boolean(app.secret),
-      // Stored history is not proof of the current provider subscription:
-      // 0042 cannot correlate a receipt to an immutable registration epoch.
-      historyScope:"stored_site_channel_receipts",historyLimit:50,historyCorrelated:false,
+      // Legacy 0042 history carries no subscription proof. Staged 0074 history
+      // is filtered to the exact current stored attempt, not live provider readiness.
+      historyScope:app.correlation?"stored_correlated_current_grant_receipts":"stored_site_channel_receipts",historyLimit:50,historyCorrelated:app.correlation,
       events:(events.results??[]).flatMap(row=>{
         const type=normalizeTwitchEventSubType(row.event_type),occurred=parseTwitchEventSubTimestamp(row.occurred_at),received=parseTwitchEventSubTimestamp(row.received_at);
         if(!type||occurred===null||received===null||typeof row.message_id!=="string"||!/^[\x21-\x2b\x2d-\x7e]{1,128}$/u.test(row.message_id))return [];
@@ -218,7 +269,7 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     if(code==="INTEGRATION_CONNECTION_NOT_FOUND"||code==="TWITCH_CONNECTION_NOT_FOUND")return error("INTEGRATION_CONNECTION_NOT_FOUND",404);
     if(code==="TWITCH_EVENTSUB_INVALID_REQUEST"||code==="TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE")return error(code,400);
     if(code==="TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND")return error(code,404);
-    if(["TWITCH_EVENTSUB_CALLBACK_CONFLICT","TWITCH_EVENTSUB_CONNECTION_CHANGED","TWITCH_EVENTSUB_ALREADY_EXISTS"].includes(code))return error(code,409);
+    if(["TWITCH_EVENTSUB_CALLBACK_CONFLICT","TWITCH_EVENTSUB_CONNECTION_CHANGED","TWITCH_EVENTSUB_ALREADY_EXISTS","TWITCH_EVENTSUB_CORRELATION_BLOCKED"].includes(code))return error(code,409);
     if(["TWITCH_EVENTSUB_NOT_CONFIGURED","TWITCH_EVENTSUB_LIST_INCOMPLETE","TWITCH_EVENTSUB_AUDIT_UNAVAILABLE","SITE_ACCESS_UNAVAILABLE"].includes(code))return error(code,503);
     if(code==="TWITCH_EVENTSUB_WRITE_UNCERTAIN")return error(code,502);
     if(code==="TWITCH_EVENTSUB_AUTHORIZATION_FAILED")return error(code,401);

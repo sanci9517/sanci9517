@@ -46,6 +46,10 @@ test('INT-011 timer reference validation matches exact compiled IDs and revision
   const valid=ref(commandId);
   assert.deepEqual(validateChatbotTimerRuntimeReferences([valid],commands.config),{ok:true});
   assert.deepEqual(resolveChatbotTimerMessage(valid,valid.rotation.items[0],commands.config),{ok:true,message:'Szia!',commandId,globalCooldownSeconds:37});
+  const typed=compileChatbotConfig({...commands.config,commands:commands.config.commands.map(c=>({...c,argumentPolicy:{fields:[]}}))});
+  assert.ok(typed.ok);
+  assert.deepEqual(resolveChatbotTimerMessage(valid,valid.rotation.items[0],typed.config),{ok:false,reason:'command-argument-policy'});
+
   for(const name of ['hello','hi']) {
     assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(name)],commands.config),{ok:false,timerId:'my-timer',itemId:'ref',reason:'command-not-found'});
   }

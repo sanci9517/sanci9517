@@ -238,7 +238,7 @@ test("audit failure rolls back dispatch and never calls Twitch",async t=>{
 
 test("tenant-bound host cookies, same held provider message ID in two sites, and expected broadcaster confirmation isolate every review and effect",async t=>{
  const f=await setup(t);
- Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"creator.test":site,"second.test":"site-b"})});
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",TWITCH_TENANT_MANAGEMENT_READ_READY:"enabled",TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:"enabled",TWITCH_TENANT_MANAGEMENT_WRITE_READY:"enabled",TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"creator.test":site,"second.test":"site-b"})});
  f.sql.exec("INSERT INTO users VALUES ('second','second@test','Second','viewer',1); INSERT INTO site_memberships VALUES ('second','site-b','admin','active');");
  const secondGens=["00000000-0000-4000-8000-000000000003","00000000-0000-4000-8000-000000000004"];
  const secondOrigin="https://second.test",legacyToken="admin-session",tokens={admin:generateTenantSessionToken(),second:generateTenantSessionToken()};
@@ -313,4 +313,17 @@ test("subscription writes fenced after audit and provider pre-read; revoked memb
   assert.equal(r.status,403);assert.equal(writes,0);assert.equal(reads,action==="subscribe"?0:1);
   assert.equal(f.fetchSub(hold).status,action==="subscribe"?"registering":"enabled");
  }
+});
+
+test('verified secondary callback domain and exact paired callback origins are fenced atomically',async t=>{
+ const f=await setup(t);f.env.SITE_HOST_BINDINGS=JSON.stringify({'creator.test':'site-default','second.test':'site-b'});
+ f.db.beforeRun=q=>{if(q.includes('INSERT INTO twitch_automod_review_inbox')){f.db.beforeRun=null;f.sql.exec("UPDATE site_domains SET status='revoked' WHERE hostname='creator.test'");}};
+ assert.equal((await deliver(f,payload(hold),{delivery:'domain-revoked'})).status,204);
+ assert.equal(f.rows().length,0,'domain change before the admission SQL must prevent persistence');
+ f.sql.exec("UPDATE site_domains SET status='verified' WHERE hostname='creator.test'");
+ assert.equal((await deliver(f,payload(hold),{delivery:'domain-restored'})).status,204);assert.equal(f.rows().length,1);
+ const live=await readAutoModReview(f.env,site,{...f.actor,verifiedHostname:'creator.test'},now);assert.equal(live.items[0].canDecide,true);
+ f.sql.prepare('UPDATE twitch_automod_review_subscriptions SET callback=? WHERE site_id=? AND event_type=?').run(reviewCallback('https://second.test',gens[1]),site,update);
+ const drift=await readAutoModReview(f.env,site,{...f.actor,verifiedHostname:'creator.test'},now);assert.equal(drift.canReview,false);assert.equal(drift.subscriptions.find(s=>s.type===update).status,'other_host');assert.equal(drift.items[0].text,undefined);
+ await assert.rejects(decideAutoModReview(f.env,site,{...f.actor,verifiedHostname:'creator.test'},live.items[0].reviewId,'ALLOW',f.ports),/CONFLICT/);
 });

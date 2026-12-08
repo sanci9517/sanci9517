@@ -202,3 +202,26 @@ test('CB-02 output is bounded and slash commands are not synthesized; explicit a
   assert.equal(Object.hasOwn(action.intent, 'message'), false);
   isReason(evaluateChatbotCommand(config({ trigger: '!' }), event(), state()), 'blocked', 'CONFIG_INVALID');
 });
+
+test('INT-011 optional typed positional policy validates before action, preserves legacy and requires bounded exact values',()=>{
+ const argumentPolicy={fields:[{kind:'integer',required:true,min:-5,max:20},{kind:'choice',required:true,values:['piros','kék']},{kind:'word',required:false,maxLength:6}]};
+ const command={argumentPolicy,template:'Választás: {{args[0]}} {{args[1]}}'};
+ const compiled=compileChatbotConfig(config(command));assert.ok(compiled.ok);assert.deepEqual(compiled.config.commands[0].argumentPolicy,argumentPolicy);
+ assert.deepEqual(compileChatbotConfig(JSON.parse(JSON.stringify(compiled.config))),compiled);
+ assert.equal(decide(command,{text:'!h -5 kék'}).intent.message,'Választás: -5 kék');
+ assert.equal(decide(command,{text:'!help 20 piros árvíz'}).status,'ready');
+ isReason(decide({...command,pointsCost:10},{text:'!help 21 kék'},{pointsBalance:20}),'blocked','ARGUMENT_POLICY_DENIED');
+ assert.equal(decide({...command,pointsCost:10},{text:'!help 20 kék'},{pointsBalance:20}).intent.pointsCost,10);
+ for(const text of ['!help','!help 3','!help 21 kék','!help -6 piros','!help 0.1 kék','!help 001 piros','!help -0 kék','!help 4 KÉK','!help 4 kék hosszabb','!help 4 kék /mod','!help 4 kék extra foo','!help 4 kék a b c d e f g h i j'])isReason(decide(command,{text}),'blocked','ARGUMENT_POLICY_DENIED');
+ isReason(decide({...command,roles:{anyOf:['vip']}},{text:'!help 0 piros'}),'blocked','ROLE_DENIED');
+ isReason(decide(command,{siteId:'site-2',text:'!help 0 piros'}),'ignored','SCOPE_MISMATCH');
+ isReason(decide(command,{sourceChannelId:'999',text:'!help 0 piros'}),'ignored','SHARED_CHAT_EXTERNAL');
+ assert.equal(decide({template:'{{args[0]}}'},{text:'!help legacy'}).intent.message,'legacy');
+ assert.equal(decide({argumentPolicy:{fields:[]}},{}).status,'ready');
+ isReason(decide({argumentPolicy:{fields:[]}},{text:'!help extra'}),'blocked','ARGUMENT_POLICY_DENIED');
+});
+test('INT-011 invalid/unknown argument policies cannot compile or silently downgrade to legacy',()=>{
+ const word={kind:'word',required:true,maxLength:10},choice={kind:'choice',required:true,values:['piros','kék']};
+ for(const argumentPolicy of [null,{},[],{fields:[],extra:true},{fields:[{...word,maxLength:81}]},{fields:[{...word,required:'yes'}]},{fields:[{...word,required:false},word]},{fields:[...Array(11).fill(word)]},{fields:[{...word,regex:'.*'}]},{fields:[{kind:'integer',required:true,min:-1000001,max:0}]},{fields:[{kind:'integer',required:true,min:1,max:0}]},{fields:[{...choice,values:['a','a']}]},{fields:[{...choice,values:['é','e\u0301']}]},{fields:[{...choice,values:['a b','a']}]},{fields:[{...choice,values:['a,b','a']}]},{fields:[{...choice,values:['/mod','a']}]}])invalid(config({argumentPolicy}),'INVALID_ARGUMENT_POLICY');
+ for(const changes of [{template:'{{args[1]}}'},{template:'{{random.choice}}'},{template:'{{args[0]}}',argumentPolicy:{fields:[{...word,required:false}]}},{actionRef:'queue'},{template:null,replyMode:'none',actionRef:'queue'}])invalid(config({argumentPolicy:{fields:[word]},...changes}),'INVALID_ARGUMENT_POLICY');
+});

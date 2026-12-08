@@ -378,3 +378,112 @@ test("native EventSub credential rotation at app-token exchange and during write
   assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv"&&call.init.method==="POST").length,0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
 });
+
+test("staged native EventSub correlates early/late challenge and provider receipt, fences reconnect/replay and explicit delete",async t=>{
+  const {db,env,route}=await fixture(t);
+  const {readFileSync}=await import("node:fs");
+  const {twitchEventSubWebhookRoute}=await import("../src/routes/integrations/twitch-eventsub-webhook.ts");
+  db.exec(readFileSync(new URL("../scripts/pending/0074_twitch_native_eventsub_correlation.sql",import.meta.url),"utf8"));
+  env.TWITCH_EVENTSUB_CORRELATION_READY="enabled";
+  env.TWITCH_EVENTSUB_SECRET="0123456789abcdef0123456789abcdef";
+  env.TWITCH_CLIENT_ID="eventsub-correlation-app";
+  const oldFetch=globalThis.fetch;
+  let provider=[],webhookSecret="",postCount=0,deleteCount=0,early=true,challengeStatus=0,challengeId="sub-stage-a",replyId=challengeId;
+  const challengeBody=(id,type="stream.online")=>({subscription:{...providerSubscription({id,type,version:type==="channel.update"?"2":"1",status:"webhook_callback_verification_pending"})},challenge:"exact-raw-challenge+"});
+  const signed=async(body,kind,id,key=webhookSecret,callback=CALLBACK)=>{
+    const stamp=new Date().toISOString(),raw=JSON.stringify(body),enc=new TextEncoder();
+    const h=await crypto.subtle.importKey("raw",enc.encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const bits=new Uint8Array(await crypto.subtle.sign("HMAC",h,enc.encode(id+stamp+raw)));
+    return new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":id,"Twitch-Eventsub-Message-Timestamp":stamp,
+      "Twitch-Eventsub-Message-Type":kind,"Twitch-Eventsub-Message-Signature":"sha256="+Array.from(bits,x=>x.toString(16).padStart(2,"0")).join(""),
+      "Twitch-Eventsub-Subscription-Type":body.subscription.type,"Twitch-Eventsub-Subscription-Version":body.subscription.version},body:raw});
+  };
+  const emit=async(body,kind,id,key,site="site-default",callback=CALLBACK)=>twitchEventSubWebhookRoute(await signed(body,kind,id,key,callback),env,site);
+  globalThis.fetch=async (target,init={})=>{
+    const url=new URL(String(target));
+    if(url.hostname==="id.twitch.tv")return providerToken();
+    if(init.method==="GET")return Response.json({data:url.searchParams.has("subscription_id")?provider.filter(x=>x.id===url.searchParams.get("subscription_id")):provider,pagination:{}});
+    if(init.method==="POST"){
+      postCount++;
+      const body=JSON.parse(init.body);
+      webhookSecret=body.transport.secret;
+      assert.match(webhookSecret,/^[0-9a-f]{64}$/);assert.notEqual(webhookSecret,env.TWITCH_EVENTSUB_SECRET);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_native_eventsub_attempts WHERE state='submitted'").get().n,1);
+      if(early){
+        const challenge=await emit(challengeBody(challengeId,body.type),"webhook_callback_verification","challenge-1");
+        challengeStatus=challenge.status;
+        assert.equal(await challenge.text(),"exact-raw-challenge+");
+      }
+      provider=[providerSubscription({id:replyId,type:body.type,version:body.version,status:"webhook_callback_verification_pending"})];
+      return Response.json({data:provider},{status:202});
+    }
+    if(init.method==="DELETE"){
+      deleteCount++;
+      assert.equal(db.prepare("SELECT state FROM twitch_native_eventsub_attempts").get().state,"delete_pending");
+      provider=[];return new Response(null,{status:204});
+    }
+    assert.fail("unexpected provider call");
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  let response=await route("POST",{type:"stream.online",confirmed:true});
+  assert.equal(response.status,200,await response.text());assert.equal(challengeStatus,200);
+  let row=db.prepare("SELECT * FROM twitch_native_eventsub_attempts").get();
+  assert.equal(row.create_subscription_id,"sub-stage-a");assert.equal(row.challenge_subscription_id,row.create_subscription_id);
+  assert.doesNotMatch(JSON.stringify(row),new RegExp(webhookSecret+"|exact-raw-challenge"));
+  // Provider callback receipts require both proofs and exact subscription ID.
+  const body={subscription:providerSubscription({id:"sub-stage-a"}),event:{broadcaster_user_id:"12345",id:"stream-42",type:"live",started_at:"2026-12-01T10:00:00Z"}};
+  assert.equal((await emit(body,"notification","receipt-1")).status,204);
+  assert.equal((await emit(body,"notification","receipt-1")).status,204);
+  assert.equal((await emit({...body,subscription:{...body.subscription,id:"wrong-sub"}},"notification","wrong")).status,403);
+  assert.equal((await emit(body,"notification","shared-root",env.TWITCH_EVENTSUB_SECRET)).status,403);
+  const stored=db.prepare("SELECT correlation_attempt_id,correlation_connection_id,correlation_subscription_id FROM twitch_eventsub_events").get();
+  assert.equal(stored.correlation_connection_id,"connection-1");assert.equal(stored.correlation_subscription_id,"sub-stage-a");assert.equal(stored.correlation_attempt_id,row.attempt_id);
+  const legacy=db.prepare("INSERT INTO twitch_eventsub_events(site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json) VALUES(?,?,?,?,?,?,?,?)");
+  const now=new Date().toISOString();legacy.run("site-default","legacy","stream.online","12345",now,now,Date.now()+60000,"{}");
+  const get=await route("GET");assert.equal(get.status,200);
+  const inventory=(await get.json()).data;assert.equal(inventory.historyCorrelated,true);assert.deepEqual(inventory.events.map(x=>x.id),["receipt-1"]);
+  // A normal same-row refresh does not revoke the stable registration epoch.
+  db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext='fresh-cipher' WHERE site_id='site-default'").run();
+  assert.equal((await emit(body,"notification","after-refresh")).status,204);
+  // A new connection ID is durable relink evidence even for the same channel.
+  const oldSecret=webhookSecret;
+  db.prepare("UPDATE site_twitch_connections SET id='connection-2' WHERE site_id='site-default'").run();
+  assert.equal((await emit(body,"notification","stale-after-relink",oldSecret)).status,403);
+  assert.deepEqual((await (await route("GET")).json()).data.events,[]);
+  assert.equal((await route("DELETE",{confirmed:true,id:"sub-stage-a"})).status,200);assert.equal(deleteCount,1);
+  assert.equal(db.prepare("SELECT state FROM twitch_native_eventsub_attempts").get().state,"deleted");
+  early=false;replyId=challengeId="sub-stage-b";
+  response=await route("POST",{type:"stream.online",confirmed:true});assert.equal(response.status,200,await response.text());assert.notEqual(webhookSecret,oldSecret);
+  const bodyB={...body,subscription:providerSubscription({id:replyId})};
+  assert.equal((await emit(bodyB,"notification","before-challenge")).status,403);
+  assert.equal((await emit(challengeBody(replyId),"webhook_callback_verification","challenge-b")).status,200);
+  assert.equal((await emit(bodyB,"notification","receipt-1")).status,403,"old receipt ID cannot be rebound across epochs");
+  assert.equal((await emit(bodyB,"notification","new-epoch")).status,204);
+  assert.equal((await emit({subscription:{...bodyB.subscription,status:"authorization_revoked"}},"revocation","revoke-b")).status,204);
+  assert.equal(db.prepare("SELECT state FROM twitch_native_eventsub_attempts").get().state,"revoked");
+  assert.equal((await emit({subscription:{...bodyB.subscription,status:"authorization_revoked"}},"revocation","revoke-b")).status,204);
+  assert.equal((await emit(bodyB,"notification","after-revocation")).status,403);
+  assert.equal(db.prepare("SELECT status FROM site_twitch_connections").get().status,"connected","revocation affects exact registration only");
+  assert.equal(postCount,2);assert.equal(deleteCount,1);
+});
+
+test("staged EventSub never adopts an inconsistent early challenge or retries an unresolved POST",async t=>{
+  const {db,env,route}=await fixture(t);
+  const {readFileSync}=await import("node:fs");
+  const {observeNativeEventSubProof,readNativeEventSubAttempt}=await import("../src/core/twitch-native-eventsub-correlation.ts");
+  db.exec(readFileSync(new URL("../scripts/pending/0074_twitch_native_eventsub_correlation.sql",import.meta.url),"utf8"));
+  env.TWITCH_EVENTSUB_CORRELATION_READY="enabled";env.TWITCH_EVENTSUB_SECRET="0123456789abcdef0123456789abcdef";env.TWITCH_CLIENT_ID="eventsub-correlation-conflict-app";
+  const oldFetch=globalThis.fetch;let posts=0;
+  globalThis.fetch=async(input,init={})=>{
+    if(new URL(String(input)).hostname==="id.twitch.tv")return providerToken();
+    if(init.method==="GET")return Response.json({data:[],pagination:{}});
+    assert.equal(init.method,"POST");posts++;
+    const a=await readNativeEventSubAttempt(env,"site-default","stream.online");
+    assert.ok(await observeNativeEventSubProof(env,a,"challenge","early-id","challenge-id",{sql:"1=1",values:[]}));
+    return Response.json({data:[providerSubscription({id:"different-create-id",status:"webhook_callback_verification_pending"})]},{status:202});
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  let r=await route("POST",{confirmed:true,type:"stream.online"});assert.equal(r.status,502,await r.text());
+  let a=await readNativeEventSubAttempt(env,"site-default","stream.online");assert.equal(a.state,"blocked");assert.equal(a.challengeSubscriptionId,"early-id");assert.equal(a.createSubscriptionId,null);
+  r=await route("POST",{confirmed:true,type:"stream.online"});assert.equal(r.status,409,await r.text());assert.equal(posts,1);
+});

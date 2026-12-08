@@ -435,7 +435,7 @@ function pCommands(input,prefix,source,occupied,rows){
   const commands=[];
   projected.forEach((v,i)=>{
     const label=v?v.trigger:"",collision=v&&([v.trigger,...v.aliases].some(n=>seen.get(n)!==1||occupied.has(n))||source&&ids.get(input[i].id)!==1);
-    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:PORTABLE_SKIP,label));return;}
+    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:source&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltétel kézi beállítást igényel.":PORTABLE_SKIP,label));return;}
     commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,"Átvihető",label));
   });
   return commands;

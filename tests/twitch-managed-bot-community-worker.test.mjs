@@ -28,7 +28,7 @@ function subscription(t){return {id:'sub-'+t.suffix,status:'enabled',type:'chann
 const bindings={SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'community-a.test':'site-default','community-b.test':'site-other'}),TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_ENABLED:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:'d1',TWITCH_MANAGED_BOT_REGISTRATION_READY:'enabled',TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',COMMUNITY_PARTICIPATION_ENABLED:'enabled',COMMUNITY_CHAT_INGRESS_READY:'enabled',TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_READY:'enabled',TWITCH_MANAGED_BOT_USER_ID:'200',TWITCH_CLIENT_ID:'client',TWITCH_CLIENT_SECRET:'fixture_client_secret',TWITCH_TOKEN_ENCRYPTION_KEY:'fixture_tenant_key',TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:'fixture_operator_key_separate_1234567890'};
 async function execute(db,sql){for(const stmt of statements(sql))await db.prepare(stmt).run();}
 async function rows(db,sql,...args){return (await db.prepare(sql).bind(...args).all()).results;}
-async function seed(db,candidateNames=candidates){
+async function seed(db,candidateNames=candidates,mutations=false){
  const now=Date.now()-4000,expiry=new Date(now+7200000).toISOString(),stamp=new Date(now).toISOString();
  await execute(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -50,7 +50,9 @@ async function seed(db,candidateNames=candidates){
   const cipher=await encryptTwitchToken(bindings.TWITCH_TOKEN_ENCRYPTION_KEY,'tenant_access_'+suffix);
   await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected','["channel:bot"]',cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
   const round='round-'+suffix;
-  const draft=compileDraft({...emptyDraft,commands:[{id:'queue',trigger:'sor',template:'Sorállapot',actionRef:'community.queue.position:'+channel+':'+round,enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:['subscriber'],allOf:[],noneOf:[],ownerBypass:false}}]},{siteId:site,channelId:channel,botUserId:'200'},1);
+  const commands=[{id:'queue',trigger:'sor',template:'Sorállapot',actionRef:'community.queue.position:'+channel+':'+round,enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:['subscriber'],allOf:[],noneOf:[],ownerBypass:false}}];
+  if(mutations)for(const [op,trigger,template] of [['join','kor','Jelentkezés a sorba'],['leave','kilep','Kilépés a sorból']])commands.push({id:'queue-'+op,trigger,template,actionRef:'community.queue.'+op+':'+channel+':'+round,enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0,roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false}});
+  const draft=compileDraft({...emptyDraft,commands},{siteId:site,channelId:channel,botUserId:'200'},1);
   assert.equal(draft.ok,true,JSON.stringify(draft));
   await db.prepare('INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)').bind(site,JSON.stringify(draft.draft),now).run();
   if(candidateNames.length===2){
@@ -74,8 +76,8 @@ async function seed(db,candidateNames=candidates){
   const reg=await readCurrentManagedRegistration(db,site);assert.ok(reg.ok&&reg.record);tenant.registration=reg.record;
  }
 }
-async function signed(mf,t,{id='collision',delivery=id,text='!sor',user='300',secret,source,kind='notification',badges=[{set_id:'subscriber',id:'1',info:''}],requestOrigin=origin}={}){
- const timestamp=new Date().toISOString(),raw=JSON.stringify(kind==='revocation'?{subscription:{...subscription(t),status:'authorization_revoked'}}:{subscription:subscription(t),event:{broadcaster_user_id:t.channel,chatter_user_id:user,chatter_user_name:'Viewer',chatter_user_login:'viewer',message_id:id,message:{text},badges,...(source?{source_broadcaster_user_id:source}:{})}});
+async function signed(mf,t,{id='collision',delivery=id,text='!sor',user='300',secret,source,kind='notification',badges=[{set_id:'subscriber',id:'1',info:''}],requestOrigin=origin,login='viewer',at=Date.now()}={}){
+ const timestamp=new Date(at).toISOString(),raw=JSON.stringify(kind==='revocation'?{subscription:{...subscription(t),status:'authorization_revoked'}}:{subscription:subscription(t),event:{broadcaster_user_id:t.channel,chatter_user_id:user,chatter_user_name:'Viewer',chatter_user_login:login,message_id:id,message:{text},badges,...(source?{source_broadcaster_user_id:source}:{})}});
  const signing=secret??await deriveManagedTwitchEventSubSecret(root,t.registration);
  const sig=createHmac('sha256',signing).update(delivery+timestamp+raw).digest('hex');
  return mf.dispatchFetch(requestOrigin+new URL(callback).pathname,{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':timestamp,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':kind,'Twitch-Eventsub-Subscription-Type':'channel.chat.message','Twitch-Eventsub-Subscription-Version':'1','Content-Type':'application/json'},body:raw,redirect:'manual'});
@@ -94,7 +96,7 @@ async function terminal(db,site,id,expect){
 function worker(outbound,overrides={}){
  return new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...overrides},outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
 }
-function fixtureProvider(sends,unexpected,beforeSubscription=async()=>{}){
+function fixtureProvider(sends,unexpected,beforeSubscription=async()=>{},afterSend=()=>null){
  return async request=>{
   const u=new URL(request.url),auth=request.headers.get('Authorization');
   if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
@@ -107,7 +109,7 @@ function fixtureProvider(sends,unexpected,beforeSubscription=async()=>{}){
    const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant){await beforeSubscription(tenant);return Response.json({data:[subscription(tenant)]});}
   }
   if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
-   sends.push(await request.json());return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+   const body=await request.json();sends.push(body);return (await afterSend(body))??Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
   }
   unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected fixture request',{status:500});
  };
@@ -161,4 +163,129 @@ for(const [label,candidateNames,override] of [
  const db=await mf.getD1Database('DB');await seed(db,candidateNames);
  const a=tenants[0],result=await responseJson(await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}),409);
  assert.equal(result.code,'unsupported_draft');assert.ok(result.issues.some(x=>x.reasons.includes('community_queue_not_ready')));assert.deepEqual(sends,[]);assert.deepEqual(unexpected,[]);
+});
+
+test('INT-011 managed queue mutation separate opt-in, staged canonical worker batch, signed join/leave, ambiguity and races',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];let db,race=null;
+ const mf=worker(fixtureProvider(sends,unexpected,async tenant=>{if(race&&race.tenant===tenant){const apply=race.apply;race=null;await apply();}},body=>body.reply_parent_message_id==='uncertain-join'?new Response('unavailable',{status:503}):null),{TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_MUTATIONS_READY:'enabled'});
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,true);
+ const [a,b]=tenants;
+ const activate=tenant=>admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0});
+ // Exact shape and foreign round are both rejected before dispatch.
+ const original=await db.prepare('SELECT draft_json FROM chatbot_configs WHERE site_id=?').bind(b.site).first('draft_json');
+ const foreign=JSON.parse(original);foreign.commands[1].actionRef='community.queue.join:'+b.channel+':round-a';
+ await db.prepare('UPDATE chatbot_configs SET draft_json=? WHERE site_id=?').bind(JSON.stringify(foreign),b.site).run();
+ assert.equal((await responseJson(await activate(b),409)).code,'unsupported_draft');
+ await db.prepare('UPDATE chatbot_configs SET draft_json=? WHERE site_id=?').bind(original,b.site).run();
+ for(const tenant of tenants)assert.equal((await responseJson(await activate(tenant))).active,true);
+ const queued=async(t,id,expected,text,user,extra={})=>{
+  assert.equal((await signed(mf,t,{id,text,user,...extra})).status,204);
+  await terminal(db,t.site,id,expected);
+ };
+ const entry=(t,user)=>db.prepare("SELECT participant_id,login,status,joined_at,event_at FROM community_entries WHERE round_id=? AND participant_id=?").bind('round-'+t.suffix,user).first();
+ const receiptCount=async(t,id)=>Number(await db.prepare("SELECT count(*) n FROM community_chat_receipts WHERE site_id=? AND message_id IN (?,?)").bind(t.site,id,'delivery:'+id).first('n'));
+ // Invalid args, missing signed login, owner and foreign shared chat never reserve.
+ for(const [id,extra] of [['wrong-target',{text:'!kor round-b'}],['missing-login',{login:null}],['bot',{user:'200'}],['owner',{user:'100'}],['foreign',{source:'101'}]]){
+  assert.equal((await signed(mf,a,{id,text:'!kor',user:'310',...extra})).status,204);
+  assert.equal(await db.prepare("SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id=?").bind(a.site,id).first(),null);
+ }
+ assert.equal(await entry(a,'310'),null);assert.equal(sends.length,0);
+ // Subscriber is canonical round condition, not authoring bypass.
+ await queued(a,'role-check','cancelled','!kor','310',{badges:[]});assert.equal(await entry(a,'310'),null);assert.equal(await receiptCount(a,'role-check'),0);
+ for(const tenant of tenants){
+  await queued(tenant,'same-join','sent','!kor','310',{login:'Viewer310'});
+  const own=await entry(tenant,'310');assert.equal(own.status,'waiting');assert.equal(own.login,'viewer310');assert.equal(await receiptCount(tenant,'same-join'),2);
+ }
+ assert.deepEqual(sends.map(s=>[s.broadcaster_id,s.message,s.reply_parent_message_id]),[
+  ['100','A sorban vagy. 2. helyen vagy a várólistán. Férőhely: 1/1; várólista: 2.','same-join'],
+  ['101','A sorban vagy. 2. helyen vársz. Férőhely: 2/4; várólista: 0.','same-join']]);
+ for(const tenant of tenants){
+  const before=await entry(tenant,'310');
+  assert.equal((await signed(mf,tenant,{id:'same-join',text:'!kilep',user:'310'})).status,204);
+  assert.equal((await signed(mf,tenant,{id:'different-msg',delivery:'same-join',text:'!kilep',user:'310'})).status,204);
+  assert.deepEqual(await entry(tenant,'310'),before);
+ }
+ assert.equal(sends.length,2);
+ // Leaving works even after loss of the round's subscriber role.
+ await queued(a,'leave-a','sent','!kilep','310',{badges:[]});assert.equal((await entry(a,'310')).status,'left');assert.equal((await entry(b,'310')).status,'waiting');
+ assert.equal(await receiptCount(a,'leave-a'),2);
+ // Cross-lane receipt (private bridge) excludes this managed claim atomically.
+ await db.prepare("INSERT INTO community_chat_receipts VALUES(?,?,?)").bind(a.site,'delivery:domain-duplicate',Date.now()+3600000).run();
+ await queued(a,'domain-duplicate','cancelled','!kor','310');assert.equal((await entry(a,'310')).status,'left');assert.equal(await receiptCount(a,'domain-duplicate'),1);
+ // Provider ambiguity never rolls back or repeats the domain write.
+ await queued(a,'uncertain-join','uncertain','!kor','310');const committed=await entry(a,'310');assert.equal(committed.status,'waiting');assert.equal(await receiptCount(a,'uncertain-join'),2);
+ const sendCount=sends.length;
+ assert.equal((await signed(mf,a,{id:'uncertain-join',text:'!kor',user:'310'})).status,204);
+ assert.deepEqual(await entry(a,'310'),committed);assert.equal(sends.length,sendCount);
+ // Reopened round supersedes the older signed message: do not target the new epoch.
+ race={tenant:a,apply:async()=>{await new Promise(r=>setTimeout(r,3));await db.prepare("UPDATE community_rounds SET opened_at=? WHERE site_id=? AND id='round-a'").bind(Date.now(),a.site).run();}};
+ await queued(a,'reopen-race','cancelled','!kilep','310');assert.deepEqual(await entry(a,'310'),committed);assert.equal(await receiptCount(a,'reopen-race'),0);
+ // Signed offline pauses joins; leave remains allowed for a current viewer.
+ const stamp=new Date().toISOString();
+ await db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,'stream.offline','{}',?,?)").bind(a.site,a.channel,stamp,stamp).run();
+ await queued(a,'paused-join','cancelled','!kor','311');assert.equal(await entry(a,'311'),null);
+ await queued(a,'paused-leave','sent','!kilep','310',{badges:[]});assert.equal((await entry(a,'310')).status,'left');
+ // Called viewer cannot undo admin next-player selection.
+ await db.prepare("UPDATE community_entries SET status='called' WHERE round_id='round-b' AND participant_id='310'").run();
+ await queued(b,'called-leave','sent','!kilep','310');assert.equal((await entry(b,'310')).status,'called');
+ // The existing 10/minute GLOBAL provider budget is also the mutation
+ // admission gate: an ignored reservation must never touch domain state.
+ await queued(a,'capped-mutation','ignored','!kilep','300');assert.equal((await entry(a,'300')).status,'waiting');assert.equal(await receiptCount(a,'capped-mutation'),0);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);
+ assert.doesNotMatch(JSON.stringify(sends),/hidden-other|viewer-secret|viewer310|secret title|secret rules|round-a|round-b/);
+});
+test('INT-011 managed queue mutation no effects after target/grant/activation drift, even inside final D1 claim',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[];let db,race=null;
+ const mf=worker(fixtureProvider(sends,unexpected,async tenant=>{if(race&&race.tenant===tenant){const apply=race.apply;race=null;await apply();}}),{TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_MUTATIONS_READY:'enabled'});
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db,candidates,true);
+ const [a,b]=tenants;
+ for(const tenant of tenants)assert.equal((await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}))).active,true);
+ const entry=(t,user)=>db.prepare("SELECT status FROM community_entries WHERE round_id=? AND participant_id=?").bind('round-'+t.suffix,user).first('status');
+ const claim=async(t,id,expected,extra={})=>{
+  assert.equal((await signed(mf,t,{id,text:'!kor',user:'310',...extra})).status,204);await terminal(db,t.site,id,expected);
+ };
+ // Direct exact final-claim probes use the same local Workerd D1 tables
+ // and actual activated rows created over the signed Worker HTTP fixture.
+ const {readManagedCommandActivation,reserveManagedCommandSend,confirmManagedCommunityMutationSendCurrent}=await import('../src/core/twitch-managed-bot-command-activation.ts');
+ const {readTargetedCommunityQueue}=await import('../src/core/community-participation.ts');
+ const env={...bindings,DB:db,TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_MUTATIONS_READY:'enabled'};
+ const prepare=async(tenant,id)=>{
+  const at=Date.now(),a=await readManagedCommandActivation(db,tenant.site,at);assert.ok(a);
+  const c=await reserveManagedCommandSend(db,a,{messageId:id,deliveryId:id,userId:'310',occurredAtMs:at},{commandId:'queue-join',globalCooldownSeconds:0,userCooldownSeconds:0},at);assert.equal(c.ok,true,JSON.stringify(c));
+  const proof=await readTargetedCommunityQueue(db,tenant.site,tenant.channel,'round-'+tenant.suffix,'310',['subscriber'],at,'join');assert.ok(proof);
+  return {a,r:c.reservation,proof,at};
+ };
+ const final=async p=>confirmManagedCommunityMutationSendCurrent(env,p.a,p.r,p.proof,'viewer310',p.at,Date.now());
+ const p=await prepare(a,'proof-rank');
+ await db.prepare("UPDATE community_round_options SET capacity=2 WHERE round_id='round-a'").run();
+ assert.equal(await final(p),null);assert.equal(await entry(a,'310'),null);
+ const q=await prepare(a,'proof-role');
+ await db.prepare("UPDATE community_round_options SET required_role='vip' WHERE round_id='round-a'").run();
+ assert.equal(await final(q),null);assert.equal(await entry(a,'310'),null);
+ await db.prepare("UPDATE community_round_options SET required_role='subscriber' WHERE round_id='round-a'").run();
+ const r=await prepare(a,'proof-epoch');
+ await db.prepare("UPDATE community_rounds SET opened_at=opened_at+1 WHERE id='round-a'").run();
+ assert.equal(await final(r),null);assert.equal(await entry(a,'310'),null);
+ const s=await prepare(b,'direct-confirm');
+ assert.equal((await final(s))?.status,'waiting');assert.equal(await entry(b,'310'),'waiting');
+ assert.equal(await final(s),null);
+ assert.equal((await rows(db,"SELECT * FROM community_chat_receipts WHERE site_id=? AND message_id IN (?,?)",b.site,'direct-confirm','delivery:direct-confirm')).length,2);
+ // A provider read raced with closing the target prevents any new join.
+ race={tenant:a,apply:()=>db.prepare("UPDATE community_rounds SET status='closed',closed_at=? WHERE site_id=? AND id='round-a'").bind(Date.now(),a.site).run()};
+ await claim(a,'closed-mutation','cancelled');assert.equal(await entry(a,'310'),null);
+ // Revocation proof during reconciliation (after signed notification) must
+ // fence the atomic mutation, not just suppress the eventual reply.
+ race={tenant:b,apply:async()=>{const result=await signed(mf,b,{id:'revoke-mut',kind:'revocation'});assert.equal(result.status,204);}};
+ await claim(b,'revocation-mutation','cancelled',{user:'311'});assert.equal(await entry(b,'311'),null);
+ assert.equal((await rows(db,"SELECT * FROM twitch_managed_registration_revocation_proofs WHERE site_id=?",b.site)).length,1);
+ assert.deepEqual(await rows(db,"SELECT site_id,message_id FROM community_chat_receipts ORDER BY site_id,message_id"),[{site_id:b.site,message_id:'delivery:direct-confirm'},{site_id:b.site,message_id:'direct-confirm'}]);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(unexpected,[]);assert.deepEqual(sends,[]);
+});
+test('INT-011 mutation activation separately blocked with only read queue flag enabled',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[],mf=worker(fixtureProvider(sends,unexpected));t.after(async()=>await mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db,candidates,true);
+ const a=tenants[0],result=await responseJson(await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}),409);
+ assert.equal(result.code,'unsupported_draft');assert.ok(result.issues.some(x=>x.id==='queue-join'&&x.reasons.includes('community_queue_not_ready')));
+ assert.ok(result.issues.some(x=>x.id==='queue-leave'&&x.reasons.includes('community_queue_not_ready')));
+ assert.deepEqual(sends,[]);assert.deepEqual(unexpected,[]);
 });

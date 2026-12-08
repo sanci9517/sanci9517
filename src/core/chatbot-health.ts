@@ -14,6 +14,7 @@ import { managedRegistrationAvailability, readManagedBotRegistrationStatus } fro
 import { readManagedCommandActivationStatus } from "./twitch-managed-bot-command-activation";
 import { managedTenantRuntimeAllowed } from "./twitch-managed-bot-tenant-policy";
 import { readManagedActivityTimeline } from "./twitch-managed-bot-activity-timeline";
+import { readPrivateActivityTimeline } from "./chatbot-private-activity-timeline";
 
 const DAY = 86_400_000, MINUTE = 60_000, RECENT = 5 * MINUTE, VALIDATION_TTL = 60 * MINUTE;
 const OUTBOX_STATES = ["reserved", "sent", "dropped", "rate_limited", "rejected", "uncertain", "cancelled"] as const;
@@ -203,6 +204,15 @@ export async function readManagedChatbotHealth(env:Env,siteId:string,now=Date.no
     }
   }catch{return snapshot("storage_unavailable");}
 }
+/** Secondary routes expose only managed setup and activity; do not read
+ * historical private-bot tables even when a legacy/orphan row exists. */
+export async function readManagedChatbotHealthSnapshot(env:Env,siteId:string,now=Date.now()){
+ if(!/^[A-Za-z0-9_-]{1,128}$/u.test(siteId)||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-DAY)throw Error("INVALID_CHATBOT_HEALTH_CONTEXT");
+ const started=Date.now();
+ const managed=await readManagedChatbotHealth(env,siteId,now);
+ const managedTimeline=await readManagedActivityTimeline(env,siteId,now,now+Math.max(0,Date.now()-started));
+ return {sampledAtMs:now,source:"stored_site_telemetry" as const,liveProviderCheck:false as const,managed,managedTimeline};
+}
 export async function readChatbotHealth(env: Env, siteId: string, now = Date.now()) {
   if (!/^[A-Za-z0-9_-]{1,128}$/u.test(siteId) || !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER-DAY) throw Error("INVALID_CHATBOT_HEALTH_CONTEXT");
   const started=Date.now();
@@ -270,10 +280,11 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
   const moderationLimit=row?.moderation_enforce===1?CHATBOT_HEALTH_LIMITS.moderationEnforceDay:CHATBOT_HEALTH_LIMITS.moderationDryRunDay;
   // Read the grant-fenced timeline last; the route immediately performs
   // its existing host/session/member authorization recheck.
+  const privateTimeline=canonical?await readPrivateActivityTimeline(env,siteId,now):null;
   const managedTimeline=await readManagedActivityTimeline(env,siteId,now,now+Math.max(0,Date.now()-started));
   return {
     sampledAtMs:now,windowMs:DAY,historyDays:7,source:"stored_site_telemetry" as const,liveProviderCheck:false as const,
-    configuration:{credentialsConfigured,draftRevision,activeRevision,paused},readiness,managed,managedTimeline,
+    configuration:{credentialsConfigured,draftRevision,activeRevision,paused},readiness,managed,managedTimeline,privateTimeline,
     connection:{state:connectionState,broadcasterState,botState,botValidatedAtMs,botExpiresAtMs,broadcasterValidatedAtMs,broadcasterExpiresAtMs,botValidationFresh,broadcasterValidationFresh,chatScopesMissing,moderationScopesMissing,channelGrantHint,bindingMatches:accountBindingMatches},
     eventSub:{state:eventSubState,updatedAtMs:eventSubUpdated,bindingMatches:subscriptionBindingMatches},
     ingress:{state:ingressState,lastObservedAtMs:latestObserved,lastVerifiedAcceptedAtMs,verifiedChatAccepted24h:inboxAccepted,chatActivity24h:activity?.count??null,commandReceipts24h:receipts?.count??null,providerAccepted24h:providerReceipts?.count??null,

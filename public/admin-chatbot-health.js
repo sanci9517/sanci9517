@@ -106,12 +106,40 @@
   if(hasSkip)notes.push("Kihagyott időzítő: ellenőrizd az ütemezést, aktivitási feltételeket és a futtatási keretet.");
   return card(timelineHeading,rows.length?rows:[["Minta","Nincs megjeleníthető nyugta ebben az időablakban"]],notes);
  }
+ const privateHeading="Saját bot · aktivitási idővonal · 24 óra";
+ const privateKinds={inbox:"Hiteles chat feldolgozása",send:"Küldési nyugta",provider:"Twitch-esemény nyugta",flow:"Folyamatművelet"};
+ const privateCodes={inbox:["queued","leased","processing","done","suppressed","cancelled","uncertain","expired"],send:["reserved","sent","dropped","rate_limited","rejected","uncertain","cancelled"],provider:["received"],flow:["scheduled","reserved","succeeded","failed","uncertain"]};
+ const privateStatus={...statusNames,received:"Rögzítve",scheduled:"Időzítve",succeeded:"Sikeres művelet",failed:"Sikertelen művelet"};
+ const flowLabels={"twitch.chat.send":"Chatküldés","twitch.chat.announce":"Közlemény","twitch.shoutout":"Shoutout","counter.write":"Számláló","loyalty.credit":"Hűségpont","overlay.emit":"Overlay","admin.notify":"Admin értesítés","community.join":"Közösségi jelentkezés",delay:"Késleltetés"};
+ function privateTimeline(d,at){
+  const unavailable=()=>card(privateHeading,[["Állapot","Nem állapítható meg"]],["Kérj új diagnosztikai jelentést."]);
+  if(d?.source!=="stored_private_activity_timeline"||d.liveProviderCheck!==false||d.historyCorrelated!==false||d.windowMs!==86400000||d.limit!==20||!["ready","partial","storage_unavailable"].includes(d.code)||!Number.isSafeInteger(at)||at<0||!Array.isArray(d.available)||d.available.length>4||new Set(d.available).size!==d.available.length||!d.available.every(k=>Object.hasOwn(privateKinds,k))||!Array.isArray(d.events)||d.events.length>20)return unavailable();
+  const expected=d.available.length===4?"ready":d.available.length===0?"storage_unavailable":"partial";
+  if(d.code!==expected||expected==="storage_unavailable"&&(d.limited!==null||d.events.length!==0)||expected!=="storage_unavailable"&&typeof d.limited!=="boolean")return unavailable();
+  if(expected==="storage_unavailable")return unavailable();
+  const notes=["Tárolt helyi események, nem élő Twitch-ellenőrzés. Korábbi csatlakozás eseményei is szerepelhetnek; az aktuális jogosultság nem igazolt.","A nyugták átfedhetik egymást. A küldési dátum foglalási idő, nem pontos Twitch-küldési idő. Nem jelenik meg üzenet, néző- vagy eseményazonosító."],rows=[];
+  let last=at,uncertain=false;
+  for(const e of d.events){
+   if(!e||!Object.hasOwn(privateKinds,e.kind)||!d.available.includes(e.kind)||!privateCodes[e.kind].includes(e.code)||!Number.isSafeInteger(e.atMs)||e.atMs<Math.max(0,at-d.windowMs)||e.atMs>last)return unavailable();last=e.atMs;
+   const terminal=e.kind==="inbox"?!["queued","leased","processing"].includes(e.code):e.kind==="flow"?["succeeded","failed","uncertain"].includes(e.code):false;
+   if(terminal?(!Number.isSafeInteger(e.finalizedAtMs)||e.finalizedAtMs<e.atMs||e.finalizedAtMs>at):e.finalizedAtMs!==null)return unavailable();
+   if(e.kind==="flow"?e.revision!==null:(!Number.isSafeInteger(e.revision)||e.revision<1))return unavailable();
+   const detail=e.kind==="provider"?(Object.hasOwn(eventNames,e.detail)?eventNames[e.detail]:null):e.kind==="flow"?(Object.hasOwn(flowLabels,e.detail)?flowLabels[e.detail]:null):"";
+   if(detail===null||e.kind!=="provider"&&e.kind!=="flow"&&e.detail!==null||e.kind==="flow"&&(e.code==="scheduled"&&e.detail!=="delay"||e.detail==="delay"&&!["scheduled","succeeded","failed"].includes(e.code)))return unavailable();
+   rows.push([ts(e.atMs),privateKinds[e.kind]+" · "+privateStatus[e.code]+(detail?" · "+detail:"")+(e.revision===null?"":" · kiadás "+fmt(e.revision))+(terminal?" · lezárva: "+ts(e.finalizedAtMs):"")]);
+   uncertain ||= ["uncertain","reserved","processing"].includes(e.code);
+  }
+  if(expected==="partial")notes.push("Hiányos tárolási minta. Nem elérhető: "+Object.keys(privateKinds).filter(k=>!d.available.includes(k)).map(k=>privateKinds[k]).join(", ")+".");
+  if(d.limited)notes.push("Legfeljebb 20 nyugta; korábbi események kimaradhatnak.");
+  if(uncertain)notes.push("Függő vagy bizonytalan kimenetel: ellenőrizd a tényleges eredményt; nincs automatikus újraküldés.");
+  return card(privateHeading,rows.length?rows:[["Minta","Nincs megjeleníthető nyugta ebben az időablakban"]],notes);
+ }
  function render(d){
   const timeline=managedTimeline(d.managedTimeline,d.sampledAtMs);
   if(managedOnly){summary.replaceChildren(managedSetup(d.managed),timeline);return;}
   const c=d.connection||{},s=d.eventSub||{},i=d.ingress||{},b=d.inbox||{},send=d.sends||{},cfg=d.configuration||{},limits=d.limits||{},flow=d.flowUncertainty||{},mod=d.moderation||{};
   const cards=[
-   managedSetup(d.managed),timeline,
+   managedSetup(d.managed),timeline,privateTimeline(d.privateTimeline,d.sampledAtMs),
    card("Saját bot · Kapcsolati készültség",[["Állapot",state(d.readiness)],["Szerverkonfiguráció",yes(cfg.credentialsConfigured)],["Csatornafiók",state(c.broadcasterState)],["Külön botfiók",state(c.botState)],["Fiók-összerendelés",yes(c.bindingMatches)],["Chat EventSub",state(s.state)],["EventSub összerendelés",yes(s.bindingMatches)],["EventSub utolsó állapotváltozása",ts(s.updatedAtMs)],["Piszkozatverzió",fmt(cfg.draftRevision)],["Aktív verzió",fmt(cfg.activeRevision)],["Szüneteltetve",yes(cfg.paused)]],[(Object.hasOwn(advice,d.readiness)?advice[d.readiness]:null)||"Ellenőrizd a kapcsolati állapotokat. A jelentés nem változtat beállítást."]),
    card("Rögzített engedélyek",[["Bot utolsó ellenőrzése",ts(c.botValidatedAtMs)],["Bot ellenőrzése friss",yes(c.botValidationFresh)],["Csatorna utolsó ellenőrzése",ts(c.broadcasterValidatedAtMs)],["Csatorna ellenőrzése friss",yes(c.broadcasterValidationFresh)],["Csatornajogosultság",state(c.channelGrantHint)],["Hiányzó chat scope",scopes(c.chatScopesMissing)],["Hiányzó moderációs scope",scopes(c.moderationScopesMissing)]],["A scope-ok a tárolt OAuth-adatokból származnak. A moderátori szerepkör külön feltétel."]),
    card("Beérkező események",[["Megfigyelés",state(i.state)],["Legutóbbi elfogadott hiteles chat",ts(i.lastVerifiedAcceptedAtMs)],["Legutóbbi egyéb megfigyelés",ts(i.lastObservedAtMs)],["Elfogadott hiteles chat / 24 óra",fmt(i.verifiedChatAccepted24h)],["Parancsnyugták / 24 óra",fmt(i.commandReceipts24h)],["Időzítő aktivitás / 24 óra",fmt(i.chatActivity24h)],["Provider esemény nyugta / 24 óra",fmt(i.providerAccepted24h)],["Moderációs megfigyelés / 24 óra",fmt(i.moderationObservations24h)]],["Az értékek átfedhetik egymást. Ez nem teljes nézői chatforgalom és nem kapcsolati heartbeat."]),

@@ -559,3 +559,17 @@ test("site-defined regular exemptions are rule-specific, signed badge regular is
  assert.deepEqual(first.sqlite.prepare("SELECT message_id,rule_id FROM chatbot_moderation_events ORDER BY message_id").all().map(x=>[x.message_id,x.rule_id]),[["regular-only-1",null],["regular-only-2","exempt-regular"],["regular-only-3",null]]);
  assert.equal(calls.length,0);
 });
+
+test('INT-011 typed command activation snapshot and admission: malformed arguments do not reserve or invoke provider',async t=>{
+ const argumentPolicy={fields:[{kind:'integer',required:true,min:1,max:10},{kind:'choice',required:false,values:['red','blue']}]};
+ const {env,registration,sqlite}=await setup({active:false,command:{argumentPolicy}});const calls=stub(t);
+ const activated=await activateManagedCommands(env,'site-default',1,0,now-500);assert.equal(activated.active,true,JSON.stringify(activated));calls.length=0;
+ const stored=JSON.parse(sqlite.prepare('SELECT compiled_commands_json FROM twitch_managed_chatbot_command_activations').get().compiled_commands_json);
+ assert.deepEqual(stored.commands[0].argumentPolicy,argumentPolicy);
+ for(const text of ['!hello','!hello 11','!hello 01','!hello 4 green','!hello 4 red extra']){
+  const result=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text}),now);
+  assert.equal(result.code,'ignored');assert.equal(receipts(sqlite).length,0);assert.deepEqual(calls,[]);
+ }
+ const valid=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text:'!hi 4 blue'}),now);assert.equal(valid.code,'reserved');assert.deepEqual(calls,[]);
+ await valid.dispatch();assert.equal(receipts(sqlite)[0].state,'sent');assert.equal(sendCount(calls),1);assert.equal(calls.find(c=>c.kind==='send').body.message,'Hello Viewer 4');
+});

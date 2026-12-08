@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {register} from 'node:module';
 import * as actualImporter from '../../public/admin-chatbot-import.js';
 import * as actualPresets from '../../public/admin-chatbot-presets.js';
+import * as actualArguments from '../../public/admin-chatbot-arguments.js';
 import {runInNewContext} from 'node:vm';
 import {chromium} from 'playwright';
 register(new URL('../ts-extension-loader.mjs',import.meta.url));
@@ -59,9 +60,10 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=2')";assert.ok(source.includes(approvedImport));
+ const approvedImport="import('/admin-chatbot-import.js?v=3')";assert.ok(source.includes(approvedImport));
+ const approvedArguments="import('/admin-chatbot-arguments.js?v=1')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=1')";assert.ok(source.includes(approvedPresets));
- runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
+ runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
  const cardButton=(i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk($('tenant-faq-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(b,label);return b;};
  return {s,$,set,cardButton,read:()=>JSON.parse($('draft').value),lifecycle,document,invalidated:()=>invalidated};
@@ -316,4 +318,21 @@ test('Twitch starter native mobile Chromium: first and secondary workspaces prev
  for(const f of [a,b]){await f.page.locator('#twitch-starter-preview').click();for(const width of [320,390,1280]){await f.page.setViewportSize({width,height:900});assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);}assert.deepEqual(f.errors,[]);}
  await a.page.locator('#twitch-starter-preview').click();a.s.denied=true;await a.page.locator('#reload').click();await a.page.waitForFunction(()=>document.getElementById('twitch-starter-preview').disabled);assert.equal(await a.page.locator('#twitch-starter-results').textContent(),'');
  await b.page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));assert.equal(await b.page.locator('#twitch-starter-preview').isDisabled(),true);assert.equal(await b.page.locator('#twitch-starter-results').textContent(),'');
+});
+
+test('tenant typed command DOM contract: actual host draft and revision fence, independent tenant and save',async()=>{
+ function state(site){const s=stateFor(site),r=compileDraft({...s.draft,commands:[{id:'same-id',trigger:'same',template:'Value {{args[0]}}',category:site}]},syntheticIdentity(site),1);assert.ok(r.ok);s.draft=r.draft;return s;}
+ const a=fixture(state('argument-a')),b=fixture(state('argument-b'));await new Promise(setImmediate);
+ const walk=n=>[n,...n.children.flatMap(walk)];
+ async function editor(x,max){
+  const root=walk(x.$('tenant-command-list')).find(n=>n.className==='command-argument-editor');assert.ok(root);root.open=true;await root.fire('toggle');
+  const btn=name=>{const n=walk(root).find(n=>n.tag==='button'&&n.textContent===name);assert.ok(n,name);return n;},set=async(title,v,event='change')=>{const n=walk(root).find(n=>n.tag==='label'&&n.text===title)?.children[0];assert.ok(n,title);n.value=v;await n.fire(event);};
+  await set('Paraméterek módja','typed');await btn('Paraméter hozzáadása').fire('click');await set('Típus','integer');await set('Maximum (1 000 000)',String(max),'input');await set('Mesterséges minta (kezdőparancs nélkül)','11','input');await btn('Paraméterfeltétel előnézete').fire('click');
+  return {root,apply:()=>btn('Alkalmazás a piszkozatban').fire('click')};
+ }
+ const one=await editor(a,10),two=await editor(b,20);assert.match(one.root.textContent,/típusa vagy tartománya hibás/);assert.match(two.root.textContent,/megfelel/);
+ await one.apply();assert.equal(a.read().commands[0].argumentPolicy.fields[0].max,10);assert.equal(a.s.draft.commands[0].argumentPolicy,undefined);assert.equal(b.read().commands[0].argumentPolicy,undefined);
+ const changed=b.read();changed.commands[0].category='changed';await b.set('draft',JSON.stringify(changed));await two.apply();assert.equal(b.read().commands[0].argumentPolicy,undefined);assert.match(two.root.textContent,/változott/);
+ await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands[0].argumentPolicy.fields[0].max,10);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.s.requests,['status']);
+ const old=await editor(b,20);b.s.denied=true;await b.$('reload').fire('click');await old.apply();assert.equal(b.s.draft.commands[0].argumentPolicy,undefined);
 });

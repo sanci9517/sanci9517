@@ -20,7 +20,7 @@ import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot
 import {managedViewerRewardCommandId,managedViewerRewardsReady,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN,type ManagedViewerRewardFlags} from "./twitch-managed-bot-viewer-rewards-capability";
 import {managedCostCommandsReady,managedCostCommandFlag,managedCostHoldStoragePresent,managedSpendableBalanceSql,managedSpendableBalanceArgs,type ManagedCostCommandFlags} from "./twitch-managed-bot-cost-command-capability";
 import {managedCommunityQueueFlag,managedCommunityQueueReady,managedCommunityQueueTarget,type ManagedCommunityFlags} from "./twitch-managed-bot-community-capability";
-import {targetedCommunityQueueFence,type TargetedCommunityQueueProof} from "./community-participation";
+import {targetedCommunityQueueFence,managedCommunityMutationBatch,type TargetedCommunityQueueProof} from "./community-participation";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
 export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
@@ -65,7 +65,7 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
  const d=compiled.draft,issues:ManagedDraftIssue[]=[];
  const costCommands=compiled.commands.commands.some(c=>c.enabled&&c.pointsCost>0)&&d.loyalty.enabled&&await managedCostCommandsReady(env);
  for(const c of compiled.commands.commands){const reasons=commandReasons(c,d.loyalty.enabled&&managedLoyaltyReady(env),costCommands);const queue=c.enabled?managedCommunityQueueTarget(c):null;
-  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now)))reasons.push("community_queue_not_ready");
+  if(queue&&(compiled.commands.prefix!=="!"||queue.channelId!==r.channelUserId||!await managedCommunityQueueReady(env,r.siteId,queue.channelId,queue.roundId,now,queue.operation)))reasons.push("community_queue_not_ready");
   if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
  const keywordReplies:ManagedKeywordRule[]=[];
@@ -275,7 +275,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(!managedTenantRuntimeAllowed(env,siteId)||managedCommandRuntimeAvailability(env)!=="ready"||!managedCommandBindingMatches(env,r))return status("connection_changed",d,previous);
   if(inspected.costCommands&&(!await managedCostCommandsReady(env)||verifiedEpoch.channelGeneration!==r.channelGeneration||verifiedEpoch.operatorGeneration!==r.operatorGeneration))return status("unsupported_draft",d,previous);
   if(inspected.viewerRewards&&!await managedViewerRewardsReady(env))return status("unsupported_draft",d,previous);
-  for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at))return status("unsupported_draft",d,previous);}
+  for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at,target.operation))return status("unsupported_draft",d,previous);}
   const authorization=adminFence(env,siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
@@ -426,7 +426,7 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const builtin=a.viewerRewards&&!!a.loyalty&&managedViewerRewardCommandId(r.commandId);
   if(!command&&!keyword&&!builtin)return false;
   const queue=command?managedCommunityQueueTarget(command):null;
-  if(queue?(!queueProof||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
+  if(queue?(queue.operation!=="position"||!queueProof||queueProof.operation!=="position"||!paidEnv||paidEnv.DB!==db||!managedCommunityQueueFlag(paidEnv)||!managedTenantRuntimeAllowed(paidEnv,r.siteId)||!managedCommandBindingMatches(paidEnv,a.registration)||
      queueProof.siteId!==r.siteId||queueProof.channelId!==r.channelUserId||queue.channelId!==r.channelUserId||queueProof.userId!==r.userId||queueProof.roundId!==queue.roundId):queueProof!==undefined)return false;
   const queueFence=queueProof?targetedCommunityQueueFence(queueProof,now):{sql:"1",args:[]};
   const paid=!!command&&command.pointsCost>0;
@@ -460,6 +460,33 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
    .bind(r.siteId,r.nonce,r.userId,r.commandId,command!.pointsCost,r.reservedAtMs,...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[])).first();
   return !!hold&&managedCostCommandFlag(paidEnv);
  }catch{return false;}
+}
+/** Atomically claim the managed receipt, perform the exact canonical
+ * join/leave transition and consume both domain receipt IDs. The post-state
+ * projection is acquired inside that same transaction; an uncertain provider
+ * reply never rolls back the queue operation or retries it. */
+export async function confirmManagedCommunityMutationSendCurrent(env:ManagedCommandEnv,a:ManagedCommandActivation,r:ManagedCommandSendReservation,proof:TargetedCommunityQueueProof,login:string,occurredAt:number,now=Date.now()):Promise<TargetedCommunityQueueProof["state"]|null>{
+ const db=env.DB;
+ if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs||
+   !managedTenantRuntimeAllowed(env,r.siteId)||!managedCommandBindingMatches(env,a.registration))return null;
+ const command=a.config.commands.find(c=>c.id===r.commandId&&c.enabled);
+ const target=command?managedCommunityQueueTarget(command):null;
+ if(!target||target.operation==="position"||target.operation!==proof.operation||!managedCommunityQueueFlag(env,target.operation)||
+   target.channelId!==r.channelUserId||proof.channelId!==r.channelUserId||proof.siteId!==r.siteId||proof.userId!==r.userId||
+   proof.roundId!==target.roundId||r.userId===r.channelUserId||r.userId===a.registration.botUserId)return null;
+ const mutation=managedCommunityMutationBatch(db,proof,r,login,occurredAt,now);
+ if(!mutation)return null;
+ try{
+  const queueFence=targetedCommunityQueueFence(proof,now);
+  const claim=db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND occurred_at_ms=? AND "+exactActivation+" AND "+queueFence.sql+" AND "+mutation.dedup+" RETURNING nonce,state")
+   .bind(...reservationValues(r),now,occurredAt,...exactActivationValues(a,now),...queueFence.args,...mutation.dedupArgs);
+  const result=await db.batch([claim,...mutation.statements]);
+  const claimed=result[0].results?.[0] as {nonce:string;state:string}|undefined;
+  const consumed=result[2].results as {message_id:string}[];
+  if(claimed?.nonce!==r.nonce||claimed.state!=="sending"||consumed.length!==2||
+    !consumed.some(x=>x.message_id===r.messageId)||!consumed.some(x=>x.message_id==="delivery:"+r.deliveryId))return null;
+  return mutation.project(result[3]);
+ }catch{return null;}
 }
 export async function finalizeManagedCommandSend(db:DB,r:ManagedCommandSendReservation,state:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled",now=Date.now()):Promise<boolean>{
  if(!reservations.has(r)||!clock(now)||now<r.reservedAtMs||!["sent","dropped","rejected","rate_limited","uncertain","cancelled"].includes(state))return false;

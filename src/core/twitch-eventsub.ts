@@ -338,13 +338,13 @@ export async function readOwnedTwitchEventSubSubscription(input: EventSubCredent
 }
 
 export async function deleteTwitchEventSubSubscription(input: EventSubCredentials & {
-  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeRead?:OwnershipFence; beforeWrite?: OwnershipFence;
+  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeRead?:OwnershipFence; beforeWrite?: (target:TwitchEventSubSubscription)=>Promise<void>;
 }): Promise<void> {
   const target = await readOwnedTwitchEventSubSubscription(input);
   const {clientId, clientSecret} = eventSubCredentials(input);
   await input.beforeRead?.();
   const accessToken = await appToken(clientId, clientSecret);
-  await input.beforeWrite?.();
+  await input.beforeWrite?.(target);
   const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("id", target.id);
   let response:Response;
   try { response = await fetch(url, { method: "DELETE", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) }); }

@@ -327,6 +327,9 @@ EXACT_SOURCES['INT-011'] += ['scripts/pending/0071_twitch_managed_cost_command_e
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-tenant-viewer-rewards-ui.test.mjs','tests/web013-live-activation-contract.test.js']
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0072_twitch_managed_cost_hold_review.sql','src/core/twitch-managed-bot-cost-hold-review.ts','public/assets/admin-chatbot-cost-holds.js']
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-cost-holds-ui.test.mjs']
+# 2026-12-08 activity timeline, held AutoMod and staged native EventSub/queue/argument capability.
+EXACT_SOURCES['INT-011'] += ['src/core/chatbot-private-activity-timeline.ts','src/core/twitch-native-eventsub-correlation.ts','scripts/pending/0074_twitch_native_eventsub_correlation.sql','src/core/twitch-managed-bot-community-capability.ts','public/admin-chatbot-arguments.js']
+EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/chatbot-command-arguments.test.js','tests/browser/chatbot-command-arguments.test.js']
 
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.

@@ -304,3 +304,49 @@ test("native EventSub ingress binds HMAC to two distinct verified tenant hosts a
   assert.equal((await twitchEventSubWebhookRoute(await legacy(),{...env,SITE_HOST_BINDINGS:JSON.stringify({[new URL(bootstrap).hostname]:"site-other"})},"site-other",NOW)).status,403);
   assert.equal((await twitchEventSubWebhookRoute(await legacy(),{...env,SITE_HOST_BINDINGS:JSON.stringify({[new URL(bootstrap).hostname]:"site-default"})},"site-default",NOW)).status,404,"explicit alias binding requires verified domain like any ordinary host");
 });
+
+test("staged correlation binds distinct tenant keys and colliding deliveries, and rejects a registry/grant race at atomic receipt admission",async t=>{
+  const {readFileSync}=await import("node:fs");
+  const {deriveNativeEventSubSecret,reserveNativeEventSubAttempt,observeNativeEventSubProof}=await import("../src/core/twitch-native-eventsub-correlation.ts");
+  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+  db.exec(HOST_SCHEMA+GRANT_SCHEMA+`
+    INSERT INTO site_twitch_connections(id,site_id,status,broadcaster_id) VALUES ('connection-1','site-default','connected','${BROADCASTER}'),('connection-2','site-other','connected','${BROADCASTER}');
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
+  db.exec(readFileSync(new URL("../scripts/pending/0074_twitch_native_eventsub_correlation.sql",import.meta.url),"utf8"));
+  let race=null;
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",TWITCH_EVENTSUB_CORRELATION_READY:"enabled",TWITCH_CLIENT_ID:"native-eventsub-tenant-fixture",SITE_HOST_BINDINGS:HOST_BINDINGS,DB:{prepare(sql){
+    const statement=db.prepare(sql);let params=[];
+    return {bind(...values){params=values;return this;},async first(){return statement.get(...params)??null;},async run(){
+      if(race&&sql.includes("INSERT INTO twitch_eventsub_events")){const f=race;race=null;f();}
+      const r=statement.run(...params);return {meta:{changes:r.changes}};
+    }};
+  }}};
+  const hostA=CALLBACK,hostB=CALLBACK.replace("creator.test","other.test");
+  const attempt=(siteId,connectionId,callbackUrl)=>({siteId,eventType:"stream.online",attemptId:crypto.randomUUID(),connectionId,broadcasterId:BROADCASTER,callbackUrl,clientId:env.TWITCH_CLIENT_ID,submittedAtMs:NOW-1000,state:"submitted",createSubscriptionId:null,challengeSubscriptionId:null,challengeDeliveryId:null});
+  const a=attempt("site-default","connection-1",hostA),b=attempt("site-other","connection-2",hostB),proofFence={sql:"1=1",values:[]};
+  for(const entry of [a,b]){
+    assert.equal(await reserveNativeEventSubAttempt(env,entry,proofFence),true);
+    assert.equal(await observeNativeEventSubProof(env,entry,"create","same-sub-id",null,proofFence),true);
+    assert.equal(await observeNativeEventSubProof(env,entry,"challenge","same-sub-id","same-challenge-id",proofFence),true);
+  }
+  const keyA=await deriveNativeEventSubSecret(SECRET,a),keyB=await deriveNativeEventSubSecret(SECRET,b);assert.notEqual(keyA,keyB);
+  const emit=async(siteId,callback,key,id,kind="notification")=>{
+    const body=delivery(),subscription={...body.subscription,id:"same-sub-id",transport:{method:"webhook",callback},...(kind==="revocation"?{status:"authorization_revoked"}:{})};
+    const payload=kind==="revocation"?{subscription}:{subscription,event:body.event};
+    const raw=JSON.stringify(payload),stamp=new Date(NOW).toISOString(),enc=new TextEncoder(),h=await crypto.subtle.importKey("raw",enc.encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const bits=new Uint8Array(await crypto.subtle.sign("HMAC",h,enc.encode(id+stamp+raw)));
+    const signed=await signedRequest(kind,payload,{callback,id,signature:"sha256="+Array.from(bits,x=>x.toString(16).padStart(2,"0")).join("")});
+    return twitchEventSubWebhookRoute(signed,env,siteId,NOW);
+  };
+  assert.equal((await emit("site-default",hostA,keyA,"same-delivery")).status,204);
+  assert.equal((await emit("site-other",hostB,keyB,"same-delivery")).status,204);
+  assert.equal((await emit("site-other",hostB,keyA,"foreign-key")).status,403);
+  assert.equal((await emit("site-default",hostB,keyB,"foreign-host")).status,403);
+  race=()=>db.prepare("UPDATE site_twitch_connections SET id='changed-epoch' WHERE site_id='site-default'").run();
+  assert.equal((await emit("site-default",hostA,keyA,"epoch-race")).status,403);
+  race=()=>db.prepare("UPDATE twitch_native_eventsub_attempts SET state='revoked' WHERE site_id='site-other'").run();
+  assert.equal((await emit("site-other",hostB,keyB,"registry-race")).status,403);
+  assert.deepEqual(db.prepare("SELECT site_id,message_id,correlation_connection_id FROM twitch_eventsub_events ORDER BY site_id").all().map(r=>[r.site_id,r.message_id,r.correlation_connection_id]),[
+    ["site-default","same-delivery","connection-1"],["site-other","same-delivery","connection-2"]]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM pragma_foreign_key_check").get().n,0);
+});
