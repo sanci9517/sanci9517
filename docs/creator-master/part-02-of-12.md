@@ -520,6 +520,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-08 — Négy részfunkció integrált éles kiadása:** `327174ed448f841ae212b7422439eda7950ba53d` a `v2/foundation` ágon; Cloudflare Build sikeres, Worker `15bbdb5b-2cfd-4178-8955-addf395b8b0c` 100% forgalom, exact-source `/api/health` HTTP 200 és SHA-256 smoke PASS. A teljes Hosted Editor Core / Twitch kapu a legutóbbi ellenőrzéskor még fut; a teljes 77.44.7.D, a fizikai/tenant acceptance változatlanul OPEN. [Integrált kiadási bizonyíték](../evidence/editor-d-functional-batch-2026-12-08.md).
 
+**2026-12-08 — Következő négy Editor részfunkció integrált éles kiadása:** `56ddf5db012f3208bc66f2824a15e2e6ea25c6ca` a `v2/foundation` ágon; Cloudflare Build sikeres, Worker `2a37abb4-d35e-4980-8ef8-4c6a58d006b7` 100% forgalom, exact-source health HTTP 200 és SHA-256 smoke PASS. 680/680 Editor core, 42/42 component API, 121/121 Forms, négy új célzott Chromium workflow PASS. A régebbi komponens merge/strukturális refresh böngészőgate hibája az érintetlen bázison is reprodukált; teljes Editor elfogadás OPEN, hosted Editor/Twitch ellenőrzés még fut. [Integrált bizonyíték](../evidence/editor-d-functional-next-batch-2026-12-08.md).
+
 ### 38.17 — Editor workspace, usability és power-user funkciók
 
 - Resizable/collapsible side panels, left/right panel state, canvas workspace, fullscreen/focus mode.
