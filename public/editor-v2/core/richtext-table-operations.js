@@ -1,9 +1,9 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-integrated-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-next-v1';
 import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
-import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
+import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS,MAX_RICH_TEXT_TABLE_CELLS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const emptyCell=(header=false,align)=>({header,...(align?{align}:{}),children:[{type:'text',text:'',marks:[]}]});
 const hasText=children=>children.some(run=>run.text.length>0);
@@ -337,12 +337,116 @@ export function editRichTextTable(documentModel,target,action){
   return {document:normalizeRichText(document),target:physicalTarget(blockIndex,next.grid[focusRow][focusColumn])};
 }
 
-/** A new table is inserted *after* the active block, never replacing text. */
-export function insertRichTextTable(documentModel,blockIndex){
+/** Plan a rectangle from two explicitly chosen physical cells. A merged cell
+ * intersecting but not contained by the rectangle would have to be split:
+ * refuse rather than guess, expand the range, or silently change its role. */
+function planTableRange(documentModel,start,end){
+  if(!validCellAddress(start)||!validCellAddress(end)||start.blockIndex!==end.blockIndex)
+    throw new Error('A tartomány mindkét sarkát ugyanabban a táblázatban válaszd ki.');
+  const table=documentModel?.blocks?.[start.blockIndex];
+  if(table?.type!=='table')throw new Error('A kijelölt táblázat már nem létezik.');
+  const layout=richTextTableGrid(table.rows);
+  const originFor=target=>layout.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+  const a=originFor(start),b=originFor(end);
+  if(!a||!b)throw new Error('A kijelölt tartomány egyik cellája már nem létezik.');
+  const top=Math.min(a.row,b.row),left=Math.min(a.column,b.column),
+    bottom=Math.max(a.row+a.rowSpan,b.row+b.rowSpan),right=Math.max(a.column+a.colSpan,b.column+b.colSpan);
+  const selected=new Set();
+  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++)selected.add(layout.grid[y][x]);
+  // Do not change the selection bounds just because another merged origin
+  // crosses one of its edges. The author can choose a larger range instead.
+  if([...selected].some(o=>o.row<top||o.column<left||o.row+o.rowSpan>bottom||o.column+o.colSpan>right))
+    throw new Error('A tartomány egy összevont cellát csak részben fed le. Válassz teljes cellákat.');
+  if(selected.size<2)throw new Error('Válassz legalább két külön cellát az összevonáshoz.');
+  const cells=layout.origins.filter(o=>selected.has(o));
+  const anchor=layout.grid[top][left];
+  if(cells.some(o=>Boolean(o.cell.header)!==Boolean(anchor.cell.header)))
+    throw new Error('Fejléc- és adatcellák nem vonhatók össze egy tartományban.');
+  if(cells.some(o=>o.cell.align!==anchor.cell.align))
+    throw new Error('Csak azonos igazítású cellák vonhatók össze. Előbb egységesítsd az igazítást.');
+  return {layout,selected,cells,anchor,top,left,bottom,right};
+}
+
+/** Availability is evaluated from the same plan as the transaction itself. */
+export function richTextTableRangeState(documentModel,start,end){
+  try{
+    const plan=planTableRange(documentModel,start,end);
+    return {allowed:true,rows:plan.bottom-plan.top,columns:plan.right-plan.left,cells:plan.cells.length,targets:plan.cells.map(origin=>physicalTarget(start.blockIndex,origin))};
+  }catch(error){return {allowed:false,reason:error instanceof Error?error.message:String(error)}}
+}
+
+/** Preview only the local Inspector geometry. These transient data
+ * attributes are ignored by the native Rich Text parser and renderer. */
+export function previewRichTextTableRange(surface,start,targets=[]){
+  if(!surface)return;
+  for(const cell of surface.querySelectorAll('[data-richtext-table-range]'))cell.removeAttribute('data-richtext-table-range');
+  const first=cellAt(surface,start);
+  if(!first)return;
+  for(const target of targets)cellAt(surface,target)?.setAttribute('data-richtext-table-range','selected');
+  first.setAttribute('data-richtext-table-range','start');
+}
+
+/** Merge a complete rectangular range into its top-left cell; all original
+ * inline content is preserved in physical row-major order. No hidden HTML,
+ * clipboard parsing, or positional expansion beyond the selected rectangle. */
+export function mergeRichTextTableRange(documentModel,start,end){
   const document=normalizeRichText(documentModel);
-  if(!Number.isSafeInteger(blockIndex)||blockIndex<0||blockIndex>=document.blocks.length)throw new Error('Előbb helyezd a kurzort egy szövegblokkba.');
-  const index=blockIndex+1;
-  document.blocks.splice(index,0,{type:'table',rows:[{cells:[emptyCell(true),emptyCell(true)]},{cells:[emptyCell(),emptyCell()]}]});
+  const {layout,selected,cells,anchor,top,left,bottom,right}=planTableRange(document,start,end);
+  const inline=[];
+  for(const origin of cells){
+    if(!hasText(origin.cell.children))continue;
+    if(inline.length)inline.push({type:'text',text:'\n',marks:[]});
+    inline.push(...origin.cell.children);
+  }
+  const rowSpan=bottom-top,colSpan=right-left;
+  const {rowSpan:oldRowSpan,colSpan:oldColSpan,...anchorCell}=anchor.cell;
+  const merged={row:top,column:left,rowSpan,colSpan,cell:{
+    ...anchorCell,children:inline.length?inline:anchorCell.children,
+    ...(rowSpan>1?{rowSpan}:{}),...(colSpan>1?{colSpan}:{})
+  }};
+  const remaining=[...layout.origins.filter(o=>!selected.has(o)),merged].sort((a,b)=>a.row-b.row||a.column-b.column);
+  const rows=Array.from({length:layout.height},()=>({cells:[]}));
+  for(const origin of remaining)rows[origin.row].cells.push(origin.cell);
+  const next=richTextTableGrid(rows);
+  if(next.width!==layout.width||next.height!==layout.height||next.origins.length!==remaining.length||
+     next.origins.some((o,i)=>o.row!==remaining[i].row||o.column!==remaining[i].column||o.rowSpan!==remaining[i].rowSpan||o.colSpan!==remaining[i].colSpan))
+    throw new Error('A tartomány összevonása érvénytelen cellaelrendezést eredményezne.');
+  document.blocks[start.blockIndex].rows=rows;
+  return {document:normalizeRichText(document),target:physicalTarget(start.blockIndex,next.grid[top][left]),changed:true};
+}
+
+/** Size and role admission is shared by the controls and the mutation; the
+ * logical slot budget includes every existing table, even merged cells. */
+export function richTextTableInsertState(documentModel,blockIndex,options={}){
+  try{
+    if(!options||typeof options!=='object'||Array.isArray(options))throw new Error('Érvénytelen táblázatbeállítás.');
+    const {rows=2,columns=2,headerRow=true}=options;
+    if(!Number.isSafeInteger(rows)||rows<1||rows>MAX_RICH_TEXT_TABLE_ROWS)
+      throw new Error('A táblázat 1–100 egész számú sort tartalmazhat.');
+    if(!Number.isSafeInteger(columns)||columns<1||columns>MAX_RICH_TEXT_TABLE_COLUMNS)
+      throw new Error('A táblázat 1–24 egész számú oszlopot tartalmazhat.');
+    if(typeof headerRow!=='boolean')throw new Error('Érvénytelen fejléc-beállítás.');
+    if(!Number.isSafeInteger(blockIndex)||blockIndex<0||!documentModel?.blocks?.[blockIndex])
+      throw new Error('Előbb helyezd a kurzort egy szövegblokkba.');
+    let slots=rows*columns;
+    for(const block of documentModel.blocks){
+      if(block?.type!=='table')continue;
+      const {width,height}=richTextTableGrid(block.rows);slots+=width*height;
+      if(slots>MAX_RICH_TEXT_TABLE_CELLS)
+        throw new Error('A Rich Text legfeljebb 5000 táblázatcellát tartalmazhat. Válassz kisebb méretet.');
+    }
+    return {allowed:true,rows,columns,headerRow};
+  }catch(error){return {allowed:false,reason:error instanceof Error?error.message:String(error)}}
+}
+
+/** A new table is inserted *after* the active block, never replacing text.
+ * The old 2×2 header-row default remains backward compatible. */
+export function insertRichTextTable(documentModel,blockIndex,options={}){
+  const document=normalizeRichText(documentModel);
+  const shape=richTextTableInsertState(document,blockIndex,options);
+  if(!shape.allowed)throw new Error(shape.reason);
+  const {rows,columns,headerRow}=shape,index=blockIndex+1;
+  document.blocks.splice(index,0,{type:'table',rows:Array.from({length:rows},(_,row)=>({cells:Array.from({length:columns},()=>emptyCell(row===0&&headerRow))}))});
   return {document:normalizeRichText(document),target:{blockIndex:index,rowIndex:0,cellIndex:0}};
 }
 

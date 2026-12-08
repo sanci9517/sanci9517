@@ -138,12 +138,12 @@ test('editable PARTIAL types preserve responsive hover/focus visual and typograp
   const openTabletStateField=async(id,state,key)=>{
     await canvas(id).evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').nth(2).click();
-    let group=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    let group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     let title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     let stateSelect=group.getByLabel('Állapot előnézete',{exact:true});
     if(await stateSelect.inputValue()!==state)await stateSelect.selectOption(state);
-    group=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     return group.locator(`[data-state-property="${key}"]`);

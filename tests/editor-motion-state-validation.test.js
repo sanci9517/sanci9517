@@ -70,3 +70,18 @@ test('viewport replay and mapped custom Bézier curves pass Save and Publish and
  check(()=>{},null);
  for(const edit of [t=>delete t.curve,t=>t.curve.x1=-1,t=>t.curve.y2=2,t=>t.curve.x2='0.5)',t=>t.curve.raw='script',t=>t.easing='linear',t=>t.replayCount=9,t=>t.easing='steps(100)'])check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('typed segment curves and bounded finite playback round-trip at both draft and publish boundaries; unsafe metadata fails closed',()=>{
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;
+ const timeline={...defaultMotionKeyframes(),duration:600,playback:{iterations:3,direction:'alternate'}};
+ timeline.frames[0].segment={easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:timeline}});
+ const check=(edit,expected)=>{
+  const doc=structuredClone(state.document),value=doc.pages[id].nodes[nodeId].metadata.motionKeyframes.desktop;edit(value);
+  const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);
+ };
+ check(()=>{},null);
+ for(const edit of [t=>t.frames[0].segment.easing='steps(8)',t=>delete t.frames[0].segment.curve,t=>t.frames[0].segment.curve.x1=2,t=>t.frames.at(-1).segment={easing:'linear'},t=>t.playback.iterations=5,t=>t.playback.iterations='3',t=>t.playback.direction='reverse',t=>t.playback.extra='raw',t=>t.duration=800,t=>{t.trigger='scroll-progress';t.scrollRange={start:90,end:20}}])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

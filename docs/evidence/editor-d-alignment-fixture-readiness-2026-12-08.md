@@ -1,0 +1,12 @@
+# WEB-011 / 77.44.7.D · D-035 / canvas account-readiness browser regression (2026-12-08)
+
+Hosted exact-SHA `dee331e` reported failures in `editor-layout.test.js` (three alignment menu pointer paths) and `editor-canvas-resize-geometry.test.js` (keyboard snap toggle). The failing controls were disabled or retained their existing pressed state. Inspection of both browser fixture servers and the existing account preference state machine found that the old generic API response (`{}` or `{ok:true,data:{}}`) did not identify an authentication state. The runtime correctly keeps persisted/device alignment controls disabled when actor identity is unresolved; weakening that fence would be inappropriate.
+
+Fixture-only repair:
+
+- Empty-shell layout scenarios now return the explicit confirmed anonymous auth-session response and a valid empty page list/archived page list. Wait for actual Editor boot readiness before interaction and assert the alignment controls are enabled without force. All viewport, real pointer, reachability, geometry, reset and existing access assertions remain intact.
+- Canvas resize scenarios now identify a synthetic authenticated actor and explicitly exercise the existing owner-specific device fallback via an unavailable preferences service (`503`), matching the geometry test's local-setting intent. The test asserts hydration was attempted and no preference writes were issued, retains real mouse/keyboard/touch gestures, authored bounds, proportional locking, Undo/Redo, Save≠Publish, and per-device model assertions. The separate account-preference tests continue to exercise remote sync and isolation.
+- Fixture teardown is registered before browser launch and closes the HTTP server even if launch fails, so a failed environment no longer strands these browser test processes.
+- No production runtime change, weakened owner/session/CAS fence, altered assertion expectation, migration or deployment in this repair.
+
+Local verification: syntax and scoped `git diff --check` PASS; `node --test --test-name-pattern='mobile toolbar and drawer CSS' tests/browser/editor-layout.test.js` PASS 1/1; `node --test public/editor-v2/tests/canvas-alignment-account.test.js public/editor-v2/tests/canvas-alignment.test.js` PASS 14/14. Attempted browser reruns are **BLOCKED** before assertions by the missing `/usr/lib/chromium/chromium` executable (wrapper exists). The fixture repair still requires hosted browser CI; no claim of hosted PASS or full development acceptance.

@@ -4,7 +4,7 @@ export type TableContent={version:1;rows:string[][];caption?:string;rowHeader?:b
 export type TextItem={label:string;content:string};
 export type MediaItem={src:string;alt:string;caption:string};
 export type TextContent={version:1;items:TextItem[];tabActivation?:'automatic'|'manual'};
-export type CarouselContent={version:1;items:Array<TextItem&{src:string;alt:string}>;slidePicker?:boolean;wrapNavigation?:boolean};
+export type CarouselContent={version:1;items:Array<TextItem&{src:string;alt:string}>;slidePicker?:boolean;wrapNavigation?:boolean;autoRotate?:boolean;rotationSeconds?:'5'|'8'|'12'|'20'};
 export type GalleryContent={version:1;items:MediaItem[]};
 export type ElementContent=ListContent|TableContent|TextContent|GalleryContent|CarouselContent;
 export declare const STRUCTURED_TYPES:readonly StructuredType[];
@@ -14,7 +14,7 @@ export declare function safePublishedMediaUrl(value:unknown):string;
 export declare function createElementContent(type:StructuredType):ElementContent;
 export declare function normalizeElementContent(type:StructuredType,value:unknown):ElementContent;
 export declare function validateElementContent(type:StructuredType,value:unknown):string|null;
-export declare function renderElementContent(type:StructuredType,value:unknown,nodeId:string,options?:{ariaLabel?:unknown;singleOpen?:unknown;openFirst?:unknown}):string;
+export declare function renderElementContent(type:StructuredType,value:unknown,nodeId:string,options?:{ariaLabel?:unknown;singleOpen?:unknown;openFirst?:unknown;preview?:boolean;reducedMotion?:boolean}):string;
 export declare function renderTableRows(rows:unknown,options?:{header?:boolean;rowHeader?:boolean;sortable?:boolean;buttonClass?:string}):string;
 export declare function activateTableSorting(root:Element):void;
 export declare function handleTabNavigation(event:unknown,tab:unknown,select:(tab:unknown)=>void):boolean;

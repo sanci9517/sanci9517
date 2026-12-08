@@ -614,3 +614,135 @@ test('recorded historical checkpoint export is read-only, scoped, exactly versio
  const archived=await data(await request({query:{...query,archived:1,expectedRevision:4}}));
  assert.deepEqual(archived.checkpoint.snapshot,a.snapshot);
 });
+
+// Scope the usage fixture to the same current page/revision metadata queried by
+// the existing editor; no production schema or historical document reads added.
+function usageFixture(db){
+ db.exec(`ALTER TABLE pages ADD COLUMN title TEXT NOT NULL DEFAULT '';
+  ALTER TABLE pages ADD COLUMN content_json TEXT NOT NULL DEFAULT '{}';
+  ALTER TABLE pages ADD COLUMN published_content_json TEXT;
+  ALTER TABLE pages ADD COLUMN archived_at TEXT;
+  ALTER TABLE pages ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE pages ADD COLUMN published_revision_id TEXT;
+  CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT NOT NULL,version INTEGER NOT NULL,document_json TEXT NOT NULL,UNIQUE(page_id,version));`);
+ return ({siteId='site-a',pageId,title=`Page ${pageId}`,draft,published=null,live=false,archived=false,draftVersion=3,publishedVersion=2})=>{
+  const publishedId=published!==null?`pub-${pageId}`:null;
+  db.prepare('INSERT INTO pages(id,site_id,slug,title,content_json,published_content_json,archived_at,is_published,published_revision_id) VALUES(?,?,?,?,?,?,?,?,?)').run(pageId,siteId,'same-slug',title,draft,published,archived?'2026-01-01T00:00:00Z':null,Number(live),publishedId);
+  if(publishedId!==null)db.prepare('INSERT INTO editor_revisions VALUES(?,?,?,?)').run(publishedId,pageId,publishedVersion,published);
+  if(draftVersion)db.prepare('INSERT INTO editor_revisions VALUES(?,?,?,?)').run(`draft-${pageId}`,pageId,draftVersion,draft);
+ };
+}
+function usageDocument(siteId,pageId,pins=[],{nested=false,text='RAW_PRIVATE_PAGE_TEXT',badShape=false}={}){
+ const page=createPage({id:pageId,name:`Page ${pageId}`,slug:'same-slug'});
+ let outer=page.rootId;
+ for(const [index,pin] of pins.entries()){
+  const id=`pin-${index}`,childId=`body-${index}`;
+  const component={version:1,kind:'pinned-instance',libraryId:pin.libraryId,siteId:pin.siteId??siteId,revision:pin.revision??1,baseline:'fp1:1:1111111111111111'};
+  if(pin.modern){component.version=2;component.sourceMap={source:childId};}
+  const node=createNode('custom',{id,name:`Saved pin ${index}`,parentId:outer,children:[childId],metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'selection'},component});
+  const body=createNode('text',{id:childId,parentId:id,props:{text}});
+  if(nested&&index<pins.length-1){body.type='container';body.children=[];}
+  page.nodes[id]=node;page.nodes[childId]=body;page.nodes[outer].children.push(id);
+  if(nested)outer=childId;
+ }
+ const copy=createNode('text',{id:'detached-copy',parentId:page.rootId,name:'Independent copy',props:{text:`Arbitrary metadata/text is not a pin: ${text}`}});page.nodes[copy.id]=copy;page.nodes[page.rootId].children.push(copy.id);
+ if(badShape)page.nodes[page.rootId].children.push('nonexistent');
+ const document=createDocument(page,{modern:true});document.siteId=siteId;return JSON.stringify(document);
+}
+
+test('site-wide usage scans saved reachable pins (draft/live/retained/archived), bounded keysets, no history/raw/other-tenant details or writes',async t=>{
+ const {db,request}=await fixture(t);const insert=usageFixture(db);
+ const master=await data(await request({body:{action:'create',snapshot:snapshot()}}));
+ const other=await data(await request({user:'bob',siteId:'site-b',body:{action:'create',snapshot:snapshot('site-b')}}));
+ const usage={id:master.id,usage:'1',expectedRevision:1};
+ const pin={libraryId:master.id};
+ insert({siteId:'site-b',pageId:'a00-foreign',title:'OTHER TENANT SECRET',draft:usageDocument('site-b','a00-foreign',[{...pin,siteId:'site-a'}])});
+ insert({siteId:'site-b',pageId:'z99-foreign',title:'SECOND TENANT SECRET',draft:usageDocument('site-b','z99-foreign',[{libraryId:other.id}])});
+ insert({pageId:'a01',draft:usageDocument('site-a','a01',[pin,{...pin,revision:2,modern:true}],{nested:true}),published:usageDocument('site-a','a01',[{...pin,revision:1}]),live:true});
+ insert({pageId:'a02',draft:usageDocument('site-a','a02',[],{text:master.id}),published:usageDocument('site-a','a02',[pin])});
+ insert({pageId:'a03',draft:usageDocument('site-a','a03',[pin]),published:usageDocument('site-a','a03',[pin]),archived:true});
+ insert({pageId:'a04',draft:usageDocument('site-a','a04',[pin,{libraryId:other.id,siteId:'site-b'}])});
+ insert({pageId:'a05',draft:'{"malformed":true}'});
+ insert({pageId:'a06',draft:usageDocument('site-b','a06',[pin])});
+ insert({pageId:'a07',draft:usageDocument('site-a','a07',[pin],{badShape:true})});
+ insert({pageId:'a08',draft:usageDocument('site-a','a08',[],{text:'ő'.repeat(100000)})});
+ insert({pageId:'a09',draft:usageDocument('site-a','a09',[{...pin,revision:3}])});
+ insert({pageId:'a10',draft:usageDocument('site-a','a10',[],{text:master.id})});
+ insert({pageId:'a11',draft:usageDocument('site-a','a11',[]),live:true});
+ db.prepare('INSERT INTO editor_revisions VALUES(?,?,?,?)').run('history-only','a10',1,usageDocument('site-a','a10',[pin]));
+ const before=db.prepare('SELECT total_changes() n').get().n;
+ const first=await data(await request({query:usage}));
+ assert.equal(first.scannedPages,8);assert.equal(first.nextAfterPageId,'a08');assert.equal(first.incompleteSnapshots,5);
+ assert.deepEqual(first.items.map(page=>page.pageId),['a01','a02','a03','a04','a05','a06','a07','a08']);
+ assert.deepEqual(first.items[0].draft,{complete:true,items:[{nodeId:'pin-0',name:'Saved pin 0',revision:1,nested:false},{nodeId:'pin-1',name:'Saved pin 1',revision:2,nested:true}]});
+ assert.equal(first.items[0].publishedState,'live');assert.equal(first.items[0].draftVersion,3);assert.equal(first.items[0].publishedVersion,2);
+ assert.equal(first.items[1].publishedState,'retained');assert.equal(first.items[1].draft.items.length,0);assert.equal(first.items[1].published.items.length,1);
+ assert.equal(first.items[2].archived,true);assert.equal(first.items[2].publishedState,'retained');
+ for(const page of first.items.slice(3))assert.deepEqual(page.draft,{complete:false,items:[]});
+ assert.doesNotMatch(JSON.stringify(first),/RAW_PRIVATE_PAGE_TEXT|OTHER TENANT SECRET|SECOND TENANT SECRET|a00-foreign|z99-foreign|sourceMap|baseline|clipboard/);
+ const second=await data(await request({query:{...usage,usageAfter:first.nextAfterPageId}}));
+ assert.equal(second.scannedPages,3);assert.equal(second.nextAfterPageId,null);assert.equal(second.incompleteSnapshots,1);
+ assert.deepEqual(second.items.map(page=>page.pageId),['a09','a11']);assert.equal(second.items[0].draft.items[0].revision,3);assert.deepEqual(second.items[1].published,{complete:false,items:[]});
+ assert.equal(db.prepare('SELECT total_changes() n').get().n,before,'usage/validation are read-only');
+ await rejects(await request({query:{...usage,usageAfter:'a00-foreign'}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ await rejects(await request({user:'bob',siteId:'site-b',query:usage}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({user:'alice',siteId:'site-b',query:usage}),403,'SITE_ACCESS_DENIED');
+ await rejects(await request({query:{...usage,expectedOwnerId:'bob'}}),409,'COMPONENT_OWNER_CHANGED');
+ await rejects(await request({query:{...usage,expectedSiteId:'site-b'}}),409,'COMPONENT_SITE_CHANGED');
+ await rejects(await request({query:{...usage,expectedRevision:null}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...usage,checkpoint:1}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...usage,history:1}}),400,'INVALID_COMPONENT_QUERY');
+ await rejects(await request({query:{...usage,usageAfter:'../a01'}}),400,'INVALID_COMPONENT_QUERY');
+ const archived=await data(await request({body:{action:'archive',id:master.id,expectedRevision:1}}));
+ await rejects(await request({query:usage}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({query:{...usage,archived:1}}),409,'COMPONENT_REVISION_CONFLICT');
+ const archiveReport=await data(await request({query:{...usage,archived:1,expectedRevision:archived.revision}}));assert.equal(archiveReport.archived,true);assert.equal(archiveReport.items[0].draft.items.length,2);
+});
+
+test('usage final fences discard all private scan results when initiating session, role, master or cursor changes',async t=>{
+ const {db,binding,request}=await fixture(t);const insert=usageFixture(db);
+ const master=await data(await request({body:{action:'create',snapshot:snapshot()}}));
+ for(const pageId of ['a','b','c'])insert({pageId,draft:usageDocument('site-a',pageId,[{libraryId:master.id}])});
+ const usage={id:master.id,usage:'1',expectedRevision:master.revision};
+ const readRace=fn=>binding.afterRead=sql=>{if(sql.includes('FROM pages p WHERE p.site_id=')){binding.afterRead=null;fn();}};
+ const token=await hashSessionToken('alice');
+ readRace(()=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(token));
+ const revoked=await rejects(await request({query:usage}),401,'UNAUTHORIZED');assert.doesNotMatch(JSON.stringify(revoked),/Saved pin|pageId/);
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(token,'alice','2999-01-01T00:00:00Z');
+ readRace(()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'"));
+ await rejects(await request({query:usage}),403,'SITE_ACCESS_DENIED');
+ db.exec("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'");
+ readRace(()=>db.prepare('DELETE FROM pages WHERE id=?').run('a'));
+ await rejects(await request({query:{...usage,usageAfter:'a'}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
+ readRace(()=>db.prepare('UPDATE editor_components SET revision=revision+1 WHERE id=?').run(master.id));
+ await rejects(await request({query:usage}),409,'COMPONENT_REVISION_CONFLICT');
+ assert.equal(binding.afterRead,null);
+ const current=await data(await request({query:{...usage,expectedRevision:master.revision+1}}));assert.equal(current.scannedPages,2);
+});
+
+test('usage scan binds tenant cookie to the initiating verified host even for a two-site editor',async t=>{
+ const {db,env,binding,request}=await fixture(t);const insert=usageFixture(db);
+ Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.creator.test':'site-a','b.creator.test':'site-b'})});
+ const token=generateTenantSessionToken(),origin='https://a.creator.test',ctx={token,origin,user:'both'};
+ const hash=await hashTenantSessionToken(token,'site-a',new Request(origin));db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash,'both','2999-01-01');
+ const master=await data(await request({...ctx,body:{action:'create',snapshot:snapshot()}}));
+ insert({pageId:'a01',draft:usageDocument('site-a','a01',[{libraryId:master.id}])});
+ const query={id:master.id,usage:'1',expectedRevision:1};
+ assert.equal((await data(await request({...ctx,query}))).items[0].pageId,'a01');
+ await rejects(await request({...ctx,siteId:'site-b',origin:'https://b.creator.test',query}),401,'UNAUTHORIZED');
+ binding.afterRead=sql=>{if(sql.includes('FROM pages p WHERE p.site_id=')){binding.afterRead=null;db.exec("UPDATE site_domains SET site_id='site-b' WHERE hostname='a.creator.test'");}};
+ const denied=await rejects(await request({...ctx,query}),403,'SITE_ACCESS_DENIED');assert.doesNotMatch(JSON.stringify(denied),/Saved pin|pageId/);
+});
+
+test('usage UI validates scoped bounded result shapes and drops unrecognized node/page payloads',async t=>{
+ const {validateComponentUsageResponse}=await import('../public/editor-v2/ui/component-usage.js');
+ const target={ownerId:'alice',siteId:'site-a',componentId:'11111111-1111-4111-8111-111111111111',componentRevision:2,archived:false};
+ const pin={nodeId:'pin',name:'Saved pin',revision:1,nested:false,privateBlob:'secret'};
+ const item={pageId:'p1',slug:'same-slug',title:'A page',archived:false,draftVersion:3,publishedVersion:2,publishedState:'live',draft:{complete:true,items:[pin]},published:{complete:true,items:[]},rawPage:{text:'secret'}};
+ const response={id:target.componentId,siteId:target.siteId,currentRevision:target.componentRevision,archived:false,scannedPages:8,incompleteSnapshots:0,items:[item],nextAfterPageId:'p8'};
+ assert.doesNotMatch(JSON.stringify(validateComponentUsageResponse(response,target)),/secret|rawPage|privateBlob/);
+ for(const transform of [r=>r.siteId='site-b',r=>r.currentRevision=3,r=>r.archived=true,r=>r.scannedPages=9,r=>r.nextAfterPageId='p0',r=>r.items.push(r.items[0]),r=>r.items[0].draft.items.push(r.items[0].draft.items[0]),r=>r.items[0].draft.complete=false,r=>r.incompleteSnapshots=1,r=>r.items[0].draft.items[0].name='\0secret']){
+  const invalid=structuredClone(response);transform(invalid);assert.throws(()=>validateComponentUsageResponse(invalid,target),/INVALID_RESPONSE/);
+ }
+ assert.throws(()=>validateComponentUsageResponse(response,target,'p1'),/INVALID_RESPONSE/,'cursor cannot repeat a page');
+});

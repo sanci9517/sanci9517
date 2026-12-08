@@ -2,17 +2,18 @@ import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-integrated-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-next-v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-integrated-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-integrated-v1';
-import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-next-v1';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-next-v1';
+import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261208-editor-d-next-v1';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-integrated-v1';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-next-v1';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-next-v1';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -618,11 +619,11 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(!automatic)carouselRotation?.stop(track);
     const figures=carouselFigures(track);if(figures.length<2)return;
     const current=carouselPosition(track,figures),wrap=track.dataset.carouselWrap==='1';
-    let desired=Number.isInteger(key)?key:key==='Home'?0:key==='End'?figures.length-1:current+(key==='ArrowRight'?1:-1);
+    const rtl=view?.getComputedStyle?.(track)?.direction==='rtl';
+    let desired=Number.isInteger(key)?key:key==='Home'?0:key==='End'?figures.length-1:current+(key==='ArrowRight'?(rtl?-1:1):(rtl?1:-1));
     desired=wrap?(desired+figures.length)%figures.length:Math.max(0,Math.min(figures.length-1,desired));
     const behavior=instant||view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
     const trackRect=track.getBoundingClientRect(),slideRect=figures[desired].getBoundingClientRect();
-    const rtl=view?.getComputedStyle?.(track)?.direction==='rtl';
     // Bounding rectangles are screen pixels, while scrollLeft is unscaled CSS
     // pixels. Undo the Editor canvas zoom before requesting a slide position.
     const scale=track.offsetWidth>0&&trackRect.width>0?trackRect.width/track.offsetWidth:1;
@@ -650,7 +651,25 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     }
   };
   carouselRotation=createCarouselRotationController(root,{figures:carouselFigures,position:carouselPosition,scrollTo:scrollCarousel,updateStatus:updateCarouselStatus,editor:editorCanvas});
-  refreshCarouselRotation.set(root,carouselRotation.refresh);
+  const drag=createCarouselDragController(root,{
+    selector:'.creator-carousel[role="region"]',editor:editorCanvas,
+    eligible:track=>carouselFigures(track).length>1,
+    canStart:(track,target)=>{
+      const figure=target.closest('figure'),zoom=target.closest('.creator-image-zoom');
+      return target===track||(figure?.parentElement===track&&(target===figure||zoom?.parentElement===figure));
+    },
+    origin:track=>({startScroll:track.scrollLeft,startIndex:carouselPosition(track,carouselFigures(track)),
+      scale:track.offsetWidth?track.getBoundingClientRect().width/track.offsetWidth||1:1}),
+    move:(track,state)=>track.scrollTo({left:state.startScroll-state.dx/state.scale,behavior:'instant'}),
+    prepare:(track,state)=>carouselDragIndex(state.startIndex,carouselPosition(track,carouselFigures(track)),
+      state.dx,track.getBoundingClientRect().width,view?.getComputedStyle?.(track)?.direction==='rtl'),
+    settle:(track,state,cancelled,desired)=>{
+      const count=carouselFigures(track).length;
+      scrollCarousel(track,cancelled?state.startIndex:desired,{instant:cancelled||desired<0||desired>=count});
+      updateCarouselStatus(track);
+    }
+  });
+  refreshCarouselRotation.set(root,()=>{drag.refresh();carouselRotation.refresh()});
   root.addEventListener('scroll',event=>{
     const track=event.target?.matches?.('.creator-carousel[role="region"]')?event.target:event.target?.closest?.('.creator-carousel[role="region"]');
     if(track&&root.contains(track))updateCarouselStatus(track);
@@ -822,7 +841,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       if(restore&&zoom.isConnected)zoom.focus();
     };
     dialog.showModal();close.focus();
-  }const tab=event.target.closest('.creator-tabs [role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)&&step.getAttribute('aria-disabled')!=='true'){const track=step.parentElement.previousElementSibling;if(track?.matches('.creator-carousel'))scrollCarousel(track,Number(step.dataset.carouselStep)>0?'ArrowRight':'ArrowLeft')}});
+  }const tab=event.target.closest('.creator-tabs [role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)&&step.getAttribute('aria-disabled')!=='true'){const track=step.parentElement.previousElementSibling;if(track?.matches('.creator-carousel'))scrollCarousel(track,carouselPosition(track,carouselFigures(track))+Number(step.dataset.carouselStep))}});
   // The carousel region is intentionally keyboard-focusable. Arrow keys and
   // Home/End must operate the same viewport used by its visible buttons;
   // do not hijack keys while a nested image/lightbox button is focused.

@@ -902,3 +902,96 @@ test('editor preview rotation never starts implicitly and detached tracks cannot
  h.root.emit('click',{target:a.button});a.track.isConnected=false;h.advance(5000);assert.equal(a.track.position,1);assert.equal(h.timers.size,0);
  const reduced=rotationHarness({reduced:true}),b=reduced.addTrack();reduced.begin();assert.equal(b.button.disabled,true);assert.equal(reduced.timers.size,0);
 });
+
+import {carouselDragIndex,createCarouselDragController} from '../core/carousel-drag.js';
+import {normalizeElementContent as normalizeStructuredContent} from '../core/element-content.js';
+test('legacy carousel rotation is opt-in, strictly validated, preview-paused and history-safe',()=>{
+ const original={version:1,items:[{label:'Első',content:'Első',src:'',alt:''},{label:'Második',content:'Második',src:'',alt:''}]};
+ assert.deepEqual(normalizeStructuredContent('carousel',original),original);
+ assert.doesNotMatch(renderStructuredContent('carousel',original,'old'),/data-carousel-rotat/);
+ const enabled={...original,autoRotate:true,rotationSeconds:'5'};
+ assert.deepEqual(normalizeStructuredContent('carousel',enabled),enabled);
+ assert.match(renderStructuredContent('carousel',enabled,'old'),/data-carousel-rotate="5"/);
+ assert.doesNotMatch(renderStructuredContent('carousel',enabled,'old'),/data-carousel-rotate-manual/);
+ assert.match(renderStructuredContent('carousel',{...original,autoRotate:true},'old'),/data-carousel-rotate="8"/);
+ for(const options of [{preview:true},{reducedMotion:true}])assert.match(renderStructuredContent('carousel',enabled,'old',options),/data-carousel-rotate-manual="1"/);
+ assert.doesNotMatch(renderStructuredContent('carousel',{...enabled,items:original.items.slice(0,1)},'old'),/data-carousel-rotat/);
+ assert.doesNotMatch(renderStructuredContent('carousel',{...enabled,autoRotate:false},'old'),/data-carousel-rotat/);
+ for(const bad of [{autoRotate:'true'},{autoRotate:1},{rotationSeconds:5},{rotationSeconds:'0'},{rotationSeconds:'5" onclick="alert(1)'}]){
+  assert.equal(validateStructuredContent('carousel',{...enabled,...bad}),'INVALID_STRUCTURED_CONTENT');
+ }
+ const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'carousel',props:{contentModel:original}}});const id=state.selection.primaryId,read=()=>activePage(state).nodes[id];
+ execute(state,{type:'element.update',payload:{nodeId:id,patch:{props:{...read().props,contentModel:normalizeStructuredContent('carousel',enabled)}}}});
+ assert.deepEqual(read().props.contentModel,enabled);
+ execute(state,{type:'history.undo'});assert.deepEqual(read().props.contentModel,original);
+ execute(state,{type:'history.redo'});assert.deepEqual(read().props.contentModel,enabled);
+});
+
+function dragHarness({editor=false}={}){
+ const emitter=()=>{const listeners=new Map();return {listeners,
+  addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn)},
+  removeEventListener(type,fn){listeners.get(type)?.delete(fn)},
+  emit(type,options={}){const event={pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:1,clientX:150,clientY:50,detail:1,preventDefault(){this.prevented=true},stopPropagation(){this.stopped=true},stopImmediatePropagation(){this.stopped=true},...options};for(const fn of [...(listeners.get(type)||[])])fn(event);return event}
+ }};
+ const view=emitter(),doc={...emitter(),defaultView:view,hidden:false},root={...emitter(),ownerDocument:doc,tracks:[],contains(track){return this.tracks.includes(track)},querySelectorAll(){return this.tracks}};
+ const add=(slides=3)=>{
+  const track={slides,index:0,isConnected:true,attrs:new Set(),offsetWidth:300,offsetHeight:120,clientWidth:300,clientHeight:100,clientLeft:0,clientTop:0,
+   getBoundingClientRect:()=>({left:0,top:0,width:300,height:120}),
+   closest:()=>track,setAttribute(key){this.attrs.add(key)},removeAttribute(key){this.attrs.delete(key)},toggleAttribute(key,on){on?this.attrs.add(key):this.attrs.delete(key)},
+   setPointerCapture(id){this.capture=id},hasPointerCapture(id){return this.capture===id},releasePointerCapture(){this.capture=null}};
+  const media={closest:()=>track},caption={closest:()=>track};
+  track.caption=caption;root.tracks.push(track);return {track,media,caption};
+ };
+ const settled=[],moved=[];
+ const control=createCarouselDragController(root,{selector:'.track',editor,eligible:track=>track.slides>1,
+  canStart:(track,target)=>target!==track.caption,origin:track=>({startIndex:track.index}),
+  move:(track,state)=>moved.push({track,dx:state.dx}),
+  prepare:(track,state)=>carouselDragIndex(state.startIndex,state.startIndex,state.dx,300,false),
+  settle:(track,state,cancelled,desired)=>{settled.push({track,cancelled,desired});track.index=cancelled?state.startIndex:desired}
+ });
+ return {root,doc,view,add,control,settled,moved};
+}
+test('carousel drag direction uses nearest slide first, meaningful movement, and RTL reading order',()=>{
+ assert.equal(carouselDragIndex(0,0,-12,300,false),0);
+ assert.equal(carouselDragIndex(0,0,-60,300,false),1);
+ assert.equal(carouselDragIndex(1,1,100,300,false),0);
+ assert.equal(carouselDragIndex(0,0,60,300,true),1);
+ assert.equal(carouselDragIndex(2,2,-200,300,true),1);
+ assert.equal(carouselDragIndex(0,2,-600,300,false),2);
+ assert.equal(carouselDragIndex(0,0,-30,100,false),1,'short responsive slides retain a usable threshold');
+});
+test('mouse carousel drag captures only deliberate horizontal movement and suppresses only that click',()=>{
+ const h=dragHarness({editor:true}),a=h.add(),b=h.add(),single=h.add(1);h.control.refresh();
+ assert.ok(a.track.attrs.has('data-carousel-drag-ready'));assert.ok(!single.track.attrs.has('data-carousel-drag-ready'));
+ const down=opts=>h.root.emit('pointerdown',{target:a.media,...opts});
+ const move=opts=>h.doc.emit('pointermove',opts);const up=opts=>h.doc.emit('pointerup',opts);
+ assert.ok(down().stopped);move({clientX:147});up();
+ assert.equal(h.settled.length,0);assert.equal(h.root.emit('click',{target:a.media}).prevented,undefined,'ordinary image clicks and jitter are left alone');
+ down();move({clientX:149,clientY:64});up();assert.equal(h.settled.length,0,'vertical movement stays native');
+ for(const opts of [{pointerType:'touch'},{pointerType:'pen'},{button:2},{ctrlKey:true},{target:a.caption},{target:single.media},{target:a.track,clientY:110}]){
+  assert.equal(down(opts).stopped,undefined);move({clientX:70});up();
+ }
+ assert.equal(h.moved.length,0,'touch, pen, modified clicks, text, scrollbar and one slide remain native');
+ down();assert.ok(move({clientX:70}).prevented);assert.equal(a.track.capture,1);assert.ok(a.track.attrs.has('data-carousel-dragging'));up();
+ assert.equal(a.track.index,1);assert.equal(b.track.index,0);assert.equal(a.track.capture,null);assert.ok(!a.track.attrs.has('data-carousel-dragging'));
+ assert.equal(h.root.emit('click',{target:b.media}).prevented,undefined);
+ assert.equal(h.root.emit('click',{target:a.media,detail:0}).prevented,undefined,'keyboard activation is untouched');
+ assert.ok(h.root.emit('click',{target:a.media}).prevented,'the generated post-drag click cannot open the lightbox');
+ assert.equal(h.root.emit('click',{target:a.media}).prevented,undefined,'no future click is swallowed');
+ down();move({clientX:70});up();down();up();assert.equal(h.root.emit('click',{target:a.media}).prevented,undefined,'a fresh pointer gesture also clears suppression');
+ assert.equal(h.doc.listeners.get('pointermove').size,0);
+});
+test('carousel drag cancels and cleans up on Escape, capture loss, blur, hidden tab and redraw',()=>{
+ const h=dragHarness(),a=h.add();h.control.refresh();
+ for(const cancel of [
+  ()=>h.doc.emit('pointercancel'),()=>h.doc.emit('lostpointercapture',{target:a.track}),
+  ()=>h.doc.emit('keydown',{key:'Escape'}),()=>h.view.emit('blur'),()=>{h.doc.hidden=true;h.doc.emit('visibilitychange');h.doc.hidden=false},
+  ()=>h.control.refresh(),()=>h.doc.emit('pointermove',{buttons:0})
+ ]){
+  h.root.emit('pointerdown',{target:a.media});h.doc.emit('pointermove',{clientX:45});
+  cancel();assert.equal(h.settled.at(-1).cancelled,true);assert.equal(a.track.index,0);assert.equal(a.track.capture,null);
+  assert.ok(!a.track.attrs.has('data-carousel-dragging'));assert.equal(h.doc.listeners.get('pointermove').size,0);
+ }
+ h.root.emit('pointerdown',{target:a.media});h.doc.emit('pointermove',{clientX:45});a.track.isConnected=false;
+ const before=h.settled.length;h.control.refresh();assert.equal(h.settled.length,before,'detached presentations are not scrolled');assert.ok(!a.track.attrs.has('data-carousel-dragging'));
+});

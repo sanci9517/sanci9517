@@ -1,0 +1,18 @@
+# WEB-011 / 77.44.7.D · D-06 / WEB-020 · Form field group editing (2026-12-08)
+
+Base: `7d9780e` (`v2/foundation`). Scope: complete a missing authoring workflow on the existing canonical, versioned Form Definition (Creator Master §38.14 / WEB-020 Forms); not a new Form Builder, schema version, storage backend, or public submission route.
+
+## Implementation
+
+- Accessible selection of individual or all fields, clear selection, copy, move up/down and explicit-confirmation delete; each existing field also has a direct copy action. Selected groups preserve relative order. Operations update the existing Inspector draft and local preview, not page props, server records, or a published revision. Buttons/checkboxes use native controls, focus management and a polite live selection count; author labels appear only as literal text. No external dependency or arbitrary code facility was added.
+- Duplication plans validate existing identities and conditional links, allocate bounded collision-safe new field IDs, bound the copied label, and deep-copy typed options/defaults/validation metadata without aliasing the original. A duplicated dependent points to the duplicated source if both are selected; otherwise it still points to the original source. Unselected dependents are not rewritten. Field and upload capability/count limits remain enforced. Reordering preserves stable IDs and conditional references. Delete is disabled for all-fields selection; the confirmation enumerates affected surviving dependents, and only conditions referencing deleted fields are cleared.
+- Local group controls require a canonical Form `historyContext` (actor + site), and fail closed for locked, detached, disposed, loading, saving, archived or version-conflicted inspectors. Selection belongs to the loaded field objects, not shared IDs or the draft store; reloading, conflicting revisions and account/site changes cannot inherit it. Existing Save and Publish routes and their expected actor/site/version checks are unchanged. Save creates a new canonical version; it does not Publish; the page's Save/Publish remains independent. No migration, production mutation, remote deployment or change to retention/PII/export authorization.
+
+## Verification
+
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-palette-contract.test.js` — **PASS 8/8** (three new group-plan tests). Covers deterministic collisions, selective conditional-reference remapping, typed clone independence, relative ordering, canonical definition and submission normalization, confirmed dependency-clear plan, invalid/stale IDs, field/file caps, disabled upload and independent definitions with colliding IDs.
+- `npm run test:forms` — **PASS 113/113**, including existing routes, revision, migration-ledger, upload, retention and canonical contracts.
+- `node --check public/editor-v2/ui/forms-inspector.js` and `node --check tests/browser/editor-forms-inspector.test.js` — PASS. Restricted `git diff --check` passes.
+- New browser path: `node --test --test-name-pattern='Scoped Form group editing' tests/browser/editor-forms-inspector.test.js` — **BLOCKED before assertions**: `/usr/bin/chromium` wrapper cannot execute `/usr/lib/chromium/chromium` (missing browser binary, exit 127). Test specifies 390 px touch viewport, native 44 px action sizing, safe literal labels, copy/reorder, cancel/confirm deletion, scoped Save≠Publish, account/site collision, and lock denial. This remains unverified by a real browser until CI/a working executable is available.
+
+Status: targeted implementation + local contract suite pass. Browser acceptance and overall D-06 / WEB-020 / 77.44.7.D Editor completion are **OPEN / NOT CERTIFIED**. No production actions performed by this lane.

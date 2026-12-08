@@ -1,39 +1,39 @@
-import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261208-editor-d-integrated-v1';
+import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261208-editor-d-next-v1';
 import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261208-editor-d-integrated-v1';
+import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261208-editor-d-next-v1';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1';
-import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-integrated-v1';
+import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-next-v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261208-editor-d-integrated-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261208-editor-d-next-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
-import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-integrated-v1";
+import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-next-v1";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261208-editor-d-integrated-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261208-editor-d-integrated-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261208-editor-d-integrated-v1";
-import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261208-editor-d-next-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261208-editor-d-next-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261208-editor-d-next-v1";
+import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261208-editor-d-next-v1";
+import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261208-editor-d-next-v1";
 import {iconById} from "../editor-v2/core/icon-options.js";
 import {normalizeDividerStyle} from "../editor-v2/core/decorative-elements.js";
-import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261203-editor-components-responsive-v2";
+import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261208-editor-d-next-v1";
 import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/countdown-content.js?v=20261116-countdown-malformed-text-fallback-v1";
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261208-editor-d-integrated-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261208-editor-d-next-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261208-editor-d-integrated-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261208-editor-d-next-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek,weekScheduleDays,scheduleCalendarFile} from "../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js?v=20261205-runtime-parity-v1";
-import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261208-editor-d-integrated-v1";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261208-editor-d-integrated-v1";
+import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261208-editor-d-next-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261208-editor-d-next-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261208-editor-d-integrated-v1";
+import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261208-editor-d-next-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -151,7 +151,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    return '<div class="visual-editor-node" hidden aria-hidden="true"></div>';
   // Leaf nodes must not consume descendants from other valid branches.
   // Resolve children only for templates that actually output them.
-  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),...stretchedLinkAttributes(n,page.nodes,{device:currentDevice}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
+  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),...stretchedLinkAttributes(n,page.nodes,{device:currentDevice}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst,preview:previewMedia,reducedMotion:prefersReducedMotion()})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
  return `<section class="visual-editor-node visual-code-container" style="${st}">${renderCodeSnippet(p.codeSnippet)}${children()}</section>`;
 if(n.type==='embed'&&n.metadata?.embedContentVersion===1)
  return `<section class="visual-editor-node visual-creator-embed" style="${st}">${renderEmbedHtml(p.embedContent)}${children()}</section>`;

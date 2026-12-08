@@ -685,11 +685,11 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').nth(2).click();
-    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     let stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('hover');
-    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     const stateColor=stateGroup.locator('[data-state-property="backgroundColor"]');
@@ -733,11 +733,11 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').nth(2).click();
-    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     let stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('focus-visible');
-    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
     stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     const stateColor=stateGroup.locator('[data-state-property="backgroundColor"]');

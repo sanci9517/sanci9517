@@ -5,6 +5,7 @@ import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublica
 import { mediaUrlOrigins } from "./media";
 import { validateLibrarySnapshot, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
 import type { Env } from "../../types/env";
+import { COMPONENT_USAGE_PAGE_ID, COMPONENT_USAGE_PAGE_LIMIT, COMPONENT_USAGE_SNAPSHOT_BYTES, inspectComponentUsagePage, type ComponentUsageRow } from "../../core/component-usage";
 
 export const MAX_COMPONENT_SNAPSHOT_BYTES = 160_000;
 const MAX_COMPONENT_REQUEST_BYTES = 164_000;
@@ -29,6 +30,8 @@ const invalidSnapshot = () => error("INVALID_COMPONENT_SNAPSHOT", 400, "A kompon
 const historyUnavailable=()=>error('COMPONENT_HISTORY_UNAVAILABLE',503,'A komponens automatikus verzióelőzménye még nem érhető el vagy a séma ellenőrzése sikertelen.');
 const historyLimit=()=>error('COMPONENT_HISTORY_LIMIT',409,'A komponens verzióelőzménye elérte a tárolási korlátot. A meglévő verziók nem törlődtek; készíts külön JSON-mentést.');
 const historyNotFound=()=>error('COMPONENT_HISTORY_NOT_FOUND',404,'Ez a korábbi rögzített verzió nem található a komponens előzményeiben.');
+const usageUnavailable=()=>error('COMPONENT_USAGE_UNAVAILABLE',503,'A komponens használati helyeit nem sikerült teljesen ellenőrizni.');
+const usageCursorChanged=()=>error('COMPONENT_USAGE_CURSOR_CHANGED',409,'Az oldallista megváltozott. Indítsd újra a használati helyek ellenőrzését.');
 const invalidDependency = () => error("COMPONENT_DEPENDENCY_UNAVAILABLE", 409, "A komponens egyik média- vagy űrlapfüggősége nem érhető el ezen a webhelyen.");
 
 type ComponentMetadata = { id: string; name: string; revision: number; updatedAt: string; archivedAt: string | null };
@@ -248,6 +251,41 @@ function historyRow(env:Env,siteId:string,id:string,revision:number,fence:Editor
   return env.DB.prepare(`${historySelect.replace(' FROM editor_component_revisions',',snapshot_json AS componentJson FROM editor_component_revisions')} WHERE site_id=? AND component_id=? AND revision=? AND ${fence.sql} LIMIT 1`).bind(siteId,id,revision,...fence.args).first<HistoryRow>();
 }
 
+/** Read a bounded set of saved page snapshots in one authorized SQL read.
+ * No write/audit/history mutation and no automatic page refresh occurs. Bind
+ * the exact component revision+bytes and initiating actor/session to the scan;
+ * if the selected master changes while the scan runs, discard the report. */
+async function componentUsage(env:Env,siteId:string,row:ComponentRow,fence:EditorLibrarySessionFence,archived:boolean,afterPageId:string|null){
+  if(afterPageId!==null){
+    const cursor=await env.DB.prepare(`SELECT 1 AS matched FROM pages WHERE site_id=? AND id=? AND ${fence.sql} LIMIT 1`).bind(siteId,afterPageId,...fence.args).first<{matched:number}>();
+    const cursorDenied=await fence.denial();if(cursorDenied)return cursorDenied;
+    if(cursor?.matched!==1)return usageCursorChanged();
+  }
+  const rows=await env.DB.prepare(`SELECT p.id,p.title,p.slug,p.archived_at AS archivedAt,p.is_published AS isPublished,
+    COALESCE((SELECT MAX(er.version) FROM editor_revisions er WHERE er.page_id=p.id),0) AS draftVersion,
+    (SELECT er.version FROM editor_revisions er WHERE er.id=p.published_revision_id AND er.page_id=p.id) AS publishedVersion,
+    (p.published_content_json IS NOT NULL) AS publishedPresent,
+    CASE WHEN length(CAST(p.content_json AS BLOB))<=${COMPONENT_USAGE_SNAPSHOT_BYTES} THEN p.content_json ELSE NULL END AS draftJson,
+    CASE WHEN length(CAST(p.published_content_json AS BLOB))<=${COMPONENT_USAGE_SNAPSHOT_BYTES} THEN p.published_content_json ELSE NULL END AS publishedJson
+    FROM pages p WHERE p.site_id=? AND p.id>? COLLATE BINARY AND ${fence.sql}
+    AND EXISTS(SELECT 1 FROM editor_components current WHERE current.site_id=? AND current.id=? AND current.revision=? AND current.component_json=? AND current.archived_at IS ?)
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM pages cursor WHERE cursor.site_id=? AND cursor.id=?)) ORDER BY p.id COLLATE BINARY LIMIT ?`)
+    .bind(siteId,afterPageId??'',...fence.args,siteId,row.id,row.revision,row.componentJson,row.archivedAt,afterPageId,siteId,afterPageId,COMPONENT_USAGE_PAGE_LIMIT+1).all<ComponentUsageRow>();
+  const denied=await fence.denial();if(denied)return denied;
+  if(!Array.isArray(rows.results)||rows.results.length>COMPONENT_USAGE_PAGE_LIMIT+1)return usageUnavailable();
+  const scanned=rows.results.slice(0,COMPONENT_USAGE_PAGE_LIMIT);
+  const pages=scanned.map(page=>inspectComponentUsagePage(page,siteId,row.id));
+  if(pages.some(page=>page===null))return usageUnavailable();
+  if(afterPageId!==null){const cursor=await env.DB.prepare(`SELECT 1 AS matched FROM pages WHERE site_id=? AND id=? AND ${fence.sql} LIMIT 1`).bind(siteId,afterPageId,...fence.args).first<{matched:number}>();const cursorDenied=await fence.denial();if(cursorDenied)return cursorDenied;if(cursor?.matched!==1)return usageCursorChanged();}
+  const latest=await componentRow(env,siteId,row.id,fence,archived);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+  if(!latest||latest.revision!==row.revision||latest.componentJson!==row.componentJson||latest.archivedAt!==row.archivedAt)return conflict();
+  const inspected=pages.filter(page=>page!==null);
+  return ok({id:row.id,siteId,currentRevision:row.revision,archived,scannedPages:scanned.length,
+    incompleteSnapshots:inspected.reduce((count,page)=>count+Number(!page.draft.complete)+Number(!page.published.complete),0),
+    items:inspected.filter(page=>page.draft.items.length>0||page.published.items.length>0||!page.draft.complete||!page.published.complete),
+    nextAfterPageId:rows.results.length>COMPONENT_USAGE_PAGE_LIMIT?scanned.at(-1)!.id:null});
+}
+
 /** Site grant and expected context are independent: client IDs only constrain a trusted server grant. */
 export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -260,7 +298,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history", "sourceRevision", "expectedRevision", "usage", "usageAfter"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
@@ -271,8 +309,10 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       const historyRevision=url.searchParams.get("sourceRevision"),expectedRevision=url.searchParams.get("expectedRevision");
       if(history!==null&&(history!=="1"||id===null||checkpoint!==null))return error("INVALID_COMPONENT_QUERY",400);
       if(checkpoint!==null&&(checkpoint!=="1"||id===null))return error("INVALID_COMPONENT_QUERY",400);
-      const historical=historyRevision!==null||expectedRevision!==null;
+      const usage=url.searchParams.get('usage'),usageAfter=url.searchParams.get('usageAfter');
+      const historical=usage===null&&(historyRevision!==null||expectedRevision!==null);
       const validRevision=(value:string|null)=>value!==null&&/^[1-9]\d{0,9}$/.test(value)&&Number(value)<=MAX_COMPONENT_REVISION;
+      if(usage!==null&&(usage!=='1'||id===null||checkpoint!==null||history!==null||historyRevision!==null||!validRevision(expectedRevision)||usageAfter!==null&&!COMPONENT_USAGE_PAGE_ID.test(usageAfter))||usage===null&&usageAfter!==null)return error('INVALID_COMPONENT_QUERY',400);
       if(historical&&(checkpoint!=='1'||!validRevision(historyRevision)||!validRevision(expectedRevision)||Number(historyRevision)>=Number(expectedRevision)))return error('INVALID_COMPONENT_HISTORY_REVISION',400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
@@ -281,6 +321,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         if (!row) return notFound();
         const snapshot = storedSnapshot(row, siteId, archived);
         if(snapshot instanceof Response)return snapshot;
+        if(usage==='1'){if(row.revision!==Number(expectedRevision))return conflict();return await componentUsage(env,siteId,row,fence,archived,usageAfter);}
         const historyState=await componentHistoryState(env);const historyDenied=await fence.denial();if(historyDenied)return historyDenied;
         if(history==='1'){
           if(historyState!=='ready')return historyUnavailable();

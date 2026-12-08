@@ -1208,11 +1208,10 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   await field('rowHeader').locator('input').check();await field('sortable').locator('input').check();await field('caption').locator('input').fill(profile+' adat');
   await select(profile+'Tabs');await field('tabActivation').locator('select').selectOption('manual');
   await select(profile+'Carousel');await field('slidePicker').locator('input').check();
-  const wrap=field('wrapNavigation').locator('input');if(profile==='modern'){
-   await wrap.check();await field('autoRotate').locator('input').check();await field('rotationSeconds').locator('select').selectOption('5');
-   const canvasRotation=editor.locator(`.node[data-node-id="${ids.modernCarousel}"] [data-carousel-rotation]`);await canvasRotation.waitFor();
-   assert.match(await canvasRotation.textContent(),/indítása|csökkentett mozgás/,'authoring does not implicitly start motion');
-  }else await wrap.uncheck();
+  const wrap=field('wrapNavigation').locator('input');if(profile==='modern')await wrap.check();else await wrap.uncheck();
+  await field('autoRotate').locator('input').check();await field('rotationSeconds').locator('select').selectOption('5');
+  const canvasRotation=editor.locator(`.node[data-node-id="${ids[profile+'Carousel']}"] [data-carousel-rotation]`);await canvasRotation.waitFor();
+  assert.match(await canvasRotation.textContent(),/indítása|csökkentett mozgás/,'authoring does not implicitly start motion');
  }
  assert.equal(posts.length,0,'component configuration edits never save or publish automatically');
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
@@ -1222,13 +1221,14 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   assert.equal(saved(profile,'Table').rowHeader,true);assert.equal(saved(profile,'Table').sortable,true);assert.equal(saved(profile,'Table').caption,profile+' adat');
   assert.equal(saved(profile,'Tabs').tabActivation,'manual');assert.equal(saved(profile,'Carousel').slidePicker,true);assert.equal(saved(profile,'Carousel').wrapNavigation,profile==='modern');
  }
- assert.equal(saved('modern','Carousel').autoRotate,true);assert.equal(saved('modern','Carousel').rotationSeconds,'5');
+ for(const profile of ['modern','legacy']){assert.equal(saved(profile,'Carousel').autoRotate,true);assert.equal(saved(profile,'Carousel').rotationSeconds,'5');}
  await live.goto(base+'/p/test');await live.locator('[data-node-id="'+ids.modernTable+'"]').waitFor();
  assert.equal(await live.locator('[data-carousel-rotation]').count(),0,'draft Save does not enable public rotation');
  assert.equal(await live.locator('[data-content-sort-column]').count(),0,'draft Save leaves public table interactivity unchanged');
  assert.equal(await live.locator('[data-tab-activation="manual"]').count(),0,'draft Save leaves public tab mode unchanged');
  await editor.reload();await select('modernTabs');assert.equal(await modernField('tabActivation').locator('select').inputValue(),'manual','reopening the draft shows the persisted options');
  await select('modernCarousel');assert.equal(await modernField('autoRotate').locator('input').isChecked(),true);assert.equal(await modernField('rotationSeconds').locator('select').inputValue(),'5');
+ await select('legacyCarousel');assert.equal(await legacyField('autoRotate').locator('input').isChecked(),true);assert.equal(await legacyField('rotationSeconds').locator('select').inputValue(),'5');
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
  assert.equal(posts.at(-1).publish,true);
  await live.reload();
@@ -1254,9 +1254,9 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
   const counter=carousel.locator(profile==='modern'?'[data-carousel-status]':'.visual-carousel-count');
   await live.waitForFunction(({id,selector})=>document.querySelector(`[data-node-id="${id}"] ${selector}`)?.textContent==='3 / 3',{id:ids[profile+'Carousel'],selector:profile==='modern'?'[data-carousel-status]':'.visual-carousel-count'});
   const next=carousel.getByRole('button',{name:profile==='modern'?'Következő kép':'Következő dia'});
+  assert.equal(await carousel.locator('[data-carousel-rotation]').isDisabled(),true,'reduced-motion visitors cannot auto-rotate');
+  assert.equal(await counter.getAttribute('aria-live'),'polite');
   if(profile==='modern'){
-   assert.equal(await carousel.locator('[data-carousel-rotation]').isDisabled(),true,'reduced-motion visitors cannot auto-rotate');
-   assert.equal(await counter.getAttribute('aria-live'),'polite');
    await next.tap();await live.waitForFunction(id=>document.querySelector(`[data-node-id="${id}"] [data-carousel-status]`)?.textContent==='1 / 3',ids.modernCarousel);
    assert.equal(await picker.inputValue(),'0','wrapped pointer navigation synchronizes the direct slide picker');
   }else{
@@ -1396,4 +1396,76 @@ test('authored carousel rotation is opt-in and independently stops for hover, fo
  await page.evaluate(()=>{window.__removed=document.querySelector('#a');window.__removed.remove();window.__refresh()});
  await page.clock.fastForward(5000);await page.evaluate(()=>{document.querySelector('#page-content').prepend(window.__removed);window.__refresh()});
  assert.match(await button('a').textContent(),/indítása/);assert.equal(await counter('a').textContent(),'1 / 3');assert.deepEqual(errors,[]);
+});
+
+test('desktop carousel drag snaps authored and legacy slides without activating images or moving the Editor node',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ let server;
+ t.after(async()=>{if(server?.listening)server.closeAllConnections();await browser.close();if(server?.listening)await new Promise(done=>server.close(done))});
+ const slides=[{src:'/first.jpg',alt:'Első kép',caption:'Első'},{src:'/second.jpg',alt:'Második kép',caption:'Második'},{src:'/third.jpg',alt:'Harmadik kép',caption:'Harmadik'}];
+ const modern=(id,wrapNavigation=false)=>authoredNodeHtml({id,type:'carousel',metadata:{contentVersion:1},props:{items:slides.slice(),slidePicker:true,pickerStyle:'pills',wrapNavigation}});
+ const legacy=(id,options={})=>renderElementContent('carousel',{version:1,items:slides.map(slide=>({...slide,label:slide.caption,content:'Dia tartalma'})),slidePicker:true,autoRotate:true,rotationSeconds:'5'},id,options);
+ const content=`<section class="creator-node" id="modern">${modern('modern')}</section><section class="creator-node" id="rtl" dir="rtl">${modern('rtl',true)}</section><section id="legacy">${legacy('legacy')}</section><section id="edit" class="node"><div class="node-content creator-node" style="transform:scale(.6);transform-origin:top left">${modern('editor')}</div></section><section id="legacyPreview">${legacy('legacy-preview',{preview:true})}</section>`;
+ const publicRoot=resolve(import.meta.dirname,'../../public');
+ server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/harness.html'){
+   res.setHeader('content-type','text/html; charset=utf-8');
+   return res.end(`<!doctype html><link rel="stylesheet" href="/editor-v2/element-content.css"><style>main{display:grid;grid-template-columns:repeat(2,340px);gap:20px}section{min-width:0}.creator-carousel img,.visual-carousel-slide img{height:100px!important;width:100%;aspect-ratio:auto!important;background:#ddd}.creator-carousel figure{margin:0}.visual-carousel-slide[hidden]{display:none!important}.visual-carousel-slide{margin:0}.creator-image-zoom{display:block;width:100%}</style><main id="page-content">${content}</main><script type="module" src="/harness.js"></script>`);
+  }
+  if(url.pathname==='/harness.js'){
+   res.setHeader('content-type','text/javascript');
+   return res.end(`import {initContentInteractions} from '/editor-v2/core/authored-content.js';import {activateStructuredContent} from '/editor-v2/core/element-content.js';for(const id of ['modern','rtl'])initContentInteractions(document.querySelector('#'+id));activateStructuredContent(document.querySelector('#legacy'));activateStructuredContent(document.querySelector('#legacyPreview'));const editor=document.querySelector('#edit'),host=editor.querySelector('.node-content');initContentInteractions(host);window.__editorPointerDown=0;editor.addEventListener('pointerdown',()=>window.__editorPointerDown++);window.__refresh=()=>initContentInteractions(host,{refresh:true});`);
+  }
+  const file=resolve(publicRoot,'.'+url.pathname);if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const page=await browser.newPage({viewport:{width:1000,height:900},reducedMotion:'reduce'}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+ const base=`http://127.0.0.1:${server.address().port}/harness.html`;
+ await page.goto(base);await page.waitForFunction(()=>typeof window.__refresh==='function');
+ const track=id=>page.locator(`#${id} .creator-carousel`),counter=id=>page.locator(`#${id} [data-carousel-status]`);
+ const status=async(id,value)=>page.waitForFunction(({id,value})=>document.querySelector('#'+id+' [data-carousel-status]')?.textContent===value,{id,value});
+ const drag=async(locator,distance,{cancel=false}={})=>{
+  const box=await locator.boundingBox();assert.ok(box);
+  const x=box.x+(distance<0?.8:.2)*box.width,y=box.y+Math.min(40,box.height/2);
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+distance,y,{steps:10});
+  assert.equal(await locator.getAttribute('data-carousel-dragging'),'');
+  if(cancel)await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.equal(await locator.getAttribute('data-carousel-dragging'),null);
+ };
+ await drag(track('modern'),-160);await status('modern','2 / 3');
+ assert.equal(await page.locator('dialog.creator-lightbox').count(),0);
+ assert.equal(await page.locator('#modern [data-carousel-pill-index="1"]').getAttribute('aria-current'),'true');
+ assert.equal(await counter('rtl').textContent(),'1 / 3','the next carousel is independent');
+ // A genuine click on the visible image still invokes the lightbox.
+ await track('modern').locator('figure').nth(1).locator('button').click();
+ await page.locator('dialog.creator-lightbox[open]').waitFor();await page.locator('dialog.creator-lightbox button',{hasText:'Bezárás'}).click();
+ await drag(track('modern'),-130,{cancel:true});await status('modern','2 / 3');
+ assert.equal(await page.locator('dialog.creator-lightbox').count(),0,'Escape-cancelled drag does not zoom');
+ await track('modern').press('Home');await status('modern','1 / 3');
+ await drag(track('rtl'),160);await status('rtl','2 / 3');
+ await track('rtl').press('ArrowLeft');await status('rtl','3 / 3');
+ await drag(track('rtl'),160);await status('rtl','1 / 3','RTL wrap uses reading order');
+ const legacyTrack=page.locator('#legacy .visual-carousel-track');
+ await drag(legacyTrack,-150);
+ assert.equal(await page.locator('#legacy .visual-carousel-count').textContent(),'2 / 3');
+ assert.equal(await page.locator('#legacy select').inputValue(),'1');
+ assert.equal(await page.locator('#legacy [data-carousel-rotation]').isDisabled(),true);
+ await drag(track('edit'),-105);await status('edit','2 / 3');
+ assert.equal(await page.evaluate(()=>window.__editorPointerDown),0,'an Editor drag remains inside its content rather than starting node geometry movement');
+ await drag(track('edit'),105,{cancel:true});await status('edit','2 / 3');
+ assert.equal(await page.locator('dialog.creator-lightbox').count(),0);
+ // Legacy public rotation and explicit preview Play use separate DOM state.
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.waitForFunction(()=>!document.querySelector('#legacy [data-carousel-rotation]').disabled);
+ assert.match(await page.locator('#legacy [data-carousel-rotation]').textContent(),/indítása/);
+ assert.match(await page.locator('#legacyPreview [data-carousel-rotation]').textContent(),/indítása/);
+ await page.clock.install();
+ await page.locator('#legacyPreview [data-carousel-rotation]').click();
+ await page.clock.fastForward(5000);
+ assert.equal(await page.locator('#legacyPreview .visual-carousel-count').textContent(),'2 / 3');
+ assert.equal(await page.locator('#legacy .visual-carousel-count').textContent(),'2 / 3');
+ assert.deepEqual(errors,[]);
 });

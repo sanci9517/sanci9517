@@ -80,6 +80,14 @@ test('Inspector layout fields follow declared container types, actual parent dis
   assert.equal(isLayoutPropertyRelevant(getProperty('flex.order'),node,{type:'container',style:{display:'block'}},'mobile'),false);
   assert.deepEqual(getProperty('grid.columns').layoutContext,{kind:'container',modes:['grid']});
   assert.deepEqual(getProperty('flex.gap').layoutContext,{kind:'container',modes:['flex','grid']});
+  assert.equal(isLayoutPropertyRelevant(getProperty('flex.alignContent'),parent,null,'desktop'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('flex.alignContent'),parent,null,'mobile'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('grid.justifySelf'),node,parent,'desktop'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('grid.justifySelf'),node,parent,'mobile'),false);
+  assert.equal(isLayoutPropertyRelevant(getProperty('grid.autoRows'),parent,null,'desktop'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('grid.autoRows'),parent,null,'mobile'),false);
+  assert.equal(isLayoutPropertyRelevant(getProperty('grid.rowGap'),parent,null,'mobile'),true);
+
   for(const id of ['flex.direction','flex.justify','flex.align','flex.wrap','flex.gap','grid.columns','grid.rows','grid.rowGap','grid.columnGap'])
     assert.deepEqual(getProperty(id).appliesTo,LAYOUT_TYPES,`${id} shares the canonical layout-container type list`);
   assert.ok(listProperties({group:'grid',nodeType:'container'}).some(property=>property.id==='grid.columns'),'generic layout containers expose Grid fields when their current mode is Grid');
@@ -169,4 +177,23 @@ test('layout recipe replacement reconciles stale authored style markers and pres
   execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
   execute(state,{type:'history.redo'});assert.deepEqual(state.document,after);
   assert.equal(validateInspectorStyleContract(activePage(state).nodes[id]),true);
+});
+
+test('layout recipes reset newly authored implicit tracks/alignment while leaving appearance untouched; child reset is device-specific',()=>{
+ const {state,id,childId}=fixture();
+ execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'split'}});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{gridAutoRows:'80px',gridAutoColumns:'240px',alignContent:'center',justifyItems:'end',borderTopColor:'#123456'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'tablet',patch:{justifySelf:'center'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{justifySelf:'end'}}});
+ const before=structuredClone(state.document);
+ execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'split'}});
+ const container=activePage(state).nodes[id];
+ for(const key of ['gridAutoRows','gridAutoColumns','alignContent','justifyItems'])assert.equal(container.responsive.tablet[key],undefined);
+ assert.equal(container.responsive.tablet.borderTopColor,'#123456');
+ assert.equal(validateInspectorStyleContract(container),true);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'layout.children.auto',payload:{nodeId:id,device:'mobile'}});
+ assert.equal(activePage(state).nodes[childId].responsive.mobile.justifySelf,'auto');
+ assert.equal(activePage(state).nodes[childId].responsive.tablet.justifySelf,'center');
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
 });

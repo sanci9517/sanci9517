@@ -7,12 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261208-editor-d-integrated-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-integrated-v1';
+import { contentDefaults } from './authored-content.js?v=20261208-editor-d-next-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-next-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-integrated-v1';
-import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-integrated-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-integrated-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-next-v1';
+import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-next-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-next-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -39,6 +39,9 @@ export const STYLE_MAP = Object.freeze({
   flexDirection: 'flexDirection',
   justifyContent: 'justifyContent',
   alignItems: 'alignItems',
+  alignContent:'alignContent',
+  justifyItems:'justifyItems',
+  justifySelf:'justifySelf',
   alignSelf: 'alignSelf',
   flexWrap: 'flexWrap',
   flexGrow: 'flexGrow',
@@ -53,6 +56,8 @@ export const STYLE_MAP = Object.freeze({
   gridColumn: 'gridColumn',
   gridRow: 'gridRow',
   gridAutoFlow:'gridAutoFlow',
+  gridAutoRows:'gridAutoRows',
+  gridAutoColumns:'gridAutoColumns',
   overflow: 'overflow',
   overflowX:'overflowX',
   overflowY:'overflowY',
@@ -68,6 +73,8 @@ export const STYLE_MAP = Object.freeze({
   backgroundPosition: 'backgroundPosition',
   backgroundRepeat: 'backgroundRepeat',
   backgroundBlendMode:'backgroundBlendMode',
+  backgroundOrigin:'backgroundOrigin',
+  backgroundClip:'backgroundClip',
   borderWidth: 'borderWidth',
   borderTopWidth:'borderTopWidth',
   borderRightWidth:'borderRightWidth',
@@ -75,6 +82,14 @@ export const STYLE_MAP = Object.freeze({
   borderLeftWidth:'borderLeftWidth',
   borderStyle: 'borderStyle',
   borderColor: 'borderColor',
+  borderTopStyle:'borderTopStyle',
+  borderRightStyle:'borderRightStyle',
+  borderBottomStyle:'borderBottomStyle',
+  borderLeftStyle:'borderLeftStyle',
+  borderTopColor:'borderTopColor',
+  borderRightColor:'borderRightColor',
+  borderBottomColor:'borderBottomColor',
+  borderLeftColor:'borderLeftColor',
   borderRadius: 'borderRadius',
   borderTopLeftRadius: 'borderTopLeftRadius',
   borderTopRightRadius: 'borderTopRightRadius',
@@ -86,11 +101,15 @@ export const STYLE_MAP = Object.freeze({
   fontSize: 'fontSize',
   fontWeight: 'fontWeight',
   fontStyle: 'fontStyle',
+  fontVariantNumeric:'fontVariantNumeric',
+  fontKerning:'fontKerning',
   lineHeight: 'lineHeight',
   letterSpacing: 'letterSpacing',
   textAlign: 'textAlign',
   textTransform: 'textTransform',
   textDecoration: 'textDecoration',
+  textDecorationStyle:'textDecorationStyle',
+  textDecorationColor:'textDecorationColor',
   textDecorationThickness:'textDecorationThickness',
   textUnderlineOffset:'textUnderlineOffset',
   textWrap: 'textWrap',

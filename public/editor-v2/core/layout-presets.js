@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261208-editor-d-integrated-v1';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261208-editor-d-next-v1';
 import { LAYOUT_TYPES, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 export { LAYOUT_TYPES } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
@@ -91,7 +91,7 @@ export function layoutPresetPatch(node, id) {
   if (!preset) throw new Error('Ismeretlen elrendezésminta.');
   // Replace layout only. Geometry, paint, content, child placement and metadata
   // outside this contract are preserved; each device gets an explicit recipe.
-  const layoutKeys=['display','flexDirection','flexWrap','justifyContent','alignItems','gridTemplateColumns','gridTemplateRows','gridAutoFlow','gap','rowGap','columnGap'];
+  const layoutKeys=['display','flexDirection','flexWrap','justifyContent','alignItems','alignContent','justifyItems','gridTemplateColumns','gridTemplateRows','gridAutoFlow','gridAutoRows','gridAutoColumns','gap','rowGap','columnGap'];
   const withoutLayout=source=>Object.fromEntries(Object.entries(source||{}).filter(([key])=>!layoutKeys.includes(key)));
   const responsive=Object.fromEntries(['desktop','tablet','mobile'].map((device,index)=>[device,{
     ...withoutLayout(node.responsive?.[device]),
@@ -128,4 +128,4 @@ export function isLayoutPropertyRelevant(property,node,parent,device='desktop') 
     :context.parentModes.includes(layoutMode(parent,device));
 }
 
-export const CHILD_LAYOUT_DEFAULTS=Object.freeze({gridColumn:'auto',gridRow:'auto',flexGrow:'0',flexShrink:'1',flexBasis:'auto',alignSelf:'auto',order:'0'});
+export const CHILD_LAYOUT_DEFAULTS=Object.freeze({gridColumn:'auto',gridRow:'auto',flexGrow:'0',flexShrink:'1',flexBasis:'auto',alignSelf:'auto',justifySelf:'auto',order:'0'});

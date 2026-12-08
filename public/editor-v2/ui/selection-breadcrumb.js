@@ -1,4 +1,4 @@
-import {getNode} from '../core/schema.js?v=20261208-editor-d-integrated-v1';
+import {getNode} from '../core/schema.js?v=20261208-editor-d-next-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT,MAX_PAGE_CHILD_REFERENCE_COUNT} from '../core/hierarchy-limits.js';
 
 // Derive the path from the existing Page Model and selection, never a second

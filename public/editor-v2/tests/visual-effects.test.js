@@ -191,7 +191,7 @@ test('professional flow, scroll snap, logical spacing and typography controls ar
  const page=()=>activePage(state),node=id=>page().nodes[id],write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
  const layout={display:'grid',gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x proximity',scrollPadding:'24px',paddingInline:'32px',paddingBlock:'16px'};
  const appearance={scrollSnapAlign:'center',scrollSnapStop:'always',scrollMargin:'8px',marginInline:'auto',marginBlock:'12px',wordBreak:'break-all',hyphens:'manual',borderStyle:'solid',borderWidth:'1px',borderTopWidth:'4px',borderRightWidth:'3px',borderBottomWidth:'8px',borderLeftWidth:'0'};
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,18);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,37);
  write(container,'desktop',layout);write(child,'desktop',appearance);
  write(container,'tablet',{gridAutoFlow:'row',scrollSnapType:'y proximity',paddingInline:'16px'});
  write(child,'mobile',{wordBreak:'normal',hyphens:'auto',scrollSnapAlign:'start',borderTopWidth:'2px'});
@@ -230,4 +230,50 @@ test('professional flow, scroll snap, logical spacing and typography controls ar
  assert.equal(validatePublishDocument(forged,page().id),'INVALID_INSPECTOR_STYLE');
  invalid.responsive.mobile.wordBreak='keep-all';invalid.style.scrollSnapType='x mandatory';
  assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE','container-only controls cannot be forged onto content');
+});
+
+test('grid alignment, implicit tracks, edge decoration and numeric typography use typed responsive commands and strict imported style admission',async()=>{
+ const {STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle}=await import('../core/property-registry.js');
+ const {validateDraftStructure,validatePublishDocument}=await import('../../../src/core/editor-validation.ts');
+ const state=createEditorState(createDocument()),page=()=>activePage(state),root=page().rootId;
+ const add=(type,parentId)=>{execute(state,{type:'element.add',payload:{type,parentId}});return state.selection.primaryId};
+ const container=add('grid',root),child=add('heading',container),sibling=add('heading',container);
+ const node=id=>page().nodes[id],write=(id,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId:id,device,patch}});
+ const layout={alignContent:'center',justifyItems:'stretch',gridAutoRows:'minmax(80px, auto)',gridAutoColumns:'240px'};
+ const appearance={backgroundOrigin:'content-box',backgroundClip:'padding-box',fontVariantNumeric:'lining-nums tabular-nums',fontKerning:'none',textDecoration:'underline',textDecorationStyle:'wavy',textDecorationColor:'#12345678',borderStyle:'solid',borderColor:'#112233',borderTopStyle:'dashed',borderRightStyle:'double',borderBottomStyle:'dotted',borderLeftStyle:'solid',borderTopColor:'#abcdef',borderRightColor:'#aabbccdd',borderBottomColor:'transparent',borderLeftColor:'#aef'};
+ write(container,'desktop',layout);write(child,'desktop',{...appearance,justifySelf:'end'});
+ write(container,'tablet',{justifyItems:'center',gridAutoColumns:'160px'});
+ write(child,'mobile',{borderTopColor:'#fedcba',textDecorationStyle:'double'});
+ const c={style:{}},n={style:{}};applyNodeStyle(c,node(container),'mobile');applyNodeStyle(n,node(child),'mobile');
+ for(const [key,value] of Object.entries({...layout,justifyItems:'center',gridAutoColumns:'160px'}))assert.equal(c.style[key],value,key);
+ for(const [key,value] of Object.entries({...appearance,borderTopColor:'#fedcba',textDecorationStyle:'double',justifySelf:'end'}))assert.equal(n.style[key],value,key);
+ for(const [general,edge] of [['borderStyle','borderTopStyle'],['borderColor','borderTopColor'],['textDecoration','textDecorationStyle']])assert.ok(Object.keys(n.style).indexOf(general)<Object.keys(n.style).indexOf(edge),general);
+ assert.equal(getProperty('grid.justifySelf').layoutContext.parentModes[0],'grid');
+ assert.equal(isAllowlistedDesignControlStyle('gridAutoRows','80px','text'),false);
+ assert.equal(isAllowlistedDesignControlStyle('borderTopColor','#12','heading'),false);
+ const before=structuredClone(state.document);
+ for(const patch of [{borderTopColor:'url(/private)'},{borderLeftStyle:'groove'},{fontKerning:'auto;display:none'},{backgroundClip:'text'},{textDecorationColor:'var(--creator-colors-primary,#777)'}]){
+  assert.throws(()=>write(child,'mobile',patch));
+  assert.deepEqual(state.document,before);
+ }
+ assert.throws(()=>write(child,'mobile',{justifySelf:'center',gridAutoRows:'80px'}));
+ assert.throws(()=>write(root,'mobile',{borderTopColor:'#fff'}));
+ assert.deepEqual(state.document,before);
+ const snap=captureStyleSnapshot(node(child));
+ assert.equal(snap.responsive.desktop.borderTopColor,'#abcdef');assert.equal(snap.responsive.desktop.justifySelf,undefined);
+ const pasted=applyStyleSnapshot(node(sibling),snap);assert.equal(pasted.style.borderTopColor,undefined);assert.equal(pasted.responsive.desktop.borderTopColor,'#abcdef');assert.equal(pasted.responsive.mobile.borderTopColor,'#fedcba');assert.equal(pasted.responsive.desktop.justifySelf,undefined);
+ assert.equal(validateInspectorStyleContract(node(child)),true);
+ assert.equal(validateDraftStructure(state.document,page().id),null);
+ assert.equal(validatePublishDocument(state.document,page().id),null);
+ write(child,'mobile',{borderTopColor:undefined,textDecorationStyle:null});assert.equal(resolveNodeStyle(node(child),'mobile').borderTopColor,'#abcdef');
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.equal(resolveNodeStyle(node(child),'mobile').textDecorationStyle,'wavy');
+ const forged=structuredClone(state.document),invalid=forged.pages[page().id].nodes[child];
+ delete invalid.metadata.inspectorStyleContract;invalid.responsive.mobile.borderTopColor='red;position:fixed';
+ assert.equal(resolveNodeStyle(invalid,'mobile').borderTopColor,'#abcdef');
+ assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
+ assert.equal(validatePublishDocument(forged,page().id),'INVALID_INSPECTOR_STYLE');
+ invalid.responsive.mobile.borderTopColor='#123';invalid.style.gridAutoRows='80px';
+ assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,37);
 });

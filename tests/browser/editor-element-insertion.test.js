@@ -134,9 +134,25 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.match(await tab.locator('#elementFilterSummary').textContent(),/9 elem/);
   await paletteSearch.fill('szoveg');assert.equal(await tab.locator('#elementList .element').count(),0,'search intersects category selection');
   await tab.locator('#clearElementFilters').click();assert.equal(await category.inputValue(),'all');assert.equal(await paletteSearch.inputValue(),'');
-  await category.selectOption('Sanci9517');assert.equal(await tab.locator('#elementList .element').filter({hasText:'Követők'}).count(),1);
-  await hidePlanned.check();assert.equal(await tab.locator('#elementList .element').filter({hasText:'Követők'}).count(),0,'planned types may be hidden');
-  await category.selectOption('Űrlapok');assert.equal(await tab.locator('#elementList [data-contextual-form-type="input"]').count(),1,'contextual Form fields are not treated as unimplemented placeholders');
+  await category.selectOption('Sanci9517');
+  const followers=tab.locator('#elementList [data-palette-add-type="followers"]');
+  assert.equal(await followers.count(),1);assert.equal(await followers.isEnabled(),true);
+  // Followers gained a real canvas/public profile. The only remaining
+  // standalone PLANNED node types are the eight contextual Form actions:
+  // they are definition-level actions, not unfinished element placeholders.
+  await hidePlanned.check();assert.equal(await followers.count(),1,'implemented followers stay discoverable when planned placeholders are hidden');
+  assert.equal(await followers.isEnabled(),true,'filtering does not disable a real insertion');
+  await category.selectOption('all');
+  assert.equal(await tab.locator('#elementList .element-capability').filter({hasText:/^Tervezett$/}).count(),0,'the current palette shows no planned placeholders with the filter enabled');
+  await category.selectOption('Űrlapok');
+  const contextual=tab.locator('#elementList [data-contextual-form-type]');
+  const types=await contextual.evaluateAll(buttons=>buttons.map(button=>button.dataset.contextualFormType));
+  assert.deepEqual(types,['input','textarea','checkbox','radio','select','slider','file','submit'],'all contextual Form actions remain visible, rather than being hidden as unimplemented placeholders');
+  for(const type of types){
+    const button=tab.locator(`#elementList [data-contextual-form-type="${type}"]`);
+    assert.equal(await button.locator('.element-capability').textContent(),'Űrlapmező');
+    assert.equal(await button.isDisabled(),true,'a contextual action requires a selected bound Form');
+  }
   await category.selectOption('library');assert.equal(await tab.locator('#editorBlockLibrary').count(),1);assert.equal(await tab.locator('#elementList .element').count(),0);
   await tab.locator('#clearElementFilters').click();assert.equal(await hidePlanned.isChecked(),false);assert.equal(posts.length,0,'catalog filters never write a page');
   await paletteSearch.fill('szoveg');

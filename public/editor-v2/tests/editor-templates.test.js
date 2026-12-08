@@ -295,15 +295,27 @@ test('cross-site template files remove the source site binding and reject tenant
  assert.throws(()=>createSavedTemplateTransfer({...source,document:withProvider},'site-a','portable'));
 });
 
-import {makeLinkedComponentReference} from '../core/component-instances.js';
+import {captureEditorBlock} from '../core/editor-blocks.js?v=20261208-editor-d-next-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261208-editor-d-next-v1';
+import {execute} from '../core/commands.js?v=20261208-editor-d-next-v1';
 test('portable page template exports detach a same-site pinned component but never accept foreign or live imported pins',()=>{
- const page=createPage({id:'source',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId];
- const wrapper=createNode('custom',{parentId:root.id,metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'selection'}}),child=createNode('text',{parentId:wrapper.id,props:{text:'Tartalom'}});
- root.children.push(wrapper.id);wrapper.children.push(child.id);page.nodes[wrapper.id]=wrapper;page.nodes[child.id]=child;
- const libraryId='12345678-1234-4234-8234-123456789012';wrapper.component=makeLinkedComponentReference(page,wrapper.id,{id:libraryId,revision:2},'site-a');
- const document=createDocument(page,{modern:true});document.siteId='site-a';const source={siteId:'site-a',schemaVersion:1,name:'Példány',description:'Teszt',category:'page',document};
- const exported=createSavedTemplateTransfer(source,'site-a');assert.ok(!JSON.stringify(exported).includes(libraryId));assert.equal(wrapper.component.libraryId,libraryId);
- const target=Object.values(exported.document.pages[exported.document.activePageId].nodes).find(node=>node.type==='custom');assert.equal(target.component,null);target.component=structuredClone(wrapper.component);
- assert.throws(()=>validateSavedTemplateTransfer(exported,'site-a'),/kapcsolt elem/);
- wrapper.component.siteId='site-b';assert.throws(()=>createSavedTemplateTransfer(source,'site-a'),/kapcsolt elem/);
+ const sourceDocument=createDocument(createPage({id:'source',name:'Forrás',slug:'forras'}),{modern:true});sourceDocument.siteId='site-a';
+ const master=createEditorState(sourceDocument);
+ execute(master,{type:'element.add',payload:{type:'text',parentId:activePage(master).rootId,authored:true,props:{text:'Tartalom'}}});
+ const snapshot=captureEditorBlock(master.document,master.selection.primaryId),libraryId='12345678-1234-4234-8234-123456789012';
+ const targetDocument=createDocument(createPage({id:'target',name:'Cél',slug:'cel'}),{modern:true});targetDocument.siteId='site-a';
+ const state=createEditorState(targetDocument);
+ execute(state,{type:'block.insert-library',payload:{entry:{id:libraryId,revision:2,snapshot},parentId:activePage(state).rootId,mode:'linked'}});
+ const wrapperId=state.selection.primaryId,created=activePage(state).nodes[wrapperId];
+ assert.equal(created.component.version,2);assert.equal(created.component.sourceMap[snapshot.clipboard.rootIds[0]],created.children[0]);
+ for(const legacy of [false,true]){
+  const document=structuredClone(state.document),wrapper=document.pages[document.activePageId].nodes[wrapperId];
+  if(legacy){wrapper.component.version=1;delete wrapper.component.sourceMap;}
+  const source={siteId:'site-a',schemaVersion:1,name:'Példány',description:'Teszt',category:'page',document};
+  const before=JSON.stringify(document),exported=createSavedTemplateTransfer(source,'site-a');
+  assert.ok(!JSON.stringify(exported).includes(libraryId));assert.equal(JSON.stringify(document),before);
+  const target=Object.values(exported.document.pages[exported.document.activePageId].nodes).find(node=>node.type==='custom');assert.equal(target.component,null);target.component=structuredClone(wrapper.component);
+  assert.throws(()=>validateSavedTemplateTransfer(exported,'site-a'),/kapcsolt elem/);
+  wrapper.component.siteId='site-b';assert.throws(()=>createSavedTemplateTransfer(source,'site-a'),/kapcsolt elem/);
+ }
 });

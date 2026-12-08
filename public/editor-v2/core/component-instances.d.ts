@@ -13,12 +13,13 @@ export interface LibrarySnapshot {
   };
 }
 export interface LinkedComponentReference {
-  version: 1;
+  version: 1 | 2;
   kind: 'pinned-instance';
   libraryId: string;
   revision: number;
   siteId: string;
   baseline: string;
+  sourceMap?: Record<string,string>;
 }
 export interface LibraryEntry {
   id: string;
@@ -34,6 +35,7 @@ export interface LibraryInstanceState {
   baseline: string | null;
   locallyModified: boolean;
   canRefresh: boolean;
+  canMerge: boolean;
   reason: string;
 }
 export function validateLibrarySnapshot(snapshot: unknown,siteId: string): LibrarySnapshot;
@@ -53,6 +55,9 @@ export interface LibraryInstanceSnapshotComparison extends LibraryInstanceState 
   latestTypes: Record<string,number>;
 }
 export interface LibraryInstanceComparison extends LibraryInstanceSnapshotComparison {
+  mergeSummary?:{preserved:number;masterApplied:number;agreed:number};
+  conflictCount?:number;
+  conflicts?:string[];
   updateAvailable: boolean;
   expectation: LibraryAlternativeSwitchExpectation | null;
 }
@@ -72,6 +77,8 @@ export interface LibraryAlternativeSwitchExpectation {
   targetLibraryId: string;
   targetRevision: number;
   targetSnapshot: string;
+  baseRevision?: number;
+  baseSnapshot?: string;
 }
 export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSnapshotComparison {
   targetLibraryId: string;
@@ -79,7 +86,8 @@ export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSna
   expectation: LibraryAlternativeSwitchExpectation | null;
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
-export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown): LibraryInstanceComparison;
+export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown,baseEntry?:unknown): LibraryInstanceComparison;
+export function planLibraryInstanceMerge(document:unknown,nodeId:string,entry:unknown,baseEntry:unknown):{nodes?:Record<string,any>;reference?:LinkedComponentReference;summary:{preserved:number;masterApplied:number;agreed:number};conflictCount:number;conflicts:string[]};
 export function assertLibraryInstanceReplacementExpectation(comparison:LibraryInstanceComparison|LibraryInstanceAlternativeComparison,expected:unknown):void;
 export const COMPONENT_BATCH_REFRESH_LIMIT:number;
 export interface LibraryBatchRefreshSource {nodeId:string;libraryId:string;revision:number;baseline:string;parentId:string;index:number;lineage:string[];sourceTree:string}

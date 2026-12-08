@@ -63,9 +63,19 @@ const baseline = element => element.evaluate(el => {
   const style = getComputedStyle(el);
   return { opacity: style.opacity, rotate: style.rotate, scale: style.scale, transform: style.transform, animationName: style.animationName, count: el.getAnimations().length };
 });
-async function selectInspector(page, heading) {
+async function openLayers(page) {
+  const panel=page.locator('#leftPanelLayers');
+  if(!await panel.isVisible())await page.getByRole('tab',{name:'Rétegek',exact:true}).click();
+  await panel.waitFor({state:'visible'});
+  assert.equal(await page.locator('#leftTabLayers').getAttribute('aria-selected'),'true');
+}
+async function selectInspector(page, heading, {layerId=null}={}) {
   await heading.waitFor({ state: 'attached' });
-  await heading.evaluate(el => el.click());
+  if(layerId){
+    await openLayers(page);
+    const row=page.locator('#leftPanelLayers .layer-row[data-node-id="'+layerId+'"]');
+    await row.waitFor({state:'visible'});await row.click();
+  }else await heading.evaluate(el => el.click());
   if (await page.locator('#rightDock').evaluate(el => el.classList.contains('closed'))) await page.locator('#openInspector').click();
   await page.locator('.inspector-tabs button').first().click();
   const group = page.locator('.inspector-group-title').filter({ has: page.getByText('Animáció', { exact: true }) });
@@ -270,6 +280,8 @@ test('EDT-040 custom timeline group fills selected nodes in layer order, one Und
   const f=await fixture(t,{multi:true});
   const page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});page.setDefaultTimeout(10000);
   await page.goto(f.origin+'/editor-v2/index.html');
+  await page.locator('.node[data-node-id="'+f.targetId+'"]').waitFor({state:'attached'});
+  await openLayers(page);
   const target=page.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
   const source=page.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]');
   await target.waitFor({state:'visible'});await target.click();await source.click({modifiers:['Control']});
@@ -308,6 +320,8 @@ test('EDT-040 shared visual timeline seeks on one native clock across selected r
   const f=await fixture(t,{multi:true,shared:true});
   const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);
   const errors=[];editor.on('pageerror',error=>errors.push(error.message));await editor.goto(f.origin+'/editor-v2/index.html');
+  await editor.locator('.node[data-node-id="'+f.targetId+'"]').waitFor({state:'attached'});
+  await openLayers(editor);
   const sourceRow=editor.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]'),targetRow=editor.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
   const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]'),target=editor.locator('.node[data-node-id="'+f.targetId+'"]');
   const selectBoth=async()=>{await targetRow.click();await sourceRow.click({modifiers:['Control']});if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();};
@@ -497,4 +511,59 @@ test('EDT-040 real Chromium explicit viewport replay re-enters after cooldown bu
     return {idle,first,exit,tooSoon,second,focused,opacity};
   });
   assert.deepEqual(result,{idle:0,first:1,exit:0,tooSoon:0,second:1,focused:0,opacity:'0.6'});
+});
+
+test('EDT-040 real Inspector segment curves and finite alternate playback round-trip with the same native Canvas and Public timing',async t=>{
+  const f=await fixture(t),page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',err=>errors.push(err.message));
+  await page.goto(`${f.origin}/editor-v2/index.html`);
+  const heading=page.locator(`.node[data-node-id="${f.headingId}"]`);let panel=await selectInspector(page,heading,{layerId:f.headingId});
+  const frame=index=>panel.locator(`[data-motion-keyframe-index="${index}"]`);
+  await panel.locator(selector('new')).click();
+  await panel.locator(field('duration')).fill('600');
+  await panel.locator(field('delay')).fill('100');
+  await panel.locator(field('iterations')).selectOption('3');
+  await panel.locator(field('direction')).selectOption('alternate');
+  await frame(0).locator(selector('insert-after')).click();
+  await frame(0).locator(field('segmentEasing')).selectOption('custom');
+  await frame(1).locator(field('segmentEasing')).selectOption('linear');
+  assert.equal(await frame(0).locator('[data-motion-segment-curve-graph]').isVisible(),true);
+  assert.equal(await frame(1).locator('[data-motion-segment-curve-graph]').isVisible(),false);
+  assert.equal(await frame(2).locator(field('segmentEasing')).count(),0,'no outgoing terminal segment');
+  for(const [key,value] of Object.entries({X1:'0.25',Y1:'0.05',X2:'0.75',Y2:'0.95'}))await frame(0).locator(field('segmentCurve'+key)).fill(value);
+  await panel.locator(field('duration')).fill('1000');await panel.locator(selector('apply')).click();
+  assert.match(await panel.locator('[data-motion-keyframes-status]').textContent(),/2000 ms/);
+  assert.notEqual(await heading.getAttribute('data-motion-keyframes'),'1');
+  await panel.locator(field('duration')).fill('600');await panel.locator(selector('apply')).click();
+  assert.equal((await baseline(heading)).count,0,'Apply is static');
+  const scrub=page.locator('[data-motion-preview-action="scrub"]');await scrub.waitFor({state:'visible'});
+  await scrub.evaluate(el=>{el.value='50';el.dispatchEvent(new Event('input',{bubbles:true}));});
+  const readTiming=el=>{
+    const a=el.getAnimations().find(x=>x.constructor.name==='Animation'),timing=a.effect.getTiming();
+    return {duration:timing.duration,delay:timing.delay,iterations:timing.iterations,direction:timing.direction,easing:timing.easing,fill:timing.fill,
+      curves:a.effect.getKeyframes().slice(0,-1).map(frame=>frame.easing.replace(/\s/g,'')),time:a.currentTime,state:a.playState};
+  };
+  const expected={duration:600,delay:100,iterations:3,direction:'alternate',easing:'linear',fill:'none',curves:['cubic-bezier(0.25,0.05,0.75,0.95)','linear']};
+  const {time,state,...canvas}=await heading.evaluate(readTiming);
+  assert.deepEqual(canvas,expected);assert.equal(time,1000);assert.equal(state,'paused');
+  await page.locator('[data-motion-preview-action="stop"]').click();assert.equal((await baseline(heading)).opacity,'0.5');
+  assert.equal(f.writes.length,0);await page.locator('#save').click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const timeline=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;
+  assert.deepEqual(timeline.playback,{iterations:3,direction:'alternate'});
+  assert.deepEqual(timeline.frames[0].segment,{easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}});
+  assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined,'Save is not Publish');
+  await page.reload();panel=await selectInspector(page,heading,{layerId:f.headingId});
+  assert.equal(await panel.locator(field('iterations')).inputValue(),'3');
+  assert.equal(await panel.locator(field('direction')).inputValue(),'alternate');
+  assert.equal(await frame(0).locator(field('segmentCurveY1')).inputValue(),'0.05');
+  assert.equal(await frame(1).locator(field('segmentEasing')).inputValue(),'linear');
+  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(`${f.origin}/p/keyframes`);
+  const rendered=visitor.locator(`.creator-node[data-node-id="${f.headingId}"]`);
+  await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+  const {time:publicTime,state:publicState,...published}=await rendered.evaluate(readTiming);
+  assert.deepEqual(published,expected);assert.ok(publicTime>=0);assert.equal(publicState,'running');
+  await visitor.emulateMedia({reducedMotion:'reduce'});await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.headingId);
+  assert.equal((await baseline(rendered)).opacity,'0.5');assert.deepEqual(errors,[]);
 });

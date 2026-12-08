@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-integrated-v1';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-integrated-v1';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-integrated-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-integrated-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-integrated-v1';
-import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-integrated-v1';
+import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-next-v1';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-next-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-next-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-next-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-next-v1';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-next-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();
@@ -40,7 +40,7 @@ test('root Inspector does not advertise overflow that the public page must keep 
  assert.equal(getElementInspectorContract(NODE_TYPES.CONTAINER).fields.some(field=>field.id==='layout.overflow'),true,'ordinary layout nodes retain the responsive overflow control');
 });
 test('root Inspector hides flex/grid item fields because its published wrapper is normal flow',()=>{
- const itemFields=['flex.grow','flex.shrink','flex.basis','flex.alignSelf','flex.order','grid.column','grid.row'];
+ const itemFields=['flex.grow','flex.shrink','flex.basis','flex.alignSelf','flex.order','grid.column','grid.row','grid.justifySelf'];
  const rootFields=getElementInspectorContract(NODE_TYPES.ROOT).fields.map(field=>field.id);
  const containerFields=getElementInspectorContract(NODE_TYPES.CONTAINER).fields.map(field=>field.id);
  for(const id of itemFields){
@@ -112,13 +112,14 @@ test('every responsive registry field has an explicit Inspector control and Canv
   motionTrigger:'allowlisted motion metadata → editor-motion.css'
  };
  const properties=listProperties().filter(property=>property.responsive);
- assert.equal(properties.length,97);
- for(const key of ['overflowX','overflowY','scrollSnapType','scrollPadding','scrollSnapAlign','scrollSnapStop','scrollMargin','gridAutoFlow','marginBlock','marginInline','paddingBlock','paddingInline','wordBreak','hyphens','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth'])assert.ok(properties.some(property=>property.key===key),key);
+ assert.equal(properties.length,116);
+ for(const key of ['overflowX','overflowY','scrollSnapType','scrollPadding','scrollSnapAlign','scrollSnapStop','scrollMargin','gridAutoFlow','marginBlock','marginInline','paddingBlock','paddingInline','wordBreak','hyphens','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','alignContent','justifyItems','justifySelf','gridAutoRows','gridAutoColumns','fontVariantNumeric','fontKerning','textDecorationStyle','textDecorationColor','backgroundOrigin','backgroundClip','borderTopStyle','borderRightStyle','borderBottomStyle','borderLeftStyle','borderTopColor','borderRightColor','borderBottomColor','borderLeftColor'])assert.ok(properties.some(property=>property.key===key),key);
  assert.ok(properties.some(property=>property.id==='motion.delay'&&property.key==='animationDelay'),'bounded motion delay is registered as a responsive field');
  for(const property of properties){
   assert.ok(controlTypes.has(property.type),`${property.id} has a renderer control`);
   assert.ok(property.command,`${property.id} dispatches through an Editor command`);
   assert.ok(property.key,`${property.id} maps to a Page Model style key`);
+  if(property.help!==undefined)assert.ok(property.help.length>=100,property.id+" custom guidance must explain the effect and use, not merely repeat its label");
   assert.ok(Object.hasOwn(STYLE_MAP,property.key)||explicitRoutes[property.key],`${property.id} has a Canvas/public renderer route`);
   if(property.type==='select')assert.ok(property.options?.length,`${property.id} declares selectable values`);
   if(property.type==='dimension')assert.ok(property.units?.length,`${property.id} declares supported units`);

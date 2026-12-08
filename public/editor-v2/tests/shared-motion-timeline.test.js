@@ -116,3 +116,19 @@ test('shared timeline actual UI controller exposes bounded zoom, accessible mark
  seek.value='300';seek.fire('input');assert.equal(seek.value,'300');current=fixture();pause.fire('click');assert.ok(animations.slice(-2).every(a=>a.cancelled===1),'same logical IDs on a different page object cannot continue');
  panel.dispose();assert.equal(document.listeners.has('visibilitychange'),false);assert.equal(view.listeners.has('pagehide'),false);assert.equal(frames.size,0);
 });
+
+test('repeat-aware shared timeline exposes absolute forward/reverse markers and the full finite duration',()=>{
+ const page=fixture(),value={...timeline(500,150),playback:{iterations:3,direction:'alternate'}};
+ value.frames[0].segment={easing:'ease-in'};
+ page.nodes.a.metadata=patchMotionKeyframes(page.nodes.a,'desktop',value);
+ const before=structuredClone(page),plan=derive(page),row=plan.rows[0];
+ assert.equal(plan.duration,1650);assert.equal(row.end,1650);
+ assert.deepEqual(row.markers.map(m=>[m.offset,m.time,m.iteration]),[[0,150,1],[35,325,1],[100,650,2],[35,975,2],[0,1150,3],[35,1325,3],[100,1650,3]]);
+ assert.equal(new Set(row.markers.map(m=>m.time)).size,row.markers.length);
+ const h=clockHarness();
+ assert.equal(h.controller.start(plan,h.getElement,{time:975,play:false}),true);
+ assert.equal(h.animations[0].currentTime,975);assert.equal(h.animations[1].currentTime,975);
+ h.controller.togglePause();h.advance(1000);
+ assert.equal(h.controller.snapshot().mode,'ended');assert.equal(h.controller.snapshot().time,1650);
+ assert.ok(h.animations.every(a=>a.cancelled===1));assert.deepEqual(page,before);
+});

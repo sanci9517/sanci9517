@@ -1,8 +1,8 @@
 /* Read-only draft media usage locations. The replacement scan remains the
  * canonical source of reference paths; navigation never trusts a caller's
  * selector or rewrites any Page Model value. */
-import {listMediaReferenceSources} from './media-reference-replacement.js?v=20261208-editor-d-integrated-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-integrated-v1';
+import {listMediaReferenceSources} from './media-reference-replacement.js?v=20261208-editor-d-next-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-next-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 const DEVICE_LABELS=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

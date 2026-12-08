@@ -101,6 +101,94 @@ export function appendFormPaletteField(definition, type, {fileUploadsEnabled = f
   definition.fields.push(field);
   return field;
 }
+// Group operations are pure, bounded plans against the selected local schema.
+// IDs are stable references for conditions and submitted values; moving or copying
+// fields never rewrites another definition, an existing submission or a revision.
+const FORM_GROUP_ACTIONS = Object.freeze(["duplicate", "up", "down", "delete"]);
+const formFieldId = /^[a-z][a-z0-9_-]{0,39}$/;
+const resolveFieldGroup = (definition, fieldIds) => {
+  const fields = definition?.fields;
+  if (!Array.isArray(fields) || fields.length < 1 || fields.length > 24 || !Array.isArray(fieldIds) || !fieldIds.length || fieldIds.length > fields.length) return null;
+  const ids = new Set();
+  for (const field of fields) {
+    if (!field || typeof field !== "object" || typeof field.id !== "string" || !formFieldId.test(field.id) || ids.has(field.id) ||
+        typeof field.label !== "string" || !FIELD_TYPES.some(([type]) => type === field.type)) return null;
+    ids.add(field.id);
+  }
+  const selection = new Set(fieldIds);
+  if (selection.size !== fieldIds.length || [...selection].some(id => !ids.has(id))) return null;
+  return { fields, ids, selection, chosen: fields.filter(field => selection.has(field.id)) };
+};
+const moveFieldGroup = (fields, selection, direction) => {
+  const result = [...fields];
+  // Each contiguous selected group moves by one unselected neighbour. The
+  // selected/unselected relative orders are unchanged, including boundary groups.
+  if (direction === "up") {
+    for (let i = 1; i < result.length; i++) {
+      if (selection.has(result[i].id) && !selection.has(result[i - 1].id)) [result[i - 1], result[i]] = [result[i], result[i - 1]];
+    }
+  } else {
+    for (let i = result.length - 2; i >= 0; i--) {
+      if (selection.has(result[i].id) && !selection.has(result[i + 1].id)) [result[i], result[i + 1]] = [result[i + 1], result[i]];
+    }
+  }
+  return result;
+};
+export function getFormFieldGroupActionState(definition, fieldIds, action, {fileUploadsEnabled = false} = {}) {
+  if (!FORM_GROUP_ACTIONS.includes(action)) return unavailable("Ismeretlen mezőcsoport-művelet.");
+  const group = resolveFieldGroup(definition, fieldIds);
+  if (!group || getFormConditionError(definition)) return unavailable("Jelölj ki meglévő mezőket; az azonosítóknak és feltételeknek érvényesnek kell lenniük.");
+  const { fields, selection, chosen } = group;
+  if (action === "duplicate") {
+    if (fields.length + chosen.length > 24) return unavailable("A másolás meghaladná a 24 mezős korlátot.");
+    const chosenFiles = chosen.filter(field => field.type === "file").length;
+    if (chosenFiles && !fileUploadsEnabled) return unavailable("A fájlmező-kiszolgálás nincs aktiválva.");
+    if (fields.filter(field => field.type === "file").length + chosenFiles > 3) return unavailable("A másolás meghaladná a három fájlmezős korlátot.");
+  }
+  if (action === "delete" && chosen.length === fields.length) return unavailable("Legalább egy mezőnek meg kell maradnia.");
+  if (action === "up" || action === "down") {
+    const moved = moveFieldGroup(fields, selection, action);
+    if (moved.every((field, index) => field === fields[index])) return unavailable(action === "up" ? "A kijelölt mezők már az elején vannak." : "A kijelölt mezők már a végén vannak.");
+  }
+  const dependentCount = action === "delete"
+    ? fields.filter(field => !selection.has(field.id) && selection.has(field.condition?.fieldId)).length : 0;
+  const reason = action === "duplicate" ? "Helyi másolat új mezőazonosítókkal; a kijelölt feltételforrás másolatára mutató feltételek átvezetve."
+    : action === "delete" ? `Csak a helyi piszkozatból töröl. ${dependentCount ? `${dependentCount} megmaradó mező feltételét is törli.` : "A többi mező feltétele változatlan."}`
+    : "A kijelölt mezők relatív sorrendjét megőrző helyi mozgatás.";
+  return {enabled: true, reason, selectedCount: chosen.length, dependentCount};
+}
+export function planFormFieldGroupAction(definition, fieldIds, action, options = {}) {
+  if (!getFormFieldGroupActionState(definition, fieldIds, action, options).enabled) return null;
+  const { fields, ids, selection, chosen } = resolveFieldGroup(definition, fieldIds);
+  if (action === "up" || action === "down") return {fields: moveFieldGroup(fields, selection, action), selectedIds: chosen.map(field => field.id), clearedConditions: []};
+  if (action === "delete") {
+    const clearedConditions = [];
+    const next = fields.filter(field => !selection.has(field.id)).map(field => {
+      if (!selection.has(field.condition?.fieldId)) return field;
+      const remaining = {...field}; delete remaining.condition; clearedConditions.push(field.id); return remaining;
+    });
+    return {fields: next, selectedIds: [], clearedConditions};
+  }
+  const remap = new Map();
+  for (const field of chosen) {
+    let suffix = "-copy", serial = 1, id = field.id.slice(0, 40 - suffix.length) + suffix;
+    while (ids.has(id)) { suffix = `-copy${++serial}`; id = field.id.slice(0, 40 - suffix.length) + suffix; }
+    ids.add(id); remap.set(field.id, id);
+  }
+  let copies;
+  try {
+    copies = chosen.map(field => {
+      const copy = structuredClone(field);
+      copy.id = remap.get(field.id);
+      const labelSuffix = " (másolat)";
+      copy.label = field.label.slice(0, 120 - labelSuffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd() + labelSuffix;
+      if (copy.condition && remap.has(copy.condition.fieldId)) copy.condition.fieldId = remap.get(copy.condition.fieldId);
+      return copy;
+    });
+  } catch { return null; }
+  const after = fields.lastIndexOf(chosen[chosen.length - 1]) + 1;
+  return {fields: [...fields.slice(0, after), ...copies, ...fields.slice(after)], selectedIds: copies.map(field => field.id), clearedConditions: []};
+}
 const clone = value => structuredClone(value);
 const DEFAULT_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 const validDateValue = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -190,6 +278,11 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   let draftEntry = null;
   let serverDefinition = null;
   let restoredConflict = false;
+  // Selection is deliberately ephemeral, tied to these field *objects* rather
+  // than globally meaningful IDs. Reload/remount, account changes and history
+  // restore replace the definition objects and never inherit a field selection.
+  let fieldGroupSelection = new Set();
+  let refreshFieldGroups = () => {};
   // One pending mutation per canonical form for every panel sharing this session store.
   // Keep the lock outside the dirty map so publishing an already-saved definition
   // never masquerades as a dirty local draft.
@@ -253,6 +346,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     if (pendingOperations.has(selected.id)) return {...unavailable("Az űrlap mentése folyamatban van."), busy: true};
     return getFormPaletteDefinitionActionState(selected.definition, type, {fileUploadsEnabled: canUploadFiles});
   };
+  const groupEditorState = () => {
+    const state = actionState("submit");
+    if (!state.enabled) return state;
+    if (!sameHistoryContext(selected.historyContext, selected.historyContext)) return unavailable("A fiók és a webhely hatóköre nem igazolt. Töltsd újra az űrlapot.");
+    return state;
+  };
   const focusFieldControl = (fieldId, controlName) => {
     const card = Array.from(editor.querySelectorAll("fieldset[data-form-field-id]")).find(candidate => candidate.dataset.formFieldId === fieldId);
     const target = Array.from(card?.querySelectorAll("[aria-label]") || []).find(control => control.getAttribute("aria-label") === controlName);
@@ -264,6 +363,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       button.disabled = !state.enabled;
       button.title = state.reason;
     }
+    refreshFieldGroups();
   };
   const invoke = (type, options = {}) => {
     const state = actionState(type);
@@ -515,6 +615,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   }
 
   function renderEditor() {
+    refreshFieldGroups = () => {};
+    fieldGroupSelection = new Set((selected?.definition?.fields || []).filter(field => fieldGroupSelection.has(field)));
     editor.replaceChildren();
     renderPreview();
     saveButton.disabled = !selected || selected.status === "archived" || !dirty || restoredConflict || !fieldConstraintsValid();
@@ -555,12 +657,101 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       button.onclick = () => invoke(type); quickActions.append(button);
     }
     editor.append(quickActions);
+    const showGroupControls = sameHistoryContext(selected.historyContext, selected.historyContext);
+    const groupPanel = document.createElement("section"); groupPanel.className = "form-inspector-group-actions";
+    groupPanel.setAttribute("role", "group"); groupPanel.setAttribute("aria-label", "Kijelölt űrlapmezők műveletei");
+    const groupHelp = document.createElement("p"); groupHelp.className = "content-field-help";
+    groupHelp.textContent = "Jelölj ki mezőket a sorok jelölőnégyzeteivel; másoláskor a kijelölt feltételforrás és függő mező másolata összekapcsolódik. A műveletek csak a helyi piszkozatot változtatják.";
+    const groupCount = document.createElement("p"); groupCount.setAttribute("role", "status"); groupCount.setAttribute("aria-live", "polite");
+    const selectionActions = document.createElement("div"); selectionActions.className = "form-inspector-field-order-actions";
+    const selectAllFields = document.createElement("button"); selectAllFields.type = "button"; selectAllFields.textContent = "Összes mező kijelölése";
+    const clearSelection = document.createElement("button"); clearSelection.type = "button"; clearSelection.textContent = "Kijelölés megszüntetése";
+    selectionActions.append(selectAllFields, clearSelection);
+    const groupActions = document.createElement("div"); groupActions.className = "form-inspector-field-order-actions";
+    const groupButtons = new Map(), fieldSelectionControls = [];
+    const activeGroup = () => groupPanel.isConnected && editor.contains(groupPanel) && selected?.definition === definition;
+    const currentGroupIds = () => definition.fields.filter(field => fieldGroupSelection.has(field)).map(field => field.id);
+    const groupActionState = (ids, action, constraintsValid = fieldConstraintsValid()) => {
+      const state = groupEditorState();
+      if (!state.enabled) return state;
+      if (action === "duplicate" && !constraintsValid) return unavailable("Másolás előtt javítsd az űrlap érvénytelen mezőit és beállításait.");
+      return getFormFieldGroupActionState(definition, ids, action, {fileUploadsEnabled: canUploadFiles});
+    };
+    const runGroupAction = (ids, action, {focusGroup = true} = {}) => {
+      if (!activeGroup()) return;
+      const state = groupActionState(ids, action);
+      if (!state.enabled) { announce(state.reason); return; }
+      if (action === "delete") {
+        const impact = state.dependentCount ? ` ${state.dependentCount} megmaradó mező feltétele is törlődik (${definition.fields.filter(field => !ids.includes(field.id) && ids.includes(field.condition?.fieldId)).map(field => field.label).join(", ")}).` : "";
+        if (!confirm(`Törlöd a kijelölt ${state.selectedCount} mezőt a helyi űrlappiszkozatból?${impact} Ez nem menti és nem publikálja az űrlapot.`)) return;
+        if (!activeGroup() || !groupActionState(ids, action).enabled) return;
+      }
+      const plan = planFormFieldGroupAction(definition, ids, action, {fileUploadsEnabled: canUploadFiles});
+      if (!plan) { announce("A kijelölt mezők művelete nem hajtható végre."); return; }
+      definition.fields = plan.fields;
+      fieldGroupSelection = new Set(definition.fields.filter(field => plan.selectedIds.includes(field.id)));
+      markDirty(); renderEditor();
+      if (action === "duplicate") focusFieldControl(plan.selectedIds[0], "Mezőcímke");
+      else if (focusGroup) {
+        const nextButton = editor.querySelector(`button[data-form-group-action="${action}"]`);
+        if (nextButton && !nextButton.disabled) nextButton.focus();
+        else if (action === "delete") editor.querySelector('button[data-form-group-select-all]')?.focus();
+        else if (plan.selectedIds.length) focusFieldControl(plan.selectedIds[0], "Mezőcímke");
+      }
+      if (fieldConstraintsValid()) announce(action === "duplicate" ? `${plan.selectedIds.length} mező másolva a helyi piszkozatba. Az űrlapot külön kell menteni és publikálni.`
+        : action === "delete" ? `${ids.length} mező törölve a helyi piszkozatból.${plan.clearedConditions.length ? ` ${plan.clearedConditions.length} megmaradó mező feltétele törölve.` : ""} Az űrlapot külön kell menteni és publikálni.`
+        : "A kijelölt mezők sorrendje módosult a helyi piszkozatban. Az űrlapot külön kell menteni és publikálni.");
+    };
+    selectAllFields.dataset.formGroupSelectAll = "true";
+    selectAllFields.onclick = () => {
+      if (!activeGroup() || !groupEditorState().enabled) return;
+      fieldGroupSelection = new Set(definition.fields); refreshFieldGroups();
+      if (selectAllFields.disabled) clearSelection.focus();
+    };
+    clearSelection.onclick = () => {
+      if (!activeGroup() || !groupEditorState().enabled) return;
+      fieldGroupSelection.clear(); refreshFieldGroups();
+      if (clearSelection.disabled) selectAllFields.focus();
+    };
+    for (const [action, label] of [["duplicate", "Kijelölt mezők másolása"], ["up", "Kijelölt mezők feljebb"], ["down", "Kijelölt mezők lejjebb"], ["delete", "Kijelölt mezők törlése"]]) {
+      const button = document.createElement("button"); button.type = "button"; button.textContent = label; button.dataset.formGroupAction = action;
+      button.onclick = () => runGroupAction(currentGroupIds(), action);
+      groupButtons.set(action, button); groupActions.append(button);
+    }
+    groupPanel.append(groupHelp, groupCount, selectionActions, groupActions); if (showGroupControls) editor.append(groupPanel);
+    refreshFieldGroups = () => {
+      const ids = currentGroupIds(), constraintsValid = fieldConstraintsValid(), base = groupEditorState();
+      const countText = `${ids.length} / ${definition.fields.length} mező kijelölve.` + (!base.enabled ? ` ${base.reason}` : "");
+      if (groupCount.textContent !== countText) groupCount.textContent = countText;
+      selectAllFields.disabled = !base.enabled || ids.length === definition.fields.length;
+      clearSelection.disabled = !base.enabled || !ids.length;
+      for (const [action, button] of groupButtons) {
+        const state = groupActionState(ids, action, constraintsValid);
+        button.disabled = !state.enabled; button.title = state.reason;
+      }
+      for (const {field, checkbox, caption, duplicate} of fieldSelectionControls) {
+        const label = `${field.label} (${field.id})`;
+        checkbox.checked = fieldGroupSelection.has(field); checkbox.disabled = !base.enabled;
+        checkbox.setAttribute("aria-label", `Mező kijelölése: ${label}`); caption.textContent = `Kijelölés: ${label}`;
+        const state = groupActionState([field.id], "duplicate", constraintsValid);
+        duplicate.disabled = !state.enabled; duplicate.title = state.reason; duplicate.setAttribute("aria-label", `Mező másolása: ${label}`);
+      }
+    };
     const refreshConditionControls = [];
     const refreshConditions = () => { for (const refresh of refreshConditionControls) refresh(); };
     definition.fields.forEach((field, index) => {
       const card = document.createElement("fieldset"); card.className = "form-inspector-field-card";
       card.dataset.formFieldId = field.id;
       const legend = document.createElement("legend"); legend.textContent = `Mező ${index + 1}`; card.append(legend);
+      const selectionLabel = document.createElement("label"); selectionLabel.className = "form-inspector-checkbox form-inspector-field-selection";
+      const selectionCheckbox = document.createElement("input"); selectionCheckbox.type = "checkbox"; selectionCheckbox.dataset.formFieldSelection = "true";
+      const selectionCaption = document.createElement("span");
+      selectionLabel.append(selectionCheckbox, selectionCaption); if (showGroupControls) card.append(selectionLabel);
+      selectionCheckbox.onchange = () => {
+        if (!activeGroup() || !groupEditorState().enabled || !definition.fields.includes(field)) { selectionCheckbox.checked = fieldGroupSelection.has(field); return; }
+        if (selectionCheckbox.checked) fieldGroupSelection.add(field); else fieldGroupSelection.delete(field);
+        refreshFieldGroups();
+      };
       const idInput = control("input", "Belső mezőazonosító", field.id, { maxLength: 40 });
       idInput.input.onchange = () => {
         const previousId = field.id;
@@ -918,7 +1109,10 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         definition.fields.splice(from + 1, 0, definition.fields.splice(from, 1)[0]);
         markDirty(); renderEditor(); focusFieldControl(field.id, from === definition.fields.length - 2 ? `Mező feljebb: ${field.label}` : `Mező lejjebb: ${field.label}`);
       };
-      orderActions.append(moveUp, moveDown);
+      const duplicateField = document.createElement("button"); duplicateField.type = "button"; duplicateField.textContent = "Mező másolása";
+      duplicateField.onclick = () => { if (card.isConnected && editor.contains(card) && definition.fields.includes(field)) runGroupAction([field.id], "duplicate", {focusGroup: false}); };
+      fieldSelectionControls.push({field, checkbox: selectionCheckbox, caption: selectionCaption, duplicate: duplicateField});
+      orderActions.append(moveUp, moveDown); if (showGroupControls) orderActions.append(duplicateField);
       remove.onclick = () => {
         const dependent = definition.fields.filter(candidate => candidate.condition?.fieldId === field.id);
         for (const candidate of dependent) delete candidate.condition;

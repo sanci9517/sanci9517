@@ -171,3 +171,18 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 .creator-carousel-rotation { margin:0 0 8px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .creator-carousel-rotation:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
 .creator-carousel-rotation:disabled { opacity:.65; cursor:default; }
+
+/* Only the draggable media/slide background advertises mouse drag; captions
+ * retain normal text selection. Touch keeps the existing native behavior. */
+@media(any-pointer:fine){
+  .creator-carousel[data-carousel-drag-ready],
+  .creator-carousel[data-carousel-drag-ready]>figure,
+  .creator-carousel[data-carousel-drag-ready] .creator-image-zoom,
+  .visual-carousel-track[data-carousel-drag-ready],
+  .visual-carousel-track[data-carousel-drag-ready]>.visual-carousel-slide,
+  .visual-carousel-track[data-carousel-drag-ready]>.visual-carousel-slide>img{cursor:grab}
+  .creator-carousel[data-carousel-drag-ready] figcaption,
+  .visual-carousel-track[data-carousel-drag-ready] :is(h3,p){cursor:text}
+}
+[data-carousel-dragging]{scroll-snap-type:none!important;scroll-behavior:auto!important;cursor:grabbing!important;user-select:none}
+[data-carousel-dragging] *{cursor:grabbing!important;user-select:none}

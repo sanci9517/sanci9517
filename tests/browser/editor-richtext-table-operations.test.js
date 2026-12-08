@@ -104,7 +104,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     // Physical-cell keyboard traversal must skip spans, avoid changing the
     // model, and leave the normal browser Tab action at both table edges.
     const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
-      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-integrated-v1');
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-next-v1');
       return getRichTextTableCellSelection(el);
     });
     const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{
@@ -220,19 +220,72 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.locator('#redo').evaluate(b=>b.click());await waitForRestoredCell();
     assert.deepEqual(await matrix(table()),movedRowMatrix);
     assert.deepEqual(await bookmark(),selectedBookmark);
+    // Replace the earlier default insertion with a custom-size data table.
+    // The full rectangular selection is explicit and orthogonal to native
+    // text selection; it must not write any revision until Save.
+    await caret('table:first-of-type tr:first-child th:first-child');await click('delete-table');
+    await caret('p:first-child');
+    const rowsInput=page.getByRole('spinbutton',{name:'Táblázat sorainak száma'});
+    const columnsInput=page.getByRole('spinbutton',{name:'Táblázat oszlopainak száma'});
+    const headerInput=page.getByRole('checkbox',{name:'Az első sor fejléc'});
+    await rowsInput.fill('0');assert.equal(await action('insert-table').isDisabled(),true);
+    await rowsInput.fill('3');await columnsInput.fill('25');assert.equal(await action('insert-table').isDisabled(),true);
+    await columnsInput.fill('4');await headerInput.uncheck();
+    await click('insert-table');
+    const firstTable=()=>editor.locator('table').first(),firstCanvasTable=()=>canvas.locator('table').first();
+    assert.deepEqual((await matrix(firstTable())).map(row=>row.map(cell=>cell.tag)),Array.from({length:3},()=>Array(4).fill('TD')));
+    assert.deepEqual(await matrix(firstTable()),await matrix(firstCanvasTable()));
+    await caret('table:first-of-type tr:first-child td:first-child');await click('range-start');
+    assert.equal(await action('range-start').getAttribute('aria-pressed'),'true');
+    assert.equal(await editor.locator('[data-richtext-table-range="start"]').count(),1);
+    // A cross-table endpoint is rejected; cancellation is only UI state.
+    await caret('table:last-of-type tr:first-child th:first-child');
+    assert.equal(await action('merge-range').isDisabled(),true);
+    await click('range-cancel');
+    assert.equal(await editor.locator('[data-richtext-table-range]').count(),0);
+    // Dirty text makes a saved range stale. Never merge against that old
+    // geometry even when the selected physical indices still exist.
+    await caret('table:first-of-type tr:first-child td:first-child');await click('range-start');
+    await page.keyboard.insertText('Q');
+    await page.waitForFunction(()=>document.querySelector('[data-richtext-table-action="range-start"]')?.getAttribute('aria-pressed')==='false');
+    assert.equal(await action('merge-range').isDisabled(),true);
+    assert.equal(await firstTable().locator('td').first().textContent(),'Q');
+    await caret('table:first-of-type tr:last-child td:last-child');await page.keyboard.insertText('Z');
+    await page.waitForFunction(()=>document.querySelector('.richtext-editor-surface table:first-of-type tr:last-child td:last-child')?.textContent==='Z');
+    const beforeRange=await matrix(firstTable());
+    // Start at the bottom right via keyboard and end at the top left.
+    await caret('table:first-of-type tr:last-child td:last-child');
+    await action('range-start').focus();await action('range-start').press('Enter');
+    await caret('table:first-of-type tr:first-child td:first-child');
+    await page.waitForFunction(()=>!document.querySelector('[data-richtext-table-action="merge-range"]')?.disabled);
+    assert.equal(await editor.locator('[data-richtext-table-range]').count(),12);
+    assert.equal(await canvas.locator('[data-richtext-table-range]').count(),0);
+    assert.match(await page.locator('.richtext-table-range-feedback').textContent(),/3 × 4, 12 cella/);
+    await click('merge-range');
+    const mergedRange=await matrix(firstTable());
+    assert.deepEqual(await physicalText(firstTable()),[['Q\nZ'],[],[]]);
+    assert.deepEqual(mergedRange[0][0],{text:'Q\nZ',rows:3,columns:4,tag:'TD',align:''});
+    assert.equal(await editor.locator('[data-richtext-table-range]').count(),0);
+    assert.deepEqual(await matrix(firstCanvasTable()),mergedRange);
+    await page.locator('#undo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),beforeRange);
+    await page.locator('#redo').evaluate(b=>b.click());assert.deepEqual(await matrix(firstTable()),mergedRange);
     const expected=await matrix(table());assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
     await page.locator('#save').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
     assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(published,null,'Save never publishes');
     const saved=draft.pages[pageId].nodes[nodeId].props.richText;
+    assert.equal(saved.blocks[1].rows[0].cells[0].rowSpan,3);
+    assert.equal(saved.blocks[1].rows[0].cells[0].colSpan,4);
+    assert.equal(saved.blocks[1].rows[0].cells[0].header,false);
+    assert.equal(saved.blocks[1].rows[0].cells[0].children.map(run=>run.text).join(''),'Q\nZ');
     assert.equal(saved.blocks[2].rows[0].cells[0].colSpan,2);assert.equal(saved.blocks[2].rows[1].cells[0].rowSpan,2);
     assert.equal(saved.blocks[2].rows[1].cells[0].header,true);
     assert.equal(saved.blocks[2].rows[1].cells[0].align,'right');
     assert.deepEqual(saved.blocks[2].rows[1].cells[0].children,[{type:'text',text:'C',marks:[]}]);
-    await page.reload();await openEditor();assert.deepEqual(await matrix(table()),expected);
+    await page.reload();await openEditor();assert.deepEqual(await matrix(table()),expected);assert.deepEqual(await matrix(firstTable()),mergedRange);
     await page.locator('#publish').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
     assert.equal(posts.at(-1).publish,true);
     const live=await browser.newPage({viewport:{width,height:870}});await live.goto(base+'/p/table-controls');
-    const output=live.locator('.visual-richtext');await output.waitFor();assert.deepEqual(await matrix(output.locator('table').last()),expected);
+    const output=live.locator('.visual-richtext');await output.waitFor();assert.deepEqual(await matrix(output.locator('table').last()),expected);assert.deepEqual(await matrix(output.locator('table').first()),mergedRange);assert.equal(await output.locator('[data-richtext-table-range]').count(),0);
     assert.equal(await output.locator('p').first().textContent(),'Unchanged introduction');assert.equal(await output.locator('p').last().textContent(),'Unchanged outro');
     assert.equal(await output.locator('table').count(),2);
     // Desktop canvas inline editing uses the exact same physical traversal;

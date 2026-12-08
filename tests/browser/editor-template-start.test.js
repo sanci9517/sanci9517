@@ -328,6 +328,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.deepEqual({action:templateWrites[0].action,owner:templateWrites[0].expectedOwnerId,site:templateWrites[0].expectedSiteId,source:templateWrites[0].sourcePageId,scope:templateWrites[0].visibilityScope},
     {action:'create',owner:'alice',site:'site-default',source:originalId,scope:'site'});
   await editor.locator('#newPage').click();
+  assert.equal(await editor.locator('#newPageTemplateView').inputValue(),'all','reopening the chooser resets the previous recent-only filter');
   await editor.locator('#newPageTemplateCategory').selectOption('custom');
   const savedCard=editor.locator('[data-template-id="saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3"]');
   await savedCard.waitFor({state:'visible'});

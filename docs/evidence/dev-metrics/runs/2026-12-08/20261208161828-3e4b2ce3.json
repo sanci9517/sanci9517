@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208161828-3e4b2ce3",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T16:18:28.505Z",
+  "finished_at": "2026-12-08T16:32:15.544Z",
+  "wall_seconds": 827,
+  "paused_seconds": 0,
+  "measured_seconds": 827,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Seven integrated Visual Editor slices and prior Chromium regression first-failure repairs; complete canonical point remains OPEN",
+  "evidence": [
+    "docs/evidence/editor-d-next-integrated-2026-12-08.md"
+  ],
+  "checks": "Editor 677/677; Forms 113/113; Components 37/37; Media 139/139; WEB-013 145/145; publish guard 45/45; Creator Live 24/24; typecheck; plan contract 17/17; traceability; migration gate; dry-run; browser blocked locally",
+  "started_revision": "7d9780e56f0e8c58daf2435e4bf8cb2e69b73841",
+  "finished_revision": "7d9780e56f0e8c58daf2435e4bf8cb2e69b73841",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

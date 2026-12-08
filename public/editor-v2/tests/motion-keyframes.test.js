@@ -444,4 +444,88 @@ test('EDT-040 custom curve Inspector controls show a visual curve, keep edits lo
   easing.value='linear';easing.onchange();assert.equal(curvePanel.hidden,true);
   action('apply').onclick();assert.equal(patches.length,2);assert.equal(Object.hasOwn(patches[1],'curve'),false);
   assert.equal(patches[1].easing,'linear');
+  field('iterations').value='3';field('direction').value='alternate';field('duration').value='500';
+  field('segmentEasing').value='custom';field('segmentEasing').onchange();
+  assert.equal(one('motionSegmentCurvePanel','1').hidden,false);
+  field('segmentCurveY1').value='2';field('segmentEasing').onchange();
+  action('apply').onclick();assert.equal(patches.length,2);assert.match(one('motionKeyframesStatus','1').textContent,/szegmensgörbe/);
+  field('segmentCurveY1').value='0.25';field('segmentEasing').onchange();action('apply').onclick();
+  assert.equal(patches.length,3);assert.deepEqual(patches[2].playback,{iterations:3,direction:'alternate'});
+  assert.deepEqual(patches[2].frames[0].segment,{easing:'custom',curve:{x1:.22,y1:.25,x2:.36,y2:1}});
+  field('duration').value='1000';field('segmentEasing').onchange();action('apply').onclick();assert.equal(patches.length,3);
+  assert.match(one('motionKeyframesStatus','1').textContent,/2000 ms/);
+  field('trigger').value='scroll-progress';field('trigger').onchange();assert.equal(field('iterations').disabled,true);
+  action('apply').onclick();assert.equal(patches.length,4);assert.equal(Object.hasOwn(patches[3],'playback'),false);
+  assert.deepEqual(patches[3].frames[0].segment,patches[2].frames[0].segment);
+  field('segmentEasing').value='inherit';field('segmentEasing').onchange();action('apply').onclick();
+  assert.equal(patches.length,5);assert.equal(Object.hasOwn(patches[4].frames[0],'segment'),false);
+});
+
+test('EDT-040 M2 typed outgoing segment curves and finite native repeat preserve legacy timing and reject unsafe data',async()=>{
+  const {motionTimelineEasing,motionActiveDuration,motionTimelineMarkers,editMotionFrame}=await import('../core/motion-keyframes.js');
+  const custom={easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}};
+  const timeline={...defaultMotionKeyframes(),duration:400,delay:100,playback:{iterations:3,direction:'alternate'},
+    frames:[{...defaultMotionKeyframes().frames[0],segment:custom},{...neutralMotionFrame(25),x:20},neutralMotionFrame(100)]};
+  const before=structuredClone(timeline),node=set(sampleNode(),'desktop',timeline),f=scrollFixture();
+  assert.equal(validateMotionTimeline(timeline),true);
+  assert.notEqual(node.metadata.motionKeyframes.desktop.frames[0].segment.curve,custom.curve);
+  assert.notEqual(node.metadata.motionKeyframes.desktop.playback,timeline.playback);
+  assert.deepEqual(resolveMotionKeyframes(node,'mobile').timeline,timeline);
+  assert.equal(resolveMotionKeyframes(set(node,'mobile',null),'mobile').timeline,null);
+  assert.equal(motionTimelineEasing(defaultMotionKeyframes()),'ease-out');
+  assert.equal(motionTimelineEasing(timeline),'linear');
+  assert.equal(motionActiveDuration(timeline),1200);
+  const a=playMotionKeyframes(f.node,timeline);
+  assert.deepEqual(a.options,{duration:400,delay:100,iterations:3,direction:'alternate',easing:'linear',fill:'none'});
+  assert.deepEqual(a.frames.map(frame=>frame.easing),['cubic-bezier(0.25,0.05,0.75,0.95)','ease-out',undefined]);
+  assert.deepEqual(motionTimelineMarkers(timeline).map(({offset,time,iteration})=>[offset,time,iteration]),
+    [[0,100,1],[25,200,1],[100,500,2],[25,800,2],[0,900,3],[25,1000,3],[100,1300,3]]);
+  const inserted=editMotionFrame(timeline,'insert-after',0);
+  assert.deepEqual(inserted.timeline.frames[1].segment,custom);
+  assert.notEqual(inserted.timeline.frames[0].segment.curve,inserted.timeline.frames[1].segment.curve);
+  assert.deepEqual(timeline,before);
+  for(const unsafe of [
+    t=>t.frames[0].segment.easing='steps(5)',t=>delete t.frames[0].segment.curve,t=>t.frames[0].segment.curve.x2=1.5,
+    t=>t.frames[0].segment.extra=true,t=>t.frames.at(-1).segment={easing:'linear'},
+    t=>t.frames[0].segment={easing:'linear',curve:custom.curve},
+    t=>Object.defineProperty(t.frames[0].segment,'easing',{get(){throw Error('accessor executed');}}),
+    t=>Object.defineProperty(t.playback,'iterations',{get(){throw Error('accessor executed');}}),
+    t=>t.playback.iterations=0,t=>t.playback.iterations=5,t=>t.playback.iterations=1.5,t=>t.playback.iterations='3',
+    t=>t.playback.direction='backwards',t=>t.playback.extra='raw',t=>t.duration=800,t=>t.playback.iterations=2,
+    t=>t.playback.direction='reverse',t=>{t.trigger='scroll-progress';t.delay=0;t.scrollRange={start:90,end:20}},
+    t=>t.repeat='Infinity',t=>t.frames[0].segment=null
+  ]){
+    const bad=structuredClone(timeline);unsafe(bad);
+    assert.throws(()=>validateMotionTimeline(bad),/^Error: Kulcskockás animáció:/);
+    assert.equal(playMotionKeyframes(f.node,bad),null);
+  }
+  assert.equal(f.animations.length,1);
+  f.reduce(true);assert.equal(playMotionKeyframes(f.node,timeline),null);
+  const neutral={...timeline,frames:[neutralMotionFrame(0),{...neutralMotionFrame(25),opacity:.65},neutralMotionFrame(100)]};
+  for(const direction of ['normal','reverse','alternate','alternate-reverse'])assert.equal(validateMotionTimeline({...neutral,playback:{iterations:2,direction}}),true);
+  const legacy={...neutral,playback:{iterations:1,direction:'normal'},easing:'ease-in'};
+  assert.ok(motionTimelineMarkers(legacy)[1].time>legacy.delay+legacy.duration*.25);
+  legacy.easing='ease-out';assert.ok(motionTimelineMarkers(legacy)[1].time<legacy.delay+legacy.duration*.25);
+  legacy.easing='custom';legacy.curve={x1:0,y1:0,x2:1,y2:1};assert.ok(Math.abs(motionTimelineMarkers(legacy)[1].time-200)<.00001);
+});
+
+test('EDT-040 M2 finite repeats use total active scrub duration and total cooldown with pagehide cleanup',async()=>{
+  const {motionKeyframeProgress,seekMotionKeyframeAnimation,mountPublishedMotionKeyframes}=await import('../core/motion-keyframes.js');
+  const timeline={...defaultMotionKeyframes(),duration:400,delay:150,playback:{iterations:3,direction:'alternate'}};
+  const a={currentTime:0,pause(){this.paused=true}};
+  assert.equal(seekMotionKeyframeAnimation(a,timeline,50),true);
+  assert.equal(a.currentTime,750);assert.equal(motionKeyframeProgress(a,timeline),50);
+  assert.equal(seekMotionKeyframeAnimation(a,timeline,100),true);assert.equal(a.currentTime,1350);
+  const f=replayFixture(),value={...timeline,trigger:'in-view-replay',duration:600,delay:1000};
+  f.page.nodes.n=set(sampleNode(),'desktop',value);
+  const before=structuredClone(f.page),stop=mountPublishedMotionKeyframes(f.root,f.page);
+  f.notify(false,0);f.notify(true,20);assert.equal(f.animations.length,1);
+  f.notify(false,40);f.notify(true,2300);assert.equal(f.animations.length,1,'cooldown includes all iterations and delay');
+  f.notify(false,2500);f.notify(true,2900);assert.equal(f.animations.length,2);
+  f.win.fire('pagehide');assert.equal(f.animations[1].canceled,1);stop();assert.deepEqual(f.page,before);
+  const o=scrollFixture();o.page.nodes.n=set(sampleNode(),'desktop',timeline);
+  const close=mountPublishedMotionKeyframes(o.root,o.page);
+  assert.equal(o.animations.length,1);o.win.fire('pagehide');assert.equal(o.animations[0].canceled,1);
+  o.win.fire('pageshow');assert.equal(o.animations.length,1,'on-load is not restarted on bfcache restore');close();
+  assert.equal(o.win.count()+o.root.count()+o.doc.count()+o.media.count(),0);
 });

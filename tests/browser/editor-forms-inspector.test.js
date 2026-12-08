@@ -1167,3 +1167,98 @@ test("Form revision history compares literal authored values and restores only t
   await publishButton.click();await page.getByRole("status").filter({hasText:"v3 publikálva"}).waitFor();
   assert.equal(publishedVersion,3);assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
 });
+
+test("Scoped Form group editing preserves stable references, clears only confirmed dependencies and separates Save/Publish", async t => {
+  const original={...structuredClone(definition),schemaVersion:12,submitLabel:"Küldés",fields:[
+    {id:"topic",type:"select",label:"Téma",required:false,options:["A","B"],defaultValue:"B"},
+    {id:"details",type:"textarea",label:"Részletek",required:true,maxLength:240,condition:{fieldId:"topic",equals:"B"}},
+    {id:"outside",type:"text",label:"Másik függő",required:false,condition:{fieldId:"topic",equals:"A"}},
+    {id:"alone",type:"checkbox",label:"<img src=x onerror=alert(1)>",required:false}
+  ],consent:{...definition.consent,privacyUrl:"https://creator.test/privacy"}};
+  let scope={ownerId:"editor-one",siteId:"site-one"},stored=structuredClone(original);
+  let currentVersion=1,publishedVersion=1;
+  const actions=[];
+  const publicRoot=resolve(import.meta.dirname,"../../public");
+  const metadata=()=>({id:formId,name:stored.name,status:"published",currentVersion,publishedVersion,historyContext:{...scope}});
+  const server=createServer(async(request,response)=>{
+    const url=new URL(request.url,"http://localhost");
+    const json=data=>{response.setHeader("Content-Type","application/json");response.end(JSON.stringify({ok:true,data}));};
+    if(url.pathname==="/"){response.setHeader("Content-Type","text/html");return response.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body></body></html>');}
+    if(url.pathname==="/editor-v2/ui/forms-inspector.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(publicRoot,"editor-v2/ui/forms-inspector.js")));}
+    if(url.pathname==="/editor-v2/editor-refresh.css"){response.setHeader("Content-Type","text/css");return response.end(await readFile(resolve(publicRoot,"editor-v2/editor-refresh.css")));}
+    if(url.pathname==="/api/admin/forms"&&request.method==="GET"){
+      if(!url.searchParams.has("formId"))return json([metadata()]);
+      return json({...metadata(),definition:stored,fileUploadsEnabled:false});
+    }
+    if(url.pathname==="/api/admin/forms"&&request.method==="POST"){
+      const chunks=[];for await(const chunk of request)chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString());actions.push(body);
+      assert.equal(body.expectedVersion,currentVersion);assert.equal(body.expectedOwnerId,scope.ownerId);assert.equal(body.expectedSiteId,scope.siteId);
+      if(body.action==="save"){stored=structuredClone(body.definition);currentVersion++;return json(metadata());}
+      if(body.action==="publish"){publishedVersion=currentVersion;return json(metadata());}
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolveServer=>server.listen(0,"127.0.0.1",resolveServer));
+  t.after(()=>{server.closeAllConnections();server.close()});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async({formId})=>{
+    const {renderFormsInspector,disposeFormsInspector}=await import("/editor-v2/ui/forms-inspector.js");
+    const node={id:"node-one",props:{formId,formBindingVersion:1}},draftSessions=new Map();let panel;
+    window.mountFormGroup=(locked=false)=>{if(panel){disposeFormsInspector(panel);panel.remove()}panel=renderFormsInspector(node,{draftSessions,locked});document.body.append(panel)};
+    window.mountFormGroup();
+  },{formId});
+  const group=page.getByRole("group",{name:"Kijelölt űrlapmezők műveletei"});
+  const cards=page.locator(".form-inspector-field-card");
+  const card=id=>page.locator(`[data-form-field-id="${id}"]`);
+  const selection=id=>card(id).locator('[data-form-field-selection]');
+  const order=()=>cards.evaluateAll(elements=>elements.map(element=>element.dataset.formFieldId));
+  const copy=group.getByRole("button",{name:"Kijelölt mezők másolása"});
+  const down=group.getByRole("button",{name:"Kijelölt mezők lejjebb"});
+  const remove=group.getByRole("button",{name:"Kijelölt mezők törlése"});
+  const saveButton=page.getByRole("button",{name:"Űrlap piszkozat mentése"});
+  const publishButton=page.getByRole("button",{name:"Űrlap publikálása"});
+  await group.waitFor({state:"visible"});await page.waitForFunction(()=>!document.querySelector('[data-form-field-selection]')?.disabled);
+  assert.equal(await copy.isDisabled(),true);assert.equal(await remove.isDisabled(),true);
+  assert.equal(await card("alone").locator("img").count(),0,"labels are literal text");
+  const controlSizes=await group.locator("button").evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().height));
+  assert.ok(controlSizes.every(height=>height>=44),"mobile group controls keep 44px touch targets");
+  await selection("topic").check();await selection("details").check();
+  assert.match(await group.getByRole("status").textContent(),/2 \/ 4/);
+  await copy.click();
+  assert.deepEqual(await order(),["topic","details","topic-copy","details-copy","outside","alone"]);
+  assert.equal(await card("details-copy").getByLabel("Feltétel forrása").inputValue(),"topic-copy");
+  assert.equal(await card("outside").getByLabel("Feltétel forrása").inputValue(),"topic");
+  assert.equal(await card("topic-copy").getByLabel("Mezőcímke").evaluate(element=>document.activeElement===element),true);
+  assert.equal(await selection("topic-copy").isChecked(),true); assert.equal(await selection("details-copy").isChecked(),true);
+  assert.deepEqual(actions,[]);assert.equal(await publishButton.isDisabled(),true);assert.equal(await saveButton.isEnabled(),true);
+  await down.click();assert.deepEqual(await order(),["topic","details","outside","topic-copy","details-copy","alone"]);
+  await group.getByRole("button",{name:"Összes mező kijelölése"}).click();assert.equal(await remove.isDisabled(),true,"cannot delete every field");
+  await group.getByRole("button",{name:"Kijelölés megszüntetése"}).click();await selection("topic-copy").check();
+  let confirmation="";page.once("dialog",dialog=>{confirmation=dialog.message();dialog.dismiss()});await remove.click();
+  assert.match(confirmation,/1 megmaradó mező feltétele/);assert.equal((await order()).length,6);
+  page.once("dialog",dialog=>dialog.accept());await remove.click();
+  assert.deepEqual(await order(),["topic","details","outside","details-copy","alone"]);
+  assert.equal(await card("details-copy").getByLabel("Feltétel forrása").inputValue(),"");
+  assert.equal(await card("outside").getByLabel("Feltétel forrása").inputValue(),"topic");assert.deepEqual(actions,[]);
+  assert.equal(await page.locator(".form-inspector-preview form").count(),0);
+  await saveButton.click();await page.getByRole("status").filter({hasText:"Űrlap piszkozat mentve: v2"}).waitFor();
+  assert.equal(currentVersion,2);assert.equal(publishedVersion,1);assert.deepEqual(actions.map(action=>action.action),["save"]);
+  assert.equal(stored.fields.find(field=>field.id==="details-copy").condition,undefined);
+  await publishButton.click();await page.getByRole("status").filter({hasText:"Űrlap v2 publikálva"}).waitFor();
+  assert.equal(publishedVersion,2);assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
+  // Direct copy makes a dirty draft, but a second account with colliding form
+  // and field IDs must never inherit either selection or private unsaved data.
+  await card("topic").getByRole("button",{name:"Mező másolása: Téma (topic)"}).click();
+  assert.equal((await order()).length,6);assert.equal(await publishButton.isDisabled(),true);
+  scope={ownerId:"editor-two",siteId:"site-two"};stored={...structuredClone(original),name:"Másik webhely űrlapja"};currentVersion=1;publishedVersion=1;
+  await page.evaluate(()=>window.mountFormGroup());await page.waitForFunction(()=>document.querySelector('[aria-label="Űrlap neve"]')?.value==="Másik webhely űrlapja");
+  assert.deepEqual(await order(),["topic","details","outside","alone"]);
+  assert.match(await group.getByRole("status").textContent(),/0 \/ 4/);assert.equal(await saveButton.isDisabled(),true);
+  await page.evaluate(()=>window.mountFormGroup(true));await page.waitForFunction(()=>Boolean(document.querySelector('[data-form-field-selection]')));
+  assert.equal(await selection("topic").isDisabled(),true);assert.equal(await copy.isDisabled(),true);
+  assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
+});

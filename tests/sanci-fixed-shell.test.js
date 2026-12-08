@@ -25,7 +25,7 @@ function fixture(t){
  return{db,doc,page,label,update,state,reads,assets,fetch,env};
 }
 const snapshotMarker=/<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="([^"]+)">([^<]+)<\/script>/;
-const extra=/<link rel="stylesheet" href="\/editor-v2\/element-content\.css\?v=20261208-editor-d-integrated-v1">.*?<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="[^"]+">[^<]+<\/script>/s;
+const extra=/<link rel="stylesheet" href="\/editor-v2\/element-content\.css\?v=20261208-editor-d-next-v1">.*?<script type="application\/json" id="sanci-static-shell-snapshot" data-sanci-route="[^"]+">[^<]+<\/script>/s;
 async function assertOriginal(fetch,route){const response=await fetch(route.path);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'public, max-age=60');assert.equal(response.headers.get('X-SANCI-Edition'),'dark-depth-v3');assert.equal(response.headers.get('X-SANCI-Site-Shell'),null);assert.equal(await response.text(),source(route));}
 
 test('all 29 fixed destinations receive only an inert validated public snapshot when opted in',async t=>{
@@ -34,7 +34,7 @@ test('all 29 fixed destinations receive only an inert validated public snapshot 
  for(const route of SANCI_BRAND_ROUTES){
   const response=await fetch(route.path+'?from=share');assert.equal(response.status,200);assert.equal(response.headers.get('X-SANCI-Edition'),'dark-depth-v3');assert.equal(response.headers.get('X-SANCI-Site-Shell'),'visual-editor-v2');assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(response.headers.get('Content-Security-Policy'),"default-src 'self'");
   const html=await response.text(),match=snapshotMarker.exec(html);assert.ok(match,route.path);assert.equal(match[1],route.path);assert.deepEqual(JSON.parse(match[2]),JSON.parse(JSON.stringify(shared)));assert.equal(JSON.parse(match[2]).nodes[label.id].props.text,label.props.text);assert.doesNotMatch(html,/PRIVATE_DOC|PRIVATE_PAGE|PRIVATE_NODE|PRIVATE_FIELD|PRIVATE_BINDING|DRAFT_SECRET|<img src=x onerror=/);
-  assert.match(html,/page-renderer\.js\?v=20261208-editor-d-integrated-v1/);assert.match(html,/sanci-static-shell\.css\?v=20261205-runtime-parity-v1/);assert.equal(html.replace(extra,''),source(route),'only the inert head addition may differ: '+route.path);
+  assert.match(html,/page-renderer\.js\?v=20261208-editor-d-next-v1/);assert.match(html,/sanci-static-shell\.css\?v=20261205-runtime-parity-v1/);assert.equal(html.replace(extra,''),source(route),'only the inert head addition may differ: '+route.path);
   const head=await fetch(route.path,{method:'HEAD'});assert.equal(head.headers.get('X-SANCI-Site-Shell'),'visual-editor-v2');assert.equal(head.headers.get('Cache-Control'),'no-store');assert.equal(await head.text(),'');
  }
  assert.ok(reads.every(sql=>sql==='SELECT id,published_slug,published_title,published_description,published_content_json FROM pages WHERE site_id=? AND published_slug=? AND archived_at IS NULL AND is_published=1 LIMIT 1'));

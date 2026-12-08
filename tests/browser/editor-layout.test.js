@@ -14,6 +14,12 @@ const actionable='.topbar button,.topbar summary,.topbar select,.canvas-toolbar 
 
 function server(){return createServer(async(req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
+  // Geometry-only empty shell: a *confirmed* anonymous session may use
+  // anonymous device settings. An indeterminate {} session must stay blocked.
+  if(pathname==='/api/auth/session'||pathname==='/api/admin/pages'){
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({ok:true,data:pathname==='/api/auth/session'?{authenticated:false,user:null}:[]}));return
+  }
   if(pathname.startsWith('/api/')){res.setHeader('content-type','application/json');res.end('{}');return}
   const file=resolve(root,'.'+(pathname==='/'?'/editor-v2/index.html':pathname));
   if(!file.startsWith(root+'/')){res.writeHead(403).end();return}
@@ -64,8 +70,11 @@ async function audit(page,label){
 }
 
 async function auditAlignmentMenu(page,label){
+  // Wait for the real account decision; never force-enable the controls.
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
   for(const id of ['canvasGridToggle','canvasSnapToggle','canvasGuidesToggle','canvasAspectLockToggle','resetCanvasAlignment']){
     const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
+    assert.equal(await control.isEnabled(),true,`${id} becomes available after verified anonymous account state at ${label}`);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const geometry=await control.evaluate(el=>{const r=el.getBoundingClientRect(),menu=el.closest('.canvas-alignment-popover').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar'),barRect=bar&&getComputedStyle(bar).display!=='none'?bar.getBoundingClientRect():null,hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {viewport:{width:innerWidth,height:innerHeight},control:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},menu:{left:menu.left,right:menu.right,top:menu.top,bottom:menu.bottom},bar:barRect&&{top:barRect.top},reachable:!!hit&&(hit===el||el.contains(hit))}});
     assert.ok(geometry.control.left>=geometry.menu.left-1&&geometry.control.right<=geometry.menu.right+1&&geometry.control.top>=geometry.menu.top-1&&geometry.control.bottom<=geometry.menu.bottom+1,`${id} remains inside the scrollable alignment menu at ${label}: ${JSON.stringify(geometry)}`);
@@ -105,14 +114,15 @@ test('D-035 mobile toolbar and drawer CSS keeps bottom spacing coupled to the sa
 
 test('D-035 mobile touch viewports keep toolbar, Inspector, and scrim controls reachable',async t=>{
   const http=server();await new Promise(r=>http.listen(0,'127.0.0.1',r));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(r=>http.close(r))});
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const base=`http://127.0.0.1:${http.address().port}/editor-v2/index.html`;
   for(const viewport of [{width:390,height:844},{width:320,height:568}]){
     const context=await browser.newContext({viewport,isMobile:true,hasTouch:true});
     const page=await context.newPage();
     try{
-      await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForSelector('#editorMenu');
+      await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForSelector('#editorMenu');await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
       assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true,
         `${viewport.width}×${viewport.height} runs as a touch device`);
       await audit(page,`${viewport.width}×${viewport.height} touch / closed`);
@@ -146,14 +156,15 @@ test('D-035 mobile touch viewports keep toolbar, Inspector, and scrim controls r
 
 test('Editor shell has no inaccessible or overlapping controls across widths and effective zoom',async t=>{
   const http=server();await new Promise(r=>http.listen(0,'127.0.0.1',r));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(r=>http.close(r))});
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const base=`http://127.0.0.1:${http.address().port}/editor-v2/index.html`;
   for(const width of widths)for(const zoom of scales){
     const effective=Math.floor(width/zoom);
     const page=await browser.newPage({viewport:{width:effective,height:900},deviceScaleFactor:1});
     await page.goto(base,{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#editorMenu');
+    await page.waitForSelector('#editorMenu');await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
     await page.locator('#pageSelect').evaluate(el=>{el.innerHTML='<option>Rendkívül hosszú magyar oldalcím és állapotjelzés</option>'});
     await page.locator('#saveStatus').evaluate(el=>{el.textContent='A mentés folyamatban, kérjük várj a visszajelzésre'});
     await audit(page,`${width}px/${zoom*100}% closed`);
@@ -228,11 +239,12 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
 
 test('mobile inspector is a bottom sheet with focus restoration and single publish dispatch',async t=>{
   const http=server();await new Promise(r=>http.listen(0,'127.0.0.1',r));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(r=>http.close(r))});
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const page=await browser.newPage({viewport:{width:390,height:850}});
   await page.goto(`http://127.0.0.1:${http.address().port}/editor-v2/index.html`,{waitUntil:'domcontentloaded'});
-  await page.waitForSelector('#editorMenu');
+  await page.waitForSelector('#editorMenu');await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
   const inspectorButton=page.locator('#openInspector');
   await inspectorButton.click();
   assert.equal(await inspectorButton.getAttribute('aria-expanded'),'true');
@@ -266,14 +278,15 @@ test('mobile inspector is a bottom sheet with focus restoration and single publi
 
 test('Editor shell remains usable at an effective 200% zoom and short viewport',async t=>{
   const http=server();await new Promise(r=>http.listen(0,'127.0.0.1',r));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(r=>http.close(r))});
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{http.closeAllConnections();await new Promise(r=>http.close(r))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   // A 1440×900 CSS-pixel desktop at 200% page zoom exposes a 720×450
   // effective viewport. This exercises the real responsive shell and the
   // lowest planned vertical space without pretending device scale is zoom.
   const page=await browser.newPage({viewport:{width:720,height:450},deviceScaleFactor:1});
   await page.goto(`http://127.0.0.1:${http.address().port}/editor-v2/index.html`,{waitUntil:'domcontentloaded'});
-  await page.waitForSelector('#editorMenu');
+  await page.waitForSelector('#editorMenu');await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
   assert.equal(await page.evaluate(()=>[innerWidth,innerHeight].join('×')),'720×450','effective viewport represents 200% zoom of the desktop baseline');
   await audit(page,'200% effective zoom / closed shell');
   await page.locator('#canvasMode').click();

@@ -320,7 +320,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(posts.length,0,'editing authored link fields does not Save or Publish');
   await select('button');
   await editor.locator('.inspector-tabs button').first().click();
-  await editor.locator('.inspector-tabs button').nth(2).click();await openGroup('Rámutatás és fókusz');
+  await editor.locator('.inspector-tabs button').nth(2).click();await openGroup('Interaktív állapotok');
   await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('hover');
   const hoverColor=editor.locator('[data-state-property="backgroundColor"]');assert.equal(await hoverColor.getAttribute('data-property-command'),'states.set');assert.equal(await hoverColor.getAttribute('data-property-key'),'backgroundColor');
   await hoverColor.locator('input[type=text]').fill('#dc143c');await hoverColor.locator('input[type=text]').press('Tab');

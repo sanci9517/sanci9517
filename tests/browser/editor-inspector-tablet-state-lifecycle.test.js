@@ -54,10 +54,10 @@ test('tablet hover and focus-visible Inspector states save, publish, reset, and 
   const selectNode=async()=>{await canvas().evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click()};
   const openStateProperty=async(state,key)=>{
     await selectNode();await editor.locator('.inspector-tabs button').nth(2).click();
-    let group=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'}),title=group.locator(':scope > .inspector-group-title');
+    let group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'}),title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption(state);
-    group=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});title=group.locator(':scope > .inspector-group-title');
+    group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     return group.locator(`[data-state-property="${key}"]`);
   };
@@ -160,7 +160,7 @@ test('tablet hover and focus-visible Inspector states save, publish, reset, and 
   await editor.reload({waitUntil:'domcontentloaded'});await activateEditor('tablet');
   const reloadedFocusField=await openStateColor('focus-visible');
   assert.equal(await reloadedFocusField.locator('input[type="text"]').inputValue(),focusColor,'tablet focus-visible value survives Editor reload');
-  const focusGroup=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+  const focusGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
   for(const [key,type] of hoverFields){
     const field=focusGroup.locator(`[data-state-property="${key}"]`),control=type==='select'?field.locator('select:not(.property-token-picker)'):type==='number'?field.locator('input[type="number"]'):field.locator('input[type="text"]');
     const expected=key==='rotate'?'-5':focusStyles[key];
@@ -208,7 +208,7 @@ test('tablet hover and focus-visible Inspector states save, publish, reset, and 
   assert.deepEqual(publicMobileDraft,{...focusExpected,focusVisible:true},'mobile focus draft does not change the tablet-inherited public styles');
   await editor.reload({waitUntil:'domcontentloaded'});await activateEditor('mobile');
   await openStateProperty('focus-visible','color');
-  const mobileFocusGroup=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+  const mobileFocusGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
   for(const [key,type] of hoverFields){
     const field=mobileFocusGroup.locator(`[data-state-property="${key}"]`),control=type==='select'?field.locator('select:not(.property-token-picker)'):type==='number'?field.locator('input[type="number"]'):field.locator('input[type="text"]');
     const expected=key==='rotate'?'3':mobileFocusStyles[key];
@@ -249,7 +249,7 @@ test('tablet hover and focus-visible Inspector states save, publish, reset, and 
   await editor.reload({waitUntil:'domcontentloaded'});await activateEditor('tablet');
   const clearedFocusField=await openStateColor('focus-visible');
   assert.equal(await clearedFocusField.locator('input[type="text"]').inputValue(),desktopFocus.backgroundColor,'tablet focus reset persists through Editor reload as inherited desktop value');
-  const clearedFocusGroup=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+  const clearedFocusGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
   for(const [key,type] of hoverFields){
     const field=clearedFocusGroup.locator(`[data-state-property="${key}"]`),control=type==='select'?field.locator('select:not(.property-token-picker)'):type==='number'?field.locator('input[type="number"]'):field.locator('input[type="text"]');
     const expected=key==='rotate'?'2':desktopFocus[key];
@@ -290,7 +290,7 @@ test('tablet hover and focus-visible Inspector states save, publish, reset, and 
   assert.deepEqual(mobileBeforeResetPublish,{...mobileFocusExpected,focusVisible:true},'mobile reset Save leaves its published styles in place');
   await editor.reload({waitUntil:'domcontentloaded'});await activateEditor('mobile');
   await openStateProperty('focus-visible','color');
-  const resetMobileGroup=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+  const resetMobileGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
   for(const [key,type] of hoverFields){
     const field=resetMobileGroup.locator(`[data-state-property="${key}"]`),control=type==='select'?field.locator('select:not(.property-token-picker)'):type==='number'?field.locator('input[type="number"]'):field.locator('input[type="text"]');
     const expected=key==='rotate'?'2':desktopFocus[key];

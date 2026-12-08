@@ -453,6 +453,13 @@ add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
 add_editor_scope(['EDT-027','EDT-033','EDT-037','WEB-011','WEB-013'],
     ['public/editor-v2/core/page-catalog-filter.js','public/editor-v2/index.html','public/editor-v2/app.js','public/editor-v2/editor-refresh.css'],
     ['public/editor-v2/tests/page-catalog-filter.test.js','tests/f1-1-page-publication-ui.test.js','tests/browser/editor-page-paths.test.js'])
+# Next D continuation: source-only candidates; complete lifecycle stays unverified.
+add_editor_scope(['EDT-019','EDT-038'],
+    ['public/editor-v2/core/carousel-drag.js','public/editor-v2/core/carousel-rotation.js','public/editor-v2/core/element-content.js','public/editor-v2/core/authored-content.js','public/editor-v2/ui/structured-inspector.js','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/element-content.test.js','tests/browser/editor-structured-content.test.js'])
+add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
+    ['src/core/component-usage.ts','src/routes/admin/editor-components.ts','public/editor-v2/ui/component-usage.js','public/editor-v2/ui/component-library.js','public/editor-v2/app.js'],
+    ['tests/editor-components-routes.test.js','tests/browser/editor-component-library.test.js'])
 # Integrated D continuation: exact new native controls, carousel, form history,
 # component checkpoints and library-aware media protection. Source only.
 add_editor_scope(['EDT-020','EDT-021','EDT-023','EDT-024'],

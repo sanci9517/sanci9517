@@ -19,10 +19,17 @@ test('canvas resize respects authored constraints and an accessible session-only
   execute(state,{type:'responsive.set',payload:{nodeId,device:'desktop',patch:bounds}});
   execute(state,{type:'responsive.set',payload:{nodeId,device:'mobile',patch:{...bounds,width:'108px',height:'72px'}}});
   assert.equal(p.nodes[nodeId].responsive.mobile.width,'108px','fixture includes explicit independent mobile width');
-  let draft=structuredClone(state.document),published=structuredClone(draft),version=1;const writes=[],errors=[];
+  let draft=structuredClone(state.document),published=structuredClone(draft),version=1;const writes=[],errors=[],preferenceMethods=[];
   const publicDir=resolve(import.meta.dirname,'../../public');
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({ok:true,data}))};
+    // Verified actor; intentionally unavailable preference service exercises
+    // the supported owner-specific device fallback, not an ambiguous session.
+    if(url.pathname==='/api/auth/session')return json({authenticated:true,user:{id:'resize-fixture-editor'}});
+    if(url.pathname==='/api/admin/editor/preferences'){
+      preferenceMethods.push(req.method);res.statusCode=503;
+      res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:false,error:{code:'PREFERENCES_UNAVAILABLE'}}));
+    }
     if(url.pathname==='/api/admin/pages')return json(url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'resize',title:'Resize test',content:draft,revision:version,isPublished:true,publishedRevisionId:'r1'}]);
     if(url.pathname==='/api/admin/editor'){
       if(req.method==='GET')return json({page:{id:pageId,version,document:draft,publishedRevisionId:'r1'},revisions:[{id:'r'+version,version}]});
@@ -34,8 +41,9 @@ test('canvas resize respects authored constraints and an accessible session-only
     try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  let browser;
+  t.after(async()=>{try{await browser?.close()}finally{server.closeAllConnections();await new Promise(done=>server.close(done))}});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const base=`http://127.0.0.1:${server.address().port}/editor-v2/index.html`;
   const nodeSelector=`.node[data-node-id="${nodeId}"]`,handleSelector=`.canvas-resize-handle[data-node-id="${nodeId}"]`;
   const setup=async(page,device)=>{
@@ -53,6 +61,7 @@ test('canvas resize respects authored constraints and an accessible session-only
   const toggle=async(page,id,expected)=>{
     const menu=page.locator('#canvasAlignmentMenu');await menu.click();
     const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
+    assert.equal(await control.isEnabled(),true,'verified actor can use device fallback when account preferences are unavailable');
     await control.focus();await page.keyboard.press('Space');
     assert.equal(await control.getAttribute('aria-pressed'),String(expected));await menu.click();
   };
@@ -122,5 +131,7 @@ test('canvas resize respects authored constraints and an accessible session-only
   assert.equal(draft.pages[pageId].nodes[nodeId].responsive.desktop.width,'156px');
   assert.equal(published.pages[pageId].nodes[nodeId].responsive.mobile.width,'108px');
   assert.deepEqual(errors,[]);
+  assert.ok(preferenceMethods.includes('GET'),'fixture exercised account preference hydration');
+  assert.ok(preferenceMethods.every(method=>method==='GET'),'unavailable account preferences are not written or retried; geometry controls remain local');
   await mobileContext.close();
 });

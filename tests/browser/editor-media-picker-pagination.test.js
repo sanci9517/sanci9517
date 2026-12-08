@@ -491,7 +491,7 @@ test('page media usage navigator opens the exact authored row and responsive fie
   assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('.device-btn[data-device="mobile"]').getAttribute('aria-pressed'),'true');
   assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${background.id}"]`).getAttribute('aria-selected'),'true');
-  assert.equal(await page.locator('#inspectorBody [data-property-id="background.image"] button[aria-controls]').evaluate(el=>document.activeElement===el),true);
+  assert.equal(await page.locator('#inspectorBody [data-property-id="background.image"] .editor-media-picker button[aria-controls]').evaluate(el=>document.activeElement===el),true);
   assert.equal(await page.locator('#revision').textContent(),revision,'selection and breakpoint changes do not edit the page');
   await row.getByRole('button',{name:/Ugrás a mezőhöz/}).evaluate(el=>{window.__staleMediaJump=el;});
   owner='account-b';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));

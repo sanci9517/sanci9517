@@ -4,25 +4,25 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-integrated-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-integrated-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-integrated-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-integrated-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-next-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-next-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-next-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-next-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-integrated-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-integrated-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-integrated-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-next-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-next-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-next-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261203-editor-components-responsive-v2';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-next-v1';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-integrated-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-integrated-v1';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-integrated-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-integrated-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-next-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-next-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-next-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-next-v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -483,15 +483,38 @@ export function libraryInstanceFingerprint(page,rootId){
   const nodes=subtree(page,rootId);
   return fingerprint(canonicalJson(nodes.map(node=>node.id===rootId?{...node,parentId:null,component:null}:node)));
 }
+// V2 stores a bounded correspondence, not previous master content. Historic
+// base values are retrieved from the site-authorized immutable checkpoint.
+function validSourceMap(map){
+  if(!plain(map))return false;
+  const entries=Object.entries(map);
+  return entries.length>=1&&entries.length<=MAX_NODES&&entries.every(([source,id])=>validId(source)&&validId(id))&&new Set(entries.map(([,id])=>id)).size===entries.length;
+}
 export function isLinkedComponentInstance(node){
   const c=node?.component;
   return node?.type==='custom'&&node.metadata?.contentVersion===1&&node.metadata?.detachedBlockVersion===1&&node.metadata?.blockKind==='selection'&&
-    Array.isArray(node.children)&&node.children.length>0&&plain(c)&&Object.keys(c).length===6&&
-    c.version===VERSION&&c.kind===INSTANCE_KIND&&typeof c.libraryId==='string'&&UUID.test(c.libraryId)&&Number.isSafeInteger(c.revision)&&c.revision>=1&&
+    Array.isArray(node.children)&&node.children.length>0&&plain(c)&&
+    (c.version===VERSION&&Object.keys(c).length===6||c.version===2&&Object.keys(c).length===7&&validSourceMap(c.sourceMap))&&
+    c.kind===INSTANCE_KIND&&typeof c.libraryId==='string'&&UUID.test(c.libraryId)&&Number.isSafeInteger(c.revision)&&c.revision>=1&&
     typeof c.siteId==='string'&&c.siteId.trim().length>0&&c.siteId.length<=160&&typeof c.baseline==='string'&&/^fp1:\d+:[0-9a-f]{16}$/.test(c.baseline);
 }
 export function makeLinkedComponentReference(page,rootId,entry,siteId){
-  return {version:VERSION,kind:INSTANCE_KIND,libraryId:entry.id,revision:entry.revision,siteId,baseline:libraryInstanceFingerprint(page,rootId)};
+  // The instantiated snapshot is cloned in exact child order. Persist source
+  // ids once at insertion/replacement; never infer correspondence from a
+  // dirty tree or two merely similar independently captured masters.
+  const source=entry.snapshot.clipboard,wrapper=getNode(page,rootId);
+  const pairs=[];
+  function pair(sourceId,localId){
+    const from=source.nodes[sourceId],to=getNode(page,localId);
+    if(!from||!to||from.type!==to.type||from.children.length!==to.children.length)fail('A komponenspéldány forrásazonosítói nem ellenőrizhetők.');
+    pairs.push([sourceId,localId]);
+    for(let i=0;i<from.children.length;i++)pair(from.children[i],to.children[i]);
+  }
+  if(wrapper?.children?.length!==1)fail('A komponenspéldány forrásazonosítói nem ellenőrizhetők.');
+  pair(source.rootIds[0],wrapper.children[0]);
+  const sourceMap=Object.fromEntries(pairs);
+  if(!validSourceMap(sourceMap)||pairs.length!==Object.keys(source.nodes).length)fail('A komponenspéldány forrásazonosítói nem ellenőrizhetők.');
+  return {version:2,kind:INSTANCE_KIND,libraryId:entry.id,revision:entry.revision,siteId,baseline:libraryInstanceFingerprint(page,rootId),sourceMap};
 }
 export function validateLibraryEntry(entry,siteId){
   if(!plain(entry)||typeof entry.id!=='string'||!UUID.test(entry.id)||!Number.isSafeInteger(entry.revision)||entry.revision<1||entry.archivedAt)
@@ -503,16 +526,15 @@ export function validateLibraryEntry(entry,siteId){
 
 export function getLibraryInstanceState(document,nodeId){
   const page=getPage(document),node=getNode(page,nodeId);
-  if(!isLinkedComponentInstance(node))return {linked:false,libraryId:null,revision:null,baseline:null,locallyModified:false,canRefresh:false,reason:''};
+  if(!isLinkedComponentInstance(node))return {linked:false,libraryId:null,revision:null,baseline:null,locallyModified:false,canRefresh:false,canMerge:false,reason:''};
   const ref=node.component;
-  const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,baseline:ref.baseline,locallyModified:true,canRefresh:false,reason:''};
+  const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,baseline:ref.baseline,locallyModified:true,canRefresh:false,canMerge:false,reason:''};
   if(ref.siteId!==document?.siteId)return {...status,reason:'A példány másik webhely könyvtárára hivatkozik.'};
   let nodes;
   try{
     nodes=subtree(page,nodeId);
     status.locallyModified=libraryInstanceFingerprint(page,nodeId)!==ref.baseline;
   }catch{return {...status,reason:'A példány szerkezete nem ellenőrizhető.'}}
-  if(status.locallyModified)return {...status,reason:'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
   // These are independent safety gates, not just fingerprint assumptions:
   // even a structurally valid legacy/imported baseline cannot permit replacing
   // locked descendants or a wrapper that other pages may address by anchor.
@@ -535,12 +557,16 @@ export function getLibraryInstanceState(document,nodeId){
     if(Array.isArray(other.interactions)&&other.interactions.some(action=>childIds.has(action?.targetId)))
       return {...status,reason:'Másik elem oldalinterakciója a példány belsejére mutat.'};
   }
+  if(status.locallyModified){
+    const mapped=ref.version===2&&validSourceMap(ref.sourceMap)&&Object.values(ref.sourceMap).length===childIds.size&&Object.values(ref.sourceMap).every(id=>childIds.has(id));
+    return {...status,canMerge:Boolean(mapped),reason:mapped?'A példány helyileg módosult. A korábbi rögzített verzió ellenőrzésével ütközésmentes mezőfrissítés lehetséges.':'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
+  }
   return {...status,canRefresh:true};
 }
 
 /** Meaningful pre-confirmation comparison without exposing raw/private draft
  * content. The latest master is compared to the pinned, locally editable copy;
- * old immutable master revisions and field-level merging are not promised.
+ * the optional explicit historical 3-way merge is handled separately below.
  */
 function compareSnapshotTrees(current,next){
   const counts=nodes=>{
@@ -639,26 +665,123 @@ function singleReplacementContext(document,nodeId,status,latest){
     nodeId,libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,parentId:parent.id,index,lineage,
     sourceTree:canonicalJson(source),targetLibraryId:latest.id,targetRevision:latest.revision,targetSnapshot:canonicalJson(latest.snapshot)}};
 }
-export function compareLibraryInstance(document,nodeId,entry){
+// Rebuild the original insertion using the recorded IDs. Anchors are a
+// separate global-reference lifecycle and deliberately not in this slice.
+function projectMappedPin(entry,ref,rootId,parentId){
+  const c=entry.snapshot.clipboard,map=ref.sourceMap,ids=Object.keys(c.nodes);
+  if(ids.length!==Object.keys(map).length||ids.some(id=>!Object.hasOwn(map,id))||Object.values(map).includes(rootId))fail('A mester szerkezete vagy forrásazonosítói változtak; helyi módosítások nem egyesíthetők.');
+  const wrapper=createNode('custom',{id:rootId,parentId,name:entry.snapshot.name.slice(0,146)+' – saját blokk',style:{display:'block',minWidth:'0'},metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'selection'},children:[map[c.rootIds[0]]]});
+  const nodes=Object.fromEntries([[rootId,wrapper],...ids.map(id=>{
+    const from=c.nodes[id],copy=structuredClone(from);
+    if(from.accessibility?.id||from.accessibility?.anchorId)fail('A mester horgonyazonosítót tartalmaz; mezőfrissítés nem biztonságos.');
+    copy.id=map[id];copy.parentId=id===c.rootIds[0]?rootId:map[from.parentId];
+    copy.children=from.children.map(child=>map[child]);
+    copy.interactions=copy.interactions.map(action=>({...action,targetId:map[action.targetId]}));
+    return [copy.id,copy];
+  })]);
+  return {nodes,rootId};
+}
+const sameValue=(a,b)=>canonicalJson(a)===canonicalJson(b);
+const mapFields=(object,label)=>{
+  if(!plain(object)||Object.keys(object).some(key=>forbidden.has(key)))fail('Érvénytelen mezők a példányban: '+label);
+  return object;
+};
+const fieldNames=new Set(['name','props','style','responsive','states','visibility','accessibility','metadata']);
+/**
+ * Deterministic three-way merge. No stored raw base content and no guessed
+ * positional identity. Objects like Rich Text trees are atomic at their
+ * property boundary. Simultaneous unequal edits block the entire operation.
+ * All existing local hierarchy/lock/anchor/action admission remains in force.
+ */
+export function planLibraryInstanceMerge(document,nodeId,entry,baseEntry){
+  const page=getPage(document),node=getNode(page,nodeId),status=getLibraryInstanceState(document,nodeId);
+  if(!status.canMerge)fail(status.reason||'A példány nem alkalmas mezőfrissítésre.');
+  const ref=node.component,latest=validateLibraryEntry(entry,document?.siteId),base=validateLibraryEntry(baseEntry,document?.siteId);
+  if(base.id!==ref.libraryId||base.revision!==ref.revision||latest.id!==ref.libraryId||latest.revision<=ref.revision)fail('A korábbi rögzített verzió vagy a mester azonosítója eltér.');
+  const before=projectMappedPin(base,ref,nodeId,node.parentId),target=projectMappedPin(latest,ref,nodeId,node.parentId);
+  if(libraryInstanceFingerprint(before,nodeId)!==ref.baseline)fail('A rögzített alapverzió nem egyezik a szerződéses példánnyal.');
+  const merged={},conflicts=[],summary={preserved:0,masterApplied:0,agreed:0};
+  const mergeValue=(old,local,next,path)=>{
+    const l=!sameValue(old,local),r=!sameValue(old,next);
+    if(l&&r&&!sameValue(local,next)){conflicts.push(path);return local;}
+    if(l&&r){summary.agreed++;return local;}
+    if(l){summary.preserved++;return local;}
+    if(r)summary.masterApplied++;
+    return next;
+  };
+  const mergeMap=(old,local,next,path)=>{
+    old=mapFields(old,path);local=mapFields(local,path);next=mapFields(next,path);
+    const keys=new Set([...Object.keys(old),...Object.keys(local),...Object.keys(next)]),result={};
+    for(const key of keys){
+      const value=mergeValue(old[key],local[key],next[key],path+'.'+key);
+      if(value!==undefined)result[key]=structuredClone(value);
+    }
+    return result;
+  };
+  const fixed=node=>Object.fromEntries(Object.entries(node).filter(([key])=>!fieldNames.has(key)));
+  for(const [id,old] of Object.entries(before.nodes)){
+    const live=getNode(page,id),next=target.nodes[id];
+    const local=live&&id===nodeId?{...live,component:null}:live;
+    if(!local||!next||!sameValue(fixed(old),fixed(local))||!sameValue({id:old.id,type:old.type,parentId:old.parentId,children:old.children},{id:next.id,type:next.type,parentId:next.parentId,children:next.children}))
+      fail('A mester vagy példány szerkezete, kapcsolatai vagy forrásazonosítói változtak; a mezőfrissítés leállt.');
+    const output=structuredClone(next),path=old.name+' ('+id+')';
+    output.name=mergeValue(old.name,local.name,next.name,path+'.name');
+    for(const key of ['props','style','states','visibility','accessibility'])
+      output[key]=mergeMap(old[key],local[key],next[key],path+'.'+key);
+    output.responsive=Object.fromEntries(devices.map(d=>[d,mergeMap(old.responsive[d],local.responsive[d],next.responsive[d],path+'.responsive.'+d)]));
+    // Style marker is a per-field companion to Inspector values. Keep both
+    // disjoint memberships, not a whole-map overwrite when devices differ.
+    const markers=item=>new Set(item.metadata?.inspectorStyleContract?.fields??[]);
+    const sansMarkers=item=>Object.fromEntries(Object.entries(item.metadata??{}).filter(([key])=>key!=='inspectorStyleContract'));
+    output.metadata=mergeMap(sansMarkers(old),sansMarkers(local),sansMarkers(next),path+'.metadata');
+    const [b,l,r]=[old,local,next].map(markers),fields=[];
+    for(const marker of new Set([...b,...l,...r])){
+      const bool=l.has(marker)!==b.has(marker)?l.has(marker):r.has(marker);
+      const [scope,key]=marker.split(':');const value=scope==='style'?output.style[key]:output.responsive[scope]?.[key];
+      if(bool&&value!==undefined&&value!==null&&value!=='')fields.push(marker);
+    }
+    if(fields.length)output.metadata.inspectorStyleContract={version:1,fields:fields.sort()};
+    if(!validateInspectorStyleContract(output))fail('Az egyesített Inspector-érték nem érvényes.');
+    merged[id]=output;
+  }
+  if(conflicts.length)return {conflicts:conflicts.slice(0,20),conflictCount:conflicts.length,summary};
+  const reference={...ref,revision:latest.revision,baseline:libraryInstanceFingerprint(target,nodeId)};
+  merged[nodeId].component=reference;
+  // Prove all merged values as one Page Model before exposing an actionable
+  // comparison, and again at the actual command boundary.
+  const projected=structuredClone(document),projectedPage=getPage(projected);
+  Object.assign(projectedPage.nodes,merged);assertValidEditorDocument(projected);
+  return {nodes:merged,reference,summary,conflicts:[],conflictCount:0};
+}
+export function compareLibraryInstance(document,nodeId,entry,baseEntry){
   const status=getLibraryInstanceState(document,nodeId);
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
   const latest=validateLibraryEntry(entry,document?.siteId);
   if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
   const updateAvailable=latest.revision>status.revision;
   const fence=singleReplacementContext(document,nodeId,status,latest);
-  return {...compareInstanceSnapshot(document,nodeId,status,latest),updateAvailable,
+  const result={...compareInstanceSnapshot(document,nodeId,status,latest),updateAvailable,
     canRefresh:status.canRefresh&&updateAvailable&&!fence.reason,
     expectation:fence.expectation,
     reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':fence.reason)};
+  if(!status.canMerge||!updateAvailable||fence.reason||!baseEntry)return result;
+  try{
+    const plan=planLibraryInstanceMerge(document,nodeId,latest,baseEntry);
+    if(plan.conflictCount)return {...result,reason:'Azonos mező helyi és mester változtatása ütközik. A példány változatlan.',conflicts:plan.conflicts,conflictCount:plan.conflictCount,mergeSummary:plan.summary};
+    const base=validateLibraryEntry(baseEntry,document.siteId);
+    return {...result,canRefresh:true,reason:'Ütközésmentes háromutas mezőfrissítés; a helyi változtatások megmaradnak.',mergeSummary:plan.summary,
+      expectation:{...fence.expectation,baseRevision:base.revision,baseSnapshot:canonicalJson(base.snapshot)}};
+  }catch(error){return {...result,reason:String(error.message||error)};}
+
 }
 export function assertLibraryInstanceReplacementExpectation(comparison,expected){
   if(!plain(expected)||!comparison?.expectation||canonicalJson(expected)!==canonicalJson(comparison.expectation))
     fail('A példány, kijelölés vagy a könyvtári verzió időközben változott. Hasonlítsd össze újra.');
 }
 
-// A batch deliberately keeps the existing clean-instance policy. The pin's
-// original per-property values and stable master→instance node identities are
-// not persisted, so guessing field overrides would risk a silent overwrite.
+// A batch deliberately keeps the existing clean-instance policy. Historical
+// field reconciliation is a separate single-instance confirmation workflow;
+// neither legacy dirty pins nor a group of new dirty pins can be guessed.
 // Compare at most 20 whole wrappers, preserving their IDs and placements.
 export const COMPONENT_BATCH_REFRESH_LIMIT=20;
 export function compareLibraryInstanceBatch(document,nodeIds,entry){

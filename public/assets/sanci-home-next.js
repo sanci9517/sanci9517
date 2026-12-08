@@ -1,4 +1,4 @@
-import {fetchPublicSchedule,scheduleArtworkSource} from '../editor-v2/core/domain-source.js?v=20261208-editor-d-integrated-v1';
+import {fetchPublicSchedule,scheduleArtworkSource} from '../editor-v2/core/domain-source.js?v=20261208-editor-d-next-v1';
 import {scheduleStartEpoch} from '../editor-v2/core/schedule-time.js';
 
 const scheduleURL='/p/schedule';

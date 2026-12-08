@@ -144,3 +144,20 @@ test('viewport-replay custom Bézier copies are detached together, while time st
  executeBatch(state,together.actions,{atomic:true});assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,timeline);
  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
 });
+
+test('finite staggered on-load copies preserve detached per-segment curves and playback across responsive, undo and redo',async()=>{
+ const {planBatchKeyframes}=await import('../core/motion-batch.js');
+ const {defaultMotionKeyframes,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const {state,p,a,b}=fixture(),timeline={...defaultMotionKeyframes(),duration:500,playback:{iterations:3,direction:'alternate'}};
+ timeline.frames[0].segment={easing:'custom',curve:{x1:.25,y1:.05,x2:.75,y2:.95}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:a,device:'desktop',value:timeline}});
+ const before=structuredClone(state.document),plan=planBatchKeyframes(p(),{ids:[a,b],primaryId:a},'mobile',{order:'forward',step:100});
+ assert.equal(plan.actions.length,2);
+ const [first,second]=plan.actions.map(a=>a.payload.value);
+ assert.notEqual(first.playback,second.playback);assert.notEqual(first.frames[0].segment.curve,second.frames[0].segment.curve);
+ executeBatch(state,plan.actions,{atomic:true});
+ assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,{...timeline,delay:100});
+ assert.equal(resolveMotionKeyframes(p().nodes[a],'desktop').timeline.delay,0);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,{...timeline,delay:100});
+});

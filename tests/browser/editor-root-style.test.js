@@ -87,7 +87,7 @@ test('root Inspector appearance matches published canvas only after Publish at d
  await group('Szülő és elhelyezés');
  await enableRoot.click();
  await editor.locator('.inspector-tabs button').nth(2).click();
- const stateGroup=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'});
+ const stateGroup=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
  const stateTitle=stateGroup.locator(':scope > .inspector-group-title');
  if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
  await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('focus-visible');

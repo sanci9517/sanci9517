@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareFormDefinitions, getFormConditionError, FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
+import { getFormFieldGroupActionState, planFormFieldGroupAction, compareFormDefinitions, getFormConditionError, FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
 import { FORM_SUBMIT_LABEL_SCHEMA_VERSION, DEFAULT_FORM_SUBMIT_LABEL, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const legacyDefinition = () => ({
@@ -137,4 +137,82 @@ test("Form revision diff compares typed settings, consent, field identities, ord
   assert.ok(!changes.some(row=>row.label.includes("megjelenési feltétel")),"object property order is irrelevant");
   assert.deepEqual(compareFormDefinitions(source,snapshot),[]);
   assert.deepEqual(source,snapshot); assert.deepEqual(current,original);
+});
+
+const groupDefinition = () => ({...legacyDefinition(), schemaVersion: 12, submitLabel:"Küldés", fields:[
+  {id:"topic", type:"select", label:"Téma", required:false, options:["A","B"], defaultValue:"B"},
+  {id:"independent", type:"checkbox", label:"Másik mező", required:false},
+  {id:"details", type:"textarea", label:"Részletek", required:true, maxLength:240, condition:{fieldId:"topic",equals:"B"}},
+  {id:"outside", type:"text", label:"Nem másolt függő", required:false, condition:{fieldId:"topic",equals:"A"}},
+  {id:"topic-copy", type:"text", label:"Korábbi ütköző azonosító", required:false}
+]});
+
+test("Form group duplication is a bounded pure plan, copies typed options and remaps only copied dependencies",()=>{
+  const def=groupDefinition(), original=structuredClone(def);
+  assert.equal(getFormFieldGroupActionState(def,["details","topic"],"duplicate").enabled,true);
+  const copy=planFormFieldGroupAction(def,["details","topic"],"duplicate");
+  assert.deepEqual(copy.selectedIds,["topic-copy2","details-copy"]);
+  assert.deepEqual(copy.fields.map(field=>field.id),["topic","independent","details","topic-copy2","details-copy","outside","topic-copy"]);
+  assert.deepEqual(copy.fields[3].options,["A","B"]); assert.equal(copy.fields[3].defaultValue,"B");
+  assert.equal(copy.fields[3].label,"Téma (másolat)");
+  assert.deepEqual(copy.fields[4].condition,{fieldId:"topic-copy2",equals:"B"});
+  assert.deepEqual(copy.fields[5].condition,{fieldId:"topic",equals:"A"},"uncopied dependent stays attached to original source");
+  assert.deepEqual(def,original,"no implicit mutation before applying the plan");
+  copy.fields[3].options[0]="C"; assert.deepEqual(def.fields[0].options,["A","B"],"copied nested values do not alias original");
+  const duplicated=planFormFieldGroupAction(def,["topic","details"],"duplicate");
+  const restored={...def,fields:duplicated.fields};
+  const result=normalizeFormDefinition(restored); assert.equal(result.ok,true);
+  assert.equal(normalizeFormSubmission(result.value,{values:{topic:"A","topic-copy2":"B","details-copy":"Másolat"},consentAccepted:true}).ok,true);
+  assert.equal(normalizeFormSubmission(result.value,{values:{topic:"A","topic-copy2":"B"},consentAccepted:true}).code,"FORM_FIELD_REQUIRED");
+  assert.deepEqual(planFormFieldGroupAction(def,["details"],"duplicate").fields.find(f=>f.id==="details-copy").condition,{fieldId:"topic",equals:"B"});
+  assert.deepEqual(planFormFieldGroupAction(def,["topic"],"duplicate").fields.find(f=>f.id==="details").condition,{fieldId:"topic",equals:"B"});
+});
+
+test("Form group reorder preserves relative order and conditional IDs, group deletion previews only actual dependent impacts",()=>{
+  const def=groupDefinition(), original=structuredClone(def);
+  const selected=["topic","details","outside"];
+  const up=planFormFieldGroupAction(def,selected,"up");
+  assert.deepEqual(up.fields.map(f=>f.id),["topic","details","outside","independent","topic-copy"]);
+  assert.equal(getFormFieldGroupActionState({...def,fields:up.fields},selected,"up").enabled,false);
+  const down=planFormFieldGroupAction(def,selected,"down");
+  assert.deepEqual(down.fields.map(f=>f.id),["independent","topic","topic-copy","details","outside"]);
+  assert.deepEqual(down.selectedIds,selected);
+  assert.equal(normalizeFormDefinition({...def,fields:down.fields}).ok,true);
+  assert.equal(getFormFieldGroupActionState(def,["topic","details"],"delete").dependentCount,1);
+  const deletion=planFormFieldGroupAction(def,["topic","details"],"delete");
+  assert.deepEqual(deletion.fields.map(f=>f.id),["independent","outside","topic-copy"]);
+  assert.deepEqual(deletion.clearedConditions,["outside"]);
+  assert.equal(Object.hasOwn(deletion.fields[1],"condition"),false);
+  assert.equal(normalizeFormDefinition({...def,fields:deletion.fields}).ok,true);
+  assert.equal(planFormFieldGroupAction(def,def.fields.map(f=>f.id),"delete"),null);
+  assert.deepEqual(def,original);
+});
+
+test("Form group actions reject stale or ambiguous IDs, malformed references, capacity overflow and disabled uploads atomically",()=>{
+  const def=groupDefinition();
+  for(const ids of [[],["missing"],["topic","topic"],"topic",["topic","tenant-B-only"]]) {
+    for(const action of ["duplicate","up","down","delete"]) assert.equal(planFormFieldGroupAction(def,ids,action),null);
+  }
+  const collision=structuredClone(def); collision.fields[1].id="topic";
+  assert.equal(planFormFieldGroupAction(collision,["topic"],"duplicate"),null);
+  const malformed=structuredClone(def); malformed.fields[2].condition.fieldId="missing";
+  assert.equal(planFormFieldGroupAction(malformed,["details"],"duplicate"),null);
+  const disabled={...def,fields:[...def.fields,{id:"upload1",type:"file",label:"Fájl",required:false}]};
+  assert.equal(planFormFieldGroupAction(disabled,["upload1"],"duplicate"),null);
+  const fileCopy=planFormFieldGroupAction(disabled,["upload1"],"duplicate",{fileUploadsEnabled:true});
+  assert.equal(normalizeFormDefinition({...disabled,fields:fileCopy.fields}).ok,true);
+  const fileCap={...disabled,fields:[...disabled.fields,{id:"upload2",type:"file",label:"Második",required:false},{id:"upload3",type:"file",label:"Harmadik",required:false}]};
+  assert.equal(planFormFieldGroupAction(fileCap,["upload1"],"duplicate",{fileUploadsEnabled:true}),null);
+  const full=legacyDefinition(); while(full.fields.length<24) assert.ok(appendFormPaletteField(full,"input"));
+  const original=structuredClone(full);
+  assert.equal(planFormFieldGroupAction(full,["field-2"],"duplicate"),null); assert.deepEqual(full,original);
+  const long={...legacyDefinition(),fields:[{id:"a".repeat(40),type:"text",label:"á".repeat(120),required:false}]};
+  const copy=planFormFieldGroupAction(long,[long.fields[0].id],"duplicate");
+  assert.equal(copy.selectedIds[0].length,40); assert.equal(copy.fields[1].label.length,120);
+  assert.equal(normalizeFormDefinition({...long,fields:copy.fields}).ok,true);
+  // Two independently loaded definitions may share logical field IDs; a local
+  // plan does not acquire or mutate another form's data.
+  const other=groupDefinition(); other.name="Másik webhely";other.fields[0].label="Másik webhely témája";
+  const otherOriginal=structuredClone(other); const planned=planFormFieldGroupAction(def,["topic"],"duplicate");
+  assert.ok(planned); assert.deepEqual(other,otherOriginal);
 });

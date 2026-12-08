@@ -1,11 +1,11 @@
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261208-editor-d-integrated-v1';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261208-editor-d-next-v1';
 const deviceLabels={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'};
 const ms=value=>Math.round(value)+' ms';
 export function createSharedMotionTimeline({getContext,getElement,prefersReducedMotion=()=>false,onBeforePreview=()=>{},document:doc=globalThis.document}){
   const element=doc.createElement('section');element.className='shared-motion-timeline';element.dataset.sharedMotionTimeline='1';
   const create=(tag,text,className)=>{const item=doc.createElement(tag);if(text!==undefined)item.textContent=text;if(className)item.className=className;return item;};
   const title=create('h3','Közös kulcskockás idővonal');element.append(title);
-  const help=create('p','Az alkalmazott egyéni idővonalak közös időtengelyen, rétegsorrendben. A késleltetés, az időtartam és a kulcskockák a nézethez tartoznak. Az előnézet minden indítást közös nullpontról mutat, a görgetéshez kötött publikált indítást nem szimulálja. Nem módosítja a dokumentumot.','content-field-help');element.append(help);
+  const help=create('p','Az alkalmazott egyéni idővonalak közös időtengelyen, rétegsorrendben. A késleltetés, az időtartam, a szegmensgörbék, az ismétlések és a kulcskockák a nézethez tartoznak; a határpont a következő lejátszás kezdete. Az előnézet minden indítást közös nullpontról mutat, a görgetéshez kötött publikált indítást nem szimulálja. Nem módosítja a dokumentumot.','content-field-help');element.append(help);
   const actions=create('div',undefined,'shared-motion-actions');
   const button=(key,label)=>{const item=create('button',label);item.type='button';item.dataset.sharedMotionAction=key;actions.append(item);return item;};
   const play=button('play','Lejátszás'),pause=button('pause','Szünet'),stop=button('stop','Leállítás');element.append(actions);
@@ -65,12 +65,13 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
     for(const [index,row] of model.rows.entries()){
       const container=create('div',undefined,'shared-motion-row');container.dataset.sharedMotionTrack=row.id;
       const label=create('strong',row.label,'shared-motion-track-label');container.append(label);
-      const summary=create('small',ms(row.start)+' – '+ms(row.end)+' · '+(row.activeTracks.join(', ')||'Semleges értékek')+(row.inherited?' · Örökölt: '+(deviceLabels[row.source]||row.source):'')+(row.timeline.trigger==='scroll-progress'?' · Görgetés: '+row.timeline.scrollRange.start+'% → '+row.timeline.scrollRange.end+'% (itt időalapú előnézet)':row.timeline.trigger==='in-view-replay'?' · Visszagörgetéskor ismét (itt egy indítás)':'' )+(row.timeline.easing==='custom'?' · Egyéni Bézier':''),'shared-motion-track-summary');container.append(summary);
+      const summary=create('small',ms(row.start)+' – '+ms(row.end)+' · '+(row.activeTracks.join(', ')||'Semleges értékek')+(row.inherited?' · Örökölt: '+(deviceLabels[row.source]||row.source):'')+(row.timeline.trigger==='scroll-progress'?' · Görgetés: '+row.timeline.scrollRange.start+'% → '+row.timeline.scrollRange.end+'% (itt időalapú előnézet)':row.timeline.trigger==='in-view-replay'?' · Visszagörgetéskor ismét (itt egy indítás)':'' )+(row.timeline.easing==='custom'?' · Egyéni Bézier':'')+(row.timeline.frames.some(frame=>frame.segment)?' · Szegmensgörbék':'')+(row.timeline.playback?` · ${row.timeline.playback.iterations}× (${{normal:'előre',reverse:'visszafelé',alternate:'oda-vissza','alternate-reverse':'visszafelé induló oda-vissza'}[row.timeline.playback.direction]})`:''),'shared-motion-track-summary');container.append(summary);
       const strip=create('div',undefined,'shared-motion-strip');strip.setAttribute('aria-hidden','true');
       const bar=create('span',undefined,'shared-motion-bar');bar.style.left=row.start/model.duration*100+'%';bar.style.width=(row.end-row.start)/model.duration*100+'%';strip.append(bar);
       for(const frame of row.markers){
-        const point=create('span',undefined,'shared-motion-marker');point.style.left=frame.time/model.duration*100+'%';point.title=frame.offset+'% · '+ms(frame.time);strip.append(point);
-        markers.push({id:row.id,label:(index+1)+'. '+row.label+' · '+frame.offset+'% · '+ms(frame.time),time:frame.time,order:index,offset:frame.offset});
+        const iteration=frame.iteration?`${frame.iteration}. lejátszás · `:'';
+        const point=create('span',undefined,'shared-motion-marker');point.style.left=frame.time/model.duration*100+'%';point.title=iteration+frame.offset+'% · '+ms(frame.time);strip.append(point);
+        markers.push({id:row.id,label:(index+1)+'. '+row.label+' · '+iteration+frame.offset+'% · '+ms(frame.time),time:frame.time,order:index,offset:frame.offset});
       }
       const line=create('span',undefined,'shared-motion-playhead');strip.append(line);playheads.push(line);
       container.append(strip);tracks.append(container);

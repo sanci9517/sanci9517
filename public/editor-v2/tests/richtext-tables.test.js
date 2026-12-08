@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {normalizeRichText} from '../core/schema.js';
 import {richTextTableGrid} from '../core/richtext-table-grid.js';
-import {editRichTextTable,insertRichTextTable,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
+import {editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from '../core/richtext-table-operations.js';
 import {richTextToPlainText} from '../core/richtext-engine.js';
 import {createEditorState} from '../core/state.js';
 import {execute} from '../core/commands.js';
@@ -16,6 +16,106 @@ const logicalMatrix=block=>richTextTableGrid(block.rows).grid.map((row,y)=>row.m
 const target=(rowIndex,cellIndex)=>({blockIndex:0,rowIndex,cellIndex});
 const merged=doc(table([cell('A',{colSpan:2}),cell('B',{rowSpan:2})],[cell('C'),cell('D')]));
 const legacy=doc(table([cell('A'),cell('B')],[cell('C'),cell('D')]));
+
+test('Configurable table insertion creates bounded native dimensions, role and valid placement without replacing content',()=>{
+  const paragraph={type:'paragraph',children:[run('Intro')]};
+  const source=doc(paragraph,legacy.blocks[0],{type:'paragraph',children:[run('Outro')]});
+  const before=structuredClone(source);
+  const defaultTable=insertRichTextTable(source,0);
+  assert.equal(defaultTable.document.blocks[1].rows.length,2);
+  assert.deepEqual(defaultTable.document.blocks[1].rows.map(row=>row.cells.map(c=>c.header)),[[true,true],[false,false]]);
+  const result=insertRichTextTable(source,1,{rows:3,columns:4,headerRow:false});
+  assert.deepEqual(result.target,{blockIndex:2,rowIndex:0,cellIndex:0});
+  assert.equal(result.document.blocks.length,4);
+  assert.deepEqual(result.document.blocks[0],paragraph);
+  assert.deepEqual(result.document.blocks[1],legacy.blocks[0]);
+  assert.deepEqual(result.document.blocks[3],source.blocks[2]);
+  assert.deepEqual(logicalMatrix(result.document.blocks[2]),Array.from({length:3},()=>Array(4).fill('')));
+  assert.ok(result.document.blocks[2].rows.every(row=>row.cells.every(c=>!c.header)));
+  const maximum=insertRichTextTable(doc(paragraph),0,{rows:100,columns:24,headerRow:true}).document.blocks[1];
+  assert.equal(maximum.rows.length,100);
+  assert.ok(maximum.rows.every(row=>row.cells.length===24));
+  assert.ok(maximum.rows[0].cells.every(c=>c.header));
+  assert.ok(maximum.rows.slice(1).every(row=>row.cells.every(c=>!c.header)));
+  assert.deepEqual(source,before);
+});
+
+test('Configurable size admission rejects forged values and counts merged logical slots across tables',()=>{
+  const source=doc({type:'paragraph',children:[run('Intro')]});
+  const before=structuredClone(source);
+  for(const options of [null,[],{rows:'3'},{rows:0},{rows:-1},{rows:101},{rows:1.5},
+    {rows:Infinity},{columns:25},{columns:NaN},{columns:0},{headerRow:1},{headerRow:'true'}]){
+    assert.equal(richTextTableInsertState(source,0,options).allowed,false);
+    assert.throws(()=>insertRichTextTable(source,0,options));
+  }
+  for(const index of [null,undefined,-1,1,'0']){
+    assert.equal(richTextTableInsertState(source,index).allowed,false);
+    assert.throws(()=>insertRichTextTable(source,index));
+  }
+  const big=table([cell('A',{rowSpan:100,colSpan:24})],...Array.from({length:99},()=>[]));
+  const near=doc(big,big);
+  assert.equal(richTextTableInsertState(near,0,{rows:10,columns:20}).allowed,true,'5000 exact slots are legal');
+  assert.equal(richTextTableInsertState(near,0,{rows:10,columns:21}).allowed,false);
+  assert.throws(()=>insertRichTextTable(near,0,{rows:10,columns:21}),/5000/);
+  const inserted=insertRichTextTable(near,0,{rows:10,columns:20}).document;
+  assert.equal(inserted.blocks.length,3);
+  assert.deepEqual(source,before);
+});
+
+test('Rectangular range merge preserves complete marked and linked physical contents in row-major order',()=>{
+  const rich=[{type:'text',text:'A',marks:['bold'],styles:{color:'#12345680'},link:{href:'/p/a'}}];
+  const code=[{type:'text',text:'C',marks:['code'],styles:{fontSize:'24px'}}];
+  const original=doc(table([cell('A',{children:rich}),cell('B',{colSpan:2}),cell('Outside top')],
+    [cell('',{children:code}),cell('D'),cell('E'),cell('Outside bottom')]),{type:'paragraph',children:[run('Unchanged')]});
+  const before=structuredClone(original);
+  const a=target(0,0),e=target(1,2);
+  assert.deepEqual(richTextTableRangeState(original,a,e),{allowed:true,rows:2,columns:3,cells:5,targets:[target(0,0),target(0,1),target(1,0),target(1,1),target(1,2)]});
+  const merge=mergeRichTextTableRange(original,e,a);
+  assert.deepEqual(merge.target,a);assert.equal(merge.changed,true);
+  assert.deepEqual(mergeRichTextTableRange(original,a,e).document,merge.document);
+  assert.deepEqual(logicalMatrix(merge.document.blocks[0]),[['A\nB\nC\nD\nE',null,null,'Outside top'],[null,null,null,'Outside bottom']]);
+  const mergedCell=merge.document.blocks[0].rows[0].cells[0];
+  assert.equal(mergedCell.rowSpan,2);assert.equal(mergedCell.colSpan,3);
+  assert.deepEqual(mergedCell.children[0],rich[0]);assert.deepEqual(mergedCell.children[4],code[0]);
+  assert.deepEqual(merge.document.blocks[1],original.blocks[1]);
+  assert.deepEqual(original,before,'source must not be mutated');
+  const split=editRichTextTable(merge.document,merge.target,'split-cell').document;
+  assert.deepEqual(logicalMatrix(split.blocks[0]),[['A\nB\nC\nD\nE','','','Outside top'],['','','','Outside bottom']]);
+});
+
+test('Rectangular merge refuses partial spans, mixed roles or alignment, nonexistent corners and cross-table ranges',()=>{
+  const partial=doc(table([cell('A',{rowSpan:2}),cell('B'),cell('C')],[cell('D',{colSpan:2})],[cell('E'),cell('F'),cell('G')]));
+  const a=target(0,1),b=target(2,1); // logical column 2 intersects only half of D
+  const original=structuredClone(partial);
+  assert.equal(richTextTableRangeState(partial,a,b).allowed,false);
+  assert.throws(()=>mergeRichTextTableRange(partial,a,b),/részben/);
+  for(const other of [null,target(-1,0),target(0,99),target(0,1),{...b,blockIndex:1}]){
+    assert.equal(richTextTableRangeState(partial,a,other).allowed,false);
+    assert.throws(()=>mergeRichTextTableRange(partial,a,other));
+  }
+  const roles=doc(table([cell('A',{header:true}),cell('B')],[cell('C'),cell('D')]));
+  assert.throws(()=>mergeRichTextTableRange(roles,target(0,0),target(1,1)),/Fejléc/);
+  const aligns=doc(table([cell('A',{align:'left'}),cell('B',{align:'right'})],[cell('C'),cell('D')]));
+  assert.throws(()=>mergeRichTextTableRange(aligns,target(0,0),target(1,1)),/azonos igazítású/);
+  const separate=doc(partial.blocks[0],legacy.blocks[0]);
+  assert.throws(()=>mergeRichTextTableRange(separate,a,{blockIndex:1,rowIndex:0,cellIndex:1}),/ugyanabban a táblázatban/);
+  assert.deepEqual(partial,original);
+});
+
+test('Range merge and configured insert are distinct single Page Model history operations',()=>{
+  const state=createEditorState();
+  execute(state,{type:'element.add',payload:{type:'richtext'}});const nodeId=state.selection.primaryId;
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:legacy}});
+  const merged=mergeRichTextTableRange(legacy,target(0,1),target(1,0)).document;
+  const inserted=insertRichTextTable(merged,0,{rows:4,columns:3,headerRow:false}).document;
+  const current=()=>state.document.pages[state.document.activePageId].nodes[nodeId].props.richText;
+  for(const document of [merged,inserted])execute(state,{type:'richtext.content.set',payload:{nodeId,document}});
+  assert.deepEqual(current(),inserted);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),merged);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),legacy);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),merged);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),inserted);
+});
 
 test('Native Rich Text spans preserve geometry, legacy rectangular shape, fully-covered rows and logical TSV offsets',()=>{
   assert.deepEqual(normalizeRichText(legacy),legacy);

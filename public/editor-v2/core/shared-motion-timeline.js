@@ -1,6 +1,6 @@
 // EDT-040: a finite editor-only multi-node timeline. No model or persistence
 // writes; existing validated responsive keyframes and native WAAPI are reused.
-import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-integrated-v1';
+import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes,motionActiveDuration,motionTimelineMarkers} from './motion-keyframes.js?v=20261208-editor-d-next-v1';
 
 export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
 const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
@@ -35,8 +35,8 @@ export function deriveSharedMotionTimeline({page,selection,device,isVisible=()=>
     if(!timeline)return fail('Minden kijelölt elemhez szükséges egy alkalmazott, érvényes egyéni idővonal.');
     const copied=structuredClone(timeline),activeTracks=MOTION_KEYFRAME_TRACKS.filter(track=>copied.frames.some(frame=>frame[track.key]!==track.neutral)).map(track=>track.label);
     rows.push({id,label:typeof node.name==='string'&&node.name.trim()?node.name:id,path,timeline:copied,source,inherited,activeTracks,
-      start:copied.delay,end:copied.delay+copied.duration,
-      markers:copied.frames.map(frame=>({offset:frame.offset,time:copied.delay+copied.duration*frame.offset/100}))});
+      start:copied.delay,end:copied.delay+motionActiveDuration(copied),
+      markers:motionTimelineMarkers(copied)});
   }
   rows.sort((a,b)=>comparePaths(a.path,b.path));
   return {pageId:page.id,device,rows,duration:Math.max(...rows.map(row=>row.end)),reason:''};
@@ -46,7 +46,7 @@ function validModel(model){
   try{
     if(!model||model.reason||!Array.isArray(model.rows)||model.rows.length<2||model.rows.length>MOTION_KEYFRAME_LIMITS.maxNodes||new Set(model.rows.map(row=>row.id)).size!==model.rows.length)return false;
     for(const row of model.rows)validateMotionTimeline(row.timeline);
-    return Number.isInteger(model.duration)&&model.duration===Math.max(...model.rows.map(row=>row.timeline.delay+row.timeline.duration))&&model.duration<=MAX_TOTAL;
+    return Number.isInteger(model.duration)&&model.duration===Math.max(...model.rows.map(row=>row.timeline.delay+motionActiveDuration(row.timeline)))&&model.duration<=MAX_TOTAL;
   }catch{return false;}
 }
 const hasEffect=timeline=>MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));

@@ -1,6 +1,7 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
-import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261203-editor-components-responsive-v2';
+import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261208-editor-d-next-v1';
+import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-next-v1';
 const focusRequests=new WeakMap();
 const typeLabels={list:'Lista',table:'Táblázat',tabs:'Fülek',accordion:'Lenyitható blokkok',gallery:'Galéria',carousel:'Tartalom-carousel'};
 function recoverAndRestoreFocus(section,nodeId,button,update){
@@ -138,6 +139,14 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
  if(node.type==='carousel'){
   toggleModel('slidePicker','Közvetlen diaválasztó');
   toggleModel('wrapNavigation','Körkörös lapozás',true);
+  toggleModel('autoRotate','Automatikus lapozás');
+  const field=route(document.createElement('label'),'rotationSeconds');field.className='field structured-input';
+  const caption=document.createElement('span');caption.textContent='Lapozási időköz';
+  const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',caption.textContent);
+  for(const value of CAROUSEL_ROTATION_SECONDS){const option=document.createElement('option');option.value=value;option.textContent=value+' mp';select.append(option)}
+  select.value=model.rotationSeconds??'8';select.onchange=()=>{if(select.disabled||save({...model,rotationSeconds:select.value},{render:false})===false)select.value=model.rotationSeconds??'8'};
+  field.append(caption,select);section.append(field);
+
  }
  const tools=document.createElement('div');tools.className='structured-actions';
  if(node.type==='list'){

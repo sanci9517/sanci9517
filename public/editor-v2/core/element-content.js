@@ -1,5 +1,7 @@
 /* WEB-011 77.44 — canonical, versioned static content for Editor and public renderer.
-   This module has no DOM dependencies. Only explicit new/edited nodes opt into v1. */
+   Normalization remains DOM-free; interaction controllers activate only in a renderer. */
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-next-v1';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-next-v1';
 export const STRUCTURED_TYPES=Object.freeze(['list','table','tabs','accordion','gallery','carousel']);
 export const isStructuredType=type=>STRUCTURED_TYPES.includes(type);
 const text=(v,max=2000)=>(v===null||v===undefined||typeof v==='object'?'':String(v)).slice(0,max);
@@ -68,7 +70,10 @@ export function normalizeElementContent(type,value){
  if(type==='gallery'){
   return {version:1,items:value.items.map(item=>({src:text(item?.src,2048).trim(),alt:text(item?.alt,250),caption:text(item?.caption,500)}))};
  }
- if(type==='carousel')return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)})),...optionalBoolean(value,'slidePicker'),...optionalBoolean(value,'wrapNavigation')};
+ if(type==='carousel'){
+  if(Object.hasOwn(value,'rotationSeconds')&&!CAROUSEL_ROTATION_SECONDS.includes(value.rotationSeconds))throw Error('Invalid carousel rotation interval');
+  return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)})),...optionalBoolean(value,'slidePicker'),...optionalBoolean(value,'wrapNavigation'),...optionalBoolean(value,'autoRotate'),...(Object.hasOwn(value,'rotationSeconds')?{rotationSeconds:value.rotationSeconds}:{})};
+ }
  const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000)}))};
  if(type==='tabs'&&Object.hasOwn(value,'tabActivation')){if(!['automatic','manual'].includes(value.tabActivation))throw Error('Invalid tab activation');result.tabActivation=value.tabActivation;}
  return result;
@@ -198,7 +203,7 @@ export function resetManualTabFocus(event){
  if(!list||(event.relatedTarget?.nodeType&&list.contains(event.relatedTarget)))return;
  for(const tab of list.querySelectorAll('[role="tab"]'))tab.tabIndex=tab.getAttribute('aria-selected')==='true'?0:-1;
 }
-export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,singleOpen:rawSingleOpen,openFirst:rawOpenFirst}={}){
+export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,singleOpen:rawSingleOpen,openFirst:rawOpenFirst,preview=false,reducedMotion=false}={}){
  let m;try{m=normalizeElementContent(type,value)}catch{return '<div class="visual-structured-error">A tartalom hiányos</div>'}
  const regionLabel=text(rawAriaLabel,160).trim();
  if(type==='list'){
@@ -211,7 +216,9 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
  if(type==='carousel'){
   const carouselId=`carousel-${safeContentDomId(nodeId)}`,wrap=m.wrapNavigation!==false,count=m.items.length;
   const selector=m.slidePicker===true&&count>1?`<select data-structured-carousel-index aria-controls="${carouselId}" aria-label="Dia kiválasztása">${m.items.map((item,i)=>`<option value="${i}">${esc(`${i+1}. ${item.label}`)}</option>`).join('')}</select>`:'';
-  return `<section class="visual-structured-carousel" id="${carouselId}" data-structured-carousel${wrap?'':' data-carousel-no-wrap'}${count>1?' tabindex="0"':''} role="region" aria-roledescription="carousel" aria-label="${esc(regionLabel||'Képkörhinta')}"><div class="visual-carousel-track">${m.items.map((item,i)=>{const src=safePublishedMediaUrl(item.src);return `<article class="visual-carousel-slide" role="group" aria-roledescription="dia" aria-label="${i+1}. / ${count}. dia"${i===0?'':' hidden'}>${src?`<img src="${esc(src)}" alt="${esc(item.alt)}" loading="lazy">`:''}<h3>${esc(item.label)}</h3><p>${esc(item.content)}</p></article>`}).join('')}</div><div class="visual-carousel-controls"><button type="button" class="visual-carousel-prev" aria-controls="${carouselId}" aria-label="Előző dia"${count===1?' disabled':wrap?'':' aria-disabled="true"'}>‹</button><span class="visual-carousel-count" aria-live="polite">1 / ${count}</span><button type="button" class="visual-carousel-next" aria-controls="${carouselId}" aria-label="Következő dia"${count===1?' disabled':''}>›</button>${selector}</div></section>`;
+  const autoRotate=m.autoRotate===true&&count>1;
+  const rotation=autoRotate?`<button type="button" class="creator-carousel-rotation" data-carousel-rotation aria-controls="${carouselId}" hidden>Automatikus lapozás indítása</button>`:'';
+  return `<section class="visual-structured-carousel" id="${carouselId}" data-structured-carousel${autoRotate?` data-carousel-rotate="${m.rotationSeconds??'8'}"${preview||reducedMotion?' data-carousel-rotate-manual="1"':''}`:''}${wrap?'':' data-carousel-no-wrap'}${count>1?' tabindex="0"':''} role="region" aria-roledescription="carousel" aria-label="${esc(regionLabel||'Képkörhinta')}">${rotation}<div class="visual-carousel-track">${m.items.map((item,i)=>{const src=safePublishedMediaUrl(item.src);return `<article class="visual-carousel-slide" role="group" aria-roledescription="dia" aria-label="${i+1}. / ${count}. dia"${i===0?'':' hidden'}>${src?`<img src="${esc(src)}" alt="${esc(item.alt)}" loading="lazy">`:''}<h3>${esc(item.label)}</h3><p>${esc(item.content)}</p></article>`}).join('')}</div><div class="visual-carousel-controls"><button type="button" class="visual-carousel-prev" aria-controls="${carouselId}" aria-label="Előző dia"${count===1?' disabled':wrap?'':' aria-disabled="true"'}>‹</button><span class="visual-carousel-count" aria-live="polite">1 / ${count}</span><button type="button" class="visual-carousel-next" aria-controls="${carouselId}" aria-label="Következő dia"${count===1?' disabled':''}>›</button>${selector}</div></section>`;
  }
  if(type==='accordion'){
   const singleOpen=rawSingleOpen===true;
@@ -225,6 +232,20 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
  }
  return `<div class="visual-structured-gallery" data-structured-gallery role="region" aria-label="${esc(regionLabel||'Képgaléria')}">${m.items.map((item,i)=>{const url=safePublishedMediaUrl(item.src);return url?`<button type="button" class="visual-gallery-thumb" data-gallery-index="${i}" aria-label="Kép megnyitása: ${esc(item.alt)}"><img src="${esc(url)}" alt="${esc(item.alt)}" loading="lazy">${item.caption?`<span>${esc(item.caption)}</span>`:''}</button>`:`<div class="visual-gallery-empty">Kép URL megadása szükséges</div>`}).join('')}<dialog class="visual-gallery-dialog" aria-label="Galéria nagyított képe"><button type="button" class="visual-gallery-close" aria-label="Bezárás">×</button><button type="button" class="visual-gallery-prev" aria-label="Előző kép">‹</button><img alt=""><button type="button" class="visual-gallery-next" aria-label="Következő kép">›</button><p></p></dialog></div>`;
 }
+const legacyCarouselState=new WeakMap(),legacyCarouselControllers=new WeakMap();
+const legacySelector='[data-structured-carousel][data-carousel-rotate]';
+const legacyRotationButton=host=>{
+ const button=host.firstElementChild;
+ return button?.matches('button[data-carousel-rotation]')&&button.getAttribute('aria-controls')===host.id?button:null;
+};
+const legacyCarouselAdapter={
+ trackSelector:legacySelector,buttonFor:legacyRotationButton,
+ trackForButton:button=>button.parentElement?.matches(legacySelector)&&legacyRotationButton(button.parentElement)===button?button.parentElement:null,
+ trackForInteraction:target=>target?.closest?.('button[data-carousel-rotation]')?null:target?.closest?.(legacySelector),
+ statusFor:host=>host.querySelector('.visual-carousel-count'),
+ entered:host=>host.matches(':hover,:focus-within'),
+ wraps:host=>!host.hasAttribute('data-carousel-no-wrap')
+};
 export function activateStructuredContent(root){
  activateTableSorting(root);
  for(const host of root.querySelectorAll('[data-structured-tabs]')){
@@ -243,19 +264,42 @@ export function activateStructuredContent(root){
   if(slides.length<=1)continue;
   const wrap=!host.hasAttribute('data-carousel-no-wrap');
   let selected=0;
-  const show=index=>{
+  const show=(index,{automatic=false}={})=>{
+   if(!automatic)legacyCarouselControllers.get(root)?.rotation.stop(host);
    selected=wrap?(index+slides.length)%slides.length:Math.max(0,Math.min(slides.length-1,index));
    slides.forEach((el,i)=>el.hidden=i!==selected);counter.textContent=`${selected+1} / ${slides.length}`;
    if(picker)picker.value=String(selected);
    if(!wrap){prev.setAttribute('aria-disabled',String(selected===0));next.setAttribute('aria-disabled',String(selected===slides.length-1))}
   };
+  legacyCarouselState.set(host,{slides,position:()=>selected,show});
   prev.addEventListener('click',()=>show(selected-1));next.addEventListener('click',()=>show(selected+1));
   picker?.addEventListener('change',()=>{const index=Number(picker.value);if(Number.isInteger(index)&&index>=0&&index<slides.length)show(index)});
   host.addEventListener('keydown',e=>{
    // Native selects use the same keys for their own options; never steal those.
    if(e.target!==host&&e.target!==prev&&e.target!==next||e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
-   e.preventDefault();show(e.key==='Home'?0:e.key==='End'?slides.length-1:selected+(e.key==='ArrowRight'?1:-1));
+   const rtl=host.ownerDocument.defaultView?.getComputedStyle(host).direction==='rtl';
+   e.preventDefault();show(e.key==='Home'?0:e.key==='End'?slides.length-1:selected+(e.key==='ArrowRight'?(rtl?-1:1):(rtl?1:-1)));
   });
+ }
+ let controllers=legacyCarouselControllers.get(root);
+ if(controllers){controllers.drag.refresh();controllers.rotation.refresh()}
+ else{
+  const editor=Boolean(root.closest?.('.node-content'));
+  const rotation=createCarouselRotationController(root,{
+   figures:host=>legacyCarouselState.get(host)?.slides??[],
+   position:host=>legacyCarouselState.get(host)?.position()??0,
+   scrollTo:(host,index,options)=>legacyCarouselState.get(host)?.show(index,options),
+   updateStatus:()=>{},editor,adapter:legacyCarouselAdapter
+  });
+  const drag=createCarouselDragController(root,{
+   selector:'[data-structured-carousel]>.visual-carousel-track',editor,
+   eligible:track=>(legacyCarouselState.get(track.parentElement)?.slides.length??0)>1,
+   canStart:(track,target)=>target===track||target.parentElement===track||target.matches('img')&&target.parentElement?.parentElement===track,
+   origin:track=>({startIndex:legacyCarouselState.get(track.parentElement).position()}),
+   prepare:(track,state)=>carouselDragIndex(state.startIndex,state.startIndex,state.dx,track.getBoundingClientRect().width,track.ownerDocument.defaultView?.getComputedStyle(track).direction==='rtl'),
+   settle:(track,state,cancelled,desired)=>{if(!cancelled)legacyCarouselState.get(track.parentElement)?.show(desired)}
+  });
+  controllers={rotation,drag};legacyCarouselControllers.set(root,controllers);
  }
   for(const host of root.querySelectorAll('[data-structured-gallery]')){
   if(host.dataset.activated)continue;host.dataset.activated='1';

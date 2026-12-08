@@ -1,13 +1,15 @@
 // EDT-040 M2: finite, typed per-node keyframes. Native Web Animations only.
 // Inspired by Motion v12.23.24's MIT-licensed WAAPI offset/timing adapter;
-// this implementation deliberately has no dependency, fill retention or repeats.
+// this implementation deliberately has no dependency, retained fill or unbounded repeats.
 const DEVICES = Object.freeze(['desktop', 'tablet', 'mobile']);
 const own = (value, key) => Object.hasOwn(value, key);
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
   (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null));
 const exact = (value, keys) => record(value) && Reflect.ownKeys(value).every(key => keys.includes(key)) &&
-  keys.every(key => own(value, key) && Object.getOwnPropertyDescriptor(value, key)?.get === undefined &&
-    Object.getOwnPropertyDescriptor(value, key)?.set === undefined);
+  keys.every(key => {
+    const descriptor=Object.getOwnPropertyDescriptor(value,key);
+    return descriptor?.enumerable===true && own(descriptor,'value');
+  });
 const number = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 const integer = (value, min, max) => Number.isInteger(value) && number(value, min, max);
 const clone = value => structuredClone(value);
@@ -17,6 +19,8 @@ export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8
 export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom']);
 export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress']);
 export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
+export const MOTION_PLAYBACK_DIRECTIONS = Object.freeze(['normal','reverse','alternate','alternate-reverse']);
+export const MOTION_MAX_ITERATIONS = 4;
 export const MOTION_REPLAY_LIMITS = Object.freeze({ maxStarts:4, minInterval:2000 });
 export const MOTION_SCROLL_RANGE_DEFAULTS = Object.freeze({ start:90, end:20 });
 export const MOTION_SCROLL_MIN_SPAN = 10;
@@ -32,6 +36,19 @@ const FRAME_KEYS = ['offset', ...MOTION_KEYFRAME_TRACKS.map(track => track.key)]
 const TIMELINE_KEYS = ['trigger', 'duration', 'delay', 'easing', 'frames'];
 const CURVE_KEYS = ['x1','y1','x2','y2'];
 const validCurve = curve => exact(curve,CURVE_KEYS) && CURVE_KEYS.every(key=>number(curve[key],0,1));
+const validSegment = segment => {
+  const custom=record(segment)&&Object.getOwnPropertyDescriptor(segment,'easing')?.value==='custom';
+  return exact(segment,custom?['easing','curve']:['easing']) &&
+    MOTION_KEYFRAME_EASINGS.includes(segment.easing) && (!custom||validCurve(segment.curve));
+};
+const validPlayback = playback => exact(playback,['iterations','direction']) &&
+  integer(playback.iterations,1,MOTION_MAX_ITERATIONS) && MOTION_PLAYBACK_DIRECTIONS.includes(playback.direction);
+const playbackOf = timeline => own(timeline,'playback') ? timeline.playback : {iterations:1,direction:'normal'};
+const activeDuration = timeline => timeline.duration*playbackOf(timeline).iterations;
+const reversedIteration = (direction,index) => direction==='reverse'||(direction==='alternate'&&index%2===1)||(direction==='alternate-reverse'&&index%2===0);
+const usesSegments = timeline => timeline.frames.some(frame=>own(frame,'segment'));
+const easingCss = setting => setting.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>setting.curve[key]).join(',')})` : setting.easing;
+
 const validScrollRange = range => exact(range, ['start','end']) && integer(range.start,0,100) && integer(range.end,0,100) && range.start-range.end>=MOTION_SCROLL_MIN_SPAN;
 const SCOPE_KEYS = ['version', ...DEVICES];
 export const neutralMotionFrame = offset => ({ offset, ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, track.neutral])) });
@@ -46,13 +63,15 @@ export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'trigger')?.value === 'scroll-progress';
   const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
-  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[])];
+  const playback = record(timeline)&&own(timeline,'playback');
+  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[]), ...(playback?['playback']:[])];
   if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
   if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
+  if (playback && (scroll||!validPlayback(timeline.playback)||activeDuration(timeline)>MOTION_KEYFRAME_LIMITS.maxDuration)) fail('a lejátszás legfeljebb 4 ismétlés és összesen 2000 ms; görgetéshez kötve nincs ismétlés vagy irányváltás.');
   if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
   const frames = timeline.frames;
   if (!Array.isArray(frames) || frames.length < MOTION_KEYFRAME_LIMITS.minFrames || frames.length > MOTION_KEYFRAME_LIMITS.maxFrames ||
@@ -61,7 +80,9 @@ export function validateMotionTimeline(timeline) {
         !own(frames, key) || !own(Object.getOwnPropertyDescriptor(frames, key), 'value'))) fail('2–8 kulcskocka szükséges.');
   let previous = -1;
   for (const [index, frame] of frames.entries()) {
-    if (!exact(frame, FRAME_KEYS) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    const segment=record(frame)&&own(frame,'segment');
+    if (!exact(frame,segment?[...FRAME_KEYS,'segment']:FRAME_KEYS) || !integer(frame.offset, 0, 100) || frame.offset <= previous) fail('a százalékos pozíciók legyenek egyediek és növekvők.');
+    if (segment&&(index===frames.length-1||!validSegment(frame.segment))) fail('a szegmensgörbe csak egy következő kulcskockához tartozhat, és csak ellenőrzött időzítésből állhat.');
     previous = frame.offset;
     if ((index === 0 && frame.offset !== 0) || (index === frames.length - 1 && frame.offset !== 100)) fail('0% és 100% végpont szükséges.');
     for (const track of MOTION_KEYFRAME_TRACKS) {
@@ -70,7 +91,17 @@ export function validateMotionTimeline(timeline) {
       if (index === frames.length - 1 && frame[track.key] !== track.neutral) fail('a 100%-os végpont maradjon semleges.');
     }
   }
+  // No reversed final iteration may end at a non-neutral first frame.
+  // This avoids a visible jump to the authored style when the no-fill effect ends.
+  const {iterations,direction}=playbackOf(timeline);
+  if(reversedIteration(direction,iterations-1)&&MOTION_KEYFRAME_TRACKS.some(track=>frames[0][track.key]!==track.neutral))
+    fail('a visszafelé befejeződő lejátszáshoz a 0%-os kezdő állapotnak is semlegesnek kell lennie.');
   return true;
+}
+
+export function motionActiveDuration(timeline){
+  validateMotionTimeline(timeline);
+  return activeDuration(timeline);
 }
 
 // Frame structure edits preserve both endpoint anchors and all track values.
@@ -105,6 +136,11 @@ export function editMotionFrame(timeline, operation, index) {
     const frame = neutralMotionFrame(offset);
     for (const track of MOTION_KEYFRAME_TRACKS) frame[track.key] = operation === 'duplicate-after' ? left[track.key] :
       Math.round((left[track.key] + (right[track.key] - left[track.key]) * ((offset - left.offset) / (right.offset - left.offset))) * 100) / 100;
+    // The curve is attached to the outgoing segment of a frame, rather than
+    // a mutable array index. Both resulting outgoing segments inherit the
+    // left frame's explicit easing; the interpolated track value is linear
+    // in the authored percentage (not sampled from a transient effect).
+    if(own(left,'segment'))frame.segment=clone(left.segment);
     frames.splice(++index, 0, frame);
   } else if (operation === 'remove') {
     frames.splice(index, 1); index = Math.min(index, frames.length - 1);
@@ -181,8 +217,13 @@ export function motionAnimationFrames(timeline, baseline = {}) {
   // accept computed 2D/3D matrices; individual CSS translate/rotate/scale remain
   // untouched and the animation is removed at rest.
   const baseTransform = typeof baseline.transform === 'string' && /^matrix(?:3d)?\([\d.,+eE\s-]+\)$/.test(baseline.transform) ? `${baseline.transform} ` : '';
-  return timeline.frames.map(frame => {
+  const perSegment=usesSegments(timeline);
+  return timeline.frames.map((frame,index) => {
     const out = { offset: frame.offset / 100 };
+    // Preserve all previously authored global timing as-is when no overrides
+    // exist. With an explicit outgoing curve, the WAAPI effect clock is linear
+    // and each segment receives exactly one (override or default) easing.
+    if(perSegment&&index<timeline.frames.length-1)out.easing=easingCss(own(frame,'segment')?frame.segment:timeline);
     if (hasOpacity) out.opacity = baseOpacity * frame.opacity;
     if (hasTransform) out.transform = `${baseTransform}translate(${frame.x}px, ${frame.y}px) rotate(${frame.rotate}deg) scale(${frame.scale})`;
     return out;
@@ -191,7 +232,44 @@ export function motionAnimationFrames(timeline, baseline = {}) {
 // CSS easing is constructed only from the typed, bounded numeric points.
 export function motionTimelineEasing(timeline) {
   validateMotionTimeline(timeline);
-  return timeline.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>timeline.curve[key]).join(',')})` : timeline.easing;
+  return usesSegments(timeline)?'linear':easingCss(timeline);
+}
+// Nominal keyframe offsets land at non-linear effect times in legacy global
+// easing mode. Solve the bounded monotonic cubic's output for its parameter,
+// then read the corresponding time. Explicit segments already use a linear
+// effect clock. All endpoints are exact; no parsed/arbitrary CSS is involved.
+const PRESET_CURVES=Object.freeze({
+  ease:[.25,.1,.25,1],'ease-in':[.42,0,1,1],'ease-out':[0,0,.58,1],
+  'ease-in-out':[.42,0,.58,1],'cubic-bezier(0.22,1,0.36,1)':[.22,1,.36,1]
+});
+const curveAxis=(t,a,b)=>3*(1-t)*(1-t)*t*a+3*(1-t)*t*t*b+t*t*t;
+function markerProgress(timeline,offset){
+  if(offset===0||offset===100||usesSegments(timeline)||timeline.easing==='linear')return offset/100;
+  const [x1,y1,x2,y2]=timeline.easing==='custom'?CURVE_KEYS.map(key=>timeline.curve[key]):PRESET_CURVES[timeline.easing];
+  let low=0,high=1;
+  for(let i=0;i<32;i++){
+    const t=(low+high)/2;
+    if(curveAxis(t,y1,y2)<offset/100)low=t;else high=t;
+  }
+  return curveAxis((low+high)/2,x1,x2);
+}
+export function motionTimelineMarkers(timeline){
+  validateMotionTimeline(timeline);
+  const {iterations,direction}=playbackOf(timeline),markers=[];
+  for(let iteration=0;iteration<iterations;iteration++){
+    const reversed=reversedIteration(direction,iteration);
+    const frames=reversed?[...timeline.frames].reverse():timeline.frames;
+    for(const [index,frame] of frames.entries()){
+      // At an internal boundary the native clock has entered the next
+      // iteration. Expose that single seekable marker rather than two
+      // contradictory offsets at the same instant.
+      if(index===frames.length-1&&iteration<iterations-1)continue;
+      const progress=markerProgress(timeline,frame.offset);
+      const time=timeline.delay+timeline.duration*(iteration+(reversed?1-progress:progress));
+      markers.push({offset:frame.offset,time,...(iterations>1?{iteration:iteration+1}:{})});
+    }
+  }
+  return markers;
 }
 const mediaQuery = element => element?.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
 export function playMotionKeyframes(element, timeline) {
@@ -202,7 +280,7 @@ export function playMotionKeyframes(element, timeline) {
     const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform });
     if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
     const animation = element.animate(frames, { duration: timeline.duration, delay: timeline.delay,
-      easing: motionTimelineEasing(timeline), iterations: 1, direction: 'normal', fill: 'none' });
+      easing: motionTimelineEasing(timeline), ...playbackOf(timeline), fill: 'none' });
     return animation;
   } catch { return null; }
 }
@@ -216,7 +294,7 @@ export function seekMotionKeyframeAnimation(animation, timeline, percent) {
   try {
     validateMotionTimeline(timeline);
     animation.pause();
-    animation.currentTime = timeline.delay + timeline.duration * percent / 100;
+    animation.currentTime = timeline.delay + activeDuration(timeline) * percent / 100;
     return true;
   } catch { return false; }
 }
@@ -224,7 +302,7 @@ export function motionKeyframeProgress(animation, timeline) {
   if (!animation || typeof animation.currentTime !== 'number' || !Number.isFinite(animation.currentTime)) return 0;
   try {
     validateMotionTimeline(timeline);
-    return Math.max(0, Math.min(100, Math.round((animation.currentTime - timeline.delay) / timeline.duration * 100)));
+    return Math.max(0, Math.min(100, Math.round((animation.currentTime - timeline.delay) / activeDuration(timeline) * 100)));
   } catch { return 0; }
 }
 
@@ -409,7 +487,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
         // document. Enforce a cooldown and a per-mount finite start budget.
         const time=entry.time;
         if(!runnable()||!Number.isFinite(time)||time<0||replay.starts>=MOTION_REPLAY_LIMITS.maxStarts||
-          time-replay.lastStart<Math.max(MOTION_REPLAY_LIMITS.minInterval,replay.timeline.delay+replay.timeline.duration))continue;
+          time-replay.lastStart<Math.max(MOTION_REPLAY_LIMITS.minInterval,replay.timeline.delay+activeDuration(replay.timeline)))continue;
         if(start(entry.target,replay.timeline)){replay.starts++;replay.lastStart=time;}
       }
     }, { threshold: 0 }); } catch { observer=null; }
@@ -439,7 +517,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   }
   // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
   // Capturing scroll also handles nested native scroll containers.
-  if(scrollEntries.size||replayEntries.size){
+  if(scrollEntries.size||replayEntries.size||pending.size||active.size){
     win?.addEventListener?.('pagehide',onPageHide);
     win?.addEventListener?.('pageshow',onPageShow);
   }

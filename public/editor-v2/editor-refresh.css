@@ -1042,3 +1042,9 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .form-inspector-history .form-inspector-history-list button{white-space:normal;overflow-wrap:anywhere;text-align:start;min-height:44px}
 .form-inspector-history .form-inspector-submission dl{grid-template-columns:minmax(0,1fr)}
 .form-inspector-history dl dt{font-weight:700;overflow-wrap:anywhere}
+
+.form-inspector-field-selection{min-height:44px;min-width:0;overflow-wrap:anywhere;cursor:pointer}.form-inspector-field-selection input{flex:0 0 auto}.form-inspector-group-actions{display:grid;min-width:0;gap:8px}.form-inspector-group-actions .form-inspector-field-order-actions button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}.form-inspector-group-actions p{margin:0}
+
+/* Transient native Rich Text range preview; never part of rendered content. */
+.richtext-editor-surface [data-richtext-table-range="selected"]{outline:2px solid #8f9cff;outline-offset:-2px}
+.richtext-editor-surface [data-richtext-table-range="start"]{outline:3px solid #79e1aa;outline-offset:-3px}

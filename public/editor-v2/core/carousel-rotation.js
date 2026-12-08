@@ -41,13 +41,17 @@ function visibleInViewport(track,view){
  * Detached tracks are stopped immediately on refresh and remain stopped if
  * subsequently restored. New unrelated tracks always start from authored
  * settings. Editor/draft previews start paused and require an explicit Play. */
-export function createCarouselRotationController(root,{figures,position,scrollTo,updateStatus,editor=false}){
+export function createCarouselRotationController(root,{figures,position,scrollTo,updateStatus,editor=false,adapter={}}){
+  const api={trackSelector,buttonFor,trackForButton,trackForInteraction,
+    statusFor:track=>controlsFor(track)?.querySelector('[data-carousel-status]'),
+    entered:track=>[track,pillsFor(track),controlsFor(track)].some(el=>el?.matches(':hover,:focus-within')),
+    wraps:track=>track.dataset.carouselWrap==='1',...adapter};
   const doc=root.ownerDocument,view=doc?.defaultView;
   if(!view||typeof view.setTimeout!=='function')return {refresh(){},stop(){}};
   const media=view.matchMedia?.('(prefers-reduced-motion: reduce)');
   const states=new WeakMap();let mounted=new Set();
   const isReduced=()=>Boolean(media?.matches);
-  const attached=state=>state.track.isConnected&&root.contains(state.track)&&buttonFor(state.track)===state.button&&
+  const attached=state=>state.track.isConnected&&root.contains(state.track)&&api.buttonFor(state.track)===state.button&&
     state.track.dataset.carouselRotate===state.seconds&&figures(state.track).length>1;
   const paint=state=>{
     const reduced=isReduced();
@@ -56,7 +60,7 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
     if(state.button.textContent!==label)state.button.textContent=label;
     // Automatic changes should not flood a screen reader with live updates.
     // Manual navigation switches the region back to the existing polite mode.
-    controlsFor(state.track)?.querySelector('[data-carousel-status]')?.setAttribute('aria-live',state.running?'off':'polite');
+    api.statusFor(state.track)?.setAttribute('aria-live',state.running?'off':'polite');
     state.track.toggleAttribute('data-carousel-rotating',state.running);
   };
   const clear=state=>{if(state.timer!==null){view.clearTimeout(state.timer);state.timer=null}};
@@ -71,7 +75,7 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
       if(visibleInViewport(state.track,view)){
         const slides=figures(state.track),index=position(state.track,slides),last=slides.length-1;
         if(!Number.isInteger(index)||index<0||index>last){halt(state);return}
-        if(index===last&&state.track.dataset.carouselWrap!=='1'){halt(state);return}
+        if(index===last&&!api.wraps(state.track)){halt(state);return}
         // Wrap is an instant jump rather than a sweep across every slide.
         scrollTo(state.track,index===last?0:index+1,{instant:index===last,automatic:true});
         updateStatus(state.track);
@@ -82,17 +86,16 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
   const play=(state,{explicit=false}={})=>{
     if(isReduced()||doc.hidden||!attached(state)){halt(state);return}
     state.running=true;paint(state);
-    if(explicit&&state.track.dataset.carouselWrap!=='1'){
+    if(explicit&&!api.wraps(state.track)){
       const slides=figures(state.track);
       if(position(state.track,slides)===slides.length-1){scrollTo(state.track,0,{instant:true,automatic:true});updateStatus(state.track)}
     }
     schedule(state);
   };
-  const entered=state=>[state.track,pillsFor(state.track),controlsFor(state.track)].some(el=>el?.matches(':hover,:focus-within'));
   const refresh=()=>{
     const next=new Set();
-    for(const track of root.querySelectorAll(trackSelector)){
-      const button=buttonFor(track),seconds=track.dataset.carouselRotate;
+    for(const track of root.querySelectorAll(api.trackSelector)){
+      const button=api.buttonFor(track),seconds=track.dataset.carouselRotate;
       if(!button||!allowedSeconds(seconds)||figures(track).length<2)continue;
       let state=states.get(track);
       if(state&&(state.button!==button||state.seconds!==seconds)){halt(state);state=null}
@@ -100,7 +103,7 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
         state={track,button,seconds,running:false,timer:null};states.set(track,state);
         // The markup explicitly identifies preview/editor contexts, which
         // must never start unless a user presses the Play control.
-        if(!editor&&track.dataset.carouselRotateManual!=='1'&&!entered(state))play(state);
+        if(!editor&&track.dataset.carouselRotateManual!=='1'&&!api.entered(state.track))play(state);
       }
       if(isReduced()||doc.hidden)halt(state);else paint(state);
       next.add(track);
@@ -110,13 +113,13 @@ export function createCarouselRotationController(root,{figures,position,scrollTo
   };
   const stopAll=()=>{for(const track of mounted)stop(track)};
   root.addEventListener('click',event=>{
-    const button=event.target?.closest?.(buttonSelector),track=button&&trackForButton(button);
+    const button=event.target?.closest?.(buttonSelector),track=button&&api.trackForButton(button);
     if(!track||!root.contains(track)||button.disabled)return;
     const state=states.get(track);if(!state)return;
     if(state.running)halt(state);else play(state,{explicit:true});
   });
   const stopInteraction=event=>{
-    const track=trackForInteraction(event.target);
+    const track=api.trackForInteraction(event.target);
     if(track&&root.contains(track))stop(track);
   };
   // The rotation button itself is excluded so pointing/focusing it does not
