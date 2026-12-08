@@ -1,0 +1,809 @@
+{
+  "commit": "dee331e1e56a70e9dfa25b31fea4067588eb8413",
+  "checked_at": "2026-12-08T15:30:51.245190+00:00",
+  "health": {
+    "status": 200,
+    "body": "{\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}"
+  },
+  "source_checked": 107,
+  "source_matched": 107,
+  "hashes": [
+    {
+      "path": "public/assets/admin-forms.js",
+      "status": 200,
+      "expected_sha256": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+      "actual_sha256": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-media-integrity.js",
+      "status": 200,
+      "expected_sha256": "c2033b8ff7b51ba8c114a098635ccfc5f12edfb8413867408f60974598dce8c4",
+      "actual_sha256": "c2033b8ff7b51ba8c114a098635ccfc5f12edfb8413867408f60974598dce8c4",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-media-retention-actions.js",
+      "status": 200,
+      "expected_sha256": "249bdf9033b6b7dba6f045a5ed2abd1c41c6060379380c583505f64cf4fdbd77",
+      "actual_sha256": "249bdf9033b6b7dba6f045a5ed2abd1c41c6060379380c583505f64cf4fdbd77",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-media.js",
+      "status": 200,
+      "expected_sha256": "2c2e708fee667d46ad0b760875f91a4e8a2a7442acc36bcb7d4962889c939392",
+      "actual_sha256": "2c2e708fee667d46ad0b760875f91a4e8a2a7442acc36bcb7d4962889c939392",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-tenant-chatbot.css",
+      "status": 200,
+      "expected_sha256": "5e5222dc4019d861e0b11e84749325c8229c1227072538469bfac2f8b26114f3",
+      "actual_sha256": "5e5222dc4019d861e0b11e84749325c8229c1227072538469bfac2f8b26114f3",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-tenant-chatbot.js",
+      "status": 200,
+      "expected_sha256": "5b20047a9ee52a5ab57b8c0ee88d270f14810125f076c259acbed30777ff2796",
+      "actual_sha256": "5b20047a9ee52a5ab57b8c0ee88d270f14810125f076c259acbed30777ff2796",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-tenant-home.js",
+      "status": 200,
+      "expected_sha256": "00b4e1ce49e690caaf5703633d627bd84a76d4d3840194a295b2d7505178c500",
+      "actual_sha256": "00b4e1ce49e690caaf5703633d627bd84a76d4d3840194a295b2d7505178c500",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-tenant-twitch.css",
+      "status": 200,
+      "expected_sha256": "fbb21d51f1b94c98904da1a4600d8cb4d9910a9b65a4a3db7d717af75eaca719",
+      "actual_sha256": "fbb21d51f1b94c98904da1a4600d8cb4d9910a9b65a4a3db7d717af75eaca719",
+      "match": true
+    },
+    {
+      "path": "public/assets/admin-tenant-twitch.js",
+      "status": 200,
+      "expected_sha256": "a17a9a358b2520eb73e645633921fca60c63f9eac33c96448c6be5c261b2361b",
+      "actual_sha256": "a17a9a358b2520eb73e645633921fca60c63f9eac33c96448c6be5c261b2361b",
+      "match": true
+    },
+    {
+      "path": "public/assets/page-renderer.js",
+      "status": 200,
+      "expected_sha256": "d285c6e76344b27e021b8f79afb9d897ecf0d11397a5d2fe5d4b0e50ffbfa942",
+      "actual_sha256": "d285c6e76344b27e021b8f79afb9d897ecf0d11397a5d2fe5d4b0e50ffbfa942",
+      "match": true
+    },
+    {
+      "path": "public/assets/sanci-home-next.js",
+      "status": 200,
+      "expected_sha256": "3b74de340b8deeb848451fcc1a67c45f69e2cb9389ad130849b0013c2d9e0ecb",
+      "actual_sha256": "3b74de340b8deeb848451fcc1a67c45f69e2cb9389ad130849b0013c2d9e0ecb",
+      "match": true
+    },
+    {
+      "path": "public/assets/sanci-native-polish.js",
+      "status": 200,
+      "expected_sha256": "7b049e98fab6ce29568c7e80fab4118065ace80120fd7e8730528ad415915159",
+      "actual_sha256": "7b049e98fab6ce29568c7e80fab4118065ace80120fd7e8730528ad415915159",
+      "match": true
+    },
+    {
+      "path": "public/assets/sanci-schedule-spotlight.js",
+      "status": 200,
+      "expected_sha256": "fd3f6ecef5759360f07f41337e780910d0bc70a6aac3618e0b0c2f53facb76b5",
+      "actual_sha256": "fd3f6ecef5759360f07f41337e780910d0bc70a6aac3618e0b0c2f53facb76b5",
+      "match": true
+    },
+    {
+      "path": "public/assets/sanci-watch.js",
+      "status": 200,
+      "expected_sha256": "5627981969b7a3e52deb3fd484a7ba28028a1335f1012ec53725333fe7b60e8e",
+      "actual_sha256": "5627981969b7a3e52deb3fd484a7ba28028a1335f1012ec53725333fe7b60e8e",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/app.js",
+      "status": 200,
+      "expected_sha256": "1995bb93823ecf10517756e756ac0fee2ba381aa10625cf270ac18940e39b714",
+      "actual_sha256": "1995bb93823ecf10517756e756ac0fee2ba381aa10625cf270ac18940e39b714",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/command-palette.css",
+      "status": 200,
+      "expected_sha256": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+      "actual_sha256": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/authored-content.js",
+      "status": 200,
+      "expected_sha256": "c34fe547332bfdb440f571c1834e804ca9ff74d8bbb8f81d923795c95504c5f0",
+      "actual_sha256": "c34fe547332bfdb440f571c1834e804ca9ff74d8bbb8f81d923795c95504c5f0",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/authored-live-content.js",
+      "status": 200,
+      "expected_sha256": "1218b5b717fde9c12c173b4aef9868e8afac5d87295b1dcb1f5359c354595a2a",
+      "actual_sha256": "1218b5b717fde9c12c173b4aef9868e8afac5d87295b1dcb1f5359c354595a2a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/background-asset.js",
+      "status": 200,
+      "expected_sha256": "ef382dfad2e53f1127ba376118e754a50cc2cd8cff81955557b8a0d7aff6422a",
+      "actual_sha256": "ef382dfad2e53f1127ba376118e754a50cc2cd8cff81955557b8a0d7aff6422a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/canvas-alignment-account.js",
+      "status": 200,
+      "expected_sha256": "7660a9948b85bb8b21f2f84980dfe81372369ddae8712ef2450dd7b478801feb",
+      "actual_sha256": "7660a9948b85bb8b21f2f84980dfe81372369ddae8712ef2450dd7b478801feb",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/canvas-engine.js",
+      "status": 200,
+      "expected_sha256": "3ebce6bb2aafee91904f86c67f580f0f4080e91a0d85e48d350145b498c89d6c",
+      "actual_sha256": "3ebce6bb2aafee91904f86c67f580f0f4080e91a0d85e48d350145b498c89d6c",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/capability-matrix.js",
+      "status": 200,
+      "expected_sha256": "421d55f6fffb1dbdd02e8b4660a38e6fd00ac506ce7062d27999ef9efa1c53b8",
+      "actual_sha256": "421d55f6fffb1dbdd02e8b4660a38e6fd00ac506ce7062d27999ef9efa1c53b8",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/carousel-rotation.js",
+      "status": 200,
+      "expected_sha256": "a8414d95c5f5a52ac5d7d4bbf552218369b56bf376b7ab566a3a2f1905ebbebb",
+      "actual_sha256": "a8414d95c5f5a52ac5d7d4bbf552218369b56bf376b7ab566a3a2f1905ebbebb",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/commands.js",
+      "status": 200,
+      "expected_sha256": "dbbc9815c7d23df8e818705cda063ef88ca3fe9374c24c8a9a4cafa513e75652",
+      "actual_sha256": "dbbc9815c7d23df8e818705cda063ef88ca3fe9374c24c8a9a4cafa513e75652",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.d.ts",
+      "status": 200,
+      "expected_sha256": "d486499d5efec51333465d44bed220273115488110b17552f644fd066033a986",
+      "actual_sha256": "d486499d5efec51333465d44bed220273115488110b17552f644fd066033a986",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.js",
+      "status": 200,
+      "expected_sha256": "7c3f5e4ba007d6a0c8dd51c8977db4897d1ae9912429bc3634170a3cdd062833",
+      "actual_sha256": "7c3f5e4ba007d6a0c8dd51c8977db4897d1ae9912429bc3634170a3cdd062833",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/content-profiles.js",
+      "status": 200,
+      "expected_sha256": "8df8314c63a68b39ef3c86a83170fcd7dc1c7f68550f91f8898f117fc967aeb1",
+      "actual_sha256": "8df8314c63a68b39ef3c86a83170fcd7dc1c7f68550f91f8898f117fc967aeb1",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/design-audit.js",
+      "status": 200,
+      "expected_sha256": "b112634c59bc27868bc634c8d64055a9d2aa026d34f09577788dd94ba15a6fde",
+      "actual_sha256": "b112634c59bc27868bc634c8d64055a9d2aa026d34f09577788dd94ba15a6fde",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/design-system/block-catalog.js",
+      "status": 200,
+      "expected_sha256": "8f318aa1936871ccd8d303c1dde6801c45e13a0a7b6a4b1ad298f7c87e5b6993",
+      "actual_sha256": "8f318aa1936871ccd8d303c1dde6801c45e13a0a7b6a4b1ad298f7c87e5b6993",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/design-system/template-catalog.js",
+      "status": 200,
+      "expected_sha256": "9636dc18ca0c6f5ee29a444359bc2cc2bdb9140cdc3af9c746a89cbfcb0ad91d",
+      "actual_sha256": "9636dc18ca0c6f5ee29a444359bc2cc2bdb9140cdc3af9c746a89cbfcb0ad91d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/editor-blocks.js",
+      "status": 200,
+      "expected_sha256": "4cd1c0173da073eb06b89bb3de784031f913e2659edfd8e915d49e2fd936a458",
+      "actual_sha256": "4cd1c0173da073eb06b89bb3de784031f913e2659edfd8e915d49e2fd936a458",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/editor-templates.js",
+      "status": 200,
+      "expected_sha256": "dd649d03be6f2500c1066d8d91b41f9b6d06fdff10204a5e42d2273945ecf13b",
+      "actual_sha256": "dd649d03be6f2500c1066d8d91b41f9b6d06fdff10204a5e42d2273945ecf13b",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/element-content.js",
+      "status": 200,
+      "expected_sha256": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+      "actual_sha256": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/element-insertion.js",
+      "status": 200,
+      "expected_sha256": "ed34778fd570cb8b533ad8b5d6648a691392e778b04fa1132ebbf5d8b1ba0b04",
+      "actual_sha256": "ed34778fd570cb8b533ad8b5d6648a691392e778b04fa1132ebbf5d8b1ba0b04",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/inspector-style-contract.d.ts",
+      "status": 200,
+      "expected_sha256": "d1e23cdedb1f4be032d3a24019ed65341950e6e10a4d5ac772f2ebc302c18fcb",
+      "actual_sha256": "d1e23cdedb1f4be032d3a24019ed65341950e6e10a4d5ac772f2ebc302c18fcb",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/inspector-style-contract.js",
+      "status": 200,
+      "expected_sha256": "967f809b80d6c6497773d43bda9da0f6e50b3e86aeca6ff4866fbb6890e66b31",
+      "actual_sha256": "967f809b80d6c6497773d43bda9da0f6e50b3e86aeca6ff4866fbb6890e66b31",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/layer-drop.js",
+      "status": 200,
+      "expected_sha256": "b224ddce0102e099bba0629d5f816227b59cfee2d2f8c1c0e511932f1343f649",
+      "actual_sha256": "b224ddce0102e099bba0629d5f816227b59cfee2d2f8c1c0e511932f1343f649",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/layer-selection.js",
+      "status": 200,
+      "expected_sha256": "2e07eab502fd6c1ef2435049c0234711c12da33d12019096c492e58541732980",
+      "actual_sha256": "2e07eab502fd6c1ef2435049c0234711c12da33d12019096c492e58541732980",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/layout-presets.js",
+      "status": 200,
+      "expected_sha256": "27e5d580aaa4515508f4f3847277c3d3ce5a771e289386b637663fb300171a64",
+      "actual_sha256": "27e5d580aaa4515508f4f3847277c3d3ce5a771e289386b637663fb300171a64",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/legacy-media-source.js",
+      "status": 200,
+      "expected_sha256": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+      "actual_sha256": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/local-draft-recovery.js",
+      "status": 200,
+      "expected_sha256": "7ccd09236d9c786d36df7b0d7c590f72f5cb5993d1229ee8e052cf22672d9457",
+      "actual_sha256": "7ccd09236d9c786d36df7b0d7c590f72f5cb5993d1229ee8e052cf22672d9457",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/media-reference-navigation.js",
+      "status": 200,
+      "expected_sha256": "486dcc793b246cc027597a82f8487735ae370725744b99bf14df0d98d64b30a6",
+      "actual_sha256": "486dcc793b246cc027597a82f8487735ae370725744b99bf14df0d98d64b30a6",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/media-reference-replacement.js",
+      "status": 200,
+      "expected_sha256": "444ea894c33b43c0b893dc67cd7bb6e80b6ff0e398e84c35302d14fa7c699203",
+      "actual_sha256": "444ea894c33b43c0b893dc67cd7bb6e80b6ff0e398e84c35302d14fa7c699203",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-batch.js",
+      "status": 200,
+      "expected_sha256": "1b95e1ae1f2c662d45d1d2b72a7167bf980859226ff568f07e1657a762297a70",
+      "actual_sha256": "1b95e1ae1f2c662d45d1d2b72a7167bf980859226ff568f07e1657a762297a70",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-keyframes.d.ts",
+      "status": 200,
+      "expected_sha256": "8915ae54926181acc31addfeb9f0acc4cd3666100481138000ac9241add17a38",
+      "actual_sha256": "8915ae54926181acc31addfeb9f0acc4cd3666100481138000ac9241add17a38",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-keyframes.js",
+      "status": 200,
+      "expected_sha256": "3d87ee9b889775918a0984ee3a5b22e02d8c4a67e0624579a0a870b4c31fa840",
+      "actual_sha256": "3d87ee9b889775918a0984ee3a5b22e02d8c4a67e0624579a0a870b4c31fa840",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-style.js",
+      "status": 200,
+      "expected_sha256": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+      "actual_sha256": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/node-clipboard.js",
+      "status": 200,
+      "expected_sha256": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+      "actual_sha256": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/page-interactions.js",
+      "status": 200,
+      "expected_sha256": "ab949ec82de237eaeebe1ad958b439e4c46cbb9019c710c774ce10e136bd9689",
+      "actual_sha256": "ab949ec82de237eaeebe1ad958b439e4c46cbb9019c710c774ce10e136bd9689",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/page-text-replace.js",
+      "status": 200,
+      "expected_sha256": "34253106578ca256e82d32eda7d4fe5660b559bf1a37f4b21f3db8bdd0f4045c",
+      "actual_sha256": "34253106578ca256e82d32eda7d4fe5660b559bf1a37f4b21f3db8bdd0f4045c",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/property-registry.js",
+      "status": 200,
+      "expected_sha256": "468c8b170ab3b2cab546a75f01e73914af891ce18737df31075b7375dd6d1083",
+      "actual_sha256": "468c8b170ab3b2cab546a75f01e73914af891ce18737df31075b7375dd6d1083",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/property-values.js",
+      "status": 200,
+      "expected_sha256": "f5b8a9ecf9334085a1f8f2d3aab08c586b2242794086c853e439b929d12fc983",
+      "actual_sha256": "f5b8a9ecf9334085a1f8f2d3aab08c586b2242794086c853e439b929d12fc983",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/publication-recovery.js",
+      "status": 200,
+      "expected_sha256": "b44dceefb6e649fd08725f1bd95d5cf7adb3539c7e1c64398e2bd9bd458bc32f",
+      "actual_sha256": "b44dceefb6e649fd08725f1bd95d5cf7adb3539c7e1c64398e2bd9bd458bc32f",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-engine.js",
+      "status": 200,
+      "expected_sha256": "ccb5ad7ac960414b5534bac35108ffb84f42849d9a9d49cbdb77b5ff80f57d19",
+      "actual_sha256": "ccb5ad7ac960414b5534bac35108ffb84f42849d9a9d49cbdb77b5ff80f57d19",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-import.js",
+      "status": 200,
+      "expected_sha256": "c6cd00a5771a0acede3ff6d56fbbd193f551935b45cd865e7b7102048e5f3fa5",
+      "actual_sha256": "c6cd00a5771a0acede3ff6d56fbbd193f551935b45cd865e7b7102048e5f3fa5",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-links.js",
+      "status": 200,
+      "expected_sha256": "cd6cf8fcc676820a1e53dadfc2803fb4a89a221153fea53cfd4de7c358674855",
+      "actual_sha256": "cd6cf8fcc676820a1e53dadfc2803fb4a89a221153fea53cfd4de7c358674855",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-paste.js",
+      "status": 200,
+      "expected_sha256": "650053fa3608ebc87b7e38a003e47b0e31859014cc0540b0fe4dea939620f179",
+      "actual_sha256": "650053fa3608ebc87b7e38a003e47b0e31859014cc0540b0fe4dea939620f179",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-table-operations.js",
+      "status": 200,
+      "expected_sha256": "afabf0e18e0fb4a167d991f6bbd68a1e08c40e2ea305d55b98191d513b8ec1b6",
+      "actual_sha256": "afabf0e18e0fb4a167d991f6bbd68a1e08c40e2ea305d55b98191d513b8ec1b6",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/sanci-native-templates.js",
+      "status": 200,
+      "expected_sha256": "ca23579257634091e0d03eb43a5e7e6833c0c5229660954c4c2680004658982a",
+      "actual_sha256": "ca23579257634091e0d03eb43a5e7e6833c0c5229660954c4c2680004658982a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/sanci-site-shell.js",
+      "status": 200,
+      "expected_sha256": "36822867e5cc50ba6a5c61c27cfe0c56c6b13d8ac9bfb98991858b76adeb8ea6",
+      "actual_sha256": "36822867e5cc50ba6a5c61c27cfe0c56c6b13d8ac9bfb98991858b76adeb8ea6",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/schedule-preview.js",
+      "status": 200,
+      "expected_sha256": "44f34166c2ec37dac85be1aa1382ad1735a10ddf1cfea9b49e0775bbdb51044a",
+      "actual_sha256": "44f34166c2ec37dac85be1aa1382ad1735a10ddf1cfea9b49e0775bbdb51044a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/schema.js",
+      "status": 200,
+      "expected_sha256": "abb8578c6148bc009a95f77b8d972756416f023cfe2897bde8d5730408d68644",
+      "actual_sha256": "abb8578c6148bc009a95f77b8d972756416f023cfe2897bde8d5730408d68644",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/shared-motion-timeline.js",
+      "status": 200,
+      "expected_sha256": "bd3852d531657c96bfa566f18bcc48442a79e0e01513ec904d6700b9b035cb13",
+      "actual_sha256": "bd3852d531657c96bfa566f18bcc48442a79e0e01513ec904d6700b9b035cb13",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/state-styles.js",
+      "status": 200,
+      "expected_sha256": "ddd31f7c1c2b746b56f88aeb4805f6006edafb1f9a35e279fc54ff3fd3076c93",
+      "actual_sha256": "ddd31f7c1c2b746b56f88aeb4805f6006edafb1f9a35e279fc54ff3fd3076c93",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/state.js",
+      "status": 200,
+      "expected_sha256": "202ea12195a304b7541b30608c5e34836006db2db5785047f5b6a020b2232e30",
+      "actual_sha256": "202ea12195a304b7541b30608c5e34836006db2db5785047f5b6a020b2232e30",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/stretched-link.js",
+      "status": 200,
+      "expected_sha256": "f5b609da71863475d7387a8d29c13202f3f039da3557688e3cac96a06aa9f0e5",
+      "actual_sha256": "f5b609da71863475d7387a8d29c13202f3f039da3557688e3cac96a06aa9f0e5",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/style-snapshot.js",
+      "status": 200,
+      "expected_sha256": "ac51c987a99d824d3b15c93ab44126e7e0a670b51ab604a2e8f9d32ac6db7dee",
+      "actual_sha256": "ac51c987a99d824d3b15c93ab44126e7e0a670b51ab604a2e8f9d32ac6db7dee",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/validation.js",
+      "status": 200,
+      "expected_sha256": "562741e3b9748343735f0d8a25b0b0f2b350d0339bfacfdef1440d05516140f8",
+      "actual_sha256": "562741e3b9748343735f0d8a25b0b0f2b350d0339bfacfdef1440d05516140f8",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/core/visibility.js",
+      "status": 200,
+      "expected_sha256": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+      "actual_sha256": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/diagnostics.js",
+      "status": 200,
+      "expected_sha256": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+      "actual_sha256": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/editor-motion.css",
+      "status": 200,
+      "expected_sha256": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+      "actual_sha256": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/editor-refresh.css",
+      "status": 200,
+      "expected_sha256": "bf25197ef4fdaaf33456e3cb62ada461cff8c552892ce8738986892156d1657a",
+      "actual_sha256": "bf25197ef4fdaaf33456e3cb62ada461cff8c552892ce8738986892156d1657a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/editor-templates.css",
+      "status": 200,
+      "expected_sha256": "d9ea342b9beff305558b48a0cb3d0ef09d3611b984885b87bb36fb08615d2913",
+      "actual_sha256": "d9ea342b9beff305558b48a0cb3d0ef09d3611b984885b87bb36fb08615d2913",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/element-content.css",
+      "status": 200,
+      "expected_sha256": "fea5f8d53dfab1a658af6ac3ba3ecb8d9df3af35bd88c74e6f58dd916c3662e3",
+      "actual_sha256": "fea5f8d53dfab1a658af6ac3ba3ecb8d9df3af35bd88c74e6f58dd916c3662e3",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/index.html",
+      "status": 200,
+      "expected_sha256": "bcf311f1930628753d05d84b44a6b2cb844fa1adb04317b253470073cb2c5c01",
+      "actual_sha256": "bcf311f1930628753d05d84b44a6b2cb844fa1adb04317b253470073cb2c5c01",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/capability-contract.test.js",
+      "status": 200,
+      "expected_sha256": "e63398ebb50005f6040826f0aa04d10bdafb8ac0ca131a79bf298fb7c5b70d64",
+      "actual_sha256": "e63398ebb50005f6040826f0aa04d10bdafb8ac0ca131a79bf298fb7c5b70d64",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/component-instances.test.js",
+      "status": 200,
+      "expected_sha256": "46b7aeda7787b3055a83e7e0fcb72a2a0273bc933b1185d368404bad9417d5a8",
+      "actual_sha256": "46b7aeda7787b3055a83e7e0fcb72a2a0273bc933b1185d368404bad9417d5a8",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/core.test.js",
+      "status": 200,
+      "expected_sha256": "7ef08b6efef9ab63b9f95d358414803e1756ccbbed230f9dd29120dde74a5776",
+      "actual_sha256": "7ef08b6efef9ab63b9f95d358414803e1756ccbbed230f9dd29120dde74a5776",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/design-audit.test.js",
+      "status": 200,
+      "expected_sha256": "ae50fe1993755d6415f38c6faea23f0b3ce2121a0c2b67abba85792cbc0ec4e8",
+      "actual_sha256": "ae50fe1993755d6415f38c6faea23f0b3ce2121a0c2b67abba85792cbc0ec4e8",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/element-content.test.js",
+      "status": 200,
+      "expected_sha256": "9dde31210030299537d37fc3cff3406038b30010ae722bd0ed89a53d28a08287",
+      "actual_sha256": "9dde31210030299537d37fc3cff3406038b30010ae722bd0ed89a53d28a08287",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/inspector-richtext.test.js",
+      "status": 200,
+      "expected_sha256": "be5eeb5e5b1bcd4c1a5f26030144a967ffc304e3bd838c488ff32b283631e55d",
+      "actual_sha256": "be5eeb5e5b1bcd4c1a5f26030144a967ffc304e3bd838c488ff32b283631e55d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/layout-presets.test.js",
+      "status": 200,
+      "expected_sha256": "1fef97d0cb1db8b3a841353aae001a1d47143f2fa1f2ef2cc8ee8e653a71587d",
+      "actual_sha256": "1fef97d0cb1db8b3a841353aae001a1d47143f2fa1f2ef2cc8ee8e653a71587d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/motion-batch.test.js",
+      "status": 200,
+      "expected_sha256": "f459170e1151f142f142495c51aaa9298d9e37251a2b334027a1237f7e3726bc",
+      "actual_sha256": "f459170e1151f142f142495c51aaa9298d9e37251a2b334027a1237f7e3726bc",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/motion-keyframes.test.js",
+      "status": 200,
+      "expected_sha256": "fabe31e6074bce2e94b6b157f58fbe1b40e336baf4fa3a306d0589edd18b62a2",
+      "actual_sha256": "fabe31e6074bce2e94b6b157f58fbe1b40e336baf4fa3a306d0589edd18b62a2",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/page-interaction-timer-lifecycle.test.js",
+      "status": 200,
+      "expected_sha256": "bda02a8c0708bb31c0f3fe6cd7de06be4f624d0b5d36358b554c882d4351672f",
+      "actual_sha256": "bda02a8c0708bb31c0f3fe6cd7de06be4f624d0b5d36358b554c882d4351672f",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/tests/visual-effects.test.js",
+      "status": 200,
+      "expected_sha256": "b6334c26721b84d1ba7037c72958e8045c3cbbb3d521c96f07622a6c113add7a",
+      "actual_sha256": "b6334c26721b84d1ba7037c72958e8045c3cbbb3d521c96f07622a6c113add7a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/accessibility-fields.js",
+      "status": 200,
+      "expected_sha256": "bcd1873dcaf2be3f4f552ae9a33c19e99da45e2af5b52cb95b2c4062fc10f2b0",
+      "actual_sha256": "bcd1873dcaf2be3f4f552ae9a33c19e99da45e2af5b52cb95b2c4062fc10f2b0",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/action-catalog.js",
+      "status": 200,
+      "expected_sha256": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+      "actual_sha256": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/action-icons.js",
+      "status": 200,
+      "expected_sha256": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+      "actual_sha256": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/canvas-pan.js",
+      "status": 200,
+      "expected_sha256": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+      "actual_sha256": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/card-content-inspector.js",
+      "status": 200,
+      "expected_sha256": "0589aae5c715984af509e2aa5e1bb422102168d7cd4779d8403f250382667af7",
+      "actual_sha256": "0589aae5c715984af509e2aa5e1bb422102168d7cd4779d8403f250382667af7",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/command-palette.js",
+      "status": 200,
+      "expected_sha256": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+      "actual_sha256": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/component-library.js",
+      "status": 200,
+      "expected_sha256": "132468403de4b5dfb965e4ea529448d8a80b92e80ddedef3a94c3b7c6235a112",
+      "actual_sha256": "132468403de4b5dfb965e4ea529448d8a80b92e80ddedef3a94c3b7c6235a112",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/design-audit.js",
+      "status": 200,
+      "expected_sha256": "70f41fd4f63d4df68360e13277b50674f876f3776ed37b7704d0c661c9d34708",
+      "actual_sha256": "70f41fd4f63d4df68360e13277b50674f876f3776ed37b7704d0c661c9d34708",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/element-content-controls.js",
+      "status": 200,
+      "expected_sha256": "7908ae45f562b4a440de2d83f60ce0ea10d7d080a95adcdd06c33db44abbf576",
+      "actual_sha256": "7908ae45f562b4a440de2d83f60ce0ea10d7d080a95adcdd06c33db44abbf576",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/forms-inspector.js",
+      "status": 200,
+      "expected_sha256": "fa8b852d26a84aaf72adf5a41c2f53cf1aac67a5ef779bb6f4eaf48ba391e040",
+      "actual_sha256": "fa8b852d26a84aaf72adf5a41c2f53cf1aac67a5ef779bb6f4eaf48ba391e040",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/geometry-presets.js",
+      "status": 200,
+      "expected_sha256": "5487153856dcf762a72f1040ae1dc860397b1d7defedf3628829ba9137f49c9b",
+      "actual_sha256": "5487153856dcf762a72f1040ae1dc860397b1d7defedf3628829ba9137f49c9b",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/legacy-media-inspector.js",
+      "status": 200,
+      "expected_sha256": "b689c881c93054f68fc3db1b649eea821e7f8f66468e7544eeb385d5c8b0dc85",
+      "actual_sha256": "b689c881c93054f68fc3db1b649eea821e7f8f66468e7544eeb385d5c8b0dc85",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/media-reference-replacement.js",
+      "status": 200,
+      "expected_sha256": "a315b3671707ead40f191a6099b3090dba8d3647c9bafce34a530fe9661a376a",
+      "actual_sha256": "a315b3671707ead40f191a6099b3090dba8d3647c9bafce34a530fe9661a376a",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/motion-keyframes.js",
+      "status": 200,
+      "expected_sha256": "fd14dd90a9f33d406f7dd385ab48308e4f4a3d5bc87a86828c23f12134c7a745",
+      "actual_sha256": "fd14dd90a9f33d406f7dd385ab48308e4f4a3d5bc87a86828c23f12134c7a745",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/page-interaction-controls.js",
+      "status": 200,
+      "expected_sha256": "9b1c3af9a5c47d8d83c0d6fa9a883d6e2068300e96c5e57b22016273d1b7947d",
+      "actual_sha256": "9b1c3af9a5c47d8d83c0d6fa9a883d6e2068300e96c5e57b22016273d1b7947d",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/property-controls.js",
+      "status": 200,
+      "expected_sha256": "f981151690ca35db4acf3e1ffc9fcefef3ae3d4d9735869de90202cf16e66aa3",
+      "actual_sha256": "f981151690ca35db4acf3e1ffc9fcefef3ae3d4d9735869de90202cf16e66aa3",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/selection-breadcrumb.js",
+      "status": 200,
+      "expected_sha256": "deed1dc6757c134dddfcb42371a0eb6707b31967ebf714e4f4657c22a4f81305",
+      "actual_sha256": "deed1dc6757c134dddfcb42371a0eb6707b31967ebf714e4f4657c22a4f81305",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/shared-motion-timeline.js",
+      "status": 200,
+      "expected_sha256": "c040ae9a7362f9c96f54dd7d82473b56cf1c6063a118f97f5e65ffd6a5c6d197",
+      "actual_sha256": "c040ae9a7362f9c96f54dd7d82473b56cf1c6063a118f97f5e65ffd6a5c6d197",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/shell.js",
+      "status": 200,
+      "expected_sha256": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+      "actual_sha256": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/structured-inspector.js",
+      "status": 200,
+      "expected_sha256": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+      "actual_sha256": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+      "match": true
+    },
+    {
+      "path": "public/editor-v2/ui/workspace-appearance.js",
+      "status": 200,
+      "expected_sha256": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+      "actual_sha256": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+      "match": true
+    }
+  ],
+  "protected": [
+    {
+      "path": "public/admin-media.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-chatbot.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-home.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-twitch.html",
+      "status": 410
+    }
+  ],
+  "anonymous": [
+    {
+      "path": "/api/admin/media",
+      "status": 401
+    },
+    {
+      "path": "/api/admin/editor/preferences",
+      "status": 401
+    },
+    {
+      "path": "/api/admin/editor/components",
+      "status": 401
+    },
+    {
+      "path": "/api/admin/editor/templates",
+      "status": 401
+    },
+    {
+      "path": "/api/admin/pages",
+      "status": 401
+    }
+  ],
+  "public_shell": {
+    "status": 200,
+    "match": true,
+    "release_keys": [
+      "src=\"/assets/page-renderer.js?v=20261208-editor-d-integrated-v1&amp;brand=17\"",
+      "href=\"/assets/sanci-native-polish.css?v=1\""
+    ]
+  }
+}
