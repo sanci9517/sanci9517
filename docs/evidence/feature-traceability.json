@@ -405,7 +405,8 @@
     "tests/media-api.test.js": "994e75250e71dacc56738eb1da514d58b01ba90b4a1201e35e599736414ad44f",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/web013-live-activation-contract.test.js": "3fad04fe32ce5f5a4bba284ba0b7d7bb6dbcc71baecf7f8d71694f357d2d3b1c",
-    "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138"
+    "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
+    "public/admin-shell.js": "d7aacca2002369394e946ab0c5898d3cbc63fab37e948c7cfd806187e3082f7a"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",

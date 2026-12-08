@@ -37,6 +37,7 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
   assert.equal(await page.locator('#adminSidebar').getAttribute('inert'),null);
   assert.equal(await page.locator('.admin-menu-toggle').getAttribute('aria-expanded'),'true');
+  await page.waitForFunction(()=>document.querySelector('.admin-brand')===document.activeElement);
   await page.keyboard.press('Shift+Tab');
   assert.equal(await page.locator('.admin-public-link').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Tab');

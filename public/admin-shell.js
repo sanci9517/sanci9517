@@ -136,7 +136,11 @@
   menuButton.addEventListener("click", () => {
     const open = menuButton.getAttribute("aria-expanded") !== "true";
     setOpen(open);
-    if (open) aside.querySelector("a")?.focus();
+    if (open) {
+      requestAnimationFrame(() => {
+        if (menuButton.getAttribute("aria-expanded") === "true") aside.querySelector("a")?.focus();
+      });
+    }
   });
   backdrop.addEventListener("click", () => { setOpen(false); menuButton.focus(); });
   aside.addEventListener("click", (event) => {
