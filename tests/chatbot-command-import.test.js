@@ -187,7 +187,7 @@ test('INT-011 malformed files, oversized UTF-8 bytes/count, unknown envelopes an
     [preview('nightbot', [nb()], draft([], { prefix: null })), 'INVALID_DRAFT'],
     [preview('nightbot', [nb()], draft([{ id: 'same', trigger: 'x' }, { id: 'same', trigger: 'y' }])), 'INVALID_DRAFT'],
     [preview('nightbot', [nb()], draft([{ id: 'x', trigger: 'x', aliases: ['!X'] }])), 'INVALID_DRAFT'],
-    [preview('nightbot', [nb()], draft([{ id: 'x', trigger: 'weird space' }])), 'INVALID_DRAFT']
+    [preview('nightbot', [nb()], draft([{ id: 'x', trigger: 'weird three words' }])), 'INVALID_DRAFT']
   ];
   for (const [result, code] of failures) {
     assert.equal(result.ok, false, JSON.stringify(result));
@@ -457,4 +457,17 @@ test('portable v3 rejects a whole graph on malformed manifest, branch/ID collisi
  }
  const p=previewChatbotPortableImport(exported.text,draft,now);assert.equal(appendChatbotPortableDraft(draft,structuredClone(p.additions)),null);p.additions.flows[0].edges.pop();assert.equal(appendChatbotPortableDraft(draft,p.additions),null);
  assert.ok(appendChatbotPortableDraft(draft,previewChatbotPortableImport(exported.text,draft,now).additions));
+});
+
+
+test('subcommand family reserved in legacy and portable import; V1–V3 export skips compound without losing its selector', async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const commands=[{id:'a',trigger:'info rules',template:'Rules',enabled:true},{id:'b',trigger:'info faq',template:'FAQ',enabled:true}];
+ const target={...structuredClone(emptyDraft),commands};
+ const legacy=preview('nightbot',[nb('!info'),nb('!unrelated')],target);assert.ok(legacy.ok);assert.equal(legacy.counts.ready,1);assert.equal(legacy.commands[0].trigger,'unrelated');
+ for(const version of [1,2,3]){
+  const sample=createChatbotPortableBundle({...target,commands:[...commands,{id:'independent',trigger:'unrelated',template:'Other',enabled:true}]},{version});assert.ok(sample.ok);assert.equal(sample.bundle.commands.length,1);assert.equal(sample.bundle.commands[0].trigger,'unrelated');assert.ok(sample.rows.filter(r=>r.kind==='commands'&&r.status==='skipped').every(r=>/alparancs/i.test(r.reason)));
+  const source=createChatbotPortableBundle({...structuredClone(emptyDraft),commands:[{id:'root',trigger:'info',template:'Root'},{id:'another',trigger:'another',template:'Other'}]},{version});assert.ok(source.ok);const previewed=previewChatbotPortableImport(JSON.stringify(source.bundle),target);assert.ok(previewed.ok);assert.deepEqual(previewed.additions.commands.map(c=>c.trigger),['another']);
+ }
 });

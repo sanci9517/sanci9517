@@ -62,7 +62,7 @@ test('CB-02 strict config rejects invalid fields, token/ID collisions and unsafe
     [{ commands: Array(201).fill({}) }, 'INVALID_COMMANDS'], [{ unknown: true }, 'INVALID_CONFIG']
   ]) invalid(config({}, override), code);
   for (const [override, code] of [
-    [{ trigger: 'hel p' }, 'INVALID_TRIGGER'], [{ trigger: 'K' }, 'INVALID_TRIGGER'],
+    [{ trigger: 'hel p' }, 'INVALID_SUBCOMMAND'], [{ trigger: 'three token route' }, 'INVALID_TRIGGER'], [{ trigger: 'K' }, 'INVALID_TRIGGER'],
     [{ trigger: 'x'.repeat(33) }, 'INVALID_TRIGGER'], [{ trigger: 'hé' }, 'INVALID_TRIGGER'],
     [{ aliases: ['HELP'] }, 'TRIGGER_CONFLICT'], [{ aliases: ['a', '!A'] }, 'TRIGGER_CONFLICT'],
     [{ aliases: Array.from({ length: 11 }, (_, i) => String(i)) }, 'INVALID_ALIASES'],
@@ -224,4 +224,21 @@ test('INT-011 invalid/unknown argument policies cannot compile or silently downg
  const word={kind:'word',required:true,maxLength:10},choice={kind:'choice',required:true,values:['piros','kék']};
  for(const argumentPolicy of [null,{},[],{fields:[],extra:true},{fields:[{...word,maxLength:81}]},{fields:[{...word,required:'yes'}]},{fields:[{...word,required:false},word]},{fields:[...Array(11).fill(word)]},{fields:[{...word,regex:'.*'}]},{fields:[{kind:'integer',required:true,min:-1000001,max:0}]},{fields:[{kind:'integer',required:true,min:1,max:0}]},{fields:[{...choice,values:['a','a']}]},{fields:[{...choice,values:['é','e\u0301']}]},{fields:[{...choice,values:['a b','a']}]},{fields:[{...choice,values:['a,b','a']}]},{fields:[{...choice,values:['/mod','a']}]}])invalid(config({argumentPolicy}),'INVALID_ARGUMENT_POLICY');
  for(const changes of [{template:'{{args[1]}}'},{template:'{{random.choice}}'},{template:'{{args[0]}}',argumentPolicy:{fields:[{...word,required:false}]}},{actionRef:'queue'},{template:null,replyMode:'none',actionRef:'queue'}])invalid(config({argumentPolicy:{fields:[word]},...changes}),'INVALID_ARGUMENT_POLICY');
+});
+
+
+test('exact two-token subcommands preserve the ordinary parser and alias, roles, cooldown, disabled and tenant fences',()=>{
+ const commands=[{id:'rules',trigger:'!Info Rules',template:'Rules for {{user.display_name}}',roles:{anyOf:['moderator']},globalCooldownSeconds:15,replyMode:'reply'},{id:'faq',trigger:'info faq',template:'FAQ',enabled:false},{id:'legacy',trigger:'legacy',aliases:['l'],template:'Legacy {{args.text}}'}];
+ const raw=config({}, {commands}),compiled=compileChatbotConfig(raw);assert.ok(compiled.ok);assert.deepEqual(compileChatbotConfig(JSON.parse(JSON.stringify(compiled.config))),compiled);assert.equal(compiled.config.commands[0].trigger,'info rules');
+ const run=(text,extra={},ctx={})=>evaluateChatbotCommand(raw,event({text,badges:['moderator'],...extra}),state(ctx));
+ assert.equal(run('  !INFO  RULES  ').intent.message,'Rules for Árvíztűrő');assert.equal(run('!info rules').intent.commandId,'rules');assert.equal(run('!l one two').intent.message,'Legacy one two');
+ for(const t of ['!info','!info other','!info rules tail','!info rul','!info RULES!','!info K','!info\u00a0rules','!info\u00a0anything rules'])isReason(run(t),'ignored','COMMAND_UNKNOWN');
+ isReason(run('!info rules',{badges:[]}),'blocked','ROLE_DENIED');isReason(run('!info rules',{}, {globalLastRunAtMs:now-100}),'blocked','GLOBAL_COOLDOWN');isReason(run('!info faq'),'blocked','COMMAND_DISABLED');isReason(run('!info rules',{siteId:'separate'}),'ignored','SCOPE_MISMATCH');
+ const custom=config({}, {prefix:'#',commands:[{id:'a',trigger:'#manual view',template:'Custom'}]});assert.equal(evaluateChatbotCommand(custom,event({text:'#MANUAL VIEW'}),state()).intent.message,'Custom');
+});
+test('subcommand family collisions and unsafe capability shapes fail closed regardless of order or enabled flag',()=>{
+ const sub={id:'a',trigger:'info rules',template:'Rules',enabled:false};
+ for(const other of [{id:'b',trigger:'INFO',template:'Root'},{id:'b',trigger:'unrelated',aliases:['info'],template:'Alias'},{id:'b',trigger:'INFO RULES',template:'Duplicate'}])for(const commands of [[sub,other],[other,sub]])invalid(config({}, {commands}),'TRIGGER_CONFLICT');
+ for(const change of [{aliases:['other']},{pointsCost:1},{actionRef:'do-something'},{argumentPolicy:{fields:[]}},{template:'{{args.text}}'},{template:'{{args[0]}}'},{template:'{{random.choice}}'}])invalid(config({}, {commands:[{...sub,...change}]}),'INVALID_SUBCOMMAND');
+ invalid(config({}, {commands:[{...sub,trigger:'info K'}]}),'INVALID_TRIGGER');invalid(config({}, {commands:[{...sub,trigger:'info\u00a0rules'}]}),'INVALID_TRIGGER');
 });

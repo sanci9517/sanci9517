@@ -141,21 +141,42 @@ export function normalizeTwitchExtensionUpdate(value: unknown): TwitchExtensionU
 // active slot, and only use an extension verified from owner's installed list.
 // Twitch offers no conditional PUT: the fresh read narrows, but cannot eliminate,
 // concurrent external changes. Never automatically repeat a mutation.
-export async function updateTwitchUserExtension(input: Context & { update: unknown }): Promise<{ updated: true; slot: TwitchExtensionSlot }> {
+export async function updateTwitchUserExtension(input: Context & { update: unknown; strictTenantReplacement?: boolean }): Promise<{ updated: true; slot: TwitchExtensionSlot }> {
   validateContext(input);
   const update = normalizeTwitchExtensionUpdate(input.update);
   if (!update) throw invalid();
   const { kind: k, slot, expected, operation } = update;
   const { slots } = await readTwitchActiveExtensions(input);
-  const current = slots.find(row => row.kind === k && row.slot === slot);
-  if (!current?.active || current.id !== expected.id || current.version !== expected.version || current.x !== expected.x || current.y !== expected.y) throw error("CONFLICT");
+  const exactSlot = (rows:TwitchExtensionSlot[]) => {
+    const current = rows.find(row => row.kind === k && row.slot === slot);
+    if (!current?.active || current.id !== expected.id || current.version !== expected.version || current.x !== expected.x || current.y !== expected.y) throw error("CONFLICT");
+    return current;
+  };
+  const current = exactSlot(slots);
   let detail: Record<string, unknown> = { active: false };
   if (operation.type === "replace") {
     const { items } = await readTwitchInstalledExtensions(input);
     const installed = items.find(item => item.id === operation.id && item.version === operation.version);
     // Twitch's duplicate activation semantics are last-write-wins. Do not
     // implicitly move an already-active extension out of another slot.
-    if (!installed?.canActivate || !installed.types.includes(k) || slots.length !== 6 || slots.some(row => row.active && row.id === operation.id && (row.kind !== k || row.slot !== slot))) throw error("CONFLICT");
+    const replacementAvailable = (rows:TwitchExtensionSlot[]) => {
+      // Staged tenant writes must not activate a different ID when any slot
+      // may hide an unpublished extension. Twitch duplicate activation could
+      // otherwise silently displace that hidden slot. Changing the visible
+      // current ID's version does not introduce a new duplicate identity.
+      const safeCoverage=input.strictTenantReplacement
+        ? operation.id===current.id || rows.length===6&&rows.every(row=>row.active)
+        : rows.length===6;
+      return safeCoverage&&!rows.some(row=>row.active&&row.id===operation.id&&(row.kind!==k||row.slot!==slot));
+    };
+    if (!installed?.canActivate || !installed.types.includes(k) || !replacementAvailable(slots)) throw error("CONFLICT");
+    // The exact staged route rechecks the visible slots after the additional
+    // installed-list await. Still not a CAS: Twitch has no conditional PUT.
+    if(input.strictTenantReplacement){
+      const {slots:latest}=await readTwitchActiveExtensions(input);
+      exactSlot(latest);
+      if(!replacementAvailable(latest))throw error("CONFLICT");
+    }
     detail = { active: true, id: installed.id, version: installed.version, ...(k === "component" ? { x: current.x, y: current.y } : {}) };
   }
   const response = await request(input, "users/extensions", "PUT", {}, 200, { data: { [k]: { [String(slot)]: detail } } });

@@ -35,15 +35,37 @@ async function fixture(t){
   if(channel){const at=await encryptTwitchToken(KEY,'token-'+channel),rt=await encryptTwitchToken(KEY,'refresh-'+channel);
    db.prepare(`INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`).run('link-'+channel,site,actor,channel,'creator_'+channel,at.ciphertext,at.iv,rt.ciphertext,rt.iv,JSON.stringify(SCOPES),new Date(Date.now()+3600000).toISOString(),new Date().toISOString());}
  }
- const calls=[],colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0;
+ const calls=[],colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0,native=false;
+ const nativeState=Object.fromEntries(['100','101'].map(ch=>[ch,{
+  slots:{panel:{'1':{active:true,id:'same-extension',version:'1.0',name:'Name '+ch},'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:true,id:'same-component',version:'1.0',name:'Component '+ch,x:12,y:34},'2':{active:false}}},
+  settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'},session:'same-session'
+ }]));
+ const sessionRow=(ch,id)=>{const media={is_host_enabled:true,is_guest_enabled:ch==='100',is_available:true};return{id,guests:[{slot_id:'0',user_id:mode==='foreign-host'||mode==='foreign-write'?'999':ch,is_live:ch==='100',volume:100,assigned_at:'2026-01-01T10:00:00Z',audio:media,video:media,private_join_url:'PRIVATE_JOIN_URL'}],private_token:'PRIVATE_SESSION_TOKEN'};};
  const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...v){params=v;return this;},async first(){const row=stmt.get(...params)??null;if(sql.includes(' AS sessionValid')){const h=epochHook;epochHook=null;h?.();}return row;},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(statements){if(mode==='audit-fail')throw Error('private db failure');const r=await Promise.all(statements.map(s=>s.run()));const h=auditHook;auditHook=null;h?.();return r;}};
  const env={...enabled,DB,SITE_HOST_BINDINGS:JSON.stringify({'creator.test':A,'other.test':B}),TWITCH_CLIENT_ID:CLIENT,TWITCH_CLIENT_SECRET:SECRET,TWITCH_TOKEN_ENCRYPTION_KEY:KEY};
  mockFetch=async(input,init={})=>{
   const u=new URL(String(input)),method=init.method??'GET',ch=expectedChannel,title='Name '+ch+' <img src=x>',q=Object.fromEntries(u.searchParams);
-  calls.push({path:u.pathname,method,q,ch});assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer token-'+ch);
-  if(method==='PUT'){
+  const payload=init.body===undefined?undefined:JSON.parse(init.body);
+  calls.push({path:u.pathname,method,q,ch,...(payload===undefined?{}:{payload})});assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer token-'+ch);
+  if(method!=='GET'){
    assert.ok(db.prepare('SELECT count(*) n FROM audit_log WHERE entity_id=?').get((ch==='100'?A:B)+':'+ch).n,'audit before effect');
    const h=writeHook;writeHook=null;h?.();if(mode==='lost')throw Error('private network');
+   if(u.pathname==='/helix/users/extensions'){
+    assert.equal(native,true);assert.equal(method,'PUT');assert.deepEqual(q,{});assert.deepEqual(Object.keys(payload),['data']);const [[kind,group]]=Object.entries(payload.data);assert.equal(Object.keys(payload.data).length,1);const [[slot,detail]]=Object.entries(group);assert.equal(Object.keys(group).length,1);
+    const state=nativeState[ch];assert.equal(state.slots[kind][slot].active,true);state.slots[kind][slot]={...detail,...(detail.active?{name:title}:{})};
+    return Response.json({data:mode==='malformed-write'?{}:state.slots,private:'PRIVATE_EXTENSION'});
+   }
+   if(u.pathname==='/helix/guest_star/channel_settings'){
+    assert.equal(native,true);assert.equal(method,'PATCH');assert.deepEqual(q,{broadcaster_id:ch});assert.ok(Object.keys(payload).length);assert.ok(Object.keys(payload).every(k=>['is_moderator_send_live_enabled','slot_count','is_browser_source_audio_enabled','group_layout'].includes(k)));
+    Object.assign(nativeState[ch].settings,payload);return new Response(null,{status:204});
+   }
+   if(u.pathname==='/helix/guest_star/session'){
+    assert.equal(native,true);assert.equal(payload,undefined);const state=nativeState[ch];let id;
+    if(method==='POST'){assert.deepEqual(q,{broadcaster_id:ch});assert.equal(state.session,null);id=state.session='same-new-session';}
+    else {assert.equal(method,'DELETE');assert.deepEqual(q,{broadcaster_id:ch,session_id:state.session});id=state.session;state.session=null;}
+    return Response.json({data:[sessionRow(ch,mode==='malformed-write'?'unexpected-session':id)]});
+   }
+   assert.equal(method,'PUT');
    if(u.pathname==='/helix/chat/color'){assert.deepEqual(q,{user_id:ch,color:'red'});colors[ch]='#FF0000';return new Response(null,{status:204});}
    assert.equal(u.pathname,'/helix/users');assert.deepEqual(q,{description:'New '+ch});descriptions[ch]=q.description;
    return Response.json({data:[{id:mode==='foreign-write'?'999':ch,description:mode==='wrong-description'?'wrong':q.description,email:'PRIVATE_EMAIL'}]});
@@ -62,14 +84,16 @@ async function fixture(t){
    case '/helix/users/extensions/list':{
     assert.deepEqual(q,{});const ext={id:'same-extension',version:'1.0',name:title,can_activate:ch==='100',type:['panel'],private:'PRIVATE_EXTENSION'};
     if(mode==='malformed')return Response.json({data:[ext,ext]});if(mode==='provider-denied')return Response.json({message:'PRIVATE_EXTENSION'},{status:403});
+    if(native)return Response.json({data:[{...ext,version:'2.0',can_activate:mode!=='cannot-activate'},{...ext,id:'different-id',version:'2.0',can_activate:true},{...ext,id:'same-component',version:'2.0',can_activate:true,type:['component']}]});
     return Response.json({data:[ext]});
    }
    case '/helix/users/extensions':{
-    assert.deepEqual(q,{});return Response.json({data:{panel:{'1':{id:'same-extension',version:'1.0',name:title,active:true,private:'PRIVATE_EXTENSION'},'2':{active:false,id:'foreign-hidden'}}}});
+    assert.deepEqual(q,{});if(native)return Response.json({data:nativeState[ch].slots});return Response.json({data:{panel:{'1':{id:'same-extension',version:'1.0',name:title,active:true,private:'PRIVATE_EXTENSION'},'2':{active:false,id:'foreign-hidden'}}}});
    }
-   case '/helix/guest_star/channel_settings':assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch});return Response.json({data:[{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'}]});
+   case '/helix/guest_star/channel_settings':assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch});return Response.json({data:[native?nativeState[ch].settings:{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'}]});
    case '/helix/guest_star/session':{
     assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch});sessionCounter++;const media={is_host_enabled:true,is_guest_enabled:ch==='100',is_available:true};
+    if(native)return Response.json({data:nativeState[ch].session?[sessionRow(ch,nativeState[ch].session)]:[]});
     if(mode==='no-session')return Response.json({data:[]});
     return Response.json({data:[{id:mode==='session-drift'&&sessionCounter===2?'changed-session':'same-session',guests:[{slot_id:'0',user_id:mode==='foreign-host'?'999':ch,is_live:ch==='100',volume:100,assigned_at:'2026-01-01T10:00:00Z',audio:media,video:media,private_join_url:'PRIVATE_JOIN_URL'}],private_token:'PRIVATE_SESSION_TOKEN'}]});
    }
@@ -83,7 +107,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,colors,descriptions,mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,colors,descriptions,nativeState,native(){native=true;},mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -184,4 +208,121 @@ test('native reads reject stale auth and invite sessions between provider hops; 
  f.mode('malformed');await result(await f.route(ownNativeReads[0]),502,'TWITCH_EXTRA_INVALID_RESPONSE');
  f.mode('provider-denied');assert.doesNotMatch(JSON.stringify(await result(await f.route(ownNativeReads[0]),403,'TWITCH_EXTRA_FORBIDDEN')),/PRIVATE_/);
  assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+});
+
+const nativeWritePaths=['extension-update','guest-star-update'];
+const nativeWriteGrant=['user:edit:broadcast','channel:manage:guest_star'];
+const nativeExtension=(operation={type:'replace',id:'same-extension',version:'2.0'},extra={})=>({action:'update-extension',update:{kind:'panel',slot:1,expected:{id:'same-extension',version:'1.0'},operation,...extra}});
+const nativeSettings=(ch='101',change={slotCount:5})=>({action:'update-settings',expectedSettings:{isModeratorSendLiveEnabled:ch==='100',slotCount:4,isBrowserSourceAudioEnabled:ch==='101',groupLayout:'TILED'},...change});
+const nativeEnd=(id='same-session')=>({action:'end-session',expectedSessionId:id});
+const nativeCreate=()=>({action:'create-session',expectedSessionId:null});
+const nativeWrite=(f,path,input,opts={})=>f.route(path,{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',...input}});
+async function nativeWriteFixture(t){const f=await fixture(t);f.native();setOwnReadScopes(f,nativeWriteGrant,A);setOwnReadScopes(f,['channel:manage:extensions','channel:manage:guest_star'],B);return f;}
+
+test('exact native mutation routes: two site actors, colliding IDs, single server-owned effect, redacted success/audits',async t=>{
+ const f=await nativeWriteFixture(t);
+ const ingress=(path,method='POST',env=f.env)=>{const u=new URL(OB+'/api/integrations/twitch/'+path);return tenantAdministrationAllowed(env,B,u.pathname,method,false,u.searchParams);};
+ for(const p of nativeWritePaths){
+  assert.equal(ingress(p),true);for(const method of ['GET','PUT','PATCH','HEAD','DELETE'])assert.equal(ingress(p,method),false);
+  assert.equal(ingress(p+'?kind=active'),false);assert.equal(ingress(p+'?broadcaster_id=100'),false);
+  for(const flag of ['TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY'])assert.equal(ingress(p,'POST',{...f.env,[flag]:'disabled'}),false);
+ }
+ for(const p of ['guest-star','user-extras','extension-read','guest-star-read'])assert.equal(ingress(p),false);
+ for(const [site,ch] of [[A,'100'],[B,'101']]){
+  const other=ch==='100'?'101':'100',otherBefore=structuredClone(f.nativeState[other]);
+  const check=async(path,input)=>{const r=await result(await nativeWrite(f,path,input,{site}),200);assert.deepEqual(r.data,{ok:true});assert.doesNotMatch(JSON.stringify(r),/PRIVATE_|same-session|same-new-session|same-extension/);};
+  await check('extension-update',nativeExtension());
+  assert.equal(f.nativeState[ch].slots.panel['1'].version,'2.0');
+  await check('extension-update',nativeExtension({type:'deactivate'},{expected:{id:'same-extension',version:'2.0'}}));
+  assert.deepEqual(f.nativeState[ch].slots.panel['1'],{active:false});
+  await check('extension-update',nativeExtension({type:'replace',id:'same-component',version:'2.0'},{kind:'component',expected:{id:'same-component',version:'1.0',x:12,y:34}}));
+  assert.equal(f.nativeState[ch].slots.component['1'].version,'2.0');assert.equal(f.nativeState[ch].slots.component['1'].x,12);assert.equal(f.nativeState[ch].slots.component['1'].y,34);
+  await check('guest-star-update',nativeSettings(ch,{slotCount:5,isModeratorSendLiveEnabled:ch!=='100'}));
+  assert.equal(f.nativeState[ch].settings.slot_count,5);assert.equal(f.nativeState[ch].settings.is_moderator_send_live_enabled,ch!=='100');assert.equal(f.nativeState[ch].settings.browser_source_token,'PRIVATE_BROWSER_SOURCE');
+  await check('guest-star-update',nativeEnd());assert.equal(f.nativeState[ch].session,null);
+  await check('guest-star-update',nativeCreate());assert.equal(f.nativeState[ch].session,'same-new-session');
+  // IDs collide intentionally but every Helix call and audit belongs to its
+  // own broadcaster token and site; the other account is byte-equivalent.
+  assert.deepEqual(f.nativeState[other],otherBefore);
+  const own=f.effects().filter(c=>c.ch===ch);
+  assert.deepEqual(own.map(c=>[c.method,c.path]),[['PUT','/helix/users/extensions'],['PUT','/helix/users/extensions'],['PUT','/helix/users/extensions'],['PATCH','/helix/guest_star/channel_settings'],['DELETE','/helix/guest_star/session'],['POST','/helix/guest_star/session']]);
+  assert.deepEqual(own[0].payload,{data:{panel:{'1':{active:true,id:'same-extension',version:'2.0'}}}});
+  assert.deepEqual(own[2].payload,{data:{component:{'1':{active:true,id:'same-component',version:'2.0',x:12,y:34}}}});
+  assert.deepEqual(own[3].payload,{slot_count:5,is_moderator_send_live_enabled:ch!=='100'});assert.deepEqual(own[4].q,{broadcaster_id:ch,session_id:'same-session'});
+  assert.equal(f.calls.filter(c=>c.ch===ch).length,16);
+ }
+ assert.equal(f.effects().length,12);assert.equal(f.audit().length,12);
+ for(const audit of f.audit()){assert.equal(audit.metadata_json,'{}');assert.equal(audit.entity_id,audit.user_id==='a'?A+':100':B+':101');assert.match(audit.action,/^integration\.twitch\.(?:user\.update_extension|guest_star\.(?:update-settings|create-session|end-session))_requested$/);}
+ assert.doesNotMatch(JSON.stringify(f.audit()),/PRIVATE_|same-extension|same-session|same-component|slot_count|2\.0/);
+});
+
+test('native write input, stage, scope and tenant denials occur before Helix; fresh preconditions prevent stale/no-op/hidden-slot effects',async t=>{
+ const f=await nativeWriteFixture(t),ext=nativeExtension(),settings=nativeSettings(),end=nativeEnd();
+ for(const [path,input] of [['extension-update',ext],['guest-star-update',settings],['guest-star-update',end],['guest-star-update',nativeCreate()]]){
+  await result(await f.route(path),405,'METHOD_NOT_ALLOWED');
+  await result(await nativeWrite(f,path+'?kind=x',input),400,'TWITCH_EXTRA_INVALID_REQUEST');
+  await result(await nativeWrite(f,path,{...input,confirmed:false}),400,'TWITCH_EXTRA_CONFIRMATION_REQUIRED');
+  await result(await nativeWrite(f,path,{...input,expectedBroadcasterId:'100'}),409,'TWITCH_EXTRA_CONNECTION_CHANGED');
+  await result(await nativeWrite(f,path,{...input,expectedBroadcasterId:null}),400,'TWITCH_EXTRA_INVALID_REQUEST');
+  await result(await f.route(path,{method:'POST',body:{confirmed:true,...input}}),400,'TWITCH_EXTRA_INVALID_REQUEST');
+  for(const key of ['broadcasterId','userId','siteId','moderatorId','sessionId','guestId'])await result(await nativeWrite(f,path,{...input,[key]:'100'}),400);
+  await result(await nativeWrite(f,path,input,{actor:'a'}),401);await result(await nativeWrite(f,path,input,{actor:'viewer'}),403);await result(await nativeWrite(f,path,input,{origin:OA}),401);await result(await nativeWrite(f,path,input,{headers:{Origin:OA}}),403);
+  for(const flag of ['TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY']){f.env[flag]='disabled';await result(await nativeWrite(f,path,input),403,'SITE_FEATURE_UNAVAILABLE');f.env[flag]='enabled';}
+  setOwnReadScopes(f,['user:read:broadcast','channel:read:guest_star']);await result(await nativeWrite(f,path,input),403,'TWITCH_EXTRA_SCOPE_REQUIRED');setOwnReadScopes(f,nativeWriteGrant);
+ }
+ for(const bad of [{action:'whisper',targetUserId:'100',message:'no'},nativeExtension({type:'activate',id:'same-extension',version:'2.0'}),nativeExtension({type:'replace',id:'same-extension',version:'1.0'}),nativeExtension({type:'deactivate'},{slot:9}),nativeExtension({type:'deactivate'},{expected:{id:'same-extension',version:'1.0',x:0,y:0}}),nativeExtension({type:'deactivate'},{expected:{id:'same-extension',version:'1.0'},foreign:'100'})])await result(await nativeWrite(f,'extension-update',bad),400);
+ for(const bad of [{action:'send-invite',expectedSessionId:'same-session',guestId:'100'}, {...settings,regenerateBrowserSources:true}, {...settings,expectedSettings:{...settings.expectedSettings,browserSourceToken:'PRIVATE_BROWSER_SOURCE'}}, {...settings,expectedSettings:{slotCount:4}}, {action:'update-settings',expectedSettings:settings.expectedSettings}, {...settings,slotCount:7}, {...settings,groupLayout:'unknown'}, {...end,expectedSessionId:null}, {...end,expectedSessionId:'bad?id'}, {action:'create-session',expectedSessionId:'same-session'}])await result(await nativeWrite(f,'guest-star-update',bad),400);
+ assert.equal(f.calls.length,0);assert.equal(f.audit().length,0);
+ // Current visible active slot exact ID/version/position, installed eligibility,
+ // and the hidden-slot policy are evaluated from fresh own-account provider data.
+ for(const bad of [nativeExtension({type:'deactivate'},{expected:{id:'different',version:'1.0'}}),nativeExtension({type:'deactivate'},{slot:2}),nativeExtension({type:'replace',id:'different-id',version:'2.0'}),nativeExtension({type:'replace',id:'missing',version:'2.0'}),nativeExtension({type:'deactivate'},{kind:'component',expected:{id:'same-component',version:'1.0',x:7,y:34}})])await result(await nativeWrite(f,'extension-update',bad),409,'TWITCH_EXTRA_CONFLICT');
+ f.mode('cannot-activate');await result(await nativeWrite(f,'extension-update',ext),409,'TWITCH_EXTRA_CONFLICT');f.mode('ok');
+ for(const bad of [{...settings,expectedSettings:{...settings.expectedSettings,groupLayout:'SCREENSHARE'}},nativeSettings('101',{slotCount:4}),nativeSettings('101',{slotCount:5,groupLayout:'TILED'}),nativeEnd('foreign-session'),nativeCreate()])await result(await nativeWrite(f,'guest-star-update',bad),409,'TWITCH_EXTRA_CONFLICT');
+ f.mode('foreign-host');await result(await nativeWrite(f,'guest-star-update',end),502,'TWITCH_EXTRA_INVALID_RESPONSE');f.mode('ok');
+ f.nativeState['101'].session=null;await result(await nativeWrite(f,'guest-star-update',end),409,'TWITCH_EXTRA_CONFLICT');f.nativeState['101'].session='same-session';
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+ // Different-ID replacement is available only with all six slots visibly active,
+ // no occurrence of that ID anywhere else, and the fresh exact target snapshot.
+ const slots=f.nativeState['101'].slots;
+ for(const [kind,group] of Object.entries(slots))for(const [slot,row] of Object.entries(group))if(!row.active)group[slot]={active:true,id:kind+'-'+slot,version:'1.0',name:'visible',...(kind==='component'?{x:0,y:0}:{})};
+ slots.panel['2'].id='different-id';await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),409,'TWITCH_EXTRA_CONFLICT');slots.panel['2'].id='panel-2';
+ // A competing change between installed-list and PUT is detected by the
+ // additional exact active-slot pre-read; Helix itself has no conditional PUT.
+ f.readHook(()=>f.readHook(()=>{slots.panel['1'].version='1.1';}));
+ await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),409,'TWITCH_EXTRA_CONFLICT');
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);slots.panel['1'].version='1.0';
+ assert.deepEqual((await result(await nativeWrite(f,'extension-update',nativeExtension({type:'replace',id:'different-id',version:'2.0'})),200)).data,{ok:true});
+ assert.equal(slots.panel['1'].id,'different-id');assert.equal(slots.panel['2'].id,'panel-2');assert.equal(f.effects().length,1);assert.equal(f.audit().length,1);
+});
+
+test('native write races: each provider hop rechecks current actor, grant, stage; post-dispatch ambiguity is never retried',async t=>{
+ const f=await nativeWriteFixture(t),ext=nativeExtension(),settings=nativeSettings(),end=nativeEnd();
+ const reset=()=>{f.mode('ok');f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");setOwnReadScopes(f,nativeWriteGrant);for(const flag of ['TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'])f.env[flag]='enabled';f.nativeState['101'].slots.panel['1']={active:true,id:'same-extension',version:'1.0',name:'current'};f.nativeState['101'].settings.slot_count=4;f.nativeState['101'].session='same-session';};
+ const revoke=()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'");
+ const disable=()=>{f.env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';};
+ for(const [path,input] of [['extension-update',ext],['guest-star-update',settings],['guest-star-update',end]]){
+  for(const mutate of [revoke,()=>setOwnReadScopes(f,['channel:read:guest_star','user:read:broadcast']),disable]){
+   reset();const n=f.calls.length;f.readHook(mutate);await result(await nativeWrite(f,path,input),403);assert.equal(f.calls.length,n+1);
+  }
+  reset();f.readHook(()=>f.epochHook(disable));await result(await nativeWrite(f,path,input),403,'SITE_FEATURE_UNAVAILABLE');
+  reset();f.mode('audit-fail');await result(await nativeWrite(f,path,input),503,'TWITCH_EXTRA_AUDIT_UNAVAILABLE');
+  reset();f.auditHook(disable);await result(await nativeWrite(f,path,input),403,'SITE_FEATURE_UNAVAILABLE');
+  reset();f.auditHook(revoke);await result(await nativeWrite(f,path,input),403);
+ }
+ assert.equal(f.effects().length,0);
+ // On replacement, every intermediate read checks live grant and stage.
+ for(const mutate of [revoke,disable,()=>setOwnReadScopes(f,['user:read:broadcast'])]){
+  reset();const n=f.calls.length;f.readHook(()=>f.readHook(mutate));await result(await nativeWrite(f,'extension-update',ext),403);assert.equal(f.calls.length,n+2);
+ }
+ let effects=0;
+ for(const [path,input] of [['extension-update',ext],['guest-star-update',settings],['guest-star-update',end],['guest-star-update',nativeCreate()]]){
+  const prepare=()=>{reset();if(input.action==='create-session')f.nativeState['101'].session=null;};
+  for(const mutate of [disable,revoke,()=>setOwnReadScopes(f,['user:read:broadcast']),()=>f.epochHook(disable)]){
+   prepare();f.writeHook(mutate);await result(await nativeWrite(f,path,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
+  }
+  prepare();f.mode('lost');await result(await nativeWrite(f,path,input),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
+ }
+ reset();f.mode('malformed-write');await result(await nativeWrite(f,'extension-update',ext),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
+ reset();f.mode('malformed-write');await result(await nativeWrite(f,'guest-star-update',end),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
+ reset();f.nativeState['101'].session=null;f.mode('foreign-write');await result(await nativeWrite(f,'guest-star-update',nativeCreate()),502,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(f.effects().length,++effects);
 });

@@ -13,7 +13,7 @@
  const managedMode=()=>privateState?.privateModeBlocked===true||!!privateState?.managedViewerRewards&&privateState?.connectionAvailable===false;
  function rewardCollision(d){
   if(d.prefix!=="!")return managedMode()?d.commands.filter(c=>managedIds.has(c?.id)):[];
-  const normalize=v=>typeof v==="string"?v.trim().replace(/^!/,"").toLowerCase():"";
+  const normalize=v=>typeof v==="string"?v.trim().replace(/^!/,"").toLowerCase().split(/ +/u,1)[0]:"";
   return d.commands.filter(c=>managedMode()&&managedIds.has(c?.id)||[c?.trigger,...(Array.isArray(c?.aliases)?c.aliases:[])].some(v=>reserved.has(normalize(v))));
  }
  const presetPolicies=[["steady","Visszafogott · 1 pont / 2 perc",1,30,120],["community","Közösségi · 2 pont / perc",2,100,60],["occasional","Ritkább · 5 pont / 5 perc",5,100,300]];

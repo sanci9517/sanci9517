@@ -114,6 +114,7 @@ export function resolveChatbotTimerMessage(timer: ChatbotTimer, item: ChatbotTim
   if (command.userCooldownSeconds !== 0) return { ok: false, reason: "command-user-cooldown" };
   if (command.actionRef !== null) return { ok: false, reason: "command-action-ref" };
   if (command.argumentPolicy !== undefined) return { ok:false, reason:"command-argument-policy" };
+  if(command.trigger.includes(" "))return {ok:false,reason:"unsupported-message-kind"};
   if (command.replyMode !== "chat") return { ok: false, reason: "command-reply-mode" };
   if (command.availability !== "always" && timer.livePolicy !== (command.availability === "live" ? "live-only" : "offline-only")) {
     return { ok: false, reason: "command-availability-conflict" };

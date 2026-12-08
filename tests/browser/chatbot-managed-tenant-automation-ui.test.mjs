@@ -60,9 +60,9 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=5')";assert.ok(source.includes(approvedImport));
+ const approvedImport="import('/admin-chatbot-import.js?v=6')";assert.ok(source.includes(approvedImport));
  const approvedArguments="import('/admin-chatbot-arguments.js?v=1')";assert.ok(source.includes(approvedArguments));
- const approvedPresets="import('/admin-chatbot-presets.js?v=1')";assert.ok(source.includes(approvedPresets));
+ const approvedPresets="import('/admin-chatbot-presets.js?v=2')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
  const cardButton=(i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk($('tenant-faq-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(b,label);return b;};
@@ -430,4 +430,16 @@ test('tenant portable v3 DOM contract: exact graph closure, disabled append with
  await b.$('save').fire('click');assert.equal(b.s.revision,2);assert.equal(a.s.revision,1);assert.deepEqual(a.s.draft,beforeA);
  assert.equal(b.s.draft.flows.at(-1).enabled,false);assert.deepEqual(b.s.draft.flows.at(-1).nodes,row.nodes);assert.deepEqual(b.s.draft.flows.at(-1).edges,row.edges);
  await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
+});
+
+test('tenant subcommand DOM authoring: exact two-token route, sibling, family collision, save and independent peer',async()=>{
+ const a=fixture(stateFor('sub-a')),b=fixture(stateFor('sub-b'));await new Promise(setImmediate);const before=b.read();
+ const enter=async(trigger,text,aliases='')=>{await a.set('tenant-command-trigger',trigger);await a.set('tenant-command-template',text);await a.set('tenant-command-aliases',aliases);await a.$('tenant-command-form').fire('submit');};
+ await enter('info rules','Rules');assert.equal(a.read().commands.length,1);assert.equal(a.read().commands[0].trigger,'info rules');assert.equal(a.read().commands[0].enabled,true);assert.equal(a.read().commands[0].pointsCost,0);assert.match(a.$('tenant-command-list').textContent,/!info rules/);
+ await enter('info faq','FAQ');assert.equal(a.read().commands.length,2);const local=a.$('draft').value;
+ await enter('info','Root');assert.equal(a.$('draft').value,local);assert.match(a.$('status').textContent,/foglalt/);
+ await enter('other','Alias parent','info');assert.equal(a.$('draft').value,local);
+ await enter('info helper','{{args.text}}');assert.equal(a.$('draft').value,local);assert.match(a.$('status').textContent,/alparancs/);
+ await enter('info helper','Other','alias');assert.equal(a.$('draft').value,local);
+ await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands.length,2);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.read(),before);assert.deepEqual(b.s.requests,['status']);
 });

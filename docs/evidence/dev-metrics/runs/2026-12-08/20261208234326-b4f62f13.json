@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208234326-b4f62f13",
+  "task": "INT-011-P1.3",
+  "trigger": "manual",
+  "started_at": "2026-12-08T23:43:26.256Z",
+  "finished_at": "2026-12-08T23:52:34.166Z",
+  "wall_seconds": 548,
+  "paused_seconds": 0,
+  "measured_seconds": 548,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Four narrow exact native Helix write operations plus exact free reply subcommands, two tenant/actor fences, UI and evidence",
+  "evidence": [
+    "docs/evidence/2026-12-09-twitch-tenant-extensions-guest-star-writes.md"
+  ],
+  "checks": "1241 broad; 16 isolated Worker/D1; 45 native focused; 27 dispatcher; 39 DOM; typecheck; migration gate; bundle dry run; plan contract; hosted real mobile pending",
+  "started_revision": "f00f319494421f73ad3dd2dbbf21fcc441f4bd8b",
+  "finished_revision": "f00f319494421f73ad3dd2dbbf21fcc441f4bd8b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

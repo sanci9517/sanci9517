@@ -12,12 +12,14 @@ const factory=Object.freeze([
 function token(raw,prefix){if(typeof raw!=='string'||raw.length>64||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(raw))return null;const t=raw.trim(),v=t.startsWith(prefix)?t.slice(prefix.length):t;return TOKEN.test(v)?v.toLowerCase():null;}
 export function previewTwitchStarter(draft){
   if(!draft||typeof draft!=='object'||typeof draft.prefix!=='string'||!PREFIX.test(draft.prefix)||!Array.isArray(draft.commands)||draft.commands.length>200||!Array.isArray(draft.timers)||!Array.isArray(draft.flows))return {ok:false,message:'A célpiszkozat nem ellenőrizhető.'};
-  const occupied=new Set(draft.prefix==='!'?RESERVED:[]),seen=new Set(),ids=new Set();
+  const occupied=new Set(draft.prefix==='!'?RESERVED:[]),seen=new Set(),ids=new Set(),families=new Set(),compoundNames=new Set();
   for(const c of draft.commands){
     const aliases=c?.aliases===undefined?[]:c.aliases;
     if(!c||typeof c.id!=='string'||!ID.test(c.id)||ids.has(c.id)||!Array.isArray(aliases)||aliases.length>10)return {ok:false,message:'A parancslista nem ellenőrizhető.'};
     ids.add(c.id);
-    for(const raw of [c.trigger,...aliases]){const n=token(raw,draft.prefix);if(!n||seen.has(n))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};seen.add(n);occupied.add(n);}
+    const clean=typeof c.trigger==='string'&&c.trigger.length<=66&&!/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(c.trigger)?c.trigger.trim():'';const compound=(clean.startsWith(draft.prefix)?clean.slice(1):clean).split(/ +/u);
+    if(compound.length===2&&compound.every(v=>TOKEN.test(v))){const name=compound.join(' ').toLowerCase(),root=compound[0].toLowerCase();if(aliases.length||seen.has(root)||compoundNames.has(name))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};compoundNames.add(name);families.add(root);occupied.add(root);continue;}
+    for(const raw of [c.trigger,...aliases]){const n=token(raw,draft.prefix);if(!n||seen.has(n)||families.has(n))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};seen.add(n);occupied.add(n);}
   }
   // Reserve dangling references too: adding a factory preset must not
   // accidentally satisfy a previously unresolved (possibly disabled) action.

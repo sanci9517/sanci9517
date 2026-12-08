@@ -1220,10 +1220,21 @@ test('expanded catalog, account mutation and staged community lifecycle exact Wo
  const valid=['kind=chat-color','kind=channel-teams','kind=own-profile','kind=top-games','kind=top-games&after=cursor','kind=emote-sets&query=123_abc','kind=games&query=12','kind=team&query=42','kind=check-subscription&query=42','kind=search-channels&query=hello','kind=search-channels&query=hello&after=page'];
  for(const q of valid){assert.equal(allowed('catalog-read','GET',q),true,q);assert.equal(allowed('catalog-read','POST',q),false,q);assert.equal(allowed('catalog-read','GET',q,{...env,TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'disabled'}),false,q);}
  for(const q of ['kind=chat-color&query=42','kind=channel-teams&after=cursor','kind=games','kind=games&query=game','kind=games&query=42&siteId=site-b','kind=games&query=42&query=41','kind=check-subscription&query=42&after=x','kind=emote-sets&query=a%20b','kind=top-games&after=','kind=search-channels&query=%20hello','kind=search-channels&query=a','kind=search-channels&query=abc&after=x&after=y','kind=own-profile&broadcaster_id=502'])assert.equal(allowed('catalog-read','GET',q),false,q);
- assert.equal(allowed('account-update','POST'),true);
- for(const f of flags)assert.equal(allowed('account-update','POST','',{...env,[f]:'disabled'}),false,f);
- for(const method of ['GET','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed('account-update',method),false);
- assert.equal(allowed('account-update','POST','siteId=site-b'),false);
+ for(const route of ['account-update','extension-update','guest-star-update']){
+  assert.equal(allowed(route,'POST'),true);
+  for(const f of flags)assert.equal(allowed(route,'POST','',{...env,[f]:'disabled'}),false,f);
+  for(const method of ['GET','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed(route,method),false);
+  assert.equal(allowed(route,'POST','siteId=site-b'),false);
+  assert.equal(tenantAdministrationAllowed(env,'site-a',base+route,'POST',true),false);
+ }
+ const consent={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
+ for(const scope of ['channel:manage:extensions','channel:manage:guest_star']){
+  assert.equal(tenantTwitchOAuthScopesAllowed(consent,'site-a',[scope],true),true);
+  assert.equal(tenantTwitchOAuthScopesAllowed(consent,'site-b',[scope],true),true);
+  assert.equal(tenantTwitchOAuthScopesAllowed(consent,'site-a',[scope],false),false);
+  for(const f of [...flags,'TWITCH_TENANT_MANAGEMENT_OAUTH_READY'])assert.equal(tenantTwitchOAuthScopesAllowed({...consent,[f]:'disabled'},'site-a',[scope],true),false,f);
+  assert.equal(tenantTwitchOAuthScopesAllowed(consent,'site-a',[scope,'user:edit:broadcast'],true),false);
+ }
 });
 
 test('suspicious status reaches exact full Worker dispatcher on two tenants and never authorizes foreign role or target',async t=>{
@@ -1268,4 +1279,85 @@ test('community lifecycle disabled is a neutral exact scoped read and cannot mut
  assert.equal((await fetch(a,route,'bob')).status,401);assert.equal((await fetch(a,route,'reader')).status,403);
  assert.equal((await fetch(a,route+'?siteId=site-b','alice')).status,403);assert.equal((await fetch(a,route,'alice','POST',{},{Origin:b})).status,403);
  assert.equal(db.prepare('SELECT count(*) n FROM audit_log').get().n,0);
+});
+
+test('native extension and Stream Together confirmed writes reach exact Worker dispatch, current own state and independent tenant fences',async t=>{
+ const {env,fetch,db}=await fixture(t),prefix='/api/integrations/twitch/',ext=prefix+'extension-update',guest=prefix+'guest-star-update';
+ const flags=['TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'];for(const f of flags)env[f]='enabled';
+ db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
+ const now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString(),scopeA=['channel:manage:extensions','channel:manage:guest_star'],scopeB=['user:edit:broadcast','channel:manage:guest_star'];
+ for(const [site,user,id,scopes] of [['site-a','alice','501',scopeA],['site-b','bob','502',scopeB]]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(scopes),expiry,now);
+ }
+ const originals={isModeratorSendLiveEnabled:false,slotCount:3,isBrowserSourceAudioEnabled:true,groupLayout:'TILED'};
+ const own=(id)=>({slot:{active:true,id:'same-old-extension',version:'1.0',name:'Private extension '+id},settings:{...originals},session:null});
+ const states={'501':own('501'),'502':own('502')},calls=[],effects=[];let race='';
+ const rawSettings=s=>({is_moderator_send_live_enabled:s.isModeratorSendLiveEnabled,slot_count:s.slotCount,is_browser_source_audio_enabled:s.isBrowserSourceAudioEnabled,group_layout:s.groupLayout,browser_source_token:'PRIVATE-token'});
+ const rawSession=id=>({id:'colliding-session',guests:[{slot_id:'0',user_id:id,is_live:false,volume:100,assigned_at:now,audio:{is_host_enabled:true,is_guest_enabled:true,is_available:true},video:{is_host_enabled:true,is_guest_enabled:true,is_available:true}}]});
+ const slotData=s=>({panel:{'1':s.slot,'2':{active:false},'3':{active:false}},overlay:{'1':{active:false}},component:{'1':{active:false},'2':{active:false}}});
+ const original=globalThis.fetch;
+ globalThis.fetch=async (target,init={})=>{
+  const u=new URL(String(target)),id=init.headers.Authorization.slice('Bearer token-'.length),method=init.method,s=states[id];assert.ok(s);assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');calls.push([id,u.pathname,method]);
+  if(method==='GET'){
+   if(race==='revoke'){race='';db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");}
+   if(race==='stage'){race='';env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';}
+   if(u.pathname==='/helix/users/extensions'){assert.equal(u.search,'');return Response.json({data:slotData(s)});}
+   if(u.pathname==='/helix/users/extensions/list'){assert.equal(u.search,'');return Response.json({data:[{id:'same-old-extension',version:'2.0',name:'Private installed '+id,can_activate:true,type:['panel']}]});}
+   assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id});
+   if(u.pathname==='/helix/guest_star/channel_settings')return Response.json({data:[rawSettings(s.settings)]});
+   assert.equal(u.pathname,'/helix/guest_star/session');return Response.json({data:s.session?[s.session]:[]});
+  }
+  effects.push([id,u.pathname,method]);
+  if(race==='unknown'){race='';env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';}
+  if(race==='network'){race='';throw Error('PRIVATE-provider-diagnostic');}
+  if(u.pathname==='/helix/users/extensions'){
+   assert.equal(method,'PUT');assert.equal(u.search,'');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body),['data']);assert.deepEqual(Object.keys(body.data),['panel']);assert.deepEqual(Object.keys(body.data.panel),['1']);const wanted=body.data.panel['1'];
+   s.slot=wanted.active?{...wanted,name:'Private new '+id}:{active:false};return Response.json({data:{panel:{'1':s.slot}}});
+  }
+  assert.equal(u.searchParams.get('broadcaster_id'),id);assert.equal(u.searchParams.has('moderator_id'),false);
+  if(u.pathname==='/helix/guest_star/channel_settings'){assert.equal(method,'PATCH');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});const body=JSON.parse(init.body);assert.deepEqual(body,{slot_count:4});s.settings.slotCount=4;return new Response(null,{status:204});}
+  assert.equal(u.pathname,'/helix/guest_star/session');
+  if(method==='POST'){assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});assert.equal(s.session,null);s.session=rawSession(id);return Response.json({data:[s.session]});}
+  assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,session_id:'colliding-session'});assert.ok(s.session);const prior=s.session;s.session=null;return Response.json({data:[prior]});
+ };
+ try{
+  const replacement=id=>({confirmed:true,action:'update-extension',expectedBroadcasterId:id,update:{kind:'panel',slot:1,expected:{id:'same-old-extension',version:'1.0'},operation:{type:'replace',id:'same-old-extension',version:'2.0'}}});
+  const settings=id=>({confirmed:true,expectedBroadcasterId:id,action:'update-settings',expectedSettings:{...originals},slotCount:4});
+  const create=id=>({confirmed:true,expectedBroadcasterId:id,action:'create-session',expectedSessionId:null});
+  const end=id=>({confirmed:true,expectedBroadcasterId:id,action:'end-session',expectedSessionId:'colliding-session'});
+  for(const [path,payload] of [[ext,replacement('501')],[guest,settings('501')]]){
+   for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,path,who,'POST',payload)).status,status);
+   for(const f of flags){env[f]='disabled';assert.equal((await fetch(a,path,'alice','POST',payload)).status,403,f);env[f]='enabled';}
+   assert.equal((await fetch(a,path+'?siteId=site-b','alice','POST',payload)).status,403);
+   assert.equal((await fetch(a,path,'alice','POST',payload,{Origin:b})).status,403);
+   assert.equal((await fetch(a,path,'alice','POST',{...payload,confirmed:false})).status,400);
+   assert.equal((await fetch(a,path,'alice','POST',{...payload,expectedBroadcasterId:'502'})).status,409);
+   const {expectedBroadcasterId,...noActor}=payload;assert.equal((await fetch(a,path,'alice','POST',noActor)).status,400);
+   assert.equal((await fetch(a,path,'alice','POST',{...payload,siteId:'site-b'})).status,400);
+  }
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(['user:read:broadcast','channel:read:guest_star']));
+  assert.equal((await fetch(a,ext,'alice','POST',replacement('501'))).status,403);assert.equal((await fetch(a,guest,'alice','POST',settings('501'))).status,403);assert.equal(calls.length,0);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopeA));
+  race='revoke';assert.equal((await fetch(a,ext,'alice','POST',replacement('501'))).status,403);assert.equal(effects.length,0);db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
+  race='stage';assert.equal((await fetch(a,guest,'alice','POST',settings('501'))).status,403);assert.equal(effects.length,0);env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
+  for(const [host,user,id,other] of [[a,'alice','501','502'],[b,'bob','502','501']]){
+   const peer=structuredClone(states[other]);
+   assert.deepEqual(await data(await fetch(host,ext,user,'POST',replacement(id))),{ok:true});assert.equal(states[id].slot.version,'2.0');
+   assert.equal((await fetch(host,ext,user,'POST',replacement(id))).status,409);
+   assert.deepEqual(await data(await fetch(host,guest,user,'POST',settings(id))),{ok:true});assert.equal(states[id].settings.slotCount,4);
+   assert.equal((await fetch(host,guest,user,'POST',settings(id))).status,409);
+   assert.deepEqual(await data(await fetch(host,guest,user,'POST',create(id))),{ok:true});assert.ok(states[id].session);
+   assert.equal((await fetch(host,guest,user,'POST',create(id))).status,409);
+   assert.equal((await fetch(host,guest,user,'POST',{...end(id),expectedSessionId:'foreign-session'})).status,409);
+   assert.deepEqual(await data(await fetch(host,guest,user,'POST',end(id))),{ok:true});assert.equal(states[id].session,null);
+   assert.equal((await fetch(host,guest,user,'POST',end(id))).status,409);assert.deepEqual(states[other],peer);
+  }
+  assert.equal(effects.length,8);
+  const deactivate={...replacement('501'),update:{kind:'panel',slot:1,expected:{id:'same-old-extension',version:'2.0'},operation:{type:'deactivate'}}};
+  race='unknown';const unknown=await fetch(a,ext,'alice','POST',deactivate);assert.equal(unknown.status,502);assert.equal((await unknown.json()).error.code,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(effects.length,9);assert.equal(states['501'].slot.active,false);env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
+  race='network';const network=await fetch(b,guest,'bob','POST',create('502'));assert.equal(network.status,502);assert.doesNotMatch(await network.text(),/PRIVATE/);assert.equal(effects.length,10);
+  const audits=db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log').all();assert.equal(audits.length,10);assert.ok(audits.every(row=>row.entity_id===(row.user_id==='alice'?'site-a:501':'site-b:502')&&row.metadata_json==='{}'));assert.doesNotMatch(JSON.stringify(audits),/same-(?:old|new)-extension|colliding-session|PRIVATE|token-|refresh-/);
+ }finally{globalThis.fetch=original;}
 });

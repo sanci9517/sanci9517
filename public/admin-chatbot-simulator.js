@@ -27,7 +27,7 @@
    let choices=[];
    if(s)try{
     const d=readDraft();
-    if(typeof d.prefix==="string"&&/^[!?.#$%&*+:-]$/.test(d.prefix)&&Array.isArray(d.commands))choices=d.commands.slice(0,200).flatMap(c=>record(c)&&typeof c.trigger==="string"&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(c.trigger)?[{text:d.prefix+c.trigger,label:d.prefix+c.trigger+(c.enabled===true?"":" · kikapcsolva")}]:[]);
+    if(typeof d.prefix==="string"&&/^[!?.#$%&*+:-]$/.test(d.prefix)&&Array.isArray(d.commands))choices=d.commands.slice(0,200).flatMap(c=>record(c)&&typeof c.trigger==="string"&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}(?: [A-Za-z0-9][A-Za-z0-9_-]{0,31})?$/.test(c.trigger)?[{text:d.prefix+c.trigger,label:d.prefix+c.trigger+(c.enabled===true?"":" · kikapcsolva")}]:[]);
    }catch{}
    const next=JSON.stringify(choices);
    if(next!==optionsKey){const old=select.value;optionsKey=next;const manual=make(doc,"option","Kézi próbaüzenet");manual.value="";select.replaceChildren(manual);for(const c of choices){const option=make(doc,"option",c.label);option.value=c.text;select.append(option);}select.value=choices.some(c=>c.text===old)?old:"";}

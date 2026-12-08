@@ -2,7 +2,7 @@
  * compatible; V2 can include strictly bounded, signed-event-only graphs. */
 import {normalizeChatbotKeyword,chatbotKeywordCandidates} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
-import {compileChatbotConfig,type ChatbotConfig} from "./chatbot-commands";
+import {compileChatbotConfig,chatbotCommandRoot,type ChatbotConfig} from "./chatbot-commands";
 import {normalizeChatbotModerationPolicy,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {managedModerationDeletePolicy,normalizeManagedModerationDeleteActor} from "./twitch-managed-bot-moderation-delete-policy";
 import type {ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
@@ -85,7 +85,7 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
  }
  const compiled=compileChatbotConfig(config);
  if(!compiled.ok||costCommands!==compiled.config.commands.some(c=>c.enabled&&c.pointsCost>0))return null;
- if(viewerRewards&&compiled.config.commands.some(c=>managedViewerRewardCommandId(c.id)||compiled.config.prefix==="!"&&[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(x))))return null;
+ if(viewerRewards&&compiled.config.commands.some(c=>managedViewerRewardCommandId(c.id)||compiled.config.prefix==="!"&&[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(chatbotCommandRoot(x)))))return null;
  if(rules!==null){
   const ids=new Set<string>();
   for(const entry of rules as unknown[]){

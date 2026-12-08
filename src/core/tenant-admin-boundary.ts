@@ -188,7 +188,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementModerationWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/suspicious-status"&&exactTargetQueryAllowed(method,query)||
-  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/account-update"&&method==="POST"&&(!query||query.size===0)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&["/api/integrations/twitch/account-update","/api/integrations/twitch/extension-update","/api/integrations/twitch/guest-star-update"].includes(pathname)&&method==="POST"&&(!query||query.size===0)||
   twitchPublicCountersAllowed(env,siteId)&&pathname==="/api/admin/twitch-public-counters"&&["GET","PUT"].includes(method)&&(!query||query.size===0)||
   twitchTenantAutoModReviewAllowed(env,siteId)&&["GET","POST"].includes(method)&&pathname==="/api/integrations/twitch/automod-review"&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&pathname==="/api/integrations/twitch/eventsub"&&(!query||query.size===0)||

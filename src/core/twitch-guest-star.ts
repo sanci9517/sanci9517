@@ -65,6 +65,12 @@ function int(value: unknown, min: number, max: number): value is number {
 }
 function bool(value: unknown): value is boolean { return typeof value === "boolean"; }
 function layout(value: unknown): value is GroupLayout { return value === "TILED" || value === "SCREENSHARE"; }
+export const TWITCH_GUEST_STAR_SETTINGS_KEYS = ["isModeratorSendLiveEnabled", "slotCount", "isBrowserSourceAudioEnabled", "groupLayout"] as const;
+export function normalizeTwitchGuestStarSettingsSnapshot(value:unknown):TwitchGuestStarSettings|null {
+  if(!record(value)||!exactKeys(value,TWITCH_GUEST_STAR_SETTINGS_KEYS)||!bool(value.isModeratorSendLiveEnabled)||
+    !int(value.slotCount,1,6)||!bool(value.isBrowserSourceAudioEnabled)||!layout(value.groupLayout))return null;
+  return {isModeratorSendLiveEnabled:value.isModeratorSendLiveEnabled,slotCount:value.slotCount,isBrowserSourceAudioEnabled:value.isBrowserSourceAudioEnabled,groupLayout:value.groupLayout};
+}
 function timestamp(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value) && Number.isFinite(Date.parse(value));

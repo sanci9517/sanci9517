@@ -573,3 +573,10 @@ test('INT-011 typed command activation snapshot and admission: malformed argumen
  const valid=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text:'!hi 4 blue'}),now);assert.equal(valid.code,'reserved');assert.deepEqual(calls,[]);
  await valid.dispatch();assert.equal(receipts(sqlite)[0].state,'sent');assert.equal(sendCount(calls),1);assert.equal(calls.find(c=>c.kind==='send').body.message,'Hello Viewer 4');
 });
+
+test('signed managed exact subcommand uses same resolver: unknown or trailing input has no receipt; exact free reply is one send',async t=>{
+ const {env,registration,sqlite}=await setup({command:{trigger:'info rules',aliases:[],template:'Rules for {{user.display_name}}'}});const calls=stub(t,{onSend:body=>{assert.equal(body.message,'Rules for Viewer');assert.equal(body.reply_parent_message_id,'exact');return Response.json({data:[{is_sent:true,message_id:'sent-message',drop_reason:null}]});}});
+ for(const [i,text] of ['!info','!info missing','!info rules tail','!info\u00a0rules'].entries())assert.equal((await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text,messageId:'bad-'+i,deliveryId:'bad-delivery-'+i}),now)).code,'ignored');
+ assert.equal(receipts(sqlite).length,0);assert.deepEqual(calls,[]);
+ const exact=await prepareManagedBotCommandNotification(env,'site-default',await request(registration,{text:'!INFO RULES',messageId:'exact',deliveryId:'exact-delivery'}),now);assert.equal(exact.code,'reserved');assert.deepEqual(calls,[]);await exact.dispatch();await exact.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite)[0].state,'sent');
+});

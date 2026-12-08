@@ -207,3 +207,20 @@ test('private points command refuses an optional hold-schema transition before a
  assert.equal(await handleChatbotCommand(env,{...tenantEvent(siteId,'schema-transition'),text:'!costly'},'schema-transition',sub,1),undefined);assert.equal(installed,true);
  assert.equal(await tenantPoints(env,siteId),100);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,0);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,0);
 });
+
+test('private runtime and synthetic preview resolve only exact free subcommands, never unknown family or dependency',async t=>{
+ const {db,env}=fixture(t),raw={...emptyDraft,commands:[{id:'rules',trigger:'info rules',template:'Rules for {{user.display_name}}',replyMode:'reply'},{id:'faq',trigger:'info faq',template:'FAQ'}]},compiled=compileDraft(raw,identity,1);assert.ok(compiled.ok);
+ const simulation=simulateDraft(raw,siteId,1,'!INFO RULES',[],'unknown');assert.equal(simulation.command.intent.commandId,'rules');assert.equal(simulation.command.intent.message,'Rules for TesztNéző');assert.equal(simulateDraft(raw,siteId,1,'!info unknown',[],'unknown').command.reason,'COMMAND_UNKNOWN');
+ const loyalty={enabled:true,award:1,dailyCap:50,minIntervalSeconds:60};assert.equal(compileDraft({...raw,loyalty,viewerRewards:{enabled:true},commands:[{id:'root',trigger:'pont extra',template:'x'}]},identity,1).ok,false);
+ const tmr={id:'timer',enabled:false,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.now(),intervalSeconds:600},startAt:null,endAt:null,livePolicy:'always',channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:0,maxLatenessSeconds:60,priority:0,rotation:{mode:'sequential',items:[{id:'i',kind:'command',value:'rules',weight:1}]}};
+ const flow={schemaVersion:1,id:'flow',enabled:false,trigger:{kind:'chat.command',reference:'rules'},entry:'action',nodes:[{id:'action',kind:'action',action:{kind:'chat.reply',text:'Hi'}}],edges:[]};
+ assert.ok(compileDraft({...raw,timers:[{...tmr,rotation:{mode:'sequential',items:[{id:'i',kind:'text',value:'Hi',weight:1}]}}]},identity,1).ok);assert.deepEqual(compileDraft({...raw,timers:[tmr]},identity,1),{ok:false,errors:['SUBCOMMAND_DEPENDENCY_UNSUPPORTED']});
+ assert.ok(compileDraft({...raw,flows:[{...flow,trigger:{kind:'chat.command',reference:'other'}}]},identity,1).ok);assert.deepEqual(compileDraft({...raw,flows:[flow]},identity,1),{ok:false,errors:['SUBCOMMAND_DEPENDENCY_UNSUPPORTED']});
+ assert.ok(await saveDraft(env,siteId,0,compiled.draft));const sub={subscription_id:'sub',broadcaster_id:'100',bot_id:'101',callback:'https://creator.test/api/integrations/twitch/chatbot/webhook',status:'enabled',updated_at:Date.now()};
+ db.prepare('INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)').run(siteId,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,sub.updated_at);
+ db.exec('UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0');
+ const evt={verified:true,siteId,platform:'twitch',channelId:'100',messageId:'sub-msg',userId:'102',text:'!info rules',badges:[],sourceChannelId:null,displayName:'Viewer',occurredAtMs:Date.now()};
+ for(const [index,text] of ['!info','!info missing','!info rules extra'].entries())assert.equal(await handleChatbotCommand(env,{...evt,messageId:'bad-'+index,text},'delivery-'+index,sub),undefined);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(typeof await handleChatbotCommand(env,evt,'delivery-sub',sub),'function');assert.deepEqual({...db.prepare('SELECT command_id,status FROM chatbot_outbox').get()},{command_id:'rules',status:'reserved'});
+ assert.equal(await handleChatbotCommand(env,evt,'repeat-sub',sub),undefined);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,0);
+});

@@ -71,6 +71,21 @@ function token(value, prefix = "!", requirePrefix = false) {
   return TOKEN.test(bare) ? bare.toLowerCase() : null;
 }
 
+// New exact two-token routes are deliberately not portable in V1–V3.
+// Occupied family roots still block importing a legacy parent/alias, while
+// unrelated rows remain importable; no projected command loses its selector.
+function compoundToken(value,prefix){
+  if(typeof value!=="string"||value.length>66||CONTROL.test(value))return null;
+  const clean=value.trim(),bare=clean.startsWith(prefix)?clean.slice(1):clean,parts=bare.split(/ +/u);
+  return parts.length===2&&parts.every(p=>TOKEN.test(p))?parts.join(" ").toLowerCase():null;
+}
+function addOccupiedCommand(c,prefix,singles,families,compounds){
+  const compound=compoundToken(c.trigger,prefix),aliases=c.aliases??[];
+  if(compound){const root=compound.split(" ",1)[0];if(aliases.length||singles.has(root)||compounds.has(compound))return false;families.add(root);compounds.add(compound);return true;}
+  for(const name of [c.trigger,...aliases]){const n=token(name,prefix);if(!n||singles.has(n)||families.has(n))return false;singles.add(n);}
+  return true;
+}
+
 function readRole(source, level, warnings) {
   const roles = source === "nightbot"
     ? new Map([["everyone", []], ["subscriber", ["subscriber"]], ["twitch_vip", ["vip"]], ["moderator", ["moderator"]], ["owner", ["owner"]]])
@@ -226,16 +241,13 @@ export function previewChatbotCommandImport(source, text, draft) {
   if (!record(draft) || !Array.isArray(draft.commands) || draft.commands.length > MAX_COMMANDS || (draft.prefix !== undefined && (typeof draft.prefix !== "string" || !PREFIX.test(draft.prefix)))) return failure("INVALID_DRAFT", "Az aktuális piszkozat érvénytelen; javítsd a parancsok listáját az import előtt.");
   const prefix = draft.prefix ?? "!";
   if (prefix !== "!") return failure("PREFIX_MISMATCH", "A migráció ! előtagú parancsokat kezel. A piszkozat eltérő előtagját nem változtatjuk meg automatikusan.");
-  const existingTokens = new Set(), existingIds = new Set();
+  const existingTokens = new Set(), existingIds = new Set(),familyRoots=new Set(),compoundNames=new Set();
   for (const item of draft.commands) {
     if (!record(item) || typeof item.id !== "string" || !SAFE_ID.test(item.id) || existingIds.has(item.id) || (item.aliases !== undefined && (!Array.isArray(item.aliases) || item.aliases.length > MAX_ALIASES))) return failure("INVALID_DRAFT", "Az aktuális piszkozat parancsai vagy aliasai érvénytelenek. Javítsd őket az import előtt.");
     existingIds.add(item.id);
-    for (const value of [item.trigger, ...(item.aliases ?? [])]) {
-      const normalized = token(value, prefix);
-      if (!normalized || existingTokens.has(normalized)) return failure("INVALID_DRAFT", "Az aktuális piszkozat érvénytelen vagy ütköző parancsnevet tartalmaz. Javítsd az import előtt.");
-      existingTokens.add(normalized);
-    }
+    if(!addOccupiedCommand(item,prefix,existingTokens,familyRoots,compoundNames))return failure("INVALID_DRAFT", "Az aktuális piszkozat érvénytelen vagy ütköző parancsnevet tartalmaz. Javítsd az import előtt.");
   }
+  for(const root of familyRoots)existingTokens.add(root);
   // Preflight every valid trigger/alias, so a collision within the import is
   // never decided according to ordering (all conflicting rows are skipped).
   const seen = new Map();
@@ -510,13 +522,13 @@ function pCommands(input,prefix,source,occupied,rows,version){
   // not decide which of two identically named entries survives.
   for(const v of input){
     if(!record(v))continue;
-    for(const n of [v.trigger,...(Array.isArray(v.aliases)&&v.aliases.length<=10?v.aliases:[])]){const k=token(n,prefix);if(k)seen.set(k,(seen.get(k)??0)+1);}
+    for(const n of [v.trigger,...(Array.isArray(v.aliases)&&v.aliases.length<=10?v.aliases:[])]){const k=token(n,prefix)??compoundToken(n,prefix)?.split(" ",1)[0];if(k)seen.set(k,(seen.get(k)??0)+1);}
     if(source&&typeof v.id==="string")ids.set(v.id,(ids.get(v.id)??0)+1);
   }
   const commands=[];
   projected.forEach((v,i)=>{
     const label=v?v.trigger:"",collision=v&&([v.trigger,...v.aliases].some(n=>seen.get(n)!==1||occupied.has(n))||source&&ids.get(input[i].id)!==1);
-    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
+    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:record(input[i])&&compoundToken(input[i].trigger,prefix)?"Az alparancs V1–V3 csomagban nem hordozható; kézzel kell létrehozni.":version===1&&record(input[i])&&own(input[i],"argumentPolicy")?"Nem hordozható a V1-ben: a típusos paraméterfeltételhez V2-csomag szükséges.":PORTABLE_SKIP,label));return;}
     commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,v.argumentPolicy?"Átvihető; a típusos paraméterfeltétel megmarad.":"Átvihető",label));
   });
   return commands;
@@ -573,12 +585,13 @@ export function previewChatbotPortableImport(text,draft,now=Date.now()){
   if(!pExact(bundle,["format","version","prefix",...Object.keys(limits)])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(limits).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es, 2-es és 3-as verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
   if(!portableDraftShape(draft)||!pTime(now))return failure("INVALID_DRAFT","A célpiszkozat szerkezete vagy ideje nem ellenőrizhető.");
   if(bundle.prefix!==draft.prefix)return failure("PREFIX_MISMATCH","A csomag és a célpiszkozat parancselőtagja eltér. Nem módosítjuk automatikusan.");
-  const occupied=new Set(),commandIds=new Set(),timerIds=new Set(),flowIds=new Set(),ruleIds=new Set();
+  const occupied=new Set(),commandIds=new Set(),timerIds=new Set(),flowIds=new Set(),ruleIds=new Set(),familyRoots=new Set(),compoundNames=new Set();
   for(const c of draft.commands){
     if(!record(c)||typeof c.id!=="string"||!SAFE_ID.test(c.id)||commandIds.has(c.id)||c.aliases!==undefined&&(!Array.isArray(c.aliases)||c.aliases.length>10))return failure("INVALID_DRAFT","A célpiszkozat parancslistája nem ellenőrizhető.");
     commandIds.add(c.id);
-    for(const name of [c.trigger,...(c.aliases??[])]){const n=token(name,draft.prefix);if(!n||occupied.has(n))return failure("INVALID_DRAFT","A célpiszkozat ütköző parancsot vagy aliast tartalmaz.");occupied.add(n);}
+    if(!addOccupiedCommand(c,draft.prefix,occupied,familyRoots,compoundNames))return failure("INVALID_DRAFT","A célpiszkozat ütköző parancsot vagy aliast tartalmaz.");
   }
+  for(const root of familyRoots)occupied.add(root);
   for(const [items,set] of [[draft.timers,timerIds],[draft.flows,flowIds],[draft.moderation.rules,ruleIds]])for(const v of items){if(!record(v)||typeof v.id!=="string"||!SAFE_ID.test(v.id)||set.has(v.id))return failure("INVALID_DRAFT","A célpiszkozat modulazonosítói nem ellenőrizhetők.");set.add(v.id);}
   // Reserve any pre-existing dependency references, even dangling or disabled.
   // Import may not silently satisfy them by producing an accidental matching ID.

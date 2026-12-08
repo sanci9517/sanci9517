@@ -1,5 +1,5 @@
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
-import {chatbotTemplateVariableNames,evaluateChatbotCommand,parseChatbotCommand,checkChatbotCommandArgumentPolicy,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
+import {chatbotTemplateVariableNames,evaluateChatbotCommand,resolveChatbotCommand,checkChatbotCommandArgumentPolicy,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "./twitch-chatbot-oauth";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
@@ -119,8 +119,8 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  if(!row||row.paused||!row.active_json||!row.active_revision||sub.status!=="enabled"||(expectedRevision!==undefined&&row.active_revision!==expectedRevision))return;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:sub.broadcaster_id,botUserId:sub.bot_id},row.active_revision);
  if(!compiled.ok)return;
- const parsed=parseChatbotCommand(evt.text,compiled.commands.prefix);if(!parsed)return;
- const command=compiled.commands.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));if(!command)return;
+ const resolved=resolveChatbotCommand(compiled.commands,evt.text);if(!resolved?.command)return;
+ const {parsed,command}=resolved;
  if(!checkChatbotCommandArgumentPolicy(command,parsed))return;
  const binding=await readPrivateChatbotExecutionBinding(env,evt.siteId,sub,row.active_revision,row.updated_at,row.active_json);if(!binding)return;
  const nonce=crypto.randomUUID();

@@ -1,4 +1,4 @@
-import {compileChatbotConfig,evaluateChatbotCommand,parseChatbotCommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
+import {compileChatbotConfig,evaluateChatbotCommand,resolveChatbotCommand,chatbotCommandRoot,chatbotSubcommand,simulationChatbotVariables,chatbotChoiceOptions,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,chatbotModerationRolesFromBadges,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
@@ -34,7 +34,9 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  const loyalty=normalizeChatbotLoyaltyPolicy(raw.loyalty??disabledChatbotLoyaltyPolicy);if(!loyalty)return {ok:false,errors:["INVALID_LOYALTY"]};
  const viewerRewards=normalizeChatbotViewerRewardsPolicy(raw.viewerRewards);
  if(!viewerRewards||viewerRewards.enabled&&!loyalty.enabled)return {ok:false,errors:["INVALID_VIEWER_REWARDS"]};
- if(viewerRewards.enabled&&command.config.prefix==="!"&&command.config.commands.some(c=>[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(x))))return {ok:false,errors:["VIEWER_REWARD_COMMAND_COLLISION"]};
+ if(viewerRewards.enabled&&command.config.prefix==="!"&&command.config.commands.some(c=>[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(chatbotCommandRoot(x)))))return {ok:false,errors:["VIEWER_REWARD_COMMAND_COLLISION"]};
+ const subcommandIds=new Set(command.config.commands.filter(c=>chatbotSubcommand(c.trigger)).map(c=>c.id));
+ if(timers.some(t=>t?.rotation.items.some(i=>i.kind==="command"&&subcommandIds.has(i.value)))||compiledFlows.some(f=>f?.ok&&f.config.trigger.kind==="chat.command"&&!!f.config.trigger.reference&&subcommandIds.has(f.config.trigger.reference)))return {ok:false,errors:["SUBCOMMAND_DEPENDENCY_UNSUPPORTED"]};
  const draft:Draft={loyalty,viewerRewards,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,...(moderation.regularUserIds?{regularUserIds:moderation.regularUserIds}:{}),rules:moderation.rules},flows};
  if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};
  return {ok:true,draft,commands:command.config,moderation};
@@ -43,7 +45,7 @@ export function simulateDraft(raw:unknown,siteId:string,revision:number,text:str
  const identity=syntheticIdentity(siteId),compiled=compileDraft(raw,identity,revision);
  if(!compiled.ok)return compiled;
  const event:ChatbotCommandEvent={verified:true,siteId,platform:"twitch",channelId:identity.channelId,messageId:"simulation",userId:"102",text,badges,displayName:"TesztNéző",occurredAtMs:now};
- const parsed=parseChatbotCommand(text,compiled.commands.prefix);
+ const parsed=resolveChatbotCommand(compiled.commands,text)?.parsed;
  const variables={"user.id":event.userId,"user.display_name":event.displayName,"channel.id":identity.channelId,"role.owner":badges.includes("broadcaster"),"role.moderator":badges.includes("moderator"),"role.vip":badges.includes("vip"),"role.subscriber":badges.includes("subscriber")||badges.includes("founder"),"role.regular":badges.includes("regular"),"platform":"twitch",...(liveStatus==="unknown"?{}:{"stream.live":liveStatus==="live"}),...(parsed?{"message.text":text.slice(0,500),"args.text":parsed.argsText}:{})};
  return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0,variables:{...simulationChatbotVariables(liveStatus),"random.dice":4,...(parsed&&chatbotChoiceOptions(parsed.argsText)?{"random.choice":chatbotChoiceOptions(parsed.argsText)![0]}:{})}}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:chatbotModerationRolesFromBadges(badges,true)},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities,variables})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
 }

@@ -21,7 +21,7 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
  return twitchTenantManagementOAuthAllowed(env,siteId)&&(isManagementOAuthScopeSelection(scopes)||scopes.includes("channel:bot"))&&scopes.every(scope=>MANAGEMENT_SCOPES.has(scope)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&EXTRA_READ_SCOPES.has(scope)||
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&NATIVE_SETTINGS_SCOPES.has(scope)||
-  twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&["user:manage:chat_color","user:edit"].includes(scope)||
+  twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&["user:manage:chat_color","user:edit","channel:manage:extensions","channel:manage:guest_star"].includes(scope)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&INTERACTION_SCOPES.has(scope)||
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&POINTS_SCOPES.has(scope)||
   twitchTenantManagementModerationWriteAllowed(env,siteId)&&MODERATION_SCOPES.has(scope)||

@@ -167,7 +167,7 @@
     }
   }
   function template(name,d) {
-    let trigger=d.commands.find(c=>idOk(c?.id));trigger=trigger?{kind:'chat.command',reference:trigger.id}:{kind:'admin.manual'};
+    let trigger=d.commands.find(c=>idOk(c?.id)&&!String(c.trigger).includes(" "));trigger=trigger?{kind:'chat.command',reference:trigger.id}:{kind:'admin.manual'};
     let nodes=[],edges=[];
     const add=(kind,patch={})=>{const n={...newNode(kind),...patch};nodes.push(n);return n;};
     const connect=(from,to,when)=>edges.push({from:from.id,to:to.id,when});
@@ -404,7 +404,7 @@
     drawRows();drawMessage();return box;
   }
   function chooseTrigger(kind,d) {
-    if(kind==='chat.command'){const cmd=d.commands.find(c=>idOk(c?.id));return {kind,reference:cmd?.id??'command'};}
+    if(kind==='chat.command'){const cmd=d.commands.find(c=>idOk(c?.id)&&!String(c.trigger).includes(" "));return {kind,reference:cmd?.id??'command'};}
     if(kind==='timer'){const timer=d.timers.find(t=>idOk(t?.id));return {kind,reference:timer?.id??'timer'};}
     return kind==='chat.keyword'?{kind,reference:'kulcsszo'}:{kind};
   }
@@ -456,7 +456,7 @@
     if(f.schemaVersion!==1||typeof f.enabled!=='boolean'||d.flows.filter(x=>x?.id===f.id).length>1)errors.push('Érvénytelen folyamat-azonosító, ütközés vagy sémaverzió.');
     if(!own(triggers,f.trigger.kind))errors.push('Ismeretlen indítóesemény.');
     if(requiredReferences.has(f.trigger.kind)&&!(f.trigger.kind==='chat.keyword'?keywordOk(f.trigger.reference):idOk(f.trigger.reference)))errors.push('Az eseményhez érvényes hivatkozás szükséges.');
-    if(f.trigger.kind==='chat.command'&&!d.commands.some(c=>isObject(c)&&c.id===f.trigger.reference&&c.enabled!==false))errors.push('Válassz létező és engedélyezett chatparancsot.');
+    if(f.trigger.kind==='chat.command'&&!d.commands.some(c=>isObject(c)&&c.id===f.trigger.reference&&!String(c.trigger).includes(" ")&&c.enabled!==false))errors.push('Válassz létező és engedélyezett chatparancsot.');
     if(f.trigger.kind==='timer'&&!d.timers.some(t=>t?.id===f.trigger.reference))errors.push('Válassz létező időzítőt.');
     if(own(f.trigger,'reference')&&!requiredReferences.has(f.trigger.kind)&&(!optionalReferences.has(f.trigger.kind)||!idOk(f.trigger.reference)))errors.push('Érvénytelen opcionális hivatkozás.');
     const map=new Map(f.nodes.map(n=>[n.id,n]));
@@ -635,7 +635,7 @@
     const toggle=element('label','cb-flow-toggle');const enable=element('input');enable.type='checkbox';enable.id='cb-flow-enabled';enable.checked=f.enabled===true;enable.addEventListener('change',()=>manipulateFlow(ff=>{ff.enabled=enable.checked;}));toggle.append(enable,element('span','','Folyamat engedélyezése a piszkozatban'));config.append(toggle);
     config.append(selectField('cb-flow-trigger','Indítóesemény',optionPairs(triggers).map(([v])=>[v,triggerLabel(v)]),f.trigger.kind,v=>writeDraft((dd,ff)=>{ff.trigger=chooseTrigger(v,dd);})));
     if(f.trigger.kind==='chat.command'||f.trigger.kind==='timer'){
-      const refs=f.trigger.kind==='chat.command'?d.commands:d.timers,options=refs.filter(r=>idOk(r?.id)).map(r=>[r.id,(f.trigger.kind==='chat.command'?safeString(d.prefix??'!')+safeString(r.trigger??r.id):safeString(r.name??r.id))+(r.enabled===false?' · kikapcsolva':'')]);
+      const refs=f.trigger.kind==='chat.command'?d.commands:d.timers,options=refs.filter(r=>idOk(r?.id)&&(f.trigger.kind!=="chat.command"||!String(r.trigger).includes(" "))).map(r=>[r.id,(f.trigger.kind==='chat.command'?safeString(d.prefix??'!')+safeString(r.trigger??r.id):safeString(r.name??r.id))+(r.enabled===false?' · kikapcsolva':'')]);
       config.append(selectField('cb-flow-reference',f.trigger.kind==='chat.command'?'Chatparancs':'Időzítő',options,f.trigger.reference,v=>manipulateFlow(ff=>{ff.trigger.reference=v;}),{disabled:!options.length}));
       if(!options.length)config.append(element('p','cb-flow-warn','Nincs megfelelő hivatkozás a piszkozatban. Előbb hozz létre parancsot vagy válassz szimulációs indítóeseményt.'));
     } else if(requiredReferences.has(f.trigger.kind)||optionalReferences.has(f.trigger.kind))config.append(inputField('cb-flow-reference',(f.trigger.kind==='chat.keyword'?'Kulcsszó vagy kifejezés (max. 5 szó, 60 mp szünet)':'Hivatkozás')+(optionalReferences.has(f.trigger.kind)?' (opcionális)':''),f.trigger.reference,v=>manipulateFlow(ff=>{if(v||requiredReferences.has(ff.trigger.kind))ff.trigger.reference=v;else delete ff.trigger.reference;},false),{maxLength:128}));

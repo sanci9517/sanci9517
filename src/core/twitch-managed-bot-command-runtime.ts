@@ -27,7 +27,7 @@ import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,managedLoyaltyR
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
-import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand,checkChatbotCommandArgumentPolicy } from "./chatbot-commands.ts";
+import { compileChatbotConfig,resolveChatbotCommand,evaluateChatbotCommand,checkChatbotCommandArgumentPolicy } from "./chatbot-commands.ts";
 import { readChatbotCommandContext } from "./chatbot-runtime.ts";
 import {requestHostSiteBinding} from "./site-domain";
 import type { SubscriptionRow } from "./chatbot-runtime.ts";
@@ -110,8 +110,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       return prepareViewerRewardReply(env,active,event,deliveryId,viewerCommand,actualNow);
     }
   }
-  const parsed=parseChatbotCommand(event.text,config.prefix);
-  if(!parsed){
+  const resolved=resolveChatbotCommand(config,event.text);
+  if(!resolved){
     const binding={...config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)};
     const matched=matchManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
     if(matched&&managedKeywordRuleNeedsBalance(matched)){
@@ -123,7 +123,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
     return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
   }
-  const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
+  const {parsed,command}=resolved;
   if(!command||!command.enabled||!checkChatbotCommandArgumentPolicy(command,parsed))return blocked("ignored");
   const queue=managedCommunityQueueTarget(command),communityEnv=env as Env&ManagedCommunityFlags;
   if(queue&&(!managedCommunityQueueFlag(communityEnv,queue.operation)||queue.channelId!==event.channelId||parsed.argsText!==""||event.userId===registration.channelUserId||queue.operation!=="position"&&!event.login))return blocked("ignored");

@@ -168,6 +168,17 @@ export function normalizeChatbotTrigger(value: unknown, prefix = "!"): string | 
   return TOKEN.test(bare) ? bare.toLowerCase() : null;
 }
 
+/** A command name can be a single legacy token or an exact two-token route.
+ * Only ASCII spaces separate the tokens; no Unicode confusables are folded. */
+export function normalizeChatbotCommandName(value:unknown,prefix="!"):string|null {
+  const simple=normalizeChatbotTrigger(value,prefix);if(simple!==null)return simple;
+  if(typeof value!=="string"||!normalizeChatbotPrefix(prefix)||value.length>66||CONTROL.test(value))return null;
+  const clean=value.trim(),bare=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
+  const parts=bare.split(/ +/u);return parts.length===2&&parts.every(p=>TOKEN.test(p))?parts.join(" ").toLowerCase():null;
+}
+export function chatbotCommandRoot(trigger:string):string{return trigger.split(" ",1)[0]!;}
+export function chatbotSubcommand(trigger:string):boolean{return trigger.includes(" ");}
+
 /** Recognizes exactly one complete, prefix-bearing token, not a substring. */
 export function parseChatbotCommand(value: unknown, prefix = "!"): ChatbotParsedCommand | null {
   if (!normalizeChatbotPrefix(prefix)) return null;
@@ -181,6 +192,20 @@ export function parseChatbotCommand(value: unknown, prefix = "!"): ChatbotParsed
   if (!TOKEN.test(bare)) return null;
   const argsText = (match[2] ?? "").normalize("NFC").trim();
   return { trigger: bare.toLowerCase(), args: argsText ? argsText.split(/\s+/u).slice(0, MAX_ARGUMENTS) : [], argsText };
+}
+
+/** One exact resolver for private/managed execution and synthetic preview.
+ * Keep the legacy first-token parser contract. A compound route consumes both
+ * tokens, and never accepts a third token, alias or a fallback parent. */
+export function resolveChatbotCommand(config:ChatbotConfig,text:unknown):{parsed:ChatbotParsedCommand;command:ChatbotCommand|undefined}|null {
+  const parsed=parseChatbotCommand(text,config.prefix);if(!parsed)return null;
+  const legacy=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
+  if(legacy)return {parsed,command:legacy};
+  const parts=(text as string).trim().split(/ +/u);
+  if(parts.length!==2||parts[0].toLowerCase()!==config.prefix+parsed.trigger||!TOKEN.test(parts[1]))return {parsed,command:undefined};
+  const trigger=parsed.trigger+" "+parts[1].toLowerCase();
+  const command=config.commands.find(c=>c.trigger===trigger);
+  return command?{parsed:{trigger,args:[],argsText:""},command}:{parsed,command:undefined};
 }
 
 type TemplatePart = { literal: string } | { variable: string };
@@ -306,7 +331,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     return { ok: false, errors };
   }
   const commands: ChatbotCommand[] = [];
-  const commandIds = new Set<string>(), commandTokens = new Set<string>();
+  const commandIds = new Set<string>(), commandTokens = new Set<string>(), subcommandRoots=new Set<string>();
 
   for (const [index, item] of raw.commands.entries()) {
     const path = `commands[${index}]`;
@@ -317,10 +342,10 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     else if (commandIds.has(id)) fail("DUPLICATE_ID", path + ".id");
     else commandIds.add(id);
 
-    const trigger = prefix && normalizeChatbotTrigger(item.trigger, prefix);
+    const trigger = prefix && normalizeChatbotCommandName(item.trigger, prefix);
     if (!trigger) fail("INVALID_TRIGGER", path + ".trigger");
-    else if (commandTokens.has(trigger)) fail("TRIGGER_CONFLICT", path + ".trigger");
-    else commandTokens.add(trigger);
+    else if(commandTokens.has(trigger)||subcommandRoots.has(trigger)||chatbotSubcommand(trigger)&&commandTokens.has(chatbotCommandRoot(trigger)))fail("TRIGGER_CONFLICT",path+".trigger");
+    else {commandTokens.add(trigger);if(chatbotSubcommand(trigger))subcommandRoots.add(chatbotCommandRoot(trigger));}
 
     const aliases: string[] = [];
     if (item.aliases !== undefined) {
@@ -329,7 +354,7 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
         const alias = prefix && normalizeChatbotTrigger(aliasInput, prefix);
         const ap = `${path}.aliases[${ai}]`;
         if (!alias) fail("INVALID_ALIAS", ap);
-        else if (commandTokens.has(alias)) fail("TRIGGER_CONFLICT", ap);
+        else if (commandTokens.has(alias)||subcommandRoots.has(alias)) fail("TRIGGER_CONFLICT", ap);
         else { commandTokens.add(alias); aliases.push(alias); }
       }
     }
@@ -366,6 +391,9 @@ export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
     const argumentPolicy=item.argumentPolicy===undefined?undefined:normalizeCommandArgumentPolicy(item.argumentPolicy);
     if(item.argumentPolicy!==undefined&&(!argumentPolicy||actionRef!==null||replyMode==="none"||template===null||
         !argumentPolicyTemplateCompatible(argumentPolicy,chatbotTemplateVariableNames(template))))fail("INVALID_ARGUMENT_POLICY",path+".argumentPolicy");
+    // A subcommand is an exact free reply. The selector token is never
+    // interpreted as an argument, points action or executable dependency.
+    if(trigger&&chatbotSubcommand(trigger)&&(aliases.length!==0||pointsCost!==0||actionRef!==null||replyMode==="none"||item.argumentPolicy!==undefined||[...chatbotTemplateVariableNames(template)].some(n=>n==="args.text"||n.startsWith("args[")||n==="random.choice")))fail("INVALID_SUBCOMMAND",path+".trigger");
     const locale = item.locale === undefined ? "hu" : item.locale;
     if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
 
@@ -483,9 +511,9 @@ export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommand
       return { status: "ignored", reason: "EVENT_STALE" };
     }
   }
-  const parsed = parseChatbotCommand(event.text, config.prefix);
-  if (parsed === null) return { status: "ignored", reason: "NO_COMMAND" };
-  const command = config.commands.find(item => item.trigger === parsed.trigger || item.aliases.includes(parsed.trigger));
+  const resolved=resolveChatbotCommand(config,event.text);
+  if(!resolved)return {status:"ignored",reason:"NO_COMMAND"};
+  const {parsed,command}=resolved;
   if (!command) return { status: "ignored", reason: "COMMAND_UNKNOWN" };
   const blocked = (reason: string, retryAtMs?: number): ChatbotDecision => ({
     status: "blocked", reason, commandId: command.id, ...(retryAtMs === undefined ? {} : { retryAtMs })

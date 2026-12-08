@@ -1,6 +1,6 @@
 import {advanceChatbotFlowRun,createChatbotFlowRun,listDueChatbotFlowRuns,type ChatbotFlowExecutor,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
-import {parseChatbotCommand} from "./chatbot-commands";
+import {resolveChatbotCommand,chatbotSubcommand} from "./chatbot-commands";
 import {chatbotKeywordCandidates} from "./chatbot-keywords";
 import {compileChatbotFlow,type FlowCapability} from "./chatbot-flows";
 import {readSubscription,broadcasterGrant,type SubscriptionRow} from "./chatbot-runtime";
@@ -83,8 +83,8 @@ export async function startChatbotCommandFlows(env:Env,evt:TwitchChatbotInboundE
  const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||!row.active_revision||!row.active_json||(expectedRevision!==undefined&&row.active_revision!==expectedRevision))return;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:evt.channelId,botUserId:sub.bot_id},row.active_revision);
  if(!compiled.ok)return;
- const parsed=parseChatbotCommand(evt.text,compiled.commands.prefix);if(!parsed)return;
- const command=compiled.commands.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));if(!command)return;
+ const resolved=resolveChatbotCommand(compiled.commands,evt.text);if(!resolved?.command)return;
+ const {command}=resolved;if(chatbotSubcommand(command.trigger))return;
  const accepted=await env.DB.prepare("SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND command_id=? AND user_id=?").bind(evt.siteId,evt.messageId,row.active_revision,command.id,evt.userId).first();
  if(!accepted)return;
  let count=0;
