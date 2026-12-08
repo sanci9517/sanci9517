@@ -8420,6 +8420,7 @@
         "tests/editor-templates-routes.test.js",
         "tests/editor-templates-migration.test.js",
         "tests/editor-public-asset-cache-bust.test.js",
+        "tests/integrations-admin-contract.test.js",
         "tests/f0-3-route-integration.test.js",
         "public/editor-v2/tests/component-instances.test.js",
         "tests/browser/editor-component-library.test.js",

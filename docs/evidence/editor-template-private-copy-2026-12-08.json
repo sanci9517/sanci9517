@@ -74,15 +74,46 @@
   "release_state": {
     "branch": "v2/foundation",
     "base_commit": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
-    "runtime_commit": "PENDING",
-    "exact_sha_github_ci": "PENDING",
-    "worker_build": "PENDING",
-    "worker_deployment": "PENDING",
+    "runtime_commit": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
+    "exact_sha_github_ci": "FOLLOW-UP PENDING: test-only commit will run exact-SHA CI; no runtime source or deployed asset changed.",
+    "worker_build": {
+      "id": "38fbbf00-4654-4986-9464-456fe2b4998f",
+      "source_sha": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
+      "status": "SUCCESS",
+      "checks": "npm run typecheck; npm run deploy:safe"
+    },
+    "worker_deployment": {
+      "id": "831a8fef-fbb9-486a-95b5-37864c8317ca",
+      "worker_version": "fdb51aca-0a6f-466e-8116-7221684eba55",
+      "traffic": "100%"
+    },
     "latest_prechange_deployment": "1595548d-aad7-476d-acf0-e411c977627c",
     "latest_prechange_worker_version": "1dff9cc8-c9cf-458c-8627-e5c0cd8be6a0",
     "latest_prechange_worker_traffic": "100%",
-    "production_health_after_release": "PENDING",
-    "changed_public_asset_hashes_after_release": "PENDING"
+    "production_health_after_release": "PASS: exact-SHA production source-smoke workflow 48037472322 received HTTP 200 from /api/health.",
+    "changed_public_asset_hashes_after_release": {
+      "public/editor-v2/app.js": {
+        "expected_sha256": "078f49c1e2e07521db166c4557ff071bd1e902565a615affdeaa8dbf6af76cb3",
+        "live_sha256": "078f49c1e2e07521db166c4557ff071bd1e902565a615affdeaa8dbf6af76cb3",
+        "status": "MATCH"
+      },
+      "public/editor-v2/index.html": {
+        "expected_sha256": "064a4e3ad9895bee9e81ee788c72f6b7d337cc28df52b9b6ff65206e0fc04ba8",
+        "live_sha256": "064a4e3ad9895bee9e81ee788c72f6b7d337cc28df52b9b6ff65206e0fc04ba8",
+        "status": "MATCH"
+      }
+    },
+    "initial_exact_sha_github_ci": {
+      "status": "PARTIAL: 5/6 workflows PASS; Editor Core Test failed on a stale cache-token assertion in tests/integrations-admin-contract.test.js; test-only correction is in the follow-up commit.",
+      "runs": {
+        "editor_core_test": "48037472415 FAILURE (stale assertion; fixed and local Editor suite now passes 61/61)",
+        "canonical_plan_active_point_audit": "48037472213 PASS",
+        "canonical_creator_platform_plan": "48037472315 PASS",
+        "f0_baseline_checks": "48037472342 PASS",
+        "production_worker_source_smoke": "48037472322 PASS",
+        "twitch_integration_check": "48037472863 PASS"
+      }
+    }
   },
   "data_safety": {
     "production_d1_mutation": false,
@@ -91,7 +122,7 @@
     "new_cost_huf": 0
   },
   "acceptance": {
-    "edt_041_private_copy_slice": "IMPLEMENTED; exact-SHA hosted CI and production rollout pending",
+    "edt_041_private_copy_slice": "IMPLEMENTED AND DEPLOYED; exact-SHA source smoke PASS; initial Editor Core stale-test assertion corrected locally (npm run test:editor 61/61); test-only follow-up CI pending.",
     "multi_user_template_acceptance": "PARTIAL; automated two-member same-site/private-copy and cross-site rejection covered, full two-account platform acceptance remains open",
     "d06": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
