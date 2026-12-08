@@ -1,4 +1,4 @@
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261205-runtime-parity-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-lifecycle-v1';
 import { textOffsetWithin, locateRichTextOffset } from './richtext-selection-offset.js';
 
 /*

@@ -28,7 +28,7 @@ const formDefinition = {
   successMessage: 'Köszönöm a megkeresést.', retentionDays: 30
 };
 
-async function fixture(t, { withSubmitInteraction = false, definitionOverride = null, touch = false, multipleForms = false } = {}) {
+async function fixture(t, { withSubmitInteraction = false, submitAction = null, definitionOverride = null, touch = false, multipleForms = false } = {}) {
   let activeDefinition = definitionOverride || formDefinition;
   let activeVersion = 1;
   const document = createDocument();
@@ -50,6 +50,15 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
     tabsId = model.selection.primaryId;
     execute(model, { type: 'content.properties.set', payload: { nodeId: tabsId, patch: { ariaLabel: 'Következő lépés', items: [{ title: 'Első', text: 'Első lépés' }, { title: 'Második', text: 'Második lépés' }] } } });
     activePage(model).nodes[formNodeId].interactions = [{ schemaVersion: 1, event: 'submit', action: 'select-tab', targetId: tabsId, itemIndex: 1 }];
+  }
+  let resultTargetId = null;
+  if (submitAction) {
+    const type=submitAction==='select-carousel-slide'?'carousel':'accordion';
+    execute(model,{type:'element.add',payload:{type,parentId:rootId,name:'Sikeres beküldés eredménye'}});
+    resultTargetId=model.selection.primaryId;
+    const patch=type==='carousel'?{ariaLabel:'Eredményképek',slidePicker:true,items:[{src:'/first.jpg',alt:'Első kép'},{src:'/second.jpg',alt:'Második kép'}]}:{ariaLabel:'Eredményrészletek',singleOpen:true,openFirst:true,items:[{title:'Első rész',text:'Első tartalom'},{title:'Eredmény',text:'Sikeres beküldés'}]};
+    execute(model,{type:'content.properties.set',payload:{nodeId:resultTargetId,patch}});
+    execute(model,{type:'element.update',payload:{nodeId:formNodeId,patch:{interactions:[{schemaVersion:1,event:'submit',action:submitAction,targetId:resultTargetId,itemIndex:1}]}}});
   }
   const publishedPage = structuredClone(activePage(model));
   const draftPage = structuredClone(publishedPage);
@@ -121,7 +130,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
   return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys, submissionVersions,
-    acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId,
+    acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId, resultTargetId,
     setSubmissionOutcome: outcome => { submissionOutcome = outcome; },
     setFormReadOutcome: outcome => { formReadOutcome = outcome; },
     publishForm: definition => { activeDefinition=definition;activeVersion++; },
@@ -850,6 +859,26 @@ test('EDT-039 Form actions run only after an accepted public submission', async 
   assert.equal(await tab(1).getAttribute('aria-selected'), 'true', 'the existing safe same-page action runs after the accepted response');
   assert.equal(f.submissions.length, 2);
   assert.equal(f.submissionKeys[0], f.submissionKeys[1], 'a retry after an ambiguous failure reuses the logical submission key');
+});
+
+for(const submitAction of ['open-disclosure','select-carousel-slide'])test(`EDT-039 Form success ${submitAction} runs only for an accepted response`,async t=>{
+  const f=await fixture(t,{submitAction,definitionOverride:{...formDefinition,fields:[{id:'message',type:'text',required:true,label:'Üzenet',maxLength:100}],consent:undefined}});
+  await f.page.goto(f.base+'/p/forms-test');
+  const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),target=f.page.locator(`[data-page-node-id="${f.resultTargetId}"]`);
+  await region.locator('form').waitFor();await target.waitFor();
+  const readResult=()=>submitAction==='open-disclosure'?target.locator('.creator-accordion > details').evaluateAll(items=>items.map(item=>item.open)):target.locator('[data-carousel-status]').textContent();
+  const initial=submitAction==='open-disclosure'?[true,false]:'1 / 2';
+  assert.deepEqual(await readResult(),initial);
+  await region.locator('form').evaluate(form=>form.dispatchEvent(new CustomEvent('creator:form-submission-succeeded',{bubbles:true})));
+  assert.deepEqual(await readResult(),initial,'synthetic success must not trigger the result action');
+  await region.getByRole('button',{name:'Küldés'}).click();assert.equal(f.submissions.length,0);assert.deepEqual(await readResult(),initial);
+  await region.getByLabel('Üzenet').fill('Ellenőrzött teszt');
+  f.setSubmissionOutcome('failure');await region.getByRole('button',{name:'Küldés'}).click();
+  await region.getByRole('status').filter({hasText:'nem tudtuk fogadni'}).waitFor();assert.deepEqual(await readResult(),initial);
+  f.setSubmissionOutcome('success');await region.getByRole('button',{name:'Küldés'}).click();
+  await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
+  await f.page.waitForFunction(({targetId,submitAction})=>{const target=document.querySelector(`[data-page-node-id="${targetId}"]`);return submitAction==='open-disclosure'?Array.from(target.querySelectorAll('.creator-accordion > details')).map(item=>item.open).join(',')==='false,true':target.querySelector('[data-carousel-status]')?.textContent==='2 / 2'},{targetId:f.resultTargetId,submitAction});
+  assert.deepEqual(await readResult(),submitAction==='open-disclosure'?[false,true]:'2 / 2');assert.equal(f.submissions.length,2);
 });
 
 test('a retry after the server accepts but its response is lost reuses the key; edits start a new submission', async t => {

@@ -7,12 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261208-editor-d-counters-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261205-runtime-parity-v1';
+import { contentDefaults } from './authored-content.js?v=20261208-editor-d-lifecycle-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-lifecycle-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getFluidDimensionProperty} from './property-registry.js?v=20261205-runtime-parity-v1';
-import {previewFluidDimension} from './property-values.js?v=20261205-runtime-parity-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261205-runtime-parity-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-lifecycle-v1';
+import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-lifecycle-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-lifecycle-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',

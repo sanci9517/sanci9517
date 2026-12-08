@@ -269,6 +269,9 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   if (fields.filter(field => field.type === "file").length > MAX_FORM_UPLOADS_PER_SUBMISSION) {
     return { ok: false, code: "TOO_MANY_FORM_FILE_FIELDS" };
   }
+  // Check the whole graph, not whichever conditions have already been assigned
+  // to normalized fields. A forward reference must not make a chained rule valid.
+  const conditionalFieldIds = new Set(conditions.map(({ fieldId }) => fieldId));
   for (const { fieldId, condition } of conditions) {
     const target = fields.find(field => field.id === fieldId)!;
     if (schemaVersion < CONDITIONAL_FORM_SCHEMA_VERSION || !isRecord(condition) || !hasOnlyKeys(condition, ["fieldId", "equals"]) ||
@@ -276,7 +279,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "INVALID_FORM_FIELD_CONDITION", fieldId };
     }
     const source = fields.find(field => field.id === condition.fieldId);
-    if (!source || source.id === target.id || source.condition || !["select", "radio", "checkbox", "checkbox_group"].includes(source.type)) {
+    if (!source || source.id === target.id || conditionalFieldIds.has(source.id) || !["select", "radio", "checkbox", "checkbox_group"].includes(source.type)) {
       return { ok: false, code: "INVALID_FORM_CONDITION_SOURCE", fieldId };
     }
     if (source.type === "checkbox") {

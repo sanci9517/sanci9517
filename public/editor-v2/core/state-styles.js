@@ -1,7 +1,7 @@
-import {getProperty} from './property-registry.js?v=20261205-runtime-parity-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261205-runtime-parity-v1';
+import {getProperty} from './property-registry.js?v=20261208-editor-d-lifecycle-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-lifecycle-v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {validatedLinkHref} from './richtext-links.js?v=20261205-runtime-parity-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-lifecycle-v1';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep

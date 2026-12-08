@@ -100,11 +100,13 @@ test('Page Action registry rejects scripts, selectors, foreign/missing nodes, ty
 });
 
 test('EDT-039 permits submit only on a bound Form for safe same-page result actions', () => {
-  const { page, source, target, form } = fixture();
+  const { page, source, target, disclosure, form } = fixture();
   const submitToTabs = { schemaVersion: 1, event: 'submit', action: 'select-tab', targetId: target.id, itemIndex: 1 };
   assert.deepEqual(pageActionEventsForSource(form, 'select-tab'), ['submit']);
   assert.deepEqual(pageActionEventsForSource(form, 'scroll-to'), ['submit']);
-  assert.deepEqual(pageActionEventsForSource(form, 'toggle-disclosure'), [], 'submit cannot close or toggle a result disclosure');
+  assert.deepEqual(pageActionEventsForSource(form, 'open-disclosure'), ['submit']);
+  assert.deepEqual(pageActionEventsForSource(form, 'close-disclosure'), [], 'submit cannot close a result disclosure');
+  assert.deepEqual(pageActionEventsForSource(form, 'toggle-disclosure'), [], 'submit cannot toggle a result disclosure');
   assert.deepEqual(normalizePageInteractions([submitToTabs], form, page.nodes), [submitToTabs]);
   assert.deepEqual(pageInteractionAttributes({ ...form, interactions: [submitToTabs] }, page.nodes), {
     'data-page-action': 'select-tab', 'data-page-action-event': 'submit', 'data-page-action-target': target.id, 'data-page-action-index': '1'
@@ -116,8 +118,12 @@ test('EDT-039 permits submit only on a bound Form for safe same-page result acti
     'a Form source accepts submit only, never button events');
   assert.throws(() => normalizePageInteractions([submitToTabs], source, page.nodes), /nem támogatott/,
     'a Button source cannot opt into the submit trigger');
-  assert.throws(() => normalizePageInteractions([{ ...submitToTabs, action: 'open-disclosure', targetId: 'details_one', itemIndex: 0 }], form, page.nodes), /nem támogatott/,
-    'Form submit is restricted to the compatible, safe result action allowlist');
+  const openResult={...submitToTabs, action:'open-disclosure', targetId:disclosure.id,itemIndex:0};
+  assert.deepEqual(normalizePageInteractions([openResult],form,page.nodes),[openResult]);
+  for(const action of ['close-disclosure','toggle-disclosure'])assert.throws(()=>normalizePageInteractions([{...openResult,action}],form,page.nodes),/nem támogatott/);
+  for(const patch of [{itemIndex:1},{targetId:target.id},{targetId:'foreign_site_disclosure'},{event:'focus'},{script:'alert(1)'}])assert.throws(()=>normalizePageInteractions([{...openResult,...patch}],form,page.nodes));
+  assert.throws(()=>normalizePageInteractions([openResult],form,{...page.nodes,[disclosure.id]:{...disclosure,metadata:{}}}),/nem használható/,'legacy target is not offered for the new Form action');
+  const dropdown={...disclosure,type:'dropdown'};assert.deepEqual(normalizePageInteractions([openResult],form,{...page.nodes,[disclosure.id]:dropdown}),[openResult]);
   assert.throws(() => normalizePageInteractions([submitToTabs], unboundForm, page.nodes), /nem támogatott/,
     'an unbound Form cannot claim a submit trigger');
   assert.throws(() => normalizePageInteractions([submitToTabs], unsupportedFormVersion, page.nodes), /nem támogatott/,
@@ -125,7 +131,7 @@ test('EDT-039 permits submit only on a bound Form for safe same-page result acti
 });
 
 test('EDT-039 Form interaction controls expose only submit-compatible allowlisted actions', () => {
-  const { page, form, target } = fixture();
+  const { page, form, target, disclosure } = fixture();
   const previous = globalThis.document;
   globalThis.document = { createElement: tagName => new ElementStub(tagName) };
   try {
@@ -135,7 +141,7 @@ test('EDT-039 Form interaction controls expose only submit-compatible allowliste
     const eventField = panel.children.find(child => child.dataset?.pageInteractionField === 'event');
     const actionSelect = actionField.children.find(child => child.tagName === 'SELECT');
     const eventSelect = eventField.children.find(child => child.tagName === 'SELECT');
-    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'jump-to-anchor', 'select-tab'],
+    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'jump-to-anchor', 'select-tab', 'select-carousel-slide', 'open-disclosure'],
       'Form controls offer only existing actions that can present a same-page result');
     assert.deepEqual(eventSelect.children.map(option => option.value), ['submit']);
     assert.equal(eventSelect.value, 'submit');
@@ -145,6 +151,8 @@ test('EDT-039 Form interaction controls expose only submit-compatible allowliste
     assert.deepEqual(applied, [{ schemaVersion: 1, event: 'submit', action: 'select-tab', targetId: target.id, itemIndex: 0 }],
       'choosing a Form action records the typed submit trigger and an existing same-page target');
     assert.deepEqual(eventField.children.find(child => child.tagName === 'SELECT').children.map(option => option.value), ['submit']);
+    actionSelect.value='open-disclosure';actionSelect.onchange();
+    assert.deepEqual(applied,[{schemaVersion:1,event:'submit',action:'open-disclosure',targetId:disclosure.id,itemIndex:0}]);
   } finally {
     if (previous === undefined) delete globalThis.document; else globalThis.document = previous;
   }
@@ -248,7 +256,7 @@ test('deleting a page-action target subtree detaches dependent actions and Undo 
   assert.deepEqual(redone[sourceId].interactions, [], 'Redo repeats the valid deletion and dependent-action cleanup');
 });
 
-test('carousel selection is a typed indexed click/focus action restricted to authored carousel targets', () => {
+test('carousel selection is a typed indexed click/focus and bound Form submit action restricted to authored carousel targets', () => {
   const { page, source, target, form } = fixture();
   const carousel = {id:'carousel_one',type:'carousel',props:{items:[{alt:'Első kép'},{caption:'Második kép'}]},metadata:{contentVersion:1},children:[]};
   page.nodes[carousel.id]=carousel;
@@ -260,7 +268,11 @@ test('carousel selection is a typed indexed click/focus action restricted to aut
   });
   for (const patch of [{itemIndex:-1},{itemIndex:2},{itemIndex:1.5},{targetId:target.id},{event:'hover'},{event:'load'},{event:'timer',delayMs:3000},{action:'constructor'},{code:'alert(1)'}])
     assert.throws(()=>normalizePageInteractions([{...action,...patch}],source,page.nodes));
-  assert.throws(()=>normalizePageInteractions([{...action,event:'submit'}],form,page.nodes));
+  const formAction={...action,event:'submit'};
+  assert.deepEqual(normalizePageInteractions([formAction],form,page.nodes),[formAction]);
+  assert.throws(()=>normalizePageInteractions([formAction],{...form,props:{}},page.nodes));
+  assert.throws(()=>normalizePageInteractions([formAction],source,page.nodes));
+  assert.throws(()=>normalizePageInteractions([{...formAction,itemIndex:9}],form,page.nodes));
   carousel.metadata={};
   assert.throws(()=>normalizePageInteractions([action],source,page.nodes));
   const persistedLegacyTabs={...target,metadata:{}};

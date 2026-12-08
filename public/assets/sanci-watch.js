@@ -1,4 +1,4 @@
-import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-counters-v1';
+import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261208-editor-d-lifecycle-v1';
 
 const endpoint='/api/public/creator-live';
 const reads=new Map();

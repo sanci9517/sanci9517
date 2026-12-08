@@ -4,14 +4,14 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261205-runtime-parity-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-counters-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-counters-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-counters-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-lifecycle-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-lifecycle-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-lifecycle-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-counters-v1';
-import {listProperties} from './property-registry.js?v=20261205-runtime-parity-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261205-runtime-parity-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-lifecycle-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-lifecycle-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-lifecycle-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -19,10 +19,10 @@ import {normalizeCardContent} from './card-content.js?v=20261203-editor-componen
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261205-runtime-parity-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-lifecycle-v1';
 import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
-import {STATE_IDS} from './state-styles.js?v=20261205-runtime-parity-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-runtime-parity-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-lifecycle-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-lifecycle-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
@@ -44,7 +44,7 @@ const keys=(value,allowed,label,required=[])=>{
 // Admission control before any model-specific lookup, object spread, property
 // coercion or structuredClone. Only ordinary JSON records and bounded arrays,
 // no accessors/symbols/prototype keys, executable/raw embed data or custom code.
-function assertPlainJson(value){
+function assertPlainJson(value,maxBytes=LIBRARY_SNAPSHOT_MAX_BYTES){
   const pending=[{value,depth:0}],seen=new Set();let items=0,chars=0;
   while(pending.length){
     const {value:v,depth}=pending.pop();
@@ -53,7 +53,7 @@ function assertPlainJson(value){
     if(typeof v==='number'){if(!Number.isFinite(v))fail('Érvénytelen szám a komponensben.');continue}
     if(typeof v==='string'){
       chars+=v.length;
-      if(chars>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+      if(chars>maxBytes)fail(`A könyvtári adat túl nagy (${maxBytes/1000} KB).`);
       // These strings are stored data, never an HTML import. Reject executable
       // markup rather than preserving it in a reusable/importable record.
       if(/<\s*\/?\s*(?:script|iframe|object|embed|style|link|meta)\b/i.test(v))
@@ -70,12 +70,12 @@ function assertPlainJson(value){
       if(forbidden.has(key)||!descriptor.enumerable||!Object.hasOwn(descriptor,'value')||
          (Array.isArray(v)&&(!/^\d+$/.test(key)||Number(key)>=v.length)))fail('Tiltott vagy érvénytelen JSON-kulcs.');
       chars+=key.length;
-      if(chars>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+      if(chars>maxBytes)fail(`A könyvtári adat túl nagy (${maxBytes/1000} KB).`);
       pending.push({value:descriptor.value,depth:depth+1});
     }
     if(Array.isArray(v)&&(v.length>100_000||Object.keys(v).length!==v.length))fail('Érvénytelen JSON-lista.');
   }
-  if(new TextEncoder().encode(JSON.stringify(value)).length>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+  if(new TextEncoder().encode(JSON.stringify(value)).length>maxBytes)fail(`A könyvtári adat túl nagy (${maxBytes/1000} KB).`);
 }
 
 function safeUrl(value,anchors,{allowAnchor=true,source=false}={}){
@@ -133,8 +133,9 @@ function validateStyle(style){
 const nodeKeys=['id','type','name','parentId','children','props','style','responsive','states','visibility','locked','component','dataBindings','interactions','accessibility','metadata'];
 const versionKeys=['contentVersion','detachedBlockVersion','a11yVersion','stateVersion','templateVersion','basicContentVersion','editorContentVersion','decorativeVersion','spacerVersion','cardContentVersion','countdownVersion','socialLinksVersion','embedContentVersion'];
 const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract','motionKeyframes'];
-function validateMetadata(node){
-  keys(node.metadata,allowedMetadata,'metadata');
+function validateMetadata(node,{pageRoot=false}={}){
+  keys(node.metadata,pageRoot?[...allowedMetadata,'editorRootVersion']:allowedMetadata,'metadata');
+  if(pageRoot&&node.metadata.editorRootVersion!==undefined&&node.metadata.editorRootVersion!==1)fail('Ismeretlen oldalgyökér-verzió.');
   validateMotionKeyframes(node);
   for(const name of versionKeys)if(Object.hasOwn(node.metadata,name)&&node.metadata[name]!==1)fail('Ismeretlen komponens- vagy tartalomverzió.');
   if(Object.hasOwn(node.metadata,'blockKind')&&!['component','custom'].includes(node.type))fail('Érvénytelen blokktípus.');
@@ -325,6 +326,109 @@ export function validateLibrarySnapshot(snapshot,siteId){
   assertPlainJson(output);
   return output;
 }
+
+/** Data-only, same-site page-template transfer, deliberately sharing the
+ * typed detached-library admission rules instead of accepting arbitrary page JSON.
+ * Export detaches valid same-site component pins. Import never accepts a live pin.
+ * Unsupported legacy content remains available in the original saved library. */
+export const SAVED_TEMPLATE_TRANSFER_MAX_BYTES=200_000;
+const PAGE_TEMPLATE_FORMAT='sanci-editor-page-template';
+const pageTemplateCategories=['page','landing','creator','campaign','other'];
+const secretKey=key=>/^(?:owner(?:userid|id)|userid|auth(?:orization|entication|token)?|token|accesstoken|refreshtoken|idtoken|session(?:id|token)?|apikey|secret|clientsecret|password|passwd|credentials?|signature|sig|cookie|xamz.*|xgoog.*)$/i.test(key.replace(/[-_]/g,''));
+function noTransferSecrets(value){
+  const pending=[value];
+  while(pending.length){
+    const next=pending.pop();
+    if(typeof next==='string'&&/^(?:https?:|mailto:|\/)/i.test(next.trim())){
+      let url;try{url=new URL(next.trim(),'https://library.invalid')}catch{continue}
+      if(url.username||url.password||[...url.searchParams.keys()].some(key=>secretKey(key)||key.toLowerCase()==='key'))fail('Hitelesítési adat nem vihető át sablonfájlban.');
+    }else if(next&&typeof next==='object'){
+      for(const [key,item] of Object.entries(next)){
+        if(secretKey(key))fail('Privát vagy hitelesítési mező nem vihető át sablonfájlban.');
+        pending.push(item);
+      }
+    }
+  }
+}
+function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
+  assertPlainJson(raw,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
+  noTransferSecrets(raw);
+  const document=structuredClone(raw);
+  keys(document,['type','schemaVersion','siteId','activePageId','pages','metadata','revision'],'page document',['type','schemaVersion','siteId','activePageId','pages','metadata']);
+  if(document.type!=='sanci-page-document'||document.schemaVersion!==1||document.siteId!==siteId||!validId(document.activePageId)||!plain(document.pages)||Object.keys(document.pages).length!==1||!Object.hasOwn(document.pages,document.activePageId))fail('A sablon másik webhelyhez vagy Editor-sémához tartozik.');
+  keys(document.metadata,[],'document metadata');
+  const page=document.pages[document.activePageId];
+  keys(page,['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes','revision'],'page',['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes']);
+  if(page.id!==document.activePageId||page.schemaVersion!==1||!validId(page.rootId)||!plain(page.nodes)||!validName(page.name)||typeof page.slug!=='string')fail('Érvénytelen sablonoldal.');
+  keys(page.metadata,['title','description','canonical','openGraph'],'page metadata');
+  keys(page.metadata.openGraph??{},[],'openGraph');
+  for(const key of ['title','description','canonical'])if(page.metadata[key]!==undefined&&typeof page.metadata[key]!=='string')fail('Érvénytelen oldalmetaadat.');
+  keys(page.settings,['templateId','access','customCode'],'page settings',['access','customCode']);
+  keys(page.settings.customCode,['head','bodyStart','bodyEnd'],'customCode',['head','bodyStart','bodyEnd']);
+  if(!['public','private','members'].includes(page.settings.access)||Object.values(page.settings.customCode).some(code=>code!==''))fail('Egyedi kód vagy nem támogatott hozzáférési beállítás nem vihető át.');
+  if(!exporting&&(page.status!=='draft'||page.metadata.canonical||page.settings.templateId!==null))fail('Csak leválasztott, nem publikált sablonfájl importálható.');
+  if(page.settings.templateId!==undefined&&page.settings.templateId!==null&&typeof page.settings.templateId!=='string')fail('Érvénytelen sablonhivatkozás.');
+  const source=page.nodes,ids=Object.keys(source),anchors=new Set(),visited=new Set();
+  if(!ids.length||ids.length>500||ids.some(id=>!validId(id)))fail('Érvénytelen sablonelem-lista.');
+  function visit(id,parent,depth){
+    const node=validId(id)&&Object.hasOwn(source,id)?source[id]:null;
+    keys(node,nodeKeys,'page node',nodeKeys);
+    const root=parent===null;
+    if(node.id!==id||!validName(node.name)||typeof node.type!=='string'||(root?node.type!=='root'||node.parentId!==null:node.type==='root'||node.parentId!==parent.id||!canContain(parent,node.type))||node.type==='code'||(!root&&!hasPublicNodeCapability(node))||typeof node.locked!=='boolean'||!Array.isArray(node.children)||node.children.length>500||visited.has(id)||depth>MAX_DEPTH)fail('A sablon sérült vagy nem támogatott elemet tartalmaz.');
+    if(node.component!==null){
+      if(!exporting||!isLinkedComponentInstance(node)||node.component.siteId!==siteId)fail('Másik könyvtárhoz kapcsolt elem nem vihető át.');
+      node.component=null;
+    }
+    visited.add(id);
+    validateMetadata(node,{pageRoot:root});
+    validateStyle(node.style);
+    keys(node.responsive,devices,'responsive',devices);
+    for(const device of devices)validateStyle(node.responsive[device]);
+    keys(node.visibility,devices,'visibility',devices);
+    for(const device of devices)if(typeof node.visibility[device]!=='boolean')fail('Érvénytelen láthatóság.');
+    keys(node.states,[...STATE_IDS,'focus'],'states');
+    for(const state of Object.values(node.states)){
+      if(!plain(state))fail('Érvénytelen állapotstílus.');
+      for(const [key,value] of Object.entries(state))devices.includes(key)?validateStyle(value):validateStyle({[key]:value});
+    }
+    normalizeAnchor(node,anchors);
+    if(!Array.isArray(node.interactions)||node.interactions.some(item=>!plain(item)||!Object.hasOwn(source,item.targetId)))fail('Az oldalinterakció célja a sablonoldalon legyen.');
+    for(const childId of node.children)visit(childId,node,depth+1);
+  }
+  visit(page.rootId,null,0);
+  if(visited.size!==ids.length)fail('A sablon árva elemet tartalmaz.');
+  for(const node of Object.values(source)){
+    if(node.type==='root'){keys(node.props,[],'root props');keys(node.dataBindings,[],'root dataBindings')}
+    else validateProps(node,anchors);
+  }
+  assertValidEditorDocument(document);
+  // Fresh neutral page and node IDs on every transfer. An imported file never
+  // updates an existing page or references the original component registry.
+  const pageId=crypto.randomUUID(),idMap=new Map(ids.map(id=>[id,crypto.randomUUID()])),nodes={};
+  for(const [oldId,node] of Object.entries(source)){
+    const id=idMap.get(oldId);
+    nodes[id]={...node,id,parentId:node.parentId===null?null:idMap.get(node.parentId),children:node.children.map(child=>idMap.get(child)),interactions:node.interactions.map(action=>({...action,targetId:idMap.get(action.targetId)}))};
+  }
+  const detachedPage={...page,id:pageId,name,slug:'mentett-sablon',status:'draft',rootId:idMap.get(page.rootId),nodes,revision:1,metadata:{title:name,description,canonical:'',openGraph:{}},settings:{...page.settings,templateId:null}};
+  const detached={type:'sanci-page-document',schemaVersion:1,siteId,activePageId:pageId,pages:{[pageId]:detachedPage},metadata:{},revision:1};
+  assertValidEditorDocument(detached);
+  assertPlainJson(detached,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
+  return detached;
+}
+function pageTemplateManifest(input,siteId,exporting){
+  assertPlainJson(input,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
+  keys(input,['format','version','siteId','schemaVersion','name','description','category','document'],'page template manifest',['format','version','siteId','schemaVersion','name','description','category','document']);
+  if(input.format!==PAGE_TEMPLATE_FORMAT||input.version!==1||input.schemaVersion!==1||input.siteId!==siteId||typeof siteId!=='string'||!siteId.trim()||siteId.length>160||!validName(input.name)||typeof input.description!=='string'||input.description.length>500||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(input.description)||!pageTemplateCategories.includes(input.category))fail('Érvénytelen, másik webhelyhez tartozó vagy nem támogatott sablonfájl.');
+  const name=input.name.trim(),description=input.description.trim();
+  const manifest={format:PAGE_TEMPLATE_FORMAT,version:1,siteId,schemaVersion:1,name,description,category:input.category,document:portablePageDocument(input.document,siteId,name,description,{exporting})};
+  noTransferSecrets(manifest);
+  assertPlainJson(manifest,SAVED_TEMPLATE_TRANSFER_MAX_BYTES);
+  return manifest;
+}
+export function createSavedTemplateTransfer({siteId,schemaVersion,name,description,category,document},expectedSiteId){
+  return pageTemplateManifest({format:PAGE_TEMPLATE_FORMAT,version:1,siteId,schemaVersion,name,description,category,document},expectedSiteId,true);
+}
+export function validateSavedTemplateTransfer(manifest,siteId){return pageTemplateManifest(manifest,siteId,false)}
 
 // Deterministic sorted-key serialization for a change detector, not an
 // authorization signature. Every actual stored subtree value participates,

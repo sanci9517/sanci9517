@@ -295,3 +295,133 @@ test("Visual Editor palette opens Content across tabs and keeps canonical draft 
   assert.equal(await editor.getByRole("button",{name:"Rövid szöveg hozzáadása"}).isDisabled(),true);
   assert.deepEqual(errors,[]);
 });
+
+test("conditional field editing preserves source identity, choice defaults and explicit Save/Publish boundaries", async t => {
+  let version = 1, publishedVersion = 1;
+  let storedDefinition = {...structuredClone(initial), schemaVersion: 9, fields: [
+    {id:"topic", type:"select", label:"Téma", required:false, options:["A","B"], defaultValue:"A"},
+    {id:"other", type:"radio", label:"Másik forrás", required:false, options:["Igen","Nem"]},
+    {id:"multi", type:"checkbox_group", label:"Több válasz", required:false, options:["X","Y"], defaultValue:["X"]},
+    {id:"details", type:"text", label:"Részletek", required:true, condition:{fieldId:"topic", equals:"B"}}
+  ]};
+  const original = structuredClone(storedDefinition);
+  let liveDefinition = structuredClone(storedDefinition);
+  const actions = [];
+  const source = await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js"));
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const json = (data, status=200) => { response.writeHead(status, {"content-type":"application/json"}); response.end(JSON.stringify({ok:status===200,data})); };
+    if (url.pathname === "/") { response.writeHead(200, {"content-type":"text/html"}); return response.end("<!doctype html><body></body>"); }
+    if (url.pathname === "/forms-inspector.js") { response.writeHead(200, {"content-type":"application/javascript"}); return response.end(source); }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET") {
+      const metadata = {id:formId,name:storedDefinition.name,currentVersion:version,publishedVersion,status:"published"};
+      return url.searchParams.has("formId") ? json({...metadata, definition:storedDefinition}) : json([metadata]);
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "POST") {
+      const chunks=[]; for await (const chunk of request) chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      actions.push(body.action);
+      if (body.formId !== formId || body.expectedVersion !== version) return json(null,409);
+      if (body.action === "save") { storedDefinition=body.definition; version++; return json({id:formId,currentVersion:version,status:"published"}); }
+      if (body.action === "publish") { publishedVersion=version; liveDefinition=structuredClone(storedDefinition); return json({id:formId,publishedVersion,status:"published"}); }
+    }
+    return json(null,404);
+  });
+  await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
+  let browser;
+  t.after(async () => { await browser?.close(); await new Promise(resolve => server.close(resolve)); });
+  browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || "/usr/bin/chromium",args:["--no-sandbox"]});
+  const page = await browser.newPage();
+  const errors=[]; page.on("pageerror",error=>errors.push(error.message));
+  const mount = async () => {
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.evaluate(async formId => {
+      const {renderFormsInspector}=await import("/forms-inspector.js");
+      const node={id:"form-node",props:{formId,formBindingVersion:1}};
+      window.formNode=node;
+      document.body.append(renderFormsInspector(node));
+    }, formId);
+    await page.locator("fieldset[data-form-field-id]").last().waitFor();
+  };
+  await mount();
+  const card = id => page.locator(`fieldset[data-form-field-id="${id}"]`);
+  const details = card("details"), multi = card("multi");
+  const sourceEditor = field => field.getByLabel("Feltétel forrása");
+  const valueEditor = field => field.getByLabel("Feltétel értéke");
+  const save = page.getByRole("button",{name:"Űrlap piszkozat mentése"});
+  const publish = page.getByRole("button",{name:"Űrlap publikálása"});
+  assert.equal(await sourceEditor(card("topic")).isDisabled(),true,"an in-use source cannot be made conditional");
+  const helpId=await sourceEditor(card("topic")).getAttribute("aria-describedby");
+  assert.match(await page.locator(`#${helpId}`).textContent(),/más mezők feltételforrása/);
+
+  await card("topic").getByLabel("Mezőcímke").fill("Új téma");
+  const renamedOption=sourceEditor(details).locator('option[value="topic"]');
+  assert.match(await renamedOption.textContent(),/Új téma/);
+  const idInput=card("topic").getByLabel("Belső mezőazonosító");
+  await idInput.fill("category"); await idInput.blur();
+  const category=card("category");
+  assert.equal(await sourceEditor(details).inputValue(),"category","dependent dropdown follows renamed source");
+  assert.equal(await valueEditor(details).inputValue(),"B","renaming preserves the rule's value");
+  await category.getByLabel("Belső mezőazonosító").fill("other");
+  await category.getByLabel("Belső mezőazonosító").blur();
+  assert.equal(await category.getByLabel("Belső mezőazonosító").inputValue(),"category","a colliding source ID does not hijack dependent rules");
+  assert.equal(await sourceEditor(details).inputValue(),"category");
+
+  const options=category.getByLabel("Választások (soronként egy)");
+  await options.fill("A\nB\nC");
+  assert.equal(await options.evaluate(element=>element===document.activeElement),true,"rebuilding dependent defaults never steals option typing focus");
+  assert.equal(await category.getByLabel("Alapérték",{exact:true}).inputValue(),"A","retained default preserves selection");
+  await category.getByLabel("Alapérték",{exact:true}).selectOption("C");
+  await options.fill("A\nC");
+  assert.equal(await valueEditor(details).getAttribute("aria-invalid"),"true");
+  assert.equal(await valueEditor(details).inputValue(),"","removed referenced choice gets invalid placeholder, never automatic replacement");
+  assert.equal(await save.isDisabled(),true);
+  assert.equal(await publish.isDisabled(),true);
+  assert.deepEqual(actions,[]);
+  await page.getByRole("status").filter({hasText:"Érvénytelen mezőfeltétel"}).waitFor();
+  await valueEditor(details).selectOption("C");
+  assert.equal(await valueEditor(details).getAttribute("aria-invalid"),"false");
+  assert.equal(await save.isEnabled(),true);
+  assert.equal(await category.getByLabel("Alapérték",{exact:true}).inputValue(),"C");
+
+  await multi.getByLabel("Választások (soronként egy)").fill("X\nZ");
+  assert.equal(await multi.getByLabel("Alapérték: X",{exact:true}).isChecked(),true);
+  assert.equal(await multi.getByLabel("Alapérték: Y",{exact:true}).count(),0);
+  await multi.getByLabel("Alapérték: Z",{exact:true}).check();
+  await multi.getByLabel("Választások (soronként egy)").fill("Z");
+  assert.equal(await multi.getByLabel("Alapérték: X",{exact:true}).count(),0);
+  assert.equal(await multi.getByLabel("Alapérték: Z",{exact:true}).isChecked(),true);
+
+  await sourceEditor(details).selectOption("");
+  assert.equal(await sourceEditor(category).isEnabled(),true,"removing dependents unlocks conditional authoring");
+  await sourceEditor(category).selectOption("other");
+  assert.equal(await sourceEditor(details).locator('option[value="category"]').count(),0,"conditional choice fields cannot be chained");
+  await sourceEditor(category).selectOption("");
+  await sourceEditor(details).selectOption("category");
+  await valueEditor(details).selectOption("C");
+  assert.equal(await sourceEditor(category).isDisabled(),true);
+  assert.equal(await page.locator(".form-inspector-preview").getByLabel("Új téma").locator("option:checked").textContent(),"C");
+  assert.equal(await page.locator(".form-inspector-preview").getByLabel("Több válasz: Z").isChecked(),true);
+  assert.deepEqual(actions,[]);
+  assert.deepEqual(liveDefinition,original);
+  await save.click();
+  await page.getByRole("status").filter({hasText:"Űrlap piszkozat mentve: v2"}).waitFor();
+  assert.deepEqual(actions,["save"]);
+  assert.equal(publishedVersion,1);
+  assert.deepEqual(liveDefinition,original,"Save never changes the published form");
+  assert.deepEqual(storedDefinition.fields.find(field=>field.id==="details").condition,{fieldId:"category",equals:"C"});
+  assert.deepEqual(storedDefinition.fields.find(field=>field.id==="multi").defaultValue,["Z"]);
+  await mount();
+  assert.equal(await sourceEditor(details).inputValue(),"category");
+  assert.equal(await valueEditor(details).inputValue(),"C");
+  assert.equal(await category.getByLabel("Alapérték",{exact:true}).inputValue(),"C");
+  assert.equal(await multi.getByLabel("Alapérték: Z",{exact:true}).isChecked(),true);
+  assert.equal(await save.isDisabled(),true);
+  assert.equal(await publish.isEnabled(),true);
+  await publish.click();
+  await page.getByRole("status").filter({hasText:"Űrlap v2 publikálva"}).waitFor();
+  assert.deepEqual(actions,["save","publish"]); assert.equal(publishedVersion,2);
+  assert.deepEqual(liveDefinition,storedDefinition);
+  assert.deepEqual(await page.evaluate(()=>window.formNode.props),{formId,formBindingVersion:1},"Form actions do not alter the page binding");
+  assert.deepEqual(errors,[]);
+});

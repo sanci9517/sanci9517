@@ -1,7 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261208-editor-d-counters-v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,AUTHORED_TABLE_LIMITS,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261208-editor-d-lifecycle-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-editor-d-completion-v1';
-import {getProperty} from '../core/property-registry.js?v=20261205-runtime-parity-v1';
-import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261205-runtime-parity-v1';
+import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-lifecycle-v1';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-lifecycle-v1';
 export {IMAGE_MIMES};
 
 // Shared pure structure operations. The canonical authored field validator

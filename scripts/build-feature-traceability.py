@@ -383,6 +383,20 @@ add_editor_scope(['EDT-041','WEB-013','DSN-010','DSN-011'],
 add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
     ['src/core/twitch-public-counters.ts','src/routes/admin/twitch-public-counters.ts','src/routes/public/creator-live.ts','public/editor-v2/core/authored-live-content.js','public/editor-v2/core/domain-source.js','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
     ['tests/twitch-public-counters.test.mjs','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js','tests/browser/twitch-tenant-management.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
+# D lifecycle: success-triggered safe page actions, complete conditional form
+# authoring, private portable page templates, and opt-in aggregate scheduling.
+add_editor_scope(['EDT-039','EDT-019','WEB-020'],
+    ['public/editor-v2/core/page-interactions.js','public/editor-v2/core/authored-content.js','public/editor-v2/ui/page-interaction-controls.js'],
+    ['public/editor-v2/tests/page-interactions.test.js','public/editor-v2/tests/page-interaction-timer-lifecycle.test.js','tests/browser/editor-form-public-page.test.js'])
+add_editor_scope(['EDT-019','WEB-020'],
+    ['src/core/forms-contract.ts','public/editor-v2/ui/forms-inspector.js'],
+    ['tests/forms-palette-contract.test.js','tests/forms-routes.test.js','tests/browser/editor-form-field-palette.test.js'])
+add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
+    ['src/core/twitch-public-counter-cron.ts','src/core/twitch-public-counters.ts','src/routes/admin/twitch-public-counters.ts','src/index.ts','src/types/env.ts','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
+    ['tests/twitch-public-counters.test.mjs','tests/browser/twitch-tenant-management.test.mjs','tests/integrations-admin-contract.test.js'])
+add_editor_scope(['EDT-041','DSN-015','WEB-013'],
+    ['public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts','public/editor-v2/app.js','src/routes/admin/editor-templates.ts'],
+    ['public/editor-v2/tests/editor-templates.test.js','tests/editor-templates-routes.test.js','tests/browser/editor-template-start.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261205-runtime-parity-v1';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261208-editor-d-lifecycle-v1';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

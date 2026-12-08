@@ -12,14 +12,34 @@ export const PUBLIC_COUNTER_FRESH_MS=60_000;
 export const PUBLIC_COUNTER_MAX_AGE_MS=300_000;
 export const PUBLIC_COUNTER_REFRESH_COOLDOWN_MS=60_000;
 export const PUBLIC_COUNTER_PATH='/api/admin/twitch-public-counters';
-export const counterSettingsKey=(siteId:string)=>`twitch-public-counters:v1:${siteId}`;
+export const COUNTER_SETTINGS_PREFIX='twitch-public-counters:v1:';
+export const counterSettingsKey=(siteId:string)=>COUNTER_SETTINGS_PREFIX+siteId;
+export const COUNTER_AUTO_QUEUE_PREFIX='twitch-public-counter-auto:v1:';
+export const counterAutoQueueKey=(siteId:string)=>COUNTER_AUTO_QUEUE_PREFIX+siteId;
+// The derived queue is routing-only; the current tenant record and consent
+// actor/grant fences remain the sole authority to decrypt/read provider data.
+export function counterQueueUpdate(env:Env,siteId:string,record:CounterRecord):D1PreparedStatement{
+ const key=counterAutoQueueKey(siteId),recordKey=counterSettingsKey(siteId),raw=JSON.stringify(record);
+ return record.automatic?env.DB.prepare(`INSERT INTO site_settings (key,value_json,updated_at)
+  SELECT ?,?,CURRENT_TIMESTAMP WHERE EXISTS(SELECT 1 FROM site_settings WHERE key=? AND value_json=?)
+  ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP`)
+  .bind(key,JSON.stringify({version:1,siteId}),recordKey,raw):env.DB.prepare(`DELETE FROM site_settings WHERE key=?
+  AND EXISTS(SELECT 1 FROM site_settings WHERE key=? AND value_json=?)`).bind(key,recordKey,raw);
+}
+export const PUBLIC_COUNTER_AUTO_INTERVAL_MS=240_000;
+export const PUBLIC_COUNTER_AUTO_FAILURE_BACKOFF_MS=900_000;
+export function automaticCounterRefreshReady(env:Env,siteId?:string):boolean{
+ return env.TWITCH_PUBLIC_COUNTER_AUTO_REFRESH_READY==='enabled'&&env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'&&env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'&&Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_TOKEN_ENCRYPTION_KEY)&&(siteId===undefined||twitchPublicCountersAllowed(env,siteId));
+}
 export type CounterMetric='followers'|'subscriptions';
 export type CounterSelection=Record<CounterMetric,boolean>;
 export const counterScopes:Record<CounterMetric,string>={followers:TWITCH_FOLLOWER_READ_SCOPE,subscriptions:TWITCH_SUBSCRIPTION_READ_SCOPE};
 export type CounterProjection={state:'fresh'|'stale';observedAt:string;aggregateCount:number}|{state:'unavailable';observedAt:null;aggregateCount:null};
 export const counterUnavailable=():CounterProjection=>({state:'unavailable',observedAt:null,aggregateCount:null});
 export type CounterGrant={connectionId:string;broadcasterId:string;login:string;generation:string;scopesJson:string;expiresAt:string};
-export type CounterRecord={version:1;siteId:string;revision:string;selection:CounterSelection;attemptedAt:number;state:'pending'|'disabled';grant:CounterIdentity|null}|{version:1;siteId:string;revision:string;selection:CounterSelection;attemptedAt:number;state:'sample';grant:CounterIdentity;observedAt:number;validUntil:number;totals:Partial<Record<CounterMetric,number>>};
+export type CounterAutomaticConsent={userId:string;membershipCreatedAt:string;membershipUpdatedAt:string;userCreatedAt:string;userUpdatedAt:string;consentedAt:number};
+type CounterRecordBase={version:1;siteId:string;revision:string;selection:CounterSelection;attemptedAt:number;automatic?:CounterAutomaticConsent};
+export type CounterRecord=CounterRecordBase&({state:'pending'|'disabled';grant:CounterIdentity|null}|{state:'sample';grant:CounterIdentity;observedAt:number;validUntil:number;totals:Partial<Record<CounterMetric,number>>});
 type CounterIdentity=Pick<CounterGrant,'connectionId'|'broadcasterId'|'login'|'generation'>;
 const metrics:CounterMetric[]=['followers','subscriptions'];
 const opaqueId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/u.test(value);
@@ -27,6 +47,23 @@ const broadcasterId=(value:unknown):value is string=>typeof value==='string'&&/^
 const login=(value:unknown):value is string=>typeof value==='string'&&/^[a-z0-9_]{1,25}$/u.test(value);
 const epoch=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{32}$/u.test(value);
 const count=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
+const clockStamp=(value:unknown):value is string=>typeof value==='string'&&value.length<=64&&/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/u.test(value)&&Number.isFinite(Date.parse(value));
+export function validAutomaticConsent(value:unknown):value is CounterAutomaticConsent{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const c=value as CounterAutomaticConsent;return Object.keys(c).length===6&&opaqueId(c.userId)&&clockStamp(c.membershipCreatedAt)&&clockStamp(c.membershipUpdatedAt)&&clockStamp(c.userCreatedAt)&&clockStamp(c.userUpdatedAt)&&count(c.consentedAt);
+}
+export function counterAutomaticConsentFence(siteId:string,c:CounterAutomaticConsent):{sql:string;args:string[]}{
+ // A durable opt-in does not depend on the browser's expiring session, but
+ // does depend on the same actor/account and exact membership record.
+ return {sql:`EXISTS(SELECT 1 FROM site_memberships m JOIN users u ON u.id=m.user_id AND u.is_active=1
+   JOIN sites s ON s.id=m.site_id AND s.status='active' WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active'
+   AND m.created_at=? AND m.updated_at=? AND u.created_at=? AND u.updated_at=?)`,
+ args:[siteId,c.userId,c.membershipCreatedAt,c.membershipUpdatedAt,c.userCreatedAt,c.userUpdatedAt]};
+}
+export function counterAutomaticDue(record:CounterRecord,now:number):boolean{
+ return Boolean(record.automatic&&record.grant&&record.state!=='disabled'&&now>=record.automatic.consentedAt&&now>=record.attemptedAt&&
+  (record.state==='sample'?now>=record.observedAt+PUBLIC_COUNTER_AUTO_INTERVAL_MS:now>=record.attemptedAt+PUBLIC_COUNTER_AUTO_FAILURE_BACKOFF_MS));
+}
 const scopes=(raw:string):Set<string>|null=>{try{const s=JSON.parse(raw);return Array.isArray(s)&&s.length<=256&&s.every((x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=128)&&new Set(s).size===s.length?new Set(s):null}catch{return null}};
 export function validCounterGrant(row:CounterGrant|null,selection:CounterSelection,now=Date.now()):row is CounterGrant{
  if(!row||!opaqueId(row.connectionId)||!broadcasterId(row.broadcasterId)||!login(row.login)||!epoch(row.generation)||!Number.isFinite(Date.parse(row.expiresAt))||Date.parse(row.expiresAt)<=now)return false;
@@ -40,7 +77,8 @@ export function parseCounterRecord(raw:unknown,siteId:string):CounterRecord|null
   const r=JSON.parse(raw);
   if(r?.version!==1||r.siteId!==siteId||!opaqueId(r.revision)||!r.selection||typeof r.selection.followers!=='boolean'||typeof r.selection.subscriptions!=='boolean'||!count(r.attemptedAt)||!['pending','disabled','sample'].includes(r.state))return null;
   if(r.grant!==null&&(!r.grant||!opaqueId(r.grant.connectionId)||!broadcasterId(r.grant.broadcasterId)||!login(r.grant.login)||!epoch(r.grant.generation)))return null;
-  if(r.state==='disabled')return !r.selection.followers&&!r.selection.subscriptions&&r.grant===null?r:null;
+  if(Object.hasOwn(r,'automatic')&&!validAutomaticConsent(r.automatic))return null;
+  if(r.state==='disabled')return !r.automatic&&!r.selection.followers&&!r.selection.subscriptions&&r.grant===null?r:null;
   if(!r.grant||!r.selection.followers&&!r.selection.subscriptions)return null;
   if(r.state==='pending')return r;
   if(!count(r.observedAt)||!count(r.validUntil)||r.observedAt<r.attemptedAt||r.validUntil<=r.observedAt||r.validUntil-r.observedAt>PUBLIC_COUNTER_MAX_AGE_MS||!r.totals||typeof r.totals!=='object'||Array.isArray(r.totals)||Object.keys(r.totals).some(key=>!metrics.includes(key as CounterMetric)))return null;
@@ -67,6 +105,25 @@ export function counterHostFence(request:Request,env:Env,siteId:string):{sql:str
 export const COUNTER_GRANT_COLUMNS=`c.id AS connectionId,c.broadcaster_id AS broadcasterId,lower(c.broadcaster_login) AS login,g.generation,c.scopes_json AS scopesJson,c.access_token_expires_at AS expiresAt`;
 export const COUNTER_GRANT_JOIN=`JOIN site_twitch_connections c ON c.site_id=s.id AND c.status='connected' AND (c.refresh_lock_token IS NULL OR julianday(c.refresh_lock_until)<=julianday('now')) JOIN twitch_managed_channel_generations g ON g.site_id=c.site_id AND g.connection_id=c.id`;
 export type CounterRow=CounterGrant&{valueJson:string|null};
+export type CounterFence={sql:string;args:string[]};
+export function counterGrantFence(siteId:string,grant:CounterGrant):CounterFence{
+ return {sql:`EXISTS(SELECT 1 FROM sites s ${COUNTER_GRANT_JOIN}
+  WHERE s.id=? AND s.status='active' AND c.id=? AND c.broadcaster_id=? AND lower(c.broadcaster_login)=? AND g.generation=? AND c.scopes_json=? AND c.access_token_expires_at=? AND julianday(c.access_token_expires_at)>julianday('now'))`,args:[siteId,grant.connectionId,grant.broadcasterId,grant.login,grant.generation,grant.scopesJson,grant.expiresAt]};
+}
+export function combineCounterFences(a:CounterFence,b:CounterFence):CounterFence{return {sql:`(${a.sql}) AND (${b.sql})`,args:[...a.args,...b.args]};}
+/** Shared exact marker CAS used by both admin and scheduler. */
+export function counterRecordWrite(env:Env,siteId:string,fence:CounterFence,expected:string|null,record:CounterRecord):D1PreparedStatement{
+ const key=counterSettingsKey(siteId);return env.DB.prepare(`INSERT INTO site_settings (key,value_json,updated_at)
+ SELECT ?,?,CURRENT_TIMESTAMP WHERE ${fence.sql} AND (SELECT value_json FROM site_settings WHERE key=? LIMIT 1) IS ?
+ ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP RETURNING key`)
+ .bind(key,JSON.stringify(record),...fence.args,key,expected);
+}
+/** Read a credential only at the exact current, authorized pending marker. */
+export async function counterCredential(env:Env,siteId:string,grant:CounterGrant,fence:CounterFence,raw:string){
+ return env.DB.prepare(`SELECT c.access_token_ciphertext AS ciphertext,c.access_token_iv AS iv FROM site_twitch_connections c
+  WHERE c.site_id=? AND c.id=? AND ${fence.sql} AND EXISTS(SELECT 1 FROM site_settings WHERE key=? AND value_json=?) LIMIT 1`)
+ .bind(siteId,grant.connectionId,...fence.args,counterSettingsKey(siteId),raw).first<{ciphertext:string;iv:string}>();
+}
 /** The EXACT published JSON used to establish the authored node is fenced in
  * the final SELECT. A concurrent unpublish/edit/archive or host reassignment
  * cannot disclose a count under a now-stale page binding. */

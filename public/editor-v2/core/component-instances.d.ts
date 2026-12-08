@@ -72,3 +72,8 @@ export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSna
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
 export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown): LibraryInstanceComparison;
+
+export const SAVED_TEMPLATE_TRANSFER_MAX_BYTES: number;
+export interface SavedTemplateTransfer {format:'sanci-editor-page-template';version:1;siteId:string;schemaVersion:1;name:string;description:string;category:string;document:any}
+export function createSavedTemplateTransfer(source: Omit<SavedTemplateTransfer,'format'|'version'|'schemaVersion'> & {schemaVersion:number},siteId:string):SavedTemplateTransfer;
+export function validateSavedTemplateTransfer(manifest:unknown,siteId:string):SavedTemplateTransfer;

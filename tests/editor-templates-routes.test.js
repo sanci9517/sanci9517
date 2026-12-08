@@ -434,3 +434,80 @@ test("tenant-bound template cookies reject copied/forged hosts and recheck verif
  restore();
  assert.equal((await data(await request({...context,query:{id:entry.id}}))).id,entry.id);
 });
+
+// EDT-041 / DSN-015: transfer is same-site data-only, private on import.
+test('page template JSON export/import is owner-scoped, remapped, and creates a new private snapshot only',async t=>{
+ const {request,db}=await fixture(t);
+ const source=await data(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Mentett oldal',description:'Teszt',category:'creator'}}));
+ const before=db.prepare('SELECT * FROM editor_templates WHERE id=?').get(source.id);
+ const pagesBefore=db.prepare('SELECT * FROM pages ORDER BY id').all();
+ await reject(await request({user:'charlie',query:{id:source.id,export:1}}),404,'TEMPLATE_NOT_FOUND');
+ await reject(await request({siteId:'site-b',user:'bob',query:{id:source.id,export:1}}),404,'TEMPLATE_NOT_FOUND');
+ await reject(await request({query:{export:1}}),400,'INVALID_TEMPLATE_QUERY');
+ const exported=await data(await request({query:{id:source.id,export:1}}));
+ assert.equal(exported.id,source.id);assert.equal(exported.revision,1);
+ assert.deepEqual(Object.keys(exported.manifest).sort(),['category','description','document','format','name','schemaVersion','siteId','version']);
+ const manifest=exported.manifest,doc=manifest.document,page=doc.pages[doc.activePageId];
+ assert.notEqual(page.id,uuidA);assert.equal(page.status,'draft');assert.equal(page.settings.templateId,null);assert.equal(page.metadata.canonical,'');
+ assert.ok(!JSON.stringify(manifest).includes(source.id));assert.ok(!JSON.stringify(manifest).includes('alice'));
+ assert.equal(Object.values(page.nodes).find(node=>node.type==='text').props.text,'Saját tartalom');
+ const importBody={action:'import',manifest,name:'Saját fájlmásolat'};
+ await reject(await request({siteId:'site-b',user:'bob',method:'POST',body:importBody}),400,'TEMPLATE_TRANSFER_UNSUPPORTED');
+ const imported=await data(await request({method:'POST',body:importBody}));
+ assert.notEqual(imported.id,source.id);assert.deepEqual([imported.visibilityScope,imported.revision,imported.templateVersion,imported.name],['user',1,1,'Saját fájlmásolat']);
+ const stored=await data(await request({query:{id:imported.id}}));
+ assert.notEqual(stored.document.activePageId,doc.activePageId);assert.ok(Object.keys(stored.document.pages[stored.document.activePageId].nodes).every(id=>!Object.hasOwn(page.nodes,id)));
+ await reject(await request({user:'charlie',query:{id:imported.id}}),404,'TEMPLATE_NOT_FOUND');
+ await reject(await request({method:'POST',body:importBody}),409,'TEMPLATE_NAME_EXISTS');
+ const shared=await data(await request({method:'POST',body:{action:'share',id:source.id,expectedRevision:1,name:'Megosztott oldal'}}));
+ const siteManifest=(await data(await request({user:'charlie',query:{id:shared.id,export:1}}))).manifest;
+ const memberImport=await data(await request({user:'charlie',method:'POST',body:{action:'import',name:'Saját fájlmásolat',manifest:siteManifest}}));
+ assert.equal(memberImport.visibilityScope,'user');await reject(await request({query:{id:memberImport.id}}),404,'TEMPLATE_NOT_FOUND');
+ await data(await request({method:'POST',body:{action:'archive',id:source.id,expectedRevision:1}}));
+ await reject(await request({query:{id:source.id,export:1}}),404,'TEMPLATE_NOT_FOUND');
+ assert.equal((await data(await request({query:{id:source.id,export:1,archived:1}}))).revision,2);
+ const after=db.prepare('SELECT * FROM editor_templates WHERE id=?').get(source.id);
+ assert.equal(after.template_json,before.template_json);assert.deepEqual(db.prepare('SELECT * FROM pages ORDER BY id').all(),pagesBefore);
+ assert.deepEqual(db.prepare("SELECT action,user_id FROM audit_log ORDER BY rowid").all().map(row=>[row.action,row.user_id]),[['editor-template.create','alice'],['editor-template.import','alice'],['editor-template.share','alice'],['editor-template.import','charlie'],['editor-template.archive','alice']]);
+});
+
+test('page-template imports reject foreign dependencies, raw code, credentials, malformed envelopes and authority races',async t=>{
+ const {request,db,interleaveBeforeNextBatch,interleaveAfterLibraryRead}=await fixture(t);
+ const source=await data(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Mentett oldal'}}));
+ const manifest=(await data(await request({query:{id:source.id,export:1}}))).manifest;
+ const post=(m,name='Import')=>request({method:'POST',body:{action:'import',manifest:m,name}});
+ const mutate=fn=>{const m=structuredClone(manifest);fn(m,m.document.pages[m.document.activePageId]);return m;};
+ for(const m of [mutate(m=>m.siteId='site-b'),mutate(m=>m.schemaVersion=2),mutate(m=>m.ownerUserId='alice'),mutate((m,p)=>p.settings.customCode.head='alert(1)'),mutate((m,p)=>p.metadata.sessionToken='secret'),mutate((m,p)=>p.metadata.sanciPublicRoute='/p/other'),mutate((m,p)=>p.nodes[Object.keys(p.nodes).find(id=>id!==p.rootId)].props.token='private'),mutate((m,p)=>p.nodes[Object.keys(p.nodes).find(id=>id!==p.rootId)].props.text='<script>alert(1)</script>'),mutate((m,p)=>Object.defineProperty(p.nodes[p.rootId].props,'__proto__',{value:{polluted:true},enumerable:true}))])await reject(await post(m),400,'TEMPLATE_TRANSFER_UNSUPPORTED');
+ const mediaId='44444444-4444-4444-8444-444444444444',formId='55555555-5555-4555-8555-555555555555';
+ db.prepare('INSERT INTO media VALUES(?,?,?,NULL)').run(mediaId,'site-b','image/png');
+ db.prepare('INSERT INTO forms VALUES(?,?,?,1)').run(formId,'site-b','published');
+ const withMedia=mutate((m,p)=>{const node=createNode('image',{name:'Kép',parentId:p.rootId,metadata:{contentVersion:1},props:{assetId:mediaId}});p.nodes[node.id]=node;p.nodes[p.rootId].children.push(node.id)});
+ const withForeignUrl=mutate((m,p)=>{const node=createNode('button',{name:'Külső média',parentId:p.rootId,metadata:{contentVersion:1},props:{text:'Kép',href:`https://b.creator.test/media/${mediaId}`}});p.nodes[node.id]=node;p.nodes[p.rootId].children.push(node.id)});
+ const withForm=mutate((m,p)=>{const node=createNode('form',{name:'Űrlap',parentId:p.rootId,metadata:{contentVersion:1},props:{formId,formBindingVersion:1},visibility:{desktop:false,tablet:false,mobile:false}});p.nodes[node.id]=node;p.nodes[p.rootId].children.push(node.id)});
+ await reject(await post(withMedia),409,'TEMPLATE_DEPENDENCY_UNAVAILABLE');await reject(await post(withForeignUrl),409,'TEMPLATE_DEPENDENCY_UNAVAILABLE');await reject(await post(withForm),409,'TEMPLATE_DEPENDENCY_UNAVAILABLE');
+ db.prepare("UPDATE media SET site_id='site-a' WHERE id=?").run(mediaId);db.prepare("UPDATE forms SET site_id='site-a' WHERE id=?").run(formId);
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaId));await reject(await post(withMedia),409,'TEMPLATE_DEPENDENCY_UNAVAILABLE');
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formId));await reject(await post(withForm),409,'TEMPLATE_DEPENDENCY_UNAVAILABLE');
+ interleaveBeforeNextBatch(()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-a' AND user_id='alice'").run());
+ const revoked=await post(manifest);assert.equal(revoked.status,403);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,1);
+ db.exec("INSERT INTO site_memberships(site_id,user_id,role) VALUES('site-a','alice','editor')");
+ interleaveAfterLibraryRead(()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE user_id='alice'").run());
+ const deniedExport=await request({query:{id:source.id,export:1}});assert.equal(deniedExport.status,401);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,1,'refused imports and export have no audit side effect');
+});
+
+test('portable page templates retain active same-site media/forms, normalize aliases, and bound import requests',async t=>{
+ const {request,db}=await fixture(t);
+ const source=await data(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Mentett oldal'}}));
+ const manifest=(await data(await request({query:{id:source.id,export:1}}))).manifest;
+ const page=manifest.document.pages[manifest.document.activePageId],root=page.nodes[page.rootId];
+ const mediaId='44444444-4444-4444-8444-444444444444',formId='55555555-5555-4555-8555-555555555555';
+ db.prepare('INSERT INTO media VALUES(?,?,?,NULL)').run(mediaId,'site-a','image/png');db.prepare('INSERT INTO forms VALUES(?,?,?,1)').run(formId,'site-a','published');
+ for(const node of [createNode('image',{name:'Kép',parentId:root.id,metadata:{contentVersion:1},props:{src:`https://a.creator.test/media/${mediaId}`}}),createNode('form',{name:'Űrlap',parentId:root.id,metadata:{contentVersion:1},props:{formId,formBindingVersion:1}})]){page.nodes[node.id]=node;root.children.push(node.id)}
+ const imported=await data(await request({method:'POST',body:{action:'import',manifest,name:'Média és űrlap'}}));
+ const stored=(await data(await request({query:{id:imported.id}}))).document,nodes=Object.values(stored.pages[stored.activePageId].nodes);
+ assert.equal(nodes.find(n=>n.type==='image').props.src,`/media/${mediaId}`);assert.equal(nodes.find(n=>n.type==='form').props.formId,formId);
+ await reject(await request({method:'POST',body:{action:'import',name:'Too large',manifest:{...manifest,description:'x'.repeat(210000)}}}),413,'REQUEST_TOO_LARGE');
+ await reject(await request({method:'POST',body:{action:'rename',name:'x'.repeat(9000),id:source.id,expectedRevision:1}}),413,'REQUEST_TOO_LARGE');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,2);
+});

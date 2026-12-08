@@ -5,7 +5,31 @@ const FIELD_TYPES = Object.freeze([
 // Real palette actions are scoped to a canonical Form draft. They never create Page Model field nodes.
 export const FORM_PALETTE_TYPES = Object.freeze(["input", "textarea", "checkbox", "radio", "select", "slider", "file", "submit"]);
 const FORM_PALETTE_LABELS = Object.freeze({input: "Rövid szöveg", textarea: "Hosszú szöveg", checkbox: "Jelölőnégyzet", radio: "Választógombok", select: "Legördülő választás", slider: "Csúszka", file: "Fájl csatolása", submit: "Küldés gomb"});
+const CONDITIONAL_SOURCE_TYPES = ["select", "radio", "checkbox", "checkbox_group"];
+const validConditionSource = (field, source) => Boolean(source && source !== field &&
+  source.id !== field.id && source.condition === undefined && CONDITIONAL_SOURCE_TYPES.includes(source.type));
+const validConditionValue = (source, value) => source?.type === "checkbox"
+  ? typeof value === "boolean" : typeof value === "string" && Boolean(source?.options?.includes(value));
+const conditionChoices = source => source?.type === "checkbox" ? [["true", "Bejelölve"], ["false", "Nincs bejelölve"]] :
+  (source?.options || []).map(value => [value, value]);
+export function getFormConditionError(definition) {
+  const fields = definition?.fields;
+  if (!Array.isArray(fields)) return null;
+  for (const field of fields) {
+    if (field.condition === undefined) continue;
+    if (definition.schemaVersion < 2 || !field.condition || typeof field.condition !== "object" || Array.isArray(field.condition) ||
+        Object.keys(field.condition).some(key => key !== "fieldId" && key !== "equals") ||
+        typeof field.condition.fieldId !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(field.condition.fieldId)) {
+      return {fieldId: field.id, code: "INVALID_FORM_FIELD_CONDITION"};
+    }
+    const source = fields.find(candidate => candidate.id === field.condition.fieldId);
+    if (!validConditionSource(field, source)) return {fieldId: field.id, code: "INVALID_FORM_CONDITION_SOURCE"};
+    if (!validConditionValue(source, field.condition.equals)) return {fieldId: field.id, code: "INVALID_FORM_CONDITION_VALUE"};
+  }
+  return null;
+}
 const DEFAULT_SUBMIT_LABEL = "Küldés";
+let formsInspectorSequence = 0;
 const inspectorControllers = new WeakMap();
 const pendingFormOperations = new WeakMap();
 const unavailable = reason => ({enabled: false, reason});
@@ -91,6 +115,7 @@ function control(tag, label, value, { type = "text", maxLength = 240 } = {}) {
 
 export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false, locked = false, draftSessions = new Map(), onPaletteStateChange = () => {}, onPreviewDefinition = () => {}, onDraftStateChange = () => {} } = {}) {
   const root = document.createElement("section"); root.className = "forms-inspector";
+  const conditionDescriptionPrefix = `form-condition-help-${++formsInspectorSequence}`;
   const heading = document.createElement("h3"); heading.textContent = "Űrlap és beküldések";
   const explanation = document.createElement("p");
   explanation.className = "content-field-help";
@@ -288,6 +313,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     if (definition.submitLabel !== undefined && (definition.schemaVersion < 12 || !hasBoundedText(definition.submitLabel, 120))) return false;
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
+    if (getFormConditionError(definition)) return false;
     const ids = new Set();
     return definition.fields.every(field => {
       if (!hasBoundedText(field.label, 120) || typeof field.required !== "boolean" ||
@@ -329,7 +355,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     const constraintsValid = fieldConstraintsValid();
     saveButton.disabled = !selected || selected.status === "archived" || restoredConflict || !constraintsValid;
     if (!constraintsValid) {
-      announce("Ellenőrizd az űrlap nevét, az adatkezelési szöveg/verziót és HTTPS-hivatkozást, a gombfeliratot, az üzeneteket, a megőrzési időt és a mezőkorlátokat; a minimális karakterszám nem lehet nagyobb a maximumnál, az üzenetek nem lehetnek üresek, és a megőrzés 1–365 nap.");
+      announce(getFormConditionError(selected.definition) ? "Érvénytelen mezőfeltétel. Válassz nem feltételes forrást és létező választást, vagy töröld a feltételt." : "Ellenőrizd az űrlap nevét, az adatkezelési szöveg/verziót és HTTPS-hivatkozást, a gombfeliratot, az üzeneteket, a megőrzési időt és a mezőkorlátokat; a minimális karakterszám nem lehet nagyobb a maximumnál, az üzenetek nem lehetnek üresek, és a megőrzés 1–365 nap.");
       hasConstraintNotice = true;
     } else if (hasConstraintNotice) { announce(""); hasConstraintNotice = false; }
     publishButton.disabled = true;
@@ -382,27 +408,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       button.onclick = () => invoke(type); quickActions.append(button);
     }
     editor.append(quickActions);
-    const conditionValueInputs = new Map();
-    const refreshConditionValueOptions = sourceId => {
-      const source = definition.fields.find(candidate => candidate.id === sourceId);
-      if (!source) return;
-      for (const target of definition.fields) {
-        if (target.condition?.fieldId !== sourceId) continue;
-        const input = conditionValueInputs.get(target.id);
-        if (!input) continue;
-        const previous = target.condition.equals;
-        input.replaceChildren();
-        const choices = source.type === "checkbox" ? [["true", "Bejelölve"], ["false", "Nincs bejelölve"]] :
-          (source.options || []).map(value => [value, value]);
-        for (const [value, label] of choices) {
-          const option = document.createElement("option"); option.value = value; option.textContent = label; input.append(option);
-        }
-        if (!choices.some(([value]) => String(value) === String(previous))) {
-          const invalid = document.createElement("option"); invalid.value = String(previous); invalid.textContent = "Korábbi választás — válassz érvényes értéket"; input.append(invalid);
-        }
-        input.value = String(previous);
-      }
-    };
+    const refreshConditionControls = [];
+    const refreshConditions = () => { for (const refresh of refreshConditionControls) refresh(); };
     definition.fields.forEach((field, index) => {
       const card = document.createElement("fieldset"); card.className = "form-inspector-field-card";
       card.dataset.formFieldId = field.id;
@@ -410,13 +417,23 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       const idInput = control("input", "Belső mezőazonosító", field.id, { maxLength: 40 });
       idInput.input.onchange = () => {
         const previousId = field.id;
-        field.id = idInput.input.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/^[^a-z]+/, "field-").slice(0, 40);
+        const nextId = idInput.input.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-").replace(/^[^a-z]+/, "field-").slice(0, 40);
+        // Keep dependency identities unambiguous. Standalone duplicate IDs can
+        // still be corrected in the local draft, but may not hijack a source.
+        const hasDependency = definition.fields.some(candidate =>
+          candidate.condition?.fieldId === previousId || candidate.condition?.fieldId === nextId);
+        if (hasDependency && (!nextId || definition.fields.some(candidate => candidate !== field && candidate.id === nextId))) {
+          idInput.input.value = previousId;
+          announce("A feltételforrás mezőazonosítójának egyedinek és nem üresnek kell lennie.");
+          return;
+        }
+        field.id = nextId;
         idInput.input.value = field.id; card.dataset.formFieldId = field.id;
         for (const candidate of definition.fields) if (candidate.condition?.fieldId === previousId) candidate.condition.fieldId = field.id;
-        markDirty();
+        refreshConditions(); markDirty();
       };
       const labelInput = control("input", "Mezőcímke", field.label, { maxLength: 120 });
-      labelInput.input.oninput = () => { field.label = labelInput.input.value; markDirty(); };
+      labelInput.input.oninput = () => { field.label = labelInput.input.value; refreshConditions(); markDirty(); };
       const typeLabel = document.createElement("label"); typeLabel.className = "form-inspector-field";
       const typeCaption = document.createElement("span"); typeCaption.textContent = "Mezőtípus";
       const type = document.createElement("select"); type.setAttribute("aria-label", "Mezőtípus");
@@ -521,10 +538,13 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
             } else if (!field.options.includes(field.defaultValue)) delete field.defaultValue;
             if (!Object.hasOwn(field, "defaultValue") && defaultEnabledInput) {
               defaultEnabledInput.checked = false;
-              defaultValueEditor?.remove(); defaultValueEditor = null;
+              defaultPrivacyHint.hidden = true;
             }
           }
-          refreshConditionValueOptions(field.id); markDirty();
+          // Choice inputs must reflect the current option list, even when
+          // an existing default remains valid after an option is added.
+          if (defaultEnabledInput?.checked || defaultValueEditor) renderDefaultEditor();
+          refreshConditions(); markDirty();
         };
         card.append(optionsInput.wrapper);
       }
@@ -546,7 +566,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
           const empty = document.createElement("option"); empty.value = ""; empty.textContent = "Válassz…"; defaultControl.input.append(empty);
           for (const value of field.options || []) { const option = document.createElement("option"); option.value = value; option.textContent = value; defaultControl.input.append(option); }
           defaultControl.input.value = typeof current === "string" ? current : "";
-          defaultControl.input.onchange = () => { field.defaultValue = defaultControl.input.value; if (!defaultControl.input.value) delete field.defaultValue; markDirty(); renderPreview(); };
+          defaultControl.input.onchange = () => { field.defaultValue = defaultControl.input.value; markDirty(); renderPreview(); };
           defaultValueEditor = defaultControl.wrapper;
         } else if (field.type === "checkbox_group") {
           const group = document.createElement("fieldset"); group.className = "form-inspector-field-card";
@@ -662,54 +682,75 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       const conditionLabel = document.createElement("label"); conditionLabel.className = "form-inspector-field";
       const conditionCaption = document.createElement("span"); conditionCaption.textContent = "Feltételes megjelenítés";
       const conditionSource = document.createElement("select"); conditionSource.setAttribute("aria-label", "Feltétel forrása");
-      const noCondition = document.createElement("option"); noCondition.value = ""; noCondition.textContent = "Mindig látható"; conditionSource.append(noCondition);
-      const conditionSources = definition.fields.filter(candidate => candidate.id !== field.id && !candidate.condition && ["select", "radio", "checkbox", "checkbox_group"].includes(candidate.type));
-      for (const candidate of conditionSources) {
-        const option = document.createElement("option"); option.value = candidate.id; option.textContent = `${candidate.label} (${candidate.id})`; conditionSource.append(option);
-      }
-      if (field.condition && !conditionSources.some(candidate => candidate.id === field.condition.fieldId)) {
-        const invalid = document.createElement("option"); invalid.value = field.condition.fieldId; invalid.textContent = "Érvénytelen forrás — válassz újat"; conditionSource.append(invalid);
-      }
-      conditionSource.value = field.condition?.fieldId || "";
       const conditionValue = document.createElement("select"); conditionValue.setAttribute("aria-label", "Feltétel értéke");
-      const renderConditionValue = () => {
+      const conditionHelp = document.createElement("small"); conditionHelp.className = "form-inspector-preview-notice";
+      const conditionHelpId = `${conditionDescriptionPrefix}-${index}`;
+      conditionHelp.id = conditionHelpId;
+      conditionSource.setAttribute("aria-describedby", conditionHelpId);
+      conditionValue.setAttribute("aria-describedby", conditionHelpId);
+      const refreshCondition = () => {
+        const usedAsSource = definition.fields.some(candidate => candidate !== field && candidate.condition?.fieldId === field.id);
+        const sources = usedAsSource ? [] : definition.fields.filter(candidate =>
+          validConditionSource(field, candidate) && /^[a-z][a-z0-9_-]{0,39}$/.test(candidate.id) &&
+          definition.fields.filter(other => other.id === candidate.id).length === 1);
+        conditionSource.replaceChildren();
+        const noCondition = document.createElement("option"); noCondition.value = ""; noCondition.textContent = "Mindig látható"; conditionSource.append(noCondition);
+        for (const candidate of sources) {
+          const option = document.createElement("option"); option.value = candidate.id; option.textContent = `${candidate.label} (${candidate.id})`; conditionSource.append(option);
+        }
+        const invalidSource = Boolean(field.condition && !sources.some(candidate => candidate.id === field.condition.fieldId));
+        if (invalidSource) {
+          const invalid = document.createElement("option"); invalid.value = field.condition.fieldId; invalid.textContent = "Érvénytelen forrás — válassz újat vagy töröld a feltételt"; conditionSource.append(invalid);
+        }
+        conditionSource.value = field.condition?.fieldId || "";
+        conditionSource.disabled = usedAsSource && !field.condition;
+        conditionSource.setAttribute("aria-invalid", String(invalidSource));
+
         conditionValue.replaceChildren();
-        const source = definition.fields.find(candidate => candidate.id === conditionSource.value);
-        if (!source) { conditionValue.disabled = true; return; }
-        conditionValue.disabled = false;
-        const choices = source.type === "checkbox" ? [["true", "Bejelölve"], ["false", "Nincs bejelölve"]] :
-          (source.options || []).map(value => [value, value]);
+        const source = sources.find(candidate => candidate.id === field.condition?.fieldId);
+        conditionValue.disabled = !source;
+        const choices = source ? conditionChoices(source) : [];
         for (const [value, label] of choices) {
           const option = document.createElement("option"); option.value = value; option.textContent = label; conditionValue.append(option);
         }
-        const current = field.condition?.fieldId === source.id ? field.condition.equals : (source.type === "checkbox" ? true : source.options?.[0]);
-        if (current !== undefined && !choices.some(([value]) => String(value) === String(current))) {
-          const invalid = document.createElement("option"); invalid.value = String(current); invalid.textContent = "Korábbi választás — válassz érvényes értéket"; conditionValue.append(invalid);
-        }
-        if (current !== undefined) conditionValue.value = String(current);
+        const current = field.condition?.equals;
+        const invalidValue = Boolean(source && !validConditionValue(source, current));
+        if (invalidValue) {
+          const invalid = document.createElement("option");
+          // The placeholder has no real choice value and cannot become a rule.
+          invalid.value = ""; invalid.textContent = "Korábbi választás — válassz érvényes értéket"; invalid.disabled = true;
+          conditionValue.append(invalid); conditionValue.value = "";
+        } else if (current !== undefined && source) conditionValue.value = String(current);
+        conditionValue.setAttribute("aria-invalid", String(invalidValue));
+        conditionHelp.textContent = usedAsSource
+          ? "Ez a mező más mezők feltételforrása. Előbb töröld vagy válaszd át az érintett feltételeket, ha ezt a mezőt feltételessé szeretnéd tenni."
+          : "Csak a saját űrlap egy nem feltételes választó- vagy jelölőmezője lehet forrás. A rejtett mező értéke nem küldhető be.";
       };
-      conditionValueInputs.set(field.id, conditionValue);
+      refreshConditionControls.push(refreshCondition);
       conditionSource.onchange = () => {
         if (!conditionSource.value) delete field.condition;
         else {
           const source = definition.fields.find(candidate => candidate.id === conditionSource.value);
-          if (source) {
-            if (definition.schemaVersion < 2) definition.schemaVersion = 2;
-            field.condition = { fieldId: source.id, equals: source.type === "checkbox" ? true : (source.options?.[0] || "") };
+          if (!validConditionSource(field, source) ||
+              definition.fields.some(candidate => candidate !== field && candidate.condition?.fieldId === field.id)) {
+            refreshCondition(); return;
           }
+          definition.schemaVersion = Math.max(definition.schemaVersion || 1, 2);
+          field.condition = { fieldId: source.id, equals: source.type === "checkbox" ? true : (source.options?.[0] || "") };
         }
         markDirty(); renderEditor(); focusFieldControl(field.id, "Feltétel forrása");
       };
       conditionValue.onchange = () => {
         const source = definition.fields.find(candidate => candidate.id === conditionSource.value);
-        if (!source) return;
-        field.condition = { fieldId: source.id, equals: source.type === "checkbox" ? conditionValue.value === "true" : conditionValue.value };
-        if (definition.schemaVersion < 2) definition.schemaVersion = 2; markDirty();
+        if (!validConditionSource(field, source)) return;
+        const value = source.type === "checkbox" ? conditionValue.value === "true" : conditionValue.value;
+        if (!validConditionValue(source, value)) { refreshCondition(); return; }
+        field.condition = { fieldId: source.id, equals: value };
+        definition.schemaVersion = Math.max(definition.schemaVersion || 1, 2);
+        refreshCondition(); markDirty();
       };
-      renderConditionValue();
+      refreshCondition();
       conditionLabel.append(conditionCaption, conditionSource, conditionValue);
-      const conditionHelp = document.createElement("small"); conditionHelp.className = "form-inspector-preview-notice";
-      conditionHelp.textContent = "Csak a saját űrlap egy nem feltételes választó- vagy jelölőmezője lehet forrás. A rejtett mező értéke nem küldhető be.";
       card.append(conditionLabel, conditionHelp);
       const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Mező törlése"; remove.setAttribute("aria-label", `Mező törlése: ${field.label}`);
       remove.disabled = definition.fields.length <= 1;

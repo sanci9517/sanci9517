@@ -652,16 +652,16 @@ test('tenant Raid start and cancel any pending own raid have separate explicit c
 
 // Both Admin shells mount the same isolated, server-staged counter controls.
 // The DOM harness exercises the production script even without Chromium.
-const counterIds=['panel','read','form','fields','publish','withdraw','status','account','followers','subscriptions','followers-state','subscriptions-state'];
+const counterIds=['panel','read','form','fields','publish','withdraw','status','account','followers','subscriptions','followers-state','subscriptions-state','automatic-fields','automatic-enable','automatic-disable','automatic-state'];
 const counterClock=Date.parse('2026-12-08T12:00:00.000Z');
 const counterState=(enabled=false,state='unavailable',aggregateCount=null,at=null)=>({enabled,state,observedAt:at,aggregateCount});
-const offCounters=()=>({followers:counterState(),subscriptions:counterState()});
+const offCounters=(available=true)=>({followers:counterState(),subscriptions:counterState(),automaticRefresh:false,automaticRefreshAvailable:available});
 function counterFixture(name,{scopes=['moderator:read:followers','channel:read:subscriptions'],connected=true,id='100'}={}){
  return {provider:'twitch',configured:true,connection:connected?{connected:true,status:'connected',account:{id,name},scopes,accessTokenExpiresAt:'2026-12-08T13:00:00.000Z'}:null};
 }
 async function counterHarness({enabled=true,name='tenant_a',connection=counterFixture(name),data=offCounters(),total=321,otherTotal=0}={}){
  const ids=new Map(counterIds.map(id=>[id,new Element()])),get=id=>ids.get(id),calls=[],confirmations=[],events=new Map(),docEvents=new Map(),timers=new Map();
- let time=counterClock,timerId=0,confirm=true,connectionReads=0,mode='ready',currentData=structuredClone(data),hold=null;
+ let time=counterClock,timerId=0,confirm=true,connectionReads=0,mode='ready',currentData=structuredClone({...offCounters(),...data}),hold=null;
  get('panel').hidden=true;get('panel').dataset.twitchPublicCountersReady=enabled?'enabled':'disabled';
  const document={hidden:false,getElementById:id=>get(id.replace(/^public-counters-/,''))??null,addEventListener:(key,handler)=>docEvents.set(key,handler)};
  class Clock extends Date{static now(){return time;}}
@@ -678,16 +678,25 @@ async function counterHarness({enabled=true,name='tenant_a',connection=counterFi
   }
   if(options.method==='GET'){
    calls.push(['GET','counters']);if(hold)await hold;
-   if(mode==='malformed')return result({followers:{enabled:true,state:'fresh',aggregateCount:'9',observedAt:new Date(time).toISOString()},subscriptions:counterState()});
+   if(mode==='malformed')return result({...offCounters(),followers:{enabled:true,state:'fresh',aggregateCount:'9',observedAt:new Date(time).toISOString()}});
+   if(mode==='malformed-auto')return result({...currentData,automaticRefresh:'yes'});
    return result(currentData);
   }
   assert.equal(options.method,'PUT');assert.equal(options.headers['Content-Type'],'application/json');
-  const body=JSON.parse(options.body);assert.deepEqual(Object.keys(body).sort(),['confirm','followers','subscriptions']);assert.equal(body.confirm,true);
-  assert.equal(typeof body.followers,'boolean');assert.equal(typeof body.subscriptions,'boolean');calls.push(['PUT',body]);
+  const body=JSON.parse(options.body);assert.equal(body.confirm,true);calls.push(['PUT',body]);
+  if(Object.hasOwn(body,'automaticRefresh')){
+   assert.deepEqual(Object.keys(body).sort(),body.automaticRefresh?['automaticRefresh','confirm','followers','subscriptions']:['automaticRefresh','confirm']);
+   if(mode==='uncertain')throw Error('Network failed');
+   if(mode==='revoked-auto')return result('SITE_ACCESS_DENIED',403);
+   if(mode==='automatic-unavailable'||!currentData.automaticRefreshAvailable&&body.automaticRefresh)return result('PUBLIC_COUNTERS_AUTOMATIC_UNAVAILABLE',503);
+   if(mode==='automatic-changed'||body.automaticRefresh&&(body.followers!==currentData.followers.enabled||body.subscriptions!==currentData.subscriptions.enabled))return result('PUBLIC_COUNTERS_CHANGED',409);
+   currentData={...currentData,automaticRefresh:body.automaticRefresh};return result(currentData);
+  }
+  assert.deepEqual(Object.keys(body).sort(),['confirm','followers','subscriptions']);assert.equal(typeof body.followers,'boolean');assert.equal(typeof body.subscriptions,'boolean');
   if(mode==='cooldown')return result('PUBLIC_COUNTERS_REFRESH_COOLDOWN',429);
   if(mode==='uncertain')throw Error('Network failed');
   if(mode==='unavailable')return result('PUBLIC_COUNTERS_REFRESH_UNAVAILABLE',503);
-  currentData={followers:body.followers?counterState(true,'fresh',total,new Date(time).toISOString()):counterState(),subscriptions:body.subscriptions?counterState(true,'fresh',otherTotal,new Date(time).toISOString()):counterState()};
+  currentData={followers:body.followers?counterState(true,'fresh',total,new Date(time).toISOString()):counterState(),subscriptions:body.subscriptions?counterState(true,'fresh',otherTotal,new Date(time).toISOString()):counterState(),automaticRefresh:currentData.automaticRefresh&&(body.followers||body.subscriptions)&&body.followers===currentData.followers.enabled&&body.subscriptions===currentData.subscriptions.enabled,automaticRefreshAvailable:currentData.automaticRefreshAvailable};
   return result(currentData);
  };
  const window={addEventListener:(key,handler)=>events.set(key,handler),confirm:question=>{confirmations.push(question);return confirm;},setTimeout:(handler,delay)=>{const id=++timerId;timers.set(id,{handler,due:time+delay});return id;},clearTimeout:id=>timers.delete(id)};
@@ -698,9 +707,9 @@ test('public counter opt-in is server-staged and shared by first-site and tenant
  for(const shell of ['admin-integrations.html','admin-tenant-twitch.html']){
   const html=await file(shell);
   assert.match(html,/id="public-counters-panel"[^>]+data-twitch-public-counters-ready="disabled"[^>]+hidden/);
-  assert.match(html,/src="\/assets\/admin-twitch-public-counters\.js\?v=20261208-public-counters-v1"/);
-  assert.match(html,/href="\/assets\/admin-twitch-public-counters\.css\?v=20261208-public-counters-v1"/);
-  assert.match(html,/for="public-counters-followers"/);assert.match(html,/for="public-counters-subscriptions"/);
+  assert.match(html,/src="\/assets\/admin-twitch-public-counters\.js\?v=20261208-public-counters-v2"/);
+  assert.match(html,/href="\/assets\/admin-twitch-public-counters\.css\?v=20261208-public-counters-v2"/);
+  assert.match(html,/for="public-counters-followers"/);assert.match(html,/for="public-counters-subscriptions"/);assert.match(html,/id="public-counters-automatic-fields"[^>]+aria-describedby="public-counters-automatic-help"[^>]+disabled/);assert.match(html,/id="public-counters-automatic-state"[^>]+role="status"[^>]+aria-live="polite"/);
   assert.match(html,/id="public-counters-status"[^>]+role="status"[^>]+aria-live="polite"/);
  }
  const disabled=await counterHarness({enabled:false});assert.equal(disabled.get('panel').hidden,true);assert.deepEqual(disabled.calls,[]);await disabled.click('read');assert.deepEqual(disabled.calls,[]);
@@ -744,6 +753,48 @@ test('public counter uncertainty, malformed states, role revocation, switched ac
  assert.equal(x.get('panel').hidden,true);assert.equal(x.get('panel').inert,true);assert.equal(x.get('account').textContent,'');
  x.events.get('pageshow')({persisted:true});assert.equal(x.get('panel').hidden,false);assert.equal(x.get('panel').inert,false);assert.equal(x.get('publish').disabled,true);assert.doesNotMatch(x.get('followers-state').textContent,/321/);
 });
+test('public counter automatic opt-in is separate, selection-bound and revocable for two tenants without polling',async()=>{
+ const A=await counterHarness({name:'tenant_a',total:999,otherTotal:0});
+ // Identical broadcaster IDs, distinct hosts/accounts and independent consent.
+ const B=await counterHarness({name:'tenant_b',connection:counterFixture('tenant_b',{scopes:['moderator:read:followers']}),total:123});
+ const puts=x=>x.calls.filter(c=>c[0]==='PUT').map(c=>c[1]);
+ assert.equal(A.get('automatic-enable').disabled,true);assert.equal(A.get('automatic-disable').disabled,true);
+ await A.click('read');await B.click('read');assert.equal(A.get('automatic-enable').disabled,true);assert.match(A.get('automatic-state').textContent,/Nincs igazolt/);
+ A.setChecked('followers',true);assert.equal(A.get('automatic-enable').disabled,true);await A.click('automatic-enable');assert.deepEqual(puts(A),[]);
+ await A.submit();assert.deepEqual(puts(A),[{followers:true,subscriptions:false,confirm:true}]);assert.equal(A.get('automatic-enable').disabled,false);
+ B.setChecked('followers',true);await B.submit();assert.equal(B.get('automatic-enable').disabled,false);
+ A.setChecked('subscriptions',true);assert.equal(A.get('automatic-enable').disabled,true);await A.click('automatic-enable');assert.equal(puts(A).length,1);A.setChecked('subscriptions',false);
+ A.setConfirm(false);await A.click('automatic-enable');assert.equal(puts(A).length,1);assert.match(A.confirmations.at(-1),/@tenant_a.*Követők/);
+ A.setConfirm(true);await A.click('automatic-enable');
+ assert.deepEqual(puts(A).at(-1),{automaticRefresh:true,confirm:true,followers:true,subscriptions:false});
+ assert.match(A.get('automatic-state').textContent,/engedélyezve/);assert.match(A.get('status').textContent,/nem új minta/);
+ assert.equal(A.get('automatic-enable').disabled,true);assert.match(B.get('automatic-state').textContent,/Nincs igazolt/);assert.deepEqual(puts(B),[{followers:true,subscriptions:false,confirm:true}]);
+ const n=A.calls.length;A.advance(60_001);assert.match(A.get('followers-state').textContent,/Korábbi minta/);assert.equal(A.calls.length,n);
+ // Manual same-selection refresh preserves an already valid existing automatic consent.
+ await A.submit();assert.deepEqual(puts(A).at(-1),{followers:true,subscriptions:false,confirm:true});assert.match(A.get('automatic-state').textContent,/engedélyezve/);
+ A.setConfirm(false);await A.click('automatic-disable');assert.match(A.get('automatic-state').textContent,/engedélyezve/);
+ A.setConfirm(true);await A.click('automatic-disable');assert.deepEqual(puts(A).at(-1),{automaticRefresh:false,confirm:true});assert.match(A.get('status').textContent,/visszavonását.*visszaigazolta/);assert.match(A.get('followers-state').textContent,/999/);
+ assert.equal(A.get('followers').checked,true);assert.match(A.get('automatic-state').textContent,/Nincs igazolt/);
+ await A.click('automatic-enable');assert.match(A.get('automatic-state').textContent,/engedélyezve/);
+ A.setChecked('subscriptions',true);await A.submit();assert.match(A.get('automatic-state').textContent,/Nincs igazolt/);
+ await A.click('automatic-enable');assert.deepEqual(puts(A).at(-1),{automaticRefresh:true,confirm:true,followers:true,subscriptions:true});
+ await A.click('withdraw');assert.deepEqual(puts(A).at(-1),{followers:false,subscriptions:false,confirm:true});assert.match(A.get('automatic-state').textContent,/Nincs igazolt/);
+ assert.match(B.get('followers-state').textContent,/123/);assert.doesNotMatch(B.get('followers-state').textContent,/999/);
+});
+test('public counter automatic readiness, stale consent view and failed writes stay fail-closed',async()=>{
+ const puts=x=>x.calls.filter(c=>c[0]==='PUT').map(c=>c[1]);
+ const off=await counterHarness({data:offCounters(false)});await off.click('read');assert.match(off.get('automatic-state').textContent,/nem elérhető/);off.setChecked('followers',true);await off.submit();assert.equal(off.get('automatic-enable').disabled,true);await off.click('automatic-enable');assert.equal(puts(off).length,1);
+ // Withdrawal clears dormant consent even when no active Twitch connection or readiness.
+ const disconnected=await counterHarness({connection:counterFixture('tenant_b',{connected:false}),data:offCounters(false)});await disconnected.click('read');assert.equal(disconnected.get('automatic-disable').disabled,false);await disconnected.click('automatic-disable');assert.deepEqual(puts(disconnected),[{automaticRefresh:false,confirm:true}]);assert.match(disconnected.get('status').textContent,/visszavonását.*visszaigazolta/);
+ for(const mode of ['automatic-unavailable','automatic-changed','revoked-auto','uncertain','after-write-switch','before-write-switch']){
+  const x=await counterHarness();await x.click('read');x.setChecked('followers',true);await x.submit();x.setMode(mode);await x.click('automatic-enable');assert.equal(x.get('automatic-enable').disabled,true);assert.equal(x.get('automatic-disable').disabled,true);assert.equal(x.get('status').dataset.state,'error');assert.doesNotMatch(x.get('automatic-state').textContent,/engedélyezve/);const count=puts(x).length;await x.click('automatic-enable');assert.equal(puts(x).length,count);
+ }
+ const malformed=await counterHarness();malformed.setMode('malformed-auto');await malformed.click('read');assert.equal(malformed.get('automatic-enable').disabled,true);assert.equal(malformed.get('status').dataset.state,'error');
+ const active=await counterHarness();await active.click('read');active.setChecked('followers',true);await active.submit();await active.click('automatic-enable');assert.match(active.get('automatic-state').textContent,/engedélyezve/);
+ const n=active.calls.length;active.advance(300_001);assert.match(active.get('automatic-state').textContent,/elavult/);assert.doesNotMatch(active.get('followers-state').textContent,/321/);assert.equal(active.get('automatic-disable').disabled,true);assert.equal(active.calls.length,n);
+ await active.click('read');assert.match(active.get('automatic-state').textContent,/engedélyezve/);active.events.get('twitch-context-invalidated')();assert.equal(active.get('automatic-disable').disabled,true);assert.doesNotMatch(active.get('automatic-state').textContent,/engedélyezve/);
+ await active.click('read');active.events.get('pagehide')();assert.equal(active.get('automatic-disable').disabled,true);assert.doesNotMatch(active.get('automatic-state').textContent,/engedélyezve/);
+});
 test('public counter real mobile Chromium forms from both admin shells use accessible controls and confirmed same-origin writes',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
@@ -754,7 +805,7 @@ test('public counter real mobile Chromium forms from both admin shells use acces
   assert.ok(markup);
   // Mount the exact shared panel from each real shell, preserving the
   // feature's own styles, labels and script; do not invoke unrelated tools.
-  const rendered='<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v1"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v1"></script></head><body>'+markup.replace('data-twitch-public-counters-ready="disabled"','data-twitch-public-counters-ready="enabled"')+'</body></html>';
+  const rendered='<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script></head><body>'+markup.replace('data-twitch-public-counters-ready="disabled"','data-twitch-public-counters-ready="enabled"')+'</body></html>';
   let data=offCounters();
   const connection={...counterFixture(name,{scopes}),connection:{...counterFixture(name,{scopes}).connection,accessTokenExpiresAt:new Date(Date.now()+3600_000).toISOString()}};
   await page.route('**/*',async route=>{
@@ -769,7 +820,11 @@ test('public counter real mobile Chromium forms from both admin shells use acces
    if(request.method()==='PUT'){
     const body=request.postDataJSON();assert.equal(body.confirm,true);
     const at=new Date(Date.now()).toISOString();
-    data={followers:body.followers?counterState(true,'fresh',total,at):counterState(),subscriptions:body.subscriptions?counterState(true,'fresh',0,at):counterState()};
+    if(Object.hasOwn(body,'automaticRefresh')){
+     assert.deepEqual(Object.keys(body).sort(),body.automaticRefresh?['automaticRefresh','confirm','followers','subscriptions']:['automaticRefresh','confirm']);data={...data,automaticRefresh:body.automaticRefresh};
+    }else{
+     data={...offCounters(),followers:body.followers?counterState(true,'fresh',total,at):counterState(),subscriptions:body.subscriptions?counterState(true,'fresh',0,at):counterState()};
+    }
    }else assert.equal(request.method(),'GET');
    return route.fulfill({json:{ok:true,data}});
   });
@@ -793,13 +848,19 @@ test('public counter real mobile Chromium forms from both admin shells use acces
  await A.page.getByRole('button',{name:'Kijelöltek frissítése és közzététele'}).click();
  await A.page.locator('#public-counters-followers-state[data-state="ready"]').waitFor();
  assert.match(await A.page.locator('#public-counters-followers-state').textContent(),/246/);
+ const enable=A.page.getByRole('button',{name:'Automatikus mintavétel engedélyezése'}),disable=A.page.getByRole('button',{name:'Automatikus mintavétel leállítása'});
+ assert.equal(await enable.isEnabled(),true);
+ A.page.once('dialog',dialog=>dialog.dismiss());await enable.click();assert.equal(A.calls.filter(call=>call.method==='PUT').length,1);
+ A.page.once('dialog',dialog=>dialog.accept());await enable.click();await A.page.locator('#public-counters-automatic-state[data-state="ready"]').waitFor();await A.page.locator('#public-counters-status[data-state="ready"]').waitFor();
+ assert.equal(await enable.isDisabled(),true);assert.match(await A.page.locator('#public-counters-followers-state').textContent(),/246/);
+ A.page.once('dialog',dialog=>dialog.accept());await disable.click();await A.page.locator('#public-counters-status[data-state="ready"]').waitFor();assert.match(await A.page.locator('#public-counters-automatic-state').textContent(),/Nincs igazolt/);assert.match(await A.page.locator('#public-counters-followers-state').textContent(),/246/);
  A.page.once('dialog',dialog=>dialog.accept());await A.page.getByRole('button',{name:'Mindkét közzététel visszavonása'}).click();
  await A.page.locator('#public-counters-status[data-state="ready"]').waitFor();
  assert.match(await A.page.locator('#public-counters-followers-state').textContent(),/Nincs közzétételi engedély/);
- assert.deepEqual(A.calls.filter(call=>call.method==='PUT').map(call=>call.body),[{followers:true,subscriptions:false,confirm:true},{followers:false,subscriptions:false,confirm:true}]);
+ assert.deepEqual(A.calls.filter(call=>call.method==='PUT').map(call=>call.body),[{followers:true,subscriptions:false,confirm:true},{automaticRefresh:true,confirm:true,followers:true,subscriptions:false},{automaticRefresh:false,confirm:true},{followers:false,subscriptions:false,confirm:true}]);
  const B=await open({host:'https://counter-second.test',name:'own_second',shell:'admin-tenant-twitch.html',total:357,scopes:['moderator:read:followers']});
  await B.page.getByRole('checkbox',{name:'Követők száma'}).check();B.page.once('dialog',dialog=>dialog.accept());
  await B.page.getByRole('button',{name:'Kijelöltek frissítése és közzététele'}).click();await B.page.locator('#public-counters-followers-state[data-state="ready"]').waitFor();
- assert.match(await B.page.locator('#public-counters-followers-state').textContent(),/357/);assert.doesNotMatch(await B.page.locator('#public-counters-followers-state').textContent(),/246/);
+ assert.match(await B.page.locator('#public-counters-followers-state').textContent(),/357/);assert.match(await B.page.locator('#public-counters-automatic-state').textContent(),/Nincs igazolt/);assert.doesNotMatch(await B.page.locator('#public-counters-followers-state').textContent(),/246/);
  assert.deepEqual(A.errors,[]);assert.deepEqual(B.errors,[]);
 });

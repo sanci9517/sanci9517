@@ -1,19 +1,19 @@
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-counters-v1';
+import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-lifecycle-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-counters-v1';
-import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261205-runtime-parity-v1';
-import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-hierarchy-guard-v1';
-import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-runtime-parity-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-counters-v1';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-counters-v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-counters-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-lifecycle-v1';
+import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-lifecycle-v1';
+import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-lifecycle-v1';
+import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-lifecycle-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-lifecycle-v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-lifecycle-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-lifecycle-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-counters-v1';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-counters-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261208-editor-d-counters-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-lifecycle-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-lifecycle-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261208-editor-d-lifecycle-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
-import {planBatchMotion} from './core/motion-batch.js?v=20261205-runtime-parity-v1';
+import {planBatchMotion} from './core/motion-batch.js?v=20261208-editor-d-lifecycle-v1';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
@@ -21,35 +21,35 @@ import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
-import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261205-runtime-parity-v1';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-counters-v1';
+import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-lifecycle-v1';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-lifecycle-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-runtime-parity-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-counters-v1';
-import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261205-runtime-parity-v1';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-counters-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-lifecycle-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-lifecycle-v1';
+import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-lifecycle-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-lifecycle-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-runtime-parity-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-lifecycle-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
-import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261205-runtime-parity-v1';
+import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-lifecycle-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-counters-v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-counters-v1';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261208-editor-d-counters-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-counters-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-lifecycle-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-lifecycle-v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-lifecycle-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-lifecycle-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
-import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-counters-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-runtime-parity-v1';
-import {importRichTextClipboard} from './core/richtext-import.js?v=20261205-runtime-parity-v1';
-import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableActionState,crossesRichTextTableBoundary} from './core/richtext-table-operations.js?v=20261205-runtime-parity-v1';
-import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261205-runtime-parity-v1';
+import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-lifecycle-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-lifecycle-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-lifecycle-v1';
+import {importRichTextClipboard} from './core/richtext-import.js?v=20261208-editor-d-lifecycle-v1';
+import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableActionState,crossesRichTextTableBoundary} from './core/richtext-table-operations.js?v=20261208-editor-d-lifecycle-v1';
+import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-lifecycle-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-runtime-parity-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-counters-v1';
-import {resolveElementInsertion} from './core/element-insertion.js?v=20261205-runtime-parity-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-lifecycle-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-lifecycle-v1';
+import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-lifecycle-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261203-editor-components-responsive-v2';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261203-editor-components-responsive-v2';
@@ -63,21 +63,21 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-counters-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-counters-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-lifecycle-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-lifecycle-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
-import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261205-runtime-parity-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-counters-v1';
+import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261208-editor-d-lifecycle-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-lifecycle-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261207-editor-fix-batch-v1';
+import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261208-editor-d-lifecycle-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-counters-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-lifecycle-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-counters-v1';
-import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-lifecycle-v1';
+import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-lifecycle-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
 
@@ -3631,7 +3631,9 @@ function renderSavedEditorTemplateManager(){
  toggle.textContent=savedEditorTemplateArchiveOpen?'Aktív sablonok megjelenítése':'Archív sablonok megjelenítése';toggle.setAttribute('aria-expanded',String(savedEditorTemplateArchiveOpen));
  const items=savedEditorTemplateArchiveOpen?savedEditorArchivedTemplates:savedEditorTemplates;list.replaceChildren();
  $('#editorTemplateManagementStatus').textContent=savedEditorTemplatesLoadFailed?'A könyvtár nem érhető el. Frissítsd az ablakot, mielőtt újra próbálkozol.':savedEditorTemplateMutationBusy?'Sablonművelet folyamatban…':savedEditorTemplateStatusMessage|| (items.length?`${items.length} ${savedEditorTemplateArchiveOpen?'archív ':'aktív '}sablon ezen a webhelyen.`:savedEditorTemplateArchiveOpen?'Nincs archivált sablon.':'Nincs mentett sablon ezen a webhelyen.');
+ $('#savedEditorTemplateTransfer')?.remove();
  if(!savedEditorTemplateManagerOpen)return;
+ if(!savedEditorTemplateArchiveOpen)renderSavedTemplateTransfer(list);
  for(const item of items){
   const row=document.createElement('li'),heading=document.createElement('div');heading.className='editor-template-row-heading';const title=document.createElement('strong');title.textContent=item.name;const meta=document.createElement('small');meta.textContent=`${item.visibilityScope==='site'?'Webhelyi megosztás':'Privát · csak a tulajdonos'} · v${item.templateVersion} · módosítva ${new Date(item.updatedAt).toLocaleDateString('hu-HU')}`;title.append(meta);heading.append(title);row.append(heading);const details=document.createElement('p');details.className='editor-template-meta';details.textContent=SAVED_TEMPLATE_CATEGORIES[item.category]+(item.description?' · '+item.description:'');row.append(details);
   const actions=document.createElement('div');actions.className='editor-template-row-actions';
@@ -3674,8 +3676,71 @@ function renderSavedEditorTemplateManager(){
    const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Frissítés az aktuális oldalból';refresh.disabled=savedEditorTemplateMutationBusy||!canRefresh;refresh.setAttribute('aria-label',`${item.name} frissítése az aktuális mentett oldalból`);refresh.title=canRefresh?'A sablon új verziója a szerveren mentett oldalból készül. A publikált oldal változatlan.':'Előbb mentsd az aktuális oldalt, és várd meg a mentés befejezését.';refresh.onclick=()=>{if(confirm(`Frissíted a(z) „${item.name}” sablont a jelenlegi oldal utolsó mentett változatából? Ez a sablont használó jövőbeli új oldalakat érinti; a mostani oldal és a publikált webhely nem változik.`))mutateSavedEditorTemplate(item,'update')};
    const archive=document.createElement('button');archive.type='button';archive.textContent='Archiválás';archive.disabled=savedEditorTemplateMutationBusy;archive.setAttribute('aria-label',`${item.name} archiválása`);archive.onclick=()=>{if(confirm(`Archiválod ezt a sablont: „${item.name}”? A törlés helyett visszaállítható archívumba kerül.`))mutateSavedEditorTemplate(item,'archive')};actions.append(duplicate);if(item.visibilityScope==='user')actions.append(share);actions.append(rename,edit,refresh,archive)
   }
+  const exportButton=document.createElement('button');exportButton.type='button';exportButton.textContent='JSON export';exportButton.disabled=savedEditorTemplateMutationBusy;exportButton.setAttribute('aria-label',`${item.name} JSON exportálása`);exportButton.onclick=()=>exportSavedTemplate(item,savedEditorTemplateArchiveOpen);actions.append(exportButton);
   row.append(actions);list.append(row);
  }
+}
+function savedTemplateTransferScope(){
+ const ownerUserId=paletteFavoritesUserId,siteId=state?.document?.siteId,scope=ownerUserId&&siteId?`${ownerUserId}:${siteId}`:'';
+ return scope&&scope===savedEditorTemplatesScope&&ownerUserId===savedEditorTemplatesOwnerId?{ownerUserId,siteId,scope}:null;
+}
+function sameSavedTemplateTransferScope(context){const current=savedTemplateTransferScope();return Boolean(current&&current.scope===context.scope&&current.ownerUserId===context.ownerUserId&&current.siteId===context.siteId)}
+function savedTemplateTransferError(message){const output=$('#editorTemplateManagementError');output.textContent=message;output.hidden=false}
+function renderSavedTemplateTransfer(list){
+ const context=savedTemplateTransferScope();
+ const fields=document.createElement('fieldset');fields.id='savedEditorTemplateTransfer';fields.className='editor-template-metadata';fields.disabled=!context||savedEditorTemplateMutationBusy||savedEditorTemplatesLoadFailed;
+ const legend=document.createElement('legend');legend.textContent='Sablonfájl importálása';fields.append(legend);
+ const help=document.createElement('p');help.className='editor-template-meta';help.textContent='Az innen exportált JSON csak ezen a webhelyen importálható, új privát sablonként. A meglévő sablon, oldal és publikált tartalom változatlan. Egyedi kód és nem támogatott elemek nem vihetők át.';fields.append(help);
+ const fileLabel=document.createElement('label');fileLabel.textContent='Sablon JSON-fájl';const file=document.createElement('input');file.type='file';file.accept='.json,application/json';fileLabel.append(file);fields.append(fileLabel);
+ const nameLabel=document.createElement('label');nameLabel.textContent='Új privát sablon neve';const name=document.createElement('input');name.type='text';name.maxLength=160;name.disabled=true;nameLabel.append(name);fields.append(nameLabel);
+ const status=document.createElement('p');status.className='editor-template-meta';status.setAttribute('role','status');fields.append(status);
+ const submit=document.createElement('button');submit.type='button';submit.textContent='Importálás privát sablonként';submit.disabled=true;fields.append(submit);list.before(fields);
+ let selected=null,sequence=0;
+ function canImport(){return selected&&name.value.trim()&&name.value.trim().length<=160&&sameSavedTemplateTransferScope(context)&&!savedEditorTemplateMutationBusy}
+ name.oninput=()=>{submit.disabled=!canImport()};
+ name.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();if(!submit.disabled)submit.click()}};
+ file.onchange=async()=>{
+  const generation=++sequence,chosen=file.files?.[0];selected=null;submit.disabled=true;name.disabled=true;name.value='';status.textContent='';
+  if(!chosen||!context)return;
+  try{
+   if(chosen.size>SAVED_TEMPLATE_TRANSFER_MAX_BYTES)throw new Error('A sablonfájl túl nagy (200 KB).');
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await chosen.arrayBuffer());
+   const manifest=validateSavedTemplateTransfer(JSON.parse(raw),context.siteId);
+   if(generation!==sequence||!fields.isConnected||!sameSavedTemplateTransferScope(context))return;
+   selected=manifest;name.value=`${manifest.name} – import`.slice(0,160);name.disabled=false;status.textContent=`Ellenőrzött sablonfájl: ${manifest.name} · ${SAVED_TEMPLATE_CATEGORIES[manifest.category]} · ${Object.keys(manifest.document.pages[manifest.document.activePageId].nodes).length} elem.`;submit.disabled=!canImport();
+  }catch(error){if(generation===sequence&&fields.isConnected&&sameSavedTemplateTransferScope(context))status.textContent=error instanceof Error?error.message:'A sablonfájl nem olvasható.'}
+ };
+ submit.onclick=()=>{if(canImport())importSavedTemplate(context,selected,name.value.trim())};
+}
+async function exportSavedTemplate(item,archived){
+ const context=savedTemplateTransferScope();if(!context||item.siteId!==context.siteId||savedEditorTemplateMutationBusy||savedEditorTemplatesLoadFailed)return;
+ $('#editorTemplateManagementError').hidden=true;savedEditorTemplateMutationBusy=true;renderSavedEditorTemplateManager();
+ try{
+  const query=new URLSearchParams({id:item.id,export:'1',expectedOwnerId:context.ownerUserId,expectedSiteId:context.siteId});if(archived)query.set('archived','1');
+  const response=await api('/api/admin/editor-templates?'+query.toString());
+  if(!sameSavedTemplateTransferScope(context))return;
+  if(response?.data?.id!==item.id||response.data.siteId!==context.siteId||response.data.revision!==item.revision)throw new Error('A sablon közben megváltozott. A letöltés nem indult el; frissítsd a listát.');
+  const manifest=validateSavedTemplateTransfer(response.data.manifest,context.siteId);
+  if(manifest.name!==item.name||manifest.description!==item.description||manifest.category!==item.category)throw new Error('A sablonfájl adatai nem egyeznek a kiválasztott sablonnal.');
+  const blob=new Blob([JSON.stringify(manifest)],{type:'application/json'}),objectUrl=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=objectUrl;link.download=`sanci-sablon-${item.id.slice(0,8)}.json`;document.body.append(link);try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000)}
+  savedEditorTemplateStatusMessage='A JSON-sablonfájl letöltése elindult. A fájl webhelyhez kötött, leválasztott másolat; az eredeti változatlan.';
+ }catch(error){if(sameSavedTemplateTransferScope(context))savedTemplateTransferError(error instanceof Error?error.message:'A sablonfájl exportálása nem sikerült.')}
+ finally{savedEditorTemplateMutationBusy=false;renderSavedEditorTemplateManager()}
+}
+async function importSavedTemplate(context,manifest,name){
+ if(!sameSavedTemplateTransferScope(context)||savedEditorTemplateMutationBusy||savedEditorTemplatesLoadFailed||!name||name.length>160)return;
+ $('#editorTemplateManagementError').hidden=true;savedEditorTemplateMutationBusy=true;renderSavedEditorTemplateManager();
+ try{
+  const response=await api('/api/admin/editor-templates',{method:'POST',body:JSON.stringify({action:'import',expectedOwnerId:context.ownerUserId,expectedSiteId:context.siteId,name,manifest})});
+  if(!sameSavedTemplateTransferScope(context))return;
+  const data=response?.data;
+  if(typeof data?.id!=='string'||data.siteId!==context.siteId||data.visibilityScope!=='user'||data.name!==name||data.description!==manifest.description||data.category!==manifest.category||data.revision!==1||data.templateVersion!==1||data.schemaVersion!==1||data.archivedAt!==null)throw new Error('A szerver nem igazolta vissza az új privát sablont. Frissítsd a könyvtárat.');
+  if(!await loadSavedPageTemplates())throw new Error('A sablon mentve, de a könyvtár frissítése nem sikerült. Frissítsd a listát az aktuális állapot ellenőrzéséhez.');
+  if(!sameSavedTemplateTransferScope(context))return;
+  savedEditorTemplateStatusMessage='Az új privát sablon importálása elkészült. Meglévő sablon, piszkozat vagy publikált oldal nem változott.';renderPageStartCards();
+ }catch(error){if(sameSavedTemplateTransferScope(context))savedTemplateTransferError(error instanceof Error?error.message:'A sablon importálása nem sikerült.')}
+ finally{savedEditorTemplateMutationBusy=false;renderSavedEditorTemplateManager()}
 }
 async function mutateSavedEditorTemplate(item,action,name='',metadata={}){
  const ownerUserId=paletteFavoritesUserId,siteId=state?.document?.siteId,currentPageId=action==='update'?page()?.id:null,scope=ownerUserId&&siteId?`${ownerUserId}:${siteId}`:'';

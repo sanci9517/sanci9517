@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget } from '../core/page-interactions.js?v=20261203-editor-pro-authoring-v1';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget } from '../core/page-interactions.js?v=20261208-editor-d-lifecycle-v1';
 
 const ACTION_OPTIONS = Object.freeze([
   ['scroll-to', 'Ugrás egy elemhez'],
@@ -57,7 +57,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   heading.textContent = 'Oldalinterakció';
   const help = document.createElement('p');
   help.className = 'content-field-help';
-  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak a beküldéshez illeszkedő, azonos oldalon maradó művelet választható. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. Az azonosítós horgonyra ugrás megosztható címet ad és a célra helyezi a fókuszt. A cél elemhez egy egyedi, nem dekoratív oldalbeli azonosító kell az Akadálymentesség mezőben. A lenyitható rész külön megnyitható, bezárható vagy váltható. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
+  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak sikeresen fogadott beküldés után futó, azonos oldalon maradó művelet választható: ugrás, fül vagy dia kiválasztása, illetve lenyitható rész megnyitása. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. Az azonosítós horgonyra ugrás megosztható címet ad és a célra helyezi a fókuszt. A cél elemhez egy egyedi, nem dekoratív oldalbeli azonosító kell az Akadálymentesség mezőben. A lenyitható rész külön megnyitható, bezárható vagy váltható. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
   section.append(heading, help);
   if (node.type === 'button' && typeof node.props?.href === 'string' && node.props.href.trim()) {
     const note = document.createElement('p');

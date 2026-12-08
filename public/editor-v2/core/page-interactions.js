@@ -23,8 +23,8 @@ export const PAGE_ACTIONS = Object.freeze({
   'scroll-to': Object.freeze({ label: 'Ugrás egy elemhez', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: null, indexKey: null }),
   'jump-to-anchor': Object.freeze({ label: 'Ugrás azonosítós horgonyhoz', events: Object.freeze(['click']), formEvents: Object.freeze(['submit']), targetTypes: PAGE_ANCHOR_TARGET_TYPES, indexKey: null }),
   'select-tab': Object.freeze({ label: 'Fül kiválasztása', events: Object.freeze(['click', 'focus', 'hover', 'load', 'timer']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['tabs']), indexKey: 'itemIndex' }),
-  'select-carousel-slide': Object.freeze({ label: 'Dia kiválasztása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['carousel']), indexKey: 'itemIndex' }),
-  'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
+  'select-carousel-slide': Object.freeze({ label: 'Dia kiválasztása', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['carousel']), indexKey: 'itemIndex' }),
+  'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'close-disclosure': Object.freeze({ label: 'Lenyitható rész bezárása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' })
 });
@@ -70,7 +70,11 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (!isRecord(target) || target.id !== targetId || target.type === 'root') {
     invalid('Az oldalinterakció célja nem található ezen az oldalon.');
   }
-  if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || record.action === 'select-carousel-slide' && target.metadata?.contentVersion !== 1)) {
+  // New Form result actions require an authored target with the actual public
+  // runtime identity. Keep the existing persisted legacy button contract.
+  const requiresAuthoredTarget = record.action === 'select-carousel-slide' ||
+    record.event === 'submit' && record.action === 'open-disclosure';
+  if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || requiresAuthoredTarget && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');
   }
   if (record.action === 'jump-to-anchor' && !pageActionAnchorForTarget(target, nodes)) {

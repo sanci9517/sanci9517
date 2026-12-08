@@ -3,7 +3,8 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validateDraftStructure } from "../../core/editor-validation";
-import { hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms } from "../../core/editor-publication";
+import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms } from "../../core/editor-publication";
+import { createSavedTemplateTransfer, validateSavedTemplateTransfer, SAVED_TEMPLATE_TRANSFER_MAX_BYTES, type SavedTemplateTransfer } from "../../../public/editor-v2/core/component-instances.js";
 import { mediaUrlOrigins } from "./media";
 import type { Env } from "../../types/env";
 
@@ -44,14 +45,81 @@ function sameOriginJson(request: Request): Response | null {
   return null;
 }
 async function readJson(request: Request): Promise<Record<string, unknown> | Response> {
+  const maxBytes = SAVED_TEMPLATE_TRANSFER_MAX_BYTES + 8_192;
   const declared = request.headers.get("Content-Length");
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > 8_192)) return error("REQUEST_TOO_LARGE", 413);
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) return error("REQUEST_TOO_LARGE", 413);
+  if (!request.body) return error("INVALID_JSON", 400);
+  const reader = request.body.getReader(), decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+  let bytes = 0, text = "";
   try {
-    const text = await request.text();
-    if (new TextEncoder().encode(text).byteLength > 8_192) return error("REQUEST_TOO_LARGE", 413);
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) { await reader.cancel(); return error("REQUEST_TOO_LARGE", 413); }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
     const value: unknown = JSON.parse(text);
-    return isRecord(value) ? value : error("INVALID_JSON", 400);
+    if (!isRecord(value)) return error("INVALID_JSON", 400);
+    if (value.action !== "import" && bytes > 8_192) return error("REQUEST_TOO_LARGE", 413);
+    return value;
   } catch { return error("INVALID_JSON", 400); }
+  finally { reader.releaseLock(); }
+}
+const invalidTransfer = () => error("TEMPLATE_TRANSFER_UNSUPPORTED", 400, "A sablonfájl nem ehhez a webhelyhez tartozik, vagy nem támogatott tartalmat, egyedi kódot, illetve privát adatot tartalmaz.");
+const invalidTransferDependency = () => error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablonfájl archivált, nem publikált vagy másik webhelyhez tartozó médiafájlt vagy űrlapot használ.");
+/** Authoritative same-site dependency validation and an atomic active-state
+ * guard for import, including hidden form bindings and media URLs in links. */
+async function transferDependencies(request: Request, env: Env, siteId: string, manifest: SavedTemplateTransfer) {
+  const mediaIds = new Set(collectPublicationAssetIds(manifest.document));
+  const formIds = new Set<string>();
+  const pending: unknown[] = [manifest.document];
+  const absoluteMedia: {id:string,origin:string,record:Record<string,unknown>,key:string}[] = [];
+  while (pending.length) {
+    const value = pending.pop();
+    if (Array.isArray(value)) { pending.push(...value); continue; }
+    if (!isRecord(value)) continue;
+    if (value.type === "form" && isRecord(value.props) && value.props.formId) {
+      if (typeof value.props.formId !== "string" || !UUID.test(value.props.formId) || value.props.formBindingVersion !== 1) return invalidTransferDependency();
+      formIds.add(value.props.formId);
+    }
+    for (const [key,item] of Object.entries(value)) {
+      if (item && typeof item === "object") { pending.push(item); continue; }
+      if(typeof item==="string"&&["assetId","backgroundAssetId","imageAssetId","posterAssetId"].includes(key)&&UUID.test(item))mediaIds.add(item.toLowerCase());
+      if (typeof item !== "string" || !["href","src","poster","imageSrc","url","actionHref","source"].includes(key)) continue;
+      if (!/^(?:https?:|\/)/i.test(item.trim())) continue;
+      let url: URL;
+      try { url = new URL(item, "https://transfer.invalid"); } catch { return invalidTransferDependency(); }
+      let path = url.pathname;
+      try { for (let depth=0;depth<10;depth++) { const next=decodeURIComponent(path); if(next===path)break; path=next; if(depth===9)return invalidTransferDependency(); } } catch { return invalidTransferDependency(); }
+      if (!/^\/media(?:\/|$)/i.test(path)) continue;
+      const match = /^\/media\/([^/]+)\/?$/i.exec(path);
+      if (!match || !UUID.test(match[1]) || path !== url.pathname) return invalidTransferDependency();
+      const id=match[1].toLowerCase();mediaIds.add(id);
+      if (!item.trim().startsWith("/")) absoluteMedia.push({id,origin:url.origin,record:value,key});
+    }
+  }
+  const origins = absoluteMedia.length || hasAbsoluteMediaLibraryUrl(manifest.document) ? await mediaUrlOrigins(env,siteId,new URL(request.url).origin) : new Set<string>();
+  if (!origins || absoluteMedia.some(item=>!origins.has(item.origin)) || await validatePublicationAssets(env.DB,siteId,manifest.document,origins) || await validatePublicationForms(env.DB,siteId,manifest.document,manifest.document.activePageId)) return invalidTransferDependency();
+  // Portable internal media stays on the current site even if a formerly
+  // verified alias changes ownership after export/import. No external fetch.
+  for (const item of absoluteMedia) item.record[item.key] = `/media/${item.id}`;
+  const media=[...mediaIds], forms=[...formIds];
+  for(let offset=0;offset<media.length;offset+=80){
+    const chunk=media.slice(offset,offset+80);
+    const owned=await env.DB.prepare(`SELECT id FROM media WHERE site_id=? AND archived_at IS NULL AND mime_type IN ('image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm') AND id IN (${chunk.map(()=>'?').join(',')})`).bind(siteId,...chunk).all<{id:string}>();
+    if(owned.results.length!==chunk.length)return invalidTransferDependency();
+  }
+  for(let offset=0;offset<forms.length;offset+=80){
+    const chunk=forms.slice(offset,offset+80);
+    const owned=await env.DB.prepare(`SELECT id FROM forms WHERE site_id=? AND status='published' AND published_version IS NOT NULL AND id IN (${chunk.map(()=>'?').join(',')})`).bind(siteId,...chunk).all<{id:string}>();
+    if(owned.results.length!==chunk.length)return invalidTransferDependency();
+  }
+  const sql:string[]=[],args:string[]=[];
+  if(media.length){sql.push("NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM media m WHERE m.id=required.value AND m.site_id=? AND m.archived_at IS NULL AND m.mime_type IN ('image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm')))");args.push(JSON.stringify(media),siteId);}
+  if(forms.length){sql.push("NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM forms f WHERE f.id=required.value AND f.site_id=? AND f.status='published' AND f.published_version IS NOT NULL))");args.push(JSON.stringify(forms),siteId);}
+  return {sql:sql.length?" AND "+sql.join(" AND "):"",args};
 }
 async function schemaReady(env: Env): Promise<boolean> {
   try {
@@ -80,13 +148,14 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const keys = [...url.searchParams.keys()];
-      if (keys.some(key => !["id", "archived", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(keys).size !== keys.length) return error("INVALID_TEMPLATE_QUERY", 400);
+      if (keys.some(key => !["id", "archived", "export", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(keys).size !== keys.length) return error("INVALID_TEMPLATE_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await schemaReady(env)) return unavailable();
       const archivedValue = url.searchParams.get("archived");
       if (archivedValue !== null && archivedValue !== "1") return error("INVALID_TEMPLATE_QUERY", 400);
-      const archived = archivedValue === "1", id = url.searchParams.get("id");
+      const archived = archivedValue === "1", id = url.searchParams.get("id"), exporting=url.searchParams.get("export");
+      if (exporting !== null && (exporting !== "1" || id === null)) return error("INVALID_TEMPLATE_QUERY", 400);
       if (id !== null) {
         if (!UUID.test(id)) return error("INVALID_TEMPLATE_ID", 400);
         const row = await templateRow(env, siteId, id, grant.user.id, fence, archived);
@@ -96,6 +165,17 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (!safeMetadata(meta, archived) || new TextEncoder().encode(row.templateJson).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return unavailable();
         let snapshot: unknown; try { snapshot = JSON.parse(row.templateJson); } catch { return unavailable(); }
         if (!isRecord(snapshot) || snapshot.siteId !== siteId || snapshot.schemaVersion !== row.schemaVersion || snapshot.templateVersion !== row.templateVersion || !isRecord(snapshot.document)) return unavailable();
+        if (exporting === "1") {
+          let manifest:SavedTemplateTransfer;
+          try { manifest=createSavedTemplateTransfer({...metadata(meta),document:snapshot.document},siteId); } catch { return invalidTransfer(); }
+          const deps=await transferDependencies(request,env,siteId,manifest);
+          const exportDenied=await fence.denial();if(exportDenied)return exportDenied;
+          if(deps instanceof Response)return deps;
+          const latest=await templateRow(env,siteId,row.id,grant.user.id,fence,archived);
+          const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          if(!latest)return notFound();if(latest.revision!==row.revision)return conflict();
+          return ok({id:row.id,siteId,revision:row.revision,manifest});
+        }
         return ok({ ...metadata(meta), document: snapshot.document });
       }
       const rows = await env.DB.prepare(`${templateSelect.replace(",template_json AS templateJson", "")} WHERE site_id=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, grant.user.id, ...fence.args, archived ? MAX_TOTAL * 2 : MAX_ACTIVE * 2).all<TemplateMeta>();
@@ -110,6 +190,39 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
     const contextError = expectedContext(body.expectedOwnerId, body.expectedSiteId, grant.user.id, siteId); if (contextError) return contextError;
     if (!await schemaReady(env)) return unavailable();
     const action = body.action;
+    if (action === "import") {
+      if(Object.keys(body).some(key=>!["action","expectedOwnerId","expectedSiteId","name","manifest"].includes(key)))return error("INVALID_TEMPLATE_ACTION",400);
+      if(!isName(body.name))return error("INVALID_TEMPLATE_NAME",400);
+      const name=body.name.trim();
+      let manifest:SavedTemplateTransfer;
+      try{manifest=validateSavedTemplateTransfer(body.manifest,siteId);}catch{return invalidTransfer();}
+      const deps=await transferDependencies(request,env,siteId,manifest);
+      const depsDenied=await fence.denial();if(depsDenied)return depsDenied;
+      if(deps instanceof Response)return deps;
+      const {description,category,document}=manifest;
+      const id=crypto.randomUUID(),now=new Date().toISOString();
+      const snapshot=JSON.stringify({siteId,templateVersion:1,schemaVersion:1,document});
+      if(new TextEncoder().encode(snapshot).byteLength>MAX_EDITOR_TEMPLATE_BYTES)return error("TEMPLATE_TOO_LARGE",413);
+      let insert;
+      try{
+        insert=await env.DB.batch([
+          env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at)
+            SELECT ?,?,?,'user',?,?,?,1,1,1,?,?,?,?,? WHERE ${fence.sql}${deps.sql}
+            AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=? AND archived_at IS NULL)<?
+            AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=?)<?`).bind(id,siteId,grant.user.id,name,description,category,snapshot,grant.user.id,grant.user.id,now,now,...fence.args,...deps.args,siteId,grant.user.id,MAX_ACTIVE,siteId,grant.user.id,MAX_TOTAL),
+          audit(env,grant.user.id,"import",id,siteId,1)
+        ]);
+      }catch(cause){
+        if(String(cause).includes("idx_editor_templates_")&&String(cause).includes("name"))return error("TEMPLATE_NAME_EXISTS",409,"A saját sablonjaid között már van aktív sablon ilyen névvel.");
+        throw cause;
+      }
+      if(Number(insert[0]?.meta?.changes||0)!==1){
+        const denied=await fence.denial();if(denied)return denied;
+        const latestDeps=await transferDependencies(request,env,siteId,manifest);if(latestDeps instanceof Response)return latestDeps;
+        return error("TEMPLATE_LIBRARY_LIMIT",409,"A saját sablonkönyvtár elérte a korlátját.");
+      }
+      return ok({id,siteId,visibilityScope:"user",name,description,category,templateVersion:1,revision:1,schemaVersion:1,createdAt:now,updatedAt:now,archivedAt:null});
+    }
     if (action === "create") {
       if (Object.keys(body).some(key => !["action", "expectedOwnerId", "expectedSiteId", "sourcePageId", "name", "description", "category", "visibilityScope"].includes(key))) return error("INVALID_TEMPLATE_ACTION", 400);
       const name = typeof body.name === "string" ? body.name.trim() : "";

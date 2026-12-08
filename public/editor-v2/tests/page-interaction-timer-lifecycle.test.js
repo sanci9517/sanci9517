@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initContentInteractions } from '../core/authored-content.js?v=20261205-studio-tools-v1';
+import { initContentInteractions, emitAcceptedPublicFormSubmission } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 
 function timerFixture() {
   const callbacks = [];
@@ -88,4 +88,33 @@ test('EDT-039 timer still applies while its authored trigger remains in the page
   assert.equal(fixture.tabs[1].getAttribute('aria-selected'), 'true');
   assert.equal(fixture.panels[0].hidden, true);
   assert.equal(fixture.panels[1].hidden, false);
+});
+
+function formActionFixture(action,{foreign=false}={}){
+  const listeners=new Map(),details=[{open:true,hasAttribute:key=>key==='name'},{open:false,hasAttribute:key=>key==='name'}];
+  const scrolls=[];
+  const target={dataset:{pageNodeId:'result'},querySelector:selector=>selector==='.creator-accordion'?group:selector==='.creator-carousel[role="region"]'?track:null};
+  const owner=foreign?{dataset:{pageNodeId:'other'}}:target;
+  const group={closest:()=>owner,querySelectorAll:selector=>selector===':scope > details'?details:[]};
+  const track={closest:()=>owner,dataset:{},offsetWidth:100,scrollLeft:0,getBoundingClientRect:()=>({left:0,right:100,width:100}),querySelectorAll:selector=>selector===':scope > figure'?[{getBoundingClientRect:()=>({left:0,right:100})},{getBoundingClientRect:()=>({left:100,right:200})}]:[],scrollTo:value=>scrolls.push(value)};
+  const source={dataset:{pageNodeId:'source',contentType:'form',pageActionEvent:'submit',pageAction:action,pageActionTarget:'result',pageActionIndex:'1'}};
+  const form={matches:selector=>selector==='.creator-public-form form[data-public-form-runtime="1"]',closest:selector=>selector==='.creator-public-form form[data-public-form-runtime="1"]'?form:selector==='[data-page-node-id][data-page-action]'?source:null,dispatchEvent:event=>listeners.get(event.type)?.({target:form})};
+  const root={dataset:{},ownerDocument:{},closest:()=>null,contains:value=>[form,source,target].includes(value),querySelectorAll:()=>[],querySelector:selector=>selector==='[data-page-node-id="result"]'?target:null,addEventListener:(type,fn)=>listeners.set(type,fn)};
+  initContentInteractions(root);
+  return {form,source,details,scrolls,synthetic:()=>form.dispatchEvent({type:'creator:form-submission-succeeded'})};
+}
+
+test('EDT-039 accepted Form result reveals a direct authored disclosure once; forged success and unsafe action are inert',()=>{
+  const f=formActionFixture('open-disclosure');f.synthetic();assert.deepEqual(f.details.map(x=>x.open),[true,false]);
+  assert.equal(emitAcceptedPublicFormSubmission(f.form),true);assert.deepEqual(f.details.map(x=>x.open),[false,true]);
+  f.details[1].open=false;f.synthetic();assert.equal(f.details[1].open,false,'accepted event token consumed');
+  f.source.dataset.pageAction='toggle-disclosure';emitAcceptedPublicFormSubmission(f.form);assert.equal(f.details[1].open,false,'stale mutated markup cannot toggle a result');
+  const other=formActionFixture('open-disclosure',{foreign:true});emitAcceptedPublicFormSubmission(other.form);assert.deepEqual(other.details.map(x=>x.open),[true,false],'nested foreign disclosure never selected');
+});
+
+test('EDT-039 accepted Form result selects a direct authored carousel slide without nested/forged target',()=>{
+  const f=formActionFixture('select-carousel-slide');f.synthetic();assert.deepEqual(f.scrolls,[]);
+  emitAcceptedPublicFormSubmission(f.form);assert.deepEqual(f.scrolls,[{left:100,behavior:'smooth'}]);
+  f.synthetic();assert.equal(f.scrolls.length,1);
+  const foreign=formActionFixture('select-carousel-slide',{foreign:true});emitAcceptedPublicFormSubmission(foreign.form);assert.deepEqual(foreign.scrolls,[]);
 });

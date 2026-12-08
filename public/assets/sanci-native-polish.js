@@ -1,17 +1,17 @@
 /* Presentation for the opted-in, editable SANCI blocks. No new source of
  * content: names and destinations stay in the published Page Model. */
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
-import {enhanceSanciHomeNext,linkHomeStarter} from "./sanci-home-next.js?v=20261208-editor-d-counters-v1";
+import {enhanceSanciHomeNext,linkHomeStarter} from "./sanci-home-next.js?v=20261208-editor-d-lifecycle-v1";
 
 import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=3";
 
-import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=20261208-editor-d-counters-v1";
+import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=20261208-editor-d-lifecycle-v1";
 
 import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=2";
 
 import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=2";
 
-import {mountScheduleSpotlight} from "./sanci-schedule-spotlight.js?v=20261208-editor-d-counters-v1";
+import {mountScheduleSpotlight} from "./sanci-schedule-spotlight.js?v=20261208-editor-d-lifecycle-v1";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',

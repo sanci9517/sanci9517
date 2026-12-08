@@ -2,14 +2,14 @@ import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-counters-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-lifecycle-v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261205-runtime-parity-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-pro-authoring-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-lifecycle-v1';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-lifecycle-v1';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 
@@ -585,11 +585,14 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       return true;
     }
     const group=target.querySelector('.creator-accordion');
-    const details=group?.querySelectorAll('details')?.[index];
+    // Never let an index resolve a nested/foreign widget's disclosure.
+    if(!group||group.closest('[data-page-node-id]')!==target)return false;
+    const items=group.querySelectorAll(':scope > details');
+    const details=items[index];
     if(!details)return false;
     const willOpen=action==='open-disclosure'?true:action==='close-disclosure'?false:!details.open;
     if(willOpen&&details.hasAttribute('name')){
-      for(const item of group.querySelectorAll('details'))item.open=false;
+      for(const item of items)if(item!==details)item.open=false;
     }
     details.open=willOpen;
     return true;
@@ -723,7 +726,11 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(!form||!root.contains(form)||!acceptedPublicFormSubmissions.has(form))return;
     acceptedPublicFormSubmissions.delete(form);
     const actionSource=form.closest('[data-page-node-id][data-page-action]');
-    if(actionSource&&root.contains(actionSource)&&actionSource.dataset.pageActionEvent==='submit')runPageAction(actionSource);
+    // The accepted form result may reveal content, select a slide/tab, or
+    // navigate to a same-page anchor. Closing/toggling is deliberately not a
+    // result action, including if stale/mutated markup bypasses the schema.
+    if(actionSource&&root.contains(actionSource)&&actionSource.dataset.contentType==='form'&&actionSource.dataset.pageActionEvent==='submit'&&
+       ['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure'].includes(actionSource.dataset.pageAction))runPageAction(actionSource);
   });
   root.addEventListener('focusout',event=>{
     const wrapper=tooltipWrapper(event.target);

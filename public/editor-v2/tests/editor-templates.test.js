@@ -256,3 +256,39 @@ test('saved template category and description filters are site-scoped, accent-in
  assert.ok(filterEditorTemplates('','starter',options).every(item=>item.scope==='factory'));
  assert.deepEqual(filterEditorTemplates('masik oldal','custom',options),[]);
 });
+
+import {createSavedTemplateTransfer,validateSavedTemplateTransfer} from '../core/component-instances.js';
+import {createDocument,createPage,createNode} from '../core/schema.js';
+test('portable saved-template data remaps page, node and local interaction IDs without changing the source',()=>{
+ const page=createPage({id:'source-page',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId];
+ const title=createNode('heading',{name:'Cím',parentId:root.id,props:{text:'Hello',level:2},metadata:{contentVersion:1}});
+ const button=createNode('button',{name:'Gomb',parentId:root.id,props:{text:'Ugrás'},metadata:{contentVersion:1},interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:title.id}]});
+ root.children.push(title.id,button.id);page.nodes[title.id]=title;page.nodes[button.id]=button;page.status='published';page.settings.templateId='creator-home';
+ const document=createDocument(page,{modern:true});document.siteId='site-a';const before=JSON.stringify(document);
+ const source={siteId:'site-a',schemaVersion:1,name:'Helyi sablon',description:'Teszt',category:'page',document};
+ const file=createSavedTemplateTransfer(source,'site-a');
+ assert.equal(JSON.stringify(document),before);
+ const imported=validateSavedTemplateTransfer(JSON.parse(JSON.stringify(file)),'site-a');
+ for(const doc of [file.document,imported.document]){
+  const p=doc.pages[doc.activePageId],nodes=Object.values(p.nodes),b=nodes.find(node=>node.type==='button'),h=nodes.find(node=>node.type==='heading');
+  assert.equal(b.interactions[0].targetId,h.id);assert.equal(p.status,'draft');assert.equal(p.settings.templateId,null);assert.notEqual(p.id,page.id);assert.ok(nodes.every(n=>!Object.hasOwn(page.nodes,n.id)));assert.doesNotThrow(()=>assertValidEditorDocument(doc));
+ }
+ assert.notEqual(file.document.activePageId,imported.document.activePageId);
+ assert.throws(()=>validateSavedTemplateTransfer(file,'site-b'),/webhely/);
+ const bad=structuredClone(file);bad.document.pages[bad.document.activePageId].settings.customCode.head='console.log(1)';assert.throws(()=>validateSavedTemplateTransfer(bad,'site-a'),/kód/);
+ const withSecret=structuredClone(file);withSecret.document.pages[withSecret.document.activePageId].settings.password='secret';assert.throws(()=>validateSavedTemplateTransfer(withSecret,'site-a'),/Privát/);
+ const withUnsafeLink=structuredClone(file);const invalidButton=Object.values(withUnsafeLink.document.pages[withUnsafeLink.document.activePageId].nodes).find(n=>n.type==='button');invalidButton.interactions=[];invalidButton.props.href='https://example.test/a?access_token=secret';assert.throws(()=>validateSavedTemplateTransfer(withUnsafeLink,'site-a'),/Hitelesítési/);
+});
+
+import {makeLinkedComponentReference} from '../core/component-instances.js';
+test('portable page template exports detach a same-site pinned component but never accept foreign or live imported pins',()=>{
+ const page=createPage({id:'source',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId];
+ const wrapper=createNode('custom',{parentId:root.id,metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'selection'}}),child=createNode('text',{parentId:wrapper.id,props:{text:'Tartalom'}});
+ root.children.push(wrapper.id);wrapper.children.push(child.id);page.nodes[wrapper.id]=wrapper;page.nodes[child.id]=child;
+ const libraryId='12345678-1234-4234-8234-123456789012';wrapper.component=makeLinkedComponentReference(page,wrapper.id,{id:libraryId,revision:2},'site-a');
+ const document=createDocument(page,{modern:true});document.siteId='site-a';const source={siteId:'site-a',schemaVersion:1,name:'Példány',description:'Teszt',category:'page',document};
+ const exported=createSavedTemplateTransfer(source,'site-a');assert.ok(!JSON.stringify(exported).includes(libraryId));assert.equal(wrapper.component.libraryId,libraryId);
+ const target=Object.values(exported.document.pages[exported.document.activePageId].nodes).find(node=>node.type==='custom');assert.equal(target.component,null);target.component=structuredClone(wrapper.component);
+ assert.throws(()=>validateSavedTemplateTransfer(exported,'site-a'),/kapcsolt elem/);
+ wrapper.component.siteId='site-b';assert.throws(()=>createSavedTemplateTransfer(source,'site-a'),/kapcsolt elem/);
+});

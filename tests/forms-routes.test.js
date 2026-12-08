@@ -1464,3 +1464,57 @@ test("contextual palette fields and one v12 submit label round-trip the real For
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE form_id=?").get(id).n, 0, "authoring controls never submits or persists PII");
   assert.equal(db.prepare("SELECT published_content_json AS content FROM pages WHERE id=?").get(pageId).content, pageContent, "page binding stays identifier-only");
 });
+
+test("Forms rejects forward chains without mutation and publishes valid reordered rules only explicitly", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  await addSession(db, editorToken, "editor");
+  const original = {...definition(30, "conditions"), schemaVersion: 2, fields: [
+    {id:"topic", type:"select", label:"Téma", required:false, options:["A","B"]},
+    {id:"callback", type:"checkbox", label:"Visszahívás", required:false},
+    {id:"details", type:"text", label:"Részletek", required:true, condition:{fieldId:"callback",equals:true}}
+  ]};
+  bindPublishedForm(db, {publishedDefinition:original, draftDefinition:original});
+  const save = definition => adminFormsRoute(adminJsonRequest(editorToken, "POST", {
+    action:"save", formId, expectedVersion:2, definition
+  }), env, siteId);
+  const chain = structuredClone(original);
+  chain.fields.find(field=>field.id==="callback").condition = {fieldId:"topic",equals:"B"};
+  for (const fields of [chain.fields, [...chain.fields].reverse()]) {
+    const rejected = await save({...chain,fields});
+    assert.equal(rejected.status,400);
+    assert.equal((await rejected.json()).error.code,"INVALID_FORM_CONDITION_SOURCE");
+  }
+  assert.deepEqual(db.prepare("SELECT current_version AS draft,published_version AS live FROM forms WHERE id=?").get(formId), {__proto__:null,draft:2,live:1});
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_revisions WHERE form_id=?").get(formId).n,2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
+  const valid = structuredClone(original);
+  valid.fields.find(field=>field.id==="callback").id="contact";
+  valid.fields.find(field=>field.id==="details").condition={fieldId:"contact",equals:true};
+  valid.fields.reverse();
+  assert.equal((await save(valid)).status,200);
+  const getPublic = async () => (await (await publicFormRoute(publicRequest("GET"),env,siteId)).json()).data;
+  assert.equal((await getPublic()).version,1,"Save must not move the published pointer");
+  assert.deepEqual((await getPublic()).definition,original);
+  const published = await adminFormsRoute(adminJsonRequest(editorToken,"POST",{action:"publish",formId,expectedVersion:3}),env,siteId);
+  assert.equal(published.status,200);
+  const live=await getPublic();
+  assert.equal(live.version,3);
+  assert.deepEqual(live.definition,valid,"dependent targets may precede their independent source");
+  const hidden = await publicFormRoute(publicRequest("POST", {values:{topic:"A",contact:false,details:"hidden"},consentAccepted:true}, {
+    loadedVersion:3, headers:{"CF-Connecting-IP":"203.0.113.91"}
+  }),env,siteId);
+  assert.equal(hidden.status,400); assert.equal((await hidden.json()).error.code,"HIDDEN_FORM_FIELD_SUBMITTED");
+  const missing = await publicFormRoute(publicRequest("POST", {values:{topic:"A",contact:true},consentAccepted:true}, {
+    loadedVersion:3,headers:{"CF-Connecting-IP":"203.0.113.92"}
+  }),env,siteId);
+  assert.equal(missing.status,400); assert.equal((await missing.json()).error.code,"FORM_FIELD_REQUIRED");
+  const accepted = await publicFormRoute(publicRequest("POST", {values:{topic:"A",contact:true,details:"Visible"},consentAccepted:true}, {
+    loadedVersion:3,headers:{"CF-Connecting-IP":"203.0.113.93"}
+  }),env,siteId);
+  assert.equal(accepted.status,200);
+  const row=db.prepare("SELECT values_json,form_version FROM form_submissions").get();
+  assert.equal(row.form_version,3);
+  assert.deepEqual(JSON.parse(row.values_json),{topic:"A",contact:true,details:"Visible"});
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,1);
+});

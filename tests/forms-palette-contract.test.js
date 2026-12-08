@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
+import { getFormConditionError, FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
 import { FORM_SUBMIT_LABEL_SCHEMA_VERSION, DEFAULT_FORM_SUBMIT_LABEL, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const legacyDefinition = () => ({
@@ -72,4 +72,43 @@ test("v12 submit label remains bounded plain metadata, never a submitted field o
   assert.equal(normalizeFormDefinition({...normalized.value, fields: [...normalized.value.fields, {id: "submit", type: "submit", label: "Gomb", required: false}]}).code, "UNSUPPORTED_FORM_FIELD_TYPE");
   assert.equal(normalizeFormSubmission(normalized.value, {values: {}, consentAccepted: true}).ok, true);
   assert.equal(normalizeFormSubmission(normalized.value, {values: {submitLabel: "fake data"}, consentAccepted: true}).code, "UNKNOWN_FORM_FIELD");
+});
+
+test("conditional authoring rejects stale or nested rules exactly like the server, regardless of field order", () => {
+  const definition = {...legacyDefinition(), schemaVersion: 6, fields: [
+    {id:"topic", type:"select", label:"Téma", required:false, options:["A", "B"]},
+    {id:"more", type:"checkbox", label:"Többet kérek", required:false},
+    {id:"details", type:"text", label:"Részletek", required:true, condition:{fieldId:"topic", equals:"B"}},
+    {id:"callback", type:"textarea", label:"Visszahívás", required:false, condition:{fieldId:"more", equals:true}}
+  ]};
+  const expectError = (definition, code) => {
+    for (const fields of [definition.fields, [...definition.fields].reverse()]) {
+      const candidate = {...definition, fields};
+      assert.equal(getFormConditionError(candidate)?.code, code);
+      assert.equal(normalizeFormDefinition(candidate).code, code);
+    }
+  };
+  for (const fields of [definition.fields, [...definition.fields].reverse()]) {
+    const candidate = {...definition, fields};
+    assert.equal(getFormConditionError(candidate), null);
+    const normalized = normalizeFormDefinition(candidate);
+    assert.equal(normalized.ok, true);
+    assert.equal(normalizeFormSubmission(normalized.value, {values:{topic:"A", more:false}, consentAccepted:true}).ok, true);
+    assert.equal(normalizeFormSubmission(normalized.value, {values:{topic:"B", more:false}, consentAccepted:true}).code, "FORM_FIELD_REQUIRED");
+  }
+  const stale = structuredClone(definition);
+  stale.fields.find(field => field.id === "topic").options = ["A", "C"];
+  expectError(stale, "INVALID_FORM_CONDITION_VALUE");
+  const wrongBoolean = structuredClone(definition);
+  wrongBoolean.fields.find(field => field.id === "callback").condition.equals = "true";
+  expectError(wrongBoolean, "INVALID_FORM_CONDITION_VALUE");
+  const chain = structuredClone(definition);
+  chain.fields.find(field => field.id === "more").condition = {fieldId:"topic", equals:"A"};
+  expectError(chain, "INVALID_FORM_CONDITION_SOURCE");
+  const cycle = structuredClone(chain);
+  cycle.fields.find(field => field.id === "topic").condition = {fieldId:"more", equals:true};
+  expectError(cycle, "INVALID_FORM_CONDITION_SOURCE");
+  const missing = structuredClone(definition);
+  missing.fields.find(field => field.id === "details").condition.fieldId = "missing";
+  expectError(missing, "INVALID_FORM_CONDITION_SOURCE");
 });

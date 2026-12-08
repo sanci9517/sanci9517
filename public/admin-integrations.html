@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/admin-integrations.css?v=20261207-twitch-management-10">
   <link rel="stylesheet" href="/admin-stream-workspace.css?v=1">
   <script src="/admin-integrations.js?v=20261208-public-counters-v1" defer></script>
-<link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v1"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v1"></script></head>
+<link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script></head>
 <body>
   <a class="skip-link" href="#main">Ugrás a fő tartalomra</a>
   <header class="topbar">
@@ -24,7 +24,7 @@
     </section>
     <section id="public-counters-panel" class="public-counters-panel" data-twitch-public-counters-ready="disabled" aria-labelledby="public-counters-title" hidden>
       <h3 id="public-counters-title">Nyilvános Twitch-számlálók</h3>
-      <p id="public-counters-help" class="public-counters-note">Külön engedéllyel teheted elérhetővé a saját csatornád összesített követő- és feliratkozószámát a közzétett Visual Editor-elemeknek. A felhasználónevek és egyéni adatok nem nyilvánosak. A minta kézi frissítésű: 1 percig friss, legfeljebb 5 percig korábbi adatként használható, utána nem érhető el. Nem élő számláló.</p>
+      <p id="public-counters-help" class="public-counters-note">Külön engedéllyel teheted elérhetővé a saját csatornád összesített követő- és feliratkozószámát a közzétett Visual Editor-elemeknek. A felhasználónevek és egyéni adatok nem nyilvánosak. A minta kézzel frissíthető: 1 percig friss, legfeljebb 5 percig korábbi adatként használható, utána nem érhető el. Nem élő számláló.</p>
       <button id="public-counters-read" type="button" class="action">Közzétételi állapot ellenőrzése</button>
       <p id="public-counters-account" class="public-counters-note"></p>
       <form id="public-counters-form" aria-describedby="public-counters-help">
@@ -48,7 +48,16 @@
           </div>
         </fieldset>
       </form>
-      <p id="public-counters-status" class="panel-state" role="status" aria-live="polite">Először ellenőrizd a közzétételi állapotot. Nincs automatikus frissítés.</p>
+      <fieldset id="public-counters-automatic-fields" class="public-counters-automatic" aria-describedby="public-counters-automatic-help" disabled>
+        <legend>Automatikus mintavétel (külön engedély)</legend>
+        <p id="public-counters-automatic-help" class="public-counters-note">Alapból kikapcsolt. Külön jóváhagyással, csak az aktuálisan közzétett összesítésekhez engedélyezhető ezen a webhelyen. Korlátozott ütemezésben, cél szerint körülbelül 4 percenként kér új mintát a Twitchtől. Késés, lejárt engedély vagy szolgáltatói hiba esetén a minta elavulhat vagy eltűnhet. Nem valós idejű, nem garantált, és nem ad új Twitch-jogosultságot.</p>
+        <p id="public-counters-automatic-state" role="status" aria-live="polite">Az automatikus engedély állapota még nincs ellenőrizve.</p>
+        <div class="public-counters-actions">
+          <button id="public-counters-automatic-enable" type="button" class="action" disabled>Automatikus mintavétel engedélyezése</button>
+          <button id="public-counters-automatic-disable" type="button" class="action danger-action" disabled>Automatikus mintavétel leállítása</button>
+        </div>
+      </fieldset>
+      <p id="public-counters-status" class="panel-state" role="status" aria-live="polite">Először ellenőrizd a közzétételi állapotot. A panel nem kér adatot automatikusan.</p>
     </section>
     <section class="setup" aria-labelledby="setupTitle"><div><p class="eyebrow">ADMIN BEÁLLÍTÁS</p><h2 id="setupTitle">OAuth-alkalmazások</h2><p>A kliensazonosítók és titkok kizárólag a Worker titkos konfigurációjában tárolhatók. Ezen a felületen token vagy secret soha nem jelenik meg.</p></div><ul>
       <li><strong>Twitch</strong><code>TWITCH_CLIENT_ID</code><code>TWITCH_CLIENT_SECRET</code><code>TWITCH_TOKEN_ENCRYPTION_KEY</code></li>
