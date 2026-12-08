@@ -202,7 +202,11 @@ if(viewerRewardApplied){
 // replay and no production apply until the full audited settlement workflow.
 const costEscrowCandidate={"name":"0071_twitch_managed_cost_command_escrow.sql","path":"scripts/pending/0071_twitch_managed_cost_command_escrow.sql","sha256":"21ab289ac9c4871ab25f8f3cc0b5536e7365b597254af9c838e6e0302cbecfb5"};
 if(createHash("sha256").update(readFileSync(resolve(root,costEscrowCandidate.path))).digest("hex")!==costEscrowCandidate.sha256||migrations.includes(costEscrowCandidate.name)||manualManifest.some(e=>e.name===costEscrowCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY==="enabled")throw new Error("0071 must stay exact review-only and disabled");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate];
+// 0072 adds immutable human review; no paid-command admission, production
+// readiness flag or manual/automatic ledger entry is authorized yet.
+const costHoldReviewCandidate={"name":"0072_twitch_managed_cost_hold_review.sql","path":"scripts/pending/0072_twitch_managed_cost_hold_review.sql","sha256":"bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"};
+if(createHash("sha256").update(readFileSync(resolve(root,costHoldReviewCandidate.path))).digest("hex")!==costHoldReviewCandidate.sha256||migrations.includes(costHoldReviewCandidate.name)||manualManifest.some(e=>e.name===costHoldReviewCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled")throw new Error("0072 must stay exact review-only and disabled");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate,costHoldReviewCandidate];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -233,8 +237,8 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[01])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0071 and other reviewed schema changes must never auto-replay from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[012])[_-]/.test(name))) {
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0072 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -337,7 +341,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0070 stay hash-pinned; 0071 remains review-only and outside automatic replay. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0070 stay hash-pinned; 0071-0072 remain review-only and outside automatic replay. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

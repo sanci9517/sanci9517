@@ -14,6 +14,7 @@ import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,purgeManagedLoyaltyReceipts} from "../src/core/twitch-managed-bot-loyalty.ts";
 import {saveChatbotReward,reserveChatbotReward,resolveChatbotReward,listChatbotRedemptions} from "../src/core/chatbot-rewards.ts";
 import {managedViewerRewardsReady} from "../src/core/twitch-managed-bot-viewer-rewards-capability.ts";
+import {managedCostHoldReviewReady,listManagedCostHolds,readManagedCostAvailability,resolveManagedCostHold} from "../src/core/twitch-managed-bot-cost-hold-review.ts";
 import {readChatbotPoints,readChatbotPointsHistory,readChatbotPointsLeaderboard} from "../src/core/chatbot-loyalty.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
 const migrations=["0044_chatbot_automation","0045_chatbot_rewards","0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery","0065_twitch_managed_chatbot_loyalty"].map(migration);
@@ -540,4 +541,103 @@ test("0071 cost escrow candidate bounds unresolved per-viewer holds separately i
  assert.equal(finishCost(f,SITE,ids[0],"cancelled").changes,1);assert.equal(claimCost(f,SITE,fifth).changes,1);
  assert.equal(costHoldRows(f).filter(x=>x.site_id===SITE&&x.state==="held").length,4);
  assert.equal(costBalance(f,SITE),100);assert.equal(costBalance(f,"site-other"),100);
+});
+
+async function reviewFixture(t,applyReview=true){
+ const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true});
+ f.sqlite.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT,is_active INTEGER);
+  CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+  INSERT INTO users VALUES('admin-a','admin',1),('admin-b','admin',1),('editor-b','admin',1);
+  INSERT INTO sessions VALUES('session-a','admin-a','2030-01-02T00:00:00.000Z'),('session-b','admin-b','2030-01-02T00:00:00.000Z'),('session-editor','editor-b','2030-01-02T00:00:00.000Z');`);
+ f.sqlite.exec(migration("0026_site_memberships"));
+ // Independent memberships despite global admin account roles.
+ f.sqlite.exec(`DELETE FROM site_memberships WHERE site_id='site-default' AND user_id<>'admin-a';
+  INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-other','admin-b','admin','active'),('site-other','editor-b','editor','active');`);
+ if(applyReview)f.sqlite.exec(migration("0072_twitch_managed_cost_hold_review"));
+ f.env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY="enabled";
+ const actor=(siteId,userId,hash)=>{const hostname=siteId===SITE?"example.test":"other.test";return {userId,sessionHash:hash,host:{origin:"https://"+hostname,hostname,siteId,requiresVerifiedDomain:true}};};
+ const a=actor(SITE,"admin-a","session-a"),b=actor("site-other","admin-b","session-b"),editor=actor("site-other","editor-b","session-editor");
+ return {...f,a,b,editor,actor};
+}
+const reviewRows=f=>f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_cost_reviews ORDER BY site_id,receipt_nonce").all();
+const reviewInput=(receiptNonce,decision="confirmed_sent",expectedUpdatedAtMs=now+1000,reason="Verified by operator")=>({receiptNonce,decision,expectedUpdatedAtMs,reason});
+const reviewTime=now+2000;
+function uncertainCost(f,site,n,at=now){const id=costReceipt(f,site,n,"300",at);assert.equal(claimCost(f,site,id).changes,1);assert.equal(finishCost(f,site,id,"uncertain",at+1000).changes,1);return id;}
+
+test("0072 cost review keeps two tenants' available balances and audit scoped; only exact confirmed outcome settles once",async t=>{
+ const f=await reviewFixture(t);noProvider(t);
+ assert.equal(await managedCostHoldReviewReady(f.env),true);
+ assert.deepEqual(await listManagedCostHolds(f.env,SITE,f.a,reviewTime),[]);
+ costAdjust(f,SITE,"300",100,"initial-a");costAdjust(f,"site-other","300",50,"initial-b");
+ const a=uncertainCost(f,SITE,1),b=uncertainCost(f,"site-other",1);
+ assert.deepEqual(await readManagedCostAvailability(f.env,SITE,"300",f.a,reviewTime),{balance:100,held:30,available:70});
+ assert.deepEqual(await readManagedCostAvailability(f.env,"site-other","300",f.b,reviewTime),{balance:50,held:30,available:20});
+ assert.equal(await listManagedCostHolds(f.env,SITE,f.b,reviewTime),null);
+ assert.equal(await readManagedCostAvailability(f.env,"site-other","300",f.a,reviewTime),null);
+ assert.equal((await listManagedCostHolds(f.env,SITE,f.a,reviewTime))[0].receiptNonce,a);
+ assert.equal((await listManagedCostHolds(f.env,"site-other",f.b,reviewTime))[0].receiptNonce,b);
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(b),reviewTime),{ok:false,code:"not_found_or_conflict"});
+ assert.deepEqual(await resolveManagedCostHold(f.env,"site-other",f.editor,reviewInput(b),reviewTime),{ok:false,code:"not_found_or_conflict"});
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(a,"confirmed_sent",now),reviewTime),{ok:false,code:"not_found_or_conflict"});
+ const settled=await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(a),reviewTime);
+ assert.equal(settled.ok,true);assert.equal(settled.code,"resolved");assert.equal(settled.hold.state,"settled");assert.equal(settled.hold.reviewedBy,"admin-a");
+ assert.equal((await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(a),reviewTime+1)).code,"duplicate");
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(a,"confirmed_not_sent"),reviewTime+1),{ok:false,code:"not_found_or_conflict"});
+ const released=await resolveManagedCostHold(f.env,"site-other",f.b,reviewInput(b,"confirmed_not_sent"),reviewTime);
+ assert.equal(released.code,"resolved");assert.equal(released.hold.state,"released");
+ assert.deepEqual(await readManagedCostAvailability(f.env,SITE,"300",f.a,reviewTime),{balance:70,held:0,available:70});
+ assert.deepEqual(await readManagedCostAvailability(f.env,"site-other","300",f.b,reviewTime),{balance:50,held:0,available:50});
+ assert.deepEqual(reviewRows(f).map(x=>[x.site_id,x.actor_id,x.decision]),[[SITE,"admin-a","confirmed_sent"],["site-other","admin-b","confirmed_not_sent"]]);
+ assert.equal(ledger(f).filter(x=>x.kind==="spend").length,1);assert.equal(ledger(f).filter(x=>x.kind==="refund").length,0);
+ assert.throws(()=>f.sqlite.prepare("UPDATE twitch_managed_chatbot_cost_reviews SET reason='forged' WHERE site_id=?").run(SITE),/managed_cost_review_immutable/);
+ assert.throws(()=>f.sqlite.prepare("DELETE FROM twitch_managed_chatbot_cost_reviews WHERE site_id=?").run(SITE),/managed_cost_review_immutable/);
+});
+
+test("0072 cost review blocks absent flag/schema, expired/copied sessions, forged host, role revocation during final write",async t=>{
+ const f=await reviewFixture(t,false);noProvider(t);
+ assert.equal(await managedCostHoldReviewReady(f.env),false);
+ f.sqlite.exec(migration("0072_twitch_managed_cost_hold_review"));
+ f.env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY="disabled";assert.equal(await managedCostHoldReviewReady(f.env),false);
+ assert.equal(await listManagedCostHolds(f.env,SITE,f.a,reviewTime),null);
+ f.env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY="enabled";assert.equal(await managedCostHoldReviewReady(f.env),true);
+ costAdjust(f,SITE,"300",100,"initial-a");const a=uncertainCost(f,SITE,1);
+ const input=reviewInput(a);
+ const copied=f.actor(SITE,"admin-a","session-b"),forged={...f.a,host:{...f.a.host,origin:"https://other.test"}};
+ assert.equal(await listManagedCostHolds(f.env,SITE,copied,reviewTime),null);
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,forged,input,reviewTime),{ok:false,code:"not_found_or_conflict"});
+ f.sqlite.prepare("UPDATE sessions SET expires_at=? WHERE token_hash='session-a'").run(new Date(now).toISOString());
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,input,reviewTime),{ok:false,code:"not_found_or_conflict"});
+ f.sqlite.prepare("UPDATE sessions SET expires_at='2030-01-02T00:00:00.000Z' WHERE token_hash='session-a'").run();
+ const real=f.env.DB;
+ f.env.DB={prepare(sql){
+  if(sql.startsWith("INSERT INTO twitch_managed_chatbot_cost_reviews"))f.sqlite.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-a'").run(SITE);
+  return real.prepare(sql);
+ }};
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,input,reviewTime),{ok:false,code:"not_found_or_conflict"});
+ assert.equal(reviewRows(f).length,0);assert.equal(costHoldRows(f)[0].state,"review_required");assert.equal(costBalance(f,SITE),100);
+ f.sqlite.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-a'").run(SITE);
+ f.env.DB={prepare(sql){
+  if(sql.startsWith("INSERT INTO twitch_managed_chatbot_cost_reviews"))f.sqlite.prepare("UPDATE site_domains SET status='revoked' WHERE site_id=?").run(SITE);
+  return real.prepare(sql);
+ }};
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,input,reviewTime),{ok:false,code:"not_found_or_conflict"});
+ assert.equal(reviewRows(f).length,0);assert.equal(costBalance(f,SITE),100);
+});
+
+test("0072 cost review rejects held/unverified result, preserves 0071 settlement, and safely reconciles crash after receipt purge",async t=>{
+ const f=await reviewFixture(t);noProvider(t);
+ costAdjust(f,SITE,"300",60,"initial");
+ const a=costReceipt(f,SITE,1),b=costReceipt(f,SITE,2);
+ assert.equal(claimCost(f,SITE,a).changes,1);assert.equal(claimCost(f,SITE,b).changes,1);
+ assert.deepEqual(await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(a,"confirmed_sent",now),reviewTime),{ok:false,code:"not_found_or_conflict"});
+ assert.equal(finishCost(f,SITE,a,"sent").changes,1);assert.equal(costBalance(f,SITE),30);
+ const expired=now+172800000;assert.equal(f.sqlite.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=?").run(SITE,expired).changes,2);
+ f.sqlite.prepare("UPDATE sessions SET expires_at='2030-01-04T00:00:00.000Z' WHERE token_hash='session-a'").run();
+ assert.deepEqual(await readManagedCostAvailability(f.env,SITE,"300",f.a,expired+1),{balance:30,held:30,available:0});
+ assert.equal((await resolveManagedCostHold(f.env,SITE,f.a,reviewInput(b,"confirmed_not_sent",expired),expired+1)).code,"resolved");
+ assert.deepEqual(await readManagedCostAvailability(f.env,SITE,"300",f.a,expired+1),{balance:30,held:0,available:30});
+ assert.equal(ledger(f).filter(x=>x.kind==="spend").length,1);
+ const blocked=await deliver(f,{text:"!hello PRIVATE_VIEWER_ARGUMENT",messageId:"still-paid-blocked",deliveryId:"still-paid-blocked-delivery"});
+ assert.notEqual(blocked.code,"reserved");
+ assert.doesNotMatch(JSON.stringify(reviewRows(f)),/PRIVATE_VIEWER_ARGUMENT|operator_access|session-a|tenant_access/);
 });

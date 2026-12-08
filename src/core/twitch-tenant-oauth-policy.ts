@@ -25,6 +25,7 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&POINTS_SCOPES.has(scope)||
   twitchTenantManagementModerationWriteAllowed(env,siteId)&&MODERATION_SCOPES.has(scope)||
   twitchTenantManagementChatWriteAllowed(env,siteId)&&CHAT_SCOPES.has(scope)||
+  twitchTenantManagementChatWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&scope==="moderator:manage:shoutouts"||
   twitchTenantManagementMediaWriteAllowed(env,siteId)&&MEDIA_SCOPES.has(scope)||
   managed&&scopes.includes("channel:bot")&&MANAGED_SCOPES.has(scope));
 }

@@ -1,0 +1,93 @@
+/** Review-only escrow administration candidate. No paid command admission.
+ * All reads and writes are exact current tenant/admin browser-session fenced. */
+import type {Env} from "../types/env";
+import {isSiteId} from "./site-context";
+import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
+import {managedLoyaltyReady} from "./twitch-managed-bot-loyalty-capability";
+
+type ReviewEnv=Env&{TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string};
+type Decision="confirmed_sent"|"confirmed_not_sent";
+type State="held"|"review_required"|"settled"|"released";
+export type ManagedCostHold=Readonly<{receiptNonce:string;userId:string;commandId:string;cost:number;state:State;createdAtMs:number;updatedAtMs:number;decision?:Decision;reviewedBy?:string;reason?:string}>;
+export type ManagedCostAvailability=Readonly<{balance:number;held:number;available:number}>;
+export type ResolveCostHoldInput={receiptNonce:string;expectedUpdatedAtMs:number;decision:Decision;reason:string};
+export type ResolveCostHoldResult={ok:true;code:"resolved"|"duplicate";hold:ManagedCostHold}|{ok:false;code:"not_ready"|"invalid"|"not_found_or_conflict"};
+const nonce=/^[0-9a-f]{64}$/u,user=/^[1-9][0-9]{0,31}$/u,actorId=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
+const integer=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=0;
+const clock=(n:unknown):n is number=>integer(n)&&n<=8_640_000_000_000_000;
+const readyFlag=(env:ReviewEnv)=>env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&managedLoyaltyReady(env)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+const requiredObjects=[
+ ["table","twitch_managed_chatbot_cost_holds"],["table","twitch_managed_chatbot_cost_reviews"],["view","twitch_managed_cost_eligible"],
+ ["trigger","twitch_managed_cost_ledger_guard"],["trigger","twitch_managed_cost_ledger_proof"],["trigger","twitch_managed_cost_hold_insert"],
+ ["trigger","twitch_managed_cost_hold_delete"],["trigger","twitch_managed_cost_hold_settle"],["trigger","twitch_managed_cost_receipt_finalize"],
+ ["trigger","twitch_managed_cost_receipt_purge"],["trigger","twitch_managed_cost_receipt_hold"],["trigger","twitch_managed_cost_review_insert_guard"],
+ ["trigger","twitch_managed_cost_review_no_update"],["trigger","twitch_managed_cost_review_no_delete"],["trigger","twitch_managed_cost_review_apply"],
+ ["trigger","twitch_managed_cost_hold_update_v2"]
+] as const;
+export async function managedCostHoldReviewReady(env:ReviewEnv):Promise<boolean>{
+ if(!readyFlag(env))return false;
+ try{
+  const row=await env.DB.prepare("SELECT 1 AS ready WHERE "+requiredObjects.map(()=>"(EXISTS(SELECT 1 FROM sqlite_master WHERE type=? AND name=? AND sql IS NOT NULL))").join(" AND ")+
+   " AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='twitch_managed_cost_hold_update_v2' AND instr(sql,'twitch_managed_chatbot_cost_reviews')>0) AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='twitch_managed_cost_hold_update')").bind(...requiredObjects.flat()).first();
+  return !!row&&readyFlag(env);
+ }catch{return false;}
+}
+function currentFence(env:ReviewEnv,siteId:string,actor:ManagedLifecycleActor,now:number){
+ if(!readyFlag(env)||!isSiteId(siteId)||!clock(now)||!actor?.host||actor.host.siteId!==siteId||!actorId.test(actor.userId)||typeof actor.sessionHash!=="string"||!actor.sessionHash)return null;
+ try{return managedLifecycleRequestFence(env,siteId,actor,now);}catch{return null;}
+}
+type HoldRow={receipt_nonce:string|null;user_id:string;command_id:string;cost:number;state:State;created_at_ms:number;updated_at_ms:number;decision:Decision|null;actor_id:string|null;reason:string|null;expected_updated_at_ms:number|null};
+const holdColumns="h.receipt_nonce,h.user_id,h.command_id,h.cost,h.state,h.created_at_ms,h.updated_at_ms,x.decision,x.actor_id,x.reason,x.expected_updated_at_ms";
+const holdJoin="twitch_managed_chatbot_cost_holds h LEFT JOIN twitch_managed_chatbot_cost_reviews x ON x.site_id=h.site_id AND x.receipt_nonce=h.receipt_nonce";
+function projected(row:HoldRow):ManagedCostHold{
+ return {receiptNonce:row.receipt_nonce!,userId:row.user_id,commandId:row.command_id,cost:row.cost,state:row.state,createdAtMs:row.created_at_ms,updatedAtMs:row.updated_at_ms,
+  ...(row.decision&&row.actor_id&&row.reason?{decision:row.decision,reviewedBy:row.actor_id,reason:row.reason}:{})};
+}
+/** Bounded review-first list; authorization sentinel distinguishes a valid
+ * empty tenant from an unauthorized or revoked browser session. */
+export async function listManagedCostHolds(env:ReviewEnv,siteId:string,actor:ManagedLifecycleActor,now=Date.now(),limit=100):Promise<readonly ManagedCostHold[]|null>{
+ if(!integer(limit)||limit<1||limit>100||!await managedCostHoldReviewReady(env))return null;
+ const fence=currentFence(env,siteId,actor,now);if(!fence)return null;
+ try{
+  const response=await env.DB.prepare(`WITH authorized AS MATERIALIZED(SELECT 1 WHERE ${fence.sql})
+   SELECT q.* FROM authorized LEFT JOIN (SELECT ${holdColumns} FROM ${holdJoin} WHERE h.site_id=?
+   ORDER BY CASE h.state WHEN 'review_required' THEN 0 WHEN 'held' THEN 1 ELSE 2 END,h.updated_at_ms DESC,h.receipt_nonce LIMIT ?) q ON 1=1`).bind(...fence.values,siteId,limit).all<HoldRow>();
+  if(!response.results.length||!readyFlag(env))return null;
+  return response.results.filter(r=>r.receipt_nonce!==null).map(projected);
+ }catch{return null;}
+}
+/** Canonical balance is not spendable balance while an unresolved hold exists.
+ * This is an admin-only scope; no arbitrary public viewer account query. */
+export async function readManagedCostAvailability(env:ReviewEnv,siteId:string,userId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<ManagedCostAvailability|null>{
+ if(typeof userId!=="string"||!user.test(userId)||!await managedCostHoldReviewReady(env))return null;
+ const fence=currentFence(env,siteId,actor,now);if(!fence)return null;
+ try{
+  const result=await env.DB.prepare(`WITH account AS MATERIALIZED(SELECT
+   COALESCE((SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=?),0) AS balance,
+   COALESCE((SELECT sum(cost) FROM twitch_managed_chatbot_cost_holds WHERE site_id=? AND user_id=? AND state IN ('held','review_required')),0) AS held
+   WHERE ${fence.sql}) SELECT balance,held,balance-held AS available FROM account`).bind(siteId,userId,siteId,userId,...fence.values).first<ManagedCostAvailability>();
+  return result&&integer(result.balance)&&integer(result.held)&&integer(result.available)&&readyFlag(env)?{balance:result.balance,held:result.held,available:result.available}:null;
+ }catch{return null;}
+}
+const conflict=():ResolveCostHoldResult=>({ok:false,code:"not_found_or_conflict"});
+/** Only an explicit operator-confirmed outcome. One exact version, one
+ * immutable audit row, no provider action. INSERT triggers settle or release
+ * atomically. Duplicate HTTP retry never applies another points entry. */
+export async function resolveManagedCostHold(env:ReviewEnv,siteId:string,actor:ManagedLifecycleActor,input:ResolveCostHoldInput,now=Date.now()):Promise<ResolveCostHoldResult>{
+ if(!input||typeof input.receiptNonce!=="string"||!nonce.test(input.receiptNonce)||!clock(input.expectedUpdatedAtMs)||!clock(now)||input.expectedUpdatedAtMs>now||
+   (input.decision!=="confirmed_sent"&&input.decision!=="confirmed_not_sent")||typeof input.reason!=="string"||input.reason.length>320||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(input.reason))return {ok:false,code:"invalid"};
+ const reason=input.reason.normalize("NFC").trim();
+ if(!reason||[...reason].length>160)return {ok:false,code:"invalid"};
+ if(!await managedCostHoldReviewReady(env))return {ok:false,code:"not_ready"};
+ const fence=currentFence(env,siteId,actor,now);if(!fence)return conflict();
+ try{
+  const written=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_cost_reviews(site_id,receipt_nonce,expected_updated_at_ms,decision,actor_id,reason,reviewed_at_ms)
+   SELECT h.site_id,h.receipt_nonce,h.updated_at_ms,?,?,?,? FROM twitch_managed_chatbot_cost_holds h
+   WHERE h.site_id=? AND h.receipt_nonce=? AND h.state='review_required' AND h.updated_at_ms=? AND (${fence.sql})`).bind(input.decision,actor.userId,reason,now,siteId,input.receiptNonce,input.expectedUpdatedAtMs,...fence.values).run();
+  const responseFence=currentFence(env,siteId,actor,now);if(!responseFence)return conflict();
+  const row=await env.DB.prepare(`SELECT ${holdColumns} FROM ${holdJoin} WHERE h.site_id=? AND h.receipt_nonce=? AND (${responseFence.sql})`)
+   .bind(siteId,input.receiptNonce,...responseFence.values).first<HoldRow>();
+  if(!row||!readyFlag(env)||row.decision!==input.decision||row.actor_id!==actor.userId||row.reason!==reason||row.expected_updated_at_ms!==input.expectedUpdatedAtMs||row.state!==(input.decision==="confirmed_sent"?"settled":"released"))return conflict();
+  return {ok:true,code:written.meta.changes===1?"resolved":"duplicate",hold:projected(row)};
+ }catch{return conflict();}
+}

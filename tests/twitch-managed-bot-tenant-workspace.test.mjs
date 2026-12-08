@@ -222,3 +222,40 @@ test('managed viewer rewards status projects actual local capability and indepen
  const revoked=await request('b','bob','status');assert.equal(revoked.status,403);assert.doesNotMatch(await revoked.text(),/storedActivation|confidential/);
  assert.equal((await request('a','bob','status')).status,401);
 });
+
+test('cost hold admin route denies disabled schema, scopes exact colliding holds, confirms stale review and withholds revoked projection',async t=>{
+ const {db,env,request}=await fixture(t),hold='a'.repeat(64),at=Date.now()-10000;
+ const call=(host,actor,action,body,options)=>request(host,actor,'managed-cost-'+action,body,options);
+ for(const action of ['holds','availability','review'])assert.equal((await call('a','alice',action,{})).status,403);
+ assert.equal((await data(await request('a','alice','status'))).managedCostHoldReviewReady,false);
+ Object.assign(env,{TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY:'enabled'});
+ // Minimal schema-probe fixture exercising actual 0072 review triggers and
+ // real route/auth helper. Full 0071/0072 receipt/ledger lifecycle is covered
+ // by the independent managed cost backend suite.
+ db.exec(`CREATE TABLE twitch_managed_chatbot_cost_holds(site_id TEXT,receipt_nonce TEXT,user_id TEXT,command_id TEXT,cost INTEGER,state TEXT,created_at_ms INTEGER,updated_at_ms INTEGER,PRIMARY KEY(site_id,receipt_nonce));
+ CREATE TABLE twitch_managed_chatbot_command_receipts(site_id TEXT,nonce TEXT,state TEXT,finalized_at_ms INTEGER,expires_at_ms INTEGER);
+ CREATE TABLE chatbot_loyalty_balances(site_id TEXT,platform TEXT,user_id TEXT,balance INTEGER);
+ CREATE VIEW twitch_managed_cost_eligible AS SELECT * FROM twitch_managed_chatbot_cost_holds;
+ CREATE TRIGGER twitch_managed_cost_hold_update BEFORE UPDATE ON twitch_managed_chatbot_cost_holds BEGIN SELECT 1; END;`);
+ for(const name of ['ledger_guard','ledger_proof','hold_insert','hold_delete','hold_settle','receipt_finalize','receipt_purge','receipt_hold'])db.exec('CREATE TRIGGER twitch_managed_cost_'+name+' AFTER INSERT ON twitch_managed_chatbot_cost_holds BEGIN SELECT 1; END');
+ for(const [siteId,cost] of [['site-a',10],['site-b',20]]){db.prepare("INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,'review_required',?,?)").run(siteId,hold,'111','same-command',cost,at,at+1);db.prepare("INSERT INTO chatbot_loyalty_balances VALUES(?,'twitch','111',100)").run(siteId);}
+ assert.equal((await data(await request('a','alice','status'))).managedCostHoldReviewReady,false);
+ db.exec(file('scripts/pending/0072_twitch_managed_cost_hold_review.sql'));
+ assert.equal((await data(await request('a','alice','status'))).managedCostHoldReviewReady,true);
+ const a=await data(await call('a','alice','holds',{})),b=await data(await call('b','bob','holds',{}));
+ assert.equal(a.holds[0].cost,10);assert.equal(b.holds[0].cost,20);assert.equal(a.holds[0].receiptNonce,b.holds[0].receiptNonce);
+ assert.deepEqual(await data(await call('a','alice','availability',{userId:'111'})),{scope:'site-managed-virtual-cost-holds',balance:100,held:10,available:90});
+ assert.deepEqual(await data(await call('b','bob','availability',{userId:'111'})),{scope:'site-managed-virtual-cost-holds',balance:100,held:20,available:80});
+ const body={receiptNonce:hold,expectedUpdatedAtMs:at+1,decision:'confirmed_not_sent',reason:'Proof not sent',confirm:true};
+ assert.equal((await call('a','bob','holds',{})).status,401);assert.equal((await call('a','viewer','holds',{})).status,403);
+ assert.equal((await call('a','alice','holds',{siteId:'site-b'})).status,400);
+ assert.equal((await call('a','alice','review',{...body,confirm:false})).status,400);
+ assert.equal((await call('a','alice','review',{...body,expectedUpdatedAtMs:at})).status,409);
+ assert.equal((await call('a','alice','review',body,{headers:{Origin:hosts.b}})).status,400);
+ const saved=await data(await call('a','alice','review',body));assert.equal(saved.code,'resolved');assert.equal(saved.hold.state,'released');assert.equal(saved.hold.decision,'confirmed_not_sent');assert.equal(Object.hasOwn(saved.hold,'reviewedBy'),false);assert.equal(Object.hasOwn(saved.hold,'reason'),false);
+ assert.equal((await data(await call('a','alice','review',body))).code,'duplicate');
+ assert.equal(db.prepare("SELECT state FROM twitch_managed_chatbot_cost_holds WHERE site_id='site-b'").get().state,'review_required');
+ assert.equal(db.prepare("SELECT count(*) n FROM twitch_managed_chatbot_cost_reviews").get().n,1);
+ env.DB.afterRead=[sql=>sql.includes('WITH account AS MATERIALIZED'),()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-b' AND user_id='bob'")];
+ const revoked=await call('b','bob','availability',{userId:'111'});assert.equal(revoked.status,403);assert.doesNotMatch(await revoked.text(),/balance|available/);
+});

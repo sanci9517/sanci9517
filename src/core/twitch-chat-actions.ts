@@ -2,6 +2,8 @@
 // broadcaster's own user token, not an arbitrary moderator or app token.
 // https://dev.twitch.tv/docs/api/reference/chat
 // https://dev.twitch.tv/docs/api/reference/moderation
+import { readTwitchDiscovery } from "./twitch-discovery.ts";
+
 const HELIX = "https://api.twitch.tv/helix";
 const USER_ID = /^\d{1,32}$/u;
 const MESSAGE_ID = /^[a-zA-Z0-9_-]{1,128}$/u;
@@ -222,4 +224,39 @@ export async function executeTwitchChatAction(input: TwitchChatContext & { actio
     await request(url, input, action.action === "pin" ? "PUT" : action.action === "update-pin" ? "PATCH" : "DELETE");
   }
   return { ok: true };
+}
+
+
+/** Exact public account target for a manually confirmed own-channel Shoutout.
+ * No general discovery, foreign source actor, profile URLs or email. */
+export function normalizeTwitchShoutoutLogin(value:unknown):string|null{
+  return typeof value==="string"&&/^[a-z0-9_]{1,25}$/u.test(value)?value:null;
+}
+export function normalizeTwitchShoutoutTarget(value:unknown):{targetLogin:string;targetBroadcasterId:string}|null{
+  if(!record(value)||Object.keys(value).length!==3||value.action!=="shoutout")return null;
+  const targetLogin=normalizeTwitchShoutoutLogin(value.targetLogin);
+  return targetLogin&&userId(value.targetBroadcasterId)?{targetLogin,targetBroadcasterId:value.targetBroadcasterId}:null;
+}
+export async function readTwitchShoutoutTarget(input:TwitchChatContext&{targetLogin:string}):Promise<{id:string;login:string;name:string}|null>{
+  validateContext(input);
+  const login=normalizeTwitchShoutoutLogin(input.targetLogin);
+  if(!login)throw Error("TWITCH_CHAT_ACTIONS_INVALID_REQUEST");
+  const rows=await readTwitchDiscovery({...input,kind:"users",query:login});
+  if(!rows.items.length)return null;
+  const target=rows.items[0];
+  if(!userId(target.id)||target.login!==login||typeof target.name!=="string")throw Error("TWITCH_CHAT_ACTIONS_INVALID_RESPONSE");
+  if(target.id===input.broadcasterId)return null;
+  return {id:target.id,login,name:target.name};
+}
+export async function sendTwitchConfirmedShoutout(input:TwitchChatContext&{targetLogin:string;targetBroadcasterId:string}):Promise<{ok:true}>{
+  const target=normalizeTwitchShoutoutTarget({action:"shoutout",targetLogin:input.targetLogin,targetBroadcasterId:input.targetBroadcasterId});
+  if(!target||target.targetBroadcasterId===input.broadcasterId)throw Error("TWITCH_CHAT_ACTIONS_INVALID_REQUEST");
+  const current=await readTwitchShoutoutTarget({...input,targetLogin:target.targetLogin});
+  if(!current||current.id!==target.targetBroadcasterId)throw Error("TWITCH_SHOUTOUT_PRECONDITION_FAILED");
+  // Shared Chat behavior is not guaranteed by the Shoutout contract. Refuse an
+  // active shared session instead of potentially affecting another channel.
+  if(await readTwitchSharedChatSession(input))throw Error("TWITCH_SHOUTOUT_PRECONDITION_FAILED");
+  // The provider independently enforces live source channel, recipient
+  // eligibility and cooldown; no retry or autonomous dispatch.
+  return executeTwitchChatAction({...input,action:{action:"shoutout",targetBroadcasterId:current.id}});
 }

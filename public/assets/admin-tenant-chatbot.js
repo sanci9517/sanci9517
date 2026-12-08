@@ -32,7 +32,7 @@
     if(!d||typeof d!=='object'||Array.isArray(d)||!Array.isArray(d.commands)||!Array.isArray(d.timers)||typeof d.prefix!=='string')throw Error('A piszkozat parancs- vagy időzítőlistája érvénytelen.');
     return d;
   }
-  function emit(){const available=state?.managedPointsReadAvailable===true,host=$('tenant-reward-management');host.dataset.available=String(available);host.dataset.revision=String(revision);document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{draftRevision:revision,managedPointsReadAvailable:available}}));}
+  function emit(){const available=state?.managedPointsReadAvailable===true,host=$('tenant-reward-management');host.dataset.available=String(available);host.dataset.revision=String(revision);document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{draftRevision:revision,managedPointsReadAvailable:available,managedCostHoldReviewReady:state?.managedCostHoldReviewReady===true}}));}
   function sync(){
     indicator.dataset.dirty=String(dirty());
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';

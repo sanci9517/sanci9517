@@ -23,6 +23,13 @@ import type {Env} from "../../types/env";
 import {managedViewerRewardsReady} from "../../core/twitch-managed-bot-viewer-rewards-capability";
 import {managedCommandRuntimeAvailability} from "../../core/twitch-managed-bot-command-activation";
 import {decodeManagedCommandConfig} from "../../core/twitch-managed-bot-keyword-replies";
+import {managedCostHoldReviewReady,listManagedCostHolds,readManagedCostAvailability,resolveManagedCostHold,type ManagedCostHold} from "../../core/twitch-managed-bot-cost-hold-review";
+const managedCostActions=["managed-cost-holds","managed-cost-availability","managed-cost-review"];
+const managedCostReady=async(env:Env,siteId:string)=>managedPointsReadAvailable(env,siteId)&&await managedCostHoldReviewReady(env);
+// Reason and reviewer identity are stored for audit, not exposed to the UI.
+function publicCostHold(h:ManagedCostHold){
+ return {receiptNonce:h.receiptNonce,userId:h.userId,commandId:h.commandId,cost:h.cost,state:h.state,createdAtMs:h.createdAtMs,updatedAtMs:h.updatedAtMs,...(h.decision?{decision:h.decision}:{})};
+}
 /** Read-only, redacted projection. A stored release is not proof of live chat
  * delivery or current provider grants; malformed storage is unknown, not off. */
 export async function readManagedViewerRewardsPolicy(env:Env,siteId:string){
@@ -75,7 +82,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
  // Reject legacy/private activation, credentials, overlays and private reward reservation
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve"].includes(action)&&request.method==="POST";
+  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve",...managedCostActions].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
@@ -87,6 +94,33 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
  try{
   proof=await managedLifecycleActor(request,env,siteId,user.id,true);
   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+  if(managedCostActions.includes(action)){
+   const url=new URL(request.url);
+   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search||!await managedCostReady(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
+   const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
+   const raw=await readBoundedManagedJson(request,2048);
+   if(raw===null)return error("INVALID_ORIGIN_OR_JSON",400);
+   let body:Record<string,unknown>;try{body=JSON.parse(raw);if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body)!==raw.trim())return error("INVALID_REQUEST",400);}catch{return error("INVALID_REQUEST",400);}
+   const exact=(keys:string[])=>Object.keys(body).length===keys.length&&keys.every(k=>Object.hasOwn(body,k));
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   if(action==="managed-cost-holds"){
+    if(!exact([]))return error("INVALID_REQUEST",400);
+    const holds=await listManagedCostHolds(env,siteId,proof!,Date.now(),100);
+    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+    return holds===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",holds:holds.map(publicCostHold)});
+   }
+   if(action==="managed-cost-availability"){
+    if(!exact(["userId"])||!validManagedPointsViewerId(body.userId))return error("INVALID_VIEWER_OR_ORIGIN",400);
+    const result=await readManagedCostAvailability(env,siteId,body.userId,proof!,Date.now());
+    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+    return result===null?error("COST_HOLDS_UNAVAILABLE",503):await protectedOk({scope:"site-managed-virtual-cost-holds",...result});
+   }
+   if(!exact(["receiptNonce","expectedUpdatedAtMs","decision","reason","confirm"])||body.confirm!==true||typeof body.receiptNonce!=="string"||! /^[0-9a-f]{64}$/.test(body.receiptNonce)||typeof body.expectedUpdatedAtMs!=="number"||!Number.isSafeInteger(body.expectedUpdatedAtMs)||body.expectedUpdatedAtMs<0||body.decision!=="confirmed_sent"&&body.decision!=="confirmed_not_sent"||typeof body.reason!=="string"||!body.reason.trim()||body.reason.length>320||[...body.reason.normalize("NFC").trim()].length>160||/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u.test(body.reason))return error("INVALID_COST_REVIEW",400);
+   const result=await resolveManagedCostHold(env,siteId,proof!,{receiptNonce:body.receiptNonce,expectedUpdatedAtMs:body.expectedUpdatedAtMs,decision:body.decision,reason:body.reason},Date.now());
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return result.ok?await protectedOk({scope:"site-managed-virtual-cost-holds",code:result.code,hold:publicCostHold(result.hold)}):error("COST_REVIEW_"+result.code.toUpperCase(),result.code==="invalid"?400:result.code==="not_ready"?403:409);
+  }
   if(action==="managed-points-read"){
    const url=new URL(request.url);
    if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/managed-points-read"||url.search||!managedPointsReadAvailable(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
@@ -193,7 +227,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),draftRevision:row?.draft_revision??0,draft:row?JSON.parse(row.draft_json):emptyDraft,
      broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,
      tenantOAuthRedirectConfigured:managedTenantOAuthRedirectConfigured(env,request),tenantOAuthRedirect:new URL("/api/integrations/twitch/callback",request.url).toString(),
-     managedPointsReadAvailable:managedPointsReadAvailable(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
+     managedPointsReadAvailable:managedPointsReadAvailable(env,siteId),managedCostHoldReviewReady:await managedCostReady(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
    }
    const bot=await env.DB.prepare("SELECT bot_user_id,bot_login,channel_id,status,last_validated_at,scopes_json FROM bot_connections WHERE site_id=?").bind(siteId).first<{bot_user_id:string;bot_login:string;channel_id:string;status:string;last_validated_at:string|null;scopes_json:string}>();
    const botScopes:unknown=JSON.parse(bot?.scopes_json??"[]");
@@ -208,7 +242,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const timerStates=await env.DB.prepare("SELECT s.timer_id,s.revision,s.next_due_at,s.last_processed_at,s.last_success_at,s.priority,(SELECT r.reason FROM chatbot_timer_runs r WHERE r.site_id=s.site_id AND r.timer_id=s.timer_id AND r.revision=s.revision ORDER BY r.created_at DESC LIMIT 1) AS last_reason FROM chatbot_timer_state s WHERE s.site_id=? ORDER BY s.timer_id").bind(siteId).all();
    const metrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_outbox WHERE site_id=? AND created_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
    const moderationMetrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_moderation_events WHERE site_id=? AND received_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
-   return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
+   return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),managedCostHoldReviewReady:await managedCostReady(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
   }
   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
   const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);

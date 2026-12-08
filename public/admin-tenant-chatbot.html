@@ -7,8 +7,9 @@
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=5">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=13"></script>
+  <script defer src="/assets/admin-tenant-chatbot.js?v=14"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
+  <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=13"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
@@ -160,6 +161,7 @@
       <button id="tenant-viewer-reward-toggle" type="button" disabled>Engedélyezés a piszkozatban</button>
       <p class="note">A kapcsoló csak a helyi piszkozatot változtatja. Külön mentés és jóváhagyott közös bot-kiadás kell; a tárolt kiadás nem élő Twitch-állapotjelentés.</p>
     </section>
+    <section id="managed-cost-hold-management" aria-label="Közös bot pontfoglalás ellenőrzése"></section>
     <section id="tenant-reward-management" aria-label="SANCI jutalomkezelés" data-available="false" data-revision=""></section>
   </section>
   <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>

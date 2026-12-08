@@ -307,6 +307,8 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-loyalty.test.mjs']
 # strictly review-only, explicit viewer opt-in and own community insight reads.
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0071_twitch_managed_cost_command_escrow.sql','scripts/d1/manual-migrations.json','scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs','wrangler.jsonc']
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-tenant-viewer-rewards-ui.test.mjs','tests/web013-live-activation-contract.test.js']
+EXACT_SOURCES['INT-011'] += ['scripts/pending/0072_twitch_managed_cost_hold_review.sql','src/core/twitch-managed-bot-cost-hold-review.ts','public/assets/admin-chatbot-cost-holds.js']
+EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-cost-holds-ui.test.mjs']
 
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.

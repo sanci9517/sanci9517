@@ -3,5 +3,10 @@
     "name": "0071_twitch_managed_cost_command_escrow.sql",
     "path": "scripts/pending/0071_twitch_managed_cost_command_escrow.sql",
     "sha256": "21ab289ac9c4871ab25f8f3cc0b5536e7365b597254af9c838e6e0302cbecfb5"
+  },
+  {
+    "name": "0072_twitch_managed_cost_hold_review.sql",
+    "path": "scripts/pending/0072_twitch_managed_cost_hold_review.sql",
+    "sha256": "bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"
   }
 ]
