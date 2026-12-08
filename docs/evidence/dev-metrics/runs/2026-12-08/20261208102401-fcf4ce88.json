@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208102401-fcf4ce88",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T10:24:01.204Z",
+  "finished_at": "2026-12-08T10:46:05.784Z",
+  "wall_seconds": 1325,
+  "paused_seconds": 0,
+  "measured_seconds": 1325,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant raid, signed managed virtual cost commands, regular moderation and held point projections; exact D1 RETURNING correction; deployed, real second tenant and cost flags remain open",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-seventh-production.md"
+  ],
+  "checks": "1057/1057 backend; WEB013 133/133; 93/93 hosted browser; 225/225 Helix; 615/615 chatbot; 1/1 Worker D1; 283-op Workerd SQL; F0 and smoke PASS; no live provider effects or D1 writes",
+  "started_revision": "d361befb50c44da5b2138a1aca3aea4a8c426f5c",
+  "finished_revision": "81dea7c1bc135d5dfcb0e9383b3fefb1f96dd5f7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
