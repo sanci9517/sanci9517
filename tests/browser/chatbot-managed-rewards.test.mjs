@@ -44,7 +44,7 @@ test('tenant reward editor uses same-origin exact catalog and historical resolut
  assert.equal(b.claim,'refunded');assert.equal(a.claim,undefined);
  assert.ok(await A.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'mobile no horizontal overflow');
  // Uncertain write: block all repeat mutation until fresh explicit list.
- a.fail=true;await A.panel.getByRole('button',{name:'Szerkesztés',exact:true}).click();await A.panel.locator('#tenant-reward-cost').fill('50');await A.panel.getByRole('button',{name:'Jutalom mentése',exact:true}).click();await A.panel.getByText(/Frissíts a mentés/).waitFor();assert.equal(await A.panel.getByRole('button',{name:'Jutalom mentése',exact:true}).isDisabled(),true);
+ a.fail=true;await A.panel.getByRole('button',{name:'Szerkesztés',exact:true}).click();await A.panel.locator('#tenant-reward-cost').fill('50');await A.panel.getByRole('button',{name:'Jutalom mentése',exact:true}).click();await A.panel.getByText(/Frissíts a mentés/).waitFor();const blockedSave=A.panel.locator('button').filter({hasText:'Jutalom mentése'});assert.equal(await blockedSave.isHidden(),true);assert.equal(await blockedSave.isDisabled(),true);assert.equal(await A.panel.getByRole('button',{name:'Jutalmak frissítése'}).isEnabled(),true);
  a.fail=false;await A.panel.getByRole('button',{name:'Jutalmak frissítése'}).click();await A.panel.getByText('alpha private',{exact:true}).waitFor();
  // In-flight result from previous authorization may not repopulate DOM.
  let release;a.hold=new Promise(r=>release=r);await A.panel.getByRole('button',{name:'Jutalmak frissítése'}).click();await A.page.evaluate(()=>document.dispatchEvent(new CustomEvent('chatbot-workspace-invalidated')));release();await A.page.waitForTimeout(100);
