@@ -258,3 +258,29 @@ test('public readiness requires current signed bot binding even when legacy ID i
  assert.equal((await read({COMMUNITY_TWITCH_BROADCASTER_ID:'999'})).state,'paused');
  assert.equal((await read({})).streamState,'unknown');
 });
+
+test('targeted community queue proof matches only current exact own viewer projection and fails upon rank/role/round epoch changes',async t=>{
+ const {db,sql}=setup(t);
+ const {readTargetedCommunityQueue,targetedCommunityQueueFence}=await import('../src/core/community-participation.ts');
+ await insertRound(db,site,'target','a','game',false,'private title','private rules',now+50000,now,{capacity:1,required_role:'subscriber'});
+ await insertRound(db,site2,'peer','a','game',false,'Other','',null,now);
+ await openRound(db,site,'target',now+1);await openRound(db,site2,'peer',now+1);
+ sql.prepare("INSERT INTO community_entries VALUES('target','1','other-hidden','waiting',?,?)").run(now+2,now+2);
+ sql.prepare("INSERT INTO community_entries VALUES('target','2','viewer-hidden','waiting',?,?)").run(now+3,now+3);
+ const at=now+4,read=(siteId=site,round='target',badges=['subscriber'])=>readTargetedCommunityQueue(db,siteId,'400',round,'2',badges,at);
+ assert.equal(await read(site2),null);assert.equal(await read(site,'peer'),null);assert.equal(await read(site,'target',[]),null);
+ const proof=await read();assert.equal(proof.state.position,2);assert.equal(proof.state.queue.waitlistCount,1);
+ assert.doesNotMatch(JSON.stringify(proof),/other-hidden|viewer-hidden|private title|private rules/);
+ const matches=async p=>{const fence=targetedCommunityQueueFence(p,at);return !!await db.prepare("SELECT 1 WHERE "+fence.sql).bind(...fence.args).first();};
+ assert.equal(await matches(proof),true);assert.equal(await matches({...proof}),false);
+ sql.prepare("UPDATE community_entries SET status='called' WHERE round_id='target' AND participant_id='1'").run();
+ assert.equal(await matches(proof),false);
+ const next=await read();assert.equal(next.state.position,1);assert.equal(await matches(next),true);
+ sql.prepare("UPDATE community_round_options SET required_role='vip' WHERE round_id='target'").run();
+ assert.equal(await matches(next),false);assert.equal(await read(),null);
+ const vip=await read(site,'target',['vip']);assert.equal(await matches(vip),true);
+ sql.prepare("UPDATE community_rounds SET opened_at=opened_at+1 WHERE id='target'").run();
+ assert.equal(await matches(vip),false);
+ await closeRound(db,site,'target',at+1);
+ assert.equal(await matches(vip),false);assert.equal(await read(site,'target',['vip']),null);
+});

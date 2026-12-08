@@ -9,6 +9,7 @@
  */
 import type { ChatbotConfig } from "./chatbot-commands";
 import { normalizeTwitchChatMessage } from "./twitch-chat-message";
+import { exactChatbotStreamTitle } from "./chatbot-stream-title";
 
 const DAY_MS = 86_400_000;
 const MIN_TIME = Date.UTC(2000, 0, 1);
@@ -40,6 +41,7 @@ export type ChatbotTimer = {
   livePolicy: "always" | "live-only" | "offline-only";
   channelId: string | null;
   gameIds: string[];
+  titleEquals?: string; // exact raw current live title; omitted for compatibility
   quietHours: { startMinute: number; endMinute: number } | null;
   activity: { windowSeconds: number; minMessages: number; minContributors: number } | null;
   cooldownSeconds: number;
@@ -57,6 +59,7 @@ export type ChatbotTimerRunContext = {
   channelId: string;
   liveState: "live" | "offline" | "unknown";
   gameId?: string | null;
+  titleExact?: string | null;
   activity?: { observedAt: number; windowSeconds: number; messageCount: number; distinctContributors: number };
   lastProcessedScheduledAt?: number | null;
   lastSuccessAt?: number | null;
@@ -69,7 +72,7 @@ export type ChatbotTimerRunContext = {
 export type ChatbotTimerSkipReason =
   | "invalid-context" | "disabled" | "paused" | "revision-mismatch" | "channel-mismatch"
   | "before-start" | "ended" | "not-due" | "already-processed" | "stale-occurrence"
-  | "quiet-hours" | "live-required" | "offline-required" | "game-offline-conflict" | "game-unavailable" | "game-mismatch"
+  | "quiet-hours" | "live-required" | "offline-required" | "game-offline-conflict" | "game-unavailable" | "game-mismatch" | "title-offline-conflict" | "title-unavailable" | "title-mismatch"
   | "activity-unavailable" | "insufficient-messages" | "insufficient-contributors"
   | "cooldown" | "rate-limited" | "budget-unavailable" | "budget-exhausted" | "invalid-rotation";
 export type ChatbotTimerDecision = {
@@ -129,6 +132,9 @@ export function validateChatbotTimerRuntimeReferences(timers: readonly ChatbotTi
     if (!timer.enabled) continue;
     if (timer.gameIds.length && timer.livePolicy === "offline-only") {
       return { ok: false, timerId: timer.id, itemId: timer.rotation.items[0].id, reason: "game-offline-conflict" };
+    }
+    if (timer.titleEquals !== undefined && timer.livePolicy === "offline-only") {
+      return { ok:false, timerId:timer.id, itemId:timer.rotation.items[0].id, reason:"title-offline-conflict" };
     }
     for (const item of timer.rotation.items) {
       const result = resolveChatbotTimerMessage(timer, item, commands);
@@ -280,7 +286,7 @@ function normalizeRotation(value: unknown): ChatbotTimerRotation | null {
 export function normalizeChatbotTimer(value: unknown): ChatbotTimer | null {
   if (!record(value) || !keysOnly(value, [
     "id", "revision", "enabled", "timezone", "schedule", "startAt", "endAt", "livePolicy", "channelId",
-    "gameIds", "quietHours", "activity", "cooldownSeconds", "maxLatenessSeconds", "priority", "rotation",
+    "gameIds", "titleEquals", "quietHours", "activity", "cooldownSeconds", "maxLatenessSeconds", "priority", "rotation",
   ]) || !identifier(value.id) || !int(value.revision, 1, 2_147_483_647) || typeof value.enabled !== "boolean" ||
     typeof value.timezone !== "string" || !formatter(value.timezone)) return null;
   const schedule = normalizeSchedule(value.schedule), rotation = normalizeRotation(value.rotation);
@@ -294,6 +300,8 @@ export function normalizeChatbotTimer(value: unknown): ChatbotTimer | null {
   if (channelId !== null && !twitchId(channelId)) return null;
   const gameIds = value.gameIds === undefined ? [] : value.gameIds;
   if (!Array.isArray(gameIds) || gameIds.length > 16 || !Array.from(gameIds).every(twitchId) || new Set(gameIds).size !== gameIds.length) return null;
+  const titleEquals=value.titleEquals===undefined?undefined:exactChatbotStreamTitle(value.titleEquals);
+  if(titleEquals===null)return null;
   let quietHours: ChatbotTimer["quietHours"] = null;
   if (value.quietHours != null) {
     const q = value.quietHours;
@@ -314,7 +322,7 @@ export function normalizeChatbotTimer(value: unknown): ChatbotTimer | null {
   if (!int(cooldownSeconds, 0, CHATBOT_TIMER_LIMITS.maxIntervalSeconds) ||
       !int(maxLatenessSeconds, 0, CHATBOT_TIMER_LIMITS.maxLatenessSeconds) || !int(priority, 0, 100)) return null;
   return { id: value.id, revision: value.revision, enabled: value.enabled, timezone: value.timezone, schedule, startAt, endAt,
-    livePolicy, channelId, gameIds: [...gameIds], quietHours, activity, cooldownSeconds, maxLatenessSeconds, priority, rotation };
+    livePolicy, channelId, gameIds: [...gameIds], ...(titleEquals!==undefined?{titleEquals}:{}), quietHours, activity, cooldownSeconds, maxLatenessSeconds, priority, rotation };
 }
 
 function occurrence(time: number): ChatbotTimerOccurrence { return { scheduledAt: time, occurrenceKey: `occ-${time}` }; }
@@ -457,11 +465,17 @@ export function decideChatbotTimerRun(timer: ChatbotTimer, ctx: ChatbotTimerRunC
   if (info.latenessSeconds === null || ctx.now - due.scheduledAt > t.maxLatenessSeconds * 1000) return skip("stale-occurrence");
   if (inQuietHours(t, ctx.now) || inQuietHours(t, due.scheduledAt)) return skip("quiet-hours");
   if (t.gameIds.length && t.livePolicy === "offline-only") return skip("game-offline-conflict");
+  if (t.titleEquals!==undefined && t.livePolicy==="offline-only") return skip("title-offline-conflict");
   if (t.livePolicy === "live-only" && ctx.liveState !== "live") return skip("live-required");
   if (t.livePolicy === "offline-only" && ctx.liveState !== "offline") return skip("offline-required");
   if (t.gameIds.length) {
     if (ctx.liveState !== "live" || !twitchId(ctx.gameId)) return skip("game-unavailable");
     if (!t.gameIds.includes(ctx.gameId)) return skip("game-mismatch");
+  }
+  if(t.titleEquals!==undefined){
+    const title=exactChatbotStreamTitle(ctx.titleExact);
+    if(ctx.liveState!=="live"||title===null)return skip("title-unavailable");
+    if(title!==t.titleEquals)return skip("title-mismatch");
   }
   if (t.activity) {
     const a = ctx.activity;
@@ -495,7 +509,7 @@ export function decideChatbotTimerRun(timer: ChatbotTimer, ctx: ChatbotTimerRunC
 export const CHATBOT_MANAGED_TIMER_SPACING_MS = 50_000;
 const PREVIEW_DAYS = 7, PREVIEW_PER_TIMER = 4, PREVIEW_MAX_TIMERS = 30, PREVIEW_CALENDAR_PAGE_SIZE = 10;
 export type ChatbotTimerPreviewCondition = "disabled" | "quiet-hours" | "live-required" | "offline-required" |
-  "game-offline-conflict" | "game-unavailable" | "activity-unavailable";
+  "game-offline-conflict" | "game-unavailable" | "title-offline-conflict" | "title-unavailable" | "activity-unavailable";
 export type ChatbotTimerSchedulePreview = { ok: false; reason: "invalid-context" | "invalid-timers" } | {
   ok: true; simulationOnly: true; generatedAt: number; horizonUntil: number;
   perTimerLimit: number; spacingSeconds: number; liveSample: ChatbotTimerRunContext["liveState"];
@@ -551,6 +565,7 @@ export function previewChatbotTimerSchedule(raw: readonly ChatbotTimer[], now: n
     if (t.livePolicy==="live-only" && liveSample!=="live") reasons.push("live-required");
     if (t.livePolicy==="offline-only" && liveSample!=="offline") reasons.push("offline-required");
     if (t.gameIds.length) reasons.push(t.livePolicy==="offline-only"?"game-offline-conflict":"game-unavailable");
+    if (t.titleEquals!==undefined) reasons.push(t.livePolicy==="offline-only"?"title-offline-conflict":"title-unavailable");
     if (t.activity) reasons.push("activity-unavailable");
     return reasons;
   }

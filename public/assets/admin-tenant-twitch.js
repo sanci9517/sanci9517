@@ -4,7 +4,7 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const main=$('twitch-management'),refresh=$('twitch-refresh'),status=$('twitch-status');
-  let raidSnapshot=null,raidCancelSnapshot=null,shoutoutSnapshot=null,policySnapshot=null,pinnedSnapshot=null,identitySnapshot=null,liveSnapshot=null,vodSnapshot=null,adSnapshot=null;
+  let raidSnapshot=null,raidCancelSnapshot=null,chatDeleteSnapshot=null,shoutoutSnapshot=null,policySnapshot=null,pinnedSnapshot=null,identitySnapshot=null,liveSnapshot=null,vodSnapshot=null,adSnapshot=null;
   const scope={broadcast:'channel:manage:broadcast',followers:'moderator:read:followers',subscriptions:'channel:read:subscriptions',goals:'channel:read:goals'};
   const formatCount=new Intl.NumberFormat('hu-HU');
   const dateFormat=new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'short'});
@@ -28,6 +28,7 @@
     'own-blocks':['account-read?kind=blocked-users',['user:read:blocked_users','user:manage:blocked_users'],true],
     'content-labels':['catalog-read?kind=content-labels',[]],
     cheermotes:['catalog-read?kind=cheermotes',[]],
+    'moderated-directory':['moderated-channels?kind=directory',['user:read:moderated_channels'],true],
     'followed-channels':['catalog-read?kind=followed-channels',['user:read:follows'],true],
     'followed-streams':['catalog-read?kind=followed-streams',['user:read:follows'],true],
     'bits-leaderboard':['community-insights?kind=bits-leaderboard',['bits:read']],
@@ -39,6 +40,7 @@
   const extraCursor=new Map();let donationCampaignId=null;
   const cursorValue=value=>typeof value==='string'&&value.length>0&&value.length<=4096&&!/[\u0000-\u001f\u007f]/u.test(value);
   const tools={
+    eventsub:['eventsub',[]],
     polls:['polls?first=10',alternatives('channel','polls')],predictions:['predictions?first=10',alternatives('channel','predictions')],
     'channel-points':['channel-points',alternatives('channel','redemptions')],
     'chat-settings':['chat-settings',alternatives('moderator','chat_settings')],chatters:['chatters',['moderator:read:chatters']],ads:['ads',['channel:read:ads']],
@@ -56,6 +58,7 @@
   const chatWriteEnabled=main.dataset.twitchChatWriteReady==='enabled',mediaWriteEnabled=main.dataset.twitchMediaWriteReady==='enabled';
   const policyWriteEnabled=extraReadEnabled&&writeEnabled&&nativeSettingsEnabled;
   const raidEnabled=extraReadEnabled&&mediaWriteEnabled,raidScope='channel:manage:raids';
+  const chatDeleteEnabled=extraReadEnabled&&chatWriteEnabled;
   const shoutoutEnabled=extraReadEnabled&&chatWriteEnabled,shoutoutScope='moderator:manage:shoutouts';
   const pinnedWriteEnabled=extraReadEnabled&&chatWriteEnabled&&main.dataset.twitchPinnedWriteReady==='enabled';
   const chatWriteScopes={send:'user:write:chat',pin:'moderator:manage:chat_messages',announcement:'moderator:manage:announcements'},mediaScopes={snooze:'channel:manage:ads',commercial:'channel:edit:commercial',marker:scope.broadcast,clip:'clips:edit',vod:'channel:manage:clips'};
@@ -64,7 +67,7 @@
   function syncControls(){refresh.disabled=busy;for(const key of Object.keys(tools)){$(key+'-refresh').disabled=busy;if(tools[key][2])$(key+'-next').disabled=busy||!extraCursor.has(key);}
     for(const id of writeControls)$(id).disabled=busy||!writeEnabled||!broadcastSnapshot||!verifiedRecord;
     $('twitch-oauth-fields').disabled=busy||!oauthEnabled||!consentRecord;$('twitch-oauth-submit').disabled=busy||!oauthEnabled||!consentRecord;
-    syncNativeControls();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();syncShoutoutControls();syncRaidControls();syncAutoModCheckControls();syncPolicyControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
+    syncNativeControls();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();syncShoutoutControls();syncRaidControls();syncChatDeleteControls();syncAutoModCheckControls();syncPolicyControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
   }
   function begin(){busy=true;syncControls();return ++epoch;}
   function finish(observedEpoch){if(observedEpoch===epoch){busy=false;syncControls();}}
@@ -111,7 +114,7 @@
   const emptyHosts=['connection-details','connection-scopes','broadcast-details','live-details','schedule-items','insight-metrics','insight-goals','insight-videos','insight-clips'];
   function clear(){window.dispatchEvent?.(new Event('twitch-context-invalidated'));extraCursor.clear();donationCampaignId=null;for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
     for(const key of Object.keys(tools)){$(key+'-items').replaceChildren();setState(key+'-state','Még nincs lekérés.');}
-    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();resetShoutout();resetRaid();resetAutoModCheck();resetPolicy();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
+    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();resetShoutout();resetRaid();resetChatDelete();resetAutoModCheck();resetPolicy();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
 
   function noData(message,kind='warning'){for(const id of ['broadcast-state','live-state','schedule-state','insights-state'])setState(id,message,kind);}
   function normalizeConnection(data){
@@ -365,6 +368,20 @@
           card(host,item.name,lines);
         },20);break;
       }
+      case 'eventsub':{
+        const types=new Set(['stream.online','stream.offline','channel.update']);
+        if(!data||typeof data.webhookConfigured!=='boolean'||typeof data.truncated!=='boolean'||!Array.isArray(data.subscriptions)||data.subscriptions.length>1000||!Array.isArray(data.events)||data.events.length>100||!Array.isArray(data.blockedByOtherCallbackTypes)||data.blockedByOtherCallbackTypes.some(t=>!types.has(t)))invalid();
+        card(host,'Saját EventSub-lekérés',[data.webhookConfigured?'Webhook konfigurálva':'Webhook nincs konfigurálva',data.truncated?'Részleges előfizetéslista':'Előfizetési pillanatfelvétel',...(data.blockedByOtherCallbackTypes.length?['Más callback miatt blokkolt típusok: '+data.blockedByOtherCallbackTypes.join(', ')]:[])]);
+        for(const row of data.subscriptions){if(!row||!types.has(row.type)||!boundedText(row.status,128)||!boundedText(row.version,16)||!communityDate(row.createdAt)||!['webhook','conduit'].includes(row.transportMethod)||row.managedByThisSite!==true)invalid();card(host,row.type,['Verzió: '+row.version,'Állapot: '+row.status,'Létrehozva: '+date(row.createdAt),row.transportMethod,'A webhelyhez kezelt']);}
+        if(!data.subscriptions.length)host.append(node('p','Nincs listázott előfizetés.','note'));
+        for(const row of data.events){if(!row||!types.has(row.type)||!communityDate(row.occurredAt)||!communityDate(row.receivedAt))invalid();card(host,'Tárolt esemény: '+row.type,['Esemény: '+date(row.occurredAt),'Beérkezés: '+date(row.receivedAt)]);}
+        if(!data.events.length)host.append(node('p','Nincs tárolt esemény.','note'));
+        partial=data.truncated;break;
+      }
+      case 'moderated-directory':listPage(host,data?.items,100,data?.nextCursor,item=>{
+        if(typeof item.id!=='string'||!/^\d{1,32}$/u.test(item.id)||typeof item.login!=='string'||!/^[A-Za-z0-9_]{1,25}$/u.test(item.login)||!present(item.name)||item.name.length>200)invalid();
+        card(host,item.name,['@'+item.login]);
+      },100);break;
       case 'own-markers':listPage(host,data?.items,1000,data?.nextCursor,item=>{
         if(typeof item.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/u.test(item.id)||typeof item.videoId!=='string'||!/^\d{1,32}$/u.test(item.videoId)||!validCount(item.positionSeconds)||typeof item.description!=='string'||item.description.length>512||!communityDate(item.createdAt))invalid();
         const seconds=item.positionSeconds,offset=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
@@ -479,7 +496,7 @@
   const exactFields=(actual,expected)=>Array.isArray(actual)&&actual.length===expected.length&&new Set(actual).size===expected.length&&expected.every(f=>actual.includes(f));
   async function mutateNative(action,method,payload,summary,validate,snapshot,required,statusId,available=nativeAvailable){
     if(busy||!available(snapshot,required)){setState(statusId,'A szükséges friss adat vagy Twitch-engedély hiányzik. Kérj új lekérést.','error');syncControls();return;}
-    const allowed={'schedule':['POST','PATCH','DELETE'],'schedule-vacation':['POST'],'chat-settings':['PATCH'],polls:['POST'],predictions:['POST'],'channel-points':['POST'],'moderation-bans':['POST'],'moderation-controls':['POST'],'moderation-blocked-terms':['POST','DELETE'],'unban-requests':['PATCH'],'channel-roles':['POST','DELETE'],'chat-message':['POST'],'chat-announcement':['POST'],'pinned-chat-actions':['POST'],shoutout:['POST'],raid:['POST'],'channel-policy-update':['POST'],ads:['POST'],commercial:['POST'],markers:['POST'],clips:['POST'],'vod-clips':['POST']};if(!Object.hasOwn(allowed,action)||!allowed[action].includes(method))return;
+    const allowed={'schedule':['POST','PATCH','DELETE'],'schedule-vacation':['POST'],'chat-settings':['PATCH'],polls:['POST'],predictions:['POST'],'channel-points':['POST'],'moderation-bans':['POST'],'moderation-controls':['POST'],'moderation-blocked-terms':['POST','DELETE'],'unban-requests':['PATCH'],'channel-roles':['POST','DELETE'],'chat-message':['POST'],'chat-announcement':['POST'],'pinned-chat-actions':['POST'],'chat-delete':['POST'],shoutout:['POST'],raid:['POST'],'channel-policy-update':['POST'],ads:['POST'],commercial:['POST'],markers:['POST'],clips:['POST'],'vod-clips':['POST']};if(!Object.hasOwn(allowed,action)||!allowed[action].includes(method))return;
     const record=verifiedRecord,expectedBroadcasterId=record.connection.account.id;
     if(!window.confirm(summary+'\nSaját csatorna: '+record.connection.account.name+'\nBiztosan jóváhagyod?'))return;
     const observedEpoch=begin();clear();noData('A módosítás után új lekérés szükséges.');setState('connection-state','A kapcsolat újraellenőrzése folyamatban.');setState('twitch-status','Módosítás előtti ellenőrzés…');setState(statusId,'Módosítás előtti ellenőrzés…');
@@ -501,6 +518,7 @@
         if(response.status===429&&answer?.error?.code==='TWITCH_EXTRA_RATE_LIMITED')knownFailure='A Twitch elutasította a kérést a műveleti korlát miatt.';
       }
       if(action==='shoutout'&&response.status===409&&answer?.error?.code==='TWITCH_SHOUTOUT_PRECONDITION_FAILED')knownFailure='A célpont megváltozott, vagy aktív a megosztott chat. A szolgáltatói ajánlás nem indult el.';
+      if(action==='chat-delete'&&response.status===409&&answer?.error?.code==='TWITCH_CHAT_DELETE_PRECONDITION_FAILED')knownFailure='Aktív megosztott chat. A szolgáltatói törlés nem indult el.';
       if(action==='pinned-chat-actions'&&response.status===409&&answer?.error?.code==='TWITCH_PINNED_CHAT_PRECONDITION_FAILED')knownFailure='A kitűzött üzenet állapota megváltozott, vagy aktív a megosztott chat. A szolgáltatói módosítás nem indult el.';
       if(action==='channel-policy-update'&&response.status===409&&answer?.error?.code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')knownFailure='A csatornabeállítások megváltoztak vagy a kiválasztott érték már érvényes. Szolgáltatói módosítás nem indult el.';
       const outcome=response.ok&&answer?.ok===true&&validate(answer.data);if(!outcome)throw Error('unconfirmed');
@@ -641,6 +659,37 @@
     if(busy||!raidEnabled)return;
     if(!raidCancelAvailable(raidCancelSnapshot)){setState('raid-cancel-state','Friss saját kapcsolat és a pontos RAID TÖRLÉSE megerősítés kell.','error');syncControls();return;}
     return mutateNative('raid','POST',{action:'cancel-raid',confirmation:raidCancelPhrase},'A saját csatornádon éppen függő BÁRMELY raid leállítása. Nem egy korábbi célpont leállítása.',data=>data?.ok===true&&data.status==='canceled'&&outcome('A Twitch visszaigazolta a függő raid leállítását.'),raidCancelSnapshot,raidScope,'raid-cancel-state',raidCancelAvailable);
+  }
+  const chatDeleteScope=chatWriteScopes.pin,chatClearPhrase='CHAT TÖRLÉSE';
+  const chatDeleteId=()=>{const value=$('chat-delete-message-id').value;return /^[A-Za-z0-9_-]{1,128}$/u.test(value)?value:null;};
+  const chatDeleteFresh=snapshot=>chatDeleteEnabled&&nativeAvailable(snapshot,chatDeleteScope);
+  function resetChatDelete(){chatDeleteSnapshot=null;$('chat-delete-message-id').value='';$('chat-clear-confirmation').value='';$('chat-delete-account').textContent='';setState('chat-delete-state','Előbb ellenőrizd a saját Twitch-csatornát.');}
+  function syncChatDeleteControls(){const available=!busy&&chatDeleteFresh(chatDeleteSnapshot);$('chat-delete-verify').disabled=busy||!chatDeleteEnabled;for(const id of ['chat-delete-fields','chat-clear-fields'])$(id).disabled=!available;$('chat-delete-submit').disabled=!available||!chatDeleteId();$('chat-clear-submit').disabled=!available||$('chat-clear-confirmation').value!==chatClearPhrase;}
+  async function verifyChatDelete(){
+    if(busy||!chatDeleteEnabled)return;
+    const observedEpoch=begin();resetChatDelete();setState('chat-delete-state','Saját kapcsolat ellenőrzése…');
+    try{
+      const current=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
+      if(verifiedRecord&&!sameAccount(verifiedRecord,current)){invalidateView('A Twitch-kapcsolat vagy az engedély megváltozott.');setState('chat-delete-state','A kapcsolat megváltozott. Ellenőrizd újra.','error');return;}
+      if(!connected(current)){clear();renderConnection(current);prepareConsent(current);setState('chat-delete-state','Nincs ellenőrzött saját Twitch-kapcsolat.');return;}
+      renderConnection(current);acceptVerified(current);prepareConsent(current);
+      if(!current.scopes.includes(chatDeleteScope)){setState('chat-delete-state','Hiányzó Twitch-engedély: '+chatDeleteScope,'warning');return;}
+      chatDeleteSnapshot={record:verifiedRecord,at:Date.now()};$('chat-delete-account').textContent='Saját csatorna: '+text(current.connection.account.name,120)+' · Twitch ID: '+current.connection.account.id;
+      setState('chat-delete-state','Saját kapcsolat ellenőrizve. Az üzenet vagy a teljes chat tartalma itt nem igazolható.','ready');
+    }catch{if(observedEpoch!==epoch)return;invalidateView('A Twitch-kapcsolat nem igazolható.');setState('chat-delete-state','A kapcsolat nem igazolható.','error');}
+    finally{finish(observedEpoch);}
+  }
+  function submitChatDelete(clearAll){
+    if(busy||!chatDeleteFresh(chatDeleteSnapshot))return;
+    const messageId=chatDeleteId();if(clearAll?$('chat-clear-confirmation').value!==chatClearPhrase:!messageId)return;
+    const payload=clearAll?{action:'clear-chat',confirmation:chatClearPhrase}:{action:'delete-message',messageId};
+    const summary=clearAll?'A saját csatornád TELJES chatjének törlése, minden üzenet. Ez nem vonható vissza.':'Egyetlen chatüzenet törlése. Pontos üzenetazonosító: '+messageId+'. Ez nem vonható vissza.';
+    return mutateNative('chat-delete','POST',payload,summary,data=>data?.ok===true,chatDeleteSnapshot,chatDeleteScope,'chat-delete-state',chatDeleteFresh);
+  }
+  function bindChatDelete(){
+    $('chat-delete-panel').hidden=!chatDeleteEnabled;resetChatDelete();if(!chatDeleteEnabled)return;
+    $('chat-delete-verify').addEventListener('click',verifyChatDelete);$('chat-delete-submit').addEventListener('click',()=>submitChatDelete(false));$('chat-clear-submit').addEventListener('click',()=>submitChatDelete(true));
+    for(const id of ['chat-delete-message-id','chat-clear-confirmation'])for(const event of ['input','change'])$(id).addEventListener(event,syncChatDeleteControls);
   }
   function bindRaid(){
     $('raid-panel').hidden=!raidEnabled;resetRaid();if(!raidEnabled)return;
@@ -987,12 +1036,12 @@
     return mediaWrite('vod-clips',{vodId:v.id,title,duration,vodOffset},'Klipkérés a saját archív adásból: '+v.title+'\nKlip címe: '+title+'\nKlip kezdete: '+Number((vodOffset-duration).toFixed(1))+' mp; vége: '+vodOffset+' mp.',data=>validClip(data?.clip,duration)&&data.clip.vodId===v.id&&data.clip.vodOffset===vodOffset&&outcome('A Twitch elfogadta a VOD-klipkérést. A feldolgozás és a közzététel nem igazolt.'),vodSnapshot,mediaScopes.vod,id);}
   function bindChatMedia(){for(const [id,fn] of [['chat-message-form',sendChat],['chat-announcement-form',sendAnnouncement],['commercial-form',startCommercial],['marker-form',createMarker],['live-clip-form',createLiveClip],['vod-clip-form',createVodClip]])$(id).addEventListener('submit',e=>{e.preventDefault();return fn();});$('ads-snooze-submit').addEventListener('click',snoozeAd);$('vod-clip-select').addEventListener('change',onVodSelect);$('chat-message-pin').addEventListener('change',syncControls);resetChatMedia();}
   const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read',extraReadEnabled?'Moderátorok, tiltások és AutoMod próba':'Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];
-  if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai'],['user:read:broadcast','Saját adásmarkerek (csak olvasás)'],['user:read:blocked_users','Saját fiók blokklistája (csak olvasás)'],['user:read:follows','Követett csatornák és élő adások (csak olvasás)'],['bits:read','Bits ranglista és Power-upok'],['channel:read:charity','Aktív jótékonysági kampány és adományösszegek'],['channel:read:hype_train','Hype Train állapot']);
+  if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai'],['user:read:broadcast','Saját adásmarkerek (csak olvasás)'],['user:read:blocked_users','Saját fiók blokklistája (csak olvasás)'],['user:read:follows','Követett csatornák és élő adások (csak olvasás)'],['user:read:moderated_channels','Moderátori csatornák (csak olvasás)'],['bits:read','Bits ranglista és Power-upok'],['channel:read:charity','Aktív jótékonysági kampány és adományösszegek'],['channel:read:hype_train','Hype Train állapot']);
   if(interactionWriteEnabled)consentOptions.push([pollScope,'Szavazás kezelése (írási jogosultság)'],[predictionScope,'Tippek kezelése (írási jogosultság)']);
   if(pointsWriteEnabled)consentOptions.push([pointsScope,'Csatornapontos jutalmak és beváltások kezelése (írási jogosultság)']);
   if(nativeSettingsEnabled)consentOptions.push([scheduleScope,'Műsorrend módosítása (írási jogosultság)'],[chatSettingsScope,'Chatbeállítás módosítása (írási jogosultság)']);
   if(moderationWriteEnabled)consentOptions.push([modScopes.ban,'Tiltások kezelése'],[modScopes.automod,'AutoMod módosítása'],[modScopes.shield,'Shield Mode módosítása'],[modScopes.warn,'Figyelmeztetések küldése'],[modScopes.terms,'Letiltott kifejezések kezelése'],[modScopes.unban,'Feloldási kérelmek elbírálása'],[modScopes.moderators,'Moderátorok kezelése'],[modScopes.vips,'VIP-tagok kezelése']);
-  if(chatWriteEnabled)consentOptions.push([chatWriteScopes.send,'Chatüzenet küldése'],[chatWriteScopes.pin,'Chatüzenet kitűzése'],[chatWriteScopes.announcement,'Chatbejelentés küldése']);
+  if(chatWriteEnabled)consentOptions.push([chatWriteScopes.send,'Chatüzenet küldése'],[chatWriteScopes.pin,chatDeleteEnabled?'Chatüzenet kitűzése és törlése':'Chatüzenet kitűzése'],[chatWriteScopes.announcement,'Chatbejelentés küldése']);
   if(raidEnabled)consentOptions.push([raidScope,'Raid indítása és függő raid leállítása (nézőket érintő írási művelet)']);
   if(shoutoutEnabled)consentOptions.push([shoutoutScope,'Másik csatorna ajánlása (Shoutout; nyilvános írási művelet)']);
   if(mediaWriteEnabled)consentOptions.push([mediaScopes.snooze,'Reklám halasztása'],[mediaScopes.commercial,'Reklám indítása'],[mediaScopes.clip,'Élő klip létrehozása'],[mediaScopes.vod,'Klip létrehozása archív adásból']);
@@ -1027,7 +1076,7 @@
   $('broadcast-write-panel').hidden=!writeEnabled;$('twitch-oauth-panel').hidden=!oauthEnabled;$('twitch-oauth-unavailable').hidden=oauthEnabled;
   for(const key of Object.keys(tools)){$(key+'-refresh').addEventListener('click',()=>readTool(key));if(tools[key][2])$(key+'-next').addEventListener('click',()=>{if(extraCursor.has(key))return readTool(key,extraCursor.get(key));});}
   for(const field of ['title','tags'])$('broadcast-'+field+'-form').addEventListener('submit',e=>{e.preventDefault();return writeBroadcast(field);});
-  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindInteractions();bindModeration();bindChatMedia();bindAutoModCheck();bindPolicy();bindShoutout();bindRaid();syncControls();
+  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindInteractions();bindModeration();bindChatMedia();bindAutoModCheck();bindPolicy();bindShoutout();bindRaid();bindChatDelete();syncControls();
   refresh.addEventListener('click',load);
   // Prevent a cached private snapshot from appearing before the restored
   // document checks its session. Incrementing the epoch also fences late reads.

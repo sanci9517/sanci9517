@@ -211,7 +211,7 @@ function timerFence(t:TimerRow){
 }
 function decision(row:ManagedDueTimer,now:number,random:number,stream?:ChatbotStreamContext,provisional=false){
  const evidence=stream&&isFreshChatbotStreamContext(stream,now)?stream:undefined;
- return decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):managedTimerLocalPolicy(row.timer),{now,activeRevision:row.activation.draftRevision,killSwitch:false,channelId:row.activation.registration.channelUserId,liveState:evidence?.liveState??"unknown",gameId:evidence?.gameId??null,
+ return decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):managedTimerLocalPolicy(row.timer),{now,activeRevision:row.activation.draftRevision,killSwitch:false,channelId:row.activation.registration.channelUserId,liveState:evidence?.liveState??"unknown",gameId:evidence?.gameId??null,titleExact:evidence?.titleExact??null,
  lastProcessedScheduledAt:row.lastProcessedAt,lastSuccessAt:row.lastSuccessAt,rotationState:row.rotationState,remainingMessages:1,random});
 }
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");

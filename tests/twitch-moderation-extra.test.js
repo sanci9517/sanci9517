@@ -127,6 +127,10 @@ test("Moderated channels derives user from broadcaster, projects safe fields and
   assert.equal(normalizeTwitchModeratedChannelsCursor(null), null);
   globalThis.fetch = async () => Response.json({ data: [{ broadcaster_id: "123", broadcaster_login: "owner", broadcaster_name: "Owner" }] });
   await assert.rejects(readTwitchModeratedChannels(input), { message: "TWITCH_MODERATION_EXTRA_INVALID_RESPONSE" });
+  globalThis.fetch = async () => Response.json({ data: Array(2).fill({ broadcaster_id: "456", broadcaster_login: "some_channel", broadcaster_name: "Some Channel" }) });
+  await assert.rejects(readTwitchModeratedChannels(input), { message: "TWITCH_MODERATION_EXTRA_INVALID_RESPONSE" });
+  globalThis.fetch = async () => Response.json({ data: [], private: "x".repeat(1_048_576) });
+  await assert.rejects(readTwitchModeratedChannels(input), { message: "TWITCH_MODERATION_EXTRA_INVALID_RESPONSE" });
   globalThis.fetch = async () => Response.json({ data: [], pagination: { cursor } });
   await assert.rejects(readTwitchModeratedChannels({ ...input, cursor }), { message: "TWITCH_MODERATION_EXTRA_INVALID_RESPONSE" });
 });

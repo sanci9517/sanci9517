@@ -257,16 +257,16 @@ test("0060 recovered connection requires separate current command and timer rele
  assert.equal((await run(env,now+60000)).sent,0);assert.equal(sendCount(calls),1);noPrivateRows(sqlite);
 });
 
-function timerStreamReader(t,db,{sample=()=>({live:true,gameId:"123"}),clock=()=>now}={}){
+function timerStreamReader(t,db,{sample=()=>({live:true,gameId:"123"}),clock=()=>now,broadcasters=["100"]}={}){
  const calls=[],original=creatorLiveReader.read;
  const reader=createCreatorLiveReader({now:clock,fetchImpl:async(url,input)=>{
   const u=new URL(url);calls.push(u.pathname);assert.equal(input.redirect,"manual");
   // This includes the app-token request. No read can precede the durable claim.
   assert.ok(receipts(db).some(r=>r.state==="reserved"));
   if(u.hostname==="id.twitch.tv")return Response.json({access_token:"stream-app-token",expires_in:3600,token_type:"bearer"});
-  assert.equal(u.pathname,"/helix/streams");assert.equal(u.searchParams.get("user_id"),"100");assert.equal(input.headers.Authorization,"Bearer stream-app-token");
-  const current=sample();if(current.unavailable)return new Response("private failure",{status:503});
-  return Response.json({data:current.live?[{user_id:current.wrongBroadcaster?"999":"100",type:"live",game_id:current.gameId,game_name:"Fortnite",viewer_count:4,started_at:new Date(clock()-5400000).toISOString()}]:[]});
+  assert.equal(u.pathname,"/helix/streams");const broadcaster=u.searchParams.get("user_id");assert.ok(broadcasters.includes(broadcaster));assert.equal(input.headers.Authorization,"Bearer stream-app-token");
+  const current=sample(broadcaster);if(current.unavailable)return new Response("private failure",{status:503});
+  return Response.json({data:current.live?[{user_id:current.wrongBroadcaster?"999":broadcaster,type:"live",game_id:current.gameId,game_name:"Fortnite",title:current.title,viewer_count:4,started_at:new Date(clock()-5400000).toISOString()}]:[]});
  }});
  creatorLiveReader.read=reader.read;t.after(()=>{creatorLiveReader.read=original;});return calls;
 }
@@ -634,6 +634,18 @@ test("mixed tenant context, stream, category and activity timer claim respects t
  assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
 });
 
+test("mixed tenant context, stream, category, exact title and activity timer claim respects the D1 bind cap",async t=>{
+ const f=await setup(t,{activity:true,timers:[tenantVariableTimer(tenantVariables+" | {{stream.game}} {{stream.uptime_human}}",{gameIds:["123"],titleEquals:"Kaland",livePolicy:"live-only",activity:{windowSeconds:60,minMessages:1,minContributors:1}})]});
+ const a=await readManagedCommandActivation(f.env.DB,SITE,now-500);
+ assert.ok(a);
+ assert.equal(await recordManagedTimerActivity(f.env,a,{verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId:"300",messageId:"activity-1",occurredAtMs:now-500,text:"discarded",displayName:"discarded",badges:[]},"delivery-1",now-500),true);
+ addSchedule(f.sqlite,SITE,"Next");
+ const live=timerStreamReader(t,f.sqlite,{sample:()=>({live:true,gameId:"123",title:"Kaland"})}),calls=stub(t);
+ assert.equal((await run(f.env)).sent,1);
+ assert.match(messages(calls)[0],/creator \| https:\/\/example.test\/.*Fortnite 1 óra 30 perc$/);
+ assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+});
+
 test("managed timer reads only the referenced local dependency; unavailable domain cannot fall back to another tenant's shared ingress",async t=>{
  const f=await setup(t,{second:true,timers:[tenantVariableTimer("{{site.url}}")],otherTimer:tenantVariableTimer("{{site.url}}")});
  const calls=stub(t,{subscriptionId:"both",onValidate:token=>Response.json(token==="OAuth operator_access"?operator:token==="OAuth tenant_access_b"?{...tenant,user_id:"101",login:"creator2"}:tenant),onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})});
@@ -654,4 +666,27 @@ test("managed timer command reference with tenant-owned variables renders only c
  // A bounded 101-row candidate set must not deliver a misleading chosen item.
  for(let i=0;i<100;i++)addSchedule(f.sqlite,SITE,"Another event","2030-01-03T18:00:00+01:00","other-"+i);
  assert.equal((await run(f.env,now+60000)).sent,0);assert.equal(sendCount(calls),1);
+});
+
+for(const [label,sample,expected] of [
+ ["exact",{live:true,title:" Exact title "},1],["trimmed",{live:true,title:"Exact title"},0],["lowercase",{live:true,title:" exact title "},0],
+ ["absent",{live:true},0],["malformed",{live:true,title:123},0],["not listed",{live:false,title:" Exact title "},0],["foreign",{live:true,title:" Exact title ",wrongBroadcaster:true},0]
+])test("managed exact title: "+label,async t=>{
+ const f=await setup(t,{timers:[mkTimer({titleEquals:" Exact title "})]}),live=timerStreamReader(t,f.sqlite,{sample:()=>sample}),calls=stub(t);
+ assert.equal((await run(f.env)).sent,expected);assert.equal(sendCount(calls),expected);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);assert.equal(receipts(f.sqlite)[0].state,expected?"sent":"cancelled");
+ if(!expected)assert.equal(f.sqlite.prepare("SELECT rotation_json FROM twitch_managed_chatbot_timer_states").get().rotation_json,null);
+ assert.equal((await run(f.env)).sent,0);assert.equal(receipts(f.sqlite).length,1);assert.doesNotMatch(JSON.stringify(receipts(f.sqlite)),/Exact title/);
+});
+for(const [label,event,when] of [["changed",{title:"different"},now+1],["missing",{},now],["delayed",{title:"different"},now-5000]])test("managed exact title final D1 contradicts "+label+" signed event",async t=>{
+ const f=await setup(t,{timers:[mkTimer({titleEquals:"Exact title"})]}),live=timerStreamReader(t,f.sqlite,{sample:()=>({live:true,title:"Exact title"})}),calls=stub(t),db=f.env.DB;
+ f.env.DB={...db,prepare(sql){if(sql.includes("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'")&&sql.includes("$.title"))f.sqlite.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)").run(SITE,'100','channel.update',JSON.stringify(event),new Date(when).toISOString(),new Date(now+1).toISOString());return db.prepare(sql);}};
+ assert.equal((await run(f.env)).sent,0);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);assert.equal(live.length,2);
+});
+test("managed timer exact titles isolate two tenants with colliding IDs, same raw title and unrelated signed updates",async t=>{
+ const f=await setup(t,{second:true,timers:[mkTimer({titleEquals:"A title"})],otherTimer:mkTimer({titleEquals:"B title",rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"B only"}]}})});
+ const live=timerStreamReader(t,f.sqlite,{broadcasters:["100","101"],sample:broadcaster=>({live:true,title:broadcaster==="100"?"A title":"B title"})});
+ const calls=stub(t,{subscriptionId:"both",onValidate:token=>Response.json(token==="OAuth operator_access"?operator:token==="OAuth tenant_access_b"?{...tenant,user_id:"101",login:"creator2"}:tenant),onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})});
+ ev(f.sqlite,"channel.update",{site:"site-other",broadcaster:"100",event:{title:"Different"}});ev(f.sqlite,"channel.update",{site:SITE,broadcaster:"101",event:{title:"Different"}});ev(f.sqlite,"channel.update",{site:"site-other",broadcaster:"101",event:{title:"B title"}});
+ assert.equal((await run(f.env)).sent,1);assert.equal((await run(f.env,now,"site-other")).sent,1);assert.deepEqual(messages(calls),["Szia!","B only"]);
+ assert.deepEqual(live,["/oauth2/token","/helix/streams","/helix/streams"]);assert.equal(f.sqlite.prepare("SELECT COUNT(*) AS n FROM twitch_managed_chatbot_timer_receipts WHERE state='sent'").get().n,2);
 });

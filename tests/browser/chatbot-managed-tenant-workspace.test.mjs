@@ -236,7 +236,7 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
   const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0,points:siteId==='site-a'?20:43,confirm:true};
   Object.assign(state.draft.commands[0],{category:'Private group '+siteId,tags:['test','private'],locale:'hu-HU',aliases:['greeting'],roles:{anyOf:['subscriber','vip'],allOf:[],noneOf:['founder'],ownerBypass:false},globalCooldownSeconds:8,userCooldownSeconds:13,availability:'always',replyMode:'chat',pointsCost:0,actionRef:null});
 
-  const interval={id:'shared-timer-id',revision:1,enabled:true,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.UTC(2025,0,1),intervalSeconds:900},startAt:Date.UTC(2025,0,1),endAt:Date.UTC(2029,0,1),livePolicy:'live-only',channelId:null,gameIds:['123'],quietHours:{startMinute:60,endMinute:420},activity:{windowSeconds:180,minMessages:4,minContributors:2},cooldownSeconds:60,maxLatenessSeconds:90,priority:17,rotation:{mode:'weighted',items:[{id:'shared-item-id',kind:'text',value:siteId+' timer',weight:7}]}};
+  const interval={id:'shared-timer-id',revision:1,enabled:true,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.UTC(2025,0,1),intervalSeconds:900},startAt:Date.UTC(2025,0,1),endAt:Date.UTC(2029,0,1),livePolicy:'live-only',channelId:null,gameIds:['123'],titleEquals:' Exact '+siteId+' ',quietHours:{startMinute:60,endMinute:420},activity:{windowSeconds:180,minMessages:4,minContributors:2},cooldownSeconds:60,maxLatenessSeconds:90,priority:17,rotation:{mode:'weighted',items:[{id:'shared-item-id',kind:'text',value:siteId+' timer',weight:7}]}};
   const calendar={...interval,id:'advanced-timer-id',schedule:{kind:'weekly',weekdays:[1,5],minuteOfDay:1200},rotation:{mode:'sequential',items:[{id:'other-item-id',kind:'command',value:'colliding-logical-id',weight:1}]}};
   const seed=compileDraft({...state.draft,timers:[interval,calendar]},syntheticIdentity(siteId),1);assert.ok(seed.ok);state.draft.timers=seed.draft.timers;
 const lifecycle=new Map();let nextId=0;
@@ -296,17 +296,18 @@ const lifecycle=new Map();let nextId=0;
  await a.set('tenant-timer-filter','disabled','change');assert.equal(a.$('tenant-timer-count').textContent,'0 / 2 tétel');await a.set('tenant-timer-filter','all','change');await a.set('tenant-timer-search','','input');
  assert.equal(a.$('draft').value,localBefore);assert.deepEqual(a.state.calls,callsBefore);assert.equal(a.$('draft-indicator').dataset.dirty,'false');
  assert.doesNotMatch(a.$('tenant-timer-list').children[1].textContent,/Szerkesztés|Másolás letiltva/);
- await buttonAt(a,0,'Szerkesztés').fire('click');assert.equal(a.$('tenant-timer-message').value,'site-a timer');
+ await buttonAt(a,0,'Szerkesztés').fire('click');assert.equal(a.$('tenant-timer-message').value,'site-a timer');assert.equal(a.$('tenant-timer-title-equals').value,' Exact site-a ');assert.doesNotMatch(b.$('tenant-timer-list').textContent,/Exact site-a/);
  await a.set('tenant-timer-message','/ban someone');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);
- await a.set('tenant-timer-message','A edited timer');await a.set('tenant-timer-live','offline-only');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);assert.match(a.$('status').textContent,/Játékkategóriához/);
+ await a.set('tenant-timer-message','A edited timer');await a.set('tenant-timer-live','offline-only');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);assert.match(a.$('status').textContent,/pontos adáscím/);
  await a.set('tenant-timer-live','live-only');await a.set('tenant-timer-message','{{user.id}}');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);
  await a.set('tenant-timer-message','Játék: {{stream.game}}');await a.$('tenant-timer-form').fire('submit');assert.match(a.$('tenant-timer-list').textContent,/Játék: \{\{stream.game\}\}/);
  await buttonAt(a,0,'Szerkesztés').fire('click');assert.equal(a.$('tenant-timer-message').value,'Játék: {{stream.game}}');await a.set('tenant-timer-message','A edited timer');
- await a.set('tenant-timer-minutes','23');await a.$('tenant-timer-form').fire('submit');
- const expected={...timerBefore,schedule:{...timerBefore.schedule,intervalSeconds:1380},rotation:{...timerBefore.rotation,items:[{...timerBefore.rotation.items[0],value:'A edited timer'}]}};
+ await a.set('tenant-timer-minutes','23');const beforeTitle=a.$('draft').value;await a.set('tenant-timer-title-equals','invalid\ntext');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,beforeTitle);await a.set('tenant-timer-title-equals',' New Exact Title 🎮 ');await a.$('tenant-timer-form').fire('submit');
+ const expected={...timerBefore,titleEquals:' New Exact Title 🎮 ',schedule:{...timerBefore.schedule,intervalSeconds:1380},rotation:{...timerBefore.rotation,items:[{...timerBefore.rotation.items[0],value:'A edited timer'}]}};
  assert.deepEqual(a.read().timers[0],expected);assert.deepEqual(a.read().timers[1],advancedTimer);assert.deepEqual(a.state.draft.timers[0],timerBefore);
  await buttonAt(a,0,'Másolás letiltva').fire('click');const duplicate=a.read().timers[2];assert.notEqual(duplicate.id,expected.id);assert.notEqual(duplicate.rotation.items[0].id,expected.rotation.items[0].id);
  assert.deepEqual(duplicate,{...expected,id:duplicate.id,enabled:false,rotation:{...expected.rotation,items:[{...expected.rotation.items[0],id:duplicate.rotation.items[0].id}]}});
+ await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-title-equals','');await a.$('tenant-timer-form').fire('submit');assert.equal('titleEquals' in a.read().timers[0],false);assert.equal(a.read().timers[2].titleEquals,' New Exact Title 🎮 ');
  await a.set('tenant-timer-filter','disabled','change');assert.equal(a.$('tenant-timer-count').textContent,'1 / 3 tétel');await a.set('tenant-timer-filter','all','change');
  await buttonAt(a,0,'Szerkesztés').fire('click');const raw=a.read();raw.timers[0].priority=38;await a.set('draft',JSON.stringify(raw,null,2),'input');assert.equal(a.$('tenant-cancel-timer').hidden,true);assert.equal(a.$('tenant-timer-message').value,'');
  // Advanced command policy editor + duplication from the real normalized

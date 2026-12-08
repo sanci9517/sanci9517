@@ -56,6 +56,25 @@ type Token = { value: string; expiresAt: number };
 const tokens = new Map<string, Token>();
 const tokenFlights = new Map<string, Promise<string>>();
 
+/** Bound provider bytes before parsing, not just the decoded array length.
+ * The app-token and inventory responses may never allocate arbitrary JSON. */
+async function boundedResponseJson(response:Response,limit:number):Promise<unknown>{
+ const declared=response.headers.get("content-length");
+ if(declared!==null&&(!/^\d{1,8}$/u.test(declared)||Number(declared)>limit)){
+  void response.body?.cancel().catch(()=>undefined);throw Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+ }
+ if(!response.body)throw Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+ const reader=response.body.getReader(),bytes=new Uint8Array(limit);
+ let used=0;
+ try{
+  for(;;){const {done,value}=await reader.read();if(done)break;
+   if(used+value.byteLength>limit){void reader.cancel().catch(()=>undefined);throw Error("TWITCH_EVENTSUB_INVALID_RESPONSE");}
+   bytes.set(value,used);used+=value.byteLength;
+  }
+ }finally{reader.releaseLock();}
+ return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,used)));
+}
+
 function validCursor(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_CURSOR && !/[\u0000-\u001f\u007f]/u.test(value);
 }
@@ -88,7 +107,7 @@ async function appToken(clientId: string, clientSecret: string): Promise<string>
       throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
     }
     let body: unknown;
-    try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
+    try { body = await boundedResponseJson(response,16*1024); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
     const row = body as Record<string, unknown>;
     if (typeof row.access_token !== "string" || !CREDENTIAL.test(row.access_token) ||
@@ -216,7 +235,7 @@ async function readSubscriptionPage(clientId: string, clientSecret: string, url:
     throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
   }
   let body:unknown;
-  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
+  try { body = await boundedResponseJson(response,512*1024); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
   const data = (body as Record<string,unknown>).data;
   const pagination = (body as Record<string,unknown>).pagination;
@@ -290,7 +309,7 @@ export async function createTwitchEventSubSubscription(input: EventSubCredential
   if (response.status === 400 || response.status === 410) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
   if (response.status !== 202) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
   let body:unknown;
-  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
+  try { body = await boundedResponseJson(response,64*1024); } catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
   const data = (body as Record<string,unknown> | null)?.data;
   if (!Array.isArray(data) || data.length !== 1) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
   const created = normalizeSubscription(data[0], input.broadcasterId, callback);

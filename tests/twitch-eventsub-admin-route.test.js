@@ -192,7 +192,7 @@ test("EventSub Admin history is bound to the currently connected broadcaster, no
   const {db,route}=await fixture(t);
   const insert=db.prepare("INSERT INTO twitch_eventsub_events VALUES (?,?,?,?,?,?,?,?)");
   const stamp="2026-12-06T00:00:00.000Z";
-  insert.run("site-default","owned-current","channel.update","12345",stamp,stamp,Date.now()+10000,JSON.stringify({title:"current-channel-title"}));
+  insert.run("site-default","owned-current","channel.update","12345",stamp,stamp,Date.now()+10000,JSON.stringify({title:"current-channel-title",private_field:"hidden-token-field",broadcasterId:"12345"}));
   insert.run("site-default","owner-previous","channel.update","77777",stamp,stamp,Date.now()+10000,JSON.stringify({title:"previous-channel-title"}));
   insert.run("foreign-site","foreign-current","channel.update","12345",stamp,stamp,Date.now()+10000,JSON.stringify({title:"foreign-site-title"}));
   const oldFetch=globalThis.fetch;
@@ -201,7 +201,8 @@ test("EventSub Admin history is bound to the currently connected broadcaster, no
   const result=await route("GET");assert.equal(result.status,200);
   const data=(await result.json()).data;
   assert.deepEqual(data.events.map(item=>item.id),["owned-current"]);
-  assert.doesNotMatch(JSON.stringify(data),/previous-channel-title|foreign-site-title/);
+  assert.doesNotMatch(JSON.stringify(data),/previous-channel-title|foreign-site-title|hidden-token-field/);
+  assert.equal(data.historyScope,"stored_site_channel_receipts");assert.equal(data.historyCorrelated,false);assert.equal(data.historyLimit,50);
 });
 
 test("EventSub uncertain create/delete responses surface a safe error instead of false success or repeat",async t=>{
@@ -246,6 +247,7 @@ test("native EventSub administration isolates exact callback host, initiating v2
   const peerSession=()=>db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(peerHash,"peer","2999-01-01T00:00:00Z");
   peerSession();
   Object.assign(env,{SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",
+    SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_TENANT_MANAGEMENT_READ_READY:"enabled",
     SITE_HOST_BINDINGS:JSON.stringify({"creator.test":firstSite,"peer.test":secondSite}),TWITCH_CLIENT_ID:"eventsub-tenant-two-app"});
   const route=(site,method="GET",body,token=site===firstSite?firstToken:peerToken,origin=site===firstSite?firstOrigin:secondOrigin,extraHeaders={})=>
     router(new Request(origin+"/api/integrations/twitch/eventsub",{method,headers:{Cookie:"sanci9517_session="+token,Origin:origin,
@@ -261,6 +263,10 @@ test("native EventSub administration isolates exact callback host, initiating v2
     if(init.method==="GET"){
       if(url.searchParams.has("subscription_id")){
         return Response.json({data:[url.searchParams.get("subscription_id")===firstSub.id?firstSub:peerSub],pagination:{}});
+      }
+      if(mode==="close-stage-page"){
+        mode="normal";env.TWITCH_TENANT_MANAGEMENT_READ_READY="disabled";
+        return Response.json({data:[peerSub],pagination:{cursor:"unconsumed-peer-cursor"}});
       }
       if(mode==="revoke-page"){
         mode="normal";db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=?").run(secondSite);
@@ -280,7 +286,20 @@ test("native EventSub administration isolates exact callback host, initiating v2
   const expect=async(response,status,code)=>{const body=await response.json();assert.equal(response.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);return body;};
   await expect(await route(secondSite,"GET",undefined,firstToken),401);
   assert.equal(calls.length,0);
+  env.TWITCH_TENANT_MANAGEMENT_READ_READY="disabled";
+  await expect(await route(secondSite),403,"SITE_FEATURE_UNAVAILABLE");assert.equal(calls.length,0);
+  env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
+  const badQuery=new Request(secondOrigin+"/api/integrations/twitch/eventsub?site=site-default",{headers:{Cookie:"sanci9517_session="+peerToken}});
+  await expect(await router(badQuery,env,"twitch","eventsub",secondSite),403,"SITE_FEATURE_UNAVAILABLE");assert.equal(calls.length,0);
+  const receipt=db.prepare("INSERT INTO twitch_eventsub_events VALUES (?,?,?,?,?,?,?,?)");
+  for(const [site,title] of [[firstSite,"first-only-title"],[secondSite,"peer-only-title"]]){
+    receipt.run(site,"colliding-delivery","channel.update","12345","2026-12-06T00:00:00.000Z","2026-12-06T00:00:00.000Z",Date.now()+60000,JSON.stringify({broadcasterId:"12345",title,private_field:"hidden-receipt-payload"}));
+  }
   const first=await expect(await route(firstSite),200),second=await expect(await route(secondSite),200);
+  assert.deepEqual(first.data.events.map(e=>[e.id,e.event.title]),[["colliding-delivery","first-only-title"]]);
+  assert.deepEqual(second.data.events.map(e=>[e.id,e.event.title]),[["colliding-delivery","peer-only-title"]]);
+  assert.doesNotMatch(JSON.stringify(first),/peer-only-title|hidden-receipt-payload/);
+  assert.doesNotMatch(JSON.stringify(second),/first-only-title|hidden-receipt-payload/);
   assert.deepEqual(first.data.subscriptions.map(item=>item.id),[firstSub.id]);
   assert.deepEqual(first.data.blockedByOtherCallbackTypes,["stream.offline"]);
   assert.deepEqual(second.data.subscriptions.map(item=>item.id),[peerSub.id]);
@@ -302,6 +321,10 @@ test("native EventSub administration isolates exact callback host, initiating v2
   assert.doesNotMatch(JSON.stringify(staleList),/private-peer-id/);
   assert.equal(secondPage,false);
   db.prepare("UPDATE site_memberships SET status='active' WHERE site_id=?").run(secondSite);
+  mode="close-stage-page";
+  const gated=await expect(await route(secondSite),409,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  assert.doesNotMatch(JSON.stringify(gated),/private-peer-id|peer-only-title/);assert.equal(secondPage,false);
+  env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
 
   // Reassigning/revoking the callback domain during the requested-intent
   // audit prevents the real write despite an exact provider ownership GET.

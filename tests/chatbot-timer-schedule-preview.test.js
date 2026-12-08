@@ -109,3 +109,11 @@ test('standalone panel DOM contract: explicit same-origin read-only paging, priv
  await a.get('run').fire('click');assert.match(a.get('results').textContent,/Új/);a.forge();await a.get('run').fire('click');assert.equal(a.get('results').textContent,'');assert.match(a.get('status').textContent,/nem igazolható/);
  b.deny();await b.get('run').fire('click');assert.equal(b.get('results').textContent,'');assert.equal(b.get('run').disabled,true);a.lifecycle.get('pagehide')();assert.equal(a.get('run').disabled,true);
 });
+
+test('exact title guard is explicitly unverified in any simulation sample, never leaks or assumes actual title',()=>{
+ const title='Exact private title',t=interval('title',0,60,{titleEquals:title}),off=interval('off',0,60,{titleEquals:title,livePolicy:'offline-only'});
+ for(const sample of ['live','offline','unknown']){
+  const p=preview([t,off],now,sample);assert.ok(byId(p,'title').occurrences.every(row=>row.conditions.includes('title-unavailable')));
+  assert.ok(byId(p,'off').occurrences.every(row=>row.conditions.includes('title-offline-conflict')));assert.doesNotMatch(JSON.stringify(p),/Exact private title/);
+ }
+});

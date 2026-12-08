@@ -240,7 +240,7 @@ type ParticipationState="open"|"closed"|"paused";
 type ViewerStatus="not_joined"|"waiting"|"left"|"called";
 type QueueCounts=ReturnType<typeof queueCounts>;
 type ViewerState={state:ParticipationState;status:ViewerStatus;position:number|null;roleAllowed:boolean;count:number;queue:QueueCounts|null};
-type ViewerRow={status:string;deadline_at:number|null;capacity:number;required_role:RequiredRole;participant_status:ViewerStatus|null;
+type ViewerRow={status:string;opened_at:number;deadline_at:number|null;capacity:number;required_role:RequiredRole;participant_status:ViewerStatus|null;
   position:number|null;waiting_count:number;eligible_count:number|null;stream_type:string|null};
 const roleBit=(role:RequiredRole)=>({all:0,subscriber:1,vip:2,moderator:4}[role]);
 function projectedPhase(row:{status:string;deadline_at:number|null;stream_type:string|null},now:number,channelReady:boolean):ParticipationState{
@@ -253,7 +253,12 @@ const latestRoundSql=`SELECT r.id FROM community_rounds r WHERE r.site_id=? AND 
 /** Private, viewer-scoped query. Only aggregate counts and the requester's own
  * rank/status survive; no other participants' IDs/logins ever leave the SQL. */
 export async function readCommunityViewerState(db:D1Database,site:string,kind:Kind,userId:string,channelId:string,badges:readonly string[],now:number):Promise<ViewerState|null>{
-  const row=await db.prepare(`SELECT r.status,r.deadline_at,COALESCE(o.capacity,${roundLimit}) AS capacity,
+  const query=viewerStateQuery(site,kind,userId,channelId,now);
+  const row=await db.prepare(query.sql).bind(...query.args).first<ViewerRow>();
+  return projectViewerState(row,kind,badges,now);
+}
+function viewerStateQuery(site:string,kind:Kind,userId:string,channelId:string,now:number,target?:string){
+  const sql=`SELECT r.status,r.opened_at,r.deadline_at,COALESCE(o.capacity,${roundLimit}) AS capacity,
     COALESCE(o.required_role,'all') AS required_role,e.status AS participant_status,
     CASE WHEN e.status='waiting' THEN 1+(SELECT COUNT(*) FROM community_entries q
       WHERE q.round_id=r.id AND q.status='waiting' AND (q.joined_at<e.joined_at OR (q.joined_at=e.joined_at AND q.participant_id<e.participant_id))) ELSE NULL END AS position,
@@ -262,7 +267,10 @@ export async function readCommunityViewerState(db:D1Database,site:string,kind:Ki
     FROM community_rounds r LEFT JOIN community_round_options o ON o.round_id=r.id
     LEFT JOIN community_entries e ON e.round_id=r.id AND e.participant_id=?
     LEFT JOIN community_giveaway_snapshots gs ON gs.round_id=r.id
-    WHERE r.id=(${latestRoundSql})`).bind(...streamArgs(channelId,now),userId,site,kind,now-retentionMs).first<ViewerRow>();
+    WHERE r.id=(${latestRoundSql})${target===undefined?"":" AND r.id=? AND r.status='open' AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?)"}`;
+  return {sql,args:[...streamArgs(channelId,now),userId,site,kind,now-retentionMs,...(target===undefined?[]:[target,now,now])]};
+}
+function projectViewerState(row:ViewerRow|null,kind:Kind,badges:readonly string[],now:number):ViewerState|null{
   if(!row||!boundedCount(row.capacity)||row.capacity<1||!boundedCount(row.waiting_count)||
       !isRequiredRole(row.required_role)||row.position!==null&&(!boundedCount(row.position)||row.position<1||row.position>row.waiting_count)||
       row.eligible_count!==null&&!boundedCount(row.eligible_count))return null;
@@ -272,6 +280,30 @@ export async function readCommunityViewerState(db:D1Database,site:string,kind:Ki
   return {state:projectedPhase(row,now,true),status:status??"not_joined",position:row.position,
     roleAllowed:(roleMask(badges)&bit)===bit,count:kind==="giveaway"?row.eligible_count??row.waiting_count:row.waiting_count,
     queue:kind==="game"?queueCounts(row.waiting_count,row.capacity):null};
+}
+/** Exact, current live-round read only; never falls back to another round.
+ * The managed caller binds the opaque proof to its own signed viewer and
+ * activation; the final claim compares the same canonical projection in SQL. */
+export type TargetedCommunityQueueProof=Readonly<{siteId:string;channelId:string;roundId:string;userId:string;state:ViewerState}>;
+const queueProofs=new WeakMap<TargetedCommunityQueueProof,ViewerRow>();
+export async function readTargetedCommunityQueue(db:D1Database,siteId:string,channelId:string,roundId:string,userId:string,badges:readonly string[],now:number):Promise<TargetedCommunityQueueProof|null>{
+  const query=viewerStateQuery(siteId,"game",userId,channelId,now,roundId);
+  const row=await db.prepare(query.sql).bind(...query.args).first<ViewerRow>();
+  const state=projectViewerState(row,"game",badges,now);
+  if(!row||!state||!state.roleAllowed||state.state==="closed"||!state.queue)return null;
+  Object.freeze(state.queue);Object.freeze(state);
+  const proof=Object.freeze({siteId,channelId,roundId,userId,state});
+  queueProofs.set(proof,row);return proof;
+}
+export function targetedCommunityQueueFence(proof:TargetedCommunityQueueProof,now:number){
+  const row=queueProofs.get(proof);
+  if(!row)return {sql:"0",args:[] as readonly unknown[]};
+  const query=viewerStateQuery(proof.siteId,"game",proof.userId,proof.channelId,now,proof.roundId);
+  // Compare only the bounded projection, not names, rules, winner or a list
+  // of participants. NULL-safe equality handles absent viewers/deadlines.
+  const columns=["status","opened_at","deadline_at","capacity","required_role","participant_status","position","waiting_count","eligible_count","stream_type"] as const;
+  return {sql:`EXISTS(WITH queue_state AS MATERIALIZED(${query.sql}) SELECT 1 FROM queue_state WHERE ${columns.map(c=>c+" IS ?").join(" AND ")})`,
+    args:[...query.args,...columns.map(c=>row[c])]};
 }
 export type CommunitySlotProjection={
   game:({state:ParticipationState;count:number}&QueueCounts)|null;

@@ -7,7 +7,7 @@ import { ensureValidTwitchBotConnection, getTwitchBotAppToken } from "./twitch-c
 import { hasTwitchChatbotGrant, sendTwitchChatbotMessage, type TwitchChatbotSendResult } from "./twitch-chatbot-sender";
 import type { TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub";
 import { creatorLiveReader } from "./creator-live";
-import { chatbotCategoryFinalFence, isFreshChatbotStreamContext, readChatbotStreamContext, unknownChatbotStreamContext } from "./chatbot-stream-context";
+import { chatbotCategoryFinalFence, chatbotTitleFinalFence, isFreshChatbotStreamContext, readChatbotStreamContext, unknownChatbotStreamContext } from "./chatbot-stream-context";
 import { getCanonicalSiteContext } from "./site-context";
 import {privateTwitchBotFence} from "./twitch-managed-bot-private-fence";
 import {privateInboxExecutionScope,subscriptionMatchesChatEvent} from "./chatbot-private-execution-fence";
@@ -243,13 +243,13 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
   // Deterministic stale/quiet/conditions checks should not send or ask for
   // provider grants. Unknown live state is never considered offline.
   const random = ports.random();
-  const needsStream = t.livePolicy !== "always" || t.gameIds.length > 0;
+  const needsStream = t.livePolicy !== "always" || t.gameIds.length > 0 || t.titleEquals!==undefined;
   const readStream = () => readChatbotStreamContext(env, row.site_id, row.broadcaster_id,
-    { now: ports.now, read: ports.liveReader, verifyCategory: t.gameIds.length > 0 });
+    { now: ports.now, read: ports.liveReader, verifyCategory: t.gameIds.length > 0, verifyTitle:t.titleEquals!==undefined });
   let stream = unknownChatbotStreamContext();
   const withEvidence = (context: ChatbotTimerRunContext): ChatbotTimerRunContext => {
     const now = ports.now(), current = isFreshChatbotStreamContext(stream, now) ? stream : unknownChatbotStreamContext();
-    return { ...context, now, liveState: current.liveState, gameId: current.gameId };
+    return { ...context, now, liveState: current.liveState, gameId: current.gameId,titleExact:current.titleExact??null };
   };
   const buildContext = async (now: number, excluded = ""): Promise<ChatbotTimerRunContext> => ({
     now, activeRevision: row.revision, killSwitch: false, channelId: row.broadcaster_id, liveState: "unknown", gameId: null,
@@ -258,7 +258,7 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
   });
   let ctx = withEvidence(await buildContext(now));
   let decision = decideChatbotTimerRun(t, ctx);
-  if ((decision.decision === "skip" && (decision.reason === "live-required" || decision.reason === "offline-required" || decision.reason === "game-unavailable")) && ports.now() < deadline) {
+  if ((decision.decision === "skip" && (decision.reason === "live-required" || decision.reason === "offline-required" || decision.reason === "game-unavailable" || decision.reason==="title-unavailable")) && ports.now() < deadline) {
     stream = await readStream();
     ctx = withEvidence(await buildContext(ports.now())); decision = decideChatbotTimerRun(t, ctx);
   }
@@ -292,7 +292,7 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     now = finalContext.now;
     const recheck = decideChatbotTimerRun(t, finalContext);
     if (recheck.decision !== "run" || recheck.occurrence.occurrenceKey !== occurrenceKey || recheck.message.id !== decision.message.id) { finishReason = recheck.decision === "skip" ? recheck.reason : "occurrence-changed"; return "skipped"; }
-    const categoryFence = t.gameIds.length ? chatbotCategoryFinalFence(stream, row.site_id, row.broadcaster_id, now) : { sql: "1", args: [] };
+    const categoryFence = t.titleEquals!==undefined ? chatbotTitleFinalFence(stream,row.site_id,row.broadcaster_id,now,t.gameIds.length>0) : t.gameIds.length ? chatbotCategoryFinalFence(stream, row.site_id, row.broadcaster_id, now) : { sql: "1", args: [] };
     const fence=readyFence(env,row);
     const ready = await env.DB.prepare(`SELECT ${categoryFence.sql} AS category_ready FROM chatbot_timer_state st JOIN chatbot_outbox a ON a.site_id=st.site_id AND a.message_id=?
       WHERE st.site_id=? AND st.timer_id=? AND st.revision=? AND st.lease_token=? AND st.lease_until>? AND a.status='reserved'
@@ -303,7 +303,7 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     // The local D1 readiness/budget read may itself take time. Do not send
     // on an observation that expired during the final gate.
     if (ready.category_ready !== 1 || (needsStream && !isFreshChatbotStreamContext(stream, ports.now()))) {
-      finishReason = t.gameIds.length ? "game-unavailable" : t.livePolicy === "live-only" ? "live-required" : "offline-required";
+      finishReason = t.titleEquals!==undefined ? "title-unavailable" : t.gameIds.length ? "game-unavailable" : t.livePolicy === "live-only" ? "live-required" : "offline-required";
       return "skipped";
     }
     status = "uncertain"; finishReason = "provider-unconfirmed";

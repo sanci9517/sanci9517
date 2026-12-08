@@ -351,3 +351,28 @@ test("EventSub app token cache does not cross a rotated app secret for the same 
   assert.deepEqual(tokenCalls,["old-secret","new-secret"]);
   assert.deepEqual(bearers,["Bearer old-app-token","Bearer new-app-token","Bearer new-app-token"]);
 });
+
+test("EventSub app exchange and inventory enforce response-byte bounds before JSON parse",async t=>{
+  const oldFetch=globalThis.fetch;let mode="token-too-large",helixReads=0;
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input));
+    if(url.hostname==="id.twitch.tv"){
+      if(mode==="token-too-large")return Response.json({access_token:"token",expires_in:3600,token_type:"bearer",padding:"x".repeat(17000)});
+      return Response.json({access_token:"token",expires_in:3600,token_type:"bearer"});
+    }
+    helixReads++;
+    if(mode==="declared-too-large")return new Response("{}",{headers:{"Content-Length":"524289"}});
+    if(mode==="stream-too-large")return new Response(new ReadableStream({start(controller){
+      controller.enqueue(new TextEncoder().encode('{"data":[],"pagination":{},"padding":"'));
+      controller.enqueue(new Uint8Array(512*1024).fill(120));controller.enqueue(new TextEncoder().encode('"}'));controller.close();
+    }}));
+    throw Error("unexpected provider call");
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  const read=id=>readTwitchEventSubSubscriptions({TWITCH_CLIENT_ID:id,TWITCH_CLIENT_SECRET:"secret",broadcasterId:TARGET,callbackUrl:CALLBACK});
+  await assert.rejects(read("eventsub-byte-token"),{message:"TWITCH_EVENTSUB_INVALID_RESPONSE"});
+  assert.equal(helixReads,0);
+  mode="declared-too-large";await assert.rejects(read("eventsub-byte-page"),{message:"TWITCH_EVENTSUB_INVALID_RESPONSE"});
+  mode="stream-too-large";await assert.rejects(read("eventsub-byte-page"),{message:"TWITCH_EVENTSUB_INVALID_RESPONSE"});
+  assert.equal(helixReads,2,"a malformed oversized page never retries");
+});

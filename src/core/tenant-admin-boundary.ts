@@ -42,6 +42,7 @@ const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boole
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
  ["/api/integrations/twitch/account-read",new Map([["markers",true],["blocked-users",true]])],
+ ["/api/integrations/twitch/moderated-channels",new Map([["directory",true]])],
  ["/api/integrations/twitch/catalog-read",new Map([["content-labels",false],["cheermotes",false],["followed-channels",true],["followed-streams",true]])],
  ["/api/integrations/twitch/community-insights",new Map([["bits-leaderboard",false],["custom-power-ups",false],["charity",false],["charity-donations",true],["hype-train",false]])],
  ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
@@ -128,7 +129,7 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
 // registration, and platform operator controls remain explicitly unavailable.
 // Shared immutable presentation/code assets have no tenant data. The
 // backing HTML and operator assets are deliberately not included.
-const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js"]);
+const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/assets/admin-chatbot-moderation-preview.js"]);
 export const isManagedChatbotStatic=(pathname:string,method:string):boolean=>MANAGED_CHATBOT_ASSETS.has(pathname)&&["GET","HEAD"].includes(method);
 const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/admin/chatbot",["GET"]],
@@ -166,6 +167,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
   twitchPublicCountersAllowed(env,siteId)&&pathname==="/api/admin/twitch-public-counters"&&["GET","PUT"].includes(method)&&(!query||query.size===0)||
+  twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&pathname==="/api/integrations/twitch/eventsub"&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
   (twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/automod-check"&&(!query||query.size===0))||
@@ -176,6 +178,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_POINTS_WRITE.has(pathname)||
   twitchTenantManagementModerationWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_MODERATION_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementChatWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_CHAT_WRITE.has(pathname)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/chat-delete"&&(!query||query.size===0)||
   twitchTenantManagementPinnedWriteAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/pinned-chat-actions"&&(!query||query.size===0)||
   twitchTenantManagementMediaWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_MEDIA_WRITE.has(pathname)||
   twitchTenantManagementOAuthAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_OAUTH.has(pathname));

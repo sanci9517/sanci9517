@@ -553,3 +553,20 @@ test("repeat exact already-live command activation is a no-op preserving its tim
  assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+3),true);
  assert.equal(await finalizeManagedTimerSend(f.env,row,claim.reservation,"sent",at+4),true);
 });
+
+test('actual disposable D1 title+category+activity guard rejects delayed contradictory title and permits exact tenant-local evidence',{timeout:30000},async t=>{
+ const fixture=await activated(t,{activity:true,timers:[timer({titleEquals:' Exact Raw Title ',gameIds:['123'],activity:{windowSeconds:60,minMessages:1,minContributors:1}})]});t.after(()=>fixture.sqlite.close());
+ const {Miniflare,convertV4MiniflareOptions}=await import('miniflare');
+ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',d1Databases:{DB:'managed-timer-title-local'}}));t.after(()=>mf.dispose());
+ const DB=await mf.getD1Database('DB'),objects=fixture.sqlite.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all(),tables=objects.filter(o=>o.type==='table');
+ await DB.batch(tables.map(o=>DB.prepare(o.sql)));
+ for(const table of tables){const name='"'+table.name.replaceAll('"','""')+'"',rows=fixture.sqlite.prepare(`SELECT * FROM ${name}`).all();if(rows.length)await DB.batch(rows.map(row=>DB.prepare(`INSERT INTO ${name} VALUES(${Object.keys(row).map(()=>'?').join(',')})`).bind(...Object.values(row))));}
+ await DB.batch(objects.filter(o=>o.type!=='table').map(o=>DB.prepare(o.sql)));assert.deepEqual(await DB.prepare('PRAGMA foreign_key_check').raw(),[]);
+ const f={...fixture,env:{...fixture.env,DB}},first=now+60000;
+ const claim=async at=>{const a=await readManagedCommandActivation(DB,SITE,at-500);assert.ok(a);assert.equal(await recordManagedTimerActivity(f.env,a,{verified:true,siteId:SITE,platform:'twitch',channelId:'100',sourceChannelId:null,userId:'300',messageId:'activity-'+at,occurredAtMs:at-500,text:'discarded',displayName:'discarded',badges:[]},'delivery-'+at,at-500),true);const row=(await due(f,at))[0];assert.ok(row);const result=await reserve(f,at,row);assert.ok(result.reservation,JSON.stringify(result));return {row,r:result.reservation,stream:{liveState:'live',observedAt:at-1000,gameId:'123',gameName:'Game',startedAt:null,titleExact:' Exact Raw Title '}};};
+ const a=await claim(first),event=async(site,channel,at,occurred,title)=>DB.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').bind(site,channel,'channel.update',JSON.stringify({title,category_id:'123'}),new Date(at).toISOString(),new Date(occurred).toISOString()).run();
+ await event(SITE,'100',first,first-3000,'Different');assert.equal(await confirmManagedTimerSendCurrent(f.env,a.row,a.r,first+1,a.stream),false);assert.equal(await finalizeManagedTimerSend(f.env,a.row,a.r,'cancelled',first+2),true);
+ const next=first+60000,b=await claim(next);await event('other','100',next,next,'Different');await event(SITE,'999',next,next,'Different');await event(SITE,'100',next,next,' Exact Raw Title ');
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,b.row,b.r,next+1,b.stream),true);assert.equal(await finalizeManagedTimerSend(f.env,b.row,b.r,'sent',next+2),true);
+ assert.deepEqual((await DB.prepare('SELECT state FROM twitch_managed_chatbot_timer_receipts ORDER BY reserved_at_ms').all()).results.map(r=>r.state),['cancelled','sent']);
+});

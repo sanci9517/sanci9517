@@ -1,0 +1,31 @@
+# INT-011 — parallel moderation, EventSub, community and authoring tranche (2026-12-08)
+
+Base: `10dcc3be1b5317eb2654ae477c75d73dda8617ae`; dev-metrics run `20261208174017-78b4e1ac`. Scope is implementation and controlled fixture acceptance, not live Twitch acceptance. Six parallel workstreams; unchanged first-site/secondary tenant boundary, global Editor cursor, canonical master and free-tier policy.
+
+## Completed source slices
+
+| Slice | Implementation and evidence | Still open |
+|---|---|---|
+| P0.2 native moderation | Exact current connected account Get Moderated Channels, scoped bounded pagination, and exact single-message delete / separately confirmed full clear. Grant, actor, target and write stage checked; Shared Chat refusal, audited single dispatch with no automatic retry. `twitch-moderation-extra.ts`, `twitch-extra.ts`, tenant boundary and native management UI; 58 Worker/adapter regressions and 24 DOM checks passed in workstream. | Actual provider grants and confirmed moderator operation, held AutoMod and suspicious-user management; managed automatic enforcement remains blocked. |
+| P0.2 moderation lab | Both admins explicitly simulate compiled draft, synthetic role/origin, allowed role/ID policy, bounded previous messages and confirmed violations, emoji/emote context; compare expected vs proposed action with false-positive/missed/action mismatch indicators and redacted per-rule diagnostics. Granted workspace and revision fence; no provider call, receipt or sanction. `chatbot-moderation-preview.ts`, `admin/chatbot.ts`, `admin-chatbot-moderation-preview.js`; 17 evaluator/regression and 12 real workspace tests (including colliding IDs and mid-request role revocation). | Real moderation acceptance and separate opt-in enforcement. Synthetic samples are not a production sanction decision. |
+| P0.3 EventSub | Exact queryless GET /api/integrations/twitch/eventsub exposes current own broadcaster/provider subscription inventory, redacted bounded local history; actor/grant/stage rechecked across provider pagination. Bounded token, create and inventory body sizes; signed receipt insertion/duplicate check fenced to exact current local grant including host, expiry, refresh and scope; challenge/revocation rechecked. 31 EventSub tests, including cross-tenant same broadcaster/colliding deliveries and grant drift. | No generic secondary mutation. No persistent subscription ID/epoch binding: an old valid delivery from a previous same-channel connection cannot always be attributed. History is advisory, explicitly not correlated to subscription epoch. Native EventSub event coverage remains 15/83; full tenant rows remain F. |
+| P1.1 community | Exact opt-in `!sor` actionRef for own channel and round; only viewer's rank and aggregate queue count. Read-only canonical active/paused real round, local signed viewer, final atomic receipt checks round/role/rank/projection and current authorization. No generic special action unlock. Three real signed Worker + isolated D1 tests and 86 related workstream regressions, including duplicate/signature/host/shared-chat/role denial, rank/pause/close race, signed grant revocation and disabled/absent-schema cases. | `TWITCH_MANAGED_BOT_COMMUNITY_QUEUE_READY` absent/OFF in production; no UI target selector, runtime enablement, join/leave/next/giveaway or public opt-in. |
+| P1.2 authoring | Shared HU essentials (uptime, schedule/menetrend, social verified site URL, lurk/back); explicit selected preview, duplicate alias/capacity guard, disabled zero-cost draft only, no autosave or activation; secondary category/tag authoring/filter/sort, synthetic variable examples and scoped queue capability explanation. Two compiler and six related DOM contract checks. | Typed argument/subcommand builder, per-game profiles and actual mobile/two-account acceptance. |
+| P1.2 title timer | Both own/managed timer authoring and schedule preview; exact raw bounded title (case, whitespace and Unicode preserved; forbidden controls), no extra provider calls; unknown/offline/stale context and signed channel-update contradiction fail closed, final SQL fence for exact context. Portable v1 excludes title-dependent timers rather than silently dropping the policy. 132 target tests, 38 timer/D1 checks and tenant VM contract, overlapping suites; real disposable Workerd D1 with mixed conditions and <=100 bind parameters. | Freeform tags cannot use the same event proof (channel.update v2 does not include them), no tag match implemented; live provider acceptance open. |
+
+Official contract references (verified during implementation):
+- https://dev.twitch.tv/docs/api/reference/moderation#get-moderated-channels
+- https://dev.twitch.tv/docs/api/reference/moderation#delete-chat-messages
+- https://dev.twitch.tv/docs/eventsub/handling-webhook-events/
+- https://dev.twitch.tv/docs/eventsub/reference/channel/#channel-update
+- https://dev.twitch.tv/docs/eventsub/reference/stream
+- https://dev.twitch.tv/docs/api/reference/streams/#get-streams
+
+Helix 127/147 narrowly implemented source rows unchanged; three moved F → T (Get Moderated Channels, Delete Chat Messages, Get EventSub Subscriptions): 84 T / 43 F / 20 K. Full INT-011 remains OPEN. All work remains existing schema; do not apply 0071/0072 or enable paid command/queue capabilities. No actual provider write or sanction performed in tests.
+
+## Release verification
+
+Preflight read-only D1: 73 migrations, 1 active site, 0 managed cost objects, 2 loyalty balances / 8 points / 4 ledger rows, FK errors 0, 9,846,784 bytes, changes/rows written 0. Workers Builds monthly limit not reached.
+Local real Chromium path/bin is absent; the three native mobile fixtures and timer test are in hosted workflow, not claimed locally passed. Integrated tests and release proof recorded below after execution.
+
+Integrated local verification (overlap between suites is intentional): 729/729 bot suite, 416/416 Helix suite, 146/146 WEB013, 665/665 Editor, 33/33 browser DOM harnesses, 9/9 creator-live. Typecheck, Wrangler dry-run build, migration safety gate, 17/17 canonical plan contracts and 396-mapping traceability check passed. Actual bundled Worker/D1 rehearsals passed for community, cost and new queue. The original complete 2,248,761-byte master blob is unchanged.

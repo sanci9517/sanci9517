@@ -3,6 +3,7 @@
  * site and exact broadcaster. Never infer a live category from a display
  * name, an old event, or an app-token response that omits the stream.
  */
+import {exactChatbotStreamTitle} from "./chatbot-stream-title";
 import type { Env } from "../types/env";
 import {chatbotTemplateVariableNames,type ChatbotCommand} from "./chatbot-commands";
 import { creatorLiveReader, LIVE_FRESH_MS } from "./creator-live";
@@ -14,8 +15,9 @@ export type ChatbotStreamContext = {
   gameId: string | null;
   gameName: string | null;
   startedAt: string | null;
+  titleExact?: string | null;
 };
-type Options = { now?: () => number; read?: typeof creatorLiveReader.read; verifyCategory?: boolean };
+type Options = { now?: () => number; read?: typeof creatorLiveReader.read; verifyCategory?: boolean; verifyTitle?: boolean };
 export const unknownChatbotStreamContext = (): ChatbotStreamContext => ({
   liveState: "unknown", observedAt: null, gameId: null, gameName: null, startedAt: null,
 });
@@ -24,6 +26,8 @@ const fresh = (observedAt: number, now: number): boolean =>
 export const isFreshChatbotStreamContext = (context: ChatbotStreamContext, now: number): boolean =>
   context.liveState !== "unknown" && context.observedAt !== null && fresh(context.observedAt, now);
 const gameIdPattern = /^[1-9]\d{0,31}$/u;
+const TITLE_CHANGED = `event_type='channel.update' AND
+  (json_type(event_json,'$.title') IS NOT 'text' OR json_extract(event_json,'$.title') IS NOT ?)`;
 const CATEGORY_CHANGED = `event_type='channel.update' AND
   (json_type(event_json,'$.category_id') IS NOT 'text' OR json_extract(event_json,'$.category_id') IS NOT ?)`;
 
@@ -41,6 +45,22 @@ export function chatbotCategoryFinalFence(context: ChatbotStreamContext, siteId:
       AND (event_type IN ('stream.online','stream.offline') OR (${CATEGORY_CHANGED})))`,
     args: [siteId, broadcasterId, new Date(now - LIVE_FRESH_MS).toISOString(), new Date(context.observedAt).toISOString(), context.gameId],
   };
+}
+
+/** A title is only proven by a lossless current live Get Streams title. Any
+ * recent matching-site signed transition or conflicting channel.update at
+ * or received after that observation vetoes it, including delayed/future
+ * events and missing event title. Where a category also matters, fold its
+ * contradiction into the same bounded predicate (no extra D1 bind budget
+ * from a duplicate final stream fence). Neither this nor the game fence
+ * is a guarantee of Twitch's state after the final local gate. */
+export function chatbotTitleFinalFence(context:ChatbotStreamContext,siteId:string,broadcasterId:string,now:number,requireCategory=false):{sql:string;args:string[]} {
+ const title=exactChatbotStreamTitle(context.titleExact);
+ if(!isFreshChatbotStreamContext(context,now)||context.liveState!=="live"||context.observedAt===null||title===null||requireCategory&&(!context.gameId||!gameIdPattern.test(context.gameId)))return {sql:"0",args:[]};
+ const observed=new Date(context.observedAt).toISOString();
+ return {sql:`NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=?
+   AND (occurred_at>=? OR received_at>=?) AND (event_type IN ('stream.online','stream.offline') OR (${TITLE_CHANGED})${requireCategory?` OR (${CATEGORY_CHANGED})`:""}))`,
+  args:[siteId,broadcasterId,new Date(now-LIVE_FRESH_MS).toISOString(),observed,observed,title,...(requireCategory?[context.gameId!]:[])]};
 }
 
 /** Recheck signed transitions in the very same SQL claim as a managed chat
@@ -88,19 +108,22 @@ export async function readChatbotStreamContext(env: Env, siteId: string, broadca
     if (reading.streamStatus === "live") {
       let gameId = typeof reading.streamGameId === "string" && gameIdPattern.test(reading.streamGameId) ? reading.streamGameId : null;
       let gameName = gameId ? safeLiveDetailText(reading.streamCategory, "streamCategory") || null : null;
-      if (options.verifyCategory) {
+      let titleExact=options.verifyTitle?exactChatbotStreamTitle(reading.streamTitleExact):null;
+      if (options.verifyCategory||options.verifyTitle) {
         const conflict = await env.DB.prepare(`SELECT
           coalesce(max(CASE WHEN event_type IN ('stream.online','stream.offline') THEN 1 ELSE 0 END),0) AS stream_changed,
           coalesce(max(CASE WHEN ${CATEGORY_CHANGED}
-            THEN 1 ELSE 0 END),0) AS category_changed
+            THEN 1 ELSE 0 END),0) AS category_changed${options.verifyTitle?`,
+          coalesce(max(CASE WHEN ${TITLE_CHANGED} THEN 1 ELSE 0 END),0) AS title_changed`:""}
           FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND received_at<=?
           AND occurred_at>=? AND occurred_at<=?`)
-          .bind(gameId, siteId, broadcasterId, cutoff, until, new Date(observedAt).toISOString(), until)
-          .first<{ stream_changed: number; category_changed: number }>();
+          .bind(gameId,...(options.verifyTitle?[titleExact]:[]), siteId, broadcasterId, cutoff, until, new Date(observedAt).toISOString(), until)
+          .first<{ stream_changed: number; category_changed: number; title_changed?:number }>();
         if (!conflict || conflict.stream_changed !== 0 || !fresh(observedAt, clock())) return unknownChatbotStreamContext();
         if (conflict.category_changed !== 0) { gameId = null; gameName = null; }
+        if(options.verifyTitle&&conflict.title_changed!==0)titleExact=null;
       }
-      return { liveState: "live", observedAt, gameId, gameName, startedAt: safeLiveStartedAt(reading.streamStartedAt, observedAt) || null };
+      return { liveState: "live", observedAt, gameId, gameName, ...(options.verifyTitle?{titleExact}:{}), startedAt: safeLiveStartedAt(reading.streamStartedAt, observedAt) || null };
     }
     if (reading.streamStatus !== "not_listed") return unknownChatbotStreamContext();
     // Omission from app-token Get Streams is NOT proof of being offline.

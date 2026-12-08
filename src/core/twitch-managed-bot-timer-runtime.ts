@@ -47,7 +47,7 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
       const now=actualNow(),evidence=stream&&isFreshChatbotStreamContext(stream,now)?stream:undefined;
       const decision = decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):managedTimerLocalPolicy(row.timer), {
         now, activeRevision: row.activation.draftRevision, killSwitch: false,
-        channelId: registration.channelUserId, liveState: evidence?.liveState??"unknown",gameId:evidence?.gameId??null, lastProcessedScheduledAt: row.lastProcessedAt,
+        channelId: registration.channelUserId, liveState: evidence?.liveState??"unknown",gameId:evidence?.gameId??null,titleExact:evidence?.titleExact??null, lastProcessedScheduledAt: row.lastProcessedAt,
         lastSuccessAt: row.lastSuccessAt, remainingMessages: 1, rotationState: row.rotationState, random,
       });
       if (decision.decision !== "run" || decision.occurrence.scheduledAt !== reservation.scheduledAt || decision.occurrence.occurrenceKey !== reservation.occurrenceKey) return null;
@@ -74,7 +74,7 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
     // Exactly one bounded, cache-aware stream observation after reservation
     // and current identity/permission checks. Omission is not offline proof.
     const needsStream=managedTimerNeedsStream(row.timer,claim.message);
-    const stream=needsStream?Object.freeze(await readChatbotStreamContext(env,siteId,registration.channelUserId,{now:actualNow,verifyCategory:true})):undefined;
+    const stream=needsStream?Object.freeze(await readChatbotStreamContext(env,siteId,registration.channelUserId,{now:actualNow,verifyCategory:true,verifyTitle:row.timer.titleEquals!==undefined})):undefined;
     const template=currentTemplate(stream);
     if(!ready()||!template||(needsStream&&(!stream||!isFreshChatbotStreamContext(stream,actualNow()))))return "skipped";
     const context=await readManagedTimerTenantContext(env,siteId,registration.channelUserId,registration.callback,template,actualNow());

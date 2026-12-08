@@ -518,3 +518,34 @@ test('private timer activity does not survive reactivation/revision or changed s
  f.move(BASE+MIN+1000);assert.equal(await f.record(f.evt('fresh','104')),true);f.move(BASE+2*MIN);
  assert.equal((await f.run()).sent,1);assert.equal(f.sends.length,1);
 });
+
+test('INT-011 private exact title only uses lossless same-site Get Streams and rejects stale/malformed/mismatched samples before grants',async t=>{
+ const f=fixture(t),title=' Őszi Kaland 🎮 ';f.env.TWITCH_CLIENT_SECRET='secret';let now=BASE+MIN;
+ await f.activate([mkTimer({titleEquals:title})]);
+ for(const [changes,reason,offset] of [
+  [{state:'stale',streamTitleExact:title},'title-unavailable',0],[{streamTitleExact:title},'title-unavailable',-LIVE_FRESH_MS],[{streamTitleExact:title},'title-unavailable',1],
+  [{streamTitle:title},'title-unavailable',0],[{streamTitleExact:title,streamStatus:'not_listed'},'title-unavailable',0],[{streamTitleExact:41},'title-unavailable',0],[{streamTitleExact:title.trim()},'title-mismatch',0],[{streamTitleExact:title.toLowerCase()},'title-mismatch',0]
+ ]){
+  f.move(now);await f.run({liveReader:async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now+offset).toISOString(),viewerCount:5,...changes})});
+  assert.equal(f.runs().at(-1).reason,reason);now+=MIN;
+ }
+ assert.equal(f.sends.length,0);assert.equal(f.grants.length,0);assert.equal(f.outbox().length,0);
+ const calls=[],reader=createCreatorLiveReader({now:f.ports.now,fetchImpl:async(url)=>{
+  const u=new URL(url);calls.push(u.pathname);if(u.hostname==='id.twitch.tv')return Response.json({access_token:'app-token',expires_in:3600,token_type:'bearer'});
+  assert.equal(u.searchParams.get('user_id'),CHANNEL);return Response.json({data:[{user_id:CHANNEL,type:'live',viewer_count:1,title}]});
+ }});
+ f.move(now);await f.run({liveReader:reader.read});assert.equal(f.sends.length,1);assert.deepEqual(calls,['/oauth2/token','/helix/streams']);assert.equal(f.runs().at(-1).status,'sent');
+});
+
+test('INT-011 private exact title fences delayed and malformed signed title events at final SQL, excludes neighboring tenant/channel events',async t=>{
+ const f=fixture(t),title='Exact title';await f.activate([mkTimer({titleEquals:title})]);let now=BASE+MIN;
+ const read=async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now-1000).toISOString(),viewerCount:1,streamTitleExact:title});
+ const insert=(site,id,type,channel,json,occurredAt=now-3000,receivedAt=now)=>f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?,?,?)').run(site,id,type,channel,new Date(occurredAt).toISOString(),new Date(receivedAt).toISOString(),now+MIN,JSON.stringify(json));
+ const original=f.env.DB.prepare;
+ for(const [id,payload,when] of [['changed',{title:'Different'},now-3000],['missing',{},now+MIN],['future',{title:'Different'},now+3*MIN]]){
+  f.move(now);f.env.DB.prepare=sql=>{const stmt=original(sql);if(sql.includes('FROM chatbot_timer_state st JOIN chatbot_outbox')){const first=stmt.first;stmt.first=async()=>{insert(SITE,id,'channel.update',CHANNEL,payload,when);return first.call(stmt);};}return stmt;};
+  await f.run({liveReader:read});assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'title-unavailable');assert.equal(f.state().rotation_json,null);now+=MIN;
+ }
+ f.env.DB.prepare=original;f.move(now);insert('other','foreign','channel.update',CHANNEL,{title:'Mismatch'},now);insert(SITE,'wrong-channel','stream.offline','999',{},now);insert(SITE,'same-title','channel.update',CHANNEL,{title},now);
+ await f.run({liveReader:read});assert.equal(f.sends.length,1);assert.equal(f.runs().at(-1).status,'sent');
+});

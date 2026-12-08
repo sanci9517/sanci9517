@@ -79,3 +79,11 @@ test("tenant-owned variables render independently of stream state and never rein
  assert.equal(renderManagedTimerText(tpl+" {{stream.game}}",stream,now,vars),"creator https://creator.test/ Nincs meghirdetett Twitch-adás. Fortnite");
  assert.equal(managedTimerSupported(reference("command-id",{livePolicy:"offline-only"}),config({template:tpl})),true);
 });
+
+test('exact title timer admission requires fresh lossless live sample and uses a single bounded contradiction fence',()=>{
+ const title=' Exact Title ',t=timer({titleEquals:title});
+ assert.equal(managedTimerSupported(t),true);assert.equal(managedTimerNeedsStream(t,'Hello!'),true);assert.equal(managedTimerSupported(timer({titleEquals:title,livePolicy:'offline-only'})),false);
+ for(const s of [stream,{...stream,titleExact:title.trim()},{...stream,titleExact:title,liveState:'offline'},{...stream,titleExact:title,observedAt:now-30000}])assert.equal(managedTimerStreamFinalFence(t,'Hello!',s,'site-default','100',now).sql,'0');
+ const both=managedTimerStreamFinalFence(timer({titleEquals:title,gameIds:['123']}),'{{stream.game}}',{...stream,titleExact:title},'site-default','100',now);
+ assert.match(both.sql,/\$\.title/);assert.match(both.sql,/\$\.category_id/);assert.deepEqual(both.args.slice(-2),[title,'123']);assert.equal(both.args.length,7);
+});

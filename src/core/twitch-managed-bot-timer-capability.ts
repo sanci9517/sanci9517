@@ -5,7 +5,7 @@ import type {ChatbotTimer,ChatbotTimerMessage} from "./chatbot-timers";
 import type {ChatbotConfig,ChatbotTemplateVariables} from "./chatbot-commands";
 import {chatbotTemplateVariableNames} from "./chatbot-commands";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
-import {chatbotCategoryFinalFence,chatbotCommandStreamFinalFence,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
+import {chatbotCategoryFinalFence,chatbotTitleFinalFence,chatbotCommandStreamFinalFence,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {safeLiveStartedAt} from "../../public/editor-v2/core/authored-live-content.js";
 export type ManagedTimerFlags={
  TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY?:string;
@@ -66,18 +66,19 @@ export function resolveManagedTimerRotationItem(timer:ChatbotTimer,item:ChatbotT
 /** All stream conditions and actual substitutions are checked after a durable
  * occurrence claim; unsupported modes never send. */
 export function managedTimerSupported(timer:ChatbotTimer,config?:ChatbotConfig,activityReady=false):boolean{
- return timer.enabled===true&&!(timer.livePolicy==="offline-only"&&timer.gameIds.length>0)&&
+ return timer.enabled===true&&!(timer.livePolicy==="offline-only"&&(timer.gameIds.length>0||timer.titleEquals!==undefined))&&
   timer.gameIds.every(id=>/^[1-9]\d{0,31}$/u.test(id))&&
   (timer.activity===null||(activityReady&&timer.activity.minMessages<=MANAGED_TIMER_ACTIVITY_DAILY_CAP&&timer.activity.minContributors<=MANAGED_TIMER_ACTIVITY_DAILY_CAP))&&timer.rotation.items.length>0&&
   timer.rotation.items.every(item=>resolveManagedTimerRotationItem(timer,item,config)!==null);
 }
 export function managedTimerNeedsStream(timer:ChatbotTimer,template:string):boolean{
- return timer.livePolicy!=="always"||timer.gameIds.length>0||[...(templateNames(template)??[])].some(name=>STREAM_VARIABLES.has(name));
+ return timer.livePolicy!=="always"||timer.gameIds.length>0||timer.titleEquals!==undefined||[...(templateNames(template)??[])].some(name=>STREAM_VARIABLES.has(name));
 }
 /** Only the provisional calendar/quiet-hours/rotation decision is neutralized.
  * This reserves budget and the occurrence, never permission to send. */
 export function managedTimerProvisionalPolicy(timer:ChatbotTimer):ChatbotTimer{
- return {...timer,livePolicy:"always",gameIds:[],activity:null};
+ const {titleEquals:_titleEquals,...policy}=timer;
+ return {...policy,livePolicy:"always",gameIds:[],activity:null};
 }
 /** Activity is checked atomically in the SQL reservation and again in the
  * transition to sending. This local decision still checks every other policy;
@@ -110,6 +111,11 @@ export function managedTimerStreamFinalFence(timer:ChatbotTimer,template:string,
  const deny={sql:"0",args:[]};
  if(!stream||!isFreshChatbotStreamContext(stream,now))return deny;
  if(timer.gameIds.length&&(!stream.gameId||!timer.gameIds.includes(stream.gameId)))return deny;
+ if(timer.titleEquals!==undefined){
+  if(timer.titleEquals!==stream.titleExact||timer.livePolicy==="offline-only")return deny;
+  const requiresCategory=timer.gameIds.length>0||(templateNames(template)?.has("stream.game")??false);
+  return chatbotTitleFinalFence(stream,siteId,broadcasterId,now,requiresCategory);
+ }
  const availability=timer.livePolicy==="offline-only"?"offline":"live";
  const fence=chatbotCommandStreamFinalFence(stream,{availability,template},siteId,broadcasterId,now);
  if(timer.gameIds.length){

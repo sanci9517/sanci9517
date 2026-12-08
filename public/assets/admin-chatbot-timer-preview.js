@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id), node=(tag,text,className)=>{
     const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;
   };
-  const conditions={disabled:'Kikapcsolt piszkozat','quiet-hours':'Csendes időszak','live-required':'Élő adás szükséges az adott mintában','offline-required':'Offline állapot szükséges az adott mintában','game-offline-conflict':'Offline és játékkategória feltétele ütközik','game-unavailable':'Nincs igazolt játékkategória a mintában','activity-unavailable':'Nincs igazolt chataktivitás a mintában'};
+  const conditions={disabled:'Kikapcsolt piszkozat','quiet-hours':'Csendes időszak','live-required':'Élő adás szükséges az adott mintában','offline-required':'Offline állapot szükséges az adott mintában','game-offline-conflict':'Offline és játékkategória feltétele ütközik','game-unavailable':'Nincs igazolt játékkategória a mintában','title-offline-conflict':'Offline és adáscím feltétele ütközik','title-unavailable':'Nincs friss, ellenőrzött Twitch-adáscím a mintában','activity-unavailable':'Nincs igazolt chataktivitás a mintában'};
   const emptyReasons={'dst-gap':'Nem létező helyi idő (óraátállítás) – ez az egyszeri időpont kimarad.','no-future-occurrence':'Nincs következő időpont.','outside-horizon':'A következő időpont a 7 napos ablakon kívül esik.','calendar-page-excluded':'Másik naptári oldalon ellenőrizhető (az ütközésvizsgálatba sem került be).'};
   const kinds={interval:'Ismétlődő',weekly:'Heti',once:'Egyszeri'},liveLabels={always:'Mindig','live-only':'Csak élő adásban','offline-only':'Csak offline'};
   const validStamp=n=>Number.isSafeInteger(n)&&n>=Date.UTC(2000,0,1)&&n<Date.UTC(2101,0,1),bounded=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
@@ -44,7 +44,7 @@
       if(t.emptyReason==='calendar-page-excluded'&&(t.occurrences.length||t.nextOutsideHorizon!==null||t.hasMore))return false;
       if(t.activity!==null&&(!t.activity||!bounded(t.activity.windowSeconds,60,3600)||!bounded(t.activity.minMessages,0,10000)||!bounded(t.activity.minContributors,0,10000)))return false;
       try{stamp(preview.generatedAt,t.timezone);}catch{return false;}
-      return t.occurrences.every((row,i)=>row&&validStamp(row.at)&&row.at>preview.generatedAt&&row.at<=preview.horizonUntil&&(!i||row.at>t.occurrences[i-1].at)&&Array.isArray(row.conditions)&&row.conditions.length<=7&&new Set(row.conditions).size===row.conditions.length&&row.conditions.every(x=>Object.hasOwn(conditions,x))&&bounded(row.sameTime,0,timers.length-1)&&bounded(row.nearby,0,timers.length-1)&&row.sameTime+row.nearby<=timers.length-1&&Array.isArray(row.peerIds)&&row.peerIds.length===Math.min(3,row.sameTime+row.nearby)&&new Set(row.peerIds).size===row.peerIds.length&&row.peerIds.every(id=>id!==t.id&&byId.get(id)?.enabled===true&&inspected(id))&&(t.enabled||row.conditions.includes('disabled')&&row.sameTime+row.nearby===0));
+      return t.occurrences.every((row,i)=>row&&validStamp(row.at)&&row.at>preview.generatedAt&&row.at<=preview.horizonUntil&&(!i||row.at>t.occurrences[i-1].at)&&Array.isArray(row.conditions)&&row.conditions.length<=9&&new Set(row.conditions).size===row.conditions.length&&row.conditions.every(x=>Object.hasOwn(conditions,x))&&bounded(row.sameTime,0,timers.length-1)&&bounded(row.nearby,0,timers.length-1)&&row.sameTime+row.nearby<=timers.length-1&&Array.isArray(row.peerIds)&&row.peerIds.length===Math.min(3,row.sameTime+row.nearby)&&new Set(row.peerIds).size===row.peerIds.length&&row.peerIds.every(id=>id!==t.id&&byId.get(id)?.enabled===true&&inspected(id))&&(t.enabled||row.conditions.includes('disabled')&&row.sameTime+row.nearby===0));
     });
   }
   const label=t=>{
@@ -56,6 +56,7 @@
     const details=node('div',undefined,'bot-cards');
     for(const timer of preview.timers){
       const card=node('article',undefined,'bot-card');card.append(node('strong',label(source.get(timer.id))),node('p',`${kinds[timer.scheduleKind]} · ${timer.timezone} · ${timer.enabled?'Engedélyezett a piszkozatban':'Kikapcsolt'} · ${liveLabels[timer.livePolicy]}`,'note'));
+      if(typeof source.get(timer.id)?.titleEquals==='string')card.append(node('p','Pontos élő adáscím: '+source.get(timer.id).titleEquals+' · az előnézet nem ellenőrzi a Twitch-adáscímet.','note'));
       if(timer.activity)card.append(node('p',`Aktivitásigény: ${timer.activity.minMessages} üzenet, ${timer.activity.minContributors} külön chatelő / ${timer.activity.windowSeconds} mp. Nincs valódi aktivitásminta.`,'note'));
       card.append(node('p',`Saját cooldown: ${timer.cooldownSeconds} mp · megengedett késés: ${timer.maxLatenessSeconds} mp.`,'note'));
       if(timer.emptyReason)card.append(node('p',emptyReasons[timer.emptyReason],'note'));
@@ -103,7 +104,7 @@
     panel=node('section',undefined,'bot-panel');panel.id='chatbot-timer-schedule-preview';panel.setAttribute('aria-labelledby','chatbot-timer-schedule-title');
     const title=node('h3','Részletes ütemezés és ütközések');title.id='chatbot-timer-schedule-title';
     const info=node('p','A következő 7×24 óra első négy jövőbeli időpontja időzítőnként. A közös bot legalább 50 mp szünetet tart a saját időzítőinek helyi küldési kísérletei között. Ütközéskor előfordulhat kihagyás; a futás nem pótolja automatikusan a régi időpontokat. Az előnézet naptári közelséget mutat, nem garantál Twitch-küldést vagy nyertes időzítőt.','note');
-    const dst=node('p','Az intervallum UTC-ben ismétlődik. Heti és egyszeri időzítés a beállított időzónát használja: nem létező helyi idő kimarad, kétszer előforduló helyi időből az első számít. Az adásállapot minta, a valódi kategória, aktivitás, jogosultság, cron és kvóta csak futáskor ellenőrizhető.','note');
+    const dst=node('p','Az intervallum UTC-ben ismétlődik. Heti és egyszeri időzítés a beállított időzónát használja: nem létező helyi idő kimarad, kétszer előforduló helyi időből az első számít. Az adásállapot minta, a valódi adáscím, kategória, aktivitás, jogosultság, cron és kvóta csak futáskor ellenőrizhető.','note');
     live=node('select');live.id='chatbot-timer-schedule-live';const labelEl=node('label','Adásállapot a próbához');labelEl.htmlFor=live.id;
     for(const [value,name] of [['unknown','Ismeretlen (alapértelmezés)'],['live','Élő adás (minta)'],['offline','Offline (minta)']]){const opt=node('option',name);opt.value=value;live.append(opt);}live.value='unknown';live.addEventListener('change',()=>clear());
     page=node('select');page.id='chatbot-timer-schedule-page';const pageLabel=node('label','Naptári időzítők oldala (legfeljebb 10 / próba)');pageLabel.htmlFor=page.id;page.addEventListener('change',()=>clear());

@@ -2,6 +2,7 @@ import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "../../core/tw
 import {readManagedTwitchBotReadiness,verifyManagedTwitchBotReadiness} from "../../core/twitch-managed-bot.ts";
 import {validateChatbotTimerRuntimeReferences,previewChatbotTimerSchedule} from "../../core/chatbot-timers";
 import {readChatbotHealth} from "../../core/chatbot-health";
+import {previewChatbotModerationScenario} from "../../core/chatbot-moderation-preview";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
 import {ok,error,json} from "../../core/response";
@@ -397,6 +398,11 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!result.ok)return json(result,400);
    if(action==="simulate"){
     if(typeof body.text!=="string"||body.text.length>2000||!Array.isArray(body.badges)||body.badges.some(x=>typeof x!=="string")||!["live","offline","unknown"].includes(String(body.liveStatus)))return error("INVALID_SIMULATION",400);
+    if(body.moderationPreview!==undefined){
+     if(Object.keys(body).some(k=>!["revision","draft","text","badges","liveStatus","moderationPreview"].includes(k))||body.text!==result.draft.prefix+"moderationpreview"||body.badges.length!==0||body.liveStatus!=="unknown")return error("INVALID_SIMULATION",400);
+     const preview=previewChatbotModerationScenario(result.moderation,body.moderationPreview);
+     return preview.ok?await protectedOk({ok:true,simulationOnly:true,moderationScenarioPreview:preview}):error("INVALID_SIMULATION",400);
+    }
     if(body.timerPreviewPage!==undefined){
      if(body.text!==result.draft.prefix+"timerschedulepreview"||body.badges.length!==0||typeof body.timerPreviewPage!=="number"||!Number.isInteger(body.timerPreviewPage)||body.timerPreviewPage<0||body.timerPreviewPage>2)return error("INVALID_SIMULATION",400);
      const preview=previewChatbotTimerSchedule(result.draft.timers,Date.now(),body.liveStatus as "live"|"offline"|"unknown",body.timerPreviewPage);

@@ -286,3 +286,21 @@ test('explicit timer preview is read-only, own tenant/session only and leaves or
  assert.deepEqual(await readWorkspace(env,site.a),beforeA);assert.deepEqual(await readWorkspace(env,site.b),beforeB);
  assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);
 });
+
+test('explicit moderation lab is synthetic draft-only and exact two-tenant route/session/revocation fenced',async t=>{
+ const {db,env,tokens,request}=await fixture(t);const oldFetch=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=oldFetch);
+ const draft=(term,privateId)=>({...createDraft('unchanged'),moderation:{mode:'enforce',allowUserIds:[privateId,'102'],regularUserIds:['102'],rules:[{id:'colliding-rule',kind:'phrase',enabled:true,exemptRoles:[],action:{kind:'ban'},steps:[],terms:[term],exceptions:[],ignoreDiacritics:false}]}});
+ const a=await data(await request('a','alice','save',{revision:0,draft:draft('alpha secret','123456789')})),b=await data(await request('b','bob','save',{revision:0,draft:draft('beta secret','987654321')}));
+ const beforeA=await readWorkspace(env,site.a),beforeB=await readWorkspace(env,site.b);
+ const sample={text:'alpha secret',role:'viewer',origin:'local',expected:'no-action',historyCount:0,historyKind:'same',spacingSeconds:1,priorConfirmedViolations:0,emoteCount:null};
+ const body=d=>({revision:1,draft:d,text:'!moderationpreview',badges:[],liveStatus:'unknown',moderationPreview:sample});
+ const x=await data(await request('a','alice','simulate',body(a.draft))),y=await data(await request('b','bob','simulate',body(b.draft)));
+ assert.equal(x.simulationOnly,true);assert.equal(x.moderationScenarioPreview.comparison,'possible-false-positive');assert.equal(x.moderationScenarioPreview.eligibleAction,null);assert.equal(y.moderationScenarioPreview.status,'allow');assert.equal(y.moderationScenarioPreview.eligibleAction,null);
+ assert.doesNotMatch(JSON.stringify(x),/alpha secret|beta secret|123456789|987654321|site-a|site-b/);assert.doesNotMatch(JSON.stringify(y),/alpha secret|beta secret|123456789|987654321|site-a|site-b/);
+ for(const patch of [{timerPreviewPage:0},{text:'!hello'},{badges:['moderator']},{liveStatus:'live'},{moderationPreview:{...sample,historyCount:21}},{moderationPreview:{...sample,userId:'123456789'}}])assert.equal((await request('a','alice','simulate',{...body(a.draft),...patch})).status,400);
+ assert.equal((await request('a','viewer','simulate',body(a.draft))).status,403);assert.equal((await request('b','alice','simulate',body(a.draft))).status,401);assert.equal((await request('a','alice','simulate',body(a.draft),{headers:{Origin:hosts.b}})).status,400);
+ const stream=new ReadableStream({pull(controller){db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'");controller.enqueue(new TextEncoder().encode(JSON.stringify(body(a.draft))));controller.close();}});
+ const denied=await adminChatbotRoute(new Request(hosts.a+'/api/admin/chatbot/simulate',{method:'POST',headers:{Cookie:'sanci9517_session='+tokens.alice,Origin:hosts.a,'Content-Type':'application/json'},body:stream,duplex:'half'}),env,site.a,'simulate');
+ assert.equal(denied.status,403);assert.equal((await denied.json()).data,undefined);
+ assert.deepEqual(await readWorkspace(env,site.a),beforeA);assert.deepEqual(await readWorkspace(env,site.b),beforeB);assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);
+});

@@ -58,7 +58,7 @@ test('route projects only the exact active published site-scoped authored node a
 
 test('optional stream metadata projection follows only the exact published switches, not draft settings or cached extras',async t=>{
  const {page,db,env}=dbFixture(t);page('page',{draft:doc('page','live',p=>Object.assign(p.nodes.widget.props,{showStreamTitle:true,showCategory:true,showStartTime:true}))});
- let reading={state:'fresh',streamStatus:'live',observedAt:'2026-12-02T18:00:00Z',viewerCount:10,streamTitle:'<b>Stream title</b>',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z',streamGameId:'494131',user_id:'private-id',thumbnail:'https://upstream.test/preview',arbitrary:'secret'};
+ let reading={state:'fresh',streamStatus:'live',observedAt:'2026-12-02T18:00:00Z',viewerCount:10,streamTitle:'<b>Stream title</b>',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z',streamGameId:'494131',streamTitleExact:' PRIVATE RAW ',user_id:'private-id',thumbnail:'https://upstream.test/preview',arbitrary:'secret'};
  const reader={async read(){return reading;}};
  const route=async()=>(await (await creatorLiveRoute(request(),env,'site-default',reader)).json()).data;
  const base={state:'fresh',streamStatus:'live',observedAt:'2026-12-02T18:00:00Z',viewerCount:null};
@@ -134,7 +134,7 @@ function providerFixture(){
   if(mode==='unlisted')return Response.json({data:[]});
   if(mode==='mismatch')return Response.json({data:[{user_id:'98765',type:'live',viewer_count:44,game_id:'494131'}]});
   if(mode==='bad-count')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:-1}]});
-  if(mode==='details')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:7,title:'Kaland 🎮',game_id:'494131',game_name:'Adventure',started_at:'2026-12-02T17:00:00Z',user_name:'private display name',thumbnail_url:'https://upstream.test/image',tags:['private tag']}]});
+  if(mode==='details')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:7,title:' Kaland 🎮 ',game_id:'494131',game_name:'Adventure',started_at:'2026-12-02T17:00:00Z',user_name:'private display name',thumbnail_url:'https://upstream.test/image',tags:['private tag']}]});
   if(mode==='malformed-details')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:3,title:'💥'.repeat(500),game_id:'01',game_name:'\u0000bad category',started_at:'2028-12-02T17:00:00Z'}]});
   if(mode==='uncategorized')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:0,game_id:'',game_name:''}]});
   if(mode==='numeric-game-id')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:0,game_id:494131,game_name:'Adventure'}]});
@@ -145,7 +145,7 @@ function providerFixture(){
 
 test('Helix metadata comes from the same bounded call and cache, with malformed/empty fields omitted',async()=>{
  const {reader,calls,mode,advance,time}=providerFixture();const read=()=>reader.read(credentials,'site-default','12345');
- mode('details');const sample=await read();assert.deepEqual(sample,{state:'fresh',streamStatus:'live',observedAt:new Date(time()).toISOString(),viewerCount:7,streamTitle:'Kaland 🎮',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z',streamGameId:'494131'});assert.equal(calls.length,2);
+ mode('details');const sample=await read();assert.deepEqual(sample,{state:'fresh',streamStatus:'live',observedAt:new Date(time()).toISOString(),viewerCount:7,streamTitle:'Kaland 🎮',streamTitleExact:' Kaland 🎮 ',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z',streamGameId:'494131'});assert.equal(calls.length,2);
  assert.deepEqual(await read(),sample);assert.equal(calls.length,2);
  advance(LIVE_FRESH_MS);mode('error');assert.deepEqual(await read(),{...sample,state:'stale'});assert.equal(calls.length,3);
  advance(LIVE_FRESH_MS);mode('malformed-details');const cleaned=await read();assert.deepEqual(cleaned,{state:'fresh',streamStatus:'live',observedAt:new Date(time()).toISOString(),viewerCount:3},'invalid optional values must not break genuine status/count');

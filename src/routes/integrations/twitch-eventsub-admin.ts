@@ -1,10 +1,11 @@
 import { auditStatement } from "../../core/audit.ts";
 import { error, ok } from "../../core/response.ts";
 import { DEFAULT_SITE_ID } from "../../core/site-context.ts";
+import { twitchTenantManagementReadAllowed } from "../../core/tenant-admin-boundary.ts";
 import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, normalizeTwitchEventSubCallbackUrl,
-  readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
+  readTwitchEventSubSubscriptions, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
   type TwitchEventSubSubscription } from "../../core/twitch-eventsub.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -42,7 +43,11 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
   if(!["GET","POST","DELETE"].includes(method))return error("METHOD_NOT_ALLOWED",405);
   let input:Record<string,unknown>|null=null;
   let expectedBroadcasterId:string|undefined;
-  const secondary=siteId!==DEFAULT_SITE_ID;
+  const secondary=siteId!==DEFAULT_SITE_ID,secondaryRead=secondary&&method==="GET";
+  // This increment opens only Worker-dispatched GET status for secondary
+  // tenants. The separate Worker method allowlist still blocks mutation.
+  if(secondaryRead&&(!twitchTenantManagementReadAllowed(env,siteId)||url.search||url.protocol!=="https:"||url.pathname!=="/api/integrations/twitch/eventsub"))
+    return error("SITE_FEATURE_UNAVAILABLE",403);
   if(method!=="GET"){
     if(request.headers.get("Origin")!==url.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("CSRF_ORIGIN_INVALID",403);
     if(secondary&&(url.search||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??"")))return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
@@ -78,7 +83,8 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
           currentHost.requiresVerifiedDomain!==host.requiresVerifiedDomain||
           env.TWITCH_CLIENT_ID!==app.TWITCH_CLIENT_ID||env.TWITCH_CLIENT_SECRET!==app.TWITCH_CLIENT_SECRET||
           env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||
-          (env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership)throw changed();
+          (env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership||
+          (secondaryRead&&!twitchTenantManagementReadAllowed(env,siteId)))throw changed();
       const now=Date.now(),expiresAfter=new Date(now).toISOString();
       const grant=membership?managedLifecycleActorFence(siteId,actor,now):{
         sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
@@ -110,7 +116,8 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       if(!validEpoch(current)||!sameEpoch(initial,current))throw changed();
       // Environment could change while the SQL result is in flight.
       if(env.TWITCH_CLIENT_ID!==app.TWITCH_CLIENT_ID||env.TWITCH_CLIENT_SECRET!==app.TWITCH_CLIENT_SECRET||
-          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery)throw changed();
+          env.TWITCH_EVENTSUB_SECRET!==app.secret||env.TWITCH_EVENTSUB_DELIVERY_READY!==app.delivery||
+          (secondaryRead&&!twitchTenantManagementReadAllowed(env,siteId)))throw changed();
     };
     const credentials={TWITCH_CLIENT_ID:app.TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET:app.TWITCH_CLIENT_SECRET,broadcasterId:initial.broadcasterId,
       beforeRead:assertCurrent};
@@ -164,8 +171,10 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     const result=await readTwitchEventSubSubscriptions({...credentials,callbackUrl});
     await assertCurrent();
     const events=app.delivery==="enabled"&&Boolean(app.secret)
-      ?await env.DB.prepare(`SELECT message_id,event_type,occurred_at,received_at,event_json
-          FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND expires_at>? ORDER BY received_at DESC,message_id DESC LIMIT 50`)
+      ?await env.DB.prepare(`WITH recent AS MATERIALIZED(SELECT message_id,event_type,occurred_at,received_at,event_json,broadcaster_id,expires_at
+          FROM twitch_eventsub_events WHERE site_id=? ORDER BY received_at DESC,message_id DESC LIMIT 101)
+          SELECT message_id,event_type,occurred_at,received_at,event_json FROM recent WHERE broadcaster_id=? AND expires_at>?
+          ORDER BY received_at DESC,message_id DESC LIMIT 50`)
         .bind(siteId,initial.broadcasterId,Date.now()).all<{message_id:string;event_type:string;occurred_at:string;received_at:string;event_json:string}>()
       :{results:[] as Array<{message_id:string;event_type:string;occurred_at:string;received_at:string;event_json:string}>};
     await assertCurrent();
@@ -177,9 +186,32 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
       !subscriptions.some(item=>item.type===type&&currentType(item)));
     return ok({...result,subscriptions,total:subscriptions.length,totalCost:subscriptions.reduce((sum,item)=>sum+item.cost,0),
       blockedByOtherCallbackTypes,supportedTypes:[...TWITCH_EVENTSUB_TYPES],webhookConfigured:app.delivery==="enabled"&&Boolean(app.secret),
-      events:(events.results??[]).map(row=>{
-        let event:unknown={};try{event=JSON.parse(row.event_json);}catch{/* corrupt stored projection omitted */}
-        return {id:row.message_id,type:row.event_type,occurredAt:row.occurred_at,receivedAt:row.received_at,event};
+      // Stored history is not proof of the current provider subscription:
+      // 0042 cannot correlate a receipt to an immutable registration epoch.
+      historyScope:"stored_site_channel_receipts",historyLimit:50,historyCorrelated:false,
+      events:(events.results??[]).flatMap(row=>{
+        const type=normalizeTwitchEventSubType(row.event_type),occurred=parseTwitchEventSubTimestamp(row.occurred_at),received=parseTwitchEventSubTimestamp(row.received_at);
+        if(!type||occurred===null||received===null||typeof row.message_id!=="string"||!/^[\x21-\x2b\x2d-\x7e]{1,128}$/u.test(row.message_id))return [];
+        if(typeof row.event_json!=="string"||row.event_json.length>4096)return [];
+        let raw:unknown;try{raw=JSON.parse(row.event_json);}catch{return [];}
+        if(!raw||typeof raw!=="object"||Array.isArray(raw))return [];
+        const r=raw as Record<string,unknown>,event:Record<string,string|boolean|string[]>={};
+        if(r.broadcasterId!==undefined&&r.broadcasterId!==initial.broadcasterId)return [];
+        const common=["broadcasterLogin","broadcasterName"];
+        const keys=type==="stream.online"?[...common,"streamId","streamType","startedAt"]:type==="channel.update"?[...common,"title","language","category_id","category_name"]:common;
+        for(const key of keys){
+          const value=r[key];
+          if(typeof value!=="string"||value.length>300||/[\x00-\x1f\x7f]/u.test(value))continue;
+          if(key==="broadcasterLogin"&&!/^[A-Za-z0-9_]{0,25}$/u.test(value)||key==="broadcasterName"&&value.length>50||
+            key==="streamId"&&!/^[A-Za-z0-9_-]{1,128}$/u.test(value)||
+            key==="streamType"&&!["live","playlist","watch_party","premiere","rerun"].includes(value)||
+            key==="startedAt"&&parseTwitchEventSubTimestamp(value)===null)continue;
+          event[key]=value;
+        }
+        if(type==="channel.update"&&typeof r.is_branded_content==="boolean")event.is_branded_content=r.is_branded_content;
+        if(type==="channel.update"&&Array.isArray(r.content_classification_labels)&&r.content_classification_labels.length<=16&&r.content_classification_labels.every(x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,64}$/u.test(x)))event.content_classification_labels=r.content_classification_labels;
+        event.broadcasterId=initial.broadcasterId;
+        return [{id:row.message_id,type,occurredAt:new Date(occurred).toISOString(),receivedAt:new Date(received).toISOString(),event}];
       })});
   }catch(cause){
     const code=cause instanceof Error?cause.message:"TWITCH_EVENTSUB_UNAVAILABLE";

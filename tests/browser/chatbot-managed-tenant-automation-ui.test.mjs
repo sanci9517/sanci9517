@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {register} from 'node:module';
 import * as actualImporter from '../../public/admin-chatbot-import.js';
+import * as actualPresets from '../../public/admin-chatbot-presets.js';
 import {runInNewContext} from 'node:vm';
 import {chromium} from 'playwright';
 register(new URL('../ts-extension-loader.mjs',import.meta.url));
@@ -59,7 +60,8 @@ function fixture(s){
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
  const approvedImport="import('/admin-chatbot-import.js?v=2')";assert.ok(source.includes(approvedImport));
- runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()'),{fixtureImporter:async()=>actualImporter,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
+ const approvedPresets="import('/admin-chatbot-presets.js?v=1')";assert.ok(source.includes(approvedPresets));
+ runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
  const cardButton=(i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk($('tenant-faq-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(b,label);return b;};
  return {s,$,set,cardButton,read:()=>JSON.parse($('draft').value),lifecycle,document,invalidated:()=>invalidated};
@@ -259,4 +261,59 @@ test('tenant portable bundle DOM contract: approved parser, separate local expor
   await b.$('tenant-portable-export').fire('click');assert.equal(b.$('tenant-portable-download').disabled,false);b.s.denied=true;await b.$('reload').fire('click');
   assert.equal(b.$('tenant-portable-download').disabled,true);assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('draft').value,'');
  }
+});
+
+
+test('tenant Twitch starter and command organization DOM contract: selected disabled copies, alias collision, private facets and exact draft fence',async()=>{
+ function state(site,alias){const s=stateFor(site),r=compileDraft({...s.draft,commands:[{id:'same-id',trigger:'original',aliases:alias?[alias]:[],template:site+' response',category:site+' group',tags:[site+' tag','foo,bar'],enabled:true}]},syntheticIdentity(site),1);assert.ok(r.ok);s.draft=r.draft;return s;}
+ const a=fixture(state('preset-a','MENETREND')),b=fixture(state('preset-b',null));await new Promise(setImmediate);
+ const a0=a.read(),b0=b.read();a.document.dispatchEvent({type:'managed-command-state',detail:{available:true,draftRevision:1,eligibilityCode:'unsupported_draft',issues:[{kind:'command',id:'sensitive-round',reasons:['community_queue_not_ready']}]}});assert.equal(a.$('tenant-community-queue-block').hidden,false);assert.match(a.$('tenant-community-queue-block').textContent,/igazolt forduló.*üzemeltetői kapu/);assert.doesNotMatch(a.$('tenant-community-queue-block').textContent,/sensitive-round/);assert.equal(b.$('tenant-community-queue-block').hidden,true);assert.equal(a.$('twitch-starter-preview').disabled,false);assert.equal(b.$('twitch-starter-preview').disabled,false);
+ await a.$('twitch-starter-preview').fire('click');await b.$('twitch-starter-preview').fire('click');assert.match(a.$('twitch-starter-status').textContent,/4 kijelölve.*1 kihagyva/);assert.match(a.$('twitch-starter-results').textContent,/Ütköző név vagy alias: !menetrend/);assert.match(b.$('twitch-starter-status').textContent,/5 kijelölve.*0 kihagyva/);
+ assert.deepEqual(a.read(),a0);assert.deepEqual(b.read(),b0);assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status']);
+ const stale=a.read();stale.commands[0].template='new draft';await a.set('draft',JSON.stringify(stale),'input');assert.equal(a.$('twitch-starter-apply').disabled,true);assert.equal(a.$('twitch-starter-results').textContent,'');assert.equal(a.$('tenant-community-queue-block').hidden,true);
+ await a.$('twitch-starter-preview').fire('click');const checkbox=a.$('twitch-starter-results').children[3].children[0].children[0];checkbox.checked=false;await checkbox.fire('change');assert.match(a.$('twitch-starter-status').textContent,/3 kijelölve/);
+ await a.$('twitch-starter-apply').fire('click');let next=a.read();assert.equal(next.commands.length,4);assert.ok(next.commands.slice(1).every(c=>c.enabled===false));assert.deepEqual(next.commands[0],stale.commands[0]);assert.deepEqual(a.s.draft,a0);assert.deepEqual(b.read(),b0);assert.deepEqual(a.s.requests,['status']);
+ const facet=a.$('tenant-command-category-filter');assert.match(facet.textContent,/preset-a group/);assert.doesNotMatch(facet.textContent,/preset-b group/);assert.match(b.$('tenant-command-category-filter').textContent,/preset-b group/);
+ await a.set('tenant-command-category-filter','v:preset-a group','change');const list=a.$('tenant-command-list');assert.equal(list.children.length,1);assert.match(list.textContent,/foo,bar/);
+ const walk=n=>[n,...n.children.flatMap(walk)];await walk(list.children[0]).find(n=>n.tag==='button'&&n.textContent==='Szerkesztés').fire('click');assert.equal(a.$('tenant-command-tags').value,'preset-a tag\nfoo,bar');
+ const before=JSON.stringify(a.read());await a.set('tenant-command-tags','Foo\nfoo');await a.$('tenant-command-form').fire('submit');assert.equal(JSON.stringify(a.read()),before);assert.match(a.$('status').textContent,/címke/);
+ await a.set('tenant-command-category','Új csoport');await a.set('tenant-command-tags','információ\nfoo,bar');await a.$('tenant-command-form').fire('submit');next=a.read();assert.equal(next.commands[0].category,'Új csoport');assert.deepEqual(next.commands[0].tags,['információ','foo,bar']);
+ await a.set('tenant-command-tag-filter','v:foo,bar','change');assert.equal(list.children.length,1);await a.set('tenant-command-tag-filter','all','change');const order=next.commands.map(c=>c.id);await a.set('tenant-command-sort','trigger','change');assert.deepEqual(a.read().commands.map(c=>c.id),order);
+ await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(b.s.revision,1);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.s.requests,['status']);
+ await a.$('twitch-starter-preview').fire('click');a.s.denied=true;await a.$('reload').fire('click');assert.equal(a.$('twitch-starter-results').textContent,'');assert.equal(a.$('twitch-starter-preview').disabled,true);assert.doesNotMatch(a.$('tenant-command-category-filter').textContent,/Új csoport/);
+ b.lifecycle.get('pagehide')();assert.equal(b.$('twitch-starter-results').textContent,'');assert.equal(b.$('twitch-starter-apply').disabled,true);assert.doesNotMatch(b.$('tenant-command-category-filter').textContent,/preset-b group/);
+});
+
+test('Twitch starter native mobile Chromium: first and secondary workspaces preview, select and save without activation',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ async function open(siteId,primary,width,alias){
+  const s=stateFor(siteId),origin='https://'+siteId+'.test',page=await browser.newPage({viewport:{width,height:900}}),errors=[];
+  const r=compileDraft({...s.draft,commands:[{id:'same-id',trigger:'original',aliases:alias?[alias]:[],category:siteId+' group',tags:['existing'],template:'Private '+siteId,enabled:true}]},syntheticIdentity(siteId),1);assert.ok(r.ok);s.draft=r.draft;
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+   const path=new URL(route.request().url());assert.equal(path.origin,origin);const action=path.pathname.split('/').at(-1);
+   if(path.pathname.startsWith('/api/')){
+    s.requests.push(action);
+    if(action==='status')return route.fulfill(s.denied?{status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}}:{status:200,json:{ok:true,data:{...status(s).data,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+    if(action==='save'){const r=save(s,route.request().postDataJSON());return route.fulfill({status:r.status,json:r.data});}throw Error('Unexpected API '+action);
+   }
+   const file=path.pathname==='/admin/chatbot'?(primary?'admin-chatbot.html':'admin-tenant-chatbot.html'):path.pathname.slice(1);
+   if(!/^(?:admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-tenant-chatbot\.html|assets\/admin-tenant-chatbot\.(?:js|css)|assets\/admin-tenant-home\.css|admin-shell\.css|admin-integrations\.css|admin-stream-workspace\.css)$/u.test(file))return route.fulfill({status:404});
+   return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('twitch-starter-preview').disabled);await page.locator('#bot-commands-tab').click();await page.locator('#twitch-starter-panel > summary').click();
+  return {s,page,errors,read:async()=>JSON.parse(await page.locator('#draft').inputValue())};
+ }
+ const a=await open('starter-primary',true,375,'MENETREND'),b=await open('starter-secondary',false,390,null),a0=await a.read(),b0=await b.read();
+ for(const f of [a,b])await f.page.locator('#twitch-starter-preview').click();
+ assert.match(await a.page.locator('#twitch-starter-status').textContent(),/4 kijelölve.*1 kihagyva/);assert.match(await b.page.locator('#twitch-starter-status').textContent(),/5 kijelölve.*0 kihagyva/);
+ assert.equal(await a.page.locator('#twitch-starter-results article').nth(1).locator('input').isDisabled(),true);assert.deepEqual(await a.read(),a0);assert.deepEqual(await b.read(),b0);
+ await a.page.locator('#twitch-starter-results article').nth(3).locator('input').uncheck();await a.page.locator('#twitch-starter-apply').click();assert.equal((await a.read()).commands.length,4);assert.ok((await a.read()).commands.slice(1).every(c=>!c.enabled));
+ await b.page.locator('#twitch-starter-apply').click();assert.equal((await b.read()).commands.length,6);assert.ok((await b.read()).commands.slice(1).every(c=>!c.enabled));assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status']);
+ const group=b.page.locator('#tenant-command-category-filter');assert.match(await group.textContent(),/starter-secondary group/);assert.doesNotMatch(await group.textContent(),/starter-primary group/);
+ await group.selectOption('v:starter-secondary group');assert.equal(await b.page.locator('#tenant-command-list article').count(),1);await b.page.locator('#tenant-command-list article').getByRole('button',{name:'Szerkesztés',exact:true}).click();await b.page.locator('#tenant-command-category').fill('Új csoport');await b.page.locator('#tenant-command-tags').fill('kereshető\ninfó');await b.page.locator('#tenant-add-command').click();assert.equal((await b.read()).commands[0].category,'Új csoport');
+ await a.page.locator('#save').click();await a.page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(a.s.revision,2);assert.equal(b.s.revision,1);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.s.requests,['status']);
+ for(const f of [a,b]){await f.page.locator('#twitch-starter-preview').click();for(const width of [320,390,1280]){await f.page.setViewportSize({width,height:900});assert.equal(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);}assert.deepEqual(f.errors,[]);}
+ await a.page.locator('#twitch-starter-preview').click();a.s.denied=true;await a.page.locator('#reload').click();await a.page.waitForFunction(()=>document.getElementById('twitch-starter-preview').disabled);assert.equal(await a.page.locator('#twitch-starter-results').textContent(),'');
+ await b.page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));assert.equal(await b.page.locator('#twitch-starter-preview').isDisabled(),true);assert.equal(await b.page.locator('#twitch-starter-results').textContent(),'');
 });

@@ -262,3 +262,25 @@ test('CB-03 rotation: weighted boundaries deterministic and permit intentional r
   const first = selectChatbotTimerMessage(t, undefined, 0.99);
   assert.equal(selectChatbotTimerMessage(t, first.nextRotationState, 0.99).message.id, 'c');
 });
+
+test('INT-011 exact title policy preserves raw case, whitespace and Unicode; malformed/unknown/offline never matches',()=>{
+ const raw=' Őszi kaland 🎮 ',t=timer({titleEquals:raw});
+ assert.equal(t.titleEquals,raw);assert.deepEqual(normalizeChatbotTimer(t),t);assert.equal('titleEquals' in timer(),false);
+ for(const value of [null,'','   ','x'.repeat(281),'\x00match','x\u202ey','x\ud800','a\n'])assert.equal(normalizeChatbotTimer(config({titleEquals:value})),null);
+ assert.equal(normalizeChatbotTimer(config({tags:['test']})),null,'unsupported tags must not silently disappear');
+ assert.equal(decision({titleEquals:raw},{titleExact:raw}).decision,'run');
+ for(const titleExact of [raw.trim(),raw.toLowerCase(),raw.normalize('NFD'),'Őszi kaland 🎮'])skip('title-mismatch',{titleEquals:raw},{titleExact});
+ for(const titleExact of [undefined,null,123,'\x00',raw+'\n'])skip('title-unavailable',{titleEquals:raw},{titleExact});
+ for(const liveState of ['unknown','offline'])skip('title-unavailable',{titleEquals:raw},{liveState,titleExact:raw});
+ skip('title-offline-conflict',{titleEquals:raw,livePolicy:'offline-only'},{liveState:'offline',titleExact:raw});
+ const c=compileChatbotConfig({siteId:'site-default',platform:'twitch',channelId:'12345',botUserId:'12346',revision:1,enabled:true,prefix:'!',commands:[]});assert.ok(c.ok);
+ assert.equal(validateChatbotTimerRuntimeReferences([t],c.config).ok,true);
+ assert.deepEqual(validateChatbotTimerRuntimeReferences([timer({titleEquals:raw,livePolicy:'offline-only'})],c.config),{ok:false,timerId:'my-timer',itemId:'a',reason:'title-offline-conflict'});
+});
+
+test('portable v1 declines title-bound timers rather than silently dropping a sending condition',async()=>{
+ const {createChatbotPortableBundle}=await import('../public/admin-chatbot-import.js');
+ const {compileDraft,syntheticIdentity,emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const source=compileDraft({...emptyDraft,timers:[config({id:'secret-title',titleEquals:'Private raw title'}),config({id:'eligible'})]},syntheticIdentity('tenant-a'),1);assert.ok(source.ok);
+ const original=structuredClone(source.draft),bundle=createChatbotPortableBundle(source.draft);assert.ok(bundle.ok);assert.deepEqual(bundle.counts,{ready:1,skipped:1});assert.equal(bundle.bundle.timers.length,1);assert.doesNotMatch(bundle.text,/Private raw title|titleEquals|secret-title/);assert.deepEqual(source.draft,original);
+});

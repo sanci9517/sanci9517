@@ -82,10 +82,10 @@ test("managed status is primary, distinguishes stale draft and displays actionab
  assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);
  assert.match(await page.locator(".managed-overview-grid").textContent(),/Twitch igazolta/);
  assert.equal(await page.locator("#bot-managed-verify").count(),0);
- await emit("managed-command-state",{available:true,active:true,status:"active",activationVersion:1,activeRevision:1,draftRevision:1,paused:false,code:"active",eligibilityCode:"unsupported_draft",issues:[{kind:"command",id:"existing",reasons:["points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_not_ready"]}]});
+ await emit("managed-command-state",{available:true,active:true,status:"active",activationVersion:1,activeRevision:1,draftRevision:1,paused:false,code:"active",eligibilityCode:"unsupported_draft",issues:[{kind:"command",id:"existing",reasons:["points_cost","unsupported_variable","community_queue_not_ready"]},{kind:"configuration",reasons:["loyalty_not_ready"]}]});
  await page.locator(".managed-overview-grid").getByRole("link",{name:"Kiadási akadályok"}).click();
  const pane=page.locator("#managed-draft-compatibility");await pane.waitFor({state:"visible"});
- assert.match(await pane.textContent(),/\?myhello/);assert.match(await pane.textContent(),/Pontköltség még nem támogatott/);assert.match(await pane.textContent(),/pontszerzési szolgáltatása még nem elérhető/);assert.equal(await pane.locator("li").last().getByRole("link",{name:"Szerkesztés"}).getAttribute("href"),"#bot-points");
+ assert.match(await pane.textContent(),/\?myhello/);assert.match(await pane.textContent(),/Pontköltség még nem támogatott/);assert.match(await pane.textContent(),/igazolt fordulóval és külön engedélyezett üzemeltetői kapuval/);assert.match(await pane.textContent(),/pontszerzési szolgáltatása még nem elérhető/);assert.equal(await pane.locator("li").last().getByRole("link",{name:"Szerkesztés"}).getAttribute("href"),"#bot-points");
  await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});
  assert.match(await pane.textContent(),/Mentsd a piszkozatot/);
  assert.equal(await pane.locator("li").count(),0);

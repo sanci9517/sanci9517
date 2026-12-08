@@ -9,6 +9,7 @@ const LOGIN = /^[A-Za-z0-9_]{1,25}$/u;
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const MAX_PAGE = 100;
 const MAX_CURSOR = 4096;
+const MAX_BODY_BYTES = 1_048_576;
 
 export const TWITCH_AUTOMOD_CHECK_SCOPE = "moderation:read";
 export const TWITCH_AUTOMOD_HELD_MANAGE_SCOPE = "moderator:manage:automod";
@@ -88,8 +89,19 @@ async function request(url: URL, input: Credentials, method: "GET" | "POST" | "D
 
 async function readRecord(response: Response, write: boolean): Promise<Record<string, unknown>> {
   try {
-    const body = record(await response.json());
-    if (body) return body;
+    const reader=response.body?.getReader();
+    if(!reader)throw invalidResponse();
+    const decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false});
+    let size=0,text="";
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>MAX_BODY_BYTES){await reader.cancel();throw invalidResponse();}
+      text+=decoder.decode(value,{stream:true});
+    }
+    const body=record(JSON.parse(text+decoder.decode()));
+    if(body)return body;
   } catch { /* use only bounded, static errors */ }
   throw write ? uncertain() : invalidResponse();
 }
@@ -175,12 +187,14 @@ export async function readTwitchModeratedChannels(input: Credentials & { cursor?
   if (response.status !== 200) throw invalidResponse();
   const body = await readRecord(response, false);
   if (!Array.isArray(body.data) || body.data.length > MAX_PAGE) throw invalidResponse();
+  const seen=new Set<string>();
   const items = body.data.map((raw: unknown) => {
     const row = record(raw);
-    if (!row || typeof row.broadcaster_id !== "string" || !USER_ID.test(row.broadcaster_id) || row.broadcaster_id === input.broadcasterId ||
+    if (!row || typeof row.broadcaster_id !== "string" || !USER_ID.test(row.broadcaster_id) || row.broadcaster_id === input.broadcasterId || seen.has(row.broadcaster_id) ||
         typeof row.broadcaster_login !== "string" || !LOGIN.test(row.broadcaster_login) ||
         typeof row.broadcaster_name !== "string" || !row.broadcaster_name || row.broadcaster_name.length > 200 ||
         [...row.broadcaster_name].length > 100 || CONTROL.test(row.broadcaster_name)) throw invalidResponse();
+    seen.add(row.broadcaster_id);
     return { id: row.broadcaster_id, login: row.broadcaster_login, name: row.broadcaster_name };
   });
   const pagination = body.pagination === undefined ? {} : record(body.pagination);
