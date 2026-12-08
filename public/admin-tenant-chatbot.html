@@ -6,12 +6,12 @@
   <title>Creator Platform — Saját chatbot</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
-  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=5">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=15"></script>
+  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=6">
+  <script defer src="/assets/admin-tenant-chatbot.js?v=16"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=13"></script>
-  <script defer src="/admin-chatbot-health.js?v=4"></script>
+  <script defer src="/admin-chatbot-health.js?v=5"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body data-tenant-managed-chatbot="true">
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
@@ -55,6 +55,22 @@
       </details>
       <div class="bot-actions"><button type="submit" id="tenant-add-command" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-cancel-command" hidden>Mégse</button></div>
     </form>
+    <details class="tenant-simulation tenant-command-migration" id="tenant-command-migration">
+      <summary>Parancsok áthozása Nightbotból vagy StreamElementsből</summary>
+      <p class="note">Csak a kiválasztott saját JSON-fájl kerül feldolgozásra a böngészőben. Az előnézet nem küld konfigurációt külső szolgáltatónak, és nem ment automatikusan. Minden átvett parancs letiltva kerül a saját helyi piszkozatba.</p>
+      <label for="tenant-import-source">Forrás</label><select id="tenant-import-source" disabled><option value="nightbot">Nightbot · egyéni parancslista</option><option value="streamelements">StreamElements · helyi JSON-formátum</option></select>
+      <label for="tenant-import-file">JSON-fájl (legfeljebb 64 KiB, 200 rekord)</label><input id="tenant-import-file" type="file" accept=".json,application/json" disabled>
+      <details><summary>Támogatott fájlformátumok</summary>
+        <p>Nightbot: dokumentált egyéni parancslista, például:</p>
+        <pre>{"status":200,"commands":[{"name":"!hello","message":"Szia $(user)","coolDown":10,"userLevel":"everyone"}]}</pre>
+        <p>StreamElements: helyi JSON-lista, nem hivatalos exportformátum:</p>
+        <pre>[{"command":"hello","response":"Szia $(sender)","accessLevel":100,"cooldown":10,"userCooldown":0,"aliases":[]}]</pre>
+        <p class="note">Ne adj meg hozzáférési tokent, fiókadatot vagy nézői adatot. A költséges, külső API-t vagy kódfuttatást használó, nem egyértelmű jogosultságú és ütköző rekordokat kihagyjuk.</p>
+      </details>
+      <div class="bot-actions"><button id="tenant-import-preview" type="button" disabled>Import előnézete</button><button id="tenant-import-apply" type="button" disabled>Átvehető parancsok hozzáadása letiltva</button><button id="tenant-import-clear" type="button" disabled>Fájl és előnézet törlése</button></div>
+      <p id="tenant-import-summary" role="status" aria-live="polite">Válassz JSON-fájlt az előnézethez.</p><div id="tenant-import-results" class="migration-results"></div>
+      <p class="note"><strong>Biztonságos átállás:</strong> ellenőrizd az átalakított válaszokat, feltételeket és aliasokat; mentsd a piszkozatot. A régi bot azonos parancsait saját felületén kézzel tiltsd le, majd a SANCI parancsot külön engedélyezd, szimuláld, mentsd és aktiváld. Ellenőrizd a tényleges választ. A másik bot állapotát ez a panel nem ismeri és nem változtatja meg.</p>
+    </details>
     <details><summary>Teljes konfiguráció · JSON</summary><p class="note">Itt szerkeszthetők a haladó parancsok, szerepkörök, időzítők, próbaüzemű moderáció, virtuális pontszerzés és egyéb piszkozatbeállítások. Az éles központi bot csak az aktiváláskor ellenőrzött, támogatott funkciókat használja.</p><label for="draft">Verziózott piszkozat</label><textarea id="draft" rows="18" maxlength="65536" spellcheck="false" disabled></textarea></details>
     <section class="tenant-simulation" id="tenant-managed-history" aria-labelledby="tenant-managed-history-title">
       <h3 id="tenant-managed-history-title">Mentett parancsok és közös bot kiadása</h3>

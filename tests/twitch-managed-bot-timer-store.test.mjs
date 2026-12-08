@@ -191,6 +191,90 @@ test("shared timer spacing and native command admission enforce combined quota d
  assert.deepEqual({...last},{state:"ignored",command_id:null});
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts WHERE command_id IS NOT NULL").get().n,9);
 });
+test("shared timer spacing fences a delayed finalized send rather than only the earlier reservation timestamp",async t=>{
+ const f=await activated(t,{timers:[timer({id:"first",priority:10}),timer({id:"second"})]}),at=now+60000;
+ const rows=await due(f,at),first=rows[0],claim=await reserve(f,at,first);assert.ok(claim.reservation);
+ assert.equal((await reserve(f,at,rows[1])).reason,"shared-timer-spacing");
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,first,claim.reservation,at+18000),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,first,claim.reservation,"sent",at+19000),true);
+ // The next minute starts 60s after the reservation but only 41s after
+ // completion. The colliding occurrence is consumed, not deferred/replayed.
+ const next=at+60000,second=(await due(f,next))[0];assert.equal(second.timer.id,"second");
+ assert.equal((await reserve(f,next,second)).reason,"shared-timer-spacing");
+ assert.ok(!(await due(f,next+10000)).some(r=>r.timer.id==="second"));
+ const remaining=(await due(f,next))[0];assert.equal((await reserve(f,next,remaining)).reason,"shared-timer-spacing");
+ const later=at+120000,allowed=(await due(f,later))[0];assert.equal(allowed.timer.id,"second");
+ assert.ok((await reserve(f,later,allowed)).reservation);
+});
+
+test("unresolved sending lease fences new timers without permanently blocking after expiry",async t=>{
+ const f=await activated(t,{timers:[timer({id:"first",priority:10}),timer({id:"second"})]}),at=now+60000;
+ const rows=await due(f,at),first=rows[0],claim=await reserve(f,at,first);assert.ok(claim.reservation);
+ assert.equal((await reserve(f,at,rows[1])).reason,"shared-timer-spacing");
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,first,claim.reservation,at+18000),true);
+ // Even if its Worker crashed before finalization, the sending receipt can
+ // have caused a POST at the end of the 20s lease. Do not retry its occurrence.
+ const next=at+60000,r=(await due(f,next))[0];assert.equal(r.timer.id,"second");
+ assert.equal((await reserve(f,next,r)).reason,"shared-timer-spacing");
+ const atNew=at+71000,newRow=(await due(f,atNew))[0],newClaim=await reserve(f,atNew,newRow);assert.ok(newClaim.reservation);
+ // The old send lease expired more than 50s ago. The old attempt cannot
+ // replay; delayed finalization beyond its lease must not stall new attempts.
+ assert.equal(await finalizeManagedTimerSend(f.env,first,claim.reservation,"uncertain",atNew+1),true);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,newRow,newClaim.reservation,atNew+2),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,newRow,newClaim.reservation,"sent",atNew+3),true);
+ assert.equal((await due(f,atNew+4)).length,0);
+ const later=at+180000;assert.ok((await reserve(f,later)).reservation,"stale unresolved proof cannot permanently block future occurrences");
+});
+
+test("actual disposable D1 enforces fair collision debt and late-effect spacing with original receipt triggers",{timeout:30000},async t=>{
+ const fixture=await activated(t,{timers:[timer({id:"first",priority:10}),timer({id:"second"})]});t.after(()=>fixture.sqlite.close());
+ const {Miniflare,convertV4MiniflareOptions}=await import("miniflare");
+ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:"",d1Databases:{DB:"managed-timer-fairness-local"}}));t.after(()=>mf.dispose());
+ const DB=await mf.getD1Database("DB"),objects=fixture.sqlite.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all(),tables=objects.filter(o=>o.type==="table");
+ // Import only the already verified synthetic fixture. Install every exact
+ // index and original trigger before any tested runtime operation.
+ await DB.batch(tables.map(o=>DB.prepare(o.sql)));
+ for(const table of tables){
+  const name='"'+table.name.replaceAll('"','""')+'"',rows=fixture.sqlite.prepare(`SELECT * FROM ${name}`).all();
+  if(rows.length)await DB.batch(rows.map(row=>DB.prepare(`INSERT INTO ${name} VALUES(${Object.keys(row).map(()=>"?").join(",")})`).bind(...Object.values(row))));
+ }
+ await DB.batch(objects.filter(o=>o.type!=="table").map(o=>DB.prepare(o.sql)));
+ assert.deepEqual(await DB.prepare("PRAGMA foreign_key_check").raw(),[]);
+ const f={...fixture,env:{...fixture.env,DB}},at=now+60000;
+ let rows=await due(f,at);assert.deepEqual(rows.map(row=>row.timer.id),["first","second"]);
+ const first=await reserve(f,at,rows[0]);assert.ok(first.reservation,JSON.stringify(first));
+ assert.equal((await reserve(f,at,rows[1])).reason,"shared-timer-spacing");
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,rows[0],first.reservation,at+18000),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,rows[0],first.reservation,"sent",at+19000),true);
+ rows=await due(f,at+60000);assert.deepEqual(rows.map(row=>row.timer.id),["second","first"]);
+ for(const row of rows)assert.equal((await reserve(f,at+60000,row)).reason,"shared-timer-spacing");
+ rows=await due(f,at+120000);const secondRow=rows[0],second=await reserve(f,at+120000,secondRow);assert.equal(secondRow.timer.id,"second");assert.ok(second.reservation);
+ // Leave the second receipt reserved, then race its late completion against
+ // an independently admitted next receipt. The final gate must recheck it.
+ assert.equal((await reserve(f,at+120000,rows[1])).reason,"shared-timer-spacing");
+ const late=at+180000,nextRow=(await due(f,late))[0],next=await reserve(f,late,nextRow);assert.equal(nextRow.timer.id,"first");assert.ok(next.reservation);
+ assert.equal(await finalizeManagedTimerSend(f.env,secondRow,second.reservation,"uncertain",late+1),true);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,nextRow,next.reservation,late+2),false);
+ assert.equal(await finalizeManagedTimerSend(f.env,nextRow,next.reservation,"cancelled",late+3),true);
+ assert.deepEqual(await DB.prepare("PRAGMA foreign_key_check").raw(),[]);
+ assert.deepEqual(await DB.prepare("PRAGMA quick_check").raw(),[["ok"]]);
+ assert.equal(await DB.prepare("SELECT count(*) n FROM twitch_managed_chatbot_timer_receipts WHERE state='sent'").first("n"),1);
+ assert.equal(await DB.prepare("SELECT count(*) n FROM twitch_managed_chatbot_timer_receipts WHERE state IN ('sending','reserved')").first("n"),0);
+});
+
+test("managed timer scheduling history and spacing use bounded existing receipt indexes",async t=>{
+ const f=await activated(t,{timers:[timer({id:"first",priority:10}),timer({id:"second"})]}),at=now+60000;
+ const row=(await due(f,at))[0],claim=await reserve(f,at,row);assert.ok(claim.reservation);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1),true);
+ const explain=sql=>f.sqlite.prepare("EXPLAIN QUERY PLAN "+sql).all(...Array((sql.match(/\?/g)||[]).length).fill(null)).map(r=>r.detail);
+ const fairness=explain(f.reads.find(sql=>sql.includes(" AS lastServiceAt")));
+ const reservation=explain(f.writes.find(sql=>sql.includes("shared-timer-spacing")));
+ const final=explain(f.writes.find(sql=>sql.includes("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'")));
+ assert.ok(fairness.some(line=>line.includes("SEARCH r USING INDEX twitch_managed_timer_receipts_cooldown")&&line.includes("reserved_at_ms>?")&&line.includes("reserved_at_ms<?")),fairness.join("\n"));
+ assert.ok(reservation.some(line=>line.includes("SEARCH r USING INDEX twitch_managed_timer_receipts_budget")&&line.includes("reserved_at_ms>?")),reservation.join("\n"));
+ assert.ok(final.some(line=>line.includes("SEARCH r USING INDEX twitch_managed_timer_receipts_budget")&&line.includes("reserved_at_ms>?")),final.join("\n"));
+});
+
 test("native command cap and provider rate limit both consume timer occurrence without chat claim",async t=>{
  const f=await activated(t),at=now+60000,a=await readManagedCommandActivation(f.env.DB,SITE,at);
  for(let i=0;i<10;i++){let time=at+i;assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,i,"300",time),cmd(a),time)).ok,true);}

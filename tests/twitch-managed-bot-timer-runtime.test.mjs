@@ -206,6 +206,44 @@ test("one cron considers at most three due timers and shared 50 second timer gap
   assert.equal((await run(env)).sent,0);assert.equal(sendCount(calls),1);
 });
 
+test("ten colliding schedules receive bounded fair turns across cron scans, even with repeated skipped receipts and another tenant",async t=>{
+ const timers=Array.from({length:10},(_,priority)=>mkTimer({id:`fair-${priority}`,priority,rotation:{mode:"sequential",items:[{id:"same",kind:"text",value:`Turn ${priority}`}]}}));
+ const {env,sqlite}=await setup(t,{timers,second:true,otherTimer:mkTimer({id:"fair-9",priority:9,rotation:{mode:"sequential",items:[{id:"same",kind:"text",value:"Peer only"}]}})});
+ const calls=stub(t,{
+  subscriptionId:"both",
+  onValidate:token=>Response.json(token==="OAuth operator_access"?operator:token==="OAuth tenant_access_b"?{...tenant,user_id:"101",login:"creator2"}:tenant),
+  onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})
+ });
+ for(let tick=0;tick<10;tick++){
+  const at=now+tick*60000;
+  // Repeated same-tick scans can consume every collision, but those skipped
+  // rows do not gain a successful turn or advance the rotation. Re-read all
+  // scheduling history from the persisted receipts for each new invocation.
+  const first=await run({...env},at);assert.equal(first.sent,1,JSON.stringify(first));assert.equal(first.considered,3);
+  for(let i=0;i<4;i++){const again=await run({...env},at);assert.equal(again.sent,0);assert.ok(again.considered<=3);}
+  if(tick===0||tick===5)assert.equal((await run({...env},at,"site-other")).sent,1);
+ }
+ const attempted=calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.message]);
+ assert.deepEqual(attempted.filter(([id])=>id==="100").map(([,msg])=>msg),Array.from({length:10},(_,i)=>`Turn ${9-i}`));
+ assert.deepEqual(attempted.filter(([id])=>id==="101").map(([,msg])=>msg),["Peer only","Peer only"]);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM twitch_managed_chatbot_timer_receipts WHERE site_id=? AND state='sent'").get(SITE).n,10);
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM twitch_managed_chatbot_timer_receipts WHERE site_id=? AND state='skipped' AND reason='shared-timer-spacing'").get(SITE).n,90);
+ const covered=sqlite.prepare("SELECT timer_id,last_success_ms FROM twitch_managed_chatbot_timer_states WHERE site_id=?").all(SITE);
+ assert.equal(covered.length,10);assert.ok(covered.every(row=>row.last_success_ms!==null));
+ assert.equal(sqlite.prepare("SELECT count(*) AS n FROM twitch_managed_chatbot_timer_states WHERE site_id='site-other'").get().n,1);
+});
+
+test("persistently ineligible high-priority timers consume a turn instead of starving eligible low-priority timers",async t=>{
+ const busy=Array.from({length:5},(_,i)=>mkTimer({id:`quiet-${i}`,priority:100-i,quietHours:{startMinute:0,endMinute:60}}));
+ const active=mkTimer({id:"eligible",priority:0,rotation:{mode:"sequential",items:[{id:"same",kind:"text",value:"Eligible"}]}});
+ const {env,sqlite}=await setup(t,{timers:[...busy,active]}),calls=stub(t);
+ const first=await run(env);assert.equal(first.considered,3);assert.equal(first.sent,0);assert.deepEqual(calls,[]);
+ const second=await run(env,now+60000);assert.equal(second.considered,3);assert.equal(second.sent,1);assert.deepEqual(messages(calls),["Eligible"]);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_timer_receipts WHERE reason='quiet-hours'").get().n,5);
+ const sent=sqlite.prepare("SELECT timer_id,scheduled_at_ms FROM twitch_managed_chatbot_timer_receipts WHERE state='sent'").get();
+ assert.equal(sent.timer_id,"eligible");assert.equal(sent.scheduled_at_ms,now+60000,"never catch up an old occurrence");
+});
+
 test("0060 recovered connection requires separate current command and timer release before one scheduled send",async t=>{
  const {env,sqlite}=await setup(t),calls=stub(t);
  sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T03:00:00Z' WHERE site_id='site-default'");

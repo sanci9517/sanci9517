@@ -15,14 +15,14 @@ const sub={subscription_id:'sub-a',broadcaster_id:'200',bot_id:'201',callback:'h
 const config={loyalty:{enabled:true,award:10,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:true}};
 const event=(overrides={})=>({...acc,verified:true,messageId:'msg-a',channelId:'200',text:'!pont',badges:[],sourceChannelId:null,displayName:'NEVER_EMIT_DISPLAY_NAME',occurredAtMs:now,...overrides});
 function setup(){
- const sqlite=new DatabaseSync(':memory:');sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE sites(id TEXT PRIMARY KEY); INSERT INTO sites VALUES ('a-site'),('b-site'); CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,status TEXT);");
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec("PRAGMA foreign_keys=ON; CREATE TABLE sites(id TEXT PRIMARY KEY); INSERT INTO sites VALUES ('a-site'),('b-site'); CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,status TEXT,id TEXT UNIQUE NOT NULL);");
  for(const sql of schema)sqlite.exec(sql);
  for(const [id,broadcaster,bot,suffix] of [['a-site','200','201','a'],['b-site','300','301','b']]){
   const json=JSON.stringify(config);
   sqlite.prepare('INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)').run(id,json,json,now);
   sqlite.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,'enabled',?)").run(id,'sub-'+suffix,broadcaster,bot,'https://example.test/'+suffix,now);
   sqlite.prepare("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES(?,?, 'admin',?,?,'bot','cipher','iv','cipher','iv','[]','2030-01-01','connected','2026-01-01')").run(id,id,broadcaster,bot);
-  sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,'connected')").run(id,broadcaster);
+  sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,'connected',?)").run(id,broadcaster,'channel-'+id);
  }
  const db=D1(sqlite),env={DB:db};let clock=now;
  const messages=[],auth=[];
@@ -119,13 +119,13 @@ test('CB-06 actual local D1 receipt/outbox/debit batch is atomic and reply uncer
  const sql=JSON.parse(execFileSync('python3',['-c',`import sqlite3,json,sys\ns=sys.stdin.read();b='';out=[]\nfor line in s.splitlines(True):\n b+=line\n if sqlite3.complete_statement(b):out.append(b);b=''\nassert not b.strip()\nprint(json.dumps(out))`],{input:schema.join('\n'),encoding:'utf8'}));
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',d1Databases:{DB:'chatbot-viewer-reward-test'}}));t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB'),env={DB:db};
- await db.batch(["CREATE TABLE sites(id TEXT PRIMARY KEY)","INSERT INTO sites VALUES ('a-site')","CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,status TEXT)",...sql].map(x=>db.prepare(x)));
+ await db.batch(["CREATE TABLE sites(id TEXT PRIMARY KEY)","INSERT INTO sites VALUES ('a-site')","CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,status TEXT,id TEXT UNIQUE NOT NULL)",...sql].map(x=>db.prepare(x)));
  const json=JSON.stringify(config);
  await db.batch([
   db.prepare("INSERT INTO chatbot_configs VALUES('a-site',1,?,1,?,0,?)").bind(json,json,now),
   db.prepare("INSERT INTO chatbot_subscriptions VALUES('a-site','sub-a','200','201','https://example.test/a','enabled',?)").bind(now),
   db.prepare("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot','a-site','admin','200','201','bot','cipher','iv','cipher','iv','[]','2030-01-01','connected','2026-01-01')"),
-  db.prepare("INSERT INTO site_twitch_connections VALUES('a-site','200','connected')")
+  db.prepare("INSERT INTO site_twitch_connections VALUES('a-site','200','connected','channel-a')")
  ]);
  await save(db);await topup(db,100);let attempts=0;
  const opts={suppressDownstream:false,expectedRevision:1,now:()=>now,authorizeReply:async()=>async message=>{assert.match(message,/lefoglalva.*50 pont/);attempts++;return {status:'uncertain'};}};
@@ -134,6 +134,32 @@ test('CB-06 actual local D1 receipt/outbox/debit batch is atomic and reply uncer
  assert.equal((await handleChatbotViewerReward(env,e,'delivery-b',sub,opts)).send,undefined);await q.send();assert.equal(attempts,1);
  assert.equal((await listChatbotRedemptions(db,site))[0].status,'reserved');assert.equal(await readChatbotPoints(db,acc),50);
  assert.equal(await db.prepare("SELECT status FROM chatbot_outbox WHERE site_id='a-site' AND message_id='msg-a'").first('status'),'uncertain');
+ // Local Workerd D1 also exercises the optional historical hold table.
+ // This is the exact 0071 table DDL only, not migration or admission activation.
+ const holdSchema=readFileSync(new URL('../scripts/pending/0071_twitch_managed_cost_command_escrow.sql',import.meta.url),'utf8').match(/CREATE TABLE IF NOT EXISTS twitch_managed_chatbot_cost_holds \([\s\S]*?\n\);/u)?.[0];assert.ok(holdSchema);
+ await db.batch([db.prepare(holdSchema),db.prepare("INSERT INTO twitch_managed_chatbot_cost_holds VALUES('a-site',?,'123','historical',20,'review_required',1,1)").bind('a'.repeat(64))]);
+ const messages=[];const later=now+16000;
+ const balance=await handleChatbotViewerReward(env,event({messageId:'balance-after-reward',occurredAtMs:later}),'balance-delivery',sub,{...opts,now:()=>later,authorizeReply:async()=>async message=>{messages.push(message);return {status:'sent',messageId:'reply'};}});
+ assert.ok(balance.send);await balance.send();assert.match(messages[0],/pontjaid: 30\./);assert.equal(await readChatbotPoints(db,acc),50);
  assert.deepEqual(await db.prepare('PRAGMA foreign_key_check').raw(),[]);
  assert.deepEqual(await db.prepare('PRAGMA quick_check').raw(),[['ok']]);
+});
+
+test('CB-06 private !pont reports spendable balance for each tenant, cancels changed holds and rejects unknown storage',async t=>{
+ const f=setup();t.after(f.close);await topup(f.db,150);await topup(f.db,888,otherAcc);await topup(f.db,777,acc2);
+ const sql=readFileSync(new URL('../scripts/pending/0071_twitch_managed_cost_command_escrow.sql',import.meta.url),'utf8');
+ const table=sql.match(/CREATE TABLE IF NOT EXISTS twitch_managed_chatbot_cost_holds \([\s\S]*?\n\);/u)?.[0];assert.ok(table);f.sqlite.exec(table);
+ const write=f.sqlite.prepare('INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,?,?,?)');
+ for(const [site,user,nonce,cost,state] of [['a-site','123','a',40,'held'],['a-site','123','b',20,'review_required'],['a-site','123','c',100,'settled'],['a-site','123','d',99,'released'],['a-site','456','e',500,'held'],['b-site','123','a',8,'held']])write.run(site,nonce.repeat(64),user,'historical',cost,state,1,1);
+ const own=await run(f);await own.send();const peerSub={...sub,site_id:'b-site',subscription_id:'sub-b',broadcaster_id:'300',bot_id:'301',callback:'https://example.test/b'};
+ const peer=await run(f,{siteId:'b-site',channelId:'300'},'delivery-a',peerSub);await peer.send();assert.match(f.messages[0],/pontjaid: 90\./);assert.match(f.messages[1],/pontjaid: 880\./);
+ assert.equal(await readChatbotPoints(f.db,acc),150);assert.equal(await readChatbotPoints(f.db,otherAcc),888);
+ f.time(now+16000);const changed=await run(f,{messageId:'stale',occurredAtMs:now+16000},'delivery-stale');assert.ok(changed.send);
+ f.sqlite.prepare("UPDATE twitch_managed_chatbot_cost_holds SET state='released' WHERE site_id='a-site' AND receipt_nonce=?").run('a'.repeat(64));
+ await changed.send();assert.equal(f.messages.length,2);assert.equal(f.sqlite.prepare("SELECT status FROM chatbot_outbox WHERE site_id='a-site' AND message_id='stale'").get().status,'cancelled');
+ f.time(now+32000);const staleConnection=await run(f,{messageId:'stale-connection',occurredAtMs:now+32000},'delivery-stale-connection');assert.ok(staleConnection.send);const authBefore=f.auth.length;
+ f.sqlite.exec("UPDATE site_twitch_connections SET id='replacement-channel' WHERE site_id='a-site'");await staleConnection.send();assert.equal(f.auth.length,authBefore);assert.equal(f.messages.length,2);
+ f.time(now+48000);const before=f.sqlite.prepare('SELECT count(*) n FROM chatbot_receipts').get().n,prepare=f.db.prepare.bind(f.db);
+ f.db.prepare=sql=>{if(sql.includes('sqlite_master')&&sql.includes('twitch_managed_chatbot_cost_holds'))throw Error('unknown storage');return prepare(sql);};
+ assert.equal((await run(f,{messageId:'unreadable',occurredAtMs:now+48000},'delivery-unreadable')).send,undefined);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM chatbot_receipts').get().n,before);assert.equal(f.messages.length,2);
 });

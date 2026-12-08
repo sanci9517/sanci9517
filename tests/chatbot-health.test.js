@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { readChatbotHealth, CHATBOT_HEALTH_LIMITS } from "../src/core/chatbot-health.ts";
+import { readChatbotHealth, readManagedChatbotHealth, CHATBOT_HEALTH_LIMITS } from "../src/core/chatbot-health.ts";
 const site="site-default",other="other",now=Date.parse("2026-12-06T12:00:00Z"),day=86400000;
 const sentinel="PRIVATE_TEST_SENTINEL_NOT_A_REAL_SECRET";
 const states=["queued","leased","processing","done","suppressed","cancelled","uncertain","expired"];
@@ -29,7 +29,7 @@ function inbox(db,s,key,state,at,lease=now+1000){
 }
 test("read-only never-connected snapshot versus absent optional schema, no fabricated heartbeat or counts",async t=>{
  const {env,queries}=fixture(t);const h=await readChatbotHealth(env,site,now);
- assert.equal(h.readiness,"never_connected");assert.equal(h.ingress.state,"unknown");assert.equal(h.liveProviderCheck,false);assert.equal(h.inbox.available,true);assert.equal(h.inbox.accepted24h,0);assert.equal(h.inbox.lastAcceptedAtMs,null);assert.equal(h.ingress.lastVerifiedAcceptedAtMs,null);assert.equal(h.providerEvents.available,true);assert.deepEqual(h.connection.chatScopesMissing,scope);assert.equal(h.sends.counts24h.sent,0);assert.ok(queries.length<=12);
+ assert.equal(h.readiness,"never_connected");assert.equal(h.ingress.state,"unknown");assert.equal(h.liveProviderCheck,false);assert.equal(h.inbox.available,true);assert.equal(h.inbox.accepted24h,0);assert.equal(h.inbox.lastAcceptedAtMs,null);assert.equal(h.ingress.lastVerifiedAcceptedAtMs,null);assert.equal(h.providerEvents.available,true);assert.deepEqual(h.connection.chatScopesMissing,scope);assert.equal(h.sends.counts24h.sent,0);assert.ok(queries.length<=12);assert.equal(h.managed.reason,"disabled");assert.equal(h.managed.liveProviderCheck,false);
  const noSchema=fixture(t,false);const missing=await readChatbotHealth(noSchema.env,site,now);
  assert.equal(missing.inbox.available,false);assert.equal(missing.inbox.counts24h,null);assert.equal(missing.ingress.verifiedChatAccepted24h,null);assert.equal(missing.providerEvents.available,false);assert.equal(missing.ingress.providerAccepted24h,null);assert.equal(missing.providerEvents.subscriptions[0].state,"unknown");
  assert.ok(!JSON.stringify(h).includes(sentinel));
@@ -75,4 +75,12 @@ test("send reservation and confirmed completion times stay distinct, uncertain a
  effect.run(site,sentinel,"overlay",sentinel+"overlay","action","overlay.emit","succeeded",now-8000,now-8000,now-7000,null);
  effect.run(site,sentinel,"uncertain",sentinel+"unknown","action","twitch.chat.send","uncertain",now-1000,now-1000,now-500,null);
  const h=await readChatbotHealth(env,site,now);assert.equal(h.readiness,"throttled");assert.equal(h.sends.lastReservationAtMs,now-1000);assert.equal(h.sends.lastConfirmedSendReservationAtMs,now-20000);assert.equal(h.sends.lastTimerConfirmedAtMs,now-15000);assert.equal(h.sends.lastFlowConfirmedAtMs,now-9000);assert.equal(h.sends.rateLimitedUntilMs,now+120000);assert.equal(h.sends.dayReservations,5);assert.equal(h.sends.minuteReservations,4);assert.equal(h.sends.staleReservations24h,1);assert.equal(h.sends.counts24h.uncertain,1);assert.equal(h.flowUncertainty.uncertain24h,1);assert.ok(!JSON.stringify(h).includes(sentinel));
+});
+
+test("managed setup projection makes no DB reads for closed tenant or managed gates",async()=>{
+ const DB={prepare(){assert.fail("closed managed diagnostics gate must not read storage");}};
+ const result=await readManagedChatbotHealth({DB},site,now);
+ assert.deepEqual(result,{source:"stored_managed_setup",liveProviderCheck:false,reason:"disabled",grantCode:null,registration:null,release:null});
+ assert.deepEqual(await readManagedChatbotHealth({DB,TWITCH_MANAGED_BOT_ENABLED:"enabled"},other,now),result);
+ assert.equal((await readManagedChatbotHealth({DB,TWITCH_MANAGED_BOT_ENABLED:"enabled"},site,now)).reason,"registration_disabled");
 });

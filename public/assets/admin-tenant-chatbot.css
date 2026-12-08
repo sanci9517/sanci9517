@@ -8,3 +8,5 @@
 #tenant-mod-sample-results .bot-card p,#tenant-mod-list .bot-card p{overflow-wrap:anywhere}#tenant-mod-phrase textarea{resize:vertical}
 
 .tenant-faq-insert{margin-top:8px;min-height:44px;max-width:100%;white-space:normal}#tenant-faq-numeric-wrap{min-width:0}#tenant-faq-clock,#tenant-faq-balance,#tenant-faq-numeric-op{max-width:100%}
+
+.tenant-command-migration summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:650}.tenant-command-migration input[type="file"]{display:block;width:100%;max-width:100%;min-height:44px;overflow-wrap:anywhere}.tenant-command-migration #tenant-import-results{margin-top:0}.tenant-command-migration #tenant-import-results .bot-card{margin-block:8px}.tenant-command-migration #tenant-import-summary[data-error="true"]{color:#ffabab}.tenant-command-migration #tenant-import-summary{overflow-wrap:anywhere}

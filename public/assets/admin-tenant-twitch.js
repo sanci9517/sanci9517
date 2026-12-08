@@ -24,6 +24,8 @@
     'channel-emotes':['discovery?kind=channel-emotes',[]],
     'channel-badges':['discovery?kind=channel-badges',[]],
     'user-emotes':['discovery?kind=user-emotes',['user:read:emotes'],true],
+    'own-markers':['account-read?kind=markers',['user:read:broadcast','channel:manage:broadcast'],true],
+    'own-blocks':['account-read?kind=blocked-users',['user:read:blocked_users','user:manage:blocked_users'],true],
     'bits-leaderboard':['community-insights?kind=bits-leaderboard',['bits:read']],
     'custom-power-ups':['community-insights?kind=custom-power-ups',['bits:read']],
     charity:['community-insights?kind=charity',['channel:read:charity']],
@@ -339,6 +341,15 @@
           card(host,text(item.title,300),[date(item.createdAt),count(item.viewCount)+' megtekintés',String(Math.round(item.durationSeconds*10)/10)+' másodperc',videos?({archive:'Archív adás',highlight:'Kiemelés',upload:'Feltöltés',past_premiere:'Korábbi premier',premiere_upload:'Premier feltöltés'})[item.type]:item.featured?'Kiemelt klip':'Klip']);
         },20);break;
       }
+      case 'own-markers':listPage(host,data?.items,1000,data?.nextCursor,item=>{
+        if(typeof item.id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/u.test(item.id)||typeof item.videoId!=='string'||!/^\d{1,32}$/u.test(item.videoId)||!validCount(item.positionSeconds)||typeof item.description!=='string'||item.description.length>512||!communityDate(item.createdAt))invalid();
+        const seconds=item.positionSeconds,offset=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+        card(host,offset+' · '+(item.description||'Névtelen marker'),['Videó ID: '+item.videoId,'Létrehozva: '+date(item.createdAt)]);
+      },1000);break;
+      case 'own-blocks':listPage(host,data?.items,50,data?.nextCursor,item=>{
+        if(typeof item.id!=='string'||!/^\d{1,32}$/u.test(item.id)||typeof item.login!=='string'||! /^[A-Za-z0-9_]{1,25}$/u.test(item.login)||!present(item.name)||item.name.length>100)invalid();
+        card(host,text(item.name,100),['@'+item.login]);
+      },50);break;
       case 'channel-editors':listPage(host,data?.items,100,false,item=>{if(!present(item.name))invalid();card(host,text(item.name,100),['Hozzáadás: '+date(item.createdAt)]);},4096);break;
       case 'channel-emotes':case 'user-emotes':listPage(host,data?.items,100,data?.nextCursor,item=>{if(!present(item.name)||!Array.isArray(item.formats)||!item.formats.length||item.formats.some(value=>!['static','animated'].includes(value)))invalid();card(host,text(item.name,128),[item.formats.map(v=>v==='static'?'Statikus':'Animált').join(' · '),...(item.emoteType?['Típus: '+text(item.emoteType,64)]:[]),...(item.tier?['Szint: '+text(item.tier,32)]:[])]);},4096);break;
       case 'channel-badges':listPage(host,data?.items,100,false,item=>{
@@ -952,7 +963,7 @@
     return mediaWrite('vod-clips',{vodId:v.id,title,duration,vodOffset},'Klipkérés a saját archív adásból: '+v.title+'\nKlip címe: '+title+'\nKlip kezdete: '+Number((vodOffset-duration).toFixed(1))+' mp; vége: '+vodOffset+' mp.',data=>validClip(data?.clip,duration)&&data.clip.vodId===v.id&&data.clip.vodOffset===vodOffset&&outcome('A Twitch elfogadta a VOD-klipkérést. A feldolgozás és a közzététel nem igazolt.'),vodSnapshot,mediaScopes.vod,id);}
   function bindChatMedia(){for(const [id,fn] of [['chat-message-form',sendChat],['chat-announcement-form',sendAnnouncement],['commercial-form',startCommercial],['marker-form',createMarker],['live-clip-form',createLiveClip],['vod-clip-form',createVodClip]])$(id).addEventListener('submit',e=>{e.preventDefault();return fn();});$('ads-snooze-submit').addEventListener('click',snoozeAd);$('vod-clip-select').addEventListener('change',onVodSelect);$('chat-message-pin').addEventListener('change',syncControls);resetChatMedia();}
   const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read',extraReadEnabled?'Moderátorok, tiltások és AutoMod próba':'Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];
-  if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai'],['bits:read','Bits ranglista és Power-upok'],['channel:read:charity','Aktív jótékonysági kampány és adományösszegek'],['channel:read:hype_train','Hype Train állapot']);
+  if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai'],['user:read:broadcast','Saját adásmarkerek (csak olvasás)'],['user:read:blocked_users','Saját fiók blokklistája (csak olvasás)'],['bits:read','Bits ranglista és Power-upok'],['channel:read:charity','Aktív jótékonysági kampány és adományösszegek'],['channel:read:hype_train','Hype Train állapot']);
   if(interactionWriteEnabled)consentOptions.push([pollScope,'Szavazás kezelése (írási jogosultság)'],[predictionScope,'Tippek kezelése (írási jogosultság)']);
   if(pointsWriteEnabled)consentOptions.push([pointsScope,'Csatornapontos jutalmak és beváltások kezelése (írási jogosultság)']);
   if(nativeSettingsEnabled)consentOptions.push([scheduleScope,'Műsorrend módosítása (írási jogosultság)'],[chatSettingsScope,'Chatbeállítás módosítása (írási jogosultság)']);

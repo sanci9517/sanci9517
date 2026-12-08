@@ -700,3 +700,41 @@ test("activation and idempotent pause cannot report success for a newer concurre
  f.env.DB=original;
  assert.deepEqual(await readManagedCommandActivationStatus(f.env,SITE,now+7000).then(r=>[r.active,r.activationVersion,r.activeRevision]),[true,4,2]);
 });
+
+test("stored managed health explains setup and local release per tenant without provider calls or writes",async t=>{
+ const {readManagedChatbotHealth}=await import("../src/core/chatbot-health.ts");
+ const f=await ready(t);
+ f.env.TWITCH_CHATBOT_EVENTSUB_SECRET="private-webhook-secret-fixture";
+ const read=async(siteId=SITE,env=f.env)=>{
+  const before=[f.calls.length,f.writes.length],beforeReads=f.reads.length;
+  const result=await readManagedChatbotHealth(env,siteId,now+6000);
+  assert.deepEqual([f.calls.length,f.writes.length],before);
+  assert.ok(f.reads.length-beforeReads<=30,"bounded local setup lookups");
+  assert.equal(result.source,"stored_managed_setup");assert.equal(result.liveProviderCheck,false);
+  assert.doesNotMatch(JSON.stringify(result),/site-default|sub-1|operator_access|operator_refresh|tenant_access|tenant_other|connection-a|connection-b|root_secret|Hello|private-untouched/);
+  return result;
+ };
+ assert.equal((await read()).reason,"not_activated");
+ assert.equal((await read(SITE,{...f.env,TWITCH_CHATBOT_EVENTSUB_SECRET:undefined})).reason,"not_activated","no private EventSub secret required for managed registration");
+ const beforeReads=f.reads.length;
+ assert.equal((await read("other")).reason,"disabled");assert.equal(f.reads.length,beforeReads);
+ const a=await activate(f);
+ assert.equal((await read()).reason,"active_recorded");
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ assert.equal((await read("other")).reason,"tenant_disconnected");
+ const c=await encryptTwitchToken(f.env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
+ f.sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-b","other","101","connected","[]",c.ciphertext,c.iv,"refresh","iv","2030-01-01T02:00:00.000Z",null,null,null);
+ assert.equal((await read("other")).reason,"tenant_scope_missing");
+ f.sqlite.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run('["channel:bot"]',"other");
+ assert.equal((await read("other")).reason,"not_registered");assert.equal((await read()).reason,"active_recorded");
+ f.sqlite.exec("UPDATE sites SET status='inactive' WHERE id='other'");
+ assert.equal((await read("other")).reason,"site_unavailable");
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"New draft"})]},2);
+ const older=await read();assert.equal(older.reason,"older_release_active");
+ assert.deepEqual(older.release,{activationVersion:1,draftRevision:2,activeRevision:1,canActivate:true});
+ assert.equal((await pauseManagedCommands({...f.env,SITE_MEMBERSHIP_ENFORCEMENT:"disabled"},SITE,a.activationVersion,now+5000)).code,"paused");
+ assert.equal((await read()).reason,"paused");
+ // A missing reviewed schema must never be treated as ready/not registered.
+ f.sqlite.exec("DROP TABLE twitch_managed_chatbot_command_activations");
+ assert.equal((await read()).reason,"storage_unavailable");
+});

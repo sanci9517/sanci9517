@@ -162,7 +162,9 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
       if (!row || !id(row.user_id) || typeof row.user_login !== "string" || !LOGIN.test(row.user_login) || !string(row.display_name, 100, 1)) malformed();
       return { id: row.user_id, login: row.user_login, name: row.display_name };
     });
-    return { items, nextCursor: next(body) };
+    const nextCursor=next(body);
+    if(nextCursor!==null&&nextCursor===after)malformed();
+    return { items, nextCursor };
   }
   if (input.kind === "clip-download" || input.kind === "clip-download-batch") {
     const ids = normalizeTwitchClipDownloadIds(input.kind, query);
@@ -216,7 +218,7 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
     // Marker user_id is the marker author/editor, not reliable VOD owner
     // proof. An implicit latest-video lookup must prove the returned video
     // belongs to this broadcaster before releasing marker descriptions.
-    if(query===null&&pageVideoId!==null)await requireOwnVideo(input,pageVideoId);
+    if(query===null&&pageVideoId!==null)await requireOwnVideo(input,pageVideoId,true);
     return { items: items.sort((a,b) => Number(a.positionSeconds)-Number(b.positionSeconds)), nextCursor };
   }
   return invalid();

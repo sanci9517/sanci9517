@@ -4,13 +4,14 @@ import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
-import {readChatbotPoints,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
+import {CHATBOT_POINTS_BALANCE_LIMIT,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
+import {managedCostHoldStoragePresent,managedSpendableBalanceSql,managedSpendableBalanceArgs} from "./twitch-managed-bot-cost-command-capability";
 import {creatorLiveReader,type LiveReading} from "./creator-live";
 import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {readManagedCommandSiteUrl,readCommandChannelName,readNextTwitchSchedule} from "./chatbot-tenant-context";
 import {resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
-import {subscriptionMatchesChatEvent,readPrivateChatbotExecutionBinding,privateExecutionFence} from "./chatbot-private-execution-fence";
+import {subscriptionMatchesChatEvent,readPrivateChatbotExecutionBinding,privateExecutionFence,type PrivateChatbotExecutionBinding} from "./chatbot-private-execution-fence";
 export type SubscriptionRow={site_id?:string;subscription_id:string|null;broadcaster_id:string;bot_id:string;callback:string;status:string;updated_at:number};
 export const readSubscription=(env:Env,siteId:string)=>env.DB.prepare("SELECT site_id,subscription_id,broadcaster_id,bot_id,callback,status,updated_at FROM chatbot_subscriptions WHERE site_id=?").bind(siteId).first<SubscriptionRow>();
 export async function broadcasterGrant(env:Env,siteId:string,broadcasterId:string,botId:string){
@@ -95,6 +96,21 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  };
  return {variables,liveStatus,names,streamEvidence:liveEvidence,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
 }
+// Protect the gap between optional-schema discovery and the subsequent
+// query/claim. A newly installed table is not an authoritative legacy zero.
+const holdStorageFence=(present:boolean)=>`${present?"":"NOT "}EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='twitch_managed_chatbot_cost_holds')`;
+/** Private signed self-balance. Holds belong to the canonical ledger even
+ * after a creator switches bot modes or disables paid runtime/review flags.
+ * Do not substitute zero when the schema/read or current binding is unknown. */
+export async function readPrivateChatbotSpendableBalance(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,binding:PrivateChatbotExecutionBinding):Promise<{balance:number;holds:boolean}|undefined>{
+ if(!subscriptionMatchesChatEvent(evt,sub)||binding.siteId!==evt.siteId||binding.subscriptionId!==sub.subscription_id||binding.broadcasterId!==sub.broadcaster_id||binding.botId!==sub.bot_id||binding.callback!==sub.callback||binding.subscriptionUpdatedAt!==sub.updated_at)return;
+ try{
+  const holds=await managedCostHoldStoragePresent(env.DB);if(holds===undefined)return;
+  const fence=privateExecutionFence(binding);if(fence.sql==="0")return;
+  const row=await env.DB.prepare(`SELECT (${managedSpendableBalanceSql(holds)}) AS balance WHERE ${fence.sql} AND ${holdStorageFence(holds)}`).bind(...managedSpendableBalanceArgs(holds,evt.siteId,evt.userId),...fence.args).first<{balance:number}>();
+  if(row&&Number.isSafeInteger(row.balance)&&row.balance>=0&&row.balance<=CHATBOT_POINTS_BALANCE_LIMIT)return {balance:row.balance,holds};
+ }catch{/* Unreadable balances never produce a chat reply or debit. */}
+}
 // Receipts and send reservations are atomic, with rolling minute/day budgets.
 // No chat text or access token is persisted. An ambiguous send is never retried.
 export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent,deliveryId:string,sub:SubscriptionRow,expectedRevision?:number){
@@ -112,7 +128,11 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  // A named points.balance dependency must reflect the actual server balance,
  // even for a free command. Disabled virtual points must remain unavailable.
  const context=await readChatbotCommandContext(env,evt,sub,command,row.active_revision,{parsed});
- const balance=compiled.draft.loyalty.enabled&&(command.pointsCost>0||context.names.has("points.balance"))?await readChatbotPoints(env.DB,account):undefined;
+ const showsBalance=context.names.has("points.balance");
+ const needsBalance=compiled.draft.loyalty.enabled&&(command.pointsCost>0||showsBalance);
+ const points=needsBalance?await readPrivateChatbotSpendableBalance(env,evt,sub,binding):undefined;
+ if(needsBalance&&!points)return;
+ const balance=points?.balance;
  const now=Date.now();
  const decision=evaluateChatbotCommand(compiled.commands,evt,{nowMs:now,liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1,pointsBalance:balance??undefined});
  if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef)return;
@@ -132,12 +152,12 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND command_id=? AND user_id=? AND created_at>?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
-      AND (?=0 OR EXISTS(SELECT 1 FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=? AND balance>=?))
+      AND (${points?`(${managedSpendableBalanceSql(points.holds)})=? AND ${holdStorageFence(points.holds)}`:"1=1"})
     ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,
     evt.siteId,evt.messageId,nonce,...fence.args,
     evt.siteId,now-60000,evt.siteId,now-86400000,
     evt.siteId,intent.commandId,now-intent.globalCooldownSeconds*1000,
-    evt.siteId,intent.commandId,evt.userId,now-intent.userCooldownSeconds*1000,evt.siteId,now-60000,evt.siteId,now,intent.pointsCost,evt.siteId,evt.userId,intent.pointsCost),
+    evt.siteId,intent.commandId,evt.userId,now-intent.userCooldownSeconds*1000,evt.siteId,now-60000,evt.siteId,now,...(points?[...managedSpendableBalanceArgs(points.holds,evt.siteId,evt.userId),points.balance]:[])),
   ...(spend?[spend]:[])
  ]);
  if(results[1].meta.changes!==1)return;
@@ -160,6 +180,9 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
   const grant=await broadcasterGrant(env,evt.siteId,sub.broadcaster_id,sub.bot_id);
   const appToken=await getTwitchBotAppToken(env);
   if(context.stillValid&&!await context.stillValid())return;
+  // The response uses the pre-spend value, so an own debit is expected.
+  // A concurrent hold/balance change invalidates a prepared balance reply.
+  if(showsBalance&&(!points||(await readPrivateChatbotSpendableBalance(env,evt,sub,binding))?.balance!==points.balance-intent.pointsCost))return;
   if(!await ready()||!env.TWITCH_CLIENT_ID||(context.readyFresh&&!context.readyFresh()))return;
   status="uncertain";
   const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:sub.broadcaster_id,botId:sub.bot_id,botScopes:bot.scopes,...grant,message:intent.message!,...(intent.replyMode==="reply"?{replyParentMessageId:evt.messageId}:{})});

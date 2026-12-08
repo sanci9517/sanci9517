@@ -137,3 +137,73 @@ test("queued private command loses exact channel connection and is cancelled wit
  assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='pending'").get(siteId).status,"cancelled");
  assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='pending'").get("other").status,"reserved");
 });
+
+import {encryptTwitchToken} from '../src/core/twitch-crypto.ts';
+// Use the exact proposed table DDL (no candidate activation, no provider-side
+// acquisition): these rows model preserved historical holds from managed mode.
+function installHistoricalHolds(db){
+ const sql=readFileSync(new URL('../scripts/pending/0071_twitch_managed_cost_command_escrow.sql',import.meta.url),'utf8');
+ const table=sql.match(/CREATE TABLE IF NOT EXISTS twitch_managed_chatbot_cost_holds \([\s\S]*?\n\);/u)?.[0];assert.ok(table);db.exec(table);
+ const hold=db.prepare('INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,?,?,?,?,?,?)');
+ const add=(site,user,nonce,cost,state)=>hold.run(site,nonce.repeat(64),user,'historical',cost,state,1,1);
+ add(siteId,'102','a',30,'held');add(siteId,'102','b',40,'review_required');
+ add(siteId,'102','c',90,'settled');add(siteId,'102','d',90,'released');
+ add(siteId,'103','e',99,'held');add('other','102','a',5,'review_required');
+}
+async function grantFixture({db,env},at){
+ for(const field of ['broadcaster_login','access_token_ciphertext','access_token_iv','refresh_token_ciphertext','refresh_token_iv','access_token_expires_at','last_validated_at','scopes_json'])db.exec('ALTER TABLE site_twitch_connections ADD COLUMN '+field+' TEXT');
+ const key='fixture-balance-key',token=await encryptTwitchToken(key,'fixture-owner-token');
+ const stamp=new Date(at).toISOString(),expiry=new Date(at+3600000).toISOString();
+ db.prepare("UPDATE site_twitch_connections SET broadcaster_login='owner',scopes_json=?,access_token_ciphertext=?,access_token_iv=?,refresh_token_ciphertext=?,refresh_token_iv=?,access_token_expires_at=?,last_validated_at=?").run('["channel:bot"]',token.ciphertext,token.iv,token.ciphertext,token.iv,expiry,stamp);
+ db.prepare('UPDATE bot_connections SET scopes_json=?,last_validated_at=?,access_token_expires_at=?').run('["user:read:chat","user:write:chat","user:bot"]',stamp,expiry);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:key});
+}
+test('private points.balance and command admission exclude unresolved managed holds across two tenants even when runtime flags are off',async t=>{
+ const f=fixture(t),{db,env}=f,at=Date.now();tenantBindings(db,at);installHistoricalHolds(db);await grantFixture(f,at);
+ for(const site of [siteId,'other']){
+  const compiled=compileDraft({...draft,loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60},commands:[{id:'balance',trigger:'balance',template:'Spendable {{points.balance}}',enabled:true},{id:'costly',trigger:'costly',template:'cost',enabled:true,pointsCost:31},{id:'racy',trigger:'racy',template:'cost',enabled:true,pointsCost:10},{id:'stale',trigger:'stale',template:'Spendable {{points.balance}}',enabled:true}]},{siteId:site,channelId:'100',botUserId:'101'},1);assert.equal(compiled.ok,true);
+  db.prepare('UPDATE chatbot_configs SET active_json=?,draft_json=? WHERE site_id=?').run(JSON.stringify(compiled.draft),JSON.stringify(compiled.draft),site);
+  const bal=site===siteId?100:200;
+  db.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch','102','adjust:seed','adjust',?,?,?,'admin','fixture')").run(site,bal,bal,at);
+ }
+ const original=globalThis.fetch,messages=[];t.after(()=>globalThis.fetch=original);
+ globalThis.fetch=async (input,init)=>{
+  if(String(input)==='https://id.twitch.tv/oauth2/token')return Response.json({access_token:'fixture-app-token',expires_in:3600,token_type:'bearer'});
+  assert.equal(String(input),'https://api.twitch.tv/helix/chat/messages');messages.push(JSON.parse(init.body).message);return Response.json({data:[{is_sent:true,message_id:'sent-message',drop_reason:null}]});
+ };
+ // A previously managed tenant has unresolved holds after switching to private.
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,'other');
+ const event=(site,id,cmd)=>({...tenantEvent(site,id),text:'!'+cmd});
+ assert.equal(await handleChatbotCommand(env,event('other','cross','balance'),'foreign',a,1),undefined);
+ for(const [site,subscription] of [[siteId,a],['other',b]]){const send=await handleChatbotCommand(env,event(site,'same-message','balance'),'same-delivery',subscription,1);assert.equal(typeof send,'function');await send();await send();}
+ assert.deepEqual(messages,['Spendable 30','Spendable 195']);
+ assert.equal(await handleChatbotCommand(env,event(siteId,'too-costly','costly'),'costly',a,1),undefined);
+ assert.equal(typeof await handleChatbotCommand(env,event('other','too-costly','costly'),'costly',b,1),'function');
+ assert.equal(await tenantPoints(env,siteId),100);assert.equal(await tenantPoints(env,'other'),169);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,1);
+ assert.equal(db.prepare('SELECT count(*) n FROM twitch_managed_chatbot_cost_holds').get().n,6);
+ // Hold state changes after balance read must not admit a paid command or
+ // publish a now-incorrect queued balance reply, even without the SQL trigger.
+ const prepare=env.DB.prepare.bind(env.DB),stale=await handleChatbotCommand(env,event(siteId,'stale','stale'),'stale',a,1);assert.equal(typeof stale,'function');
+ db.prepare("UPDATE twitch_managed_chatbot_cost_holds SET state='released' WHERE site_id=? AND receipt_nonce=?").run(siteId,'a'.repeat(64));
+ await stale();assert.deepEqual(messages,['Spendable 30','Spendable 195']);
+ assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='stale'").get(siteId).status,'cancelled');
+ let raced=false;env.DB.prepare=sql=>{if(!raced&&sql.includes('INSERT INTO chatbot_outbox')){raced=true;db.prepare("INSERT INTO twitch_managed_chatbot_cost_holds VALUES(?,?,'102','historical',55,'held',1,1)").run(siteId,'f'.repeat(64));}return prepare(sql);};
+ assert.equal(await handleChatbotCommand(env,event(siteId,'raced','racy'),'raced',a,1),undefined);assert.equal(raced,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox WHERE message_id='raced'").get().n,0);assert.equal(await tenantPoints(env,siteId),100);
+ // No authoritative schema read -> no fabricated balance, no new receipt.
+ env.DB.prepare=sql=>{if(sql.includes('sqlite_master')&&sql.includes('twitch_managed_chatbot_cost_holds'))throw Error('schema unreadable');return prepare(sql);};
+ assert.equal(await handleChatbotCommand(env,event(siteId,'schema-failure','costly'),'schema-failure',a,1),undefined);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_receipts WHERE message_id='schema-failure'").get().n,0);
+});
+
+test('private points command refuses an optional hold-schema transition before atomic spend admission',async t=>{
+ const {db,env}=fixture(t),at=Date.now();tenantBindings(db,at);
+ const compiled=compileDraft({...draft,loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60},commands:[{id:'costly',trigger:'costly',template:'cost',enabled:true,pointsCost:3}]},identity,1);assert.equal(compiled.ok,true);
+ db.prepare('UPDATE chatbot_configs SET active_json=?,draft_json=? WHERE site_id=?').run(JSON.stringify(compiled.draft),JSON.stringify(compiled.draft),siteId);
+ db.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch','102','adjust:seed','adjust',100,100,?,'admin','fixture')").run(siteId,at);
+ const sub=await readSubscription(env,siteId),prepare=env.DB.prepare.bind(env.DB);let installed=false;
+ env.DB.prepare=sql=>{if(!installed&&sql.includes('INSERT INTO chatbot_outbox')){installed=true;installHistoricalHolds(db);}return prepare(sql);};
+ assert.equal(await handleChatbotCommand(env,{...tenantEvent(siteId,'schema-transition'),text:'!costly'},'schema-transition',sub,1),undefined);assert.equal(installed,true);
+ assert.equal(await tenantPoints(env,siteId),100);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,0);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,0);
+});

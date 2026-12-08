@@ -9,6 +9,10 @@ import { TWITCH_BOT_SCOPES, TWITCH_BOT_MODERATION_SCOPES } from "./twitch-chatbo
 import { getCanonicalSiteContext } from "./site-context";
 import { CHATBOT_FLOW_RUNTIME_LIMITS } from "./chatbot-flow-runtime";
 import { CHATBOT_INBOX_DAY_MAX, CHATBOT_INBOX_MINUTE_MAX } from "./chatbot-ingress";
+import { readManagedTwitchBotReadiness } from "./twitch-managed-bot";
+import { managedRegistrationAvailability, readManagedBotRegistrationStatus } from "./twitch-managed-bot-registration-service";
+import { readManagedCommandActivationStatus } from "./twitch-managed-bot-command-activation";
+import { managedTenantRuntimeAllowed } from "./twitch-managed-bot-tenant-policy";
 
 const DAY = 86_400_000, MINUTE = 60_000, RECENT = 5 * MINUTE, VALIDATION_TTL = 60 * MINUTE;
 const OUTBOX_STATES = ["reserved", "sent", "dropped", "rate_limited", "rejected", "uncertain", "cancelled"] as const;
@@ -156,11 +160,53 @@ async function readFlowUncertainty(env: Env, siteId: string, now: number): Promi
   return row ? {uncertain24h:count(row.uncertain_count),staleReservations24h:count(row.stale_reserved_count),lastConfirmedChatSendAtMs:time(row.last_confirmed_chat_send_at,now),saturated:count(row.uncertain_count)>=bound||count(row.stale_reserved_count)>=bound} : null;
 }
 const maxTime = (...values:(number|null|undefined)[]):number|null => values.reduce<number|null>((a,v)=>typeof v==="number"&&(a===null||v>a)?v:a,null);
+type ManagedGrantCode = Awaited<ReturnType<typeof readManagedTwitchBotReadiness>>["code"];
+type ManagedRegistration = Pick<Awaited<ReturnType<typeof readManagedBotRegistrationStatus>>, "code" | "phase">;
+type ManagedRelease = Pick<Awaited<ReturnType<typeof readManagedCommandActivationStatus>>, "activationVersion" | "draftRevision" | "activeRevision" | "canActivate">;
+type ManagedReason = ManagedGrantCode | ManagedRegistration["code"] | "site_unavailable" | "registration_disabled" | "commands_disabled" | "registration_not_ready" | "not_activated" | "no_draft" | "unsupported_draft" | "paused" | "active_recorded" | "older_release_active";
+type ManagedHealth = Readonly<{
+  source:"stored_managed_setup";liveProviderCheck:false;reason:ManagedReason;
+  grantCode:ManagedGrantCode|null;registration:ManagedRegistration|null;release:ManagedRelease|null;
+}>;
+/** A separate stored setup snapshot, not an activation authorization. Use
+ * only the existing read-only status services, stopping at the first blocker.
+ * No draft text, tokens, proofs, identities, or arbitrary issue payloads. */
+export async function readManagedChatbotHealth(env:Env,siteId:string,now=Date.now()):Promise<ManagedHealth>{
+  let grantCode:ManagedGrantCode|null=null,registration:ManagedRegistration|null=null;
+  const snapshot=(reason:ManagedReason,release:ManagedRelease|null=null):ManagedHealth=>({source:"stored_managed_setup",liveProviderCheck:false,reason,grantCode,registration,release});
+  if(!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_ENABLED!=="enabled")return snapshot("disabled");
+  if(!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-DAY)return snapshot("storage_unavailable");
+  const gate=managedRegistrationAvailability(env);
+  if(gate!=="ready")return snapshot(gate==="disabled"?"registration_disabled":gate);
+  try{
+    if(!await env.DB.prepare("SELECT 1 AS active FROM sites WHERE id=? AND status='active'").bind(siteId).first())return snapshot("site_unavailable");
+    // The historical grant preview requires the private EventSub secret,
+    // whereas the managed registration service uses a distinct root. Do not
+    // manufacture that private configuration or falsely block managed setup
+    // when it is legitimately absent; leave the grant preview not checked.
+    if(env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET){
+      grantCode=(await readManagedTwitchBotReadiness(env,siteId,now)).code;
+      if(grantCode!=="verification_required")return snapshot(grantCode);
+    }
+    const r=await readManagedBotRegistrationStatus(env,siteId,now);
+    registration={code:r.code,phase:r.phase};
+    if(r.code!=="reconcile_required"||r.phase!=="verified")return snapshot(r.code);
+    const a=await readManagedCommandActivationStatus(env,siteId,now);
+    const release:ManagedRelease={activationVersion:a.activationVersion,draftRevision:a.draftRevision,activeRevision:a.activeRevision,canActivate:a.canActivate};
+    if(a.active)return snapshot(a.activeRevision===a.draftRevision&&a.eligibilityCode==="already_active"?"active_recorded":"older_release_active",release);
+    switch(a.code){
+      case "disabled":return snapshot("commands_disabled");
+      case "not_activated":case "no_draft":case "unsupported_draft":case "paused":case "registration_not_ready":case "connection_changed":return snapshot(a.code,release);
+      case "configuration_invalid":case "storage_unavailable":return snapshot(a.code);
+      default:return snapshot("storage_unavailable");
+    }
+  }catch{return snapshot("storage_unavailable");}
+}
 export async function readChatbotHealth(env: Env, siteId: string, now = Date.now()) {
   if (!/^[A-Za-z0-9_-]{1,128}$/u.test(siteId) || !Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER-DAY) throw Error("INVALID_CHATBOT_HEALTH_CONTEXT");
   const canonical = siteId === getCanonicalSiteContext().siteId;
   const credentialsConfigured=Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&new TextEncoder().encode(env.TWITCH_TOKEN_ENCRYPTION_KEY??"").length>=32&&(env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET));
-  const [row,activity,receipts,providerReceipts,sends,moderation,providerRows,timerRow,flowUncertainty,inbox]=await Promise.all([
+  const [row,activity,receipts,providerReceipts,sends,moderation,providerRows,timerRow,flowUncertainty,inbox,managed]=await Promise.all([
     first<ConnRow>(env,CONNECTION_SQL,siteId),
     readObservation(env,"chatbot_activity",siteId,now,CHATBOT_HEALTH_LIMITS.trackedActivityDay,1),
     readObservation(env,"chatbot_receipts",siteId,now,CHATBOT_HEALTH_LIMITS.commandReceiptDay,7),
@@ -171,7 +217,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
       (p.provider_subscription_id IS NOT NULL AND length(p.provider_subscription_id)>0) AS has_id
       FROM chatbot_provider_event_subscriptions_v2 p LEFT JOIN site_twitch_connections t USING(site_id) WHERE p.site_id=? ORDER BY p.event_type LIMIT 11`,siteId):Promise.resolve(null),
     first<{last_success_at:number|null}>(env,"SELECT max(last_success_at) AS last_success_at FROM (SELECT last_success_at FROM chatbot_timer_state WHERE site_id=? AND last_success_at<=? LIMIT 31)",siteId,now),
-    readFlowUncertainty(env,siteId,now),readInbox(env,siteId,now),
+    readFlowUncertainty(env,siteId,now),readInbox(env,siteId,now),readManagedChatbotHealth(env,siteId,now),
   ]);
   const broadcasterState=row?oauthState(row.broadcaster_status):"unknown", botState=row?oauthState(row.bot_status):"unknown";
   const botValidatedAtMs=utcTimestamp(row?.bot_validated_at), botExpiresAtMs=utcTimestamp(row?.bot_expires_at);
@@ -222,7 +268,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
   const moderationLimit=row?.moderation_enforce===1?CHATBOT_HEALTH_LIMITS.moderationEnforceDay:CHATBOT_HEALTH_LIMITS.moderationDryRunDay;
   return {
     sampledAtMs:now,windowMs:DAY,historyDays:7,source:"stored_site_telemetry" as const,liveProviderCheck:false as const,
-    configuration:{credentialsConfigured,draftRevision,activeRevision,paused},readiness,
+    configuration:{credentialsConfigured,draftRevision,activeRevision,paused},readiness,managed,
     connection:{state:connectionState,broadcasterState,botState,botValidatedAtMs,botExpiresAtMs,broadcasterValidatedAtMs,broadcasterExpiresAtMs,botValidationFresh,broadcasterValidationFresh,chatScopesMissing,moderationScopesMissing,channelGrantHint,bindingMatches:accountBindingMatches},
     eventSub:{state:eventSubState,updatedAtMs:eventSubUpdated,bindingMatches:subscriptionBindingMatches},
     ingress:{state:ingressState,lastObservedAtMs:latestObserved,lastVerifiedAcceptedAtMs,verifiedChatAccepted24h:inboxAccepted,chatActivity24h:activity?.count??null,commandReceipts24h:receipts?.count??null,providerAccepted24h:providerReceipts?.count??null,

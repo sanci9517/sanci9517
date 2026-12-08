@@ -20,7 +20,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -347,6 +347,22 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if (!selected) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
     scopes = [TWITCH_AUDIENCE_SCOPES[selected.kind]];
     invoke = ctx => readTwitchAudience({...ctx,...selected});
+  } else if (route === 'account-read') {
+    // Secondary tenant read stage. Never expose the broad legacy account-tools
+    // surface (manual ID filters, clip downloads or account mutations).
+    if (!twitchTenantManagementExtraReadAllowed(env,access.siteId)) return error('SITE_FEATURE_UNAVAILABLE',403);
+    if (method !== 'GET') return error('METHOD_NOT_ALLOWED',405);
+    if ((kind !== 'markers' && kind !== 'blocked-users') || query !== undefined ||
+        (cursor !== undefined && (!cursor.length || cursor.length > 4096 || /[\u0000-\u001f\u007f]/u.test(cursor)))) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes = TWITCH_ACCOUNT_READ_SCOPES[kind];
+    const requireStage=()=>{if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+    invoke = async ctx=>{
+      const result=await readTwitchAccountTools({...ctx,kind,cursor,beforeProviderRead:async()=>{
+        requireStage();await ctx.beforeProviderRead?.();requireStage();
+      }});
+      requireStage();
+      return result;
+    };
   } else if (route === 'account-tools') {
     if (method === 'GET') {
       if (kind === 'icalendar') {

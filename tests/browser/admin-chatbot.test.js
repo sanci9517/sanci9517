@@ -99,7 +99,7 @@ test("viewer rewards stay draft-only, health refresh is manual, and OBS settings
   if(path.startsWith("/api/admin/chatbot/")){
    const body=route.request().method()==="POST"?route.request().postDataJSON():null;calls.push({action,body});let data;
    if(action==="status")data={draftRevision:1,draft:config,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:{enabled:1,expires_at_ms:Date.now()+60000},metrics:[],timerStates:[]};
-   else if(action==="health"){assert.equal(route.request().method(),"GET");data={source:"stored_site_telemetry",sampledAtMs:Date.now(),readiness:"no_active_config",connection:{chatScopesMissing:["PRIVATE_TOKEN_SHOULD_NOT_RENDER"]}};}
+   else if(action==="health"){assert.equal(route.request().method(),"GET");data={source:"stored_site_telemetry",sampledAtMs:Date.now(),readiness:"no_active_config",connection:{chatScopesMissing:["PRIVATE_TOKEN_SHOULD_NOT_RENDER"]},managed:{source:"stored_managed_setup",liveProviderCheck:false,reason:"tenant_scope_missing",grantCode:"tenant_scope_missing",registration:null,release:null,secret:"PRIVATE_TOKEN_SHOULD_NOT_RENDER"}};}
    else if(action==="overlay-settings")data={settings};
    else if(action==="overlay-settings-save"){assert.equal(body.confirm,true);data={settings:body.settings};}
    else if(action==="overlay-test"){assert.equal(body.confirm,true);assert.equal(body.kind,"raid");assert.equal(body.text,"Próba");data={test:true};}
@@ -114,7 +114,7 @@ test("viewer rewards stay draft-only, health refresh is manual, and OBS settings
  await page.locator("#loyaltyEnabled").check();await page.locator("#viewerRewardEnabled").check();
  assert.equal(JSON.parse(await page.locator("#draft").inputValue()).viewerRewards.enabled,true);
  assert.deepEqual(calls.map(x=>x.action),["status"]);
- await page.locator("#bot-health-tab").click();await page.getByRole("button",{name:"Diagnosztika lekérése"}).click();await page.getByText("Helyi pillanatkép:",{exact:false}).waitFor();assert.equal(await page.getByText("PRIVATE_TOKEN_SHOULD_NOT_RENDER").count(),0);
+ await page.locator("#bot-health-tab").click();await page.getByRole("button",{name:"Diagnosztika lekérése"}).click();await page.getByText("Helyi pillanatkép:",{exact:false}).waitFor();assert.equal(await page.getByText("PRIVATE_TOKEN_SHOULD_NOT_RENDER").count(),0);await page.getByRole("heading",{name:"Közös bot · beállítási állapot"}).waitFor();await page.getByRole("heading",{name:"Saját bot · Kapcsolati készültség"}).waitFor();await page.getByText("Engedélyezd újra a csatornafiókot channel:bot jogosultsággal.").waitFor();
  await page.locator("#bot-overlays-tab").click();await page.locator("#overlaySettingsLoad").click();await page.waitForFunction(()=>!document.getElementById("overlaySettingsFields").disabled);await page.locator("#overlaySound").selectOption("chime");
  await page.locator("#overlaySettingsSave").click();assert.equal(calls.filter(x=>x.action==="overlay-settings-save").length,0);
  approve=true;await page.locator("#overlaySettingsSave").click();await page.waitForFunction(()=>document.getElementById("overlaySettingsStatus").textContent.includes("rendben"));assert.equal(calls.find(x=>x.action==="overlay-settings-save").body.settings.sound,"chime");

@@ -6,7 +6,7 @@ import {readTwitchPermissionQuery} from "./twitch-permission-state";
 // requires manage:broadcast for the read endpoint; it does not enable writes
 // through this application unless the separate native-mutation stage is on.
 const MANAGEMENT_SCOPES=new Set(["channel:manage:broadcast","moderator:read:followers","channel:read:subscriptions","channel:read:goals","channel:read:ads","channel:read:polls","channel:read:predictions","channel:read:redemptions","moderator:read:chat_settings","moderator:read:chatters","moderator:read:automod_settings","moderator:read:shield_mode","moderation:read","moderator:read:blocked_terms","moderator:read:unban_requests","channel:read:vips"]);
-const EXTRA_READ_SCOPES=new Set(["moderator:read:chat_messages","channel:read:editors","user:read:emotes","bits:read","channel:read:charity","channel:read:hype_train"]);
+const EXTRA_READ_SCOPES=new Set(["moderator:read:chat_messages","channel:read:editors","user:read:emotes","bits:read","channel:read:charity","channel:read:hype_train","user:read:broadcast","user:read:blocked_users"]);
 const NATIVE_SETTINGS_SCOPES=new Set(["channel:manage:schedule","moderator:manage:chat_settings"]);
 const INTERACTION_SCOPES=new Set(["channel:manage:polls","channel:manage:predictions"]);
 const POINTS_SCOPES=new Set(["channel:manage:redemptions"]);

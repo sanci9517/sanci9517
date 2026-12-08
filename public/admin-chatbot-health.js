@@ -3,6 +3,9 @@
 // narrow read-only projection, never account IDs, raw payloads or errors.
 (() => {
  const host=document.getElementById("chatbot-health");if(!host)return;
+ // The secondary-tenant host initially hides the private diagnostics. Only
+ // the common setup snapshot is supported there.
+ const managedOnly=host.hidden;if(managedOnly){host.hidden=false;host.classList.add("bot-panel");}
  const element=(tag,text,klass)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(klass)node.className=klass;return node;};
  const title=element("h2","Üzemállapot és diagnosztika");title.id="chatbot-health-title";
  const refresh=element("button","Diagnosztika lekérése");refresh.type="button";
@@ -21,10 +24,51 @@
  const row=(label,value)=>{const p=element("p");p.append(element("strong",label+": "),document.createTextNode(value));return p;};
  function card(heading,rows,notes=[]){const item=element("article",undefined,"bot-card");item.append(element("h3",heading));for(const [k,v] of rows)item.append(row(k,v));for(const note of notes)item.append(element("p",note,"note"));return item;}
  const counts=(values,keys)=>keys.map(k=>[statusNames[k],fmt(values?.[k])]);
+ const managedAdvice={
+  disabled:["Közös bot nincs engedélyezve","A szolgáltatás üzemeltetői engedélyezése szükséges."],
+  operator_unconfigured:["Üzemeltetői konfiguráció hiányos","Az üzemeltető ellenőrizze a központi bot beállításait és engedélyét."],
+  tenant_disconnected:["Csatorna nincs csatlakoztatva","A Kapcsolat beállításainál csatlakoztasd a Twitch-csatornádat."],
+  tenant_scope_missing:["Csatornaengedély hiányzik","Engedélyezd újra a csatornafiókot channel:bot jogosultsággal."],
+  tenant_token_expired:["Csatornaengedély lejárt vagy hiányos","Ellenőrizd a csatornakapcsolatot, szükség esetén engedélyezd újra."],
+  distinct_account_required:["Eltérő botfiók szükséges","A csatornafiók nem lehet azonos a közös bot fiókjával."],
+  private_bot_connected:["Saját bot csatlakoztatva","A közös mód kiválasztása előtt a saját botot a kapcsolatkezelőben válaszd le."],
+  subscription_exists:["Saját eseménykapcsolat megmaradt","Ellenőrizd és kezeld a meglévő saját EventSub kapcsolatot, ne indíts új regisztrációt."],
+  operator_grant_invalid:["Üzemeltetői engedély nem megfelelő","Az üzemeltető ellenőrizze vagy újítsa meg a központi bot engedélyét."],
+  tenant_grant_invalid:["Csatornaengedély nem megfelelő","Ellenőrizd és szükség esetén engedélyezd újra a csatornát."],
+  registration_disabled:["Eseményregisztráció még zárva","Az üzemeltető engedélyezheti a közös bot eseményregisztrációs szakaszát."],
+  configuration_invalid:["Szerverbeállítás érvénytelen","Az üzemeltető ellenőrizze a regisztráció vagy futtatás beállításait."],
+  not_registered:["Közös EventSub nincs regisztrálva","A kapcsolatkezelőben ellenőrizd a közös bot engedélyeit, majd külön erősítsd meg a regisztrációt."],
+  existing_attempt:["Korábbi regisztrációs kísérlet","Ellenőrizd a meglévő kísérletet; ne ismételd meg a létrehozást."],
+  registration_pending:["Eseményellenőrzés folyamatban","Várd meg a Twitch igazoló eseményét, majd kérj új helyi jelentést."],
+  reconcile_required:["Rögzített eseménykapcsolat","A kapcsolatkezelőben ellenőrizd a Twitch-eseménykapcsolatot."],
+  recovery_required:["Kapcsolat helyreállítása szükséges","A meglévő regisztráció helyreállítását külön erősítsd meg a kapcsolatkezelőben, ne hozz létre másikat."],
+  operator_recovery_required:["Üzemeltetői helyreállítás szükséges","Az üzemeltető vizsgálja meg a bizonytalan vagy visszavont regisztrációt; ne próbáld automatikusan újra."],
+  cancelled:["Regisztráció megszakítva","Ellenőrizd a kapcsolatkezelő rögzített állapotát."],
+  connection_changed:["Kapcsolati feltételek megváltoztak","Ellenőrizd a csatornakapcsolatot és a közös regisztrációt; csak ellenőrzés után aktiválj."],
+  commands_disabled:["Parancsfuttatás még zárva","A regisztráció rögzített, de a parancsfuttatási szakasz üzemeltetői engedélyezése szükséges."],
+  registration_not_ready:["Regisztráció nem kész","Ellenőrizd a meglévő közös eseménykapcsolatot."],
+  no_draft:["Nincs mentett piszkozat","Ments egy támogatott parancskonfigurációt."],
+  unsupported_draft:["Piszkozat nem aktiválható","Javítsd a parancs-aktiválási felületen jelzett nem támogatott beállításokat, majd ments új piszkozatot."],
+  not_activated:["Mentett piszkozat nincs aktiválva","A parancsszerkesztőben ellenőrizd a mentett piszkozatot, majd külön erősítsd meg az aktiválást."],
+  paused:["Közös parancskiadás szünetel","A parancsszerkesztőben ellenőrizd a mentett piszkozatot, majd külön aktiváld újra."],
+  active_recorded:["Rögzített aktív közös parancskiadás","A helyi feltételek megfelelnek; élő működéshez külön szolgáltatói bizonyíték szükséges."],
+  older_release_active:["Korábbi rögzített közös parancskiadás aktív","A mentett piszkozat még nem aktív. Ellenőrizd a kompatibilitását, mielőtt új kiadást aktiválsz."],
+  storage_unavailable:["Helyi állapot nem elérhető","Kérj új jelentést később; ismételt hiba esetén az üzemeltető ellenőrizze a tárhelyet."],
+  site_unavailable:["Webhely nem elérhető","Ellenőrizd, hogy ezen az aktív webhelyen van adminisztrátori hozzáférésed."],
+ };
+ function managedSetup(d){
+  const valid=d?.source==="stored_managed_setup"&&d.liveProviderCheck===false&&Object.hasOwn(managedAdvice,d.reason);
+  const [label,action]=valid?managedAdvice[d.reason]:["Nem állapítható meg","Kérj új jelentést; ne tekintsd ezt élő vagy engedélyezett állapotnak."];
+  const rows=[["Helyi állapot",label]];
+  if(valid&&d.release){const r=d.release;rows.push(["Aktiválási verzió",fmt(r.activationVersion)],["Mentett piszkozatverzió",fmt(r.draftRevision)],["Rögzített kiadás piszkozatverziója",fmt(r.activeRevision)],["Piszkozat helyben aktiválhatónak jelölve",yes(r.canActivate)]);}
+  return card("Közös bot · beállítási állapot",rows,[action,"Ez csak helyi pillanatkép: nem élő Twitch-ellenőrzés és nem engedély az aktiválásra."]);
+ }
  function render(d){
+  if(managedOnly){summary.replaceChildren(managedSetup(d.managed));return;}
   const c=d.connection||{},s=d.eventSub||{},i=d.ingress||{},b=d.inbox||{},send=d.sends||{},cfg=d.configuration||{},limits=d.limits||{},flow=d.flowUncertainty||{},mod=d.moderation||{};
   const cards=[
-   card("Kapcsolati készültség",[["Állapot",state(d.readiness)],["Szerverkonfiguráció",yes(cfg.credentialsConfigured)],["Csatornafiók",state(c.broadcasterState)],["Külön botfiók",state(c.botState)],["Fiók-összerendelés",yes(c.bindingMatches)],["Chat EventSub",state(s.state)],["EventSub összerendelés",yes(s.bindingMatches)],["EventSub utolsó állapotváltozása",ts(s.updatedAtMs)],["Piszkozatverzió",fmt(cfg.draftRevision)],["Aktív verzió",fmt(cfg.activeRevision)],["Szüneteltetve",yes(cfg.paused)]],[(Object.hasOwn(advice,d.readiness)?advice[d.readiness]:null)||"Ellenőrizd a kapcsolati állapotokat. A jelentés nem változtat beállítást."]),
+   managedSetup(d.managed),
+   card("Saját bot · Kapcsolati készültség",[["Állapot",state(d.readiness)],["Szerverkonfiguráció",yes(cfg.credentialsConfigured)],["Csatornafiók",state(c.broadcasterState)],["Külön botfiók",state(c.botState)],["Fiók-összerendelés",yes(c.bindingMatches)],["Chat EventSub",state(s.state)],["EventSub összerendelés",yes(s.bindingMatches)],["EventSub utolsó állapotváltozása",ts(s.updatedAtMs)],["Piszkozatverzió",fmt(cfg.draftRevision)],["Aktív verzió",fmt(cfg.activeRevision)],["Szüneteltetve",yes(cfg.paused)]],[(Object.hasOwn(advice,d.readiness)?advice[d.readiness]:null)||"Ellenőrizd a kapcsolati állapotokat. A jelentés nem változtat beállítást."]),
    card("Rögzített engedélyek",[["Bot utolsó ellenőrzése",ts(c.botValidatedAtMs)],["Bot ellenőrzése friss",yes(c.botValidationFresh)],["Csatorna utolsó ellenőrzése",ts(c.broadcasterValidatedAtMs)],["Csatorna ellenőrzése friss",yes(c.broadcasterValidationFresh)],["Csatornajogosultság",state(c.channelGrantHint)],["Hiányzó chat scope",scopes(c.chatScopesMissing)],["Hiányzó moderációs scope",scopes(c.moderationScopesMissing)]],["A scope-ok a tárolt OAuth-adatokból származnak. A moderátori szerepkör külön feltétel."]),
    card("Beérkező események",[["Megfigyelés",state(i.state)],["Legutóbbi elfogadott hiteles chat",ts(i.lastVerifiedAcceptedAtMs)],["Legutóbbi egyéb megfigyelés",ts(i.lastObservedAtMs)],["Elfogadott hiteles chat / 24 óra",fmt(i.verifiedChatAccepted24h)],["Parancsnyugták / 24 óra",fmt(i.commandReceipts24h)],["Időzítő aktivitás / 24 óra",fmt(i.chatActivity24h)],["Provider esemény nyugta / 24 óra",fmt(i.providerAccepted24h)],["Moderációs megfigyelés / 24 óra",fmt(i.moderationObservations24h)]],["Az értékek átfedhetik egymást. Ez nem teljes nézői chatforgalom és nem kapcsolati heartbeat."]),
    card("Chat feldolgozási sor · 24 óra",[["Telemetria elérhető",yes(b.available)],["Elfogadva / perc",`${fmt(b.minuteAccepted)} / ${fmt(limits.inboxMinute)}`],["Elfogadva / 24 óra",`${fmt(b.accepted24h)} / ${fmt(limits.inboxDay)}`],["Korlát elérve",yes(b.budgetExhausted)],...counts(b.counts24h,["queued","leased","processing","done","suppressed","cancelled","uncertain","expired"]),["Lejárt, takarításra vár",fmt(b.expiredPending24h)],["Megszakadt feldolgozásra utal",fmt(b.interruptedProcessing24h)]],["A titkosított, szűkített eseményadat 90 másodpercig használható fel; feldolgozás előtt törlődik, lejáratkor a karbantartás takarítja. A lezárt nyugták célzott megőrzése 24 óra. A bizonytalan külső műveletet nem próbáljuk újra automatikusan."]),
@@ -34,10 +78,16 @@
   if(d.providerEvents?.supported){const rows=[["Telemetria elérhető",yes(d.providerEvents.available)]];for(const e of d.providerEvents.subscriptions??[]){if(!Object.hasOwn(eventNames,e.type))continue;rows.push([eventNames[e.type],`${state(e.state)} · rögzített scope: ${yes(e.scopeRecorded)}`]);}cards.push(card("Twitch-események",rows,["Az eseménykapcsolat korábbi engedélyezése nem igazolja a folyamat jelenlegi éles futását."]));}
   summary.replaceChildren(...cards);
  }
- refresh.addEventListener("click",async()=>{if(refresh.disabled)return;refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
-  try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});const result=await response.json();if(!response.ok||!result.ok||!result.data||result.data.source!=="stored_site_telemetry")throw Error("unavailable");render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
-  catch{summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
-  finally{refresh.disabled=false;content.removeAttribute("aria-busy");}
+ let healthEpoch=0;
+ const invalidateHealth=()=>{if(!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;summary.replaceChildren();status.textContent="A diagnosztika új lekérést igényel.";refresh.disabled=false;content.removeAttribute("aria-busy");};
+ window.addEventListener("pagehide",invalidateHealth);
+ document.addEventListener("managed-command-state-changed",invalidateHealth);
+ document.addEventListener("chatbot-status",invalidateHealth);
+ document.addEventListener("chatbot-workspace-invalidated",invalidateHealth);
+ refresh.addEventListener("click",async()=>{if(refresh.disabled)return;const epoch=++healthEpoch;summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
+  try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});const result=await response.json();if(!response.ok||!result.ok||!result.data||result.data.source!=="stored_site_telemetry")throw Error("unavailable");if(epoch!==healthEpoch)return;render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
+  catch{if(epoch!==healthEpoch)return;summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  finally{if(epoch===healthEpoch){refresh.disabled=false;content.removeAttribute("aria-busy");}}
  });
 
  // The central bot has a separate, provenance-tagged stored sample. A quota

@@ -9,7 +9,8 @@ import type { TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub";
 import type { SubscriptionRow } from "./chatbot-runtime";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken} from "./twitch-chatbot-oauth";
 import {sendTwitchChatbotMessage,type TwitchChatbotSendResult} from "./twitch-chatbot-sender";
-import {normalizeChatbotLoyaltyPolicy,readChatbotPoints} from "./chatbot-loyalty";
+import {normalizeChatbotLoyaltyPolicy} from "./chatbot-loyalty";
+import {readPrivateChatbotExecutionBinding,privateExecutionFence} from "./chatbot-private-execution-fence";
 import {listChatbotPublicRewards,readChatbotPublicReward,prepareChatbotViewerRewardReservation,type ChatbotRewardRedemption,type ChatbotPublicReward} from "./chatbot-rewards";
 
 export type ChatbotViewerRewardsPolicy={enabled:boolean};
@@ -109,14 +110,22 @@ export async function handleChatbotViewerReward(env:Env,evt:TwitchChatbotInbound
   if(options.expectedRevision!==undefined&&(!Number.isSafeInteger(options.expectedRevision)||options.expectedRevision<1||row.active_revision!==options.expectedRevision))return handled;
   if(command.kind==="invalid")return handled;
   const account={siteId:evt.siteId,platform:"twitch" as const,userId:evt.userId};
+  // !pont must use the same signed self-balance and exact private connection
+  // as custom commands, including unresolved holds after a mode switch.
+  const balanceBinding=command.kind==="balance"?await readPrivateChatbotExecutionBinding(env,evt.siteId,sub,row.active_revision,row.updated_at,row.active_json):undefined;
+  if(command.kind==="balance"&&!balanceBinding)return handled;
+  const readBalance=async()=>balanceBinding?(await (await import("./chatbot-runtime")).readPrivateChatbotSpendableBalance(env,evt,sub,balanceBinding))?.balance:undefined;
+  const balance=await readBalance();
+  if(command.kind==="balance"&&balance===undefined)return handled;
+  const balanceFence=balanceBinding?privateExecutionFence(balanceBinding):{sql:"1=1",args:[]};
   const id=COMMAND_IDS[command.kind],nonce=crypto.randomUUID();
   const quote=command.kind==="redeem"?await readChatbotPublicReward(env.DB,account,command.rewardId,now):null;
   const spend=command.kind==="redeem"&&quote?prepareChatbotViewerRewardReservation(env.DB,account,{rewardId:command.rewardId,expectedRewardRevision:quote.revision,redemptionId:await stableRedemptionId(evt),actorId:`viewer:${evt.userId}`,nowMs:now},{messageId:evt.messageId,deliveryId,nonce,activeRevision:row.active_revision,workspaceUpdatedAt:row.updated_at,subscriptionId:sub.subscription_id!,broadcasterId:sub.broadcaster_id,botId:sub.bot_id,callback:sub.callback,commandId:id}):null;
   if(command.kind==="redeem"&&quote&&!spend)return handled;
   const results=await env.DB.batch<ChatbotRewardRedemption>([
-    env.DB.prepare(`INSERT INTO chatbot_receipts(site_id,message_id,delivery_id,nonce,received_at) SELECT ?,?,?,?,? WHERE EXISTS(${EXACT}) AND (SELECT count(*) FROM chatbot_receipts WHERE site_id=? AND received_at>=?)<2000 ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,deliveryId,nonce,now,...exactValues(evt,sub,row),evt.siteId,now-DAY),
+    env.DB.prepare(`INSERT INTO chatbot_receipts(site_id,message_id,delivery_id,nonce,received_at) SELECT ?,?,?,?,? WHERE EXISTS(${EXACT}) AND (${balanceFence.sql}) AND (SELECT count(*) FROM chatbot_receipts WHERE site_id=? AND received_at>=?)<2000 ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,deliveryId,nonce,now,...exactValues(evt,sub,row),...balanceFence.args,evt.siteId,now-DAY),
     env.DB.prepare(`INSERT INTO chatbot_outbox(site_id,message_id,revision,command_id,user_id,created_at,status)
-      SELECT ?,?,?,?,?,?,'reserved' WHERE EXISTS(${EXACT})
+      SELECT ?,?,?,?,?,?,'reserved' WHERE EXISTS(${EXACT}) AND (${balanceFence.sql})
        AND EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND delivery_id=? AND nonce=? AND received_at=?)
        AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<10
        AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<500
@@ -125,7 +134,7 @@ export async function handleChatbotViewerReward(env:Env,evt:TwitchChatbotInbound
        AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND user_id=? AND command_id IN ('builtin-viewer-reward-pont','builtin-viewer-reward-catalog','builtin-viewer-reward-redeem') AND created_at>?)
        AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)
        AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
-      ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,row.active_revision,id,evt.userId,now,...exactValues(evt,sub,row),evt.siteId,evt.messageId,deliveryId,nonce,now,
+      ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,row.active_revision,id,evt.userId,now,...exactValues(evt,sub,row),...balanceFence.args,evt.siteId,evt.messageId,deliveryId,nonce,now,
       evt.siteId,now-60000,evt.siteId,now-DAY,evt.siteId,now-DAY,evt.siteId,id,now-2000,evt.siteId,evt.userId,now-15000,evt.siteId,now-60000,evt.siteId,now),
     ...(spend?[spend]:[])
   ]);
@@ -134,8 +143,7 @@ export async function handleChatbotViewerReward(env:Env,evt:TwitchChatbotInbound
   let message:string;
   try{
     if(command.kind==="balance"){
-      const balance=await readChatbotPoints(env.DB,account);
-      if(balance===null){await setStatus("cancelled");return handled;}
+      if(balance===undefined){await setStatus("cancelled");return handled;}
       // !pont intentionally requests a public chat reply to the viewer's own
       // command. Never emit their numeric ID, private notes/history or rank.
       message=`SANCI virtuális pontjaid: ${balance}. Ez nem Twitch csatornapont.`;
@@ -151,14 +159,17 @@ export async function handleChatbotViewerReward(env:Env,evt:TwitchChatbotInbound
     }
   }catch{await setStatus("cancelled");return handled;}
   let attempted=false;
-  const ready=async()=>isCurrentEvent(evt,deliveryId,sub,clock())&&!!(await env.DB.prepare(`${EXACT} AND EXISTS(SELECT 1 FROM chatbot_outbox o WHERE o.site_id=c.site_id AND o.message_id=? AND o.revision=c.active_revision AND o.command_id=? AND o.user_id=? AND o.created_at=? AND o.status='reserved') AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits rl WHERE rl.site_id=c.site_id AND rl.until_at>?)`).bind(...exactValues(evt,sub,row),evt.messageId,id,evt.userId,now,clock()).first());
+  const ready=async()=>{
+    const fence=balanceBinding?privateExecutionFence(balanceBinding):{sql:"1=1",args:[]};
+    return isCurrentEvent(evt,deliveryId,sub,clock())&&!!await env.DB.prepare(`${EXACT} AND (${fence.sql}) AND EXISTS(SELECT 1 FROM chatbot_outbox o WHERE o.site_id=c.site_id AND o.message_id=? AND o.revision=c.active_revision AND o.command_id=? AND o.user_id=? AND o.created_at=? AND o.status='reserved') AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits rl WHERE rl.site_id=c.site_id AND rl.until_at>?)`).bind(...exactValues(evt,sub,row),...fence.args,evt.messageId,id,evt.userId,now,clock()).first();
+  };
   return {handled:true,send:async()=>{
     if(attempted)return;attempted=true;
     let status="cancelled";
     try{
       if(!(await ready()))return;
       const send=await (options.authorizeReply??authorizeReply)(env,evt,sub);
-      if(!send||!(await ready()))return;
+      if(!send||(balanceBinding&&await readBalance()!==balance)||!(await ready()))return;
       status="uncertain";const result=await send(message);status=result.status;
       if(result.status==="rate_limited"){
         const until=clock()+Math.min(3600,Math.max(60,result.retryAfterSeconds??60))*1000;
