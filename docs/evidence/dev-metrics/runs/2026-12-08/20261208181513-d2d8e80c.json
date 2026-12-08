@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208181513-d2d8e80c",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T18:15:13.227Z",
+  "finished_at": "2026-12-08T18:38:04.118Z",
+  "wall_seconds": 1371,
+  "paused_seconds": 0,
+  "measured_seconds": 1371,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Five INT-011 source slices delivered with exact release and 119 hosted Chromium plus 10 Worker-D1 passes; separate review-only EventSub migration/flags and real provider acceptance remain OPEN. Full Editor layout CI pending.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-activity-automod-community.md"
+  ],
+  "checks": "Twitch CI 48131687833 PASS; plan, traceability, F0, smoke; no migration",
+  "started_revision": "67eb18c3da2a821f41c44d2a3a86f25b36c50f37",
+  "finished_revision": "c961fdcf3a1edd1bdf1375d5edd93a2cb63bc04f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
