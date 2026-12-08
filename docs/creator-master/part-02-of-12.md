@@ -1164,7 +1164,7 @@ A `scripts/pending/0028_media_archive.sql` új, nullable `media.archived_at` mez
 
 **2026-12-08 új párhuzamos tenant-control/portable V2/EventSub/Helix blokk:** bázis `14ce3d374b60036ade20463c6f3ed34c1c8da0a0`; [Evidence](../evidence/2026-12-08-twitch-chatbot-tenant-controls-portable-v2.md); az INT-011 és a globális Editor-cursor változatlanul nyitott.
 
-**2026-12-08 nagyobb párhuzamos hordozhatósági, lifecycle, EventSub és Helix blokk:** bázis `177e47172cfa52d59660426990071ac075dcb1a7`; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md); részpipák a pontos, tesztelt forrásszeletekre, nem éles provider acceptance. INT-011 és a globális WEB-011 cursor nyitott.
+**2026-12-08 nagyobb párhuzamos hordozhatósági, lifecycle, EventSub és Helix blokk:** bázis `177e47172cfa52d59660426990071ac075dcb1a7`; [Evidence](../evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md); részpipák a pontos, tesztelt forrásszeletekre; runtime `3e4fea25b810752e11f9dee9b358f935901721ba` éles Worker 100%, Twitch hosted CI (Chromium + Workerd D1) PASS, provider acceptance továbbra is OPEN. INT-011 és a globális WEB-011 cursor nyitott.
 
 ###### A. Chatbot Studio — elvégzett forrásrészek és valódi hiányok
 

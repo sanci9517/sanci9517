@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208194801-29a2dfd1",
+  "task": "INT-011-release",
+  "trigger": "manual",
+  "started_at": "2026-12-08T19:48:01.686Z",
+  "finished_at": "2026-12-08T20:02:41.508Z",
+  "wall_seconds": 880,
+  "paused_seconds": 0,
+  "measured_seconds": 880,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Approved 59-file release delivered and verified live 100%; exact runtime and test-correction Twitch CI PASS, corrected Editor integration step PASS, independent full Editor CI still running.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md"
+  ],
+  "checks": "Wrangler dry-run; 17 actual local Worker D1; hosted Twitch 135 Chromium + 17 Worker D1; production smoke; D1 integrity; 885 integration; canonical 396; full Editor pending",
+  "started_revision": "13ff5a7f08203d5b63d014ef1a60f06cba392d90",
+  "finished_revision": "d563a846573e5c07c79bba39b2a8ea8cc63f5f7a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
