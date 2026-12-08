@@ -7,12 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261208-editor-d-native-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-native-v1';
+import { contentDefaults } from './authored-content.js?v=20261208-editor-d-function-v2';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-function-v2';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-native-v1';
-import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-native-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-native-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-function-v2';
+import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-function-v2';
+export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-function-v2';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -73,6 +73,10 @@ export const STYLE_MAP = Object.freeze({
   scrollSnapAlign:'scrollSnapAlign',
   scrollSnapStop:'scrollSnapStop',
   scrollMargin:'scrollMargin',
+  scrollPaddingInlineStart:'scrollPaddingInlineStart',scrollPaddingInlineEnd:'scrollPaddingInlineEnd',
+  scrollPaddingBlockStart:'scrollPaddingBlockStart',scrollPaddingBlockEnd:'scrollPaddingBlockEnd',
+  scrollMarginInlineStart:'scrollMarginInlineStart',scrollMarginInlineEnd:'scrollMarginInlineEnd',
+  scrollMarginBlockStart:'scrollMarginBlockStart',scrollMarginBlockEnd:'scrollMarginBlockEnd',
   color: 'color',
   backgroundColor: 'backgroundColor',
   backgroundImage: 'backgroundImage',
@@ -131,6 +135,10 @@ export const STYLE_MAP = Object.freeze({
   wordSpacing: 'wordSpacing',
   textIndent: 'textIndent',
   textShadow: 'textShadow',
+  webkitTextStrokeWidth:'WebkitTextStrokeWidth',
+  webkitTextStrokeColor:'WebkitTextStrokeColor',
+  paintOrder:'paintOrder',
+  textOrientation:'textOrientation',
   zIndex: 'zIndex',
   margin: 'margin',
   padding: 'padding',
@@ -234,7 +242,11 @@ export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth
     const fluidProperty=getFluidDimensionProperty(property);
     const value=fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
     if (!cssProperty || value === '') continue;
-    element.style[cssProperty] = value;
+    // CSSOM uses the leading-hyphen vendor spelling; this also matches the
+    // public STYLE_MAP declaration serializer.
+    if(cssProperty.startsWith('Webkit')&&typeof element.style.setProperty==='function'){
+      element.style.setProperty(cssProperty.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase()),value);
+    }else element.style[cssProperty] = value;
   }
   element.style.backgroundImage=backgroundImageValue(style,{editor:true,legacyBackground:rootStyleEnabled});
   if(typeof style.backgroundAssetId==='string'&&MEDIA_ASSET_ID.test(style.backgroundAssetId)){

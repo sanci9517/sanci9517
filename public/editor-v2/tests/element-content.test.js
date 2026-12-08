@@ -995,3 +995,59 @@ test('carousel drag cancels and cleans up on Escape, capture loss, blur, hidden 
  h.root.emit('pointerdown',{target:a.media});h.doc.emit('pointermove',{clientX:45});a.track.isConnected=false;
  const before=h.settled.length;h.control.refresh();assert.equal(h.settled.length,before,'detached presentations are not scrolled');assert.ok(!a.track.attrs.has('data-carousel-dragging'));
 });
+
+test('D-03 list authoring shares safe native markers, start and reverse across both content profiles',()=>{
+ const items=['Első <elem>','Második'];
+ const legacy={version:1,ordered:true,items,orderedMarker:'upper-roman',unorderedMarker:'square',listStart:'8',listReversed:true};
+ const authored={id:'list',type:'list',metadata:{contentVersion:1},props:{...legacy,items:items.map(text=>({text,href:'/p/test'}))}};
+ const check=(html,expected)=>{assert.match(html,expected);assert.match(html,/Első &lt;elem&gt;/);assert.match(html,/Második/)};
+ check(renderStructuredContent('list',legacy,'legacy'),/<ol class="visual-structured-list" type="I" start="8" reversed>/);
+ check(authoredNodeHtml(authored),/<ol type="I" start="8" reversed>/);
+ check(authoredNodeHtml(authored,{editor:true}),/<ol type="I" start="8" reversed>/);
+ assert.match(authoredNodeHtml(authored),/<a href="\/p\/test">Első &lt;elem&gt;<\/a>/);
+ check(renderStructuredContent('list',{...legacy,ordered:false},'legacy'),/<ul class="visual-structured-list" style="list-style-type:square">/);
+ check(authoredNodeHtml({...authored,props:{...authored.props,ordered:false}}),/<ul style="list-style-type:square">/);
+ assert.doesNotMatch(authoredNodeHtml({...authored,props:{...authored.props,ordered:false}}),/start=| reversed|type="I"/);
+ assert.match(authoredNodeHtml({...authored,props:{...authored.props,listStart:''}}),/<ol type="I" reversed>/,'native reversed numbering derives its start from the item count');
+ assert.match(authoredNodeHtml({...authored,props:{ordered:true,items:authored.props.items}}),/<ol>/,'unchanged old authored list remains native default');
+ assert.match(renderStructuredContent('list',{version:1,ordered:false,items},'old'),/<ul class="visual-structured-list">/,'unchanged old legacy list remains native default');
+ for(const [key,value] of [['orderedMarker','evil" onmouseover="alert(1)'],['unorderedMarker','square;position:fixed'],['listStart','0'],['listStart','10000'],['listStart','1.2'],['listStart','1e2'],['listStart',null],['listStart',{toString(){throw Error('must not coerce untrusted object')}}],['listReversed','true']]){
+  assert.throws(()=>normalizeElementContent(authored,{[key]:value}),undefined,`${key} invalid authored field`);
+  assert.throws(()=>validateElementContent({...authored,props:{...authored.props,[key]:value}}),undefined,`${key} invalid persisted authored field is rejected by the same Publish validation`);
+  assert.throws(()=>normalizeStructuredContent('list',{...legacy,[key]:value}),undefined,`${key} invalid legacy field`);
+  assert.equal(validateStructuredContent('list',{...legacy,[key]:value}),'INVALID_STRUCTURED_CONTENT');
+  assert.doesNotMatch(authoredNodeHtml({...authored,props:{...authored.props,[key]:value}}),/onmouseover|position:fixed|start="10000"|start="0"/,'a malformed persisted draft cannot inject markup');
+ }
+ assert.deepEqual(normalizeStructuredContent('list',legacy),legacy,'optional settings survive normalization');
+ assert.doesNotThrow(()=>validateElementContent(authored));assert.equal(validateStructuredContent('list',legacy),null);
+});
+
+test('D-03 list settings are atomic, undoable and reloadable without changing row order or content mode',()=>{
+ const state=createEditorState(createDocument()),parentId=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'list',parentId,authored:true,props:{ordered:true,items:[{text:'A'},{text:'B'}]}}});
+ const id=state.selection.primaryId,before=structuredClone(activePage(state).nodes[id]);
+ const change=patch=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch}});
+ change({orderedMarker:'lower-alpha',unorderedMarker:'circle',listStart:'42',listReversed:true});
+ const accepted=structuredClone(activePage(state).nodes[id]);
+ assert.match(authoredNodeHtml(accepted),/<ol type="a" start="42" reversed>/);
+ change({ordered:false});assert.match(authoredNodeHtml(activePage(state).nodes[id]),/<ul style="list-style-type:circle">/);
+ change({ordered:true});assert.deepEqual(activePage(state).nodes[id],accepted,'switching list mode preserves the dormant settings');
+ assert.throws(()=>change({ordered:false,listStart:'0'}));assert.deepEqual(activePage(state).nodes[id],accepted,'one invalid field rejects the complete patch');
+ execute(state,{type:'history.undo'});assert.equal(activePage(state).nodes[id].props.ordered,false);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id],accepted);
+ const restored=createEditorState(JSON.parse(JSON.stringify(state.document)));
+ assert.deepEqual(activePage(restored).nodes[id],accepted);
+ assert.doesNotThrow(()=>validatePageForPublication(activePage(restored)));
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});assert.throws(()=>change({listReversed:false}),/locked/);
+ assert.deepEqual(activePage(state).nodes[id].props.items,before.props.items);
+ // The older structured-v1 profile persists the same optional fields through
+ // its existing element.update command; it does not convert to authored-v1.
+ execute(state,{type:'element.add',payload:{type:'list',parentId,props:{contentModel:{version:1,ordered:true,items:['A','B']}}}});
+ const legacyId=state.selection.primaryId,legacy=structuredClone(activePage(state).nodes[legacyId]);
+ const contentModel=normalizeStructuredContent('list',{...legacy.props.contentModel,orderedMarker:'lower-alpha',listStart:'42',listReversed:true});
+ execute(state,{type:'element.update',payload:{nodeId:legacyId,patch:{props:{...legacy.props,contentModel}}}});
+ assert.match(renderStructuredContent('list',activePage(state).nodes[legacyId].props.contentModel,legacyId),/type="a" start="42" reversed/);
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[legacyId],legacy);
+ execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[legacyId].props.contentModel,contentModel);
+ assert.deepEqual(activePage(createEditorState(JSON.parse(JSON.stringify(state.document)))).nodes[legacyId].props.contentModel,contentModel);
+});

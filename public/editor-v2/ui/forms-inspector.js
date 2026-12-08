@@ -1,4 +1,4 @@
-import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION,canNegateFormCondition,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-native-v1";
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,NEGATED_FORM_CONDITIONS_SCHEMA_VERSION,canNegateFormCondition,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-function-v2";
 export {getFormConditionError};
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
@@ -1280,27 +1280,64 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     retention.input.onchange = () => { definition.retentionDays = Math.max(1, Math.min(365, Number(retention.input.value) || 30)); retention.input.value = String(definition.retentionDays); markDirty(); };
     const inbox = document.createElement("details"); inbox.className = "form-inspector-inbox";
     const inboxSummary = document.createElement("summary"); inboxSummary.textContent = "Beküldések kezelése";
-    const inboxHelp = document.createElement("p"); inboxHelp.textContent = selected.publishedVersion
-      ? "Csak a még megőrzött beküldések láthatók. A keresés és az állapotváltozás a webhely jogosultságai szerint történik."
-      : "A beküldési lista csak az űrlap első publikálása után érhető el.";
+    const form = selected, generation = selectionGeneration, context = {...form.historyContext};
+    const scopeKnown = sameHistoryContext(context, context);
+    const scoped = { expectedOwnerId: context.ownerId, expectedSiteId: context.siteId };
+    const attached = () => !locked && !disposed && inbox.isConnected && selected === form && generation === selectionGeneration && sameHistoryContext(form.historyContext, context);
+    const active = () => attached() && !loading && !saving && Boolean(form.publishedVersion);
+    const inboxHelp = document.createElement("p"); inboxHelp.textContent = !scopeKnown
+      ? "A fiók és a webhely hatóköre nem igazolt. Töltsd újra az űrlapot."
+      : form.publishedVersion
+        ? "Csak a még megőrzött beküldések láthatók. Keresés, állapotszűrés és állapotváltozás a webhely jogosultságai szerint; nem módosítja az űrlap vagy az oldal piszkozatát."
+        : "A beküldési lista csak az űrlap első publikálása után érhető el.";
     const inboxSearch = document.createElement("input"); inboxSearch.type = "search";
     inboxSearch.setAttribute("aria-label", "Beküldések keresése"); inboxSearch.maxLength = 100;
+    const filterLabel = document.createElement("label"); filterLabel.textContent = "Állapotszűrő";
+    const inboxFilter = document.createElement("select"); inboxFilter.setAttribute("aria-label", "Beküldések állapotszűrője");
+    const statuses = [["new", "Új"], ["reviewed", "Átnézve"], ["archived", "Archiválva"]];
+    for (const [value, label] of [["", "Minden állapot"], ...statuses]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; inboxFilter.append(option);
+    }
+    filterLabel.append(inboxFilter);
     const inboxSearchButton = document.createElement("button"); inboxSearchButton.type = "button"; inboxSearchButton.textContent = "Keresés";
     const inboxStatus = document.createElement("p"); inboxStatus.setAttribute("role", "status"); inboxStatus.setAttribute("aria-live", "polite");
     const inboxItems = document.createElement("div"); inboxItems.className = "form-inspector-inbox-items";
     const inboxMore = document.createElement("button"); inboxMore.type = "button"; inboxMore.textContent = "További beküldések"; inboxMore.hidden = true;
-    let inboxCursor = null;
-    let inboxBusy = false;
+    let inboxCursor = null, inboxBusy = false, appliedFilter = null;
+    const statusControls = [];
+    const filterValues = () => ({ q: inboxSearch.value.trim(), status: inboxFilter.value });
+    const filterChanged = () => !appliedFilter || appliedFilter.q !== filterValues().q || appliedFilter.status !== filterValues().status;
+    const refreshInboxControls = () => {
+      const unavailable = locked || disposed || !scopeKnown || !form.publishedVersion || inboxBusy;
+      inboxSearch.disabled = inboxSearchButton.disabled = inboxFilter.disabled = unavailable;
+      inboxMore.disabled = unavailable || !inboxCursor || filterChanged();
+      for (const item of statusControls) {
+        item.select.disabled = unavailable || filterChanged() || item.original === "archived";
+        item.save.disabled = item.select.disabled || item.select.value === item.original;
+      }
+    };
+    const setInboxBusy = busy => {
+      inboxBusy = busy;
+      if (busy) inbox.setAttribute("aria-busy", "true"); else inbox.removeAttribute("aria-busy");
+      refreshInboxControls();
+    };
+    const clearInbox = () => { inboxCursor = null; inboxMore.hidden = true; statusControls.length = 0; inboxItems.replaceChildren(); };
+    const sameResponseContext = result => result?.formId === form.id && sameHistoryContext(result.historyContext, context);
+    const staleMessage = "A megnyitott űrlap vagy fiók megváltozott. Töltsd újra az űrlapszerkesztőt.";
     const loadInbox = async (reset = true) => {
-      if (locked || disposed || !selected || !selected.publishedVersion || inboxBusy) return;
-      inboxBusy = true; inboxSearchButton.disabled = true; inboxMore.disabled = true;
+      if (!active() || inboxBusy || !reset && (!inboxCursor || filterChanged())) return;
+      if (reset) { clearInbox(); appliedFilter = filterValues(); }
+      setInboxBusy(true);
       inboxStatus.textContent = "Beküldések betöltése…";
-      if (reset) { inboxCursor = null; inboxItems.replaceChildren(); }
-      const params = new URLSearchParams({ submissions: selected.id, limit: "50" });
-      if (inboxSearch.value.trim()) params.set("q", inboxSearch.value.trim());
+      // Pagination always reuses the filter that produced its cursor.
+      const params = new URLSearchParams({ submissions: form.id, limit: "50", ...scoped });
+      if (appliedFilter.q) params.set("q", appliedFilter.q);
+      if (appliedFilter.status) params.set("status", appliedFilter.status);
       if (!reset && inboxCursor) params.set("before", inboxCursor);
       try {
         const result = await requestJson(`/api/admin/forms?${params}`);
+        if (!attached()) return;
+        if (!sameResponseContext(result)) { clearInbox(); throw new Error(staleMessage); }
         const entries = Array.isArray(result.items) ? result.items : [];
         for (const submission of entries) {
           const card = document.createElement("article"); card.className = "form-inspector-submission";
@@ -1314,16 +1351,17 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
             const term = document.createElement("dt"); term.textContent = field.label;
             const fieldValue = values[field.id];
             const value = document.createElement("dd");
-            if (field.type === "file" && Array.isArray(fieldValue)) {
-              const attachment = uploads.find(file => file.fieldId === field.id && file.uploadId === fieldValue[0]);
-              if (attachment && typeof attachment.displayName === "string") {
-                const params = new URLSearchParams({ uploadId: attachment.uploadId, formId: selected.id, submissionId: submission.id });
-                const link = document.createElement("a");
-                link.href = `/api/admin/form-uploads?${params}`;
-                link.download = attachment.displayName;
-                link.textContent = `${attachment.displayName} · ${(attachment.sizeBytes / 1024).toFixed(0)} KiB`;
-                value.append(link);
-              } else value.textContent = "A csatolmány nem érhető el.";
+            // The API projects historical field id/label only; the validated
+            // upload metadata is the definitive attachment discriminator.
+            const attachment = uploads.find(file => file.fieldId === field.id && Array.isArray(fieldValue) && fieldValue.length === 1 && file.uploadId === fieldValue[0]);
+            if (attachment && typeof attachment.displayName === "string" && typeof attachment.uploadId === "string" && Number.isFinite(attachment.sizeBytes)) {
+              const params = new URLSearchParams({ uploadId: attachment.uploadId, formId: form.id, submissionId: submission.id, ...scoped });
+              const link = document.createElement("a"); link.href = `/api/admin/form-uploads?${params}`;
+              link.download = attachment.displayName;
+              link.textContent = `${attachment.displayName} · ${(attachment.sizeBytes / 1024).toFixed(0)} KiB`;
+              value.append(link);
+            } else if (field.type === "file" || uploads.some(file => file.fieldId === field.id)) {
+              value.textContent = "A csatolmány nem érhető el.";
             } else {
               const displayValue = typeof fieldValue === "boolean" ? (fieldValue ? "Igen" : "Nem")
                 : Array.isArray(fieldValue) ? fieldValue.join(", ") : String(fieldValue ?? "");
@@ -1333,37 +1371,52 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
           }
           card.append(list);
           const consentText = document.createElement("p"); consentText.textContent = `Hozzájárulás rögzítve: ${submission.consentVersion} · ${new Date(submission.consentAcceptedAt).toLocaleString("hu-HU")}`; card.append(consentText);
+          if (submission.status === "reviewed" && submission.reviewedAt) {
+            const review = document.createElement("p"); review.textContent = `Felülvizsgálva · ${new Date(submission.reviewedAt).toLocaleString("hu-HU")}`; card.append(review);
+          }
           const statusLabel = document.createElement("label"); statusLabel.textContent = "Állapot";
           const statusSelect = document.createElement("select"); statusSelect.setAttribute("aria-label", "Beküldés állapota");
-          for (const [value, label] of [["new", "Új"], ["reviewed", "Átnézve"], ["archived", "Archiválva"]]) {
+          for (const [value, label] of statuses) {
             const option = document.createElement("option"); option.value = value; option.textContent = label; statusSelect.append(option);
           }
           statusSelect.value = submission.status;
           const statusSave = document.createElement("button"); statusSave.type = "button"; statusSave.textContent = "Állapot mentése";
-          statusSave.disabled = submission.status === "archived";
+          statusControls.push({ select: statusSelect, save: statusSave, original: submission.status });
+          statusSelect.onchange = refreshInboxControls;
           statusSave.onclick = async () => {
-            if (locked || disposed) return;
-            statusSave.disabled = true;
+            const newStatus = statusSelect.value;
+            if (!active() || inboxBusy || filterChanged() || submission.status === "archived" || newStatus === submission.status) return;
+            setInboxBusy(true);
             try {
-              await requestJson("/api/admin/forms", { method: "PATCH", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ formId: selected.id, submissionId: submission.id, status: statusSelect.value }) });
-              inboxStatus.textContent = "A beküldés állapota frissült."; await loadInbox();
-            } catch (error) { inboxStatus.textContent = error.message; statusSave.disabled = false; }
+              const result = await requestJson("/api/admin/forms", { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ formId: form.id, submissionId: submission.id, status: newStatus, expectedStatus: submission.status, ...scoped }) });
+              if (!attached()) return;
+              if (!sameResponseContext(result) || result.id !== submission.id || result.status !== newStatus) { clearInbox(); throw new Error(staleMessage); }
+              // Refresh from page one: the row may have left the status filter.
+              setInboxBusy(false); await loadInbox(true);
+            } catch (error) { if (attached()) { clearInbox(); inboxStatus.textContent = `${error.message} Frissítsd a listát.`; } }
+            finally { if (attached()) setInboxBusy(false); }
           };
           statusLabel.append(statusSelect); card.append(statusLabel, statusSave); inboxItems.append(card);
         }
-        inboxCursor = result.nextCursor || null;
+        inboxCursor = typeof result.nextCursor === "string" && result.nextCursor ? result.nextCursor : null;
         inboxMore.hidden = !inboxCursor;
-        inboxStatus.textContent = entries.length ? `${entries.length} beküldés betöltve.` : "Nincs megjeleníthető beküldés.";
-      } catch (error) { inboxStatus.textContent = error.message; }
-      finally { inboxBusy = false; inboxSearchButton.disabled = !selected?.publishedVersion; inboxMore.disabled = !inboxCursor; }
+        const count = inboxItems.childElementCount;
+        inboxStatus.textContent = count ? `${count} beküldés betöltve.` : "Nincs a keresésnek vagy szűrésnek megfelelő beküldés.";
+      } catch (error) {
+        if (attached()) { clearInbox(); inboxStatus.textContent = error.message; }
+      } finally { if (attached()) setInboxBusy(false); }
     };
-    inboxSearchButton.disabled = !selected.publishedVersion;
-    inboxMore.hidden = true;
     inboxSearchButton.onclick = () => loadInbox(true);
     inboxSearch.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); loadInbox(true); } };
+    inboxSearch.oninput = () => {
+      refreshInboxControls();
+      if (appliedFilter && filterChanged()) inboxStatus.textContent = "A módosított kereséshez nyomd meg a Keresés gombot.";
+    };
+    inboxFilter.onchange = () => loadInbox(true);
     inboxMore.onclick = () => loadInbox(false);
-    inbox.append(inboxSummary, inboxHelp, inboxSearch, inboxSearchButton, inboxStatus, inboxItems, inboxMore);
+    inbox.append(inboxSummary, inboxHelp, inboxSearch, filterLabel, inboxSearchButton, inboxStatus, inboxItems, inboxMore);
+    refreshInboxControls();
     editor.append(consent.wrapper, consentVersion.wrapper, privacyUrl.wrapper, success.wrapper, failure.wrapper, retention.wrapper, saveButton, publishButton, archiveButton, inbox);
     refreshQuickActions();
     applyLockedState();

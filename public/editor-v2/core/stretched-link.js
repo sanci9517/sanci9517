@@ -3,9 +3,9 @@
  * (sanci-native-polish.css), not delegated clicks or nested anchors. The Page Model verifies the static
  * subtree before attributes are emitted; Canvas never emits these attributes.
  */
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-native-v1';
-import {resolveNodeStyle,needsRelativeOffsetPosition,safeCssText} from './canvas-engine.js?v=20261208-editor-d-native-v1';
-import {hasStateStyles} from './state-styles.js?v=20261208-editor-d-native-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-function-v2';
+import {resolveNodeStyle,needsRelativeOffsetPosition,safeCssText} from './canvas-engine.js?v=20261208-editor-d-function-v2';
+import {hasStateStyles} from './state-styles.js?v=20261208-editor-d-function-v2';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js?v=20261205-runtime-parity-v1';
 
 const surfaces=new Set(['section','grid']);

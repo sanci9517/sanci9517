@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-native-v1';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-native-v1';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-native-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-native-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-native-v1';
-import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-native-v1';
+import {NODE_TYPES} from '../core/schema.js?v=20261208-editor-d-function-v2';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261208-editor-d-function-v2';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v2';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-function-v2';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-function-v2';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-function-v2';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();
@@ -113,7 +113,7 @@ test('every responsive registry field has an explicit Inspector control and Canv
   whiteSpace:'plain text content surface adapter',textOverflow:'plain text content surface adapter',lineClamp:'plain text content surface adapter'
  };
  const properties=listProperties().filter(property=>property.responsive);
- assert.equal(properties.length,139);
+ assert.equal(properties.length,151);
  for(const key of ['overflowX','overflowY','scrollSnapType','scrollPadding','scrollSnapAlign','scrollSnapStop','scrollMargin','gridAutoFlow','marginBlock','marginInline','paddingBlock','paddingInline','wordBreak','hyphens','borderTopWidth','borderRightWidth','borderBottomWidth','borderLeftWidth','alignContent','justifyItems','justifySelf','gridAutoRows','gridAutoColumns','fontVariantNumeric','fontKerning','textDecorationStyle','textDecorationColor','backgroundOrigin','backgroundClip','borderTopStyle','borderRightStyle','borderBottomStyle','borderLeftStyle','borderTopColor','borderRightColor','borderBottomColor','borderLeftColor'])assert.ok(properties.some(property=>property.key===key),key);
  assert.ok(properties.some(property=>property.id==='motion.delay'&&property.key==='animationDelay'),'bounded motion delay is registered as a responsive field');
  for(const key of ['marginInlineStart','marginInlineEnd','marginBlockStart','marginBlockEnd','paddingInlineStart','paddingInlineEnd','paddingBlockStart','paddingBlockEnd','direction','fontOpticalSizing','fontVariantCaps','fontVariantLigatures','textAlignLast','whiteSpace','textOverflow','lineClamp'])assert.ok(properties.some(property=>property.key===key),key);

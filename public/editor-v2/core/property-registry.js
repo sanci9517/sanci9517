@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261208-editor-d-native-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-native-v1';
+import { NODE_TYPES } from './schema.js?v=20261208-editor-d-function-v2';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-function-v2';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -156,6 +156,10 @@ const properties = [
   designControl('layout.scrollSnapAlign','scrollSnapAlign','layout','Illesztési pont a görgetéshez',['none','start','center','end'],'A gyermek igazítási helye, ha a valamelyik szülő görgetési illesztést használ. Önmagában nem indít görgetést.'),
   designControl('layout.scrollSnapStop','scrollSnapStop','layout','Illesztési pont átugrása',['normal','always'],'Normál esetben átugorható, a Mindig értéknél minden illesztési pontnál megáll a gyors görgetés. Kizárólag célzottan használd.'),
   designControl('layout.scrollMargin','scrollMargin','layout','Görgetési külső eltartás',scrollOffsetChoices,'Görgetéskor az elem körüli extra eltartás; nem azonos a normál margóval. Hasznos például, hogy egy ugróhivatkozás célja ne kerüljön a fix fejléc mögé.'),
+  ...[['InlineStart','Sor kezdete'],['InlineEnd','Sor vége'],['BlockStart','Blokk kezdete'],['BlockEnd','Blokk vége']].flatMap(([side,label])=>[
+    designControl('layout.scrollPadding'+side,'scrollPadding'+side,'layout',label+' – görgetési belső eltartás',scrollOffsetChoices,'Csak az adott logikai oldalon módosítja a görgetéshez használt illesztési területet; például ragadós fejlécnél a blokk elejét. A normál belső térköz nem változik.',{appliesTo:LAYOUT_TYPES}),
+    designControl('layout.scrollMargin'+side,'scrollMargin'+side,'layout',label+' – görgetési külső eltartás',scrollOffsetChoices,'Csak az adott logikai oldalon ad helyet a görgetési vagy ugróhivatkozás-cél körül. Az elem tényleges mérete és normál margója változatlan marad.')
+  ]),
   designControl('grid.autoFlow','gridAutoFlow','grid','Automatikus rácssorrend',['row','column','row dense','column dense'],'Sor vagy oszlop szerint tölti ki a rácsot. A sűrű (dense) elhelyezés vizuálisan átrendezheti az elemeket, de a billentyűzetes és felolvasási sorrend változatlan.',{appliesTo:LAYOUT_TYPES,layoutContext:{kind:'container',modes:['grid']}}),
   designControl('spacing.marginInline','marginInline','spacing','Külső térköz a sor irányában',['auto',...spacingChoices],'Mindkét oldali logikai külső térköz. Az aktív írásirányhoz igazodik és az általános külső térköz után érvényesül.'),
   designControl('spacing.marginBlock','marginBlock','spacing','Külső térköz a blokk irányában',['auto',...spacingChoices],'A blokk kezdő és záró oldalának logikai térköze. Az általános külső térköz után érvényesül. Magyar szövegirányban a felső és alsó margót adja meg.'),
@@ -193,6 +197,10 @@ const properties = [
   designControl('typography.whiteSpace','whiteSpace','typography','Szóközök és sortörések',['normal','nowrap','pre-wrap','pre-line','break-spaces'],'Megadja, megmaradjanak-e a beírt sortörések és szóközök, illetve törhet-e a sor a rendelkezésre álló szélességnél. Szerkesztéskor a teljes szöveg látható.',{appliesTo:plainTextNodeTypes}),
   designControl('typography.textOverflow','textOverflow','typography','Hosszú sor levágása',['clip','ellipsis'],'Egyetlen hosszú sor levágása; a három pont a látható szöveg végét jelöli. A tárolt teljes tartalom és a kijelölt szöveg szerkesztése változatlan.',{appliesTo:plainTextNodeTypes}),
   designControl('typography.lineClamp','lineClamp','typography','Látható sorok száma',['none','1','2','3','4','5','6','8','10'],'Legfeljebb ennyi sor jelenjen meg a címsorban vagy szövegben. A hosszabb tartalom nem törlődik; a közvetlen szerkesztés és az öröklés visszaállítása megőrzi.',{appliesTo:plainTextNodeTypes}),
+  designControl('typography.strokeWidth','webkitTextStrokeWidth','typography','Betűk körvonalának vastagsága',['0','1px','2px','3px','4px'],'Kiemelt címek betűinek körvonalát vastagítja. Válassz kontrasztos körvonalszínt, és mobilon is ellenőrizd az olvashatóságot; az eredeti szöveg változatlan.',{appliesTo:plainTextNodeTypes}),
+  {...designControl('typography.strokeColor','webkitTextStrokeColor','typography','Betűk körvonalának színe',undefined,'A körvonal külön HEX színe. A szín önmagában nem kapcsolja be a körvonalat; állíts be körvonalvastagságot is. A szöveg alapszíne változatlan.',{appliesTo:plainTextNodeTypes}),type:'color'},
+  designControl('typography.paintOrder','paintOrder','typography','Betűkitöltés és körvonal sorrendje',['normal','stroke fill'],'A „stroke fill” a körvonalra festi a betű kitöltését, így a vastag körvonal kevésbé takarja a betű belsejét. Kizárólag címsorra és egyszerű szövegre alkalmazható.',{appliesTo:plainTextNodeTypes}),
+  designControl('typography.textOrientation','textOrientation','typography','Függőleges szöveg betűiránya',['mixed','upright','sideways'],'Függőleges írásmódban a betűk vegyes, álló vagy oldalra fordított helyzetben jelennek meg. A szöveg tartalma és olvasási sorrendje nem változik.',{appliesTo:plainTextNodeTypes}),
   { id: 'advanced.nodeName', key: 'name', group: 'advanced', label: 'Elem neve', type: 'text', command: 'element.update', responsive: false }
 ];
 
@@ -309,6 +317,7 @@ export function isAllowlistedAdvancedVisualStyle(key,value,nodeType){
 const strictDesignControlIds=Object.freeze([
   'layout.overflowX','layout.overflowY','layout.scrollSnapType','layout.scrollPadding',
   'layout.scrollSnapAlign','layout.scrollSnapStop','layout.scrollMargin','grid.autoFlow',
+  ...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['layout.scrollPadding'+side,'layout.scrollMargin'+side]),
   'spacing.marginInline','spacing.marginBlock','spacing.paddingInline','spacing.paddingBlock',
   'typography.wordBreak','typography.hyphens','border.topWidth','border.rightWidth','border.bottomWidth','border.leftWidth',
   'flex.alignContent','grid.justifyItems','grid.justifySelf','grid.autoRows','grid.autoColumns',
@@ -318,6 +327,7 @@ const strictDesignControlIds=Object.freeze([
   ...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['spacing.margin'+side,'spacing.padding'+side]),
   'typography.direction','typography.fontOpticalSizing','typography.fontVariantCaps','typography.fontVariantLigatures',
   'typography.textAlignLast','typography.whiteSpace','typography.textOverflow','typography.lineClamp',
+  'typography.strokeWidth','typography.strokeColor','typography.paintOrder','typography.textOrientation',
   'size.inlineSize','size.blockSize','size.minInlineSize','size.maxInlineSize','size.minBlockSize','size.maxBlockSize','typography.writingMode'
 ]);
 const strictDesignControls=new Map(strictDesignControlIds.map(id=>[getProperty(id).key,getProperty(id)]));

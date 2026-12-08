@@ -1,7 +1,7 @@
 /* WEB-011 77.44 — canonical, versioned static content for Editor and public renderer.
    Normalization remains DOM-free; interaction controllers activate only in a renderer. */
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-native-v1';
-import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-native-v1';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v2';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v2';
 export const STRUCTURED_TYPES=Object.freeze(['list','table','tabs','accordion','gallery','carousel']);
 export const isStructuredType=type=>STRUCTURED_TYPES.includes(type);
 const text=(v,max=2000)=>(v===null||v===undefined||typeof v==='object'?'':String(v)).slice(0,max);
@@ -54,6 +54,37 @@ export function createElementContent(type){
  }
 }
 const optionalBoolean=(value,key)=>{if(!Object.hasOwn(value,key))return {};if(typeof value[key]!=='boolean')throw Error('Invalid structured option: '+key);return {[key]:value[key]}};
+// Native list markers and counter controls are shared by both versioned
+// content profiles. Keep their options independently so switching between
+// ordered/unordered lists does not discard the author's chosen appearance.
+export const ORDERED_LIST_MARKERS=Object.freeze({decimal:'1, 2, 3', 'lower-alpha':'a, b, c', 'upper-alpha':'A, B, C', 'lower-roman':'i, ii, iii', 'upper-roman':'I, II, III'});
+export const UNORDERED_LIST_MARKERS=Object.freeze({disc:'Teli kör',circle:'Üres kör',square:'Négyzet'});
+export function normalizeListStart(value){
+ // Empty means use native numbering (start at one, or at length if reversed).
+ if(value==='')return '';
+ if((typeof value!=='string'&&typeof value!=='number')||!(/^[1-9][0-9]{0,3}$/).test(String(value)))throw Error('A kezdősorszám legyen üres vagy 1–9999 közötti egész szám.');
+ return String(value);
+}
+const listMarkerOption=(value,key,options)=>{
+ if(!Object.hasOwn(value,key))return {};
+ if(typeof value[key]!=='string'||!Object.hasOwn(options,value[key]))throw Error('Invalid list marker: '+key);
+ return {[key]:value[key]};
+};
+/** All attribute values are constants or validated decimal strings. The
+ * original default markup remains unchanged for existing documents. */
+export function listPresentation(props={}){
+ const ordered=props.ordered===true,tag=ordered?'ol':'ul';
+ const nativeTypes={decimal:'1','lower-alpha':'a','upper-alpha':'A','lower-roman':'i','upper-roman':'I'};
+ const marker=ordered?props.orderedMarker:props.unorderedMarker;
+ let attributes='';
+ if(ordered){
+  if(typeof marker==='string'&&Object.hasOwn(nativeTypes,marker)&&marker!=='decimal')attributes+=` type="${nativeTypes[marker]}"`;
+  try{const start=normalizeListStart(props.listStart??'');if(start)attributes+=` start="${start}"`;}catch{/* old malformed data retains the native default */}
+  if(props.listReversed===true)attributes+=' reversed';
+ }else if(typeof marker==='string'&&Object.hasOwn(UNORDERED_LIST_MARKERS,marker)&&marker!=='disc')attributes+=` style="list-style-type:${marker}"`;
+ return {tag,attributes};
+}
+
 export function normalizeElementContent(type,value){
  if(!isStructuredType(type))throw Error('Unsupported structured element');
  if(!value||typeof value!=='object'||value.version!==1||!Array.isArray(value.items??value.rows))throw Error('Invalid structured content');
@@ -65,7 +96,7 @@ export function normalizeElementContent(type,value){
  }
  if(!value.items.length||value.items.length>40)throw Error('Element must have 1–40 items');
  if(type==='list'){
-  return {version:1,ordered:Boolean(value.ordered),items:value.items.map(item=>text(item,800))};
+  return {version:1,ordered:Boolean(value.ordered),items:value.items.map(item=>text(item,800)),...listMarkerOption(value,'orderedMarker',ORDERED_LIST_MARKERS),...listMarkerOption(value,'unorderedMarker',UNORDERED_LIST_MARKERS),...optionalBoolean(value,'listReversed'),...(Object.hasOwn(value,'listStart')?{listStart:normalizeListStart(value.listStart)}:{})};
  }
  if(type==='gallery'){
   return {version:1,items:value.items.map(item=>({src:text(item?.src,2048).trim(),alt:text(item?.alt,250),caption:text(item?.caption,500)}))};
@@ -207,7 +238,7 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
  let m;try{m=normalizeElementContent(type,value)}catch{return '<div class="visual-structured-error">A tartalom hiányos</div>'}
  const regionLabel=text(rawAriaLabel,160).trim();
  if(type==='list'){
-  const tag=m.ordered?'ol':'ul';return `<${tag} class="visual-structured-list">${m.items.map(i=>`<li>${esc(i)}</li>`).join('')}</${tag}>`;
+  const {tag,attributes}=listPresentation(m);return `<${tag} class="visual-structured-list"${attributes}>${m.items.map(i=>`<li>${esc(i)}</li>`).join('')}</${tag}>`;
  }
  if(type==='table'){
   const name=regionLabel||m.caption?.trim()||'Táblázat';

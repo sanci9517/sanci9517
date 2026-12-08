@@ -2,18 +2,18 @@ import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-native-v1';
-import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261208-editor-d-native-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-function-v2';
+import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261208-editor-d-function-v2';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-native-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-native-v1';
-import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261208-editor-d-native-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v2';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v2';
+import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation } from './element-content.js?v=20261208-editor-d-function-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-native-v1';
-import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-native-v1';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v2';
+import { carouselDragIndex, createCarouselDragController } from './carousel-drag.js?v=20261208-editor-d-function-v2';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -87,7 +87,7 @@ export const CONTENT_FIELDS=Object.freeze({
   text:[text],button:[text,...linkFields],link:[text,...linkFields,linkStretched],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:{star:'Csillag',heart:'Szív',play:'Lejátszás',check:'Pipa',arrow:'Nyíl',bolt:'Villám',camera:'Kamera',music:'Zene',globe:'Web',mail:'Levél'}}),field('ariaLabel','Ikon leírása','text',{max:160})],
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
   breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
-  form:[],list:[field('ordered','Számozott lista','boolean'),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
+  form:[],list:[field('ordered','Számozott lista','boolean'),field('orderedMarker','Számozott lista jelölése','select',{options:ORDERED_LIST_MARKERS,help:'A számozott listában érvényes.'}),field('unorderedMarker','Felsorolás jelölése','select',{options:UNORDERED_LIST_MARKERS,help:'A számozatlan listában érvényes.'}),field('listStart','Kezdősorszám','text',{max:4,listStart:true,help:'Számozott listához: 1–9999 vagy üres (automatikus kezdőérték).'}),field('listReversed','Fordított számozás','boolean',{help:'Számozott listában csökkenő sorrendű sorszámok, a tartalom sorrendje megmarad.'}),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
   table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rowHeader','Az első oszlop sorfejléc','boolean'),field('sortable','Rendezhető oszlopok','boolean',{help:'Az első sor fejlécének bekapcsolásával a látogató az oszlop címére kattintva rendezhet. A harmadik kattintás visszaállítja az eredeti sorrendet.'}),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
   tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),disclosureAppearance,field('showPanelTitle','A fül címe a panelben is megjelenik','boolean'),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text,field('ctaLabel','Fül gombjának felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],
   gallery:[field('ariaLabel','Képgaléria elnevezése','text',{max:160}),field('columns','Oszlopok asztalon','select',{options:columnOptions('desktop')}),field('columnsTablet','Oszlopok tableten','select',{options:columnOptions('tablet')}),field('columnsMobile','Oszlopok telefonon','select',{options:columnOptions('mobile')}),...lightboxFields,field('items','Képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
@@ -104,7 +104,7 @@ export function imageFocalPosition(item={}){
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
-  const defaults={level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
+  const defaults={orderedMarker:'decimal',unorderedMarker:'disc',listStart:'',listReversed:false,level:'2',columns:'3',columnsTablet:'2',columnsMobile:'1',lightboxMode:'arrows',lightboxWrap:true,controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
@@ -131,6 +131,7 @@ function safePublishedMediaUrl(value){
   return sharedPublishedMediaUrl(safeSrc(value));
 }
 export function normalizeContentField(definition,value){
+  if(definition.listStart===true)return normalizeListStart(value);
   if(definition.type==='boolean'){if(typeof value!=='boolean')throw new Error('Logikai érték szükséges.');return value}
   if(definition.type==='repeater'){
     if(!Array.isArray(value)||value.length>40)throw new Error('Legfeljebb 40 elem adható meg.');
@@ -351,7 +352,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     }).join('');
     return `<nav class="creator-breadcrumb" aria-label="${esc(name)}"><ol role="list">${crumbs}</ol>${editor&&!items.length?'<p class="creator-breadcrumb-empty">Adj hozzá útvonalelemet a Tartalom panelen.</p>':''}</nav>`;
   }
-  if(node.type==='list')return `<${p.ordered?'ol':'ul'}>${items.map(item=>{const href=safeHref(item.href),label=displayText(item.text);return `<li>${href?`<a href="${esc(href)}">${esc(label||'Hivatkozás')}</a>`:esc(item.text)}</li>`}).join('')}</${p.ordered?'ol':'ul'}>`;
+  if(node.type==='list'){const {tag,attributes}=listPresentation(p);return `<${tag}${attributes}>${items.map(item=>{const href=safeHref(item.href),label=displayText(item.text);return `<li>${href?`<a href="${esc(href)}">${esc(label||'Hivatkozás')}</a>`:esc(item.text)}</li>`}).join('')}</${tag}>`;}
   if(node.type==='table'){
     const caption=trimmedText(p.caption),tableName=caption||'Táblázat';
     const rows=(Array.isArray(p.rows)?p.rows:[]).slice(0,100).map(row=>(Array.isArray(row)?row:[]).slice(0,16));

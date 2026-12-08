@@ -22,7 +22,7 @@ const D_CONTENT_FIELDS = Object.freeze({
   image: ['src', 'assetId', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'controls', 'muted', 'loop', 'autoplay'],
   audio: ['src', 'assetId', 'controls', 'loop'],
-  list: ['ordered', 'items'],
+  list: ['ordered', 'orderedMarker', 'unorderedMarker', 'listStart', 'listReversed', 'items'],
   table: ['caption', 'header', 'rowHeader', 'sortable', 'rows'],
   tabs: ['ariaLabel', 'appearance', 'showPanelTitle', 'tabActivation', 'items'],
   accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],

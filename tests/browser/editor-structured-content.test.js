@@ -1509,3 +1509,77 @@ test('desktop carousel drag snaps authored and legacy slides without activating 
  assert.equal(await page.locator('#legacy .visual-carousel-count').textContent(),'2 / 3');
  assert.deepEqual(errors,[]);
 });
+
+test('native list markers and numbering remain consistent in the Editor, saved draft and separately published mobile page',async t=>{
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,root=activePage(state).rootId;
+ const ids={};
+ for(const profile of ['authored','legacy']){
+  const authored=profile==='authored';
+  execute(state,{type:'element.add',payload:{type:'list',parentId:root,authored,name:profile,
+   props:authored?{ordered:true,items:[{text:'Első',href:'/p/test'},{text:'Második'}]}:{contentModel:{version:1,ordered:true,items:['Első','Második']}}}});
+  ids[profile]=state.selection.primaryId;
+ }
+ let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
+ const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
+  if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ let browser;
+ t.after(async()=>{server.closeAllConnections();if(browser)await browser.close();await new Promise(done=>server.close(done));});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');
+ const select=async profile=>{
+  await editor.locator(`.node[data-node-id="${ids[profile]}"]`).evaluate(el=>el.click());
+  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+ };
+ const inspect=editor.locator('#inspectorBody'),canvas=profile=>editor.locator(`.node[data-node-id="${ids[profile]}"]`).locator('ol,ul'),publicList=profile=>live.locator(`[data-node-id="${ids[profile]}"]`).locator('ol,ul');
+ const inspectList=list=>list.evaluate(el=>({tag:el.tagName,marker:getComputedStyle(el).listStyleType,start:el.getAttribute('start'),reversed:el.hasAttribute('reversed'),items:[...el.children].map(li=>li.textContent)}));
+ const normal={tag:'OL',marker:'decimal',start:null,reversed:false,items:['Első','Második']};
+ const roman={...normal,marker:'upper-roman',start:'8',reversed:true};
+ for(const profile of ['authored','legacy']){
+  await select(profile);
+  const marker=inspect.getByRole('combobox',{name:'Számozott lista jelölése'}),bullet=inspect.getByRole('combobox',{name:'Felsorolás jelölése'}),start=inspect.getByRole('textbox',{name:'Kezdősorszám'}),reverse=inspect.getByRole('checkbox',{name:'Fordított számozás'}),ordered=inspect.getByRole('checkbox',{name:'Számozott lista',exact:true});
+  assert.deepEqual(await inspectList(canvas(profile)),normal);
+  await marker.selectOption('upper-roman');await bullet.selectOption('square');await start.fill('8');await reverse.check();
+  assert.deepEqual(await inspectList(canvas(profile)),roman);
+  await ordered.uncheck();assert.deepEqual(await inspectList(canvas(profile)),{...normal,tag:'UL',marker:'square'});
+  await ordered.check();assert.deepEqual(await inspectList(canvas(profile)),roman,'mode switch preserves dormant counter settings');
+  await start.fill('0');assert.equal(await start.getAttribute('aria-invalid'),'true');assert.deepEqual(await inspectList(canvas(profile)),roman,'rejected counter does not change canvas');
+  await start.press('Escape');assert.equal(await start.inputValue(),'8');
+  await reverse.uncheck();assert.deepEqual(await inspectList(canvas(profile)),{...roman,reversed:false});
+  await editor.locator('#undo').click();assert.deepEqual(await inspectList(canvas(profile)),roman);
+  await editor.locator('#redo').click();assert.deepEqual(await inspectList(canvas(profile)),{...roman,reversed:false});
+  await editor.locator('#undo').click();assert.deepEqual(await inspectList(canvas(profile)),roman);
+ }
+ assert.equal(posts.length,0,'authoring does not auto-save or publish');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);
+ assert.equal(draft.pages[pageId].nodes[ids.authored].props.listStart,'8');
+ assert.equal(draft.pages[pageId].nodes[ids.legacy].props.contentModel.listStart,'8');
+ await live.goto(base+'/p/test');for(const profile of ['authored','legacy']){await publicList(profile).waitFor();assert.deepEqual(await inspectList(publicList(profile)),normal,'draft Save does not change published content');}
+ await editor.reload();for(const profile of ['authored','legacy']){await select(profile);assert.equal(await inspect.getByRole('textbox',{name:'Kezdősorszám'}).inputValue(),'8');assert.deepEqual(await inspectList(canvas(profile)),roman);}
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);await live.reload();
+ for(const profile of ['authored','legacy']){await publicList(profile).waitFor();assert.deepEqual(await inspectList(publicList(profile)),roman);}
+ assert.equal(await publicList('authored').getByRole('link',{name:'Első'}).getAttribute('href'),'/p/test');
+ assert.deepEqual(errors,[]);
+});

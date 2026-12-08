@@ -191,7 +191,7 @@ test('professional flow, scroll snap, logical spacing and typography controls ar
  const page=()=>activePage(state),node=id=>page().nodes[id],write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
  const layout={display:'grid',gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x proximity',scrollPadding:'24px',paddingInline:'32px',paddingBlock:'16px'};
  const appearance={scrollSnapAlign:'center',scrollSnapStop:'always',scrollMargin:'8px',marginInline:'auto',marginBlock:'12px',wordBreak:'break-all',hyphens:'manual',borderStyle:'solid',borderWidth:'1px',borderTopWidth:'4px',borderRightWidth:'3px',borderBottomWidth:'8px',borderLeftWidth:'0'};
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,60);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,72);
  write(container,'desktop',layout);write(child,'desktop',appearance);
  write(container,'tablet',{gridAutoFlow:'row',scrollSnapType:'y proximity',paddingInline:'16px'});
  write(child,'mobile',{wordBreak:'normal',hyphens:'auto',scrollSnapAlign:'start',borderTopWidth:'2px'});
@@ -275,7 +275,7 @@ test('grid alignment, implicit tracks, edge decoration and numeric typography us
  assert.equal(validatePublishDocument(forged,page().id),'INVALID_INSPECTOR_STYLE');
  invalid.responsive.mobile.borderTopColor='#123';invalid.style.gridAutoRows='80px';
  assert.equal(validateDraftStructure(forged,page().id),'INVALID_INSPECTOR_STYLE');
- assert.equal(STRICT_DESIGN_STYLE_KEYS.length,60);
+ assert.equal(STRICT_DESIGN_STYLE_KEYS.length,72);
 });
 
 test('logical side spacing and plain-text truncation are responsive, lossless, typed and isolated from rich text/containers',async()=>{
@@ -348,4 +348,47 @@ test('logical sizing and writing mode use strict responsive fields, preserve phy
  }
  execute(state,{type:'history.undo'});assert.equal(resolveNodeStyle(read(),'mobile').blockSize,'120px');
  execute(state,{type:'history.redo'});assert.equal(resolveNodeStyle(read(),'mobile').blockSize,resolved.blockSize);
+});
+
+test('logical scroll offsets and text outlines share validated responsive, save/publish and renderer style contracts',async()=>{
+ const {resolveNodeStyle,applyNodeStyle,STYLE_MAP}=await import('../core/canvas-engine.js');
+ const {listProperties}=await import('../core/property-registry.js');
+ const {validateDraftStructure,validatePublishDocument}=await import('../../../src/core/editor-validation.ts');
+ const state=createEditorState(createDocument()),page=()=>activePage(state),root=page().rootId;
+ execute(state,{type:'element.add',payload:{type:'section',parentId:root,authored:true}});const section=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'heading',parentId:section,authored:true,props:{text:'Outlined title'}}});const heading=state.selection.primaryId;
+ const write=(nodeId,device,patch)=>execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
+ const padding={scrollPaddingInlineStart:'8px',scrollPaddingInlineEnd:'12px',scrollPaddingBlockStart:'24px',scrollPaddingBlockEnd:'32px'};
+ const margin={scrollMarginInlineStart:'4px',scrollMarginInlineEnd:'8px',scrollMarginBlockStart:'16px',scrollMarginBlockEnd:'48px'};
+ const stroke={webkitTextStrokeWidth:'2px',webkitTextStrokeColor:'#ef4444',paintOrder:'stroke fill',textOrientation:'upright'};
+ write(section,'desktop',{overflowY:'auto',scrollPadding:'4px',...padding});
+ write(heading,'desktop',{scrollMargin:'0',...margin,...stroke});
+ write(section,'tablet',{scrollPaddingBlockStart:'64px'});write(heading,'tablet',{webkitTextStrokeWidth:'1px'});
+ write(heading,'mobile',{webkitTextStrokeColor:'#ffffff',textOrientation:'sideways'});
+ const node=id=>page().nodes[id],canvas={style:{}},title={style:{}};
+ applyNodeStyle(canvas,node(section),'mobile');applyNodeStyle(title,node(heading),'mobile');
+ assert.equal(canvas.style.scrollPadding,'4px');assert.equal(canvas.style.scrollPaddingBlockStart,'64px');
+ assert.ok(Object.keys(canvas.style).indexOf('scrollPadding')<Object.keys(canvas.style).indexOf('scrollPaddingBlockStart'));
+ assert.equal(title.style.WebkitTextStrokeWidth,'1px');assert.equal(title.style.WebkitTextStrokeColor,'#ffffff');assert.equal(title.style.paintOrder,'stroke fill');assert.equal(title.style.textOrientation,'sideways');
+ assert.equal(title.style.scrollMarginBlockEnd,'48px');
+ for(const key of [...Object.keys(padding),...Object.keys(margin),...Object.keys(stroke)])assert.ok(STYLE_MAP[key],key+' shares public style map');
+ const css={};applyNodeStyle({style:{setProperty:(name,value)=>css[name]=value}},node(heading),'mobile');
+ assert.deepEqual(css,{'-webkit-text-stroke-width':'1px','-webkit-text-stroke-color':'#ffffff'});
+ const snapshot=captureStyleSnapshot(node(heading));assert.equal(snapshot.responsive.desktop.webkitTextStrokeWidth,'2px');assert.equal(snapshot.responsive.mobile.webkitTextStrokeColor,'#ffffff');
+ assert.equal(snapshot.responsive.desktop.scrollMarginBlockEnd,undefined,'appearance clipboard excludes scroll navigation');
+ assert.ok(!listProperties({nodeType:'image'}).some(p=>p.key==='webkitTextStrokeWidth'));
+ assert.ok(!listProperties({nodeType:'heading'}).some(p=>p.key==='scrollPaddingBlockStart'));
+ const before=structuredClone(state.document);
+ for(const [id,patch] of [[heading,{webkitTextStrokeWidth:'10px'}],[heading,{webkitTextStrokeColor:'url(/private)'}],[heading,{canvasStroke:'bad',paintOrder:'fill markers'}],[heading,{scrollPaddingInlineStart:'8px'}],[section,{scrollPaddingBlockStart:'-1px'}],[section,{webkitTextStrokeWidth:'1px'}]]){
+   assert.throws(()=>write(id,'mobile',patch));assert.deepEqual(state.document,before);
+ }
+ assert.equal(validateDraftStructure(state.document,page().id),null);
+ assert.equal(validatePublishDocument(state.document,page().id),null);
+ const reloaded=JSON.parse(JSON.stringify(state.document));assert.equal(validateDraftStructure(reloaded,page().id),null);
+ const forged=reloaded.pages[page().id].nodes[heading];delete forged.metadata.inspectorStyleContract;forged.responsive.mobile.webkitTextStrokeWidth='999px';
+ assert.equal(resolveNodeStyle(forged,'mobile').webkitTextStrokeWidth,'1px');
+ assert.equal(validatePublishDocument(reloaded,page().id),'INVALID_INSPECTOR_STYLE');
+ write(heading,'mobile',{webkitTextStrokeColor:undefined,textOrientation:undefined});assert.equal(resolveNodeStyle(node(heading),'mobile').webkitTextStrokeColor,'#ef4444');
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.equal(resolveNodeStyle(node(heading),'mobile').textOrientation,'upright');
 });

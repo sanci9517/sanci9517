@@ -1,16 +1,16 @@
 /* Page-local, read-only design diagnostics. A Page Model audit cannot replace
  * a rendered DOM, network, assistive-technology, or site-wide accessibility audit. */
-import {validateHierarchy} from './validation.js?v=20261208-editor-d-native-v1';
+import {validateHierarchy} from './validation.js?v=20261208-editor-d-function-v2';
 import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
-import {resolveNodeStyle} from './canvas-engine.js?v=20261208-editor-d-native-v1';
+import {resolveNodeStyle} from './canvas-engine.js?v=20261208-editor-d-function-v2';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261208-editor-d-native-v1';
-import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261208-editor-d-native-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-native-v1';
-import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-native-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-native-v1';
-import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-native-v1';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261208-editor-d-function-v2';
+import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261208-editor-d-function-v2';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-function-v2';
+import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-function-v2';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-function-v2';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-function-v2';
 
 export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000});
 const DEVICES=VISIBILITY_DEVICES;

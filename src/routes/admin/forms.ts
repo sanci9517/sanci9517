@@ -2,7 +2,7 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
-import { editorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
+import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { getFormUploadSchemaState } from "../../core/forms-upload-schema";
 import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
@@ -281,11 +281,28 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
   } });
 }
 
-async function listSubmissions(request: Request, env: Env, siteId: string): Promise<Response> {
+// Scoped Inspector inbox operations must be bound to the exact initiating
+// editor session and site. Keep the existing standalone Admin API compatible.
+async function inboxScope(request: Request, env: Env, siteId: string, grant: AuthUser,
+  scope: { requested: boolean; owner: unknown; site: unknown }): Promise<EditorLibrarySessionFence | Response | null> {
+  if (!scope.requested) return null;
+  if (scope.owner !== grant.id || scope.site !== siteId) return error("FORM_INBOX_CONTEXT_CHANGED", 409,
+    "A megnyitott fiók vagy webhely megváltozott. Töltsd újra az űrlapszerkesztőt.");
+  return await editorLibrarySessionFence(request, env, siteId, grant.id);
+}
+
+async function listSubmissions(request: Request, env: Env, siteId: string, grant: AuthUser): Promise<Response> {
   const url = new URL(request.url);
+  const fence = await inboxScope(request, env, siteId, grant, {
+    requested: url.searchParams.has("expectedOwnerId") || url.searchParams.has("expectedSiteId"),
+    owner: url.searchParams.get("expectedOwnerId"), site: url.searchParams.get("expectedSiteId")
+  });
+  if (fence instanceof Response) return fence;
   const formId = url.searchParams.get("submissions") || "";
   if (!/^[0-9a-f-]{36}$/i.test(formId)) return error("INVALID_FORM_ID", 400);
-  const form = await env.DB.prepare("SELECT id FROM forms WHERE id=? AND site_id=? LIMIT 1").bind(formId, siteId).first<{ id: string }>();
+  const form = await env.DB.prepare(`SELECT id FROM forms WHERE id=? AND site_id=?${fence ? ` AND ${fence.sql}` : ""} LIMIT 1`)
+    .bind(formId, siteId, ...(fence?.args ?? [])).first<{ id: string }>();
+  if (fence) { const denied = await fence.denial(); if (denied) return denied; }
   if (!form) return error("FORM_NOT_FOUND", 404);
   const query = url.searchParams.get("q")?.trim() || "";
   if (query.length > 100) return error("INVALID_SEARCH", 400);
@@ -309,8 +326,9 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
       ${statusClause}
       AND (?='' OR lower(s.values_json) LIKE lower(?) ESCAPE '\\')
       AND (?='' OR s.received_at<? OR (s.received_at=? AND s.id<?))
+      ${fence ? `AND ${fence.sql}` : ""}
     ORDER BY s.received_at DESC,s.id DESC LIMIT ?`)
-    .bind(siteId, formId, ...(status ? [status] : []), query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
+    .bind(siteId, formId, ...(status ? [status] : []), query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, ...(fence?.args ?? []), limit)
     .all<Record<string, unknown>>();
   const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = [];
   const definitionsBySubmission = new Map<string, FormDefinition>();
@@ -353,8 +371,10 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
     if (!bound) return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés csatolmányai nem egyeznek az űrlapmezőkkel.");
     item.uploads = bound;
   }
+  if (fence) { const denied = await fence.denial(); if (denied) return denied; }
   const last = items.at(-1);
-  return ok({ items, nextCursor: items.length === limit && last ? `${last.receivedAt}|${last.id}` : null });
+  return ok({ items, nextCursor: items.length === limit && last ? `${last.receivedAt}|${last.id}` : null,
+    ...(fence ? { formId, historyContext: { ownerId: grant.id, siteId } } : {}) });
 }
 
 async function countNewSubmissions(env: Env, siteId: string, formId: string): Promise<Response> {
@@ -455,7 +475,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       const url = new URL(request.url);
       if (url.searchParams.has("history") || url.searchParams.has("revision") || url.searchParams.has("beforeVersion")) return await readFormHistory(request, env, siteId, grant);
       if (url.searchParams.has("newCount")) return await countNewSubmissions(env, siteId, url.searchParams.get("newCount") || "");
-      if (url.searchParams.has("submissions")) return await listSubmissions(request, env, siteId);
+      if (url.searchParams.has("submissions")) return await listSubmissions(request, env, siteId, grant);
       const selectedFormId = url.searchParams.get("formId");
       if (selectedFormId !== null) {
         if (!/^[0-9a-f-]{36}$/i.test(selectedFormId)) return error("INVALID_FORM_ID", 400);
@@ -620,12 +640,19 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
     }
 
     if (request.method === "PATCH" || request.method === "DELETE") {
-      if (!hasOnlyKeys(body, request.method === "PATCH" ? ["formId", "submissionId", "status"] : ["formId", "submissionId"])) return error("INVALID_FORM_SUBMISSION", 400);
+      if (!hasOnlyKeys(body, request.method === "PATCH" ? ["formId", "submissionId", "status", "expectedOwnerId", "expectedSiteId", "expectedStatus"] : ["formId", "submissionId"])) return error("INVALID_FORM_SUBMISSION", 400);
       const formId = typeof body.formId === "string" ? body.formId : "";
       const submissionId = typeof body.submissionId === "string" ? body.submissionId : "";
       if (!/^[0-9a-f-]{36}$/i.test(formId) || !/^[0-9a-f-]{36}$/i.test(submissionId)) return error("INVALID_FORM_SUBMISSION_ID", 400);
-      const existing = await env.DB.prepare("SELECT id,status FROM form_submissions WHERE id=? AND form_id=? AND site_id=? LIMIT 1")
-        .bind(submissionId, formId, siteId).first<{ id: string; status: string }>();
+      const scopeFence = await inboxScope(request, env, siteId, grant, {
+        requested: Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId") || Object.hasOwn(body, "expectedStatus"),
+        owner: body.expectedOwnerId, site: body.expectedSiteId
+      });
+      if (scopeFence instanceof Response) return scopeFence;
+      if (scopeFence && (typeof body.expectedStatus !== "string" || !SUBMISSION_STATUSES.has(body.expectedStatus))) return error("INVALID_FORM_SUBMISSION_STATUS", 400);
+      const existing = await env.DB.prepare(`SELECT id,status FROM form_submissions WHERE id=? AND form_id=? AND site_id=?${scopeFence ? ` AND expires_at>CURRENT_TIMESTAMP AND ${scopeFence.sql}` : ""} LIMIT 1`)
+        .bind(submissionId, formId, siteId, ...(scopeFence?.args ?? [])).first<{ id: string; status: string }>();
+      if (scopeFence) { const denied = await scopeFence.denial(); if (denied) return denied; }
       if (!existing) return error("FORM_SUBMISSION_NOT_FOUND", 404);
       if (request.method === "DELETE") {
         const admin = await authorizeAdmin(request, env, siteId);
@@ -653,20 +680,22 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         return ok({ id: submissionId, deleted: true });
       }
       if (!(["new", "reviewed", "archived"] as unknown[]).includes(body.status)) return error("INVALID_FORM_SUBMISSION_STATUS", 400);
+      if (scopeFence && (existing.status !== body.expectedStatus || existing.status === "archived" || existing.status === body.status)) return error("FORM_SUBMISSION_CONFLICT", 409);
+      const statusFence = scopeFence ?? writeFence;
       const changed = await env.DB.batch([
         env.DB.prepare(`UPDATE form_submissions SET status=?,
           reviewed_by=CASE WHEN ?='reviewed' THEN ? ELSE NULL END,
           reviewed_at=CASE WHEN ?='reviewed' THEN CURRENT_TIMESTAMP ELSE NULL END
-          WHERE id=? AND form_id=? AND site_id=? AND status=? AND ${writeFence.sql}`)
-          .bind(body.status, body.status, grant.id, body.status, submissionId, formId, siteId, existing.status, ...writeFence.args),
-        auditAfterChange(env, grant.id, "form.submission.status", "form_submission", submissionId, { formId, status: body.status }, writeFence)
+          WHERE id=? AND form_id=? AND site_id=? AND status=?${scopeFence ? " AND expires_at>CURRENT_TIMESTAMP" : ""} AND ${statusFence.sql}`)
+          .bind(body.status, body.status, grant.id, body.status, submissionId, formId, siteId, existing.status, ...statusFence.args),
+        auditAfterChange(env, grant.id, "form.submission.status", "form_submission", submissionId, { formId, status: body.status }, statusFence)
       ]);
       if (Number(changed[0]?.meta?.changes || 0) !== 1) {
-        const denied = await membershipDeniedAfterRace("editor");
+        const denied = scopeFence ? await scopeFence.denial() : await membershipDeniedAfterRace("editor");
         if (denied) return denied;
         return error("FORM_SUBMISSION_CONFLICT", 409);
       }
-      return ok({ id: submissionId, status: body.status });
+      return ok({ id: submissionId, status: body.status, ...(scopeFence ? { formId, historyContext: { ownerId: grant.id, siteId } } : {}) });
     }
 
     return error("METHOD_NOT_ALLOWED", 405);

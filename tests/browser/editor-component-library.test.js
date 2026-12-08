@@ -360,7 +360,7 @@ test('persistent component library multi-entry management, search, import/export
 test('component library discards stale account/site/list/detail responses, blocks owner mismatch and disables mutations on unavailable list',async t=>{
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
-   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-native-v1"><div id="host"></div><script type="module">
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-function-v2"><div id="host"></div><script type="module">
     import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-public-parity-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;window.switchCalls=[];

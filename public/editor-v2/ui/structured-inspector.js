@@ -1,7 +1,7 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
-import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261208-editor-d-native-v1';
-import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-native-v1';
+import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes,ORDERED_LIST_MARKERS,UNORDERED_LIST_MARKERS} from '../core/element-content.js?v=20261208-editor-d-function-v2';
+import { CAROUSEL_ROTATION_SECONDS } from '../core/carousel-rotation.js?v=20261208-editor-d-function-v2';
 const focusRequests=new WeakMap();
 const typeLabels={list:'Lista',table:'Táblázat',tabs:'Fülek',accordion:'Lenyitható blokkok',gallery:'Galéria',carousel:'Tartalom-carousel'};
 function recoverAndRestoreFocus(section,nodeId,button,update){
@@ -154,6 +154,18 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
   const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=model.ordered;checkbox.disabled=Boolean(node.locked);
   checkbox.onchange=()=>{if(save({...model,ordered:checkbox.checked})===false)checkbox.checked=model.ordered;};
   ordered.append(checkbox,document.createTextNode('Számozott lista'));section.append(ordered);
+  for(const [key,name,options,defaultValue] of [['orderedMarker','Számozott lista jelölése',ORDERED_LIST_MARKERS,'decimal'],['unorderedMarker','Felsorolás jelölése',UNORDERED_LIST_MARKERS,'disc']]){
+   const field=route(document.createElement('label'),key);field.className='field structured-input';
+   const caption=document.createElement('span');caption.textContent=name;
+   const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',name);
+   for(const [value,title] of Object.entries(options)){const option=document.createElement('option');option.value=value;option.textContent=title;select.append(option);}
+   select.value=model[key]??defaultValue;select.onchange=()=>{if(select.disabled||save({...model,[key]:select.value},{render:false})===false)select.value=model[key]??defaultValue;};
+   field.append(caption,select);section.append(field);
+  }
+  section.append(input('listStart','Kezdősorszám',model.listStart??'',(value,options)=>save({...model,listStart:value},{...options,render:false}),false,4));
+  toggleModel('listReversed','Fordított számozás');
+  const listHelp=document.createElement('small');listHelp.className='structured-inspector-help';
+  listHelp.textContent='A jelölés a választott listatípusban érvényes. Számozott listánál a kezdősorszám 1–9999 lehet; üresen automatikus. Fordított számozásnál a tartalom sorrendje nem változik.';section.append(listHelp);
  }
  if(node.type==='table'){
   const cols=model.rows[0].length;

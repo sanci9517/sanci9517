@@ -25,6 +25,10 @@ export const MOTION_KEYFRAME_TRACKS:ReadonlyArray<Readonly<{key:MotionTrackKey;l
 export function neutralMotionFrame(offset:number):MotionFrame;
 export function defaultMotionKeyframes():MotionTimeline;
 export function validateMotionTimeline(timeline:unknown):true;
+export const MOTION_TIMELINE_TRANSFER_KIND:'sanci-editor-motion-timeline';
+export const MOTION_TIMELINE_TRANSFER_MAX_CHARS:8192;
+export function exportMotionTimelinePreset(timeline:MotionTimeline):string;
+export function importMotionTimelinePreset(text:unknown):MotionTimeline;
 export function validateMotionKeyframes(node:unknown):void;
 export function validatePageMotionKeyframes(page:unknown):void;
 export function resolveMotionKeyframes(node:unknown,device?:MotionDevice):{timeline:MotionTimeline|null;source:MotionDevice|null;inherited:boolean};

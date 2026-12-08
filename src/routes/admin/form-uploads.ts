@@ -1,5 +1,6 @@
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
+import { editorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { error } from "../../core/response";
 import { FORM_UPLOAD_MIME_TYPES, MAX_FORM_UPLOAD_BYTES, normalizeFormUploadDisplayName } from "../../core/forms-upload-policy";
@@ -51,6 +52,12 @@ export async function adminFormUploadRoute(request: Request, env: Env, siteId: s
   try {
     const user = await authorize(request, env, siteId);
     if (user instanceof Response) return user;
+    const scoped = url.searchParams.has("expectedOwnerId") || url.searchParams.has("expectedSiteId");
+    if (scoped && (url.searchParams.get("expectedOwnerId") !== user.id || url.searchParams.get("expectedSiteId") !== siteId)) {
+      return error("FORM_INBOX_CONTEXT_CHANGED", 409, "A megnyitott fiók vagy webhely megváltozott. Töltsd újra az űrlapszerkesztőt.");
+    }
+    const fence = scoped ? await editorLibrarySessionFence(request, env, siteId, user.id) : null;
+    if (fence instanceof Response) return fence;
 
     const row = await env.DB.prepare(`SELECT u.object_key,u.original_name,u.mime_type,u.size_bytes
       FROM form_submission_uploads u
@@ -58,9 +65,11 @@ export async function adminFormUploadRoute(request: Request, env: Env, siteId: s
         ON s.id=u.submission_id AND s.site_id=u.site_id AND s.form_id=u.form_id AND s.form_version=u.form_version
       WHERE u.id=? AND u.site_id=? AND u.form_id=? AND u.submission_id=?
         AND u.expires_at>CURRENT_TIMESTAMP AND s.expires_at>CURRENT_TIMESTAMP
+        ${fence ? `AND ${fence.sql}` : ""}
       LIMIT 1`)
-      .bind(rawUploadId.toLowerCase(), siteId, rawFormId.toLowerCase(), rawSubmissionId.toLowerCase())
+      .bind(rawUploadId.toLowerCase(), siteId, rawFormId.toLowerCase(), rawSubmissionId.toLowerCase(), ...(fence?.args ?? []))
       .first<UploadRow>();
+    if (fence) { const denied = await fence.denial(); if (denied) return denied; }
     if (!row) return error("FORM_UPLOAD_NOT_FOUND", 404);
 
     if (!(FORM_UPLOAD_MIME_TYPES as readonly string[]).includes(row.mime_type) ||
@@ -74,6 +83,7 @@ export async function adminFormUploadRoute(request: Request, env: Env, siteId: s
     let object: R2ObjectBody | null;
     try { object = await env.MEDIA.get(row.object_key); }
     catch { return error("FORM_UPLOAD_STORAGE_UNAVAILABLE", 503); }
+    if (fence) { const denied = await fence.denial(); if (denied) return denied; }
     if (!object || object.size !== row.size_bytes || !object.body) return error("FORM_UPLOAD_NOT_FOUND", 404);
 
     return new Response(object.body, { status: 200, headers: {

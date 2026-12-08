@@ -99,6 +99,31 @@ export function validateMotionTimeline(timeline) {
   return true;
 }
 
+// Portable animation preset V1 contains just one validated timeline. It is
+// intentionally not a node/account/site backup and carries no resource IDs,
+// arbitrary CSS, callbacks or responsive scopes. Keep transfer text bounded
+// before parsing and route imports through the same authoritative validator.
+export const MOTION_TIMELINE_TRANSFER_KIND = 'sanci-editor-motion-timeline';
+export const MOTION_TIMELINE_TRANSFER_MAX_CHARS = 8192;
+export function exportMotionTimelinePreset(timeline) {
+  validateMotionTimeline(timeline);
+  const text = JSON.stringify({kind:MOTION_TIMELINE_TRANSFER_KIND,version:1,timeline:clone(timeline)},null,2);
+  if(text.length>MOTION_TIMELINE_TRANSFER_MAX_CHARS)fail('az átviteli JSON túl nagy.');
+  return text;
+}
+export function importMotionTimelinePreset(text) {
+  if(typeof text!=='string'||text.length<1||text.length>MOTION_TIMELINE_TRANSFER_MAX_CHARS)
+    fail('az átviteli JSON mérete legyen 1–8192 karakter.');
+  let value;
+  try { value=JSON.parse(text); } catch { fail('érvénytelen átviteli JSON.'); }
+  if(!exact(value,['kind','version','timeline'])||value.kind!==MOTION_TIMELINE_TRANSFER_KIND||value.version!==1)
+    fail('ismeretlen idővonal-átviteli formátum vagy verzió.');
+  validateMotionTimeline(value.timeline);
+  // JSON parsing creates a fresh, detached model. Do not copy any envelope
+  // metadata or bind the imported effect to another node, page or account.
+  return value.timeline;
+}
+
 export function motionActiveDuration(timeline){
   validateMotionTimeline(timeline);
   return activeDuration(timeline);

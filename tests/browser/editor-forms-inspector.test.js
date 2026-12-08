@@ -619,12 +619,17 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
 });
 
 test("Forms Inspector displays inbox values with historical labels as text", async t => {
+  const context = {ownerId:"editor-one",siteId:"site-one"};
+  const requests = [], writes = [];
+  let badContext = false;
+  const fileId = "a1111111-1111-4111-8111-111111111111";
   const historical = {
     id: "22222222-2222-4222-8222-222222222222", formId, formVersion: 1, pageId: "home", pageRevisionId: "rev-1",
     status: "new", receivedAt: "2026-11-30T12:00:00.000Z", consentVersion: "privacy-v1",
     consentAcceptedAt: "2026-11-30T12:00:00.000Z",
-    fields: [{ id: "email", label: "Régi <img src=x onerror=alert(1)>" }, { id: "message", label: "Korábbi kérdés" }],
-    values: { email: "creator@example.test", message: "Régi beküldés" }
+    fields: [{ id: "email", label: "Régi <img src=x onerror=alert(1)>" }, { id: "message", label: "Korábbi kérdés" }, {id:"file",label:"Régi csatolmány"}],
+    values: { email: "creator@example.test", message: "Régi beküldés", file:[fileId] },
+    uploads:[{fieldId:"file",uploadId:fileId,displayName:"portfolio.pdf",sizeBytes:2048}]
   };
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -640,14 +645,22 @@ test("Forms Inspector displays inbox values with historical labels as text", asy
       return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js")));
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.has("submissions")) {
-      return json({ ok: true, data: { items: [historical], nextCursor: null } });
+      requests.push(Object.fromEntries(url.searchParams));
+      const filter=url.searchParams.get("status"),before=url.searchParams.get("before"),q=url.searchParams.get("q");
+      const items=filter&&filter!==historical.status?[]:q==="none"?[]:before?[{...historical,id:"b1111111-1111-4111-8111-111111111111",values:{message:"Második oldal"}}]:[historical];
+      return json({ ok: true, data: { formId,historyContext:badContext?{ownerId:"another-account",siteId:context.siteId}:context,items, nextCursor: items.length&&!before?"next-page":null } });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "PATCH") {
+      const chunks=[];for await(const chunk of request)chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString());writes.push(body);historical.status=body.status;
+      return json({ok:true,data:{id:body.submissionId,status:body.status,formId,historyContext:context}});
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
       return json({ ok: true, data: [{ id: formId, name: "Kapcsolat", status: "published", currentVersion: 2, publishedVersion: 1 }] });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
       return json({ ok: true, data: {
-        id: formId, name: "Kapcsolat", status: "published", currentVersion: 2, publishedVersion: 1,
+        id: formId, name: "Kapcsolat", status: "published", currentVersion: 2, publishedVersion: 1,historyContext:context,
         definition: { ...structuredClone(definition), fields: [
           { id: "email", type: "email", label: "Current email", required: true, maxLength: 254 },
           { id: "message", type: "textarea", label: "Current message", required: true, maxLength: 500 }
@@ -669,10 +682,27 @@ test("Forms Inspector displays inbox values with historical labels as text", asy
   await page.getByRole("button", { name: "Keresés" }).click();
   const inbox = page.locator(".form-inspector-inbox-items");
   await inbox.getByText("Régi beküldés").waitFor();
-  assert.deepEqual(await inbox.locator("dt").allTextContents(), ["Régi <img src=x onerror=alert(1)>", "Korábbi kérdés"]);
-  assert.deepEqual(await inbox.locator("dd").allTextContents(), ["creator@example.test", "Régi beküldés"]);
+  assert.deepEqual(await inbox.locator("dt").allTextContents(), ["Régi <img src=x onerror=alert(1)>", "Korábbi kérdés", "Régi csatolmány"]);
+  assert.deepEqual(await inbox.locator("dd").allTextContents(), ["creator@example.test", "Régi beküldés", "portfolio.pdf · 2 KiB"]);
   assert.equal(await inbox.locator("img").count(), 0, "historical field labels are displayed as text, never parsed as HTML");
   assert.equal(await inbox.getByText("Current email").count(), 0, "current draft labels cannot relabel old submission values");
+  const href=await inbox.getByRole("link",{name:"portfolio.pdf · 2 KiB"}).getAttribute("href");
+  assert.deepEqual(Object.fromEntries(new URL(href,"https://creator.test").searchParams),{uploadId:fileId,formId,submissionId:historical.id,expectedOwnerId:context.ownerId,expectedSiteId:context.siteId});
+  assert.deepEqual(requests[0],{submissions:formId,limit:"50",expectedOwnerId:context.ownerId,expectedSiteId:context.siteId});
+  const textSearch=page.getByLabel("Beküldések keresése"),filter=page.getByLabel("Beküldések állapotszűrője"),more=page.getByRole("button",{name:"További beküldések"});
+  await textSearch.fill("needle");assert.equal(await more.isDisabled(),true,"editing the search invalidates More until the query is applied");
+  await filter.selectOption("new");await inbox.getByText("Régi beküldés").waitFor();
+  assert.deepEqual(requests.at(-1),{...requests[0],q:"needle",status:"new"});
+  await more.click();await inbox.getByText("Második oldal").waitFor();assert.deepEqual(requests.at(-1),{...requests[0],q:"needle",status:"new",before:"next-page"});
+  const first=inbox.locator("article").first();await first.getByLabel("Beküldés állapota").selectOption("reviewed");await first.getByRole("button",{name:"Állapot mentése"}).click();
+  await page.getByText("Nincs a keresésnek vagy szűrésnek megfelelő beküldés.").waitFor();
+  assert.deepEqual(writes,[{formId,submissionId:historical.id,status:"reviewed",expectedStatus:"new",expectedOwnerId:context.ownerId,expectedSiteId:context.siteId}]);
+  assert.deepEqual(requests.at(-1),{...requests[0],q:"needle",status:"new"},"reviewing an item reloads the applied filter from page one");
+  await filter.selectOption("reviewed");await inbox.getByText("Régi beküldés").waitFor();
+  assert.equal(await page.getByRole("button",{name:"Űrlap piszkozat mentése"}).isDisabled(),true,"inbox review does not modify form draft");
+  badContext=true;await page.getByRole("button",{name:"Keresés"}).click();await page.getByText("A megnyitott űrlap vagy fiók megváltozott. Töltsd újra az űrlapszerkesztőt.").waitFor();
+  assert.equal(await inbox.locator("article").count(),0,"mismatched account response never renders private data");
+  assert.equal(await more.isVisible(),false);
 });
 
 test("Forms Inspector locks the selected draft while Save is pending and restores edits after failure", async t => {

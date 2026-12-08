@@ -1,5 +1,5 @@
-import {CANVAS_ALIGNMENT_DEFAULTS,canvasAlignmentPreferencesKey,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,writeCanvasAlignmentPreferences} from './canvas-alignment.js?v=20261208-editor-d-native-v1';
-import {isValidCanvasAlignmentAccountPreferences} from './canvas-alignment-preferences-contract.js?v=20261208-editor-d-native-v1';
+import {CANVAS_ALIGNMENT_DEFAULTS,canvasAlignmentPreferencesKey,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,writeCanvasAlignmentPreferences} from './canvas-alignment.js?v=20261208-editor-d-function-v2';
+import {isValidCanvasAlignmentAccountPreferences} from './canvas-alignment-preferences-contract.js?v=20261208-editor-d-function-v2';
 
 const validOwner=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,96}$/u.test(id);
 const samePreferences=(a,b)=>Object.keys(CANVAS_ALIGNMENT_DEFAULTS).every(key=>a?.[key]===b?.[key]);

@@ -1,0 +1,20 @@
+# 77.44.7.D / D-03 / EDT-019 — Native list markers and numbering (2026-12-08)
+
+**Local bounded feature slice: PASS; full D-03, D and Visual Editor remain OPEN / NOT CERTIFIED.** Starting source `b7417ac4c7b8f6c764520cdd84fc98eb20a50046`. Existing plan 38.8 and 77.44.4 (element-specific content). No new feature ID or second roadmap.
+
+## Verified gap and implementation
+
+Before this slice both the authored and legacy versioned List Inspector offered only the numbered-list checkbox. A content author could not set alphabetic/Roman markers, choose alternate unordered bullets, continue the numbering of a previous list or create a reverse countdown list. Existing native list rendering and the canonical content and command/persistence pipelines are reused instead of adding a dependency or custom script/counter renderer.
+
+- Both authored-v1 and legacy structured-v1 list models expose the same optional typed controls for decimal/lower-alpha/upper-alpha/lower-Roman/upper-Roman numbered markers, disc/circle/square unordered markers, an optional starting integer 1–9999, and descending numbering. An empty starting index uses the native start (one, or list length when reversed). Switching ordered/unordered mode preserves the dormant settings; descending numbering changes marker values, never item order or literal content. Old documents retain their default markup and behavior.
+- Native `<ol type="…" start="…" reversed>` / `<ul>` output uses an explicit marker allowlist; no arbitrary HTML/CSS or JavaScript is accepted. Editor/public rendering reuses one presentation adapter. Invalid enum, malformed value and injection attempts fail admission. Legacy profiles retain their versioned `contentModel`; authored controls remain on `props` and the `content.properties.set` command. Legacy Inspector uses its existing pending/composition gate for invalid input and Escape recovery. Locked nodes expose disabled controls. Existing authored links remain real links and all literal item content stays escaped.
+- The new controls write only the current Page Model through the existing command and draft paths — they create no global state, route, new data store, migration, tenant-specific bypass or background process. They do not automatically save/publish or change any other site. No schema, new runtime dependencies, D1/R2/provider mutations, or cost.
+
+## Automated checks
+
+- `node --test public/editor-v2/tests/element-content.test.js tests/editor-d-content-contract.test.js public/editor-v2/tests/structured-inspector-invalid-content.test.js` — **73/73 PASS**. Includes three focused list tests for typed bounds/invalid/injection and malformed persisted value validation, both-profile native public markup and old defaults, command atomicity/Undo/Redo/JSON roundtrip, mode retention, Inspector model writes, error/Escape and locked-control behavior.
+- `npm run typecheck` — **PASS**, on the shared integration worktree at the time of this check.
+- `node --check` on the changed JavaScript and scoped `git diff --check` — **PASS**.
+- `CHROMIUM_PATH=/tmp/chromium node --test --test-name-pattern='native list markers' tests/browser/editor-structured-content.test.js` — **1/1 PASS**, actual Chromium using the independent temporary @sparticuz/chromium binary; no browser dependency added to the project. Real Editor desktop both profiles, marker style / list mode / numbering changes and CSS computed style, rejection and Escape recovery, Undo/Redo, draft Save, reload, independently unchanged public snapshot until explicit Publish, separate 390px mobile public output and retained link. The initial system executable was unavailable; the first alternate-browser run exposed a too-strict test assumption about consecutive checkbox edits being one history group. The regression now verifies a single isolated reverse-numbering action through Undo/Redo and passes. No production service or physical/manual device acceptance is inferred from this fixture.
+
+Local feature completion only; exact remote CI, release/asset hashes, broader capability acceptance and two-tenant production acceptance belong to the integrated run. Save ≠ Publish.

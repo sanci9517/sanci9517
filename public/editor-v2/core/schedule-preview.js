@@ -1,6 +1,6 @@
 import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
 import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js?v=20261205-runtime-parity-v1';
-import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261208-editor-d-native-v1';
+import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261208-editor-d-function-v2';
 
 const PREVIEW_ITEMS = Object.freeze([
   {

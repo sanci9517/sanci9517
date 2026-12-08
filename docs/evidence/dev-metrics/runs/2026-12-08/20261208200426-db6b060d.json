@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208200426-db6b060d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T20:04:26.740Z",
+  "finished_at": "2026-12-08T20:11:53.123Z",
+  "wall_seconds": 446,
+  "paused_seconds": 0,
+  "measured_seconds": 446,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Four integrated Editor functional workflows implemented, target and integrated checks passed; remote and full acceptance pending.",
+  "evidence": [
+    "docs/evidence/editor-d-functional-batch-2026-12-08.md"
+  ],
+  "checks": "Editor Core 671/671; Forms 121/121; Chromium focused 4/4; typecheck; canonical 396; migration gate; dry-run",
+  "started_revision": "b7417ac4c7b8f6c764520cdd84fc98eb20a50046",
+  "finished_revision": "ef9b17443e6776bf00985781f15a3f03fd67efae",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

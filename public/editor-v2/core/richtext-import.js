@@ -1,7 +1,7 @@
-import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261208-editor-d-native-v1';
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-native-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-native-v1';
-import { parseTableTsv } from './table-tsv.js?v=20261208-editor-d-native-v1';
+import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261208-editor-d-function-v2';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v2';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-function-v2';
+import { parseTableTsv } from './table-tsv.js?v=20261208-editor-d-function-v2';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const MAX_CLIPBOARD_CHARS = 250_000;

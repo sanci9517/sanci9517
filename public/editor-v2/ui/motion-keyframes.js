@@ -1,5 +1,5 @@
 import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS, MOTION_MAX_ITERATIONS, MOTION_PLAYBACK_DIRECTIONS,
-  canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-native-v1';
+  MOTION_TIMELINE_TRANSFER_MAX_CHARS, exportMotionTimelinePreset, importMotionTimelinePreset, canEditMotionFrame, editMotionFrame, motionFrameOffsetBounds, retimeMotionFrame, motionFrameBatchOffsetBounds, editMotionFrameBatch, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-function-v2';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -119,13 +119,54 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
   const report = (message, error = false) => { if(status.textContent!==message)status.textContent = message; status.classList.toggle('property-validation', error); };
   const controls = create('div', '', 'motion-keyframes-actions');
   const body = create('div', '', 'motion-keyframes-body');
-  panel.append(controls, body, status);
+  panel.append(controls);
   let draft = resolved.timeline ? structuredClone(resolved.timeline) : null;
   let cancelMarkerDrag=()=>{},generation=0;
   // Selection is deliberately local to this exact panel/element/device.
   // It is never persisted, transferred across sites or applied automatically.
   let selectedFrameIndices=new Set();
   const disabled = locked || typeof onSet !== 'function';
+  // A transfer is local to this exact panel, not a global clipboard or
+  // library. The source is rebound on every draw to the current controls so
+  // export cannot silently ignore edits that have not yet been applied.
+  let readTransferDraft=null;
+  const transfer=create('details');transfer.dataset.motionTimelineTransfer='1';
+  transfer.append(create('summary','Idővonal import / export (JSON)'));
+  const transferBody=create('div');
+  transferBody.append(create('p','Az aktuális eszköz idővonalát másolható, V1 adatként exportálhatod, vagy beilleszthetsz egy ilyen idővonalat. Nem tartalmaz lap-, elem-, felhasználó- vagy webhelyazonosítót, és nem futtat kódot. Az import a helyi idővonalat cseréli le; csak az Idővonal alkalmazása után kerül a tervbe. A Mentés és Közzététel továbbra is külön lépés.','content-field-help'));
+  const transferText=create('textarea');transferText.rows=6;transferText.maxLength=MOTION_TIMELINE_TRANSFER_MAX_CHARS;
+  transferText.spellcheck=false;transferText.disabled=disabled;
+  const transferStatus=create('p','','motion-keyframes-status');
+  transferStatus.dataset.motionTimelineTransferStatus='1';transferStatus.setAttribute('role','status');
+  // Transfer parsing never changes Page Model validity. Do not mark this as
+  // a persistence-blocking Inspector property error after a rejected import.
+  const reportTransfer=(message,error=false)=>{transferStatus.textContent=message;transferStatus.dataset.motionTransferError=String(error);};
+  transferText.oninput=()=>{if(panel.isConnected!==false)reportTransfer('');};
+  const transferActions=create('div','','motion-keyframes-actions');
+  const exportButton=action('Export a szövegmezőbe','transfer-export',()=>{
+    if(disabled||panel.isConnected===false||!readTransferDraft)return;
+    cancelMarkerDrag();
+    try {
+      transferText.value=exportMotionTimelinePreset(readTransferDraft());
+      reportTransfer('Az érvényes idővonal exportálva; a szöveg kézzel másolható.');
+      transferText.focus?.({preventScroll:true});transferText.select?.();
+    } catch(error) { reportTransfer(error.message,true); }
+  },true);
+  const importButton=action('Import a helyi idővonalba','transfer-import',()=>{
+    if(disabled||panel.isConnected===false)return;
+    try {
+      // Validate before replacing anything: failed imports must leave every
+      // previous typed value and selection untouched.
+      const imported=importMotionTimelinePreset(transferText.value);
+      cancelMarkerDrag();draft=imported;selectedFrameIndices.clear();draw();
+      reportTransfer('Az idővonal betöltve a helyi piszkozatba. Még nincs alkalmazva.');
+      report('Importált, még nem alkalmazott idővonal.');
+    } catch(error) { reportTransfer(error.message,true); }
+  },disabled);
+  transferActions.append(exportButton,importButton);
+  transferBody.append(field('Idővonal JSON · másolás / beillesztés',transferText,'transferText'),transferActions,transferStatus);
+  transfer.append(transferBody);panel.append(transfer,body,status);
+
   const commit = value => {
     if(disabled||panel.isConnected===false)return;
     cancelMarkerDrag();
@@ -148,6 +189,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     cancelMarkerDrag();cancelMarkerDrag=()=>{};
     const version=++generation,current=()=>version===generation&&panel.isConnected!==false;
     body.replaceChildren();
+    readTransferDraft=null;exportButton.disabled=true;
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
     const trigger = select([['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['in-view-replay', 'Ismét, visszagörgetéskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']], draft.trigger, disabled);
@@ -253,6 +295,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       validateMotionTimeline(next);
       return next;
     };
+    readTransferDraft=readValidated;exportButton.disabled=disabled;
     const refreshBatch=()=>{
       const selected=[...selectedFrameIndices],value=read(),bounds=motionFrameBatchOffsetBounds(value,selected);
       for(const [index,row] of rows.entries()){

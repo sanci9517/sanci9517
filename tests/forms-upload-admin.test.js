@@ -196,3 +196,16 @@ test("missing private R2 object does not leak metadata or report a successful do
     error: { code: "FORM_UPLOAD_NOT_FOUND", message: "FORM_UPLOAD_NOT_FOUND" }
   });
 });
+
+
+test("Inspector attachment links reject stale account/site and an initiating session revoked during R2 read",async t=>{
+  const {db,binding}=makeDb();t.after(()=>db.close());await seedEditor(db);const row=seedUpload(db);
+  const scoped=(owner="editor",site=siteId)=>{const original=request();const url=new URL(original.url);url.searchParams.set("expectedOwnerId",owner);url.searchParams.set("expectedSiteId",site);return new Request(url,original);};
+  const object=()=>({body:new Response("PDF").body,size:3});
+  const normal=env(binding,new Map([[row.objectKey,object()]]));
+  assert.equal((await adminFormUploadRoute(scoped("old-account"),normal,siteId)).status,409);
+  assert.equal((await adminFormUploadRoute(scoped(),normal,otherSiteId)).status,409);
+  const accepted=await adminFormUploadRoute(scoped(),normal,siteId);assert.equal(accepted.status,200);assert.equal(await accepted.text(),"PDF");
+  const racing=env(binding);racing.MEDIA.get=async()=>{db.prepare("UPDATE sessions SET expires_at='2000-01-01T00:00:00Z' WHERE user_id='editor'").run();return object();};
+  const revoked=await adminFormUploadRoute(scoped(),racing,siteId);assert.equal(revoked.status,401);assert.doesNotMatch(await revoked.text(),/PDF/);
+});

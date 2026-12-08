@@ -212,3 +212,32 @@ test('malformed structured table row replacement respects its actual column coun
   }
  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
 });
+
+test('legacy List counter Inspector preserves actual model state and rejects invalid or locked changes',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new ElementStub(tag),createTextNode:text=>({textContent:String(text)})};
+ try{
+  const node={id:'legacy-list-numbering',type:'list',props:{contentModel:{version:1,ordered:true,items:['Első','Második']}}};
+  const writes=[];const panel=renderStructuredInspector(node,next=>{writes.push(structuredClone(next));return true;});
+  const control=(key,tag='INPUT')=>panel.children.find(child=>child.dataset?.inspectorKey===`props.contentModel.${key}`).children.find(child=>child.tagName===tag);
+  const marker=control('orderedMarker','SELECT'),bullet=control('unorderedMarker','SELECT'),start=control('listStart'),reverse=control('listReversed'),ordered=control('ordered');
+  assert.deepEqual([marker.value,bullet.value,start.value,reverse.checked,ordered.checked],['decimal','disc','',false,true]);
+  assert.equal(writes.length,0,'opening the Inspector remains read-only');
+  marker.value='upper-roman';marker.onchange();bullet.value='circle';bullet.onchange();
+  start.value='8';start.oninput({isComposing:false});reverse.checked=true;reverse.onchange();
+  ordered.checked=false;ordered.onchange();
+  const expected={...node.props.contentModel,ordered:false,orderedMarker:'upper-roman',unorderedMarker:'circle',listStart:'8',listReversed:true};
+  assert.deepEqual(writes.at(-1),expected,'ordered and unordered marker settings are retained independently');
+  start.value='0';start.oninput({isComposing:false});assert.equal(start.getAttribute('aria-invalid'),'true');assert.deepEqual(writes.at(-1),expected);
+  start.onkeydown({key:'Escape',stopPropagation(){}});assert.equal(start.value,'8');assert.equal(start.getAttribute('aria-invalid'),null);
+  assert.deepEqual(node.props.contentModel,{version:1,ordered:true,items:['Első','Második']},'the incoming snapshot is never modified');
+  const locked=renderStructuredInspector({...node,locked:true},()=>{throw Error('locked write')});
+  for(const key of ['orderedMarker','unorderedMarker','listStart','listReversed']){
+   const field=locked.children.find(child=>child.dataset?.inspectorKey===`props.contentModel.${key}`);
+   const form=field.children.find(child=>['SELECT','INPUT'].includes(child.tagName));assert.equal(form.disabled,true,`${key} is disabled when the list is locked`);
+   if(form.tagName==='SELECT'||key==='listReversed')form.onchange();else form.oninput?.({isComposing:false});
+  }
+ }finally{
+  if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
+ }
+});

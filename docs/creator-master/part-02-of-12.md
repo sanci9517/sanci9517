@@ -298,6 +298,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-05 — Fluid layout, professzionális vizuális kontrollok (EDT-020/021/023/024, DSN-007/016): OPEN.** A filter, backdrop, izoláció, blend és stílusmásolás már részforrás; a következő kontrollokat ugyanabban a typed registryben kell lefedni: szerkesztőbarát, korlátozott clamp/min/max fluid méret és tipográfia, validált viewport-egység (svh/dvh/lvh), aspect ratio és intrinsic méret, logikai térköz, auto-fit/minmax grid, wrapper/container-szintű responsive rules csak definiált mérési contracttal. További: több rétegű background/gradient, több árnyék, border style/oldalankénti width, text stroke, mask/clip, SVG- és shape-divider, 2D/3D transform, blend isolation, sticky/overflow konfliktus, scroll snap és görgethető tartalom. Nem szabad korlátlan CSS/URL/JS bevitelt engedni; inkompatibilis kötelező mezők valódi validációja és korábbi valid értékek no-loss kezelése. Elfogadás: tényleges computed CSS egyezik Canvas/Preview/Public esetén három nézetben; inherited, reset, copy, multi-edit, lock, history és publikálás igazolt; no overflow/200% zoom.
 
+**2026-12-08 — Lokális funkcióbatch, EDT-020/021/023/024, D / RES:** 8 új logikai oldalankénti scroll-padding/margin vezérlő; natív, reszponzív öröklés, reset, undo/redo és szigorú értékvalidáció. Görgetési geometria nem része a megjelenés-vágólapnak. [Bizonyíték](../evidence/editor-d-visual-controls-followup-2026-12-08.md). A teljes 38.5 továbbra OPEN.
+
 ### 38.6 — Typography, colors és design tokens
 
 - Font family, font loading, fallback, size, weight, style, line-height, letter/word spacing, text transform, decoration, alignment, wrapping, hyphenation és text balance.
@@ -313,6 +315,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **2026-12-05 — Brand tipográfia és token-életciklus (DSN, EDT-021/022/024, RES): OPEN.** Fluid type scale, lokális változófont tengelyek engedélyezett családoknál, font fallback/súly és licenciainformáció; line clamp és text overflow, text-wrap balance/pretty, hyphenation és word-break; rich text inline/paragraph style, tipográfiai szerepek és H1–H6 külön. Token-alias/semantic role, komponens- és theme-variáns, függőségi gráf és theme override előnézet; contrast/missing font diagnosztika és explicit reset/convert/detach. Saját ikonok/brand assetek csak érvényes Media Registryből. Font- és színváltozás site-wide impact/történet/diff; ne kapcsoljon ki fókuszjelzést és ne tételezzen fel megfelelő kontrasztot áttetsző/animált hátteren.
 **Új ellenőrzött részforrás:** [fluid kontrollok, 11 tulajdonság, clamp/min/max és intrinsic szélesség](../evidence/fluid-design-controls-2026-12-05.md); svh/dvh és szabad formula, token lifecycle OPEN.
+
+**2026-12-08 — Lokális részfunkció, EDT-021/024:** natív szövegkörvonal-szín/vastagság, festési sorrend és függőleges szöveg betűiránya Text/Heading típuson. Együtt 151 reszponzív mező, 72 szigorúan engedélyezett új design mező; célzott unit 31/31 és valódi Editor→Save/reload→Publish Chromium 1/1 PASS. [Bizonyíték](../evidence/editor-d-visual-controls-followup-2026-12-08.md). Teljes tipográfia és Editor OPEN.
 
 ### 38.7 — Inspector és Property Registry
 
@@ -346,6 +350,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-05 — Teljes brandoldal komponenslefedés (EDT-015/018/019/041, WEB-015–020, UX-REF-AVID): OPEN.** A gyári, reszponzív szekciók és a SANCI natív sablonok egyetlen katalógusban, teljes szerkeszthetőséggel: hero/CTA, videó/shorts, interjú, médiakit, szponzor, menetrend, hír/napló, esemény, community, támogatás, partneri és kapcsolat, merch és játékkártya. Meglévő elemek kiegészítése: valódi loop/marquee, carousel pagination+keyboard/drag/autoplay stop, bento/masonry és responsive gallery/lightbox, before-after összehasonlítás, timeline, pricing/feature comparison, FAQ, quote/testimonial, számláló és progress, reusable header/footer/mega menu, accessible popup/drawer, map/third-party embed consenttel, kereső és filter/sort/pagination, dinamikus collection repeater. Többnyelvű és tartalomváltozati sablonok (HU első, EN/DE/UKR); média, form, SEO és data binding szerkesztése saját domain registryből. Nincs hamis szponzor, követőszám, készlet vagy élő adat; kézi elhelyezés vs. provider adat külön. Minden új blokk add/insert/edit/resize, keyboard/touch, empty/error, Save/reload + explicit Publish és no-JS fallback tesztet kap; a teljes fogyasztói blokk-katalógus acceptance nem automatikus a 23 gyári szekciótól.
 **Új ellenőrzött részforrás:** [folyamatos sponsor loop](../evidence/seamless-sponsor-marquee-2026-12-05.md), a régi strip/ping-pong megmarad.
+
+**2026-12-08 — D-03 / EDT-019 lokális listafunkció:** a natív ordered/unordered lista jelölőstílusa, 1–9999 kezdősorszám, fordított számozás; legacy és authored Page Model, Undo/Redo, változatlan szemantikai elemsorrend, Save/reload és külön Publish, desktop/mobil-render. 73/73 célzott unit és 1/1 valódi Chromium PASS. [Bizonyíték](../evidence/editor-d-structured-followup-2026-12-08.md). Nem teljes EDT-019.
 
 ### 38.9 — Responsive design és device preview
 
@@ -418,6 +424,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - **EDT-039 valódi állapotok:** hover/focus mellett pressed/active és expanded csak a tényleges natív interaktív node/accordion/dropdown életciklushoz kötve; checked/selected/disabled/form loading/success/error és empty/canceled/live/unavailable csak valódi szemantikai/üzleti triggerből. Preview nem futtat submitot, vásárlást, provider hívást vagy oldalnavigációt. Explicit state precedence, kompatibilis property, inherited/reset, component copy/variant, reduced-motion és input modality. Az állapot nem változtat egy szövegelemre üzleti vagy ARIA jelentést. Teljes állapotmátrix és keyboard/touch/assistive test szükséges.
   - Részforrás: [natív active/expanded](../evidence/expanded-interaction-states-2026-12-05.md); checked/disabled és további állapotok OPEN.
 - **M4 — reuse/analytics:** motion presetek mentése, scope/név/version/import/export; ugyanazon typed adatok CAM/OBS célokra, domain és privacy szeparáció, nincs automatikus analytics provider vagy fizetős motor. Minden fázis no-loss és vizuális összevetés, explicit preview, Save≠Publish; teljes fizikai/manual acceptance csak a teljes editor után.
+
+**2026-12-08 — EDT-040 / M4 lokális részfunkció:** idővonal verziózott, szigorúan validált data-only JSON export/import; az import leválasztott szerkesztési piszkozat, explicit Apply egyetlen undo-lépés, nincs automatikus Save/Publish. 40/40 célzott Node és 1/1 Chromium PASS; központi presetkönyvtár és teljes M4 OPEN. [Bizonyíték](../evidence/editor-d-motion-followup-2026-12-08.md).
 
 ### 38.11 — Oldalak, site shell és navigáció vizuális kezelése
 
@@ -499,6 +507,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Role/permission checks server-side for editing, publishing, resource access and global changes.
 - Every destructive/global mutation has confirmation as needed, audit evidence and recovery path.
 - Accessibility/security findings are testable; no compliance claim without automated plus manual evidence.
+
+**2026-12-08 — D-06 / WEB-020 lokális Forms Inbox részfunkció:** státusz és keresés szerinti szűrés, lapozási kontextus, revízióhoz kötött csatolmányok, explicit site/account/session ellenőrzés és felülvizsgálati státusz CAS. Célzott SQLite/R2 és Chromium ellenőrzés; [bizonyíték](../evidence/editor-d-forms-followup-2026-12-08.md). A teljes Forms, WEB-020, D-block és Visual Editor OPEN / NOT CERTIFIED.
 
 ### 38.17 — Editor workspace, usability és power-user funkciók
 

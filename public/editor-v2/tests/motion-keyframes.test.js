@@ -737,3 +737,85 @@ test('EDT-040 real Inspector marker controller preserves focus and local drafts,
   assert.equal(one(locked,'motionKeyframeSelect','1').disabled,true);assert.equal(one(locked,'motionKeyframesAction','batch-all').disabled,true);
   const beforeDetach=control('apply');batchPanel.disconnect();beforeDetach.onclick();assert.equal(batchPatches.length,1);
 });
+
+test('EDT-040 M4 portable timeline V1 retains finite typed data and rejects non-timeline, unsafe and oversized transfers',async()=>{
+  const {exportMotionTimelinePreset,importMotionTimelinePreset,MOTION_TIMELINE_TRANSFER_KIND,MOTION_TIMELINE_TRANSFER_MAX_CHARS}=await import('../core/motion-keyframes.js');
+  const curve={x1:.25,y1:.05,x2:.75,y2:.95};
+  const timeline={...defaultMotionKeyframes(),duration:450,delay:125,trigger:'in-view-replay',easing:'custom',curve,playback:{iterations:3,direction:'alternate'},
+    frames:[{...defaultMotionKeyframes().frames[0],segment:{easing:'custom',curve}},
+      {...neutralMotionFrame(30),opacity:.65,x:-18,y:15,scale:1.04,rotate:8,segment:{easing:'ease-in'}},neutralMotionFrame(100)]};
+  const before=structuredClone(timeline),text=exportMotionTimelinePreset(timeline),envelope=JSON.parse(text);
+  assert.deepEqual(envelope,{kind:MOTION_TIMELINE_TRANSFER_KIND,version:1,timeline});
+  const result=importMotionTimelinePreset(text);
+  assert.deepEqual(result,timeline);assert.notEqual(result,timeline);assert.notEqual(result.curve,timeline.curve);
+  assert.notEqual(result.frames[0].segment.curve,timeline.frames[0].segment.curve);
+  assert.equal(exportMotionTimelinePreset(result),text);assert.deepEqual(motionAnimationFrames(result),motionAnimationFrames(timeline));
+  result.frames[1].x=16;assert.deepEqual(timeline,before);
+  const scroll={...scrollTimeline(),easing:'custom',curve};assert.deepEqual(importMotionTimelinePreset(exportMotionTimelinePreset(scroll)),scroll);
+  const maximum={...timeline,frames:[timeline.frames[0],...Array.from({length:6},(_,index)=>({...neutralMotionFrame(10+index*10),opacity:.8234567890123456,x:-12.12345678901234,y:34.123456789012345,scale:.9234567890123456,rotate:1.1234567890123456,
+    segment:{easing:'custom',curve:{x1:.2234567890123456,y1:.4234567890123456,x2:.6234567890123456,y2:.8234567890123456}}})),neutralMotionFrame(100)]};
+  const maximal=exportMotionTimelinePreset(maximum);assert.ok(maximal.length<=MOTION_TIMELINE_TRANSFER_MAX_CHARS);assert.deepEqual(importMotionTimelinePreset(maximal),maximum);
+  for(const invalid of [null,{},'',' '.repeat(MOTION_TIMELINE_TRANSFER_MAX_CHARS+1),text+' '.repeat(MOTION_TIMELINE_TRANSFER_MAX_CHARS),'{','null','[]',JSON.stringify(timeline)])
+    assert.throws(()=>importMotionTimelinePreset(invalid),/^Error: Kulcskockás animáció:/);
+  for(const edit of [v=>v.version=2,v=>v.version='1',v=>v.kind='component',v=>v.siteId='private-site',v=>v.userId='private-user',v=>v.timeline.nodeId='private-node',
+    v=>v.timeline.rawHTML='<script>alert(1)</script>',v=>v.timeline.frames[0].x='url(javascript:alert(1))',v=>v.timeline.playback.iterations=99,
+    v=>v.timeline.curve.y1=2,v=>v.timeline.frames[0].segment.easing='steps(5)',v=>v.timeline.frames[0].offset=1,v=>v.timeline.frames.at(-1).opacity=.2,
+    v=>Object.defineProperty(v.timeline,'__proto__',{value:{polluted:true},enumerable:true})]){
+    const bad=structuredClone(envelope);edit(bad);
+    assert.throws(()=>importMotionTimelinePreset(JSON.stringify(bad)),/^Error: Kulcskockás animáció:/);
+  }
+  assert.throws(()=>exportMotionTimelinePreset({...timeline,siteId:'secret'}),/^Error: Kulcskockás animáció:/);
+  assert.throws(()=>exportMotionTimelinePreset(Object.defineProperty(structuredClone(timeline),'duration',{get(){throw Error('accessor executed');}})),/^Error: Kulcskockás animáció:/);
+  assert.equal({}.polluted,undefined);
+});
+
+test('EDT-040 M4 Inspector portable transfer edits the current local responsive timeline; one Apply, undo/redo, isolation, lock and stale context',async t=>{
+  const {renderMotionKeyframesInspector}=await import('../ui/motion-keyframes.js');
+  const {exportMotionTimelinePreset,importMotionTimelinePreset}=await import('../core/motion-keyframes.js');
+  const {createEditorState,activePage}=await import('../core/state.js');
+  const {execute}=await import('../core/commands.js');
+  const {assertValidEditorDocument}=await import('../core/validation.js');
+  class Surface{
+    constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.classList={toggle(){}};this.value='';this.textContent='';this.isConnected=true;}
+    get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
+    get firstElementChild(){return this.children[0]||null;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.children.forEach(child=>child.disconnect());this.children=children;}
+    setAttribute(key,value){this.attrs[key]=String(value);}
+    disconnect(){this.isConnected=false;this.children.forEach(child=>child.disconnect());}
+    focus(){this.focused=true;}
+    select(){this.selected=true;}
+  }
+  const prior=globalThis.document;globalThis.document={createElement:tag=>new Surface(tag),createElementNS:(ns,tag)=>new Surface(tag)};
+  t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;});
+  const state=createEditorState();execute(state,{type:'element.add',payload:{type:'heading'}});
+  const nodeId=state.selection.primaryId,read=()=>activePage(state).nodes[nodeId],send=(device,value)=>execute(state,{type:'motion.keyframes.set',payload:{nodeId,device,value}});
+  const desktop=defaultMotionKeyframes();send('desktop',desktop);
+  const otherState=createEditorState(structuredClone(state.document)),before=structuredClone(state.document),other=structuredClone(otherState.document),count=state.history.past.length;
+  const panel=renderMotionKeyframesInspector(read(),'mobile',{onSet:value=>send('mobile',value)});
+  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(root,key,value)=>walk(root,e=>e.dataset?.[key]===value)[0];
+  const action=key=>one(panel,'motionKeyframesAction',key),field=key=>one(panel,'motionKeyframeField',key),status=one(panel,'motionTimelineTransferStatus','1');
+  const text=field('transferText');assert.equal(text.tagName,'textarea');assert.equal(action('transfer-export').disabled,false);
+  field('duration').value='1234';action('transfer-export').onclick();assert.equal(importMotionTimelinePreset(text.value).duration,1234,'unapplied typed values export exactly');assert.ok(text.focused&&text.selected);
+  assert.deepEqual(state.document,before);assert.equal(state.history.past.length,count);
+  field('duration').value='5000';action('transfer-export').onclick();assert.match(status.textContent,/tartományon kívüli/);assert.equal(importMotionTimelinePreset(text.value).duration,1234,'invalid export preserves prior transfer text');
+  text.value='{"kind":"unsafe"}';action('transfer-import').onclick();assert.equal(field('duration').value,'5000');assert.equal(status.dataset.motionTransferError,'true');
+  const imported={...desktop,duration:885,frames:[desktop.frames[0],{...neutralMotionFrame(32),x:-27},neutralMotionFrame(100)]};
+  const oldApply=action('apply');text.value=exportMotionTimelinePreset(imported);action('transfer-import').onclick();assert.match(status.textContent,/Még nincs alkalmazva/);assert.equal(status.dataset.motionTransferError,'false');
+  assert.equal(field('duration').value,'885');assert.equal(walk(panel,el=>el.dataset.motionKeyframeField==='offset').length,3);assert.deepEqual(state.document,before);
+  assert.equal(state.history.past.length,count);oldApply.onclick();assert.equal(state.history.past.length,count,'stale draw cannot apply');
+  action('apply').onclick();assert.equal(state.history.past.length,count+1);assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,imported);assert.deepEqual(resolveMotionKeyframes(read(),'desktop').timeline,desktop);
+  assert.deepEqual(otherState.document,other,'colliding IDs in a separate account/document are untouched');
+  execute(state,{type:'history.undo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,desktop);
+  execute(state,{type:'history.redo'});assert.deepEqual(resolveMotionKeyframes(read(),'mobile').timeline,imported);
+  const reloaded=createEditorState(JSON.parse(JSON.stringify(state.document)));assert.doesNotThrow(()=>assertValidEditorDocument(reloaded.document));assert.deepEqual(resolveMotionKeyframes(activePage(reloaded).nodes[nodeId],'mobile').timeline,imported);
+  const empty=renderMotionKeyframesInspector(sampleNode(),'tablet',{onSet:()=>assert.fail('transfer cannot auto apply')});
+  assert.equal(one(empty,'motionKeyframesAction','transfer-export').disabled,true);
+  one(empty,'motionKeyframeField','transferText').value=text.value;one(empty,'motionKeyframesAction','transfer-import').onclick();
+  assert.equal(one(empty,'motionKeyframesAction','transfer-export').disabled,false);assert.equal(one(empty,'motionKeyframeField','duration').value,'885');
+  const locked=renderMotionKeyframesInspector(read(),'mobile',{locked:true,onSet:()=>assert.fail('locked transfer cannot apply')});
+  const lockedText=one(locked,'motionKeyframeField','transferText'),lockedImport=one(locked,'motionKeyframesAction','transfer-import');lockedText.value=text.value;
+  assert.equal(lockedText.disabled,true);assert.equal(lockedImport.disabled,true);lockedImport.onclick();assert.equal(one(locked,'motionTimelineTransferStatus','1').textContent,'');
+  panel.disconnect();const previousText=text.value,previousStatus=status.textContent;action('transfer-export').onclick();text.value='invalid';action('transfer-import').onclick();action('apply').onclick();
+  assert.equal(status.textContent,previousStatus);assert.equal(text.value,'invalid');assert.ok(previousText);assert.equal(state.history.past.length,count+1);
+});

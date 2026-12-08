@@ -523,7 +523,16 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const resized=await css(canvas(children[1]),logicalSizeKeys);assert.equal(resized.blockSize,'141px');assert.equal(resized.inlineSize,'110px');
   await editor.locator('#undo').click();assert.equal((await css(canvas(children[1]),logicalSizeKeys)).blockSize,'140px');
   await editor.locator('#redo').click();assert.deepEqual(await css(canvas(children[1]),logicalSizeKeys),resized);
-  assert.equal(posts.length,0,'logical geometry remains a local edit until Save');
+  // New logical scroll longhands and text outline controls are authored
+  // through the Inspector and survive the same draft/public lifecycle.
+  const outlineKeys=['webkitTextStrokeWidth','webkitTextStrokeColor','paintOrder','textOrientation','scrollMarginBlockStart'];
+  await select(children[1]);
+  for(const [id,value] of [['typography.strokeWidth','2px'],['typography.strokeColor','#ef4444'],['typography.paintOrder','stroke fill'],['typography.textOrientation','upright'],['layout.scrollMarginBlockStart','24px']])await change(id,value);
+  const expectedOutline={webkitTextStrokeWidth:'2px',webkitTextStrokeColor:'rgb(239, 68, 68)',paintOrder:'stroke',textOrientation:'upright',scrollMarginBlockStart:'24px'};
+  assert.deepEqual(await css(canvas(children[1]),outlineKeys),expectedOutline);
+  await select(container);await change('layout.scrollPaddingBlockStart','48px');
+  assert.equal((await css(canvas(container),['scrollPaddingBlockStart'])).scrollPaddingBlockStart,'48px');
+  assert.equal(posts.length,0,'logical geometry and outline remain local edits until Save');
 
 
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
@@ -538,6 +547,10 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),await css(textSurface,presentationKeys));
   assert.equal(await publicNode(children[0]).textContent(),exactText);
   assert.deepEqual(await css(publicNode(children[1]),logicalSizeKeys),await css(canvas(children[1]),logicalSizeKeys));
+  assert.deepEqual(await css(publicNode(children[1]),outlineKeys),expectedOutline);
+  assert.deepEqual(await css(canvas(children[1]),outlineKeys),expectedOutline);
+  assert.equal((await css(publicNode(container),['scrollPaddingBlockStart'])).scrollPaddingBlockStart,'48px');
+
 
   assert.ok(await publicNode(container).evaluate(el=>el.scrollWidth>el.clientWidth),'horizontally scrollable card layout');
   assert.deepEqual(await publicNode(container).evaluate(el=>Array.from(el.children).filter(el=>el.matches('.visual-editor-node')).map(el=>el.dataset.nodeId)),children,'CSS flow preserves semantic order');
