@@ -156,7 +156,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       }
       return ok({ id, siteId, visibilityScope, name, description, category, templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
     }
-    if (["archive", "restore", "rename", "update"].includes(String(action))) {
+    if (["archive", "restore", "rename", "update", "duplicate"].includes(String(action))) {
       if (Object.keys(body).some(key => !["action", "expectedOwnerId", "expectedSiteId", "id", "expectedRevision", "name", "sourcePageId"].includes(key))) return error("INVALID_TEMPLATE_ACTION", 400);
       if (typeof body.id !== "string" || !UUID.test(body.id)) return error("INVALID_TEMPLATE_ID", 400);
       if (typeof body.expectedRevision !== "number" || !Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 1) return error("TEMPLATE_REVISION_REQUIRED", 428);
@@ -164,6 +164,59 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       const current = await templateRow(env, siteId, body.id, grant.user.id, archived);
       if (!current) return notFound();
       if (current.revision !== body.expectedRevision) return conflict();
+      if (action === "duplicate") {
+        if (Object.keys(body).some(key => !["action", "expectedOwnerId", "expectedSiteId", "id", "expectedRevision", "name"].includes(key))) return error("INVALID_TEMPLATE_ACTION", 400);
+        if (!isName(body.name)) return error("INVALID_TEMPLATE_NAME", 400);
+        if (current.templateVersion < 1 || new TextEncoder().encode(current.templateJson).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return unavailable();
+        let snapshot: unknown;
+        try { snapshot = JSON.parse(current.templateJson); } catch { return unavailable(); }
+        if (!isRecord(snapshot) || snapshot.siteId !== siteId || snapshot.schemaVersion !== current.schemaVersion || snapshot.templateVersion !== current.templateVersion || !isRecord(snapshot.document)) return unavailable();
+        const document = structuredClone(snapshot.document);
+        if (document.schemaVersion !== current.schemaVersion || !isRecord(document.pages)) return unavailable();
+        document.siteId = siteId;
+        // A saved template must never carry a source site's reserved public route
+        // or global shell into a new tenant-owned copy.
+        for (const page of Object.values(document.pages)) {
+          if (!isRecord(page) || !isRecord(page.metadata)) continue;
+          delete page.metadata.sanciPublicRoute;
+          delete page.metadata.sanciSiteShell;
+        }
+        const sourcePageId = typeof document.activePageId === "string" && isRecord(document.pages[document.activePageId])
+          ? document.activePageId
+          : Object.keys(document.pages)[0];
+        if (!sourcePageId || validateDraftStructure(document, sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 409, "A sablon nem kompatibilis ezzel az Editorral.");
+        const bytes = new TextEncoder().encode(JSON.stringify(document)).byteLength;
+        if (bytes > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez a sablon túl nagy egy másolathoz.");
+        const origins = hasAbsoluteMediaLibraryUrl(document) ? await mediaUrlOrigins(env, siteId, url.origin) : new Set<string>();
+        if (!origins || await validatePublicationAssets(env.DB, siteId, document, origins)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon archivált vagy másik webhelyhez tartozó médiafájlt használ.");
+        if (await validatePublicationForms(env.DB, siteId, document, sourcePageId)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon archivált vagy másik webhelyhez tartozó űrlapot használ.");
+        const id = crypto.randomUUID(), now = new Date().toISOString(), fence = tenantMutationFence(siteId,grant.user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
+        const newSnapshot = JSON.stringify({ siteId, templateVersion: 1, schemaVersion: document.schemaVersion, document });
+        let result;
+        try {
+          result = await env.DB.batch([
+            env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at)
+              SELECT ?,?,?,'user',?,?,?,1,1,?,?,?,?,?,?
+              WHERE ${fence.sql}
+                AND EXISTS(SELECT 1 FROM editor_templates WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND (visibility_scope='site' OR owner_user_id=?))
+                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=? AND archived_at IS NULL)<?
+                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=?)<?`)
+              .bind(id,siteId,grant.user.id,String(body.name).trim(),current.description,current.category,document.schemaVersion,newSnapshot,grant.user.id,grant.user.id,now,now,...fence.args,current.id,siteId,current.revision,grant.user.id,siteId,grant.user.id,MAX_ACTIVE,siteId,grant.user.id,MAX_TOTAL),
+            audit(env,grant.user.id,"duplicate",id,siteId,1)
+          ]);
+        } catch (cause) {
+          if (String(cause).includes("idx_editor_templates_") && String(cause).includes("name")) return error("TEMPLATE_NAME_EXISTS", 409, "A saját sablonjaid között már van aktív sablon ilyen névvel.");
+          throw cause;
+        }
+        if (Number(result[0]?.meta?.changes || 0) !== 1) {
+          if (!await hasEditorGrant(env,siteId,grant.user.id)) return error("SITE_ACCESS_DENIED",403,"A webhelyhez tartozó jogosultság időközben megszűnt.");
+          const latest = await templateRow(env,siteId,current.id,grant.user.id);
+          if (!latest) return notFound();
+          if (latest.revision !== current.revision) return conflict();
+          return error("TEMPLATE_LIBRARY_LIMIT",409,"A saját sablonkönyvtár elérte a korlátját.");
+        }
+        return ok({ id, sourceId: current.id, siteId, visibilityScope: "user", name: String(body.name).trim(), templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
+      }
       const revision = current.revision + 1, now = new Date().toISOString();
       if (action === "rename" && !isName(body.name)) return error("INVALID_TEMPLATE_NAME", 400);
       if (action === "update") {

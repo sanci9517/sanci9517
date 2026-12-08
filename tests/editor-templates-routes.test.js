@@ -109,6 +109,29 @@ test("template refresh replaces only the saved snapshot with revision CAS and sa
  assert.equal(db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json,JSON.stringify(source),"refresh snapshots a saved source page but does not mutate that page");
 });
 
+test("site-shared templates duplicate into a private, version-one snapshot for the current member only",async t=>{
+ const {request,db}=await fixture(t);
+ const shared=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Csapatminta",description:"Első alkotó",category:"creator",visibilityScope:"site"}}));
+ const sourceBefore=await data(await request({query:{id:shared.id}}));
+ const copied=await data(await request({user:"charlie",method:"POST",body:{action:"duplicate",id:shared.id,expectedRevision:shared.revision,name:"Saját kezdőlap"}}));
+ assert.deepEqual({siteId:copied.siteId,sourceId:copied.sourceId,visibilityScope:copied.visibilityScope,name:copied.name,templateVersion:copied.templateVersion,revision:copied.revision},{siteId:"site-a",sourceId:shared.id,visibilityScope:"user",name:"Saját kezdőlap",templateVersion:1,revision:1});
+ assert.notEqual(copied.id,shared.id,"a duplicate has its own immutable resource identity");
+ const memberList=await data(await request({user:"charlie"}));
+ assert.deepEqual(new Set(memberList.items.map(item=>item.id)),new Set([shared.id,copied.id]),"the member sees the explicitly shared source and their private copy");
+ const sourceAfter=await data(await request({query:{id:shared.id}}));
+ const copyDetail=await data(await request({user:"charlie",query:{id:copied.id}}));
+ assert.deepEqual(sourceAfter,sourceBefore,"copying never updates the original site-shared template");
+ assert.deepEqual(copyDetail.document,sourceBefore.document,"the same-site copy retains its valid Page Model dependencies");
+ await reject(await request({user:"alice",query:{id:copied.id}}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({siteId:"site-b",user:"bob",method:"POST",body:{action:"duplicate",id:shared.id,expectedRevision:shared.revision,name:"Másik webhely másolata"}}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({user:"charlie",method:"POST",body:{action:"duplicate",id:shared.id,expectedRevision:shared.revision,name:"Saját kezdőlap"}}),409,"TEMPLATE_NAME_EXISTS");
+ await data(await request({method:"POST",body:{action:"update",id:shared.id,expectedRevision:shared.revision,sourcePageId:uuidA}}));
+ await reject(await request({user:"charlie",method:"POST",body:{action:"duplicate",id:shared.id,expectedRevision:shared.revision,name:"Stale copy"}}),409,"TEMPLATE_REVISION_CONFLICT");
+ assert.deepEqual(db.prepare("SELECT action,entity_id FROM audit_log ORDER BY rowid").all().map(row=>row.action),["editor-template.create","editor-template.duplicate","editor-template.update"]);
+ assert.equal(db.prepare("SELECT visibility_scope FROM editor_templates WHERE id=?").get(copied.id).visibility_scope,"user");
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-b'").get().n,0,"cross-site IDs cannot copy or expose the source template");
+});
+
 test("the first creator's default-site template writes recheck membership inside the atomic D1 batch",async t=>{
  const {request,db,revokeBeforeNextBatch}=await fixture(t);
  revokeBeforeNextBatch();

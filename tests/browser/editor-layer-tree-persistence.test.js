@@ -157,7 +157,9 @@ test('layer-tree account persistence enforces its bounded collapsed-node prefere
   await page.locator(`.layer-row[data-node-id="${next.id}"]`).focus();
   await page.keyboard.press('ArrowLeft');
   assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th keyboard collapse stays expanded instead of creating a preference payload rejected by the server');
-  await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('Legfeljebb 96'));
+  await page.waitForFunction(()=>document.querySelector('#layerTreeViewStatus')?.textContent?.includes('Legfeljebb 96'));
+  await delay(350);
+  assert.match(await page.locator('#layerTreeViewStatus').textContent(),/Legfeljebb 96/,'a completed preference sync must not overwrite the limit explanation beside the layer controls');
   await page.getByRole('button',{name:'Fő ágak összecsukása'}).click();
   assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','bulk collapse must reject an over-budget change atomically');
   assert.match(await page.locator('#layerTreeViewStatus').textContent(),/Legfeljebb 96/);

@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D / EDT-041",
+  "captured_at": "2026-12-08T10:09:56Z",
+  "change_kind": "runtime feature and regression repair",
+  "summary": "A site-shared saved Editor template can now be copied into the current member’s private library without mutating the shared source, another tenant, the current page draft, or the published site.",
+  "runtime_files": [
+    "src/routes/admin/editor-templates.ts",
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html"
+  ],
+  "test_and_traceability_files": [
+    "tests/editor-templates-routes.test.js",
+    "tests/browser/editor-template-start.test.js",
+    "tests/browser/editor-layer-tree-persistence.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "scripts/build-feature-traceability.py",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "behavior": [
+    "Duplicate requires the authenticated same-site Editor grant, expected owner/site context, an accessible source ID, exact source revision and a validated user name.",
+    "The saved snapshot is structurally validated; reserved SANCI public route/global shell metadata is removed; media and form references must remain valid in the same site.",
+    "A membership-fenced atomic D1 insert creates a new private owner-scoped item at revision/template version 1 and audits the action; active/total library bounds and source revision are checked.",
+    "The source snapshot and its revision remain unchanged. Other users cannot read the private copy and other sites cannot copy or inspect the source.",
+    "The Editor UI asks for a copy name, validates the response, refreshes the template list and explicitly reports that the original and published site did not change. Save and Publish are not called.",
+    "A prior layer-collapse limit message is now emitted in the layer-tree status area, where delayed account-preference synchronization cannot overwrite it."
+  ],
+  "local_checks": {
+    "npm_run_test_editor": "PASS: template route/migration file tests 2/2; account preference route tests 15/15; Linux subreaper tests 4/4; Editor unit and contract files 61/61.",
+    "template_copy_chromium": "PASS: tests/browser/editor-template-start.test.js 1/1 after request-name and source-immutability regressions were corrected.",
+    "layer_limit_chromium": "PASS: tests/browser/editor-layer-tree-persistence.test.js 11/11; delayed preference sync leaves the limit explanation visible.",
+    "typecheck_and_source_syntax": "PASS: npm run typecheck; node --check public/editor-v2/app.js.",
+    "asset_cache_contract": "PASS: tests/editor-public-asset-cache-bust.test.js after token update.",
+    "plan_and_source_inventory": "PASS: canonical plan one 13-file master, 396 source mappings, plan contract 17/17, active cursor audit; all acceptance remains NOT_CERTIFIED.",
+    "migration_safety_gate": "PASS: deploy:safe does not apply D1 migrations; 0070 remains pinned and 0071 remains review-only.",
+    "wrangler_dry_run": "PASS, exit 0: Wrangler 4.130.0 read 490 assets, total upload 2540.04 KiB / gzip 546.75 KiB, ended at --dry-run: exiting now; no deployment. Its optional log could not be written under the runner’s read-only /home/agent.",
+    "git_diff_check": "PASS: git diff --check."
+  },
+  "production_d1_preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "mode": "Cloudflare D1 REST query API; SELECT statements only",
+    "queries": [
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 10",
+      "SELECT COUNT(*) AS template_rows FROM editor_templates",
+      "SELECT name,sql FROM sqlite_master WHERE type='table' AND name='editor_templates'"
+    ],
+    "latest_migration": "0070_twitch_managed_viewer_rewards.sql",
+    "editor_templates_table": "present; 0066_editor_site_template_library.sql applied at 2026-12-07 17:53:17 UTC",
+    "template_rows": 0,
+    "rows_read": 527,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration_needed": false
+  },
+  "observed_free_usage": {
+    "cloudflare_build_minutes_limit_reached": false,
+    "build_minutes_refresh_on": "2026-12-31T23:59:59.999Z",
+    "daily_account_usage_utc": {
+      "d1_rows_read": 55369,
+      "d1_rows_written": 1261,
+      "worker_requests": 2964,
+      "worker_errors": 0
+    },
+    "d1_storage_bytes_total": 14782464,
+    "published_included_limits": {
+      "d1_rows_read_per_day": 5000000,
+      "d1_rows_written_per_day": 100000,
+      "d1_total_storage_bytes": 5368709120,
+      "worker_requests_per_day": 100000
+    },
+    "interpretation": "Observed usage is below documented included limits and Build minutes remain available. No paid plan upgrade/service was used; invoice-level billing remains outside this read-only scope."
+  },
+  "release_state": {
+    "branch": "v2/foundation",
+    "base_commit": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
+    "runtime_commit": "PENDING",
+    "exact_sha_github_ci": "PENDING",
+    "worker_build": "PENDING",
+    "worker_deployment": "PENDING",
+    "latest_prechange_deployment": "1595548d-aad7-476d-acf0-e411c977627c",
+    "latest_prechange_worker_version": "1dff9cc8-c9cf-458c-8627-e5c0cd8be6a0",
+    "latest_prechange_worker_traffic": "100%",
+    "production_health_after_release": "PENDING",
+    "changed_public_asset_hashes_after_release": "PENDING"
+  },
+  "data_safety": {
+    "production_d1_mutation": false,
+    "production_r2_operation": false,
+    "new_paid_service_or_upgrade": false,
+    "new_cost_huf": 0
+  },
+  "acceptance": {
+    "edt_041_private_copy_slice": "IMPLEMENTED; exact-SHA hosted CI and production rollout pending",
+    "multi_user_template_acceptance": "PARTIAL; automated two-member same-site/private-copy and cross-site rejection covered, full two-account platform acceptance remains open",
+    "d06": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "PRESERVED"
+  }
+}

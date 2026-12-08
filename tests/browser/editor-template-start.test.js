@@ -23,7 +23,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const originalPublishedBytes = JSON.stringify(original);
   const documents = new Map([[originalId, original]]),publishedDocuments=new Map([[originalId,structuredClone(original)]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
-  const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [];
+  const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [], templateResponses=[];
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
   let failArchivedTemplateList=false;
   let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
@@ -45,6 +45,12 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       if(body.action!=='create'){
         const item=savedTemplates.get(body.id);if(!item)return json({ok:false,error:{code:'TEMPLATE_NOT_FOUND'}},404);
         if(item.revision!==body.expectedRevision)return json({ok:false,error:{code:'TEMPLATE_REVISION_CONFLICT',message:'stale'}},409);
+        if(body.action==='duplicate'){
+          const id='c82d64c6-595f-4d7b-b1b3-5fc08a7b0ce7',now=new Date().toISOString();
+          const copy={...item,id,visibilityScope:'user',name:body.name,templateVersion:1,revision:1,createdAt:now,updatedAt:now,archivedAt:null};
+          savedTemplates.set(id,copy);savedTemplateDocuments.set(id,structuredClone(savedTemplateDocuments.get(item.id)));
+          const response={ok:true,data:{id,sourceId:item.id,siteId:copy.siteId,visibilityScope:copy.visibilityScope,name:copy.name,templateVersion:1,revision:1,schemaVersion:copy.schemaVersion,createdAt:now,updatedAt:now,archivedAt:null}};templateResponses.push(response.data);return json(response);
+        }
         item.revision++;
         if(body.action==='rename')item.name=body.name;
         if(body.action==='archive')item.archivedAt=new Date().toISOString();
@@ -300,7 +306,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent==='Nincs archivált sablon.');
   assert.equal(await editor.locator('#editorTemplateManagementError').isVisible(),false,'retry clears the previous archive error');
   await editor.locator('#toggleArchivedEditorTemplates').click();
-  const managedTemplate=editor.locator('#editorTemplateManagementList li');
+  let managedTemplate=editor.locator('#editorTemplateManagementList li').filter({hasText:'Közös creator sablon'});
   assert.match(await managedTemplate.innerText(),/Webhelyi megosztás/);
   editor.once('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');assert.match(dialog.message(),/publikált webhely nem változik/);await dialog.accept()});
   await managedTemplate.getByRole('button',{name:'Közös creator sablon frissítése az aktuális mentett oldalból'}).click();
@@ -309,11 +315,25 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
     {action:'update',revision:1,owner:'alice',site:'site-default',source:originalId});
   assert.equal(savedTemplates.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3').templateVersion,2);
   assert.equal(editorWrites.length,0,'template versioning does not Save or Publish the current page');
+  const sourceRevisionBeforeCopy=savedTemplates.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3').revision;
+  await managedTemplate.getByRole('button',{name:'Közös creator sablon saját másolat készítése'}).click();
+  await managedTemplate.locator('.editor-template-rename-form input').fill('Az én creator kezdőlapom');
+  await managedTemplate.getByRole('button',{name:'Másolat mentése'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('Elkészült a saját, privát sablonmásolat')||document.querySelector('#editorTemplateManagementError')?.hidden===false);
+  assert.equal(await editor.locator('#editorTemplateManagementError').isVisible(),false,`template copy failed: ${await editor.locator('#editorTemplateManagementError').textContent()}; request ${JSON.stringify(templateWrites.at(-1))}; response ${JSON.stringify(templateResponses.at(-1))}`);
+  assert.deepEqual({action:templateWrites[2].action,source:templateWrites[2].id,revision:templateWrites[2].expectedRevision,name:templateWrites[2].name,owner:templateWrites[2].expectedOwnerId,site:templateWrites[2].expectedSiteId},
+    {action:'duplicate',source:'a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',revision:2,name:'Az én creator kezdőlapom',owner:'alice',site:'site-default'});
+  const privateCopy=savedTemplates.get('c82d64c6-595f-4d7b-b1b3-5fc08a7b0ce7');
+  assert.deepEqual({visibilityScope:privateCopy.visibilityScope,templateVersion:privateCopy.templateVersion,revision:privateCopy.revision},{visibilityScope:'user',templateVersion:1,revision:1});
+  assert.equal(savedTemplates.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3').revision,sourceRevisionBeforeCopy,'copying leaves the shared template revision unchanged');
+  assert.equal(editorWrites.length,0,'template duplication never saves or publishes the current page');
+  managedTemplate=editor.locator('#editorTemplateManagementList li').filter({hasText:'Közös creator sablon'});
   await managedTemplate.getByRole('button',{name:'Közös creator sablon átnevezése'}).click();
   await managedTemplate.locator('.editor-template-rename-form input').fill('Creator indulósablon');
   await managedTemplate.getByRole('button',{name:'Név mentése'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon neve elmentve'));
-  assert.deepEqual({action:templateWrites[2].action,revision:templateWrites[2].expectedRevision,owner:templateWrites[2].expectedOwnerId,site:templateWrites[2].expectedSiteId,name:templateWrites[2].name},{action:'rename',revision:2,owner:'alice',site:'site-default',name:'Creator indulósablon'});
+  assert.deepEqual({action:templateWrites[3].action,revision:templateWrites[3].expectedRevision,owner:templateWrites[3].expectedOwnerId,site:templateWrites[3].expectedSiteId,name:templateWrites[3].name},{action:'rename',revision:2,owner:'alice',site:'site-default',name:'Creator indulósablon'});
+  managedTemplate=editor.locator('#editorTemplateManagementList li').filter({hasText:'Creator indulósablon'});
   editor.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept()});
   await managedTemplate.getByRole('button',{name:'Creator indulósablon archiválása'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('archívumba került'));
