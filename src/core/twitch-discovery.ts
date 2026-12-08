@@ -362,6 +362,8 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
 export const TWITCH_TENANT_CATALOG_SCOPES=Object.freeze({
   "content-labels":null,
   cheermotes:null,
+  "global-emotes":null,
+  "global-badges":null,
   "followed-channels":"user:read:follows",
   "followed-streams":"user:read:follows"
 } as const);
@@ -378,6 +380,25 @@ export async function readTwitchTenantCatalog(input:{clientId:string;accessToken
   if(result.nextCursor!==null&&result.nextCursor===selected.cursor)return invalidResponse();
   const unique=new Set<string>();
   const check=(key:string)=>{if(unique.has(key))return invalidResponse();unique.add(key);};
+  // Global chat assets are a text-only reference, not a way to trigger remote
+  // image/link loads or infer the user's chat permissions. Limit cumulative
+  // badge versions as well as sets to bound this unpaginated catalog.
+  if(selected.kind==="global-emotes")return {nextCursor:null,items:result.items.map(row=>{
+    check("emote:"+String(row.id));
+    return {id:row.id,name:row.name,formats:row.formats};
+  })};
+  if(selected.kind==="global-badges"){
+    let versionCount=0;
+    return {nextCursor:null,items:result.items.map(row=>{
+      check("badge:"+String(row.setId));const seen=new Set<string>();
+      const versions=array(row.versions,MAX_ROWS).map(value=>{
+        const v=record(value),versionId=str(v.id,128);
+        if(++versionCount>MAX_ROWS||seen.has(versionId))return invalidResponse();
+        seen.add(versionId);return {id:versionId,title:str(v.title,256,true)};
+      });
+      return {setId:row.setId,versions};
+    })};
+  }
   if(selected.kind==="cheermotes"){
     // Text-only creator reference. Never expose image URLs or display_only
     // resources, and do not infer eligibility or initiate a Bits transaction.

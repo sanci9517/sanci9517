@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {register} from 'node:module';
+import {chromium} from 'playwright';
+import {mountCommunityQueueAuthoring} from '../../public/admin-chatbot-community.js';
+register(new URL('../ts-extension-loader.mjs',import.meta.url));
+const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
+const target=(suffix,version=suffix)=>({source:'stored_community_target',providerVerified:false,code:'target_found',runtimeFlags:{position:false,join:false,leave:false},target:{channelId:'100',roundId:'round-'+suffix,title:'Own '+suffix+' <img src=bad>',openedAtMs:10,deadlineAtMs:20,capacity:10,requiredRole:'subscriber',bindingVersion:version.repeat(64)}});
+class Node{
+ constructor(tag){this.tag=tag;this.text='';this.children=[];this.handlers={};this.parentNode=null;this.value='';this.disabled=false;this.checked=false;this.attributes={};}
+ set textContent(v){this.text=String(v);this.children=[];}get textContent(){return this.text+this.children.map(n=>n.textContent).join('');}
+ append(...nodes){for(const node of nodes){node.parentNode=this;this.children.push(node);}}
+ insertBefore(node,ref){const i=this.children.indexOf(ref);node.parentNode=this;if(i<0)this.children.push(node);else this.children.splice(i,0,node);}
+ replaceChildren(...nodes){for(const node of this.children)node.parentNode=null;this.children=[];this.append(...nodes);}
+ get nextSibling(){return this.parentNode?.children[this.parentNode.children.indexOf(this)+1]??null;}
+ addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);}setAttribute(k,v){this.attributes[k]=v;}
+ async fire(type){for(const fn of this.handlers[type]??[])await fn({target:this});}
+}
+function fake(suffix){
+ const root=new Node('main'),anchor=new Node('details');anchor.id='twitch-starter-panel';root.append(anchor);
+ const walk=n=>[n,...n.children.flatMap(walk)],getId=id=>walk(root).find(n=>n.id===id),button=txt=>walk(root).find(n=>n.tag==='button'&&n.textContent===txt);
+ let projection=target(suffix),draft=structuredClone(emptyDraft),snapshot=JSON.stringify(draft),auth=true,reads=0,applies=0,hold=null;
+ const ui=mountCommunityQueueAuthoring({createElement:tag=>new Node(tag),getElementById:getId},{context:()=>auth?{revision:1,snapshot}:null,readTargets:async()=>{reads++;const p=structuredClone(projection);if(hold)await hold;return p;},apply:d=>{applies++;draft=d;snapshot=JSON.stringify(d);ui.sync();}});
+ const get=async()=>{await button('Saját sor céljának lekérése').fire('click');},preview=async()=>{getId('community-queue-target').value=projection.target.bindingVersion;await getId('community-queue-target').fire('change');await button('Sorparancsok előnézete').fire('click');},apply=async()=>button('Kijelöltek hozzáadása letiltva').fire('click');
+ return{ui,get,preview,apply,root,getId,button,walk,readCount:()=>reads,applyCount:()=>applies,getDraft:()=>draft,changeTarget:v=>{projection=v;},stale:()=>{snapshot+=' ';},revoke:()=>{auth=false;ui.invalidate('Nincs jogosultság.');ui.sync();},hold:v=>{hold=v;}};
+}
+test('community authoring DOM contract: explicit same-target read, stale apply, collisions, revoke and two isolated sites',async()=>{
+ const a=fake('a'),b=fake('b');assert.equal(a.readCount(),0);assert.equal(b.readCount(),0);await a.get();await b.get();await a.preview();await b.preview();assert.match(a.getId('community-queue-target').textContent,/Own a/);assert.doesNotMatch(a.root.textContent,/Own b/);assert.ok(!a.walk(a.root).some(n=>n.tag==='img'));
+ assert.equal(a.getDraft().commands.length,0);await a.apply();assert.equal(a.readCount(),2);assert.equal(a.applyCount(),1);assert.deepEqual(a.getDraft().commands.map(c=>c.actionRef),['position','join','leave'].map(op=>'community.queue.'+op+':100:round-a'));assert.ok(a.getDraft().commands.every(c=>!c.enabled));assert.equal(b.getDraft().commands.length,0);
+ b.changeTarget(target('b','c'));await b.apply();assert.equal(b.getDraft().commands.length,0);assert.match(b.getId('community-queue-status').textContent,/megváltozott/);await b.get();await b.preview();b.stale();await b.apply();assert.equal(b.getDraft().commands.length,0);assert.match(b.getId('community-queue-status').textContent,/megváltozott/);
+ await b.get();await b.preview();let release;const delay=new Promise(r=>release=r);b.hold(delay);const inFlight=b.apply();b.revoke();release();await inFlight;assert.equal(b.applyCount(),0);assert.equal(b.button('Kijelöltek hozzáadása letiltva').disabled,true);assert.doesNotMatch(b.root.textContent,/Own b/);
+});
+const base=new URL('../../public/',import.meta.url);
+async function mount(browser,siteId,tenant,suffix){
+ const page=await browser.newPage({viewport:{width:375,height:900}}),origin='https://'+siteId+'.test',errors=[],requests=[];
+ const compile=(draft,rev)=>{const c=compileDraft(draft,syntheticIdentity(siteId),rev);assert.ok(c.ok,JSON.stringify(c));return c.draft;};
+ let draft=compile({...structuredClone(emptyDraft),commands:[{id:'same-command',trigger:'hello',template:'Own draft '+suffix}]},1),revision=1,currentTarget=target(suffix),deny=false;
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ await page.route('**/*',async route=>{
+  const u=new URL(route.request().url());assert.equal(u.origin,origin);const action=u.pathname.split('/').at(-1);
+  if(u.pathname.startsWith('/api/')){
+   requests.push(action);
+   if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:revision,draft,activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}}});
+   if(action==='community-queue-targets'){assert.equal(route.request().method(),'GET');assert.equal(u.search,'');return route.fulfill(deny?{status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}}:{status:200,json:{ok:true,data:currentTarget}});}
+   assert.equal(action,'save');assert.equal(route.request().method(),'POST');const body=route.request().postDataJSON();assert.equal(body.revision,revision);assert.equal(body.draft.commands[0].id,'same-command');assert.ok(body.draft.commands.slice(1).every(c=>!c.enabled&&c.actionRef.endsWith(':round-'+suffix)));draft=compile(body.draft,++revision);return route.fulfill({status:200,json:{ok:true,data:{draft,revision}}});
+  }
+  const name=u.pathname==='/admin/chatbot'?(tenant?'admin-tenant-chatbot.html':'admin-chatbot.html'):u.pathname.slice(1);
+  const scripts=['admin-chatbot-community.js',...(tenant?['assets/admin-tenant-chatbot.js']:['admin-chatbot.js','admin-chatbot-flow.js','admin-chatbot-controls.js','admin-chatbot-enhancements.js'])];
+  if(name.endsWith('.js')&&!scripts.includes(name))return route.fulfill({status:200,body:'',contentType:'text/javascript'});
+  try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
+ });
+ await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-commands-tab').click();
+ const panel=page.locator('#community-queue-panel');await panel.locator('summary').click();const btn=name=>panel.getByRole('button',{name,exact:true}),local=async()=>JSON.parse(await page.locator('#draft').inputValue()),status=panel.locator('#community-queue-status');
+ const prepare=async()=>{await btn('Saját sor céljának lekérése').click();await panel.locator('#community-queue-target option').nth(1).waitFor({state:'attached'});await panel.locator('#community-queue-target').selectOption({index:1});await btn('Sorparancsok előnézete').click();await panel.locator('#community-queue-results article').nth(2).waitFor({state:'visible'});};
+ const add=()=>btn('Kijelöltek hozzáadása letiltva').click();
+ return{page,panel,btn,local,status,prepare,add,requests,errors,saved:()=>draft,rotate:()=>{currentTarget=target(suffix,'c');},revoke:()=>{deny=true;}};
+}
+test('real mobile community queue authoring: first + second tenant, exact GET target, revalidation, separate save, inert text',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const a=await mount(browser,'site-default',false,'a'),b=await mount(browser,'site-other',true,'b');assert.deepEqual(a.requests,['status']);assert.deepEqual(b.requests,['status']);
+ await a.prepare();await b.prepare();for(const x of [a,b]){assert.equal((await x.local()).commands.length,1);assert.equal(await x.panel.locator('img').count(),0);assert.deepEqual(x.requests,['status','community-queue-targets']);assert.ok(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.doesNotMatch(await a.panel.textContent(),/Own b/);assert.doesNotMatch(await b.panel.textContent(),/Own a/);
+ await a.add();await a.page.waitForFunction(()=>document.getElementById('community-queue-status').textContent.includes('3 letiltott sorparancs hozzáadva.'));assert.equal((await a.local()).commands.length,4);assert.equal(a.saved().commands.length,1);assert.equal((await b.local()).commands.length,1);
+ b.rotate();await b.add();await b.page.waitForFunction(()=>document.getElementById('community-queue-status').textContent.includes('megváltozott'));assert.equal((await b.local()).commands.length,1);await b.prepare();b.revoke();await b.add();await b.page.waitForFunction(()=>document.getElementById('save').disabled);assert.equal(b.saved().commands.length,1);assert.doesNotMatch(await b.panel.textContent(),/Own b/);
+ await a.page.locator('#save').click();await a.page.waitForFunction(()=>!document.getElementById('save').disabled);assert.equal(a.saved().commands.length,4);assert.deepEqual(a.requests,['status','community-queue-targets','community-queue-targets','save']);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
+});

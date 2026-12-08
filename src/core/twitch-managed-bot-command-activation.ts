@@ -189,25 +189,33 @@ async function siteActive(db:DB,siteId:string):Promise<boolean>{
 async function rawRead(db:DB,siteId:string):Promise<ActivationRow|null>{
  return db.prepare("SELECT "+COLS+" FROM twitch_managed_chatbot_command_activations a JOIN sites s ON s.id=a.site_id AND s.status='active' WHERE a.site_id=?").bind(siteId).first<ActivationRow>();
 }
+// Emergency control is independent from draft/config decoding, credentials,
+// provider evidence, and correlation tables. Keep the SELECT minimal: no
+// command text or grant proofs are required to stop this tenant's release.
+type ControlRow=Pick<ActivationRow,"siteId"|"activationVersion"|"draftRevision"|"paused"|"updatedAtMs"|"clientId"|"botUserId"|"callback">;
+async function rawControlRead(db:DB,siteId:string):Promise<ControlRow|null>{
+ const row=await db.prepare(`SELECT a.site_id AS siteId,a.activation_version AS activationVersion,a.draft_revision AS draftRevision,a.paused,a.updated_at_ms AS updatedAtMs,
+ a.client_id AS clientId,a.bot_user_id AS botUserId,a.callback FROM twitch_managed_chatbot_command_activations a JOIN sites s ON s.id=a.site_id AND s.status='active' WHERE a.site_id=?`).bind(siteId).first<ControlRow>();
+ if(row&&(row.siteId!==siteId||!version(row.activationVersion)||!version(row.draftRevision)||(row.paused!==0&&row.paused!==1)||!clock(row.updatedAtMs)))throw Error("INVALID_MANAGED_CONTROL_ROW");
+ return row;
+}
 type DraftRow={draftRevision:number;draftJson:string};
 async function draftRead(db:DB,siteId:string):Promise<DraftRow|null>{
  return db.prepare("SELECT c.draft_revision AS draftRevision,c.draft_json AS draftJson FROM chatbot_configs c JOIN sites s ON s.id=c.site_id AND s.status='active' WHERE c.site_id=?").bind(siteId).first<DraftRow>();
 }
 export type ManagedCommandStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;activationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string;issues:readonly ManagedDraftIssue[]}>;
-const status=(code:string,d:DraftRow|null=null,a:ActivationRow|null=null,active=false,canActivate=false,eligibilityCode=code,issues:readonly ManagedDraftIssue[]=[]):ManagedCommandStatus=>Object.freeze({code,canActivate,eligibilityCode,issues,status:active?"active":a?.paused===1?"paused":"unavailable",active,paused:a?.paused!==0,activationVersion:a?.activationVersion??0,draftRevision:d?.draftRevision??0,activeRevision:a?.draftRevision??null});
+const status=(code:string,d:DraftRow|null=null,a:Pick<ActivationRow,"activationVersion"|"draftRevision"|"paused">|null=null,active=false,canActivate=false,eligibilityCode=code,issues:readonly ManagedDraftIssue[]=[]):ManagedCommandStatus=>Object.freeze({code,canActivate,eligibilityCode,issues,status:active?"active":a?.paused===1?"paused":"unavailable",active,paused:a?.paused!==0,activationVersion:a?.activationVersion??0,draftRevision:d?.draftRevision??0,activeRevision:a?.draftRevision??null});
 /** Stored unpaused is NOT proof of eligibility; stale bindings report active
  * false, while pause remains possible against the persisted version. */
 export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,siteId:string,now=Date.now()):Promise<ManagedCommandStatus>{
  if(!isSiteId(siteId)||!clock(now))return status("invalid");
  if(!managedTenantRuntimeAllowed(env,siteId))return status("disabled");
+ let a:ControlRow|null=null,d:DraftRow|null=null;
  try{
   if(!await siteActive(env.DB,siteId))return status("invalid");
-  const d=await draftRead(env.DB,siteId);
-  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"){
-   const a=env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"?await rawRead(env.DB,siteId):null;
-   return status("disabled",d,a);
-  }
-  const a=await rawRead(env.DB,siteId);
+  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled")a=await rawControlRead(env.DB,siteId);
+  d=await draftRead(env.DB,siteId);
+  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled")return status("disabled",d,a);
   const gate=managedCommandRuntimeAvailability(env);if(gate!=="ready")return status(gate,d,a);
   const current=await readCurrentManagedRegistration(env.DB,siteId);if(!current.ok)return status("storage_unavailable",d,a);
   // Probe the actual correlation tables on the local status path; missing
@@ -229,7 +237,10 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   if(!managedCommandBindingMatches(env,a))return status("connection_changed",d,a,false,eligible,reason,issues);
   const active=!!exact&&exact.activationVersion===a.activationVersion&&exact.draftRevision===a.draftRevision;
   return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason,issues);
- }catch{return status("storage_unavailable");}
+ // The local control tuple was already verified by its independent SELECT.
+ // A broken eligibility read does not prove a running connection, but must
+ // not erase the only version against which the unsafe release can be paused.
+ }catch{return status("storage_unavailable",d,a);}
 }
 export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now(),actor?:ManagedCommandActor):Promise<ManagedCommandStatus>{
  if(!isSiteId(siteId)||!clock(now)||!version(expectedDraftRevision)||!version(expectedActivationVersion,0))return status("invalid");
@@ -306,25 +317,26 @@ export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,e
  try{
   if(!await siteActive(env.DB,siteId))return status("invalid");
   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
-  const d=await draftRead(env.DB,siteId),a=await rawRead(env.DB,siteId);
-  if(!a||a.activationVersion!==expectedActivationVersion||now<a.updatedAtMs)return status("revision_conflict",d,a);
-  if(a.paused===1){
-   const read=await readManagedCommandActivationStatus(env,siteId,now);
-   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
-   // Idempotence is tied to the requested paused version; a newer active
-   // version created between reads is NOT the paused snapshot.
-   return read.paused&&read.activationVersion===expectedActivationVersion
-    ?Object.freeze({...read,code:"paused",status:"paused",active:false,paused:true})
-    :status("revision_conflict",d,await rawRead(env.DB,siteId));
+  const a=await rawControlRead(env.DB,siteId);
+  if(!a||a.activationVersion!==expectedActivationVersion||now<a.updatedAtMs)return status("revision_conflict",null,a);
+  const pausedVersion=a.paused===1?expectedActivationVersion:expectedActivationVersion+1;
+  if(a.paused===0){
+   const authorization=adminFence(env,siteId,actor,actualNow());
+   const changed=await env.DB.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=? AND activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active') AND "+authorization.sql)
+    .bind(now,siteId,expectedActivationVersion,a.updatedAtMs,siteId,...authorization.values).run();
+   if(changed.meta.changes!==1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",null,await rawControlRead(env.DB,siteId)):status("authorization_changed");
   }
-  const authorization=adminFence(env,siteId,actor,actualNow());
-  const changed=await env.DB.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=? AND activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active') AND "+authorization.sql)
-   .bind(now,siteId,expectedActivationVersion,a.updatedAtMs,siteId,...authorization.values).run();
-  if(changed.meta.changes!==1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
-  const read=await readManagedCommandActivationStatus(env,siteId,now);
-  // If another explicit activation raced after the pause, report conflict
-  // rather than pretending the newer snapshot is still paused.
-  return read.paused&&read.activationVersion===expectedActivationVersion+1?Object.freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
+  // Optional local eligibility is informative only; it cannot undo the
+  // pause or hide its durable control state if a correlation/draft read fails.
+  const read=await readManagedCommandActivationStatus(env,siteId,actualNow());
+  const persisted=await rawControlRead(env.DB,siteId);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
+  if(!persisted||persisted.paused!==1||persisted.activationVersion!==pausedVersion||persisted.draftRevision!==a.draftRevision||persisted.updatedAtMs!==(a.paused===1?a.updatedAtMs:now))return status("revision_conflict",null,persisted);
+  // A concurrent newer release is never presented as this request's paused
+  // state. If the optional projection is unavailable, the exact control
+  // tuple alone proves local pause, not provider readiness or reactivation.
+  if(read.paused&&read.activationVersion===pausedVersion&&read.activeRevision===persisted.draftRevision)return Object.freeze({...read,code:"paused",status:"paused",active:false,paused:true});
+  return status("paused",null,persisted,false,false,"storage_unavailable");
  }catch{return status("storage_unavailable");}
 }
 

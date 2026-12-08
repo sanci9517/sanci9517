@@ -19,7 +19,7 @@ const CLIENT="tenant-read-test-client",KEY="test-encryption-key",SECRET="tenant-
 const SCOPES=["channel:manage:broadcast","channel:read:polls","channel:read:predictions","channel:read:redemptions",
  "moderator:read:chat_settings","moderator:read:chatters","channel:read:ads","moderation:read","moderator:read:automod_settings",
  "moderator:read:shield_mode","moderator:read:blocked_terms","moderator:read:unban_requests","channel:read:vips",
- "moderator:read:followers","channel:read:subscriptions","channel:read:goals","user:read:blocked_users"];
+ "moderator:read:followers","channel:read:subscriptions","channel:read:goals","user:read:blocked_users","channel:manage:clips"];
 const READS=["broadcast","schedule","insights?refresh=1","polls","predictions","channel-points","chat-settings","chatters",
  "ads","moderation-bans","moderation-controls","moderation-blocked-terms","unban-requests","channel-roles?kind=moderators","channel-roles?kind=vips","categories?q=test"];
 
@@ -68,11 +68,13 @@ async function fixture(t){
   }
   assert.equal(u.hostname,"api.twitch.tv");assert.equal(method,"GET");assert.equal(init.redirect,"manual");
   const bearer=init.headers.Authorization;
-  if(u.pathname!=="/helix/search/categories"){
+  const globalCatalog=["/helix/chat/emotes/global","/helix/chat/badges/global"].includes(u.pathname),clipLookup=u.pathname==="/helix/clips"&&u.searchParams.has("id");
+  if(u.pathname!=="/helix/search/categories"&&!globalCatalog&&!clipLookup){
    const targetId=u.searchParams.get("broadcaster_id")??u.searchParams.get("user_id");
    assert.equal(targetId,expectedChannel,"provider identity must be derived from this site");
   }
-  if(!["/helix/streams","/helix/videos","/helix/clips"].includes(u.pathname))assert.equal(bearer,"Bearer token-"+expectedChannel);
+  if(u.pathname==="/helix/schedule/icalendar")assert.equal(bearer,undefined);
+  else if(globalCatalog||clipLookup||!["/helix/streams","/helix/videos","/helix/clips"].includes(u.pathname))assert.equal(bearer,"Bearer token-"+expectedChannel);
   if(u.searchParams.has("moderator_id"))assert.equal(u.searchParams.get("moderator_id"),expectedChannel);
   const channel=expectedChannel,title="Title "+channel,empty={data:[],pagination:{}};
   const hook=providerHook;if(hook){providerHook=undefined;hook();}
@@ -86,6 +88,11 @@ async function fixture(t){
    case "/helix/moderation/shield_mode":return Response.json({data:[{is_active:false,last_activated_at:""}]});
    case "/helix/channels/followers":case "/helix/subscriptions":return Response.json({...empty,total:Number(channel)});
    case "/helix/users/blocks":return Response.json({data:[{user_id:"900",user_login:"private_user",display_name:title}],pagination:{}});
+   case "/helix/schedule/icalendar":assert.deepEqual([...u.searchParams.keys()],["broadcaster_id"]);return new Response(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:collision\r\nDTSTAMP:20300101T100000Z\r\nDTSTART:20300101T100000Z\r\nDTEND:20300101T110000Z\r\nSUMMARY:${title}\r\nURL:https://evil.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`,{headers:{"Content-Type":"text/calendar"}});
+   case "/helix/clips":if(clipLookup){assert.deepEqual([...u.searchParams],[ ["id","collision-clip"] ]);return Response.json({data:[{id:"collision-clip",broadcaster_id:foreignResponse?"999":channel}]});}return Response.json(empty);
+   case "/helix/clips/downloads":assert.equal(u.searchParams.get("editor_id"),channel);assert.deepEqual(u.searchParams.getAll("clip_id"),["collision-clip"]);return Response.json({data:[{clip_id:"collision-clip",landscape_download_url:`https://production.assets.clips.twitchcdn.net/${channel}.mp4?sig=fake-${channel}`,portrait_download_url:null}]});
+   case "/helix/chat/emotes/global":assert.equal(u.search,"");return Response.json({data:[{id:"same-emote",name:title,format:["static"],theme_mode:["dark"],scale:["1.0"],secret:"never"}]});
+   case "/helix/chat/badges/global":assert.equal(u.search,"");return Response.json({data:[{set_id:"same-badge",versions:[{id:"1",title,image_url_2x:"https://static-cdn.jtvnw.net/badges/v1/same/2",secret:"never"}]}]});
    default:return Response.json(empty);
   }
  };
@@ -176,4 +183,25 @@ test("existing extra GETs use the same exact read fence without widening their t
  const changed=await encryptTwitchToken(KEY,"new-token");
  f.onProvider(()=>f.db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=? WHERE site_id=?").run(changed.ciphertext,changed.iv,B));
  await payload(await f.route(action),409);
+});
+test("secondary catalog, calendar and clip reads use current tenant grant, exact target and bounded projection",async t=>{
+ const f=await fixture(t);f.env.TWITCH_TENANT_MANAGEMENT_READ_READY="enabled";
+ const routes=["account-read?kind=icalendar","account-read?kind=clip-download&query=collision-clip","catalog-read?kind=global-emotes","catalog-read?kind=global-badges"];
+ for(const path of routes)await payload(await f.route(path,{site:A,actor:"a"}),403);
+ assert.equal(f.calls.length,0);f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY="enabled";
+ for(const [site,actor,channel] of [[A,"a","100"],[B,"b","101"]]){
+  const opts={site,actor};const cal=(await payload(await f.route(routes[0],opts),200)).data;
+  assert.equal(cal.nextCursor,null);assert.match(cal.items[0].calendar,new RegExp(`SUMMARY:Title ${channel}`));assert.doesNotMatch(cal.items[0].calendar,/evil\.test|URL:/);assert.match(cal.items[0].filename,/\.ics$/u);
+  const clip=(await payload(await f.route(routes[1],opts),200)).data;assert.deepEqual(clip,{items:[{clipId:"collision-clip",landscapeDownloadUrl:`https://production.assets.clips.twitchcdn.net/${channel}.mp4?sig=fake-${channel}`,portraitDownloadUrl:null}],nextCursor:null});
+  assert.deepEqual((await payload(await f.route(routes[2],opts),200)).data,{items:[{id:"same-emote",name:"Title "+channel,formats:["static"]}],nextCursor:null});
+  assert.deepEqual((await payload(await f.route(routes[3],opts),200)).data,{items:[{setId:"same-badge",versions:[{id:"1",title:"Title "+channel}]}],nextCursor:null});
+ }
+ let before=f.calls.length;for(const path of routes){await payload(await f.route(path,{actor:"a"}),401);await payload(await f.route(path,{actor:"viewer"}),403);}
+ assert.equal(f.calls.length,before);
+ f.db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run(JSON.stringify(SCOPES.filter(s=>s!=="channel:manage:clips")),B);await payload(await f.route(routes[1]),403);assert.equal(f.calls.length,before);
+ f.db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?").run(JSON.stringify(SCOPES),B);
+ f.foreign(true);assert.deepEqual((await payload(await f.route(routes[1]),200)).data,{items:[],nextCursor:null});assert.equal(f.calls.length,before+1);f.foreign(false);
+ before=f.calls.length;f.onProvider(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await payload(await f.route(routes[1]),403);assert.equal(f.calls.length,before+1,"revocation after ownership proof prevents download URL request");
+ f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
+ for(const path of [routes[0],routes[2],routes[3]]){f.onProvider(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await payload(await f.route(path),403);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");}
 });

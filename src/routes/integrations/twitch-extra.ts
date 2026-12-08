@@ -16,11 +16,11 @@ import { normalizeTwitchShoutoutLogin, normalizeTwitchShoutoutTarget, readTwitch
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchTenantCatalog, normalizeTwitchTenantCatalogQuery, TWITCH_TENANT_CATALOG_SCOPES, readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES, readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
 import { executeTwitchConfirmedRaid, normalizeTwitchConfirmedRaidAction, TWITCH_RAID_SCOPE, readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
-import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWriteAllowed, twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
+import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWriteAllowed, twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed, twitchTenantManagementModerationWriteAllowed } from '../../core/tenant-admin-boundary.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'catalog-read', 'moderated-channels', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'catalog-read', 'moderated-channels', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -207,6 +207,48 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     // Exactly one normalized sample, own server-derived broadcaster, generated
     // provider correlation ID and boolean projection. No audit or write capability.
     invoke=ctx=>checkTwitchAutoModStatus({...ctx,message});
+  } else if(route === 'suspicious-status'){
+    // Narrow, manual own-channel moderation, separate from the legacy API.
+    // A public exact-login lookup is not evidence of chat presence, current
+    // suspicious status or provider eligibility. The provider decides those.
+    const stage=()=>twitchTenantManagementExtraReadAllowed(env,access.siteId)&&twitchTenantManagementModerationWriteAllowed(env,access.siteId);
+    if(!stage())return error('SITE_FEATURE_UNAVAILABLE',403);
+    const requireStage=()=>{if(!stage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+    const guardedContext=(ctx:Context):Context=>({...ctx,
+      beforeProviderRead:async()=>{requireStage();await ctx.beforeProviderRead?.();requireStage();},
+      beforeProviderWrite:async()=>{requireStage();await ctx.beforeProviderWrite?.();requireStage();}
+    });
+    scopes=[TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE];
+    if(method==='GET'){
+      const targetLogin=normalizeTwitchShoutoutLogin(query);
+      if(kind!=='target'||!targetLogin||cursor!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      invoke=async ctx=>{
+        const target=await readTwitchShoutoutTarget({...guardedContext(ctx),targetLogin});
+        requireStage();
+        return target;
+      };
+    }else{
+      if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+      const targetLogin=normalizeTwitchShoutoutLogin(body!.targetLogin);
+      const targetId=normalizeTwitchSuspiciousUserId(body!.targetUserId);
+      const status=normalizeTwitchSuspiciousStatus(body!.status);
+      if(!expectedBroadcasterId||body!.action!=='suspicious-status'||!only(body!,['action','targetLogin','targetUserId','status','confirmed'])||!targetLogin||!targetId||!status)
+        return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      intent='moderation.suspicious_status';
+      invoke=async ctx=>{
+        const guarded=guardedContext(ctx);
+        const current=await readTwitchShoutoutTarget({...guarded,targetLogin});
+        if(!current||current.id!==targetId||await readTwitchSharedChatSession(guarded))
+          throw Error('TWITCH_SUSPICIOUS_STATUS_PRECONDITION_FAILED');
+        requireStage();
+        // Twitch binds both broadcaster and moderator to the active site's
+        // own OAuth identity. Never send a caller-supplied actor or foreign
+        // channel, infer a sanction from bot data, or retry an uncertain call.
+        const result=await setTwitchSuspiciousStatus({...guarded,moderatorId:ctx.broadcasterId,userId:current.id,status});
+        if(!stage())throw Error('TWITCH_MODERATION_EXTRA_RESULT_UNCONFIRMED');
+        return result;
+      };
+    }
   } else if(route === 'shoutout'){
     if(!twitchTenantManagementExtraReadAllowed(env,access.siteId)||!twitchTenantManagementChatWriteAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
     scopes=[TWITCH_SHOUTOUT_SCOPE];
@@ -400,21 +442,29 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       return result;
     };
   } else if (route === 'account-read') {
-    // Secondary tenant read stage. Never expose the broad legacy account-tools
-    // surface (manual ID filters, clip downloads or account mutations).
+    // Secondary tenant read stage. One exact own clip ID is independently
+    // checked at Helix before temporary URLs are issued. Calendar identity is
+    // always derived server-side. No arbitrary filters/batch/write admission.
     if (!twitchTenantManagementExtraReadAllowed(env,access.siteId)) return error('SITE_FEATURE_UNAVAILABLE',403);
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED',405);
-    if ((kind !== 'markers' && kind !== 'blocked-users') || query !== undefined ||
-        (cursor !== undefined && (!cursor.length || cursor.length > 4096 || /[\u0000-\u001f\u007f]/u.test(cursor)))) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
-    scopes = TWITCH_ACCOUNT_READ_SCOPES[kind];
     const requireStage=()=>{if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
-    invoke = async ctx=>{
-      const result=await readTwitchAccountTools({...ctx,kind,cursor,beforeProviderRead:async()=>{
-        requireStage();await ctx.beforeProviderRead?.();requireStage();
-      }});
-      requireStage();
-      return result;
-    };
+    if(kind==='icalendar'){
+      if(query!==undefined||cursor!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      invoke=async ctx=>{
+        const calendar=await readTwitchChannelICalendar({broadcasterId:ctx.broadcasterId,beforeProviderRead:async()=>{requireStage();await ctx.beforeProviderRead?.();requireStage();}});
+        requireStage();return {items:[calendar],nextCursor:null};
+      };
+    }else{
+      if(kind==='clip-download'){
+        if(cursor!==undefined||!normalizeTwitchClipDownloadIds(kind,query))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      }else if((kind!=='markers'&&kind!=='blocked-users')||query!==undefined||
+        (cursor!==undefined&&(!cursor.length||cursor.length>4096||/[\u0000-\u001f\u007f]/u.test(cursor))))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+      scopes=TWITCH_ACCOUNT_READ_SCOPES[kind];
+      invoke=async ctx=>{
+        const result=await readTwitchAccountTools({...ctx,kind,query,cursor,beforeProviderRead:async()=>{requireStage();await ctx.beforeProviderRead?.();requireStage();}});
+        requireStage();return result;
+      };
+    }
   } else if (route === 'account-tools') {
     if (method === 'GET') {
       if (kind === 'icalendar') {
@@ -566,6 +616,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_RAID_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SHOUTOUT_PRECONDITION_FAILED')return error(code,409);
+    if(code==='TWITCH_SUSPICIOUS_STATUS_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_CHAT_DELETE_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_PINNED_CHAT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);

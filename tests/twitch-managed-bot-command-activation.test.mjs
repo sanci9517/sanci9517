@@ -131,6 +131,35 @@ test("pause is explicit and independent of current grants; reactivation requires
  assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a),cmd(a),now+6100)).ok,false);
  assert.equal(count(f.calls,"read"),2);
 });
+test("emergency pause keeps exact local control when draft and correlation evidence are unavailable",async t=>{
+ const f=await ready(t);await activate(f);
+ const rawDB=f.env.DB,beforeCalls=f.calls.length,beforeWrites=f.writes.length,at=now+5000;
+ let failDraft=false,failProof=true;
+ f.env.DB={prepare(sql){
+  if(failDraft&&sql.startsWith("SELECT c.draft_revision AS draftRevision")||failProof&&sql.includes("AS challengeCount"))throw Error("fixture unavailable");
+  return rawDB.prepare(sql);
+ }};
+ for(const draftFailure of [false,true]){
+  failDraft=draftFailure;
+  const local=await readManagedCommandActivationStatus(f.env,SITE,at);
+  assert.equal(local.code,"storage_unavailable");assert.equal(local.canActivate,false);assert.equal(local.active,false);
+  assert.equal(local.paused,false);assert.equal(local.activationVersion,1);assert.equal(local.activeRevision,1);
+  assert.equal(local.draftRevision,draftFailure?0:1);
+  assert.doesNotMatch(JSON.stringify(local),/site-default|sub-1|operator_access|tenant_access|Hello/);
+ }
+ assert.equal(f.writes.length,beforeWrites);assert.equal(f.calls.length,beforeCalls);
+ const paused=await pauseManagedCommands(f.env,SITE,1,at);
+ assert.equal(paused.code,"paused");assert.equal(paused.eligibilityCode,"storage_unavailable");assert.equal(paused.canActivate,false);
+ assert.equal(paused.active,false);assert.equal(paused.paused,true);assert.equal(paused.activationVersion,2);assert.equal(paused.activeRevision,1);
+ assert.deepEqual({...f.sqlite.prepare("SELECT paused,activation_version FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(SITE)},{paused:1,activation_version:2});
+ assert.deepEqual({...f.sqlite.prepare("SELECT active_revision,active_json,paused FROM chatbot_configs WHERE site_id=?").get(SITE)},{active_revision:7,active_json:"private-untouched",paused:0});
+ assert.equal((await pauseManagedCommands(f.env,SITE,1,at+1)).code,"revision_conflict");
+ assert.equal((await pauseManagedCommands(f.env,SITE,2,at+1)).code,"paused");
+ assert.equal(f.writes.length,beforeWrites+1);assert.equal(f.calls.length,beforeCalls);
+ f.env.DB=rawDB;
+ const restored=await readManagedCommandActivationStatus(f.env,SITE,at+2);
+ assert.equal(restored.active,false);assert.equal(restored.paused,true);assert.equal(restored.activationVersion,2);assert.equal(restored.canActivate,true);
+});
 test("unsupported enabled draft features fail before provider reconciliation; no implicit functionality",async t=>{
  const f=await ready(t),initial=f.calls.length;
  for(const raw of [
@@ -465,7 +494,20 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,ar.reservation,at+1),true);
  assert.equal(await finalizeManagedCommandSend(f.env.DB,ar.reservation,"sent",at+2),true);
  assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-a",sessionHash:"hash-a"})).code,"authorization_changed");
- assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-b",sessionHash:"hash-b"})).code,"paused");
+ const rawDB=f.env.DB;
+ // Only the second tenant's draft becomes unreadable; the first tenant's
+ // release remains eligible. The second site's exact pause still works.
+ f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith("SELECT c.draft_revision AS draftRevision"))return stmt;
+  return {...stmt,bind(...args){if(args[0]==="other")throw Error("second tenant draft unavailable");return stmt.bind(...args);}};
+ }};
+ const degraded=await readManagedCommandActivationStatus(f.env,"other",at+3);
+ assert.equal(degraded.code,"storage_unavailable");assert.equal(degraded.active,false);assert.equal(degraded.canActivate,false);assert.equal(degraded.paused,false);assert.equal(degraded.activationVersion,1);
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+3)).active,true);
+ assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-a",sessionHash:"hash-a"})).code,"authorization_changed");
+ const paused=await pauseManagedCommands(f.env,"other",1,at+3,{userId:"admin-b",sessionHash:"hash-b"});
+ assert.equal(paused.code,"paused");assert.equal(paused.eligibilityCode,"storage_unavailable");assert.equal(paused.canActivate,false);
+ assert.equal(f.calls.length,providerCalls);
+ f.env.DB=rawDB;
  assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b,br.reservation,at+4),false);
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+5)).active,true);
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+5)).paused,true);
@@ -629,9 +671,13 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
  assert.equal((await readManagedTimerStatus(f.env,SITE,at)).active,true);
  // If the CAS committed while authorized, later logout must not roll it
  // back or report the now-private release metadata to that old browser.
- f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
+ f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);
+  if(sql.startsWith("SELECT c.draft_revision AS draftRevision"))return {...stmt,bind(...args){if(args[0]==="other")throw Error("second site's draft unavailable");return stmt.bind(...args);}};
+  if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
   return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{const result=await bound.run();f.sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(secondHash);return result;}};}};
  }};
+ response=await get(secondToken,secondOrigin,"other");assert.equal(response.status,200);const degradedStatus=await response.json();
+ assert.equal(degradedStatus.code,"storage_unavailable");assert.equal(degradedStatus.activationVersion,1);assert.equal(degradedStatus.paused,false);assert.equal(degradedStatus.active,false);assert.equal(degradedStatus.canActivate,false);
  at+=1000;response=await request(secondOrigin,"other",secondToken,{confirm:true,action:"pause",expectedActivationVersion:1});
  assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"authorization_changed"});f.env.DB=rawDB;
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at)).paused,true);

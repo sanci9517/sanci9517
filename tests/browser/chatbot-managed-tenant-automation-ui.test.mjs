@@ -60,7 +60,7 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=3')";assert.ok(source.includes(approvedImport));
+ const approvedImport="import('/admin-chatbot-import.js?v=4')";assert.ok(source.includes(approvedImport));
  const approvedArguments="import('/admin-chatbot-arguments.js?v=1')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=1')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
@@ -167,7 +167,7 @@ test('tenant import: local preview in two independent authenticated workspaces, 
     throw Error('Unexpected API '+action);
    }
    const name=u.pathname==='/admin/chatbot'?'admin-tenant-chatbot.html':u.pathname.slice(1);
-   if(name.endsWith('.js')&&!['assets/admin-tenant-chatbot.js','admin-chatbot-import.js'].includes(name))return route.fulfill({status:200,body:'',contentType:'text/javascript'});
+   if(name.endsWith('.js')&&!['assets/admin-tenant-chatbot.js','admin-chatbot-import.js','admin-chatbot-arguments.js'].includes(name))return route.fulfill({status:200,body:'',contentType:'text/javascript'});
    try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
   });
   await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#tenant-command-migration > summary').click();
@@ -335,4 +335,65 @@ test('tenant typed command DOM contract: actual host draft and revision fence, i
  const changed=b.read();changed.commands[0].category='changed';await b.set('draft',JSON.stringify(changed));await two.apply();assert.equal(b.read().commands[0].argumentPolicy,undefined);assert.match(two.root.textContent,/változott/);
  await a.$('save').fire('click');assert.equal(a.s.revision,2);assert.equal(a.s.draft.commands[0].argumentPolicy.fields[0].max,10);assert.deepEqual(a.s.requests,['status','save']);assert.deepEqual(b.s.requests,['status']);
  const old=await editor(b,20);b.s.denied=true;await b.$('reload').fire('click');await old.apply();assert.equal(b.s.draft.commands[0].argumentPolicy,undefined);
+});
+
+
+test('tenant portable v2 DOM contract: exact typed policy survives transfer, two drafts and stale/denied evidence',async()=>{
+ const source=stateFor('typed-source'),target=stateFor('typed-target'),policy={fields:[{kind:'integer',required:true,min:1,max:4},{kind:'choice',required:false,values:['red','blue']}]};
+ for(const [s,cmd] of [[source,{id:'same-id',trigger:'typed',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}],[target,{id:'same-id',trigger:'other',template:'Target only',enabled:false}]]){
+  const c=compileDraft({...s.draft,commands:[cmd]},syntheticIdentity(s.siteId),1);assert.ok(c.ok);s.draft=c.draft;
+ }
+ const a=fixture(source),b=fixture(target);await new Promise(setImmediate);const beforeA=a.read(),beforeB=b.read();
+ await a.$('tenant-portable-export').fire('click');
+ assert.match(a.$('tenant-import-summary').textContent,/V2.*1 átvihető/);
+ const exported=JSON.parse(a.$('tenant-import-results').children.at(-1).children.at(-1).textContent);
+ assert.equal(exported.version,2);assert.deepEqual(exported.commands[0].argumentPolicy,policy);assert.doesNotMatch(JSON.stringify(exported),/same-id|typed-source|typed-target|Target only/);
+ assert.equal(a.$('tenant-portable-download').disabled,false);assert.deepEqual(a.read(),beforeA);assert.deepEqual(b.read(),beforeB);
+ await b.set('tenant-import-source','portable','change');const file=b.$('tenant-import-file'),raw=JSON.stringify(exported);file.files=[{size:raw.length,text:async()=>raw}];file.value='typed-v2.json';await file.fire('change');await b.$('tenant-import-preview').fire('click');
+ assert.match(b.$('tenant-import-summary').textContent,/V2.*1 átvihető/);assert.equal(b.$('tenant-import-apply').disabled,false);assert.deepEqual(b.read(),beforeB);
+ // Even a silent editor replacement cannot apply an old file preview.
+ const changed={...beforeB,commands:[{...beforeB.commands[0],template:'Changed locally'}]};
+ await b.set('draft',JSON.stringify(changed));await b.$('tenant-import-apply').fire('click');
+ assert.deepEqual(b.read(),changed);assert.match(b.$('tenant-import-summary').textContent,/változott/);
+ await b.$('tenant-import-preview').fire('click');await b.$('tenant-import-apply').fire('click');const next=b.read();
+ assert.deepEqual(next.commands[1].argumentPolicy,policy);assert.equal(next.commands[1].enabled,false);assert.deepEqual(next.commands[0],changed.commands[0]);assert.deepEqual(a.read(),beforeA);
+ assert.deepEqual(b.s.requests,['status']);assert.deepEqual(a.s.requests,['status']);await b.$('save').fire('click');assert.equal(b.s.revision,2);assert.equal(a.s.revision,1);assert.deepEqual(b.s.draft.commands[1].argumentPolicy,policy);
+ await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
+});
+
+test('native portable v2 mobile Chromium: first export second import, same ID and exact persisted policy, no activate',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const policy={fields:[{kind:'integer',required:true,min:1,max:5},{kind:'choice',required:false,values:['piros','kék']}]};
+ async function mount(siteId,primary){
+  const s=stateFor(siteId),origin='https://'+siteId+'.test',page=await browser.newPage({viewport:{width:375,height:900},acceptDownloads:true}),errors=[];
+  const cfg=compileDraft({...s.draft,commands:[primary?{id:'same-private-command',trigger:'typedportable',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}:{id:'same-private-command',trigger:'other',template:'Target only',enabled:false}]},syntheticIdentity(siteId),1);
+  assert.ok(cfg.ok,JSON.stringify(cfg));s.draft=cfg.draft;page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+   const u=new URL(route.request().url());assert.equal(u.origin,origin);const action=u.pathname.split('/').at(-1);
+   if(u.pathname.startsWith('/api/')){
+    s.requests.push(action);
+    if(action==='status')return route.fulfill(s.denied?{status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}}:{status:200,json:{ok:true,data:{...status(s).data,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+    if(action==='save'){const r=save(s,route.request().postDataJSON());return route.fulfill({status:r.status,json:r.data});}throw Error('Unexpected API '+action);
+   }
+   const name=u.pathname==='/admin/chatbot'?(primary?'admin-chatbot.html':'admin-tenant-chatbot.html'):u.pathname.slice(1);
+   if(!/^(?:admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-tenant-chatbot\.html|assets\/admin-tenant-chatbot\.(?:js|css)|assets\/admin-tenant-home\.css|admin-shell\.css|admin-integrations\.css|admin-stream-workspace\.css)$/u.test(name))return route.fulfill({status:404});
+   return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});
+  });
+  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-commands-tab').click();
+  if(primary)await page.locator('#portable-panel > summary').click();else await page.locator('#tenant-import-source').evaluate(el=>{el.closest('details').open=true;});
+  return {s,page,errors,read:async()=>JSON.parse(await page.locator('#draft').inputValue())};
+ }
+ const a=await mount('portable-v2-primary',true),b=await mount('portable-v2-secondary',false),beforeA=await a.read(),beforeB=await b.read();
+ await a.page.locator('#export').click();await a.page.waitForFunction(()=>!document.getElementById('portable-download').disabled);
+ assert.match(await a.page.locator('#portable-summary').textContent(),/V2.*1 átvihető/);
+ const promise=a.page.waitForEvent('download');await a.page.locator('#portable-download').click();const dl=await promise;assert.equal(dl.suggestedFilename(),'sanci-chatbot-portable-v2.json');
+ const bytes=await readFile(await dl.path()),bundle=JSON.parse(bytes);assert.equal(bundle.version,2);assert.deepEqual(bundle.commands[0].argumentPolicy,policy);assert.doesNotMatch(bytes.toString(),/same-private-command|portable-v2-primary|Target only/);
+ await b.page.locator('#tenant-import-source').selectOption('portable');
+ await b.page.locator('#tenant-import-file').setInputFiles({name:'portable.json',mimeType:'application/json',buffer:bytes});await b.page.locator('#tenant-import-preview').click();await b.page.waitForFunction(()=>!document.getElementById('tenant-import-apply').disabled);
+ assert.match(await b.page.locator('#tenant-import-summary').textContent(),/V2.*1 átvihető/);assert.deepEqual(await a.read(),beforeA);assert.deepEqual(await b.read(),beforeB);
+ await b.page.locator('#tenant-import-apply').click();const local=await b.read();assert.deepEqual(local.commands[1].argumentPolicy,policy);assert.equal(local.commands[1].enabled,false);assert.deepEqual(local.commands[0],beforeB.commands[0]);assert.deepEqual(b.s.requests,['status']);
+ await b.page.locator('#save').click();await b.page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 2')||document.getElementById('draft-indicator').dataset.dirty==='false');
+ assert.equal(b.s.revision,2);assert.deepEqual(b.s.draft.commands[1].argumentPolicy,policy);assert.deepEqual(a.s.draft,beforeA);assert.equal(a.s.revision,1);
+ for(const x of [a,b]){await x.page.setViewportSize({width:320,height:900});assert.equal(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(x.errors,[]);}
+ assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status','save']);
 });

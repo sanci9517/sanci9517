@@ -5,7 +5,7 @@ import { twitchTenantManagementReadAllowed } from "../../core/tenant-admin-bound
 import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, normalizeTwitchEventSubCallbackUrl,
-  readTwitchEventSubSubscriptions, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
+  readTwitchEventSubSubscriptions, readOwnedTwitchEventSubSubscription, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
   type TwitchEventSubSubscription } from "../../core/twitch-eventsub.ts";
 import {nativeEventSubCorrelationReady,deriveNativeEventSubSecret,markNativeEventSubTerminal,observeNativeEventSubProof,readNativeEventSubAttempt,reserveNativeEventSubAttempt,type NativeEventSubAttempt,type SqlFence} from "../../core/twitch-native-eventsub-correlation.ts";
 import type { Env } from "../../types/env.ts";
@@ -44,6 +44,7 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
   if(!["GET","POST","DELETE"].includes(method))return error("METHOD_NOT_ALLOWED",405);
   let input:Record<string,unknown>|null=null;
   let expectedBroadcasterId:string|undefined;
+  let recoverySubscriptionId:string|undefined;
   const secondary=siteId!==DEFAULT_SITE_ID,secondaryRead=secondary&&method==="GET";
   // This increment opens only Worker-dispatched GET status for secondary
   // tenants. The separate Worker method allowlist still blocks mutation.
@@ -56,9 +57,19 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     if(!parsed.ok)return error(parsed.status===413?"REQUEST_TOO_LARGE":"INVALID_JSON",parsed.status);
     input=parsed.value&&typeof parsed.value==="object"&&!Array.isArray(parsed.value)?parsed.value as Record<string,unknown>:null;
     if(input?.confirmed!==true)return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED",400);
-    const allowed=["confirmed","expectedBroadcasterId",method==="POST"?"type":"id"];
+    const recovery=method==="POST"&&(Object.hasOwn(input,"recoverCorrelation")||Object.hasOwn(input,"expectedSubscriptionId"));
+    const allowed=["confirmed","expectedBroadcasterId",method==="POST"?"type":"id",...(recovery?["recoverCorrelation","expectedSubscriptionId"]:[])];
     if(!Object.keys(input).every(key=>allowed.includes(key)))return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
-    if(secondary||Object.hasOwn(input,"expectedBroadcasterId")){
+    if(recovery){
+      // A separate explicit first-site recovery action. It never falls
+      // through to the ordinary create path, even if its evidence is stale.
+      if(secondary)return error("SITE_FEATURE_UNAVAILABLE",403);
+      if(input.recoverCorrelation!==true||typeof input.expectedSubscriptionId!=="string"||!/^[A-Za-z0-9-]{1,80}$/u.test(input.expectedSubscriptionId)||
+        url.protocol!=="https:"||url.pathname!=="/api/integrations/twitch/eventsub"||url.search||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))
+        return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
+      recoverySubscriptionId=input.expectedSubscriptionId;
+    }
+    if(secondary||recovery||Object.hasOwn(input,"expectedBroadcasterId")){
       if(typeof input.expectedBroadcasterId!=="string"||!/^\d{1,32}$/u.test(input.expectedBroadcasterId))return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
       expectedBroadcasterId=input.expectedBroadcasterId;
     }
@@ -148,6 +159,37 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     if(method==="POST"){
       const type=normalizeTwitchEventSubType(input?.type)!;
       if(app.delivery!=="enabled"||!app.secret)return error("TWITCH_EVENTSUB_NOT_CONFIGURED",503);
+      if(recoverySubscriptionId!==undefined){
+        if(!app.correlation)return error("TWITCH_EVENTSUB_NOT_CONFIGURED",503);
+        const attempt=await readNativeEventSubAttempt(env,siteId,type);
+        await assertCurrent();
+        // A provider listing alone, even an exact one, cannot attest a
+        // legacy subscription. Only our already stored, separately signed
+        // challenge for this current epoch can identify the recoverable ID.
+        if(!attempt||attempt.state!=="submitted"||attempt.connectionId!==initial.id||attempt.broadcasterId!==initial.broadcasterId||
+          attempt.callbackUrl!==callbackUrl||attempt.clientId!==app.TWITCH_CLIENT_ID||
+          attempt.challengeSubscriptionId!==recoverySubscriptionId||!attempt.challengeDeliveryId||
+          (attempt.createSubscriptionId!==null&&attempt.createSubscriptionId!==recoverySubscriptionId))
+          throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+        // Validate that the staged key can still be derived. Never recover
+        // with a malformed root secret or fall back to a legacy key.
+        await deriveNativeEventSubSecret(app.secret,attempt);
+        const subscription=await readOwnedTwitchEventSubSubscription({...credentials,subscriptionId:recoverySubscriptionId,callbackUrl});
+        await assertCurrent();
+        if(subscription.type!==type||subscription.version!==TWITCH_EVENTSUB_VERSIONS[type]||subscription.status!=="enabled"||!currentType(subscription))
+          throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+        // No provider POST/DELETE is needed; the only mutation is a local,
+        // auditable proof completion. Freeze the exact challenge in the same
+        // statement as the current initiating session/grant/host.
+        await auditWrite("integration.twitch.eventsub.subscription_recovery_requested",{type});
+        const fence=correlationFence();
+        if(!await observeNativeEventSubProof(env,attempt,"create",recoverySubscriptionId,null,{
+          sql:fence.sql+" AND challenge_subscription_id=? AND challenge_delivery_id=? AND (create_subscription_id IS NULL OR create_subscription_id=?)",
+          values:[...fence.values,recoverySubscriptionId,attempt.challengeDeliveryId,recoverySubscriptionId]
+        }))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+        await afterWrite();
+        return ok({recovered:true,subscription,providerWrite:false});
+      }
       const inspect=async()=>{
         const result=await readTwitchEventSubSubscriptions({...credentials,callbackUrl});
         await assertCurrent();

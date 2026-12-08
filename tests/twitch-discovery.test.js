@@ -514,17 +514,27 @@ test("secondary community insight exact scoped read and donation campaign contin
   mode="empty";calls=[];fences=0;campaigns=0;assert.deepEqual(await get(),{items:[],nextCursor:null,campaignId:null});assert.deepEqual(calls,["/helix/charity/campaigns"]);
 });
 
-test("tenant catalog admits only four exact kinds, including fixed Hungarian locale and read-only follows scope",async t=>{
-  assert.deepEqual(TWITCH_TENANT_CATALOG_SCOPES,{"content-labels":null,cheermotes:null,"followed-channels":"user:read:follows","followed-streams":"user:read:follows"});
+test("tenant catalog admits only six exact kinds, including global chat assets, fixed Hungarian locale and read-only follows scope",async t=>{
+  assert.deepEqual(TWITCH_TENANT_CATALOG_SCOPES,{"content-labels":null,cheermotes:null,"global-emotes":null,"global-badges":null,"followed-channels":"user:read:follows","followed-streams":"user:read:follows"});
   assert.deepEqual(normalizeTwitchTenantCatalogQuery("followed-streams","opaque/=="),{kind:"followed-streams",cursor:"opaque/=="});
   const calls=mock(t,{data:[]});
-  for(const [kind,cursor] of [["users",undefined],["__proto__",undefined],["content-labels","next"],["cheermotes","next"],["followed-channels",""],["followed-streams",null],["followed-streams","a".repeat(4097)],["followed-streams","\u0000"]]){
+  for(const [kind,cursor] of [["users",undefined],["__proto__",undefined],["content-labels","next"],["cheermotes","next"],["global-emotes","next"],["global-badges","next"],["followed-channels",""],["followed-streams",null],["followed-streams","a".repeat(4097)],["followed-streams","\u0000"]]){
     assert.equal(normalizeTwitchTenantCatalogQuery(kind,cursor),null);
     await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
   }
   assert.equal(calls.length,0);
   assert.deepEqual(await readTwitchTenantCatalog({...input,kind:"content-labels"}),{items:[],nextCursor:null});
   assertRequest(calls,"/content_classification_labels",{locale:"hu-HU"});
+});
+
+test("tenant global chat asset text-only catalog rejects duplicated asset IDs and badge versions",async t=>{
+  const emoteRow={id:"123",name:"Sample",format:["static"],theme_mode:["dark"],scale:["1.0"],images:{url_1x:"https://evil.test"}};
+  const badgeRow={set_id:"sample",versions:[{id:"1",title:"Sample",image_url_2x:"https://static-cdn.jtvnw.net/badges/v1/sample/2"}]};
+  const calls=mock(t,{data:[emoteRow]});assert.deepEqual(await readTwitchTenantCatalog({...input,kind:"global-emotes"}),{items:[{id:"123",name:"Sample",formats:["static"]}],nextCursor:null});assertRequest(calls,"/chat/emotes/global",{});
+  globalThis.fetch=async()=>Response.json({data:[badgeRow]});assert.deepEqual(await readTwitchTenantCatalog({...input,kind:"global-badges"}),{items:[{setId:"sample",versions:[{id:"1",title:"Sample"}]}],nextCursor:null});
+  for(const [kind,data] of [["global-emotes",[emoteRow,emoteRow]],["global-badges",[badgeRow,badgeRow]],["global-badges",[{...badgeRow,versions:[...badgeRow.versions,...badgeRow.versions]}]]]){
+    globalThis.fetch=async()=>Response.json({data});await assert.rejects(readTwitchTenantCatalog({...input,kind}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
 });
 
 test("tenant catalog omits Cheermote assets/internal types, follows are bounded and nonadvancing cursors rejected",async t=>{

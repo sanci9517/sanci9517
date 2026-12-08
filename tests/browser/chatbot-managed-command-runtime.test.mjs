@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
+import vm from "node:vm";
 import {chromium} from "playwright";
 const base=new URL("../../public/",import.meta.url),endpoint="/api/admin/chatbot/managed-command-runtime";
 test("managed command mode has its own confirmed activation, revision fencing and emergency pause",async t=>{
@@ -15,7 +16,7 @@ test("managed command mode has its own confirmed activation, revision fencing an
    if(route.request().method()==="POST"){
     const body=route.request().postDataJSON();requests.push(body);
     if(body.action==="activate")state={...state,status:"active",code:"activated",eligibilityCode:"already_active",paused:false,active:true,activationVersion:1,activeRevision:3,canActivate:false};
-    else state={...state,status:"paused",code:"paused",eligibilityCode:"ready",paused:true,active:false,activationVersion:2,canActivate:true};
+    else state={...state,status:"paused",code:"paused",eligibilityCode:"storage_unavailable",paused:true,active:false,activationVersion:2,canActivate:false};
    }
    return route.fulfill({status:200,json:state});
   }
@@ -39,14 +40,54 @@ test("managed command mode has its own confirmed activation, revision fencing an
  confirm=true;await activate.click();await page.waitForFunction(()=>document.querySelector("#managed-command-runtime-revisions").textContent.includes("helyileg engedélyezve"));
  assert.deepEqual(requests,[{confirm:true,action:"activate",expectedDraftRevision:3,expectedActivationVersion:0}]);
  assert.ok(await pause.isEnabled());assert.ok(await activate.isDisabled());
- // Stale/disconnected grants disable activation but must not prevent pause.
- state={...state,status:"unavailable",code:"connection_changed",eligibilityCode:"registration_not_ready",active:false,canActivate:false};
+ // Unavailable eligibility is not proof of running; the persisted exact
+ // revision may still be paused from the canonical Diagnostics tab.
+ state={...state,status:"unavailable",code:"storage_unavailable",eligibilityCode:"storage_unavailable",active:false,canActivate:false};
  await page.locator("#managed-command-refresh").click();
  await page.waitForFunction(()=>document.querySelector("#managed-command-runtime-revisions").textContent.includes("küldés blokkolva"));
- assert.ok(await pause.isEnabled());await pause.click();
- await page.waitForFunction(()=>document.querySelector("#managed-command-runtime-status").textContent.includes("szünetel"));
- assert.deepEqual(requests.at(-1),{confirm:true,action:"pause",expectedActivationVersion:1});assert.ok(await pause.isDisabled());
+ assert.ok(await pause.isEnabled());await page.locator("#bot-health-tab").click();
+ const emergency=page.locator("#managed-command-emergency-control"),emergencyPause=emergency.locator("#managed-command-emergency-pause"),emergencyStatus=emergency.locator("#managed-command-emergency-status");
+ await emergency.waitFor({state:"visible"});assert.match(await emergencyStatus.textContent(),/vészszünet elérhető/);assert.ok(await emergencyPause.isEnabled());
+ confirm=false;await emergencyPause.click();assert.equal(requests.length,1);
+ confirm=true;await emergencyPause.click();
+ await page.waitForFunction(()=>document.querySelector("#managed-command-emergency-status").textContent.includes("szünetel"));
+ assert.match(await emergencyStatus.textContent(),/feltételei nem igazolhatók/);
+ assert.deepEqual(requests,[{confirm:true,action:"activate",expectedDraftRevision:3,expectedActivationVersion:0},{confirm:true,action:"pause",expectedActivationVersion:1}]);
+ assert.ok(await emergencyPause.isDisabled());assert.ok(await pause.isDisabled());assert.ok(await activate.isDisabled());
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+});
+
+test("emergency pause DOM contract shares the exact consent and revision without auto-activation",async()=>{
+ const source=await readFile(new URL("admin-managed-bot-registration.js",base),"utf8");
+ const match=/\/\* Independent command-mode activation\.[\s\S]*?(?=\/\* Read-only diagnostics live)/.exec(source);assert.ok(match);
+ function fixture(initial){
+  class Node extends EventTarget{
+   constructor(tag){super();this.tagName=tag;this.children=[];this.dataset={};this.hidden=false;this.disabled=false;this.textContent="";}
+   append(...children){this.children.push(...children);}
+   setAttribute(key,value){this[key]=value;}
+   click(){if(!this.disabled)this.dispatchEvent(new Event("click"));}
+  }
+  const roots=["bot-overview-panel","bot-health-panel","draft-indicator","save"].map(id=>Object.assign(new Node("section"),{id}));
+  const find=(nodes,id)=>{for(const n of nodes){if(n.id===id)return n;const child=find(n.children,id);if(child)return child;}return null;};
+  const document=Object.assign(new EventTarget(),{createElement:tag=>new Node(tag),getElementById:id=>find(roots,id),querySelector:()=>null});
+  const customEvent=class extends Event{constructor(type,init){super(type);this.detail=init?.detail;}};
+  let response=initial,confirm=false;const posts=[],confirmations=[];let reads=0;
+  vm.runInNewContext(match[0],{document,window:{confirm:text=>{confirmations.push(text);return confirm;}},CustomEvent:customEvent,MutationObserver:class{observe(){}},
+   fetch:async(url,input)=>{assert.equal(url,endpoint);assert.equal(input.credentials,"same-origin");if(input.method==="POST"){posts.push(JSON.parse(input.body));response={...response,status:"paused",code:"paused",paused:true,active:false,activationVersion:2};}else reads++;return {ok:true,json:async()=>response};}
+  });
+  return {node:document.getElementById,posts,confirmations,get reads(){return reads;},allow:()=>{confirm=true;},setResponse:r=>{response=r;},event:(type,detail)=>document.dispatchEvent(new customEvent(type,{detail}))};
+ }
+ const settle=()=>new Promise(resolve=>setImmediate(resolve));
+ const degraded={status:"unavailable",code:"storage_unavailable",eligibilityCode:"storage_unavailable",active:false,paused:false,activationVersion:1,draftRevision:0,activeRevision:3,canActivate:false};
+ const first=fixture(degraded),second=fixture({...degraded,status:"active",code:"active",eligibilityCode:"already_active",active:true,draftRevision:3});await settle();
+ const emergencyId="managed-command-emergency-pause",overviewId="managed-command-pause",statusId="managed-command-emergency-status";
+ assert.equal(first.reads,1);assert.equal(second.reads,1);assert.equal(first.node(emergencyId).disabled,false);assert.equal(second.node(emergencyId).disabled,false);
+ assert.equal(first.node("managed-command-activate").disabled,true);assert.match(first.node(statusId).textContent,/vészszünet elérhető/);
+ first.node(emergencyId).click();await settle();assert.equal(first.posts.length,0);assert.match(first.confirmations[0],/aktuális munkaterület/);
+ first.allow();first.node(emergencyId).click();first.node(overviewId).click();await settle();
+ assert.deepEqual(first.posts,[{confirm:true,action:"pause",expectedActivationVersion:1}]);assert.equal(first.node(emergencyId).disabled,true);assert.equal(first.node(overviewId).disabled,true);
+ assert.match(first.node(statusId).textContent,/szünetel.*feltételei nem igazolhatók/);assert.equal(first.node("managed-command-activate").disabled,true);assert.equal(second.posts.length,0);assert.equal(second.node(emergencyId).disabled,false);
+ first.setResponse({...degraded,paused:true,activationVersion:0,activeRevision:null});first.node("managed-command-emergency-refresh").click();await settle();assert.equal(first.reads,2);assert.equal(first.posts.length,1);assert.equal(first.node(emergencyId).disabled,true);
 });
 
 test("managed diagnostics in canonical health tab: manual redacted counts, window switch, partial and stale state",async t=>{

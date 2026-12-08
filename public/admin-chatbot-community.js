@@ -1,0 +1,70 @@
+/* Exact managed community queue templates. Nothing here activates a command,
+ * changes a community round, calls Twitch, or accepts arbitrary target IDs. */
+const TOKEN=/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/,ID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+const controls=/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u;
+const operations=Object.freeze([Object.freeze(['position','sor','Sorállapot']),Object.freeze(['join','kor','Jelentkezés a sorba']),Object.freeze(['leave','kilep','Kilépés a sorból'])]);
+const safeMs=v=>Number.isSafeInteger(v)&&v>=0;
+const targetOkay=t=>!!t&&typeof t==='object'&&typeof t.channelId==='string'&&/^[1-9]\d{0,31}$/.test(t.channelId)&&typeof t.roundId==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(t.roundId)&&('community.queue.position:'+t.channelId+':'+t.roundId).length<=128&&typeof t.title==='string'&&t.title.length>0&&t.title.length<=100&&!controls.test(t.title)&&safeMs(t.openedAtMs)&&(t.deadlineAtMs===null||safeMs(t.deadlineAtMs)&&t.deadlineAtMs>t.openedAtMs)&&Number.isSafeInteger(t.capacity)&&t.capacity>=1&&t.capacity<=500&&['all','subscriber','vip','moderator'].includes(t.requiredRole)&&typeof t.bindingVersion==='string'&&/^[a-f0-9]{64}$/.test(t.bindingVersion);
+function token(raw){if(typeof raw!=='string'||raw.length>64||controls.test(raw))return null;const t=raw.trim(),v=t.startsWith('!')?t.slice(1):t;return TOKEN.test(v)?v.toLowerCase():null;}
+export function previewCommunityQueue(draft,target){
+ if(!targetOkay(target)||!draft||typeof draft!=='object'||Array.isArray(draft)||draft.prefix!=='!'||!Array.isArray(draft.commands)||draft.commands.length>200||!Array.isArray(draft.timers)||!Array.isArray(draft.flows))return {ok:false,message:'A cél vagy a piszkozat nem ellenőrizhető. A sorparancsokhoz ! előtag szükséges.'};
+ const ids=new Set(),occupied=new Set();
+ for(const c of draft.commands){const aliases=c?.aliases===undefined?[]:c.aliases;if(!c||typeof c.id!=='string'||!ID.test(c.id)||ids.has(c.id)||!Array.isArray(aliases)||aliases.length>10)return {ok:false,message:'A parancslista nem ellenőrizhető.'};ids.add(c.id);for(const raw of [c.trigger,...aliases]){const n=token(raw);if(!n||occupied.has(n))return {ok:false,message:'A parancslista vagy az aliasok ütköznek.'};occupied.add(n);}}
+ // Dangling references do not silently acquire a new target via reused ID.
+ for(const t of draft.timers)if(Array.isArray(t?.rotation?.items))for(const item of t.rotation.items)if(item?.kind==='command'&&typeof item.value==='string')ids.add(item.value);
+ for(const f of draft.flows)if(f?.trigger?.kind==='chat.command'&&typeof f.trigger.reference==='string')ids.add(f.trigger.reference);
+ let bytes;try{bytes=new TextEncoder().encode(JSON.stringify(draft)).length;}catch{return {ok:false,message:'A piszkozat nem ellenőrizhető.'};}
+ const rows=[];let ready=0;
+ for(const [operation,trigger,template] of operations){
+  let id='community-queue-'+trigger,seq=2;while(ids.has(id))id='community-queue-'+trigger+'-'+seq++;
+  const command={id,trigger,aliases:[],category:'Közösség',tags:['varolista'],enabled:false,availability:'always',roles:{anyOf:[],allOf:[],noneOf:[],ownerBypass:false},replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:5,pointsCost:0,template,actionRef:'community.queue.'+operation+':'+target.channelId+':'+target.roundId,locale:'hu'};
+  const size=new TextEncoder().encode(JSON.stringify(command)).length+256;
+  const reason=occupied.has(trigger)?'Ütköző parancsnév vagy alias: !'+trigger+'.':draft.commands.length+ready>=200?'A 200 parancsos korlát elérve.':bytes+size>65536?'A piszkozat méretkorlátja elérve.':null;
+  rows.push({operation,command,ready:reason===null,reason});if(!reason){ready++;bytes+=size;ids.add(id);occupied.add(trigger);}
+ }
+ return {ok:true,rows,ready,skipped:rows.length-ready};
+}
+function projection(v){
+ if(!v||v.source!=='stored_community_target'||v.providerVerified!==false||!['disabled','no_owned_open_target','unavailable','target_found'].includes(v.code)||!v.runtimeFlags||!operations.every(([op])=>typeof v.runtimeFlags[op]==='boolean')||v.runtimeFlags.join!==v.runtimeFlags.leave||v.runtimeFlags.join&&!v.runtimeFlags.position)return null;
+ if(v.code==='target_found'&&!targetOkay(v.target)||v.code!=='target_found'&&v.target!==null)return null;
+ const target=v.target;return {code:v.code,runtimeFlags:{position:v.runtimeFlags.position,join:v.runtimeFlags.join,leave:v.runtimeFlags.leave},target:target?{channelId:target.channelId,roundId:target.roundId,title:target.title,openedAtMs:target.openedAtMs,deadlineAtMs:target.deadlineAtMs,capacity:target.capacity,requiredRole:target.requiredRole,bindingVersion:target.bindingVersion}:null};
+}
+const messages={disabled:'A közösségi célok tárolt ellenőrzése nincs engedélyezve.',no_owned_open_target:'Nincs igazolt saját, nyitott éles játékforduló a jelenlegi csatornaengedéllyel.',unavailable:'A tárolt cél nem ellenőrizhető.'};
+export function mountCommunityQueueAuthoring(doc,{context,readTargets,apply,notify}){
+ const anchor=doc.getElementById('twitch-starter-panel');if(!anchor)return {sync(){},invalidate(){}};
+ const node=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const button=(label)=>{const b=node('button',label);b.type='button';return b;};
+ const panel=node('details');panel.id='community-queue-panel';panel.className='beginner-details tenant-simulation';
+ const instructions=node('p','Csak a saját tárolt, aktuálisan nyitott éles játékforduló választható. A közös bothoz készülő parancsok letiltott piszkozatként kerülnek hozzáadásra. A mentés és aktiválás külön lépés; a lekérdezés nem igazol élő Twitch-kapcsolatot.');instructions.className='note';
+ const read=button('Saját sor céljának lekérése'),preview=button('Sorparancsok előnézete'),add=button('Kijelöltek hozzáadása letiltva'),clear=button('Cél törlése');
+ const targetLabel=node('label','Játékforduló'),select=node('select');select.id='community-queue-target';targetLabel.append(select);
+ const summary=node('p');summary.id='community-queue-status';summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
+ const targetInfo=node('p');targetInfo.className='note';const rows=node('div');rows.id='community-queue-results';rows.className='bot-card-list';const actions=node('div');actions.className='bot-actions';actions.append(read,preview,add,clear);panel.append(node('summary','Közösségi várólista · !sor / !kor / !kilep'),instructions,targetLabel,targetInfo,actions,summary,rows);
+ anchor.parentNode.insertBefore(panel,anchor.nextSibling);
+ let epoch=0,loading=false,pending=null,observation=null;
+ const same=(a,b)=>a&&b&&a.revision===b.revision&&a.snapshot===b.snapshot;
+ function resetPreview(){pending=null;rows.replaceChildren();}
+ function invalidate(message='Kérd le a saját célfordulót.'){epoch++;loading=false;observation=null;resetPreview();select.replaceChildren();targetInfo.textContent='';summary.textContent=message;select.disabled=true;preview.disabled=true;add.disabled=true;}
+ function sync(){const current=context();if(observation&&!same(current,observation.context))invalidate('A munkaterület vagy piszkozat megváltozott.');read.disabled=!current||loading;for(const row of pending?.rows??[])row.checkbox.disabled=loading||!row.ready;select.disabled=!current||loading||!observation?.target;preview.disabled=!current||loading||!observation?.target||select.value!==observation.target.bindingVersion;add.disabled=!current||loading||!pending||!same(current,pending.context)||!pending.rows.some(r=>r.checkbox.checked&&!r.checkbox.disabled);clear.disabled=loading||(!observation&&!pending);}
+ read.addEventListener('click',async()=>{
+  const current=context();if(!current||loading)return;invalidate('A saját cél ellenőrzése…');const generation=epoch;loading=true;sync();
+  try{const p=projection(await readTargets());if(generation!==epoch)return;if(!same(context(),current)){invalidate('A munkaterület megváltozott.');return;}if(!p)throw Error('projection');if(!p.target){summary.textContent=messages[p.code];return;}
+   observation={...p,context:current};const t=p.target,none=node('option','Válassz saját célfordulót');none.value='';const option=node('option',t.title+' · csatorna '+t.channelId);option.value=t.bindingVersion;select.replaceChildren(none,option);select.value='';targetInfo.textContent='Férőhely: '+t.capacity+' · jogosult szerep: '+({all:'mindenki',subscriber:'feliratkozó',vip:'VIP',moderator:'moderátor'}[t.requiredRole])+'. Runtime-kapuk: !sor '+(p.runtimeFlags.position?'beállítva':'kikapcsolva')+', !kor / !kilep '+(p.runtimeFlags.join?'beállítva':'kikapcsolva')+'. Külön aktiválási ellenőrzés szükséges.';summary.textContent='Válassz célfordulót, majd kérj helyi előnézetet.';
+  }catch{if(generation===epoch)invalidate('A saját cél nem igazolható.');}finally{if(generation===epoch)loading=false;sync();}
+ });
+ select.addEventListener('change',()=>{resetPreview();summary.textContent='Készíts új helyi előnézetet.';sync();});
+ preview.addEventListener('click',()=>{
+  const current=context();if(loading)return;if(!observation?.target||!same(current,observation.context)||select.value!==observation.target.bindingVersion){invalidate('A saját cél vagy piszkozat megváltozott.');sync();return;}resetPreview();let result;try{result=previewCommunityQueue(JSON.parse(current.snapshot),observation.target);}catch{result={ok:false,message:'A piszkozat nem ellenőrizhető.'};}if(!result.ok){summary.textContent=result.message;sync();return;}
+  const rendered=[];const update=()=>{if(!pending)return;summary.textContent=rendered.filter(x=>x.checkbox.checked&&!x.checkbox.disabled).length+' kijelölve · '+result.skipped+' kihagyva · mindig letiltva.';sync();};
+  for(const item of result.rows){const box=node('article');box.className='bot-card';const check=node('input');check.type='checkbox';check.checked=item.ready;check.disabled=!item.ready;const label=node('label');label.className='bot-check';label.append(check,node('strong','!'+item.command.trigger+' · '+item.command.template));box.append(label,node('p',item.reason??'Pontos cél: '+observation.target.title+' · nincs alias, argumentum vagy pontköltség.'));rows.append(box);rendered.push({...item,checkbox:check});check.addEventListener('change',update);}
+  pending={context:current,target:observation.target,rows:rendered,flags:observation.runtimeFlags};update();
+ });
+ add.addEventListener('click',async()=>{
+  const current=context(),selected=pending;if(loading)return;if(!selected||!same(current,selected.context)||select.value!==selected.target.bindingVersion){invalidate('A saját cél vagy piszkozat megváltozott.');sync();return;}const chosen=selected.rows.filter(r=>r.checkbox.checked&&!r.checkbox.disabled).map(r=>r.operation);if(!chosen.length)return;
+  const generation=epoch;loading=true;sync();summary.textContent='A saját cél és jogosultság újbóli ellenőrzése…';
+  try{const fresh=projection(await readTargets());if(generation!==epoch)return;if(!same(context(),current)||pending!==selected||!fresh?.target||fresh.target.bindingVersion!==selected.target.bindingVersion||JSON.stringify(fresh.target)!==JSON.stringify(selected.target)||operations.some(([op])=>fresh.runtimeFlags[op]!==selected.flags[op])){invalidate('A saját cél vagy piszkozat megváltozott. Kérd le újra.');return;}
+   const draft=JSON.parse(current.snapshot),p=previewCommunityQueue(draft,fresh.target);if(!p.ok)throw Error('draft');const additions=p.rows.filter(r=>r.ready&&chosen.includes(r.operation)).map(r=>r.command);if(additions.length!==chosen.length)throw Error('selection');draft.commands.push(...additions);invalidate();apply(draft);summary.textContent=additions.length+' letiltott sorparancs hozzáadva. A mentett és éles kiadás változatlan.';notify?.('Sorparancsok a helyi piszkozatban. Külön mentés és aktiválás szükséges.');
+  }catch{if(generation===epoch)invalidate('A hozzáadás nem ellenőrizhető.');}finally{if(generation===epoch)loading=false;sync();}
+ });
+ clear.addEventListener('click',()=>{invalidate();sync();});invalidate();sync();return {sync,invalidate};
+}

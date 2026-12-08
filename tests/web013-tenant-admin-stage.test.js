@@ -48,7 +48,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(sql.startsWith("INSERT INTO site_twitch_connections")&&env.DB.beforeConnectionWrite){const hook=env.DB.beforeConnectionWrite;env.DB.beforeConnectionWrite=null;hook();}return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/admin-chatbot-arguments.js','/assets/admin-chatbot-moderation-preview.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html','/admin-tenant-twitch.html','/admin-chatbot.css','/admin-managed-bot-registration.js','/admin-chatbot-health.js','/admin-chatbot-import.js','/assets/admin-chatbot-timer-preview.js','/admin-chatbot-presets.js','/admin-chatbot-arguments.js','/admin-chatbot-community.js','/assets/admin-chatbot-moderation-preview.js'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -143,7 +143,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  }
  const shell=await fetch(a,"/admin/chatbot","alice");assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"private, no-store");
  assert.doesNotMatch(await shell.text(),/SANCI9517|Bob-only|__TENANT_SITE_NAME__/);
- for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/assets/admin-chatbot-moderation-preview.js"]){
+ for(const asset of ["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js","/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js"]){
   const res=await fetch(a,asset+"?v=12","alice");assert.equal(res.status,200,asset);
   assert.equal(await res.text(),file("public"+asset));
   assert.equal((await fetch(a,asset,"alice","POST",{})).status,403);
@@ -152,7 +152,7 @@ test("managed chatbot is an exact independently staged tenant surface, auth and 
  assert.equal((await fetch(a,"/admin-chatbot-import.js?v=1","alice","HEAD")).status,200);
  assert.equal((await fetch(b,"/assets/admin-chatbot-timer-preview.js?v=1","bob")).status,200);
  assert.equal((await fetch(a,"/assets/admin-chatbot-timer-preview.js?v=1","alice","HEAD")).status,200);
- for(const asset of ["/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/assets/admin-chatbot-moderation-preview.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
+ for(const asset of ["/admin-chatbot-presets.js","/admin-chatbot-arguments.js","/admin-chatbot-community.js","/assets/admin-chatbot-moderation-preview.js"])for(const [host,user] of [[a,"alice"],[b,"bob"]]){
   assert.equal((await fetch(host,asset+"?v=1",user)).status,200);assert.equal((await fetch(host,asset+"?v=1",user,"HEAD")).status,200);assert.equal((await fetch(host,asset,user,"POST",{})).status,403);
   env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="disabled";assert.equal((await fetch(host,asset,user)).status,403);assert.equal((await fetch(host,asset,user,"HEAD")).status,403);env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="enabled";
  }
@@ -526,9 +526,17 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   assert.equal((await fetch(a,path+'&broadcaster_id=502','alice')).status,403);
   assert.equal((await fetch(a,path,'alice','POST',{})).status,403);
  }
- for(const [route,kind] of [['discovery','live-directory'],['discovery','public-media'],['moderation-extra','moderated-channels'],['account-tools','blocked-users'],['account-tools','markers'],['account-read','clip-download'],['account-read','icalendar'],['catalog-read','public-catalog'],['catalog-read','global-emotes'],['discovery','followed-streams'],['guest-star','get-session'],['developer-analytics','games'],['chat-actions','delete-message']]){
+ for(const [route,kind] of [['discovery','live-directory'],['discovery','public-media'],['moderation-extra','moderated-channels'],['account-tools','blocked-users'],['account-tools','markers'],['account-read','clip-download'],['catalog-read','public-catalog'],['discovery','followed-streams'],['guest-star','get-session'],['developer-analytics','games'],['chat-actions','delete-message']]){
   assert.equal(check(route,kind),false);assert.equal((await fetch(a,prefix+route+'?kind='+kind,'alice')).status,403);
  }
+ for(const [route,kind,suffix] of [['account-read','icalendar',''],['account-read','clip-download','&query=ExactClip-1'],['catalog-read','global-emotes',''],['catalog-read','global-badges','']]){
+  assert.equal(check(route,kind,'GET',suffix),true);
+  for(const flag of flags)assert.equal(check(route,kind,'GET',suffix,{[flag]:'disabled'}),false,flag);
+  for(const q of ['&siteId=site-b','&broadcaster_id=502','&after=next','&kind='+kind,'&query=x'])assert.equal(check(route,kind,'GET',suffix+q),false,q);
+  for(const method of ['POST','PATCH','DELETE','PUT','HEAD','OPTIONS'])assert.equal(check(route,kind,method,suffix),false,method);
+  for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,prefix+route+'?kind='+kind+suffix,who)).status,status);
+ }
+ for(const invalid of ['','&query=','&query=%2F','&query='+('a'.repeat(121)),'&query=a&query=b'])assert.equal(check('account-read','clip-download','GET',invalid),false);
  for(const scope of ['moderator:read:chat_messages','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train','user:read:broadcast','user:read:blocked_users','user:read:follows','user:read:moderated_channels']){
   assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),false);
   const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
@@ -1152,4 +1160,22 @@ test('held AutoMod Worker stages exact own callback, inbox, optional scope and c
  const approved=await data(await fetch(a,path,'alice','POST',decision));assert.equal(approved.status,'approved');assert.equal(writes.length,1);
  assert.equal((await fetch(a,path,'alice','POST',decision)).status,409);assert.equal(writes.length,1);
  assert.equal((await data(await fetch(b,path,'bob'))).items[0].text,B.items[0].text);
+});
+
+test('community draft target discovery and suspicious status exact tenant stage boundaries',()=>{
+ const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY','TWITCH_MANAGED_BOT_SCHEMA_READY'];
+ const bot=Object.fromEntries(flags.map(f=>[f,'enabled'])), path='/api/admin/chatbot/community-queue-targets';
+ assert.equal(tenantAdministrationAllowed(bot,'site-a',path,'GET'),true);
+ for(const f of flags)assert.equal(tenantAdministrationAllowed({...bot,[f]:'disabled'},'site-a',path,'GET'),false,f);
+ for(const method of ['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(bot,'site-a',path,method),false,method);
+ assert.equal(tenantAdministrationAllowed(bot,'site-a',path,'GET',false,new URLSearchParams('siteId=site-b')),false);
+ assert.equal(tenantAdministrationAllowed(bot,'site-a',path,'GET',true),false);
+ const twFlags=[...flags.slice(0,3),'TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY'];
+ const tw=Object.fromEntries(twFlags.map(f=>[f,'enabled'])),sus='/api/integrations/twitch/suspicious-status',q=new URLSearchParams('kind=target&query=viewer_1');
+ assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,'GET',false,q),true);
+ assert.equal(tenantAdministrationAllowed(tw,'site-b',sus,'POST'),true);
+ for(const f of twFlags){assert.equal(tenantAdministrationAllowed({...tw,[f]:'disabled'},'site-a',sus,'GET',false,q),false,f);assert.equal(tenantAdministrationAllowed({...tw,[f]:'disabled'},'site-b',sus,'POST'),false,f);}
+ for(const raw of ['','kind=target&query=Viewer','kind=target&query=viewer&siteId=site-b','kind=target&query=v&query=w'])assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,'GET',false,new URLSearchParams(raw)),false,raw);
+ assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,'POST',false,q),false);
+ for(const method of ['PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,method,false,q),false,method);
 });

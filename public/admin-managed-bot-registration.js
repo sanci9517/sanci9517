@@ -244,6 +244,15 @@
   actions.append(activate,pause,refresh,edit);panel.append(heading,details,snapshot,status,note,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;
   parent.append(panel);let current=null,busy=false,localRevision=null,refreshPending=false,recoveryBusy=false,recoveryRequired=false;
+  // Same in-memory control and confirmation as the overview action. This
+  // shortcut never performs its own activation, poll, or second write.
+  const emergency=make("section","","bot-panel");emergency.id="managed-command-emergency-control";emergency.hidden=true;
+  const emergencyHeading=make("h2","Közös bot · vészszünet");emergencyHeading.id="managed-command-emergency-title";emergency.setAttribute("aria-labelledby",emergencyHeading.id);
+  const emergencyStatus=make("p");emergencyStatus.id="managed-command-emergency-status";emergencyStatus.setAttribute("role","status");emergencyStatus.setAttribute("aria-live","polite");
+  const emergencyActions=make("div","","bot-actions"),emergencyPause=make("button","Közös bot szüneteltetése","danger"),emergencyRefresh=make("button","Helyi állapot frissítése");
+  emergencyPause.type=emergencyRefresh.type="button";emergencyPause.id="managed-command-emergency-pause";emergencyRefresh.id="managed-command-emergency-refresh";
+  emergencyActions.append(emergencyPause,emergencyRefresh);emergency.append(emergencyHeading,make("p","Csak az aktuális munkaterület közös botjának parancsmódját állítja le, az ahhoz kötött időzítőket is blokkolja. Nem von vissza Twitch-engedélyt. Már elküldés alatt álló kérés nem vonható vissza.","note"),emergencyStatus,emergencyActions);
+  document.getElementById("bot-health-panel")?.append(emergency);
   const messages={
     active:"A parancsmód helyben engedélyezett. A Twitch-jogosultság és a csatornakapcsolat minden tényleges küldés előtt újra ellenőrzésre kerül.",
     activated:"A mentett parancsmód engedélyezve. Twitch-üzenet nem került elküldésre az aktiválás során.",
@@ -281,8 +290,10 @@
     const mismatch=localRevision!==null&&current&&localRevision!==current.draftRevision;
     const eligible=current&&current.canActivate===true&&integer(current.draftRevision,1);
     activate.disabled=busy||recoveryBusy||recoveryRequired||!eligible||localDirty()||localBusy()||mismatch||localRevision===null;
-    pause.disabled=busy||!current||current.paused!==false||!integer(current.activationVersion,1);
+    pause.disabled=busy||!current||current.paused!==false||!integer(current.activationVersion,1)||!integer(current.activeRevision,1);
     refresh.disabled=busy;edit.disabled=busy;
+    emergency.hidden=panel.hidden;emergencyPause.disabled=pause.disabled;emergencyRefresh.disabled=refresh.disabled;
+    emergencyStatus.textContent=status.textContent;
     note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":localDirty()?"Mentetlen helyi változtatások vannak. Mentsd vagy exportáld a piszkozatot az aktiválás előtt.":mismatch?"A mentett kiadás változott. Frissítsd a parancsmód állapotát.":current&&current.active&&current.draftRevision!==current.activeRevision&&!current.canActivate?"Az új mentett kiadás nem aktiválható. "+(Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"Ellenőrizd a támogatott funkciókat."):"";
   }
   function emitCommand(){
@@ -312,7 +323,11 @@
     panel.hidden=["disabled","runtime_disabled"].includes(data.code)&&data.activationVersion===0;
     emitCommand();
     snapshot.textContent="Mentett piszkozat: "+(data.draftRevision||"nincs")+" · Közös bot kiadása: "+(data.activeRevision??"nincs")+" · "+(data.paused?"szünetel":data.active?"helyileg engedélyezve":"küldés blokkolva");
-    status.textContent=Object.hasOwn(messages,data.code)?messages[data.code]:(data.active?messages.active:data.paused?messages.paused:"A parancsmód jelenleg nem elérhető. Frissítsd az állapotot.");
+    status.textContent=data.code==="storage_unavailable"&&data.paused===false&&integer(data.activationVersion,1)&&integer(data.activeRevision,1)
+      ?"A teljes készültség nem igazolható. A tárolt helyi kiadás verziója ellenőrizhető; a vészszünet elérhető."
+      :data.code==="paused"&&data.eligibilityCode==="storage_unavailable"
+      ?"A közös bot tárolt kiadása szünetel. Az új aktiválás feltételei nem igazolhatók; frissítsd a kapcsolat állapotát."
+      :Object.hasOwn(messages,data.code)?messages[data.code]:(data.active?messages.active:data.paused?messages.paused:"A parancsmód jelenleg nem elérhető. Frissítsd az állapotot.");
     update();
   }
   async function load(){
@@ -326,9 +341,9 @@
   }
   async function post(action){
     if(busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
-    if(!window.confirm(action==="activate"?"Engedélyezed a mentett parancsok éles használatát a közös bot számára? A többi modul nem indul el.":"Azonnal szünetelteted a közös bot parancsmódját és időzítőit?"))return;
+    if(!window.confirm(action==="activate"?"Engedélyezed a mentett parancsok éles használatát a közös bot számára? A többi modul nem indul el.":"Azonnal szünetelteted az aktuális munkaterület közös botjának parancsmódját és időzítőit? A már elküldés alatt álló kérés nem vonható vissza."))return;
     const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedActivationVersion:current.activationVersion}:{confirm:true,action,expectedActivationVersion:current.activationVersion};
-    busy=true;update();status.textContent=action==="activate"?"A pontos Twitch-engedélyek ellenőrzése…":"Szüneteltetés…";
+    busy=true;status.textContent=action==="activate"?"A pontos Twitch-engedélyek ellenőrzése…":"Szüneteltetés…";update();
     try{
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data=await response.json();
@@ -362,7 +377,7 @@
     // registration write. This never performs a second write or Twitch call.
     if(busy)refreshPending=true;else void load();
   });
-  refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));edit.addEventListener("click",()=>document.getElementById("bot-commands-tab")?.click());
+  refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));edit.addEventListener("click",()=>document.getElementById("bot-commands-tab")?.click());emergencyPause.addEventListener("click",()=>post("pause"));emergencyRefresh.addEventListener("click",load);
   update();void load();
 })();
 

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 let managedRelease=null;
 let revision=0,loaded=false,state,savedModeration=false,savedDraftSnapshot="",saving=false,loading=false;
-let portableSync=()=>{},starterSync=()=>{};
+let portableSync=()=>{},starterSync=()=>{},communityQueueSync=()=>{};
 let commandArgumentUi=null,commandArgumentAuthorized=false,commandArgumentSuspended=false;
 function argumentContext(id){
  if(!loaded||!commandArgumentAuthorized||commandArgumentSuspended||saving||loading)return null;
@@ -42,7 +42,7 @@ const messages={
 function explain(code,fallback=""){return (Object.hasOwn(messages,code)?messages[code]:fallback||code||"Ismeretlen hiba.")+(Object.hasOwn(messages,code)?" ("+code+")":"");}
 function syncDraftState(){
  const changed=dirty(),label=$("draft-indicator");if(label){label.textContent=!loaded?"Betöltés…":changed?"Nincs mentve · az éles kiadás változatlan":managedRelease?.available&&managedRelease.active&&managedRelease.activeRevision===revision?"Mentve · egyezik a központi bot engedélyezett kiadásával":state?.activeRevision===revision&&!state?.paused?"Mentve · egyezik a saját bot aktív kiadásával":revision?"Mentve · külön aktiválható":"Még nincs mentett kiadás";label.dataset.dirty=String(changed);}
- $("activate").disabled=!loaded||saving||loading||changed||!state?.activationAvailable;$("save").disabled=!loaded||saving||loading;portableSync();starterSync();
+ $("activate").disabled=!loaded||saving||loading||changed||!state?.activationAvailable;$("save").disabled=!loaded||saving||loading;portableSync();starterSync();communityQueueSync();
 }
 const empty=()=>({prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}});
 function notice(text){$("status").textContent=text;}
@@ -426,7 +426,7 @@ $("activate").onclick=()=>{if(dirty()||!loaded||saving||loading)return notice("E
   $("portable-download").disabled=!enabled||pending?.kind!=="export"||pending.count<1;$("portable-apply").disabled=!enabled||pending?.kind!=="import"||pending.count<1;
  };
  const show=(r,kind)=>{
-  summary.textContent=r.counts.ready+" átvihető · "+r.counts.skipped+" kihagyva · "+(kind==="export"?"export előnézet":"import előnézet; minden új elem letiltva");
+  summary.textContent="V"+r.version+" · "+r.counts.ready+" átvihető · "+r.counts.skipped+" kihagyva · "+(kind==="export"?"export előnézet":"import előnézet; minden új elem letiltva");
   const names={commands:"Parancs",timers:"Időzítő",faqs:"GYIK",rules:"Szabály"},list=document.createElement("ul");
   for(const row of r.rows){const li=document.createElement("li");li.textContent=(names[row.kind]??"Elem")+" #"+(row.index+1)+(row.label?" · "+row.label:"")+" · "+row.reason;list.append(li);}output.append(list);
   const details=document.createElement("details"),heading=document.createElement("summary"),pre=document.createElement("pre");heading.textContent=kind==="export"?"Letölthető konfiguráció ellenőrzése":"Hozzáadandó konfiguráció ellenőrzése";pre.textContent=JSON.stringify(kind==="export"?r.bundle:r.additions,null,2);details.append(heading,pre);output.append(details);
@@ -436,12 +436,12 @@ $("activate").onclick=()=>{if(dirty()||!loaded||saving||loading)return notice("E
   clear();const selected={kind,revision,draft:$("draft").value,file:file.files?.[0]},job=epoch;reading=true;portableSync();summary.textContent="Helyi előnézet…";
   try{
    if(kind==="import"&&selected.file.size>65536)throw Error("Legfeljebb 64 KiB méretű JSON-csomag használható.");
-   const [module,text]=await Promise.all([import("/admin-chatbot-import.js?v=3"),kind==="import"?selected.file.text():Promise.resolve("")]);
+   const [module,text]=await Promise.all([import("/admin-chatbot-import.js?v=4"),kind==="import"?selected.file.text():Promise.resolve("")]);
    if(job!==epoch)return;
    if(!same(selected)){clear("A munkaterület vagy piszkozat megváltozott.");return;}
-   const r=kind==="export"?module.createChatbotPortableBundle(getDraft()):module.previewChatbotPortableImport(text,getDraft());
+   const local=getDraft();const r=kind==="export"?module.createChatbotPortableBundle(local,{version:module.chatbotPortableExportVersion(local)}):module.previewChatbotPortableImport(text,local);
    if(!r.ok){summary.textContent=r.message;return;}
-   show(r,kind);pending={...selected,count:r.counts.ready,text:r.text,additions:r.additions,append:module.appendChatbotPortableDraft};
+   show(r,kind);pending={...selected,version:r.version,count:r.counts.ready,text:r.text,additions:r.additions,append:module.appendChatbotPortableDraft};
   }catch(e){if(job===epoch)summary.textContent=e.message==="Legfeljebb 64 KiB méretű JSON-csomag használható."?e.message:"A csomag előnézete nem ellenőrizhető.";}
   finally{if(job===epoch)reading=false;portableSync();}
  };
@@ -452,7 +452,7 @@ $("activate").onclick=()=>{if(dirty()||!loaded||saving||loading)return notice("E
  };
  $("portable-download").onclick=()=>{
   if(!pending||pending.kind!=="export"||!pending.count||!same(pending))return;
-  try{const u=URL.createObjectURL(new Blob([pending.text],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="sanci-chatbot-portable-v1.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);summary.textContent="Hordozható csomag letöltése indítva. Nem teljes mentés.";}catch{summary.textContent="A csomag letöltése nem sikerült.";}
+  try{const u=URL.createObjectURL(new Blob([pending.text],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="sanci-chatbot-portable-v"+pending.version+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);summary.textContent="Hordozható csomag letöltése indítva. Nem teljes mentés.";}catch{summary.textContent="A csomag letöltése nem sikerült.";}
  };
  file.onchange=()=>{clear("Új fájl kiválasztva. Kérj előnézetet.");portableSync();};$("portable-clear").onclick=()=>{if(ready()){clear("Nincs előnézet.",true);portableSync();}};
  const reset=()=>{clear("A helyi piszkozat változott. Kérj új előnézetet.");portableSync();};
@@ -477,6 +477,16 @@ import("/admin-chatbot-arguments.js?v=1").then(m=>{if(typeof m.mountCommandArgum
  document.addEventListener("chatbot-workspace-invalidated",()=>{auth=false;ui?.invalidate("A munkaterület nem igazolható.");starterSync();});
  window.addEventListener("pagehide",()=>{suspended=true;auth=false;ui?.invalidate("A munkaterület újbóli ellenőrzése szükséges.");starterSync();});
  import("/admin-chatbot-presets.js?v=1").then(m=>{ui=m.mountTwitchStarter(document,{context,apply:setDraft,notify:notice});starterSync();}).catch(()=>{$("twitch-starter-status").textContent="Az alapcsomag nem érhető el.";});
+})();
+// Local community queue authoring. Target discovery is explicit and read-only.
+(()=>{
+ let auth=false,suspended=false,ui=null;
+ const context=()=>loaded&&auth&&!suspended&&!saving&&!loading?{revision,snapshot:$("draft").value}:null;
+ communityQueueSync=()=>ui?.sync();
+ document.addEventListener("chatbot-status",()=>{if(suspended)return;auth=true;ui?.invalidate();communityQueueSync();});
+ document.addEventListener("chatbot-workspace-invalidated",()=>{auth=false;ui?.invalidate("A munkaterület nem igazolható.");communityQueueSync();});
+ window.addEventListener("pagehide",()=>{suspended=true;auth=false;ui?.invalidate("A munkaterület újbóli ellenőrzése szükséges.");communityQueueSync();});
+ import("/admin-chatbot-community.js?v=1").then(m=>{ui=m.mountCommunityQueueAuthoring(document,{context,readTargets:()=>api("community-queue-targets"),apply:setDraft,notify:notice});communityQueueSync();}).catch(()=>{});
 })();
 $("overlayCreate").onclick=()=>{if(confirm("Az új URL érvényteleníti a korábbit. Létrehozod?"))run("overlay-create",{confirm:true},r=>{$("overlayUrl").value=r.url;$("overlayCopy").disabled=false;load();});};
 $("overlayRevoke").onclick=()=>{if(confirm("Visszavonod az OBS URL-t?"))run("overlay-revoke",{confirm:true},()=>{$("overlayUrl").value="";$("overlayCopy").disabled=true;load();});};
@@ -804,8 +814,8 @@ load();
  const file=make("input");file.type="file";file.accept=".json,application/json";file.id="bot-import-file";const fileLabel=make("label","JSON-fájl (legfeljebb 64 KiB)");fileLabel.htmlFor=file.id;
  const help=make("details");help.append(make("summary","Milyen JSON-formátum szükséges?"),make("p",`Nightbot: {status:200, commands:[{name:"!hello", message:"Szia $(user)", coolDown:10, userLevel:"everyone"}]}. StreamElements helyi lista: [{command:"hello", response:"Szia $(sender)", accessLevel:100, cooldown:10, userCooldown:0, aliases:[]}]. Nem hivatalos StreamElements exportformátum. A nem megfelelő vagy dinamikus, külső műveleteket tartalmazó rekordok kimaradnak.`,"note"));
  const results=make("div","","migration-results");results.id="bot-import-results";results.setAttribute("role","status");let pending=null,request=0;
- const apply=button("Ellenőrzött parancsok hozzáadása",async()=>{if(!pending||!loaded)return;const selected=pending;try{const module=await import("/admin-chatbot-import.js?v=3");if(pending!==selected)return;const current=getDraft(),r=module.previewChatbotCommandImport(selected.source,selected.text,current);if(!r.ok||r.counts.ready!==selected.ready||JSON.stringify(r.rows)!==selected.rows){pending=null;apply.disabled=true;return notice("A piszkozat megváltozott; készíts új előnézetet.");}current.commands.push(...r.commands);pending=null;apply.disabled=true;setDraft(current);results.textContent=r.counts.ready+" kikapcsolt parancs hozzáadva. Ellenőrizd a válaszokat, engedélyezd, majd mentsd.";notice("Import a piszkozatba, nincs éles módosítás.");}catch{notice("Az import nem sikerült.");}});apply.id="bot-import-apply";apply.disabled=true;
- const preview=button("Import előnézete",async()=>{const token=++request;pending=null;apply.disabled=true;results.replaceChildren();const selected=file.files[0];if(!loaded||!selected||selected.size>65536){results.textContent="Válassz legfeljebb 64 KiB méretű JSON-fájlt.";return;}try{const selectedSource=source.value,txt=await selected.text(),module=await import("/admin-chatbot-import.js?v=3");if(token!==request)return;const r=module.previewChatbotCommandImport(selectedSource,txt,getDraft());if(!r.ok){results.textContent=r.message;return;}results.append(make("strong",r.counts.ready+" átvehető (kikapcsolt állapotban) · "+r.counts.skipped+" kihagyva"));const list=make("ul");for(const row of r.rows){const li=make("li",String(row.trigger||("#"+(row.index+1)))+" · "+row.reason+(row.warnings.length?" · "+row.warnings.join(" · "):""));list.append(li);}results.append(list);for(const warning of r.warnings||[])results.append(make("p",warning,"note"));const normalized=make("details");normalized.append(make("summary","Átalakított válaszok és feltételek"));for(const cmd of r.commands){const card=make("div","","bot-card");card.append(make("strong","!"+cmd.trigger+(cmd.aliases?.length?" · alias: "+cmd.aliases.join(", "):"")),make("p",cmd.template||""),make("p","Várakozás: "+cmd.globalCooldownSeconds+" mp / nézőnként "+cmd.userCooldownSeconds+" mp · "+(cmd.roles?.anyOf?.join(", ")||"minden néző"),"note"));normalized.append(card);}results.append(normalized);pending={source:selectedSource,text:txt,ready:r.counts.ready,rows:JSON.stringify(r.rows)};apply.disabled=!r.counts.ready;}catch{if(token===request)results.textContent="A JSON nem olvasható vagy az importáló nem elérhető.";}});preview.id="bot-import-preview";preview.disabled=true;
+ const apply=button("Ellenőrzött parancsok hozzáadása",async()=>{if(!pending||!loaded)return;const selected=pending;try{const module=await import("/admin-chatbot-import.js?v=4");if(pending!==selected)return;const current=getDraft(),r=module.previewChatbotCommandImport(selected.source,selected.text,current);if(!r.ok||r.counts.ready!==selected.ready||JSON.stringify(r.rows)!==selected.rows){pending=null;apply.disabled=true;return notice("A piszkozat megváltozott; készíts új előnézetet.");}current.commands.push(...r.commands);pending=null;apply.disabled=true;setDraft(current);results.textContent=r.counts.ready+" kikapcsolt parancs hozzáadva. Ellenőrizd a válaszokat, engedélyezd, majd mentsd.";notice("Import a piszkozatba, nincs éles módosítás.");}catch{notice("Az import nem sikerült.");}});apply.id="bot-import-apply";apply.disabled=true;
+ const preview=button("Import előnézete",async()=>{const token=++request;pending=null;apply.disabled=true;results.replaceChildren();const selected=file.files[0];if(!loaded||!selected||selected.size>65536){results.textContent="Válassz legfeljebb 64 KiB méretű JSON-fájlt.";return;}try{const selectedSource=source.value,txt=await selected.text(),module=await import("/admin-chatbot-import.js?v=4");if(token!==request)return;const r=module.previewChatbotCommandImport(selectedSource,txt,getDraft());if(!r.ok){results.textContent=r.message;return;}results.append(make("strong",r.counts.ready+" átvehető (kikapcsolt állapotban) · "+r.counts.skipped+" kihagyva"));const list=make("ul");for(const row of r.rows){const li=make("li",String(row.trigger||("#"+(row.index+1)))+" · "+row.reason+(row.warnings.length?" · "+row.warnings.join(" · "):""));list.append(li);}results.append(list);for(const warning of r.warnings||[])results.append(make("p",warning,"note"));const normalized=make("details");normalized.append(make("summary","Átalakított válaszok és feltételek"));for(const cmd of r.commands){const card=make("div","","bot-card");card.append(make("strong","!"+cmd.trigger+(cmd.aliases?.length?" · alias: "+cmd.aliases.join(", "):"")),make("p",cmd.template||""),make("p","Várakozás: "+cmd.globalCooldownSeconds+" mp / nézőnként "+cmd.userCooldownSeconds+" mp · "+(cmd.roles?.anyOf?.join(", ")||"minden néző"),"note"));normalized.append(card);}results.append(normalized);pending={source:selectedSource,text:txt,ready:r.counts.ready,rows:JSON.stringify(r.rows)};apply.disabled=!r.counts.ready;}catch{if(token===request)results.textContent="A JSON nem olvasható vagy az importáló nem elérhető.";}});preview.id="bot-import-preview";preview.disabled=true;
  const invalidate=()=>{request++;pending=null;apply.disabled=true;results.textContent="Az előnézetet újra kell készíteni.";};source.onchange=file.onchange=invalidate;
  importer.append(srcLabel,source,fileLabel,file,help,preview,apply,results);starter.after(importer);
  const sim=$("result"),simSummary=make("div","A szimuláció még nem futott.","beginner-status");simSummary.id="bot-result-summary";simSummary.setAttribute("role","status");sim.before(simSummary,make("p","A teszt mintafiókkal és tesztadatokkal fut. Nem küld üzenetet, nem használ éles pontokat vagy élő adásadatokat.","note"));
