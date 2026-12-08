@@ -100,8 +100,8 @@ body.admin-shell-ready main { max-width: 1440px; margin-inline: auto; padding: 2
 
 @media (max-width: 900px) {
   body.admin-shell-ready { padding-left: 0; }
-  .admin-sidebar { visibility: hidden; width: min(300px, calc(100vw - 52px)); transform: translateX(-105%); transition: transform .18s ease, visibility .18s; box-shadow: 20px 0 60px rgb(0 0 0 / 35%); }
-  .admin-sidebar.is-open { visibility: visible; transform: translateX(0); }
+  .admin-sidebar { visibility: hidden; width: min(300px, calc(100vw - 52px)); transform: translateX(-105%); transition: transform .18s ease, visibility 0s linear .18s; box-shadow: 20px 0 60px rgb(0 0 0 / 35%); }
+  .admin-sidebar.is-open { visibility: visible; transform: translateX(0); transition-delay: 0s; }
   .admin-menu-toggle { display: inline-flex; flex: 0 0 auto; }
   .admin-backdrop.is-visible { position: fixed; z-index: 70; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgb(5 4 8 / 62%); }
   .admin-shell-bar { min-height: 62px; gap: 10px; padding-inline: 12px; }
