@@ -695,7 +695,9 @@ test('tenant suspicious status locks exact own channel and target, explicit choi
  await lookup(A);choose(A,'RESTRICTED');A.setMode('suspiciousConflict');await A.click('suspicious-submit');assert.equal(A.suspiciousWrites.length,2);assert.match(A.get('suspicious-state').textContent,/nem indult el/);
  await lookup(A);choose(A);A.setMode('suspiciousUncertain');await A.click('suspicious-submit');assert.equal(A.suspiciousWrites.length,3);assert.match(A.get('suspicious-state').textContent,/Ne ismételd meg automatikusan/);await A.click('suspicious-submit');assert.equal(A.suspiciousWrites.length,3);
  await lookup(A);choose(A);A.setMode('wrongStatus');await A.click('suspicious-submit');assert.equal(A.suspiciousWrites.length,4);assert.match(A.get('suspicious-state').textContent,/Ne ismételd meg automatikusan/);
- await lookup(B);choose(B);B.events.get('pagehide')({persisted:true});assert.equal(B.get('suspicious-target').textContent,'');assert.equal(B.get('suspicious-submit').disabled,true);
+ await B.click('moderation-tab');await lookup(B);choose(B);await B.click('connection-tab');assert.equal(B.get('suspicious-target').textContent,'');assert.equal(B.get('suspicious-submit').disabled,true);
+ await B.click('moderation-tab');B.setMode('ready');B.change('suspicious-login','friend');const lateLookup=B.submit('suspicious-lookup-form');await B.click('connection-tab');await lateLookup;assert.equal(B.get('suspicious-target').textContent,'');assert.equal(B.get('suspicious-submit').disabled,true);assert.equal(B.suspiciousWrites.length,1);
+ await B.click('moderation-tab');await lookup(B);choose(B);B.events.get('pagehide')({persisted:true});assert.equal(B.get('suspicious-target').textContent,'');assert.equal(B.get('suspicious-submit').disabled,true);
 });
 
 test('tenant Shoutout locks exact verified target, own account, scope and explicit confirmation (DOM harness)',async()=>{
