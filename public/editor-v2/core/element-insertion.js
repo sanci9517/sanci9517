@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261208-editor-d-lifecycle-v1';
+import {canContain,getNode} from './schema.js?v=20261208-template-portability-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

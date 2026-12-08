@@ -3,13 +3,13 @@
  * import, code execution or implicit master linkage. Persistent snapshots use
  * the separate component-instances admission contract.
  */
-import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261208-editor-d-lifecycle-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-lifecycle-v1';
-import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261208-editor-d-lifecycle-v1';
+import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261208-template-portability-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261208-template-portability-v1';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261208-template-portability-v1';
 import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
 import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { hasPublicNodeCapability } from './capability-matrix.js?v=20261208-editor-d-lifecycle-v1';
-import { EDITOR_BLOCK_CATALOG as BLOCKS, EDITOR_BLOCK_CATEGORIES, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261208-editor-d-lifecycle-v1';
+import { hasPublicNodeCapability } from './capability-matrix.js?v=20261208-template-portability-v1';
+import { EDITOR_BLOCK_CATALOG as BLOCKS, EDITOR_BLOCK_CATEGORIES, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261208-template-portability-v1';
 
 const FORMAT = 'sanci-editor-detached-block';
 const MAX_CUSTOM_BLOCK_NODES = 200;

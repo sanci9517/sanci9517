@@ -1,4 +1,4 @@
-import {getNode,getChildren} from './schema.js?v=20261208-editor-d-lifecycle-v1';
+import {getNode,getChildren} from './schema.js?v=20261208-template-portability-v1';
 import {isVisibleOnDevice} from './visibility.js';
 
 // Selection operations are non-mutating and canonical tree order is preserved.

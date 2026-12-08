@@ -148,14 +148,14 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const keys = [...url.searchParams.keys()];
-      if (keys.some(key => !["id", "archived", "export", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(keys).size !== keys.length) return error("INVALID_TEMPLATE_QUERY", 400);
+      if (keys.some(key => !["id", "archived", "export", "portable", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(keys).size !== keys.length) return error("INVALID_TEMPLATE_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await schemaReady(env)) return unavailable();
       const archivedValue = url.searchParams.get("archived");
       if (archivedValue !== null && archivedValue !== "1") return error("INVALID_TEMPLATE_QUERY", 400);
-      const archived = archivedValue === "1", id = url.searchParams.get("id"), exporting=url.searchParams.get("export");
-      if (exporting !== null && (exporting !== "1" || id === null)) return error("INVALID_TEMPLATE_QUERY", 400);
+      const archived = archivedValue === "1", id = url.searchParams.get("id"), exporting=url.searchParams.get("export"),portable=url.searchParams.get("portable");
+      if (exporting !== null && (exporting !== "1" || id === null) || portable!==null&&(portable!=="1"||exporting!=="1"||id===null)) return error("INVALID_TEMPLATE_QUERY", 400);
       if (id !== null) {
         if (!UUID.test(id)) return error("INVALID_TEMPLATE_ID", 400);
         const row = await templateRow(env, siteId, id, grant.user.id, fence, archived);
@@ -167,14 +167,14 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (!isRecord(snapshot) || snapshot.siteId !== siteId || snapshot.schemaVersion !== row.schemaVersion || snapshot.templateVersion !== row.templateVersion || !isRecord(snapshot.document)) return unavailable();
         if (exporting === "1") {
           let manifest:SavedTemplateTransfer;
-          try { manifest=createSavedTemplateTransfer({...metadata(meta),document:snapshot.document},siteId); } catch { return invalidTransfer(); }
+          try { manifest=createSavedTemplateTransfer({...metadata(meta),document:snapshot.document},siteId,portable==="1"?"portable":"site"); } catch { return invalidTransfer(); }
           const deps=await transferDependencies(request,env,siteId,manifest);
           const exportDenied=await fence.denial();if(exportDenied)return exportDenied;
           if(deps instanceof Response)return deps;
           const latest=await templateRow(env,siteId,row.id,grant.user.id,fence,archived);
           const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
           if(!latest)return notFound();if(latest.revision!==row.revision)return conflict();
-          return ok({id:row.id,siteId,revision:row.revision,manifest});
+          return ok({id:row.id,siteId,revision:row.revision,transferScope:portable==="1"?"portable":"site",manifest});
         }
         return ok({ ...metadata(meta), document: snapshot.document });
       }
@@ -196,6 +196,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       const name=body.name.trim();
       let manifest:SavedTemplateTransfer;
       try{manifest=validateSavedTemplateTransfer(body.manifest,siteId);}catch{return invalidTransfer();}
+      if(manifest.transferScope==="portable")manifest.document.siteId=siteId;
       const deps=await transferDependencies(request,env,siteId,manifest);
       const depsDenied=await fence.denial();if(depsDenied)return depsDenied;
       if(deps instanceof Response)return deps;

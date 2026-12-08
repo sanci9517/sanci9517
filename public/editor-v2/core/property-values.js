@@ -1,7 +1,7 @@
 import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-lifecycle-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-template-portability-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-lifecycle-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-template-portability-v1';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.

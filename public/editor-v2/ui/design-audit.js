@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261208-editor-d-lifecycle-v1';
+import {auditPageDesign} from '../core/design-audit.js?v=20261208-template-portability-v1';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

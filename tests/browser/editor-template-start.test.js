@@ -37,14 +37,14 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
     if (url.pathname === '/api/admin/editor-templates' && req.method === 'GET') {
       if(url.searchParams.get('expectedOwnerId')!=='alice'||url.searchParams.get('expectedSiteId')!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED',message:'wrong scope'}},403);
       const id=url.searchParams.get('id');
-      if(id){const item=savedTemplates.get(id),document=savedTemplateDocuments.get(id);if(item&&document&&url.searchParams.get('export')==='1')return json({ok:true,data:{id,siteId:item.siteId,revision:item.revision,manifest:createSavedTemplateTransfer({...item,document},'site-default')}});return item&&document?json({ok:true,data:{...item,document}}):json({ok:false,error:{code:'TEMPLATE_NOT_FOUND',message:'not found'}},404)}
+      if(id){const item=savedTemplates.get(id),document=savedTemplateDocuments.get(id);if(item&&document&&url.searchParams.get('export')==='1'){const transferScope=url.searchParams.get('portable')==='1'?'portable':'site';return json({ok:true,data:{id,siteId:item.siteId,revision:item.revision,transferScope,manifest:createSavedTemplateTransfer({...item,document},'site-default',transferScope)}})}return item&&document?json({ok:true,data:{...item,document}}):json({ok:false,error:{code:'TEMPLATE_NOT_FOUND',message:'not found'}},404)}
       const archived=url.searchParams.get('archived')==='1';if(archived&&failArchivedTemplateList)return json({ok:false,error:{code:'TEMPORARY_UNAVAILABLE',message:'Az archív sablonok most nem érhetők el.'}},503);return json({ok:true,data:{items:[...savedTemplates.values()].filter(item=>Boolean(item.archivedAt)===archived)}});
     }
     if (url.pathname === '/api/admin/editor-templates' && req.method === 'POST') {
       let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);templateWrites.push(body);
       if(body.expectedOwnerId!=='alice'||body.expectedSiteId!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED'}},403);
       if(body.action==='import'){
-        const manifest=validateSavedTemplateTransfer(body.manifest,'site-default'),id='e21b20e1-dced-4914-ba59-d336257b29ed',now=new Date().toISOString();
+        const manifest=validateSavedTemplateTransfer(body.manifest,'site-default');if(manifest.transferScope==='portable')manifest.document.siteId='site-default';const id=body.manifest.transferScope==='portable'?'f40b20e1-dced-4914-ba59-d336257b29ed':'e21b20e1-dced-4914-ba59-d336257b29ed',now=new Date().toISOString();
         const item={id,siteId:'site-default',visibilityScope:'user',name:body.name,description:manifest.description,category:manifest.category,templateVersion:1,revision:1,schemaVersion:1,createdAt:now,updatedAt:now,archivedAt:null};
         savedTemplates.set(id,item);savedTemplateDocuments.set(id,manifest.document);return json({ok:true,data:item});
       }
@@ -400,7 +400,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.match(await editor.locator('#newPageTemplates').innerText(),/Creator indulósablon/);
   const transferWritesBefore=templateWrites.length,transferCreatesBefore=pageCreates.length;
   const downloadPromise=editor.waitForEvent('download');
-  await managedTemplate.getByRole('button',{name:'Creator indulósablon JSON exportálása'}).click();
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon webhelyi JSON exportálása'}).click();
   const download=await downloadPromise,manifest=JSON.parse(await readFile(await download.path(),'utf8'));
   assert.equal(manifest.format,'sanci-editor-page-template');assert.equal(manifest.siteId,'site-default');assert.equal(manifest.name,'Creator indulósablon');
   assert.ok(!JSON.stringify(manifest).includes(originalId));assert.ok(!JSON.stringify(manifest).includes('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3'));
@@ -412,7 +412,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(await transfer.getByRole('button',{name:'Importálás privát sablonként'}).isDisabled(),true);
   assert.equal(templateWrites.length,transferWritesBefore);
   await file.setInputFiles({name:'own.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manifest))});
-  await editor.waitForFunction(()=>document.querySelector('#savedEditorTemplateTransfer [role="status"]')?.textContent.includes('Ellenőrzött sablonfájl'));
+  await editor.waitForFunction(()=>document.querySelector('#savedEditorTemplateTransfer [role="status"]')?.textContent.includes('Ellenőrzött webhelyi sablonfájl'));
   await transfer.getByLabel('Új privát sablon neve').fill('Fájlból importált privát sablon');
   await transfer.getByLabel('Új privát sablon neve').press('Enter');
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('importálása elkészült'));
@@ -420,6 +420,17 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(savedTemplates.get('e21b20e1-dced-4914-ba59-d336257b29ed').visibilityScope,'user');
   assert.equal(pageCreates.length,transferCreatesBefore);assert.equal(editorWrites.length,0);
   assert.ok(await editor.locator('#newPageTemplates').innerText().then(text=>text.includes('Fájlból importált privát sablon')));
+  const portableDownloadPromise=editor.waitForEvent('download');
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon másik webhelyen megosztható JSON exportálása'}).click();
+  const portableDownload=await portableDownloadPromise,portableManifest=JSON.parse(await readFile(await portableDownload.path(),'utf8'));
+  assert.equal(portableManifest.transferScope,'portable');assert.equal(portableManifest.siteId,'*');assert.equal(portableManifest.document.siteId,'*');assert.ok(!JSON.stringify(portableManifest).includes('site-default'));
+  await file.setInputFiles({name:'shared.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(portableManifest))});
+  await editor.waitForFunction(()=>document.querySelector('#savedEditorTemplateTransfer [role="status"]')?.textContent.includes('megosztható, másik webhelyen is használható'));
+  await transfer.getByLabel('Új privát sablon neve').fill('Megosztható fájlból importált');await transfer.getByLabel('Új privát sablon neve').press('Enter');
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('importálása elkészült'));
+  assert.equal(templateWrites.length,transferWritesBefore+2);assert.equal(templateWrites.at(-1).manifest.transferScope,'portable');
+  assert.equal(savedTemplates.get('f40b20e1-dced-4914-ba59-d336257b29ed').visibilityScope,'user');assert.equal(savedTemplateDocuments.get('f40b20e1-dced-4914-ba59-d336257b29ed').siteId,'site-default');
+  assert.equal(pageCreates.length,transferCreatesBefore);assert.equal(editorWrites.length,0,'portable template transfer does not Save or Publish a page');
   await savedCard.click();
   await editor.locator('#newPageName').fill('Sablonból létrehozott oldal');
   await editor.locator('#newPageSlug').fill('sablonbol-letrehozott-oldal');

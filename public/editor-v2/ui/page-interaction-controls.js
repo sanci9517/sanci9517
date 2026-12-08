@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget } from '../core/page-interactions.js?v=20261208-editor-d-lifecycle-v1';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget } from '../core/page-interactions.js?v=20261208-template-portability-v1';
 
 const ACTION_OPTIONS = Object.freeze([
   ['scroll-to', 'Ugrás egy elemhez'],

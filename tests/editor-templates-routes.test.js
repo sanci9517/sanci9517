@@ -471,6 +471,22 @@ test('page template JSON export/import is owner-scoped, remapped, and creates a 
  assert.deepEqual(db.prepare("SELECT action,user_id FROM audit_log ORDER BY rowid").all().map(row=>[row.action,row.user_id]),[['editor-template.create','alice'],['editor-template.import','alice'],['editor-template.share','alice'],['editor-template.import','charlie'],['editor-template.archive','alice']]);
 });
 
+test('cross-site portable template file can only create a detached private copy without site dependencies',async t=>{
+ const {request,db}=await fixture(t);
+ const source=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Megosztható kezdőlap",category:"creator"}}));
+ const sourcePageCount=db.prepare("SELECT COUNT(*) AS n FROM pages").get().n;
+ const exported=await data(await request({query:{id:source.id,export:1,portable:1}}));
+ assert.equal(exported.transferScope,"portable");assert.equal(exported.manifest.transferScope,"portable");assert.equal(exported.manifest.siteId,"*");assert.equal(exported.manifest.document.siteId,"*");
+ const imported=await data(await request({siteId:"site-b",user:"bob",method:"POST",body:{action:"import",manifest:exported.manifest,name:"Saját kezdőlap"}}));
+ assert.equal(imported.siteId,"site-b");assert.equal(imported.visibilityScope,"user");
+ const target=await data(await request({siteId:"site-b",user:"bob",query:{id:imported.id}}));assert.equal(target.document.siteId,"site-b");assert.notEqual(target.document.activePageId,exported.manifest.document.activePageId);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-a'").get().n,1);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-b'").get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM pages").get().n,sourcePageCount,"import does not mutate either site's pages");
+ const unsafe=structuredClone(exported.manifest),page=unsafe.document.pages[unsafe.document.activePageId],node=createNode("button",{name:"Másik tenant médiatára",parentId:page.rootId,props:{text:"Megnyitás",href:"/media/12345678-1234-4234-8234-123456789012"}});page.nodes[node.id]=node;page.nodes[page.rootId].children.push(node.id);
+ await reject(await request({siteId:"site-b",user:"bob",method:"POST",body:{action:"import",manifest:unsafe,name:"Nem vihető át"}}),400,"TEMPLATE_TRANSFER_UNSUPPORTED");
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-b'").get().n,1,"rejected import has no target-side write");
+});
+
 test('page-template imports reject foreign dependencies, raw code, credentials, malformed envelopes and authority races',async t=>{
  const {request,db,interleaveBeforeNextBatch,interleaveAfterLibraryRead}=await fixture(t);
  const source=await data(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Mentett oldal'}}));

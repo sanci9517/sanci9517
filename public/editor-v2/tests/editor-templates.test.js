@@ -280,6 +280,21 @@ test('portable saved-template data remaps page, node and local interaction IDs w
  const withUnsafeLink=structuredClone(file);const invalidButton=Object.values(withUnsafeLink.document.pages[withUnsafeLink.document.activePageId].nodes).find(n=>n.type==='button');invalidButton.interactions=[];invalidButton.props.href='https://example.test/a?access_token=secret';assert.throws(()=>validateSavedTemplateTransfer(withUnsafeLink,'site-a'),/Hitelesítési/);
 });
 
+test('cross-site template files remove the source site binding and reject tenant dependencies',()=>{
+ const page=createPage({id:'source-page',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId];
+ const title=createNode('heading',{name:'Cím',parentId:root.id,props:{text:'Megosztható kezdőlap',level:2},metadata:{contentVersion:1}});root.children.push(title.id);page.nodes[title.id]=title;
+ const document=createDocument(page,{modern:true});document.siteId='site-a';const source={siteId:'site-a',schemaVersion:1,name:'Kezdő sablon',description:'Általános elrendezés',category:'creator',document};
+ const before=JSON.stringify(document),file=createSavedTemplateTransfer(source,'site-a','portable');
+ assert.equal(file.transferScope,'portable');assert.equal(file.siteId,'*');assert.equal(file.document.siteId,'*');assert.ok(!JSON.stringify(file).includes('site-a'));assert.equal(JSON.stringify(document),before);
+ const imported=validateSavedTemplateTransfer(JSON.parse(JSON.stringify(file)),'site-b');
+ assert.equal(imported.siteId,'*');assert.equal(imported.document.siteId,'*','the file remains unbound until the destination server accepts it');assert.notEqual(imported.document.activePageId,file.document.activePageId);
+ assert.doesNotThrow(()=>assertValidEditorDocument(imported.document));
+ const withMedia=structuredClone(document),image=createNode('button',{parentId:root.id,props:{text:'Megnyitás',href:'/media/12345678-1234-4234-8234-123456789012'}});withMedia.pages[page.id].nodes[image.id]=image;withMedia.pages[page.id].nodes[page.rootId].children.push(image.id);
+ assert.throws(()=>createSavedTemplateTransfer({...source,document:withMedia},'site-a','portable'),/csak az eredeti webhelyen/);
+ const withProvider=structuredClone(document),live=createNode('streamcount',{parentId:root.id,props:{channelLogin:'creator'}});withProvider.pages[page.id].nodes[live.id]=live;withProvider.pages[page.id].nodes[page.rootId].children.push(live.id);
+ assert.throws(()=>createSavedTemplateTransfer({...source,document:withProvider},'site-a','portable'));
+});
+
 import {makeLinkedComponentReference} from '../core/component-instances.js';
 test('portable page template exports detach a same-site pinned component but never accept foreign or live imported pins',()=>{
  const page=createPage({id:'source',name:'Forrás',slug:'forras'}),root=page.nodes[page.rootId];

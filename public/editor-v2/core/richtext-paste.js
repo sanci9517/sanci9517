@@ -1,5 +1,5 @@
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-v1';
-import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument} from './richtext-engine.js?v=20261208-editor-d-lifecycle-v1';
+import {normalizeRichText} from './schema.js?v=20261208-template-portability-v1';
+import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument} from './richtext-engine.js?v=20261208-template-portability-v1';
 import {validateRichTextTables} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 /**
