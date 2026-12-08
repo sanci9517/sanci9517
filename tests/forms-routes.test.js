@@ -55,6 +55,7 @@ function makeDb({ applyUploadsMigration = true } = {}) {
     afterVersionRead: null,
     afterSubmissionRead: null,
     afterSubmissionExportRead: null,
+    afterHistoryRead: null,
     beforeBatch: null,
     prepare(query) {
       const statement = db.prepare(query);
@@ -81,6 +82,11 @@ function makeDb({ applyUploadsMigration = true } = {}) {
           if (query.includes("s.form_version AS formVersion") && binding.afterSubmissionExportRead) {
             const race = binding.afterSubmissionExportRead;
             binding.afterSubmissionExportRead = null;
+            race();
+          }
+          if (query.includes("r.version AS revision,r.created_at AS createdAt") && binding.afterHistoryRead) {
+            const race = binding.afterHistoryRead;
+            binding.afterHistoryRead = null;
             race();
           }
           return { results };
@@ -1517,4 +1523,98 @@ test("Forms rejects forward chains without mutation and publishes valid reordere
   assert.equal(row.form_version,3);
   assert.deepEqual(JSON.parse(row.values_json),{topic:"A",contact:true,details:"Visible"});
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,1);
+});
+
+
+test("Form history is bounded, immutable, site and actor scoped; a copied revision saves and publishes separately", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+  await addSession(db, editorToken, "editor");
+  await addSession(db, adminToken, "admin");
+  const { published, newerDraft } = bindPublishedForm(db);
+  const otherSite = "site-other", otherId = "99999999-9999-4999-8999-999999999999";
+  db.prepare("INSERT INTO sites(id,name) VALUES(?,?)").run(otherSite,"Other creator");
+  db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES(?,?,'editor','active')").run(otherSite,"admin");
+  bindPublishedForm(db,{boundSiteId:otherSite,boundFormId:otherId,boundPageId:"other-page",publishedDefinition:definition(30,"private-other")});
+  const insert = db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json,created_by) VALUES(?,?,?,?,?)");
+  for(let version=3;version<=30;version++) insert.run(siteId,formId,version,JSON.stringify(definition(2,`draft-v${version}`)),version%2?"editor":"admin");
+  db.prepare("UPDATE forms SET current_version=30 WHERE id=?").run(formId);
+  const fetchHistory = (extra, options={}) => {
+    const requestSite=options.site||siteId, id=options.id||formId;
+    const query=new URLSearchParams({formId:id,expectedOwnerId:options.expectedOwner||"editor",expectedSiteId:options.expectedSite||requestSite,...extra});
+    return adminFormsRoute(adminJsonRequest(options.token||editorToken,"GET",undefined,`/api/admin/forms?${query}`),env,requestSite);
+  };
+  const first = await fetchHistory({history:"1"});
+  assert.equal(first.status,200); assert.equal(first.headers.get("Cache-Control"),"no-store");
+  const meta=(await first.json()).data;
+  assert.equal(meta.currentVersion,30); assert.equal(meta.publishedVersion,1); assert.equal(meta.items.length,25);
+  assert.deepEqual(meta.items.map(row=>row.version),Array.from({length:25},(_,index)=>30-index));
+  assert.deepEqual(Object.keys(meta.items[0]).sort(),["createdAt","ownRevision","version"]); assert.equal(meta.items[0].ownRevision,false); assert.equal(meta.items[1].ownRevision,true);
+  assert.equal(meta.nextBeforeVersion,6);
+  const last=(await (await fetchHistory({history:"1",beforeVersion:"6"})).json()).data;
+  assert.deepEqual(last.items.map(row=>row.version),[5,4,3,2,1]); assert.equal(last.nextBeforeVersion,null);
+  const empty=(await (await fetchHistory({history:"1",beforeVersion:"1"})).json()).data;
+  assert.deepEqual(empty.items,[]);
+  const detail=await fetchHistory({revision:"2"}); assert.equal(detail.status,200);
+  const source=(await detail.json()).data;
+  assert.deepEqual(source.definition,newerDraft); assert.equal(source.currentVersion,30); assert.equal(source.publishedVersion,1);
+  assert.deepEqual(source.historyContext,{ownerId:"editor",siteId});
+  assert.equal((await fetchHistory({revision:"999"})).status,404);
+  assert.equal((await fetchHistory({revision:"0"})).status,400);
+  assert.equal((await fetchHistory({revision:"1e2"})).status,400);
+  assert.equal((await fetchHistory({history:"1",revision:"2"})).status,400);
+  assert.equal((await fetchHistory({history:"1",submissions:formId})).status,400);
+  assert.equal((await fetchHistory({history:"1"},{id:otherId})).status,404,"other tenant's form is not enumerable");
+  assert.equal((await fetchHistory({revision:"1"},{id:otherId,site:otherSite})).status,403,"copied request has no active tenant membership");
+  assert.equal((await fetchHistory({history:"1"},{token:adminToken})).status,409,"account switch may not reuse old preview context");
+  assert.equal((await fetchHistory({history:"1"},{expectedSite:otherSite})).status,409,"forged query site is not a trusted routing context");
+  const other=await fetchHistory({revision:"1"},{site:otherSite,id:otherId,token:adminToken,expectedOwner:"admin"});
+  assert.equal(other.status,200); assert.equal((await other.json()).data.definition.name,"private-other");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0,"read-only history does not audit or write");
+  const publicBefore=await (await publicFormRoute(publicRequest("GET"),env,siteId)).json();
+  assert.deepEqual(publicBefore.data.definition,published);
+  const saveBody={action:"save",formId,expectedVersion:source.currentVersion,expectedOwnerId:source.historyContext.ownerId,expectedSiteId:source.historyContext.siteId,definition:source.definition};
+  const switched=await adminFormsRoute(adminJsonRequest(adminToken,"POST",saveBody),env,siteId); assert.equal(switched.status,409);
+  const saved=await adminFormsRoute(adminJsonRequest(editorToken,"POST",saveBody),env,siteId);
+  assert.equal(saved.status,200); assert.equal((await saved.json()).data.currentVersion,31);
+  assert.equal((await adminFormsRoute(adminJsonRequest(editorToken,"POST",saveBody),env,siteId)).status,409,"stale copy cannot silently overwrite a newer draft");
+  const savedRow=db.prepare("SELECT current_version AS draft,published_version AS live FROM forms WHERE id=?").get(formId);
+  assert.deepEqual({...savedRow},{draft:31,live:1});
+  assert.deepEqual(JSON.parse(db.prepare("SELECT definition_json AS json FROM form_revisions WHERE form_id=? AND version=2").get(formId).json),newerDraft,"old revision unchanged");
+  assert.deepEqual((await (await publicFormRoute(publicRequest("GET"),env,siteId)).json()).data,publicBefore.data,"copy Save doesn't republish");
+  const publishBody={action:"publish",formId,expectedVersion:31,expectedOwnerId:"editor",expectedSiteId:siteId};
+  assert.equal((await adminFormsRoute(adminJsonRequest(adminToken,"POST",publishBody),env,siteId)).status,409,"account switch may not publish stale scope");
+  const publish=await adminFormsRoute(adminJsonRequest(editorToken,"POST",publishBody),env,siteId); assert.equal(publish.status,200);
+  const publishedAfter=(await (await publicFormRoute(publicRequest("GET"),env,siteId)).json()).data;
+  assert.equal(publishedAfter.version,31); assert.deepEqual(publishedAfter.definition,newerDraft);
+  const corrupt=db.prepare("UPDATE form_revisions SET definition_json='{}' WHERE form_id=? AND version=2"); corrupt.run(formId);
+  assert.equal((await fetchHistory({revision:"2"})).status,503,"invalid legacy/corrupt snapshot cannot be restored");
+  db.prepare("DELETE FROM form_revisions WHERE form_id=? AND version=3").run(formId);
+  assert.equal((await fetchHistory({history:"1",beforeVersion:"6"})).status,503,"do not silently claim a missing history interval is complete");
+});
+
+test("Form history and scope-aware Save deny exact initiating session or role lost in-flight", async t => {
+  for (const [mode,expected] of [["role",403],["session",401]]) {
+    const {db,env}=makeDb(); t.after(()=>db.close());
+    env.SITE_MEMBERSHIP_ENFORCEMENT="enabled";
+    await addSession(db,editorToken,"editor"); bindPublishedForm(db);
+    const revoke=()=>mode==="role" ? db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='editor'").run(siteId) : db.prepare("UPDATE sessions SET expires_at='2000-01-01T00:00:00Z' WHERE user_id='editor'").run();
+    const restore=()=>mode==="role"?db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id=? AND user_id='editor'").run(siteId):db.prepare("UPDATE sessions SET expires_at='2999-01-01T00:00:00Z' WHERE user_id='editor'").run();
+    env.DB.afterHistoryRead=revoke;
+    const query=new URLSearchParams({formId,expectedOwnerId:"editor",expectedSiteId:siteId,revision:"2"});
+    const denied=await adminFormsRoute(adminJsonRequest(editorToken,"GET",undefined,`/api/admin/forms?${query}`),env,siteId);
+    assert.equal(denied.status,expected);
+    assert.equal((await denied.text()).includes("draft-v2"),false);
+    restore();
+    for (const action of ["save","publish","archive"]) {
+      env.DB.beforeBatch=revoke;
+      const deniedMutation=await adminFormsRoute(adminJsonRequest(editorToken,"POST",{action,formId,expectedVersion:2,expectedOwnerId:"editor",expectedSiteId:siteId,...(action==="save"?{definition:definition(30,"copied")}: {})}),env,siteId);
+      assert.equal(deniedMutation.status,expected,`${action}: exact actor role and session required at transaction boundary`);
+      assert.deepEqual({...db.prepare("SELECT current_version AS version,published_version AS published,status FROM forms WHERE id=?").get(formId)},{version:2,published:1,status:"published"});
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_revisions").get().n,2);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
+      restore();
+    }
+  }
 });

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208151114-83b3d2be",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T15:11:14.364Z",
+  "finished_at": "2026-12-08T15:25:09.923Z",
+  "wall_seconds": 836,
+  "paused_seconds": 0,
+  "measured_seconds": 836,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Six integrated Visual Editor slices; all local unit, route, type and canonical checks passed; local Chromium unavailable; full acceptance open.",
+  "evidence": [
+    "docs/evidence/editor-d-integrated-parallel-2026-12-08.md"
+  ],
+  "checks": "Editor 660/660, Forms 110/110, Components 33/33, Media 139/139, WEB-013 145/145, publication guard 44/44, Creator Live 24/24; typecheck; plan 17/17; read-only D1 preflight; dry-run PASS; hosted pending",
+  "started_revision": "9da60e03c1cb40a96415efb65e6bfb896c359074",
+  "finished_revision": "9da60e03c1cb40a96415efb65e6bfb896c359074",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

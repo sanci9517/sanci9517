@@ -4,14 +4,14 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-closure-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-closure-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-closure-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-closure-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-integrated-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-integrated-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-integrated-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-integrated-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-closure-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-closure-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-closure-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-integrated-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-integrated-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-integrated-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -19,10 +19,10 @@ import {normalizeCardContent} from './card-content.js?v=20261203-editor-componen
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-closure-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-closure-v1';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-closure-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-closure-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-integrated-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-integrated-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-integrated-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-integrated-v1';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
@@ -613,15 +613,47 @@ export function compareComponentCheckpoint(current,checkpoint,siteId){
   return {currentRevision:current.revision,sourceRevision:target.sourceRevision,nameChanged:stored.name!==target.snapshot.name,...compareSnapshotTrees(subtree({nodes:old.nodes},old.rootIds[0]),subtree({nodes:fresh.nodes},fresh.rootIds[0]))};
 }
 
+// The single-instance comparison now carries the same exact-content fence as
+// batch refresh. A revision number alone cannot prove the target snapshot,
+// nor can a legacy baseline hash prove the current placement of a wrapper.
+function singleReplacementContext(document,nodeId,status,latest){
+  const page=getPage(document),node=getNode(page,nodeId);
+  const parent=getNode(page,node?.parentId),index=parent?.children?.indexOf(nodeId)??-1;
+  if(!parent||index<0||parent.children.lastIndexOf(nodeId)!==index)
+    return {reason:'A példány befogadó helye nem ellenőrizhető.',expectation:null};
+  const lineage=[],seen=new Set();let ancestor=node;
+  while(ancestor){
+    if(seen.has(ancestor.id)||lineage.length>=MAX_PAGE_HIERARCHY_DEPTH)
+      return {reason:'A példány hierarchiája nem ellenőrizhető.',expectation:null};
+    seen.add(ancestor.id);lineage.push(ancestor.id);
+    ancestor=ancestor.parentId?getNode(page,ancestor.parentId):null;
+  }
+  if(lineage.at(-1)!==page.rootId)return {reason:'A példány hierarchiája nem ellenőrizhető.',expectation:null};
+  const c=latest.snapshot.clipboard,source=subtree(page,nodeId),next=subtree({nodes:c.nodes},c.rootIds[0]);
+  let targetDepth=0;
+  for(const item of next){let depth=1,p=item.parentId;while(p){depth++;p=c.nodes[p]?.parentId;}targetDepth=Math.max(targetDepth,depth);}
+  const projectedCount=Object.keys(page.nodes).length-source.length+1+next.length;
+  const reason=projectedCount>MAX_PAGE_NODE_COUNT?'Az új verzió túllépné az oldal elemkorlátját.':
+    lineage.length+targetDepth-1>MAX_PAGE_HIERARCHY_DEPTH?'Az új verzió túllépné az oldal megengedett hierarchiamélységét.':'';
+  return {reason,expectation:{siteId:document.siteId,pageId:page.id,pageRevision:page.revision??0,documentRevision:document.revision??0,
+    nodeId,libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,parentId:parent.id,index,lineage,
+    sourceTree:canonicalJson(source),targetLibraryId:latest.id,targetRevision:latest.revision,targetSnapshot:canonicalJson(latest.snapshot)}};
+}
 export function compareLibraryInstance(document,nodeId,entry){
   const status=getLibraryInstanceState(document,nodeId);
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
   const latest=validateLibraryEntry(entry,document?.siteId);
   if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
   const updateAvailable=latest.revision>status.revision;
+  const fence=singleReplacementContext(document,nodeId,status,latest);
   return {...compareInstanceSnapshot(document,nodeId,status,latest),updateAvailable,
-    canRefresh:status.canRefresh&&updateAvailable,
-    reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':'')};
+    canRefresh:status.canRefresh&&updateAvailable&&!fence.reason,
+    expectation:fence.expectation,
+    reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':fence.reason)};
+}
+export function assertLibraryInstanceReplacementExpectation(comparison,expected){
+  if(!plain(expected)||!comparison?.expectation||canonicalJson(expected)!==canonicalJson(comparison.expectation))
+    fail('A példány, kijelölés vagy a könyvtári verzió időközben változott. Hasonlítsd össze újra.');
 }
 
 // A batch deliberately keeps the existing clean-instance policy. The pin's
@@ -681,10 +713,9 @@ export function compareLibraryInstanceAlternative(document,nodeId,entry){
   if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
   const latest=validateLibraryEntry(entry,document?.siteId);
   if(latest.id===status.libraryId)fail('Válassz a forrástól eltérő aktív könyvtári komponenst.');
-  const expectation={siteId:document.siteId,pageId:getPage(document).id,nodeId,
-    libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,
-    targetLibraryId:latest.id,targetRevision:latest.revision};
-  return {...compareInstanceSnapshot(document,nodeId,status,latest),targetLibraryId:latest.id,canSwitch:status.canRefresh,expectation};
+  const fence=singleReplacementContext(document,nodeId,status,latest);
+  return {...compareInstanceSnapshot(document,nodeId,status,latest),targetLibraryId:latest.id,canSwitch:status.canRefresh&&!fence.reason,
+    reason:status.reason||fence.reason,expectation:fence.expectation};
 }
 
 /** Validate metadata-only automatic history responses before rendering them. */

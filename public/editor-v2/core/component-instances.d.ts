@@ -54,24 +54,33 @@ export interface LibraryInstanceSnapshotComparison extends LibraryInstanceState 
 }
 export interface LibraryInstanceComparison extends LibraryInstanceSnapshotComparison {
   updateAvailable: boolean;
+  expectation: LibraryAlternativeSwitchExpectation | null;
 }
 export interface LibraryAlternativeSwitchExpectation {
   siteId: string;
   pageId: string;
+  pageRevision: number;
+  documentRevision: number;
   nodeId: string;
   libraryId: string;
   revision: number;
   baseline: string;
+  parentId: string;
+  index: number;
+  lineage: string[];
+  sourceTree: string;
   targetLibraryId: string;
   targetRevision: number;
+  targetSnapshot: string;
 }
 export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSnapshotComparison {
   targetLibraryId: string;
   canSwitch: boolean;
-  expectation: LibraryAlternativeSwitchExpectation;
+  expectation: LibraryAlternativeSwitchExpectation | null;
 }
 export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
 export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown): LibraryInstanceComparison;
+export function assertLibraryInstanceReplacementExpectation(comparison:LibraryInstanceComparison|LibraryInstanceAlternativeComparison,expected:unknown):void;
 export const COMPONENT_BATCH_REFRESH_LIMIT:number;
 export interface LibraryBatchRefreshSource {nodeId:string;libraryId:string;revision:number;baseline:string;parentId:string;index:number;lineage:string[];sourceTree:string}
 export interface LibraryBatchRefreshExpectation {siteId:string;pageId:string;pageRevision:number;documentRevision:number;targetLibraryId:string;targetRevision:number;targetSnapshot:string;sources:LibraryBatchRefreshSource[]}

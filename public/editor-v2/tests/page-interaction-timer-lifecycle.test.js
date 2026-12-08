@@ -48,7 +48,7 @@ function timerFixture() {
   const root = {
     dataset: {},
     isConnected: true,
-    ownerDocument: { defaultView: view },
+    ownerDocument: Object.assign(document,{defaultView:view}),
     closest: () => null,
     contains: element => element === trigger ? triggerInRoot : element === target,
     addEventListener() {},

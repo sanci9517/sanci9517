@@ -1,4 +1,4 @@
-import {mediaReferenceSql} from "./media-reference-sql.js";
+import {mediaReferenceSql,mediaLibraryArchiveGuard} from "./media-reference-sql.js";
 
 // Safe SQL statements for the future media retention adapter. None delete media or R2.
 // Stored Page Models may contain upper-case UUIDs; both archived-asset checks
@@ -36,7 +36,7 @@ export const retentionQueries = Object.freeze({
            WHERE e.site_id=m.site_id
              AND (NOT json_valid(artwork.value_json)
                OR lower(json_extract(artwork.value_json,'$.assetId'))=lower(m.id))
-         )`,
+         )${mediaLibraryArchiveGuard('m')}`,
   cancel: `UPDATE media_retention_requests SET state='cancelled',updated_at=CURRENT_TIMESTAMP
        WHERE id=? AND site_id=? AND state IN ('requested','quarantined','revalidated','blocked')`
 });

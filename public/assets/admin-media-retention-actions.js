@@ -8,7 +8,7 @@ export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 const invalid = "A szerver válasza nem ellenőrizhető.";
 const reasons = {
   USAGE_INCOMPLETE: "A használati helyek ellenőrzése nem teljes. Nézd meg a Használati helyeket.",
-  ASSET_IN_USE: "Oldal vagy korábbi verzió hivatkozik a fájlra. Nézd meg a Használati helyeket.",
+  ASSET_IN_USE: "Oldal vagy korábbi verzió hivatkozik a fájlra, vagy könyvtári függőség védi. Nézd meg a Használati helyeket.",
   ASSET_NOT_ARCHIVED: "A fájl már nincs archiválva. Frissítsd a médiatárat.",
   OBJECT_UNAVAILABLE: "A tárolt fájl nem érhető el. A kérelem nem indítható.",
   INVALID_REQUEST: "A kérelem előfeltételei nem teljesülnek."

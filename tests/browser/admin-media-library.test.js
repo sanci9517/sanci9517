@@ -15,7 +15,7 @@ test('Admin media search and alt-text editing work on desktop and mobile without
     }
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.has('usage')){
       res.setHeader('content-type','application/json');
-      return res.end(JSON.stringify({ok:true,data:{assetId:url.searchParams.get('usage'),complete:true,references:[{pageId:'page-1',pageTitle:'Bemutatkozás',slug:'about',archived:false,source:'published',nodeId:'hero',nodeName:'Fő szakasz',path:'responsive.mobile.backgroundAssetId'},{pageId:'old',pageTitle:'Régi oldal',slug:'old',archived:true,source:'revision',version:2,nodeId:'photo',nodeName:'Kép',path:'props.assetId'}]}}));
+      return res.end(JSON.stringify({ok:true,data:{assetId:url.searchParams.get('usage'),complete:true,references:[{pageId:'page-1',pageTitle:'Bemutatkozás',slug:'about',archived:false,source:'published',nodeId:'hero',nodeName:'Fő szakasz',path:'responsive.mobile.backgroundAssetId'},{pageId:'old',pageTitle:'Régi oldal',slug:'old',archived:true,source:'revision',version:2,nodeId:'photo',nodeName:'Kép',path:'props.assetId'},{source:'template',libraryId:'template-1',libraryName:'Sablon <b>próba</b>',version:3,archived:false,candidate:true},{source:'component-revision',libraryId:'component-1',libraryName:'Fejléc',version:1,archived:true,candidate:true},{source:'protected-library',candidate:true}]}}));
     }
     if(url.pathname==='/api/admin/media'&&req.method==='GET'){
       queries.push(url.searchParams.get('q')||'');
@@ -46,6 +46,11 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   await page.getByRole('link',{name:/Publikált: Bemutatkozás/}).waitFor();
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi verzió v2 · archivált/);
   assert.equal(await page.locator('.media-usage a').getAttribute('href'),'/editor-v2/index.html?pageId=page-1');
+  assert.match(await page.locator('.media-usage').textContent(),/Mentett sablon v3: Sablon <b>próba<\/b> · lehetséges médiafüggőség/);
+  assert.match(await page.locator('.media-usage').textContent(),/Korábbi komponensverzió v1 · archivált: Fejléc/);
+  assert.match(await page.locator('.media-usage').textContent(),/Nem részletezhető könyvtári függőség/);
+  assert.equal(await page.locator('.media-usage a').count(),1,'library candidates must not impersonate navigable page IDs');
+  assert.equal(await page.locator('.media-usage b').count(),0,'library names are rendered as text, never markup');
   assert.deepEqual(patches,[{id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}}]);
   assert.ok(queries.includes('portrait'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile library must not create horizontal scrolling');

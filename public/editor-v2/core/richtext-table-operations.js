@@ -1,7 +1,7 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-closure-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-integrated-v1';
 import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 

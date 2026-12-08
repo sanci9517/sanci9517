@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261208-editor-d-closure-v1';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261208-editor-d-integrated-v1';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

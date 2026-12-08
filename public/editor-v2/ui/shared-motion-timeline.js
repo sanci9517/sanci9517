@@ -1,4 +1,4 @@
-import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261208-editor-d-closure-v1';
+import {deriveSharedMotionTimeline,createSharedMotionPreview,SHARED_MOTION_ZOOMS} from '../core/shared-motion-timeline.js?v=20261208-editor-d-integrated-v1';
 const deviceLabels={desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'};
 const ms=value=>Math.round(value)+' ms';
 export function createSharedMotionTimeline({getContext,getElement,prefersReducedMotion=()=>false,onBeforePreview=()=>{},document:doc=globalThis.document}){
@@ -65,7 +65,7 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
     for(const [index,row] of model.rows.entries()){
       const container=create('div',undefined,'shared-motion-row');container.dataset.sharedMotionTrack=row.id;
       const label=create('strong',row.label,'shared-motion-track-label');container.append(label);
-      const summary=create('small',ms(row.start)+' – '+ms(row.end)+' · '+(row.activeTracks.join(', ')||'Semleges értékek')+(row.inherited?' · Örökölt: '+(deviceLabels[row.source]||row.source):'')+(row.timeline.trigger==='scroll-progress'?' · Görgetés: '+row.timeline.scrollRange.start+'% → '+row.timeline.scrollRange.end+'% (itt időalapú előnézet)':''),'shared-motion-track-summary');container.append(summary);
+      const summary=create('small',ms(row.start)+' – '+ms(row.end)+' · '+(row.activeTracks.join(', ')||'Semleges értékek')+(row.inherited?' · Örökölt: '+(deviceLabels[row.source]||row.source):'')+(row.timeline.trigger==='scroll-progress'?' · Görgetés: '+row.timeline.scrollRange.start+'% → '+row.timeline.scrollRange.end+'% (itt időalapú előnézet)':row.timeline.trigger==='in-view-replay'?' · Visszagörgetéskor ismét (itt egy indítás)':'' )+(row.timeline.easing==='custom'?' · Egyéni Bézier':''),'shared-motion-track-summary');container.append(summary);
       const strip=create('div',undefined,'shared-motion-strip');strip.setAttribute('aria-hidden','true');
       const bar=create('span',undefined,'shared-motion-bar');bar.style.left=row.start/model.duration*100+'%';bar.style.width=(row.end-row.start)/model.duration*100+'%';strip.append(bar);
       for(const frame of row.markers){

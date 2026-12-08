@@ -453,6 +453,20 @@ add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
 add_editor_scope(['EDT-027','EDT-033','EDT-037','WEB-011','WEB-013'],
     ['public/editor-v2/core/page-catalog-filter.js','public/editor-v2/index.html','public/editor-v2/app.js','public/editor-v2/editor-refresh.css'],
     ['public/editor-v2/tests/page-catalog-filter.test.js','tests/f1-1-page-publication-ui.test.js','tests/browser/editor-page-paths.test.js'])
+# Integrated D continuation: exact new native controls, carousel, form history,
+# component checkpoints and library-aware media protection. Source only.
+add_editor_scope(['EDT-020','EDT-021','EDT-023','EDT-024'],
+    ['public/editor-v2/core/property-registry.js','public/editor-v2/core/canvas-engine.js','public/editor-v2/core/inspector-style-contract.js','public/editor-v2/core/style-snapshot.js','public/editor-v2/core/design-audit.js','public/editor-v2/core/layout-presets.js','public/editor-v2/core/commands.js','src/core/editor-validation.ts'],
+    ['public/editor-v2/tests/visual-effects.test.js','public/editor-v2/tests/design-audit.test.js','public/editor-v2/tests/layout-presets.test.js','public/editor-v2/tests/capability-contract.test.js','tests/browser/editor-responsive-layout.test.js'])
+add_editor_scope(['EDT-019','EDT-038'],
+    ['public/editor-v2/core/carousel-rotation.js','public/editor-v2/core/authored-content.js','public/editor-v2/element-content.css'],
+    ['public/editor-v2/tests/element-content.test.js','tests/editor-d-content-contract.test.js','tests/browser/editor-structured-content.test.js'])
+add_editor_scope(['EDT-019','WEB-020'],
+    ['public/editor-v2/ui/forms-inspector.js','src/routes/admin/forms.ts','public/editor-v2/editor-refresh.css'],
+    ['tests/forms-routes.test.js','tests/forms-palette-contract.test.js','tests/browser/editor-forms-inspector.test.js'])
+add_editor_scope(['EDT-018','EDT-041','RES-008','RES-010'],
+    ['src/core/media-reference-sql.js','src/core/media-retention-queries.js','src/routes/admin/media.ts','src/routes/admin/editor-templates.ts','public/assets/admin-media-retention-actions.js','public/assets/admin-media.js'],
+    ['tests/media-api.test.js','tests/media-retention-queries.test.js','tests/editor-templates-routes.test.js','tests/browser/admin-media-library.test.js','tests/browser/media-worker-storage.test.mjs'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

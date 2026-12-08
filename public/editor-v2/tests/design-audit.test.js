@@ -134,3 +134,14 @@ test('bounds and invalid hierarchy fail closed, never report a partial scan as c
   const richPage=createPage();add(richPage,'richtext',{props:{richText:richText({type:'paragraph',children:Array.from({length:DESIGN_AUDIT_LIMITS.richTextParts+1},()=>run('x'))})}});
   const partial=auditPageDesign(richPage);assert.equal(partial.complete,false);assert.ok(partial.issues.some(issue=>issue.code==='richtext-limit'));assert.ok(!partial.issues.some(issue=>issue.code==='missing-h1'));
 });
+
+test('model audit points out device-specific non-scrollable snap axes and dense grid reading order',()=>{
+  const page=createPage();
+  const grid=add(page,'grid',{style:{display:'grid',gridAutoFlow:'row dense',overflow:'hidden',scrollSnapType:'x proximity'},
+    responsive:{desktop:{overflowX:'auto'},tablet:{overflowX:'clip',gridAutoFlow:'row'}}});
+  const report=auditPageDesign(page);
+  assert.deepEqual(find(report,grid,'scroll-snap-no-scroll').devices,['tablet','mobile']);
+  assert.deepEqual(find(report,grid,'dense-grid-reading-order').devices,['desktop']);
+  const implicit=add(page,'container',{style:{overflowX:'visible',overflowY:'auto',scrollSnapType:'x mandatory'}});
+  assert.equal(find(auditPageDesign(page),implicit,'scroll-snap-no-scroll'),undefined,'native implicit auto axis does not warn');
+});

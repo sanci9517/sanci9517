@@ -527,3 +527,30 @@ test('portable page templates retain active same-site media/forms, normalize ali
  await reject(await request({method:'POST',body:{action:'rename',name:'x'.repeat(9000),id:source.id,expectedRevision:1}}),413,'REQUEST_TOO_LARGE');
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,2);
 });
+
+
+test("create/update from a saved page refuse stale source bytes when media usage changes before commit",async t=>{
+ const {request,db,document,interleaveBeforeNextBatch}=await fixture(t);
+ const original=JSON.stringify(document);
+ const own=await data(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Preserved template'}}));
+ const old=db.prepare('SELECT * FROM editor_templates WHERE id=?').get(own.id);
+ const mediaId=crypto.randomUUID();
+ db.prepare("INSERT INTO media VALUES(?,'site-a','image/png',NULL)").run(mediaId);
+ const page=document.pages[uuidA],node=createNode('image',{parentId:page.rootId,props:{assetId:mediaId}});
+ page.nodes[node.id]=node;page.nodes[page.rootId].children.push(node.id);
+ const withMedia=JSON.stringify(document);
+ const setPage=bytes=>db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(bytes,uuidA);
+ const archiveRace=()=>{setPage(original);db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaId);};
+ setPage(withMedia);interleaveBeforeNextBatch(archiveRace);
+ await reject(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Stale create'}}),409,'TEMPLATE_SOURCE_CHANGED');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,1);
+ db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaId);
+ setPage(withMedia);interleaveBeforeNextBatch(archiveRace);
+ await reject(await request({method:'POST',body:{action:'update',id:own.id,expectedRevision:1,sourcePageId:uuidA}}),409,'TEMPLATE_SOURCE_CHANGED');
+ assert.deepEqual(db.prepare('SELECT * FROM editor_templates WHERE id=?').get(own.id),old);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,1,'CAS failures never audit rejected snapshots');
+ // A metadata-only edit also invalidates the resolved source snapshot.
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE pages SET title='New title' WHERE id=?").run(uuidA));
+ await reject(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Stale metadata'}}),409,'TEMPLATE_SOURCE_CHANGED');
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,1);
+});

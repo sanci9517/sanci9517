@@ -152,8 +152,10 @@ test('comparison reports new revision content/structure/style, explicit refresh 
   command(state,'element.add',{type:'button',parentId:activePage(state).rootId,authored:true,props:{text:'Példányhoz'}});
   const externalId=state.selection.primaryId;
   command(state,'element.update',{nodeId:externalId,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:instanceId}]}});
+  command(state,'selection.set',{ids:[instanceId],primaryId:instanceId});
   const before=structuredClone(state.document),historyCount=state.history.past.length;
-  command(state,'block.refresh-library',{nodeId:instanceId,entry:latest,confirm:true});
+  const expectedSource=compareLibraryInstance(state.document,instanceId,latest).expectation;
+  command(state,'block.refresh-library',{nodeId:instanceId,entry:latest,confirm:true,expectedSource});
   assert.equal(state.selection.primaryId,instanceId);
   assert.equal(state.history.past.length,historyCount+1);
   assert.equal(getLibraryInstanceState(state.document,instanceId).revision,2);
@@ -220,6 +222,7 @@ test('switch compares a different active component, pins its independent revisio
   command(state,'block.insert-library',{entry,parentId,mode:'copy'});const copyId=state.selection.primaryId;
   command(state,'element.add',{type:'button',parentId:root,authored:true,props:{text:'Példányhoz'}});const externalId=state.selection.primaryId;
   command(state,'element.update',{nodeId:externalId,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:instanceId}]}});
+  command(state,'selection.set',{ids:[instanceId],primaryId:instanceId});
   const before=structuredClone(state.document),otherBefore=structuredClone(below(activePage(state),otherInstance)),copyBefore=structuredClone(below(activePage(state),copyId)),orderBefore=[...activePage(state).nodes[parentId].children],historyBefore=state.history.past.length;
   const comparison=compareLibraryInstanceAlternative(state.document,instanceId,target);
   assert.equal(comparison.canSwitch,true);
@@ -227,7 +230,11 @@ test('switch compares a different active component, pins its independent revisio
   assert.equal(comparison.revision,5);assert.equal(comparison.latestRevision,1,'independent revision numbering is not chronological across components');
   for(const field of ['structureChanged','contentChanged','styleChanged'])assert.equal(comparison[field],true,field);
   assert.equal(comparison.latestNodeCount,comparison.currentNodeCount+1);
-  assert.deepEqual(comparison.expectation,{siteId:site,pageId:activePage(state).id,nodeId:instanceId,libraryId:entry.id,revision:entry.revision,baseline:activePage(state).nodes[instanceId].component.baseline,targetLibraryId:target.id,targetRevision:target.revision});
+  const {sourceTree,targetSnapshot:targetBytes,lineage,...identifiers}=comparison.expectation;
+  assert.deepEqual(identifiers,{siteId:site,pageId:activePage(state).id,pageRevision:activePage(state).revision,documentRevision:state.document.revision,nodeId:instanceId,libraryId:entry.id,revision:entry.revision,baseline:activePage(state).nodes[instanceId].component.baseline,parentId,index:1,targetLibraryId:target.id,targetRevision:target.revision});
+  assert.deepEqual(lineage,[instanceId,parentId,root]);
+  assert.equal(JSON.parse(sourceTree)[0].id,instanceId);
+  assert.deepEqual(JSON.parse(targetBytes),target.snapshot);
   const payload={nodeId:instanceId,entry:target,confirm:true,expectedSource:comparison.expectation};
   unchanged(state,()=>command(state,'block.switch-library',{...payload,confirm:false}),/megerősítés/);
   unchanged(state,()=>command(state,'block.switch-library',{...payload,expectedSource:undefined}),/változott|megerősítés/);
@@ -377,4 +384,30 @@ test('batch preflight accounts aggregate page limits before any replacement',()=
  const target=libraryEntry(captureEditorBlock(original.document,rootId),2,entry.id),compared=compareLibraryInstanceBatch(state.document,ids,target);
  assert.equal(compared.items.length,20);assert.ok(compared.items.every(item=>item.canRefresh));assert.equal(compared.canRefresh,false);assert.equal(compared.expectation,null);assert.match(compared.reason,/elemkorlát/);assert.ok(compared.projectedNodeCount>1000);
  unchanged(state,()=>command(state,'block.refresh-library-batch',{nodeIds:ids,entry:target,confirm:true,expected:null}),/elemkorlát/);
+});
+
+
+test('single refresh and alternative switch require the exact preview, reject same-revision byte changes and stale selection/placement, and isolate sites',()=>{
+ const state=stateAtSite(),entry=libraryEntry(source().snapshot),latest=libraryEntry(entry.snapshot,2,entry.id),alternative=libraryEntry(entry.snapshot);
+ const parentId=activePage(state).rootId,nodeId=linked(state,entry);
+ for(const [type,target,compare] of [['block.refresh-library',latest,compareLibraryInstance],['block.switch-library',alternative,compareLibraryInstanceAlternative]]){
+  const expectedSource=compare(state.document,nodeId,target).expectation;
+  const payload={nodeId,entry:target,confirm:true,expectedSource};
+  unchanged(state,()=>command(state,type,{...payload,expectedSource:null}),/változott/);
+  const tampered=libraryEntry(mutate(target.snapshot,(_,root)=>root.style.backgroundColor='#aaaaaa'),target.revision,target.id);
+  unchanged(state,()=>command(state,type,{...payload,entry:tampered}),/változott/);
+  command(state,'selection.set',{ids:[parentId],primaryId:parentId});
+  unchanged(state,()=>command(state,type,payload),/kijelölés/);
+  command(state,'element.add',{type:'text',parentId,props:{text:'New unrelated element'}});
+  command(state,'selection.set',{ids:[nodeId],primaryId:nodeId});
+  unchanged(state,()=>command(state,type,payload),/változott/);
+  const fresh=compare(state.document,nodeId,target).expectation;
+  const before=structuredClone(state.document);
+  command(state,type,{...payload,expectedSource:fresh});
+  assert.equal(activePage(state).nodes[nodeId].component.revision,target.revision);
+  command(state,'history.undo');assert.deepEqual(state.document,before);
+ }
+ const other=createEditorState(structuredClone(state.document));other.document.siteId='foreign-site';
+ const foreignTarget={...latest,snapshot:{...latest.snapshot,clipboard:{...latest.snapshot.clipboard,siteId:'foreign-site'}}};
+ unchanged(other,()=>command(other,'block.refresh-library',{nodeId,entry:foreignTarget,confirm:true,expectedSource:compareLibraryInstance(state.document,nodeId,latest).expectation}),/másik webhely/);
 });

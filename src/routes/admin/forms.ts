@@ -2,6 +2,7 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
+import { editorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { getFormUploadSchemaState } from "../../core/forms-upload-schema";
 import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
@@ -368,6 +369,76 @@ async function countNewSubmissions(env: Env, siteId: string, formId: string): Pr
   return ok({ count: Math.max(0, Number(result.count) || 0) });
 }
 
+const FORM_HISTORY_PAGE_SIZE = 25;
+const validHistoryVersion = (value: string | null): number | null => {
+  if (!value || !/^[1-9][0-9]{0,15}$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+};
+
+// Read immutable schema revisions, not submissions. A history operation has
+// no mutation, no audit side effect, and no authority to alter published data.
+// Bind both the actual initiating session and its current active site/editor
+// grant to the data SELECT, including the first creator's historical route.
+async function readFormHistory(request: Request, env: Env, siteId: string, grant: AuthUser): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const keys = [...params.keys()];
+  const formId = params.get("formId") || "";
+  const isList = params.get("history") === "1" && !params.has("revision");
+  const isDetail = !params.has("history") && params.has("revision");
+  const allowed = ["formId", "expectedOwnerId", "expectedSiteId", ...(isList ? ["history", "beforeVersion"] : ["revision"])];
+  if ((!isList && !isDetail) || new Set(keys).size !== keys.length || keys.some(key => !allowed.includes(key)) || !/^[0-9a-f-]{36}$/i.test(formId)) {
+    return error("INVALID_FORM_HISTORY_QUERY", 400);
+  }
+  if (params.get("expectedOwnerId") !== grant.id || params.get("expectedSiteId") !== siteId) {
+    return error("FORM_HISTORY_CONTEXT_CHANGED", 409, "A megnyitott fiók vagy webhely megváltozott. Töltsd újra az űrlapszerkesztőt.");
+  }
+  const before = params.has("beforeVersion") ? validHistoryVersion(params.get("beforeVersion")) : null;
+  const revision = isDetail ? validHistoryVersion(params.get("revision")) : null;
+  if (params.has("beforeVersion") && before === null || isDetail && revision === null) return error("INVALID_FORM_HISTORY_VERSION", 400);
+  const fence = await editorLibrarySessionFence(request, env, siteId, grant.id);
+  if (fence instanceof Response) return fence;
+  type HistoryRow = { id: string; status: FormRow["status"]; currentVersion: number; publishedVersion: number | null;
+    revision: number | null; createdAt: string | null; ownRevision: number; definitionJson?: string | null };
+  const versionGuard = isList ? (before === null ? "" : " AND r.version<?") : " AND r.version=?";
+  // LEFT JOIN distinguishes a missing form from an empty page or unknown old
+  // revision while keeping the parent form version + history in one snapshot.
+  const rows = await env.DB.prepare(`SELECT f.id,f.status,f.current_version AS currentVersion,f.published_version AS publishedVersion,
+    r.version AS revision,r.created_at AS createdAt,CASE WHEN r.created_by=? THEN 1 ELSE 0 END AS ownRevision
+    ${isDetail ? ",r.definition_json AS definitionJson" : ""}
+    FROM forms f LEFT JOIN form_revisions r ON r.site_id=f.site_id AND r.form_id=f.id
+      AND r.version<=f.current_version${versionGuard}
+    WHERE f.site_id=? AND f.id=? AND ${fence.sql}
+    ORDER BY r.version DESC LIMIT ?`)
+    .bind(grant.id, ...(isList ? (before === null ? [] : [before]) : [revision]), siteId, formId, ...fence.args, isList ? FORM_HISTORY_PAGE_SIZE + 1 : 1)
+    .all<HistoryRow>();
+  const denied = await fence.denial();
+  if (denied) return denied;
+  const head = rows.results[0];
+  if (!head) return error("FORM_NOT_FOUND", 404);
+  const context = { id: head.id, status: head.status, currentVersion: head.currentVersion, publishedVersion: head.publishedVersion,
+    historyContext: { ownerId: grant.id, siteId } };
+  const revisions = rows.results.filter(row => row.revision !== null);
+  if (!Number.isSafeInteger(head.currentVersion) || head.currentVersion < 1 ||
+      revisions.some(row => !Number.isSafeInteger(row.revision) || row.revision! < 1 || !row.createdAt || !Number.isFinite(Date.parse(row.createdAt)))) {
+    return error("FORM_HISTORY_UNAVAILABLE", 503, "Az űrlap verzióelőzménye nem olvasható.");
+  }
+  const meta = (row: HistoryRow) => ({ version: row.revision!, createdAt: row.createdAt!, ownRevision: row.ownRevision === 1 });
+  if (isList) {
+    const expectedFirst = before === null ? head.currentVersion : Math.min(head.currentVersion, before - 1);
+    if (revisions.length !== Math.min(FORM_HISTORY_PAGE_SIZE + 1, expectedFirst) ||
+        revisions.some((row, index) => row.revision !== expectedFirst - index)) return error("FORM_HISTORY_UNAVAILABLE", 503, "Az űrlap verzióelőzménye hiányos.");
+    const items = revisions.slice(0, FORM_HISTORY_PAGE_SIZE).map(meta);
+    return ok({ ...context, items, nextBeforeVersion: revisions.length > FORM_HISTORY_PAGE_SIZE ? items.at(-1)!.version : null });
+  }
+  if (head.revision === null) return error("FORM_HISTORY_VERSION_NOT_FOUND", 404);
+  let raw: unknown;
+  try { raw = JSON.parse(head.definitionJson || "null"); } catch { return error("FORM_HISTORY_UNAVAILABLE", 503); }
+  const definition = normalizeFormDefinition(raw);
+  if (!definition.ok) return error("FORM_HISTORY_UNAVAILABLE", 503, "A korábbi űrlapséma már nem érvényes; nem tölthető vissza.");
+  return ok({ ...context, ...meta(head), definition: definition.value });
+}
+
 export async function adminFormsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   const grant = await authorize(request, env, siteId);
   if (grant instanceof Response) return grant;
@@ -382,6 +453,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
   try {
     if (request.method === "GET") {
       const url = new URL(request.url);
+      if (url.searchParams.has("history") || url.searchParams.has("revision") || url.searchParams.has("beforeVersion")) return await readFormHistory(request, env, siteId, grant);
       if (url.searchParams.has("newCount")) return await countNewSubmissions(env, siteId, url.searchParams.get("newCount") || "");
       if (url.searchParams.has("submissions")) return await listSubmissions(request, env, siteId);
       const selectedFormId = url.searchParams.get("formId");
@@ -399,7 +471,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const definition = normalizeFormDefinition(raw);
         if (!definition.ok) return error("FORM_SCHEMA_UNAVAILABLE", 503);
         const { definitionJson: _definitionJson, ...form } = selected;
-        return ok({ ...form, definition: definition.value, fileUploadsEnabled: await formUploadsEnabled(env) });
+        return ok({ ...form, definition: definition.value, fileUploadsEnabled: await formUploadsEnabled(env), historyContext: { ownerId: grant.id, siteId } });
       }
       const forms = await env.DB.prepare(`SELECT id,name,status,current_version AS currentVersion,
         published_version AS publishedVersion,retention_days AS retentionDays,created_at AS createdAt,updated_at AS updatedAt
@@ -449,13 +521,21 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         return ok({ id, name, status: "draft", currentVersion: nowVersion, publishedVersion: null });
       }
       if (action === "save") {
-        if (!hasOnlyKeys(body, ["action", "formId", "expectedVersion", "name", "definition"])) return error("INVALID_FORM_ACTION", 400);
+        if (!hasOnlyKeys(body, ["action", "formId", "expectedVersion", "name", "definition", "expectedOwnerId", "expectedSiteId"])) return error("INVALID_FORM_ACTION", 400);
         const formId = typeof body.formId === "string" ? body.formId : "";
         const expectedVersion = Number(body.expectedVersion);
         if (!/^[0-9a-f-]{36}$/i.test(formId) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return error("INVALID_FORM_REVISION", 400);
         const definition = normalizeFormDefinition(body.definition);
         if (!definition.ok) return error(definition.code, 400);
         if (definition.value.fields.some(field => field.type === "file") && !await formUploadsEnabled(env)) return error("FORM_UPLOADS_NOT_ENABLED", 503);
+        // New Inspector requests bind Save to the same account/site that loaded
+        // the local draft (including a copied history revision). Legacy clients
+        // keep the existing versioned route contract.
+        const scopedSave = Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId");
+        if (scopedSave && (body.expectedOwnerId !== grant.id || body.expectedSiteId !== siteId)) return error("FORM_HISTORY_CONTEXT_CHANGED", 409);
+        const saveSessionFence = scopedSave ? await editorLibrarySessionFence(request, env, siteId, grant.id) : null;
+        if (saveSessionFence instanceof Response) return saveSessionFence;
+        const saveFence = saveSessionFence || writeFence;
         const current = await env.DB.prepare("SELECT current_version AS version,status FROM forms WHERE id=? AND site_id=? LIMIT 1")
           .bind(formId, siteId).first<{ version: number; status: string }>();
         if (!current) return error("FORM_NOT_FOUND", 404);
@@ -466,25 +546,34 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const saved = await env.DB.batch([
           env.DB.prepare(`INSERT INTO form_revisions(site_id,form_id,version,definition_json,created_by)
             SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM forms WHERE id=? AND site_id=? AND current_version=? AND status<>'archived')
-              AND ${writeFence.sql}`)
-            .bind(siteId, formId, version, JSON.stringify(definition.value), grant.id, formId, siteId, expectedVersion, ...writeFence.args),
+              AND ${saveFence.sql}`)
+            .bind(siteId, formId, version, JSON.stringify(definition.value), grant.id, formId, siteId, expectedVersion, ...saveFence.args),
           env.DB.prepare(`UPDATE forms SET name=?,current_version=?,retention_days=?,updated_by=?,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND site_id=? AND current_version=? AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?) AND ${writeFence.sql}`)
-            .bind(name, version, definition.value.retentionDays, grant.id, formId, siteId, expectedVersion, siteId, formId, version, ...writeFence.args),
-          auditAfterChange(env, grant.id, "form.save", "form", formId, { version }, writeFence)
+            WHERE id=? AND site_id=? AND current_version=? AND status<>'archived' AND changes()=1 AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?)`)
+            .bind(name, version, definition.value.retentionDays, grant.id, formId, siteId, expectedVersion, siteId, formId, version),
+          // The authorized INSERT, pointer update and audit are one atomic D1
+          // batch. Chain only the successful preceding write here: a clock
+          // crossing the session expiry between these statements must not
+          // leave a committed orphan revision or a missing audit record.
+          auditAfterChange(env, grant.id, "form.save", "form", formId, { version })
         ]);
         if (Number(saved[0]?.meta?.changes || 0) !== 1 || Number(saved[1]?.meta?.changes || 0) !== 1) {
-          const denied = await membershipDeniedAfterRace("editor");
+          const denied = saveSessionFence ? await saveSessionFence.denial() : await membershipDeniedAfterRace("editor");
           if (denied) return denied;
           return error("FORM_REVISION_CONFLICT", 409);
         }
         return ok({ id: formId, name, status: current.status, currentVersion: version });
       }
       if (action === "publish" || action === "archive") {
-        if (!hasOnlyKeys(body, ["action", "formId", "expectedVersion"])) return error("INVALID_FORM_ACTION", 400);
+        if (!hasOnlyKeys(body, ["action", "formId", "expectedVersion", "expectedOwnerId", "expectedSiteId"])) return error("INVALID_FORM_ACTION", 400);
         const formId = typeof body.formId === "string" ? body.formId : "";
         const expectedVersion = Number(body.expectedVersion);
         if (!/^[0-9a-f-]{36}$/i.test(formId) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return error("INVALID_FORM_REVISION", 400);
+        const scopedPublication = Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId");
+        if (scopedPublication && (body.expectedOwnerId !== grant.id || body.expectedSiteId !== siteId)) return error("FORM_HISTORY_CONTEXT_CHANGED", 409);
+        const publicationSessionFence = scopedPublication ? await editorLibrarySessionFence(request, env, siteId, grant.id) : null;
+        if (publicationSessionFence instanceof Response) return publicationSessionFence;
+        const publicationFence = publicationSessionFence || writeFence;
         const current = await env.DB.prepare(`SELECT f.current_version AS version,f.status,r.definition_json AS definitionJson
           FROM forms f LEFT JOIN form_revisions r ON r.site_id=f.site_id AND r.form_id=f.id AND r.version=f.current_version
           WHERE f.id=? AND f.site_id=? LIMIT 1`)
@@ -504,24 +593,24 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
             env.DB.prepare(`UPDATE forms SET status='published',published_version=current_version,updated_by=?,updated_at=CURRENT_TIMESTAMP
               WHERE id=? AND site_id=? AND status<>'archived'
                 AND current_version=?
-                AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?) AND ${writeFence.sql}`)
-              .bind(grant.id, formId, siteId, expectedVersion, siteId, formId, expectedVersion, ...writeFence.args),
-            auditAfterChange(env, grant.id, "form.publish", "form", formId, { version: current.version }, writeFence)
+                AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?) AND ${publicationFence.sql}`)
+              .bind(grant.id, formId, siteId, expectedVersion, siteId, formId, expectedVersion, ...publicationFence.args),
+            auditAfterChange(env, grant.id, "form.publish", "form", formId, { version: current.version })
           ]);
           if (Number(changed[0]?.meta?.changes || 0) !== 1) {
-            const denied = await membershipDeniedAfterRace("editor");
+            const denied = publicationSessionFence ? await publicationSessionFence.denial() : await membershipDeniedAfterRace("editor");
             if (denied) return denied;
             return error("FORM_REVISION_CONFLICT", 409);
           }
           return ok({ id: formId, status: "published", publishedVersion: current.version });
         }
         const changed = await env.DB.batch([
-          env.DB.prepare(`UPDATE forms SET status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND current_version=? AND status<>'archived' AND ${writeFence.sql}`)
-            .bind(grant.id, formId, siteId, expectedVersion, ...writeFence.args),
-          auditAfterChange(env, grant.id, "form.archive", "form", formId, {}, writeFence)
+          env.DB.prepare(`UPDATE forms SET status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND current_version=? AND status<>'archived' AND ${publicationFence.sql}`)
+            .bind(grant.id, formId, siteId, expectedVersion, ...publicationFence.args),
+          auditAfterChange(env, grant.id, "form.archive", "form", formId, {})
         ]);
         if (Number(changed[0]?.meta?.changes || 0) !== 1) {
-          const denied = await membershipDeniedAfterRace("editor");
+          const denied = publicationSessionFence ? await publicationSessionFence.denial() : await membershipDeniedAfterRace("editor");
           if (denied) return denied;
           return error("FORM_REVISION_CONFLICT", 409);
         }

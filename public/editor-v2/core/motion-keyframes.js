@@ -14,8 +14,10 @@ const clone = value => structuredClone(value);
 const fail = message => { throw new Error(`Kulcskockás animáció: ${message}`); };
 export const MOTION_KEYFRAME_LIMITS = Object.freeze({ minFrames: 2, maxFrames: 8, maxNodes: 64,
   minDuration: 120, maxDuration: 2000, maxDelay: 1000 });
-export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)']);
-export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'scroll-progress']);
+export const MOTION_KEYFRAME_EASINGS = Object.freeze(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.22,1,0.36,1)', 'custom']);
+export const MOTION_KEYFRAME_TRIGGERS = Object.freeze(['on-load', 'in-view', 'in-view-replay', 'scroll-progress']);
+export const MOTION_CURVE_DEFAULTS = Object.freeze({ x1:0.22, y1:1, x2:0.36, y2:1 });
+export const MOTION_REPLAY_LIMITS = Object.freeze({ maxStarts:4, minInterval:2000 });
 export const MOTION_SCROLL_RANGE_DEFAULTS = Object.freeze({ start:90, end:20 });
 export const MOTION_SCROLL_MIN_SPAN = 10;
 export const MOTION_SCROLL_MIN_OPACITY = 0.25;
@@ -28,7 +30,8 @@ export const MOTION_KEYFRAME_TRACKS = Object.freeze([
 ]);
 const FRAME_KEYS = ['offset', ...MOTION_KEYFRAME_TRACKS.map(track => track.key)];
 const TIMELINE_KEYS = ['trigger', 'duration', 'delay', 'easing', 'frames'];
-const SCROLL_TIMELINE_KEYS = [...TIMELINE_KEYS, 'scrollRange'];
+const CURVE_KEYS = ['x1','y1','x2','y2'];
+const validCurve = curve => exact(curve,CURVE_KEYS) && CURVE_KEYS.every(key=>number(curve[key],0,1));
 const validScrollRange = range => exact(range, ['start','end']) && integer(range.start,0,100) && integer(range.end,0,100) && range.start-range.end>=MOTION_SCROLL_MIN_SPAN;
 const SCOPE_KEYS = ['version', ...DEVICES];
 export const neutralMotionFrame = offset => ({ offset, ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, track.neutral])) });
@@ -42,9 +45,12 @@ export function defaultMotionKeyframes() {
 export function validateMotionTimeline(timeline) {
   // Inspect the data descriptor rather than invoking an untrusted accessor.
   const scroll = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'trigger')?.value === 'scroll-progress';
-  if (!exact(timeline, scroll ? SCROLL_TIMELINE_KEYS : TIMELINE_KEYS)) fail('ismeretlen idővonalmező.');
+  const custom = record(timeline) && Object.getOwnPropertyDescriptor(timeline,'easing')?.value === 'custom';
+  const expected = [...TIMELINE_KEYS, ...(scroll?['scrollRange']:[]), ...(custom?['curve']:[])];
+  if (!exact(timeline, expected)) fail('ismeretlen idővonalmező.');
   if (!MOTION_KEYFRAME_TRIGGERS.includes(timeline.trigger)) fail('ismeretlen indítás.');
   if (!MOTION_KEYFRAME_EASINGS.includes(timeline.easing)) fail('ismeretlen időzítési görbe.');
+  if (custom && !validCurve(timeline.curve)) fail('az egyéni Bézier-görbe négy 0–1 közötti véges számból álljon.');
   if (!integer(timeline.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration) ||
       !integer(timeline.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay)) fail('az időtartam vagy késleltetés tartományon kívüli.');
   if (scroll && (!validScrollRange(timeline.scrollRange) || timeline.delay !== 0)) fail('a görgetési tartomány 0–100%, legalább 10 százalékpont, időbeli késleltetés nélkül.');
@@ -182,6 +188,11 @@ export function motionAnimationFrames(timeline, baseline = {}) {
     return out;
   });
 }
+// CSS easing is constructed only from the typed, bounded numeric points.
+export function motionTimelineEasing(timeline) {
+  validateMotionTimeline(timeline);
+  return timeline.easing==='custom' ? `cubic-bezier(${CURVE_KEYS.map(key=>timeline.curve[key]).join(',')})` : timeline.easing;
+}
 const mediaQuery = element => element?.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
 export function playMotionKeyframes(element, timeline) {
   if (!element?.isConnected || typeof element.animate !== 'function' || mediaQuery(element)?.matches) return null;
@@ -191,7 +202,7 @@ export function playMotionKeyframes(element, timeline) {
     const frames = motionAnimationFrames(timeline, { opacity: Number(style.opacity), transform: style.transform });
     if (frames.every(frame => !own(frame, 'opacity') && !own(frame, 'transform'))) return null;
     const animation = element.animate(frames, { duration: timeline.duration, delay: timeline.delay,
-      easing: timeline.easing, iterations: 1, direction: 'normal', fill: 'none' });
+      easing: motionTimelineEasing(timeline), iterations: 1, direction: 'normal', fill: 'none' });
     return animation;
   } catch { return null; }
 }
@@ -297,18 +308,19 @@ export function measureMotionScrollAnchor(element, doc, win, cache={styles:new M
 }
 
 // Mount only validated published/preview nodes. Entrance triggers remain
-// one-shot. Scroll-progress samples paused native effects from one bounded
+// one-shot unless explicitly opted into a bounded viewport replay.
+// Scroll-progress samples paused native effects from one bounded
 // event-driven frame; no continuous timer, CSS/layout writes or retained fill.
 export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   if (!root?.isConnected) return () => {};
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const media = mediaQuery(root);
-  const active = new Map(), pending = new Map(), scrollEntries = new Map();
+  const active = new Map(), pending = new Map(), scrollEntries = new Map(), replayEntries = new Map();
   let observer = null, resizeObserver = null, scrollFrame = null;
   let disposed = false, suspended = false;
   const cancel = element => {
-    pending.delete(element); observer?.unobserve(element);
+    pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
     const animation = active.get(element); active.delete(element);
     try { animation?.cancel(); } catch { /* already stopped */ }
   };
@@ -326,10 +338,10 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   const stopAll = () => {cancelEntrance();clearScroll();};
   const runnable = () => !disposed&&!suspended&&!media?.matches&&!doc.hidden&&root.isConnected;
   const start = (element, timeline) => {
-    pending.delete(element); observer?.unobserve(element);
-    if (!runnable() || element.contains(doc.activeElement) || !element.isConnected || element.closest('[hidden]')) return;
+    pending.delete(element); if(!replayEntries.has(element))observer?.unobserve(element);
+    if (!runnable() || !root.contains(element) || element.contains(doc.activeElement) || !element.isConnected || element.closest('[hidden]') || active.has(element)) return false;
     const animation = playMotionKeyframes(element, timeline);
-    if (!animation) return;
+    if (!animation) return false;
     active.set(element, animation);
     animation.finished.then(() => {
       if (active.get(element) !== animation) return;
@@ -337,6 +349,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
       // Do not retain finished animations or their effect values.
       try { animation.cancel(); } catch { /* no retained effect */ }
     }, () => { if (active.get(element) === animation) active.delete(element); });
+    return true;
   };
   function sampleScroll(){
     scrollFrame=null;
@@ -378,9 +391,29 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   root.addEventListener('focusin', onFocus);
   doc.addEventListener('visibilitychange', onVisibility);
   const canObserve = typeof win?.IntersectionObserver === 'function';
-  if (runnable()&&canObserve) observer = new win.IntersectionObserver(entries => {
-    for (const entry of entries) if (entry.isIntersecting && pending.has(entry.target)) start(entry.target, pending.get(entry.target));
-  }, { threshold: 0 });
+  if (canObserve) {
+    try { observer = new win.IntersectionObserver(entries => {
+      if(disposed)return;
+      for (const entry of entries) {
+        const replay=replayEntries.get(entry.target);
+        if(!replay){
+          if(entry.isIntersecting&&pending.has(entry.target))start(entry.target,pending.get(entry.target));
+          continue;
+        }
+        // Observe true outside-to-inside crossings; repeated notifications,
+        // preference recovery and focus release do not replay a visible node.
+        if(!entry.isIntersecting){replay.inside=false;cancel(entry.target);continue;}
+        if(replay.inside)continue;
+        replay.inside=true;
+        // Native IntersectionObserver timestamps are monotonic within the
+        // document. Enforce a cooldown and a per-mount finite start budget.
+        const time=entry.time;
+        if(!runnable()||!Number.isFinite(time)||time<0||replay.starts>=MOTION_REPLAY_LIMITS.maxStarts||
+          time-replay.lastStart<Math.max(MOTION_REPLAY_LIMITS.minInterval,replay.timeline.delay+replay.timeline.duration))continue;
+        if(start(entry.target,replay.timeline)){replay.starts++;replay.lastStart=time;}
+      }
+    }, { threshold: 0 }); } catch { observer=null; }
+  }
   let count = 0;
   for (const element of root.querySelectorAll('.visual-editor-node[data-node-id], .creator-node[data-node-id]')) {
     const id = element.dataset.nodeId;
@@ -393,6 +426,12 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     if(timeline.trigger==='scroll-progress'){
       const effect=MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
       if(effect)scrollEntries.set(element,{timeline:clone(timeline),animation:null,failed:false});
+    }else if(timeline.trigger==='in-view-replay'){
+      // Without a native observer, leave replay targets static; no scroll
+      // polling or implicit on-load substitute.
+      if(observer&&MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral))){
+        replayEntries.set(element,{timeline:clone(timeline),inside:false,starts:0,lastStart:-Infinity});observer.observe(element);
+      }
     }else if(runnable()){
       if (timeline.trigger === 'in-view' && observer) { pending.set(element, timeline); observer.observe(element); }
       else start(element, timeline);
@@ -400,11 +439,13 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
   }
   // Exactly one scroll/resize frame lane per mounted page/shell, no timers.
   // Capturing scroll also handles nested native scroll containers.
+  if(scrollEntries.size||replayEntries.size){
+    win?.addEventListener?.('pagehide',onPageHide);
+    win?.addEventListener?.('pageshow',onPageShow);
+  }
   if(scrollEntries.size){
     win?.addEventListener?.('scroll',scheduleScroll,{passive:true,capture:true});
     win?.addEventListener?.('resize',scheduleScroll,{passive:true});
-    win?.addEventListener?.('pagehide',onPageHide);
-    win?.addEventListener?.('pageshow',onPageShow);
     root.addEventListener('focusout',onBlur);
     root.addEventListener('load',scheduleScroll,true);
     if(typeof win?.ResizeObserver==='function'){
@@ -413,7 +454,7 @@ export function mountPublishedMotionKeyframes(root, page, device = 'desktop') {
     scheduleScroll();
   }
   return () => {
-    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();
+    disposed = true; stopAll(); observer?.disconnect();resizeObserver?.disconnect();scrollEntries.clear();replayEntries.clear();
     media?.removeEventListener?.('change', onMedia);
     root.removeEventListener('focusin', onFocus);
     root.removeEventListener('focusout',onBlur);root.removeEventListener('load',scheduleScroll,true);

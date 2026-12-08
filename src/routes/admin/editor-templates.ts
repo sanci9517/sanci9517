@@ -67,6 +67,19 @@ async function readJson(request: Request): Promise<Record<string, unknown> | Res
   } catch { return error("INVALID_JSON", 400); }
   finally { reader.releaseLock(); }
 }
+// A page-sourced template must still represent the exact saved source at
+// commit time. This closes the race where the page drops its media dependency
+// and that asset is archived while the previously-read snapshot is in flight.
+type TemplateSource = {id:string;title:string;slug:string;description:string;contentJson:string};
+const sourcePageMatches = (siteId:string,source:TemplateSource) => ({
+  sql:"EXISTS(SELECT 1 FROM pages source WHERE source.site_id=? AND source.id=? AND source.archived_at IS NULL AND source.content_json=? AND source.title=? AND source.slug=? AND source.description IS ?)",
+  args:[siteId,source.id,source.contentJson,source.title,source.slug,source.description]
+});
+const sourcePageChanged = () => error("TEMPLATE_SOURCE_CHANGED",409,"A forrásoldal időközben megváltozott. Töltsd be újra, majd ismételd meg a műveletet.");
+async function sourcePageStillMatches(env:Env, match:ReturnType<typeof sourcePageMatches>):Promise<boolean>{
+  const row=await env.DB.prepare(`SELECT ${match.sql} AS matches`).bind(...match.args).first<{matches:number}>();
+  return row?.matches===1;
+}
 const invalidTransfer = () => error("TEMPLATE_TRANSFER_UNSUPPORTED", 400, "A sablonfájl nem ehhez a webhelyhez tartozik, vagy nem támogatott tartalmat, egyedi kódot, illetve privát adatot tartalmaz.");
 const invalidTransferDependency = () => error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablonfájl archivált, nem publikált vagy másik webhelyhez tartozó médiafájlt vagy űrlapot használ.");
 /** Authoritative same-site dependency validation and an atomic active-state
@@ -235,7 +248,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (!CATEGORIES.has(category)) return error("INVALID_TEMPLATE_CATEGORY", 400);
       if (visibilityScope !== "user" && visibilityScope !== "site") return error("INVALID_TEMPLATE_SCOPE", 400);
       if (typeof body.sourcePageId !== "string" || !UUID.test(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
-      const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<{id:string;title:string;slug:string;description:string;contentJson:string}>();
+      const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<TemplateSource>();
       const sourceDenied = await fence.denial(); if (sourceDenied) return sourceDenied;
       if (!source) return error("TEMPLATE_SOURCE_NOT_FOUND", 404, "A mentendő oldal nem található ezen a webhelyen.");
       let raw: unknown; try { raw = JSON.parse(source.contentJson); } catch { return error("INVALID_TEMPLATE_SOURCE", 409); }
@@ -252,10 +265,11 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (await validatePublicationForms(env.DB, siteId, document, source.id)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó űrlapot használ.");
       const id = crypto.randomUUID(), now = new Date().toISOString();
       const snapshot = JSON.stringify({ siteId, templateVersion: 1, schemaVersion: document.schemaVersion, document });
+      const sourceMatch=sourcePageMatches(siteId,source);
       let insert;
       try {
         insert = await env.DB.batch([
-          env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at) SELECT ?,?,?,?, ?,?,?,1,1,?,?,?,?,?,? WHERE ${fence.sql} AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND archived_at IS NULL AND (visibility_scope='site' OR owner_user_id=?))<? AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?))<?`).bind(id,siteId,grant.user.id,visibilityScope,name,description,category,document.schemaVersion,snapshot,grant.user.id,grant.user.id,now,now,...fence.args,siteId,visibilityScope,grant.user.id,MAX_ACTIVE,siteId,visibilityScope,grant.user.id,MAX_TOTAL),
+          env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at) SELECT ?,?,?,?, ?,?,?,1,1,?,?,?,?,?,? WHERE ${fence.sql} AND ${sourceMatch.sql} AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND archived_at IS NULL AND (visibility_scope='site' OR owner_user_id=?))<? AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?))<?`).bind(id,siteId,grant.user.id,visibilityScope,name,description,category,document.schemaVersion,snapshot,grant.user.id,grant.user.id,now,now,...fence.args,...sourceMatch.args,siteId,visibilityScope,grant.user.id,MAX_ACTIVE,siteId,visibilityScope,grant.user.id,MAX_TOTAL),
           audit(env,grant.user.id,"create",id,siteId,1)
         ]);
       } catch (cause) {
@@ -264,6 +278,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       }
       if (Number(insert[0]?.meta?.changes || 0) !== 1) {
         const denied = await fence.denial(); if (denied) return denied;
+        if(!await sourcePageStillMatches(env,sourceMatch))return sourcePageChanged();
         return error("TEMPLATE_LIBRARY_LIMIT", 409, "A webhely elérte a sablonkönyvtár korlátját.");
       }
       return ok({ id, siteId, visibilityScope, name, description, category, templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
@@ -321,10 +336,10 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
             env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at)
               SELECT ?,?,?,?,?,?,?,1,1,?,?,?,?,?,?
               WHERE ${fence.sql}
-                AND EXISTS(SELECT 1 FROM editor_templates WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${sourceScopeSql})
+                AND EXISTS(SELECT 1 FROM editor_templates WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND template_json=? AND ${sourceScopeSql})
                 AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS NULL)<?
                 AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?))<?`)
-              .bind(id,siteId,grant.user.id,targetScope,String(body.name).trim(),current.description,current.category,document.schemaVersion,newSnapshot,grant.user.id,grant.user.id,now,now,...fence.args,current.id,siteId,current.revision,grant.user.id,siteId,targetScope,grant.user.id,MAX_ACTIVE,siteId,targetScope,grant.user.id,MAX_TOTAL),
+              .bind(id,siteId,grant.user.id,targetScope,String(body.name).trim(),current.description,current.category,document.schemaVersion,newSnapshot,grant.user.id,grant.user.id,now,now,...fence.args,current.id,siteId,current.revision,current.templateJson,grant.user.id,siteId,targetScope,grant.user.id,MAX_ACTIVE,siteId,targetScope,grant.user.id,MAX_TOTAL),
             audit(env,grant.user.id,action,id,siteId,1)
           ]);
         } catch (cause) {
@@ -336,7 +351,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
           const latest = await templateRow(env,siteId,current.id,grant.user.id,fence);
           const latestDenied = await fence.denial(); if (latestDenied) return latestDenied;
           if (!latest) return notFound();
-          if (latest.revision !== current.revision) return conflict();
+          if (latest.revision !== current.revision || latest.templateJson !== current.templateJson) return conflict();
           if (sharing && !privateSource(latest)) return notPrivate();
           return error("TEMPLATE_LIBRARY_LIMIT",409,sharing ? "A webhelyi sablonkönyvtár elérte a korlátját." : "A saját sablonkönyvtár elérte a korlátját.");
         }
@@ -352,7 +367,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (action === "update") {
         if (typeof body.sourcePageId !== "string" || !UUID.test(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
         if (current.templateVersion >= 2_147_483_647) return error("TEMPLATE_VERSION_LIMIT", 409, "A sablon elérte a verziókorlátot. Mentsd új sablonként.");
-        const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<{id:string;title:string;slug:string;description:string;contentJson:string}>();
+        const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<TemplateSource>();
         const sourceDenied = await fence.denial(); if (sourceDenied) return sourceDenied;
         if (!source) return error("TEMPLATE_SOURCE_NOT_FOUND", 404, "A frissítéshez használt oldal nem található ezen a webhelyen.");
         let raw: unknown; try { raw = JSON.parse(source.contentJson); } catch { return error("INVALID_TEMPLATE_SOURCE", 409); }
@@ -369,15 +384,17 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (await validatePublicationForms(env.DB, siteId, document, source.id)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó űrlapot használ.");
         const templateVersion = current.templateVersion + 1;
         const snapshot = JSON.stringify({ siteId, templateVersion, schemaVersion: document.schemaVersion, document });
+        const sourceMatch=sourcePageMatches(siteId,source);
         let result;
         try {
           result = await env.DB.batch([
-            env.DB.prepare(`UPDATE editor_templates SET template_version=?,revision=?,schema_version=?,template_json=?,updated_by=?,updated_at=? WHERE id=? AND site_id=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS NULL AND revision=? AND ${fence.sql}`).bind(templateVersion,revision,document.schemaVersion,snapshot,grant.user.id,now,body.id,siteId,grant.user.id,current.revision,...fence.args),
+            env.DB.prepare(`UPDATE editor_templates SET template_version=?,revision=?,schema_version=?,template_json=?,updated_by=?,updated_at=? WHERE id=? AND site_id=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS NULL AND revision=? AND ${fence.sql} AND ${sourceMatch.sql}`).bind(templateVersion,revision,document.schemaVersion,snapshot,grant.user.id,now,body.id,siteId,grant.user.id,current.revision,...fence.args,...sourceMatch.args),
             audit(env,grant.user.id,"update",body.id,siteId,revision)
           ]);
         } catch { return unavailable(); }
         if (Number(result[0]?.meta?.changes || 0) !== 1) {
           const denied = await fence.denial(); if (denied) return denied;
+          if(!await sourcePageStillMatches(env,sourceMatch))return sourcePageChanged();
           return conflict();
         }
         return ok({ id: body.id, siteId, name: current.name, revision, templateVersion, schemaVersion: document.schemaVersion, updatedAt: now, archivedAt: null });

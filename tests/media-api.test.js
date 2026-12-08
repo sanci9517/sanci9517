@@ -31,6 +31,9 @@ async function fixture(t) {
     "site_id TEXT NOT NULL, archived_at TEXT DEFAULT NULL);",
     "CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,archived_at TEXT,is_published INTEGER,published_content_json TEXT,content_json TEXT,title TEXT,slug TEXT);",
     "CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,version INTEGER,document_json TEXT);",
+    "CREATE TABLE editor_templates(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,owner_user_id TEXT NOT NULL,visibility_scope TEXT NOT NULL,name TEXT NOT NULL,revision INTEGER NOT NULL,archived_at TEXT,template_json TEXT NOT NULL);",
+    "CREATE TABLE editor_components(id TEXT PRIMARY KEY,site_id TEXT,name TEXT NOT NULL,revision INTEGER NOT NULL,archived_at TEXT,component_json TEXT NOT NULL);",
+    "CREATE TABLE editor_component_revisions(site_id TEXT NOT NULL,component_id TEXT NOT NULL,name TEXT NOT NULL,revision INTEGER NOT NULL,archived_at TEXT,snapshot_json TEXT NOT NULL);",
     "CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,title TEXT NOT NULL);",
     "CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);",
     "CREATE INDEX idx_media_site_id ON media(site_id);",
@@ -47,7 +50,7 @@ async function fixture(t) {
   }
   const files = new Map();
   const mediaReads = { count: 0, headCount: 0 };
-  let beforeRun = null;
+  let beforeRun = null, beforeRead = null;
   const bucket = {
     async put(key,bytes) { files.set(key,Uint8Array.from(bytes)); },
     async get(key) { mediaReads.count++; const bytes=files.get(key); return bytes ? {body:new Blob([bytes]).stream()} : null; },
@@ -66,8 +69,8 @@ async function fixture(t) {
       const stmt=db.prepare(sql);let args=[];
       return {
         bind(...values) { args=values;return this; },
-        async first() { return stmt.get(...args)||null; },
-        async all() { return { results:stmt.all(...args) }; },
+        async first() { if(beforeRead)await beforeRead(sql,args);return stmt.get(...args)||null; },
+        async all() { if(beforeRead)await beforeRead(sql,args);return { results:stmt.all(...args) }; },
         async run() {
           if (beforeRun) { const hook=beforeRun; beforeRun=null; await hook(sql,args); }
           return {meta:{changes:stmt.run(...args).changes}};
@@ -111,7 +114,7 @@ async function fixture(t) {
     if(method==="POST"||method==="PATCH"||method==="DELETE") { headers.set("Origin",opts.origin||url.origin);headers.set("Content-Type",opts.contentType||(method==="PATCH"||method==="DELETE"||opts.organization||opts.collectionId?"application/json":"image/png")); }
     return adminMediaRoute(new Request(url,{method,headers,...(body!==null?{body:typeof body==="string"?body:body instanceof Uint8Array?body:JSON.stringify(body)}: {})}),env,opts.site||"site-default");
   };
-  return {db,env,files,mediaReads,call,setBeforeRun(hook){beforeRun=hook;}};
+  return {db,env,files,mediaReads,call,setBeforeRun(hook){beforeRun=hook;},setBeforeRead(hook){beforeRead=hook;}};
 }
 
 test("authenticated image upload produces private asset and site-scoped listing",async t=>{
@@ -2613,4 +2616,85 @@ test("creator widgets expose only rendered, reachable published site-owned image
     assert.equal(await validatePublicationAssets(f.env.DB,"site-default",crossSite),"MEDIA_NOT_FOUND",type+" rejects foreign tenant image");
     persist(crossSite);await deny(other,type+" incompatible tenant");
   }
+});
+
+// The metadata-only library index is deliberately a conservative candidate
+// report and matches the atomic archive/retention guards, not a public grant.
+test("Media usage protects site-scoped templates/components/history without disclosing other users' private metadata",async t=>{
+ const f=await fixture(t);
+ const asset=(await (await f.call("POST","editor",png,{name:"library-use.png"})).json()).data;
+ const direct=JSON.stringify({document:{props:{assetId:asset.id.toUpperCase()}}});
+ const escaped='{"clipboard":{"props":{"source":"/media/\\u00'+asset.id.charCodeAt(0).toString(16).padStart(2,'0')+asset.id.slice(1)+'"}}}';
+ // A separate local editor in the same site, and that actor's other tenant.
+ f.db.exec("UPDATE site_memberships SET role='editor' WHERE user_id='viewer'; INSERT INTO site_memberships VALUES('other','viewer','editor','active')");
+ const ins=f.db.prepare("INSERT INTO editor_templates VALUES(?,?,?,?,?,?,?,?)");
+ ins.run("self","site-default","editor","user","Own image template",1,null,direct);
+ ins.run("shared","site-default","viewer","site","Shared image template",2,"2026-12-01",direct);
+ ins.run("hidden-a","site-default","viewer","user","Secret template ALPHA",3,null,direct);
+ ins.run("hidden-b","site-default","viewer","user","Secret template BETA",4,"2026-12-01",direct);
+ ins.run("foreign","other","viewer","site","Foreign template",1,null,direct);
+ f.db.prepare("INSERT INTO editor_components VALUES(?,?,?,?,?,?)").run("component","site-default","Master image",4,null,direct);
+ f.db.prepare("INSERT INTO editor_components VALUES(?,?,?,?,?,?)").run("foreign-component","other","Foreign master",1,null,direct);
+ f.db.prepare("INSERT INTO editor_component_revisions VALUES(?,?,?,?,?,?)").run("site-default","component","Old image",2,"2026-11-01",escaped);
+ f.db.prepare("INSERT INTO editor_component_revisions VALUES(?,?,?,?,?,?)").run("other","foreign-component","Foreign old image",1,null,direct);
+ const report=await f.call("GET","editor",null,{usage:asset.id.toUpperCase()});
+ assert.equal(report.status,200);assert.equal(report.headers.get("Cache-Control"),"no-store");
+ const body=(await report.json()).data;
+ assert.equal(body.complete,true);
+ assert.deepEqual(body.references.map(x=>x.source),["protected-library","template","template","component","component-revision"]);
+ assert.deepEqual(body.references[0],{source:"protected-library",candidate:true});
+ assert.ok(body.references.some(x=>x.libraryName==="Shared image template"&&x.archived&&x.version===2));
+ assert.ok(body.references.some(x=>x.libraryName==="Old image"&&x.version===2&&x.candidate));
+ assert.doesNotMatch(JSON.stringify(body),/Secret|hidden-a|hidden-b|Foreign|owner_user_id|clipboard/);
+ const own=(await (await f.call("GET","viewer",null,{usage:asset.id})).json()).data;
+ assert.ok(own.references.some(x=>x.libraryName==="Secret template ALPHA"));
+ assert.ok(!own.references.some(x=>x.libraryName==="Own image template"));
+ assert.equal((await f.call("GET","viewer",null,{usage:asset.id,site:"other"})).status,404);
+ assert.equal((await f.call("GET","editor",null,{rawQuery:'usage='+asset.id+'&usage='+asset.id})).status,404);
+ // Only hidden rows (the opaque marker) still prohibit archive.
+ f.db.exec("DELETE FROM editor_templates WHERE id IN ('self','shared'); DELETE FROM editor_components WHERE site_id='site-default'; DELETE FROM editor_component_revisions WHERE site_id='site-default';");
+ const hidden=(await (await f.call("GET","editor",null,{usage:asset.id})).json()).data;
+ assert.deepEqual(hidden.references,[{source:"protected-library",candidate:true}]);
+ assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409);
+ assert.equal(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
+ const preflight=(await (await f.call("GET","editor",null,{id:asset.id,deletePreflight:true})).json()).data;
+ assert.equal(preflight.eligibleForRetention,false);assert.equal(preflight.permanentDeletionAuthorized,false);
+ f.db.exec("DELETE FROM editor_templates WHERE site_id='site-default'");
+ assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,200,"other-site library matches do not block the site's own asset");
+});
+
+test("Media library index is bounded and fail-closed for malformed/unavailable stores and revoked sessions",async t=>{
+ const f=await fixture(t);
+ const asset=(await (await f.call("POST","editor",png,{name:"bounded-library.png"})).json()).data;
+ const ins=f.db.prepare("INSERT INTO editor_templates VALUES(?,?,?,?,?,?,?,?)");
+ for(let i=0;i<101;i++)ins.run('tpl'+i,'site-default','editor','user','Template '+i,1,null,JSON.stringify({assetId:asset.id}));
+ let usage=(await (await f.call("GET","editor",null,{usage:asset.id})).json()).data;
+ assert.equal(usage.complete,false);assert.equal(usage.references.length,100);
+ f.db.exec("DELETE FROM editor_templates");
+ f.db.prepare("INSERT INTO editor_components VALUES(?,?,?,?,?,?)").run('legacy','site-default','Unknown legacy',1,null,'{invalid');
+ usage=(await (await f.call("GET","editor",null,{usage:asset.id})).json()).data;
+ assert.equal(usage.complete,false);assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409);
+ f.db.exec("DELETE FROM editor_components; DROP TABLE editor_component_revisions");
+ usage=(await (await f.call("GET","editor",null,{usage:asset.id})).json()).data;
+ assert.equal(usage.complete,false);assert.equal((await f.call("PATCH","editor",{archived:true},{id:asset.id})).status,409);
+ // Revocation occurs after the initial grant, before the final metadata read.
+ f.setBeforeRead(sql=>{if(sql.includes('FROM editor_templates t')){f.db.exec("DELETE FROM sessions WHERE user_id='editor'");f.setBeforeRead(null);}});
+ const revoked=await f.call("GET","editor",null,{usage:asset.id});
+ assert.equal(revoked.status,401);assert.equal((await revoked.json()).data,undefined);
+});
+
+test("Atomic archive and retention SQL block a late same-site library dependency and exact-session revocation",async t=>{
+ const f=await fixture(t);
+ const asset=(await (await f.call("POST","editor",png,{name:"library-race.png"})).json()).data;
+ f.setBeforeRun(sql=>{assert.match(sql,/UPDATE media SET archived_at/);f.db.prepare("INSERT INTO editor_templates VALUES(?,?,?,?,?,?,?,?)").run('late','site-default','viewer','user','Late private',1,null,JSON.stringify({assetId:asset.id}));});
+ const archive=await f.call("PATCH","editor",{archived:true},{id:asset.id});
+ assert.equal(archive.status,409);assert.equal(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
+ f.db.exec("DELETE FROM editor_templates; UPDATE media SET archived_at=CURRENT_TIMESTAMP");
+ f.setBeforeRun(sql=>{assert.match(sql,/INSERT INTO media_retention_requests/);f.db.prepare("INSERT INTO editor_component_revisions VALUES(?,?,?,?,?,?)").run('site-default','late','Late historical',1,null,JSON.stringify({assetId:asset.id}));});
+ const retention=await f.call("POST","editor",null,{id:asset.id,retentionRequest:true});
+ assert.equal(retention.status,409);assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media_retention_requests").get().n,0);
+ f.db.exec("DELETE FROM editor_component_revisions; UPDATE media SET archived_at=NULL");
+ f.setBeforeRun(()=>f.db.exec("DELETE FROM sessions WHERE user_id='editor'"));
+ const revoked=await f.call("PATCH","editor",{archived:true},{id:asset.id});
+ assert.equal(revoked.status,401);assert.equal(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
 });

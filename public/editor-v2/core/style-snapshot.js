@@ -1,7 +1,7 @@
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261208-editor-d-closure-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getProperty} from './property-registry.js?v=20261208-editor-d-closure-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-closure-v1';
+import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261208-editor-d-integrated-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getProperty} from './property-registry.js?v=20261208-editor-d-integrated-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-integrated-v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -19,6 +19,10 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'backgroundRepeat',
   'backgroundBlendMode',
   'borderWidth',
+  'borderTopWidth',
+  'borderRightWidth',
+  'borderBottomWidth',
+  'borderLeftWidth',
   'borderStyle',
   'borderColor',
   'borderRadius',
@@ -45,11 +49,17 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'textUnderlineOffset',
   'textWrap',
   'overflowWrap',
+  'wordBreak',
+  'hyphens',
   'wordSpacing',
   'textIndent',
   'textShadow',
   'margin',
-  'padding'
+  'padding',
+  'marginInline',
+  'marginBlock',
+  'paddingInline',
+  'paddingBlock'
 ]);
 
 const devices = Object.freeze(['desktop', 'tablet', 'mobile']);
@@ -67,6 +77,7 @@ function pickProperties(source,nodeType) {
       value=formatInspectorFluidDimension(property,formula);
     }
     if(ADVANCED_VISUAL_STYLE_KEYS.includes(key)&&!isAllowlistedAdvancedVisualStyle(key,value,nodeType))continue;
+    if(STRICT_DESIGN_STYLE_KEYS.includes(key)&&!isAllowlistedDesignControlStyle(key,value,nodeType))continue;
     if(key==='filter'&&!(typeof value==='string'&&getProperty('filter.effect').options.includes(value.trim())))continue;
     if(key==='backgroundImage'&&value!=='none'&&!parseInspectorGradient(value))continue;
     if(key==='backgroundAssetId'&&!(value==='none'||typeof value==='string'&&MEDIA_ASSET_ID.test(value)))continue;

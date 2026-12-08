@@ -17,11 +17,12 @@ test('the authenticated media admin entry and retention module request the refre
     readFile(resolve(import.meta.dirname,'../public/admin-media.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/admin-media.js'),'utf8')
   ]);
-  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261208-media-recovery-v1';
+  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261208-library-usage-v1';
   assert.match(html,new RegExp(`<script type="module" src="/assets/admin-media\\.js\\?v=${entryVersion}"></script>`),
     'the protected media-admin HTML must request the cache-keyed entry');
   assert.match(entry,new RegExp(`from "\\./admin-media-retention\\.js\\?v=${version}"`),
     'the cache-keyed entry must request the fixed retention-pagination controller');
+  assert.match(entry,/admin-media-retention-actions\.js\?v=20261208-library-usage-v1/);
   assert.match(entry,/admin-media-integrity\.js\?v=20261208-media-recovery-v1/,'the cache-keyed entry requests the explicit media-recovery controller');
 });
 
@@ -35,7 +36,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261208-editor-d-closure-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261208-editor-d-integrated-v1"/,
     'the deployed HTML must request the refreshed hierarchy duplicate controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -45,19 +46,19 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
-  const recoveryVersion='20261208-editor-d-closure-v1';
-  const editorEntryVersion='20261208-editor-d-closure-v1';
-  const editorScriptVersion='20261208-editor-d-closure-v1';
-  const editorAppToken='20261208-edt041-template-preferences-v1';
-  const editorDocumentAppToken='20261208-edt041-template-preferences-v1';
-  const formInspectorVersion='20261208-editor-d-closure-v1';
-  const authoredContentVersion='20261208-editor-d-closure-v1';
-  const authoredContentSourceVersion='20261208-editor-d-closure-v1';
-  const pageInteractionControlsVersion='20261208-editor-d-closure-v1';
+  const recoveryVersion='20261208-editor-d-integrated-v1';
+  const editorEntryVersion='20261208-editor-d-integrated-v1';
+  const editorScriptVersion='20261208-editor-d-integrated-v1';
+  const editorAppToken='20261208-editor-d-integrated-v1';
+  const editorDocumentAppToken='20261208-editor-d-integrated-v1';
+  const formInspectorVersion='20261208-editor-d-integrated-v1';
+  const authoredContentVersion='20261208-editor-d-integrated-v1';
+  const authoredContentSourceVersion='20261208-editor-d-integrated-v1';
+  const pageInteractionControlsVersion='20261208-editor-d-integrated-v1';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261208-editor-d-closure-v1';
+  const trustedFormSubmitVersion='20261208-editor-d-integrated-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261208-editor-d-closure-v1';
+  const publicRendererVersion='20261208-editor-d-integrated-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -69,7 +70,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(shell,/action-catalog\.js\?v=20261205-public-parity-v1/);
   assert.match(actionHelp,/action-catalog\.js\?v=20261205-public-parity-v1/);
   assert.match(actionCatalog,/Billentyűzettel fókuszáld a vásznat/u);
-  assert.match(app,/core\/richtext-import\.js\?v=20261208-editor-d-closure-v1/,
+  assert.match(app,/core\/richtext-import\.js\?v=20261208-editor-d-integrated-v1/,
     'the cache-keyed Editor entry must request the HTML-table no-silent-truncation guard');
   assert.match(app,new RegExp(`core/publication-recovery\\.js\\?v=${recoveryVersion}`),
     'the cache-keyed entry must request the targeted recovery module');
@@ -79,12 +80,12 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,/core\/commands\.js\?v=20261208-editor-d-closure-v1/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/core\/commands\.js\?v=20261208-editor-d-integrated-v1/,'commands must request the site-scoped clipboard guard');
   assert.match(app,/ui\/command-palette\.js\?v=20261205-public-parity-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261208-editor-d-closure-v1`),'templates must use the explicit tenant-scope contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261208-editor-d-integrated-v1`),'templates must use the explicit tenant-scope contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261203-editor-components-responsive-v2/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -99,8 +100,9 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
   assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
   assert.ok(html.includes('class="new-page-favorite"'),'the accessible favorite control is present in the template preview');
+  assert.ok((await readFile(resolve(root,'editor-templates.css'),'utf8')).includes('.new-page-favorite[aria-pressed=true]'),'the active favorite state stays visible and usable');
   const pageActionControls = await readFile(resolve(root,'ui/page-interaction-controls.js'),'utf8');
-  assert.match(pageActionControls,/core\/page-interactions\.js\?v=20261208-editor-d-closure-v1/,
+  assert.match(pageActionControls,/core\/page-interactions\.js\?v=20261208-editor-d-integrated-v1/,
     'the Inspector loads the Form submit action allowlist');
   assert.match(app,/if\(isAuthoredContent\(node\)&&\['button','form'\]\.includes\(node\.type\)\)/,
     'the selected bound Form exposes safe interaction controls');
@@ -136,10 +138,10 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(app,/applyReducedMotionVideoPlayback\(canvas,\{reducedMotion:prefersReducedMotion\(\),editor:true\}\)/,
     'a changed operating-system preference updates only Editor Canvas video controls without rerendering the active workspace');
   assert.match(html,/selection-breadcrumb\.css\?v=20261202-editor-feature-batch-v1/);
-  assert.match(app,/selection-breadcrumb\.js\?v=20261208-editor-d-closure-v1/);
-  assert.match(app,/property-values\.js\?v=20261208-editor-d-closure-v1/);
-  assert.match(publicRenderer,/canvas-engine\.js\?v=20261208-editor-d-closure-v1/);
-  for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261208-editor-d-closure-v1/);
+  assert.match(app,/selection-breadcrumb\.js\?v=20261208-editor-d-integrated-v1/);
+  assert.match(app,/property-values\.js\?v=20261208-editor-d-integrated-v1/);
+  assert.match(publicRenderer,/canvas-engine\.js\?v=20261208-editor-d-integrated-v1/);
+  for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261208-editor-d-integrated-v1/);
   assert.match(publicRenderer,/element-content\.js\?v=20261203-editor-components-responsive-v2/,
     'the public renderer must request the shared collision-resistant content DOM ID helper');
 });
@@ -169,14 +171,14 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionVersion='20261205-motion-components-v1';
   const motionCssVersion='20261205-motion-components-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
-  const editorEntryVersion='20261208-editor-d-closure-v1';
-  const editorScriptVersion='20261208-editor-d-closure-v1';
-  const editorAppToken='20261208-edt041-template-preferences-v1';
+  const editorEntryVersion='20261208-editor-d-integrated-v1';
+  const editorScriptVersion='20261208-editor-d-integrated-v1';
+  const editorAppToken='20261208-editor-d-integrated-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261208-editor-d-closure-v1';
+  const publicRendererVersion='20261208-editor-d-integrated-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
-  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261208-editor-d-closure-v1`));
+  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261208-editor-d-integrated-v1`));
   assert.match(editor,new RegExp(`core/motion-style\\.js\\?v=${motionVersion}`));
   assert.match(editor,/dataset\.motionTrigger=motionTrigger/);
   assert.match(canvasEngine,/motion-style\.js/);
@@ -194,7 +196,7 @@ test('new authored widgets refresh all public and editor renderers with shared c
  for(const html of files.slice(0,2))for(const css of ['navigation-content','modal-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-widgets-v1'),css);
  for(const mod of ['authored-navigation','authored-modal'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
  for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v='+(css==='creator-widgets'?'20261205-public-parity-v1':'20261202-editor-advanced-v1')),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
- for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261205-public-parity-v1':'20261202-editor-advanced-v1')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261208-editor-d-closure-v1'));
+ for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261205-public-parity-v1':'20261202-editor-advanced-v1')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261208-editor-d-integrated-v1'));
  assert.ok(files[2].includes('authored-provider-content.js?v=20261203-integrations-tiktok-player-v1'));
  assert.ok(files[3].includes('creator-embed.js?v=20261203-integrations-tiktok-player-v1'));
 });
@@ -203,7 +205,7 @@ test('new authored widgets refresh all public and editor renderers with shared c
 test('persistent component library entrypoints share exact new cache identity',async()=>{
  const paths=['index.html','app.js','core/commands.js','core/capability-matrix.js','ui/component-library.js','core/component-instances.js'];
  const [html,app,commands,capability,ui,core]=await Promise.all(paths.map(file=>readFile(resolve(root,file),'utf8')));
- const token='20261208-editor-d-closure-v1';
+ const token='20261208-editor-d-integrated-v1';
  assert.ok(html.includes('component-library.css?v=20261203-editor-pro-authoring-v1'));
  assert.ok(app.includes(`ui/component-library.js?v=${token}`));
  for(const source of [app,commands,capability,ui])assert.ok(source.includes(`component-instances.js?v=${token}`));
@@ -217,30 +219,30 @@ test('expanded component, source and viewport controls retain exact runtime iden
  const sourceToken='20261203-editor-components-responsive-v2';
  const [html,app,renderer,schedule,commands]=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/schedule-preview.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')]);
  for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261203-editor-save-workspace-v1'));
- for(const source of [renderer,schedule])assert.ok(source.includes(`domain-source.js?v=20261208-editor-d-closure-v1`));
+ for(const source of [renderer,schedule])assert.ok(source.includes(`domain-source.js?v=20261208-editor-d-integrated-v1`));
  assert.ok(renderer.includes(`form-field-validation.js?v=${sourceToken}`));
  assert.ok(html.includes(`schedule-preview.css?v=${token}`));
- assert.ok(commands.includes('property-registry.js?v=20261208-editor-d-closure-v1'));
+ assert.ok(commands.includes('property-registry.js?v=20261208-editor-d-integrated-v1'));
 });
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
- const authoredContentSourceVersion='20261208-editor-d-closure-v1';
+ const authoredContentSourceVersion='20261208-editor-d-integrated-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261208-edt041-template-preferences-v1'),'Editor app cache key includes the account-scoped template preferences');
+ assert.ok(html.includes('app.js?v=20261208-editor-d-integrated-v1'),'Editor app cache key includes the private copy and account-scoped template preference workflows');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
- for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261208-editor-d-closure-v1':token)),asset);
+ for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261208-editor-d-integrated-v1':token)),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
  for(const asset of ['persistence-recovery.js','viewport-width.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
- for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+(asset==='richtext-table-operations.js'?'20261208-editor-d-closure-v1':token)),asset);
- for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261208-editor-d-closure-v1'),asset);
- assert.ok(app.includes('property-controls.js?v=20261208-editor-d-closure-v1'));
- assert.ok(templates.includes('template-catalog.js?v=20261208-editor-d-closure-v1'));
+ for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+(asset==='richtext-table-operations.js'?'20261208-editor-d-integrated-v1':token)),asset);
+ for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261208-editor-d-integrated-v1'),asset);
+ assert.ok(app.includes('property-controls.js?v=20261208-editor-d-integrated-v1'));
+ assert.ok(templates.includes('template-catalog.js?v=20261208-editor-d-integrated-v1'));
  assert.ok(commands.includes('node-clipboard.js?v='+unchangedToken));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
  assert.ok(renderer.includes('viewport-width.js?v='+unchangedToken));
@@ -263,7 +265,7 @@ test('professional authoring modules share the closed cache graph',async()=>{
  };
  for(const [path,required] of Object.entries(deps)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of required)assert.ok(source.includes(name+'?v='+(name==='validation.js'?'20261208-editor-d-closure-v1':name==='property-values.js'?'20261208-editor-d-closure-v1':v)),path+' -> '+name);
+  for(const name of required)assert.ok(source.includes(name+'?v='+(name==='validation.js'?'20261208-editor-d-integrated-v1':name==='property-values.js'?'20261208-editor-d-integrated-v1':v)),path+' -> '+name);
  }
 });
 
@@ -271,8 +273,8 @@ test('professional authoring modules share the closed cache graph',async()=>{
 test('layer-drop UI, stylesheet and shared planner ship under the same cache contract',async()=>{
  const root=resolve(import.meta.dirname,'../public/editor-v2');
  const [html,app,css]=await Promise.all(['index.html','app.js','editor-layer-drop.css'].map(file=>readFile(resolve(root,file),'utf8')));
- assert.ok(html.includes('editor-layer-drop.css?v=20261208-editor-d-closure-v1'));
- assert.ok(app.includes('core/layer-drop.js?v=20261208-editor-d-closure-v1'));
+ assert.ok(html.includes('editor-layer-drop.css?v=20261208-editor-d-integrated-v1'));
+ assert.ok(app.includes('core/layer-drop.js?v=20261208-editor-d-integrated-v1'));
  for(const placement of ['before','inside','after'])assert.ok(css.includes('data-layer-drop="'+placement+'"'));
 });
 
@@ -288,15 +290,15 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261208-editor-d-closure-v1':name==='app.js'?cacheKeyFor(source,name):['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/commands.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-closure-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261208-editor-d-integrated-v1':name==='app.js'?cacheKeyFor(source,name):['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/commands.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-integrated-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
  assert.ok(html.includes(`app.js?v=${cacheKeyFor(html,'app.js')}"`));
- assert.ok(app.includes('core/editor-templates.js?v=20261208-editor-d-closure-v1'));
- assert.ok(templates.includes('sanci-native-templates.js?v=20261208-editor-d-closure-v1'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261208-editor-d-integrated-v1'));
+ assert.ok(templates.includes('sanci-native-templates.js?v=20261208-editor-d-integrated-v1'));
  assert.ok(app.includes('...pageStartScope()'));
 });
 
@@ -306,10 +308,10 @@ test('motion, interactive states and component alternatives use the shared runti
   'index.html','app.js','core/canvas-engine.js','../assets/page-renderer.js','../visual-page.html','core/property-registry.js','ui/component-library.js'
  ].map(path=>readFile(resolve(root,path),'utf8')));
  for(const entry of [html,publicHtml])assert.ok(entry.includes('editor-motion.css?v=20261205-motion-components-v1'));
- for(const name of ['core/motion-batch.js','core/motion-style.js','core/state-styles.js','core/property-registry.js','ui/component-library.js'])assert.ok(app.includes(name+'?v='+(name==='core/motion-style.js'?'20261205-motion-components-v1':name==='core/state-styles.js'?'20261208-editor-d-closure-v1':['ui/component-library.js','core/motion-batch.js','core/property-registry.js'].includes(name)?'20261208-editor-d-closure-v1':token)),name);
+ for(const name of ['core/motion-batch.js','core/motion-style.js','core/state-styles.js','core/property-registry.js','ui/component-library.js'])assert.ok(app.includes(name+'?v='+(name==='core/motion-style.js'?'20261205-motion-components-v1':name==='core/state-styles.js'?'20261208-editor-d-integrated-v1':['ui/component-library.js','core/motion-batch.js','core/property-registry.js'].includes(name)?'20261208-editor-d-integrated-v1':token)),name);
  for(const source of [canvas,renderer,registry])assert.ok(source.includes('motion-style.js?v=20261205-motion-components-v1'));
- assert.ok(renderer.includes('state-styles.js?v=20261208-editor-d-closure-v1'));
- assert.ok(componentUi.includes('component-instances.js?v=20261208-editor-d-closure-v1'));
+ assert.ok(renderer.includes('state-styles.js?v=20261208-editor-d-integrated-v1'));
+ assert.ok(componentUi.includes('component-instances.js?v=20261208-editor-d-integrated-v1'));
 });
 
 test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cache boundaries',async()=>{
@@ -317,7 +319,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):(['page-renderer.js','ui/design-audit.js','core/component-instances.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-closure-v1':name==='motion-keyframes.css'?'20261208-editor-d-shared-timeline-v1':name.endsWith('motion-keyframes.js')?'20261208-editor-d-closure-v1':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):(['page-renderer.js','ui/design-audit.js','core/component-instances.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-integrated-v1':name==='motion-keyframes.css'?'20261208-editor-d-shared-timeline-v1':name.endsWith('motion-keyframes.js')?'20261208-editor-d-integrated-v1':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -325,26 +327,26 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const files=await Promise.all(['index.html','app.js','core/editor-templates.js','core/sanci-native-templates.js','core/sanci-site-shell.js','../visual-page.html','../assets/page-renderer.js'].map(path=>readFile(resolve(root,path),'utf8')));
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
- for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261208-editor-d-closure-v1'));
+ for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261208-editor-d-integrated-v1'));
  assert.ok(files[0].includes('editor-templates.css?v=20261208-edt041-template-preferences-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{
  const [editor,app,templates,publicHtml,renderer,worker]=await Promise.all(['index.html','app.js','core/sanci-native-templates.js','../visual-page.html','../assets/page-renderer.js','../../src/routes/public/sanci-brand.ts'].map(path=>readFile(resolve(root,path),'utf8')));
  for(const html of [editor,publicHtml])assert.ok(html.includes('/assets/sanci-v3/type/type.css'));
- const elementContentVersion='20261208-editor-d-closure-v1';
+ const elementContentVersion='20261208-editor-d-integrated-v1';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261208-editor-d-closure-v1';
+ const authoredContentVersion='20261208-editor-d-integrated-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261208-editor-d-closure-v1'));
+ assert.ok(worker.includes('page-renderer.js?v=20261208-editor-d-integrated-v1'));
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('editor lifecycle, counter and structured-text release is transitive across all public versioned imports',async()=>{
- const publicRoot=resolve(root,'..'),version='20261208-editor-d-closure-v1';
+ const publicRoot=resolve(root,'..'),version='20261208-editor-d-integrated-v1';
  const files=[];
  async function scan(folder){
   for(const entry of await readdir(folder,{withFileTypes:true})){
@@ -361,7 +363,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
    if(fileSet.has(to))links.push({from,to,version:match[2]});
   }
  }
- const closure=new Set(['core/authored-live-content.js','core/domain-source.js','core/page-text-replace.js','core/page-interactions.js','core/authored-content.js','ui/page-interaction-controls.js','ui/forms-inspector.js','core/component-instances.js','app.js','core/motion-batch.js','core/richtext-engine.js','core/richtext-import.js','core/richtext-paste.js','ui/component-library.js','core/canvas-alignment-account.js','core/canvas-alignment-preferences-contract.js','core/page-catalog-filter.js','core/media-reference-navigation.js','ui/media-reference-navigation.js','core/media-reference-replacement.js','ui/media-reference-replacement.js','core/motion-keyframes.js','ui/motion-keyframes.js','core/shared-motion-timeline.js','ui/shared-motion-timeline.js','core/state-styles.js','core/richtext-table-operations.js'].map(x=>resolve(root,x)));
+ const closure=new Set(['core/carousel-rotation.js','core/property-registry.js','core/canvas-engine.js','core/inspector-style-contract.js','core/style-snapshot.js','core/layout-presets.js','core/design-audit.js','core/authored-live-content.js','core/domain-source.js','core/page-text-replace.js','core/page-interactions.js','core/authored-content.js','ui/page-interaction-controls.js','ui/forms-inspector.js','core/component-instances.js','app.js','core/motion-batch.js','core/richtext-engine.js','core/richtext-import.js','core/richtext-paste.js','ui/component-library.js','core/canvas-alignment-account.js','core/canvas-alignment-preferences-contract.js','core/page-catalog-filter.js','core/media-reference-navigation.js','ui/media-reference-navigation.js','core/media-reference-replacement.js','ui/media-reference-replacement.js','core/motion-keyframes.js','ui/motion-keyframes.js','core/shared-motion-timeline.js','ui/shared-motion-timeline.js','core/state-styles.js','core/richtext-table-operations.js'].map(x=>resolve(root,x)));
  for(let previous=-1;previous!==closure.size;){
   previous=closure.size;
   for(const {from,to} of links)if(closure.has(to))closure.add(from);
@@ -369,5 +371,5 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const editorEntry=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js');assert.equal(edge.version,editorEntry?'20261208-edt041-template-preferences-v1':version,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to));}
+ for(const edge of links)if(closure.has(edge.to))assert.equal(edge.version,version,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to));
 });

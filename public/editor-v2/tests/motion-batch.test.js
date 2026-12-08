@@ -131,3 +131,16 @@ test('scroll-progress batch copy preserves the explicit range; stagger stays una
  assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,timeline);
  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
 });
+
+test('viewport-replay custom Bézier copies are detached together, while time stagger is deliberately rejected',async()=>{
+ const {planBatchKeyframes}=await import('../core/motion-batch.js');
+ const {defaultMotionKeyframes,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const {state,p,a,b}=fixture(),timeline={...defaultMotionKeyframes(),trigger:'in-view-replay',easing:'custom',curve:{x1:.45,y1:0,x2:.55,y2:1}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:a,device:'desktop',value:timeline}});
+ const selection={ids:[a,b],primaryId:a},before=structuredClone(state.document);
+ assert.equal(planBatchKeyframes(p(),selection,'mobile',{order:'reverse'}).actions.length,0);
+ const together=planBatchKeyframes(p(),selection,'mobile',{order:'together'});
+ assert.equal(together.actions.length,2);assert.notEqual(together.actions[0].payload.value.curve,together.actions[1].payload.value.curve);
+ executeBatch(state,together.actions,{atomic:true});assert.deepEqual(resolveMotionKeyframes(p().nodes[b],'mobile').timeline,timeline);
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+});

@@ -2,16 +2,17 @@ import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
 import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-closure-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261208-editor-d-integrated-v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-closure-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-closure-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-integrated-v1';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-integrated-v1';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
+import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-integrated-v1';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -80,7 +81,7 @@ export const CONTENT_FIELDS=Object.freeze({
   table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rowHeader','Az első oszlop sorfejléc','boolean'),field('sortable','Rendezhető oszlopok','boolean',{help:'Az első sor fejlécének bekapcsolásával a látogató az oszlop címére kattintva rendezhet. A harmadik kattintás visszaállítja az eredeti sorrendet.'}),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
   tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),disclosureAppearance,field('showPanelTitle','A fül címe a panelben is megjelenik','boolean'),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text,field('ctaLabel','Fül gombjának felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),disclosureAppearance,field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:disclosureItemFields})],
   gallery:[field('ariaLabel','Képgaléria elnevezése','text',{max:160}),field('columns','Oszlopok asztalon','select',{options:{2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'}}),field('items','Képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
-  carousel:[field('ariaLabel','Galéria elnevezése'),field('ratio','Diák képaránya','select',{options:{auto:'Alapértelmezett (16:9)','16 / 9':'16:9','16 / 10':'16:10','4 / 3':'4:3','1 / 1':'1:1','3 / 4':'3:4'}}),field('slidePicker','Közvetlen diaválasztó','boolean'),field('pickerStyle','Diaválasztó megjelenése','select',{options:{select:'Legördülő lista',pills:'Feliratos kapszulagombok'},help:'A közvetlen diaválasztó bekapcsolásakor jelenik meg.'}),field('wrapNavigation','Körkörös lapozás','boolean'),field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('pickerLabel','Diaválasztó rövid felirata','text',{max:120,help:'Ha üres, a kapszulagomb a képaláírást vagy a képleírást használja.'}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
+  carousel:[field('ariaLabel','Galéria elnevezése'),field('ratio','Diák képaránya','select',{options:{auto:'Alapértelmezett (16:9)','16 / 9':'16:9','16 / 10':'16:10','4 / 3':'4:3','1 / 1':'1:1','3 / 4':'3:4'}}),field('slidePicker','Közvetlen diaválasztó','boolean'),field('pickerStyle','Diaválasztó megjelenése','select',{options:{select:'Legördülő lista',pills:'Feliratos kapszulagombok'},help:'A közvetlen diaválasztó bekapcsolásakor jelenik meg.'}),field('wrapNavigation','Körkörös lapozás','boolean'),field('autoRotate','Automatikus lapozás a nyilvános oldalon','boolean',{help:'Csak több diánál indul automatikusan. A látogató leállíthatja; fókusz, kézi lapozás és csökkentett mozgás esetén nem indul újra magától.'}),field('rotationSeconds','Lapozás időköze','select',{options:Object.fromEntries(CAROUSEL_ROTATION_SECONDS.map(seconds=>[seconds,`${seconds} másodperc`])),help:'Automatikus lapozásnál érvényes. Körkörös mód nélkül az utolsó dián megáll.'}),field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('pickerLabel','Diaválasztó rövid felirata','text',{max:120,help:'Ha üres, a kapszulagomb a képaláírást vagy a képleírást használja.'}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   code:[field('code','Megjelenített kód','textarea',{max:20000}),field('wrap','Hosszú sorok tördelése','boolean')],tooltip:[field('text','Gomb felirata'),field('description','Magyarázat','textarea',{max:2000})],divider:[],spacer:[]
 });
 export const CONTENT_TYPES=Object.freeze(Object.keys(CONTENT_FIELDS).filter(type=>type!=='section'&&type!=='grid'));
@@ -93,7 +94,7 @@ export function imageFocalPosition(item={}){
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
-  const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select'};
+  const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic',glyph:'none',linkStretched:false,pickerStyle:'select',autoRotate:false,rotationSeconds:'8'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
@@ -356,10 +357,14 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     return `<div class="creator-accordion"${p.appearance==='sanci'?' data-appearance="sanci"':''} role="group" aria-label="${esc(groupName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Részletek',media=imageSource(item),url=safeHref(item.href),label=displayText(item.ctaLabel);const picture=media?`<figure class="creator-disclosure-media">${image(item)}${imageCaption(item)?`<figcaption>${esc(imageCaption(item))}</figcaption>`:''}</figure>`:'';const action=url&&label?`<div class="creator-disclosure-action"><a href="${esc(url)}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(label)}</a></div>`:'';return `<details${name}${p.openFirst===true&&index===0?' open':''}><summary>${esc(title)}</summary><div>${picture}${esc(item.text)}${action}</div></details>`}).join('')}</div>`;
   }
   if(['gallery','carousel'].includes(node.type)){
+    const rotationSeconds=['string','number'].includes(typeof p.rotationSeconds)?String(p.rotationSeconds):'';
+    const autoRotate=node.type==='carousel'&&p.autoRotate===true&&items.length>1&&CAROUSEL_ROTATION_SECONDS.includes(rotationSeconds);
+    const rotationMarkup=autoRotate?` data-carousel-rotate="${rotationSeconds}"${editor||preview||reducedMotion?' data-carousel-rotate-manual="1"':''}`:'';
+    const rotationControl=autoRotate?`<button type="button" class="creator-carousel-rotation" data-carousel-rotation aria-controls="${id}-carousel" hidden>Automatikus lapozás indítása</button>`:'';
     const columns=typeof p.columns==='string'||typeof p.columns==='number'?Number(p.columns):NaN;
     const layout=node.type==='gallery'
       ?` role="region" aria-label="${esc(galleryName)}" style="grid-template-columns:repeat(${device==='mobile'?1:device==='tablet'?2:[2,3,4].includes(columns)?columns:3},minmax(0,1fr))"`
-      :` id="${id}-carousel" tabindex="0"${p.wrapNavigation===true?' data-carousel-wrap="1"':''} role="region" aria-roledescription="képgaléria" aria-label="${esc(carouselName)}"${['16 / 9','16 / 10','4 / 3','1 / 1','3 / 4'].includes(p.ratio)?` style="--creator-carousel-ratio:${p.ratio}"`: ''}`;
+      :` id="${id}-carousel" tabindex="0"${p.wrapNavigation===true?' data-carousel-wrap="1"':''}${rotationMarkup} role="region" aria-roledescription="képgaléria" aria-label="${esc(carouselName)}"${['16 / 9','16 / 10','4 / 3','1 / 1','3 / 4'].includes(p.ratio)?` style="--creator-carousel-ratio:${p.ratio}"`: ''}`;
     const figures=items.map((item,index)=>{const alt=imageAlt(item),caption=imageCaption(item),accessibleName=caption||alt||'kép';return `<figure role="group" aria-roledescription="dia" aria-label="${index+1}. / ${items.length}. dia"><button type="button" class="creator-image-zoom" data-lightbox-src="${esc(imageSource(item))}" data-lightbox-alt="${esc(alt||caption)}" data-lightbox-caption="${esc(caption)}"${editor||imageSource(item)?'':' disabled'} aria-haspopup="dialog" aria-label="${esc('Kép nagyítása: '+accessibleName)}">${image(item)}</button>${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`}).join('');
     const singleSlide=items.length<=1;
     const hasPicker=node.type==='carousel'&&p.slidePicker===true&&!singleSlide;
@@ -371,7 +376,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const pills=usePills?`<div class="creator-carousel-pills" role="group" data-carousel-pills aria-label="${esc(carouselName+' – kép kiválasztása')}">${labels.map((label,index)=>`<button type="button" data-carousel-pill-index="${index}" aria-controls="${id}-carousel" aria-current="${index===0?'true':'false'}"${labels.filter(value=>value===label).length>1?` aria-label="${esc(`${index+1}. ${label}`)}"`:''}>${esc(label)}</button>`).join('')}</div>`:'';
     const picker=hasPicker&&!usePills?`<select data-carousel-index aria-controls="${id}-carousel" aria-label="Kép kiválasztása">${items.map((item,index)=>`<option value="${index}">${esc(`${index+1}. ${imageCaption(item)||imageAlt(item)||'Kép'}`)}</option>`).join('')}</select>`:'';
     const controls=node.type==='carousel'?`<div class="creator-carousel-controls"><button type="button" data-carousel-step="-1" aria-controls="${id}-carousel" aria-label="Előző kép"${singleSlide?' disabled':p.wrapNavigation===true?'':' aria-disabled="true"'}>←</button><span class="creator-carousel-status" data-carousel-status role="status" aria-live="polite" aria-atomic="true">1 / ${items.length}</span><button type="button" data-carousel-step="1" aria-controls="${id}-carousel" aria-label="Következő kép"${singleSlide?' disabled':''}>→</button>${picker}</div>`:'';
-    return pills+`<div class="creator-${node.type}"${layout}>${figures}</div>${controls}`;
+    return rotationControl+pills+`<div class="creator-${node.type}"${layout}>${figures}</div>${controls}`;
   }
   if(node.type==='code')return `<pre${p.wrap?' class="creator-code-wrap"':''}><code>${esc(p.code)}</code></pre>`;
   if(node.type==='tooltip'){const description=displayText(p.description);return `<span class="creator-tooltip"><button type="button"${description?` aria-describedby="${id}-tip"`:''}>${text}</button>${description?`<span role="tooltip" id="${id}-tip">${esc(description)}</span>`:''}</span>`}
@@ -380,6 +385,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 }
 
 const refreshPageActions=new WeakMap();
+const refreshCarouselRotation=new WeakMap();
 const nativePointerPresses=new WeakMap();
 function nativePointerPressRegistry(document){
   let registry=nativePointerPresses.get(document);if(registry)return registry;
@@ -405,7 +411,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   // can insert new search, menu or modal widgets into an already wired canvas.
   activateNavigationContent(root);
   activateModalContent(root);
-  if(root.dataset.contentInteractions==='1'){if(refresh||reconcile)refreshPageActions.get(root)?.(reconcile);return}
+  if(root.dataset.contentInteractions==='1'){refreshCarouselRotation.get(root)?.();if(refresh||reconcile)refreshPageActions.get(root)?.(reconcile);return}
   root.dataset.contentInteractions='1';
   const view=root.ownerDocument?.defaultView,tabQueryKey='creator-tab',maxTabQueryEntries=40;
   const editorCanvas=Boolean(root.closest?.('.node-content'));
@@ -606,8 +612,10 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     figures.forEach((figure,i)=>{const difference=Math.abs(edge(figure.getBoundingClientRect())-edge(trackRect));if(difference<closest){index=i;closest=difference}});
     return index;
   };
-  const scrollCarousel=(track,key,{instant=false}={})=>{
+  let carouselRotation=null;
+  const scrollCarousel=(track,key,{instant=false,automatic=false}={})=>{
     if(!track)return;
+    if(!automatic)carouselRotation?.stop(track);
     const figures=carouselFigures(track);if(figures.length<2)return;
     const current=carouselPosition(track,figures),wrap=track.dataset.carouselWrap==='1';
     let desired=Number.isInteger(key)?key:key==='Home'?0:key==='End'?figures.length-1:current+(key==='ArrowRight'?1:-1);
@@ -641,6 +649,8 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(activeIndex===figures.length-1));
     }
   };
+  carouselRotation=createCarouselRotationController(root,{figures:carouselFigures,position:carouselPosition,scrollTo:scrollCarousel,updateStatus:updateCarouselStatus,editor:editorCanvas});
+  refreshCarouselRotation.set(root,carouselRotation.refresh);
   root.addEventListener('scroll',event=>{
     const track=event.target?.matches?.('.creator-carousel[role="region"]')?event.target:event.target?.closest?.('.creator-carousel[role="region"]');
     if(track&&root.contains(track))updateCarouselStatus(track);

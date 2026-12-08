@@ -440,3 +440,72 @@ test('expanded nested Grid recipes and spans preserve validated Save, Publish an
   }
   assert.deepEqual(errors,[]);
 });
+
+test('native scroll snap, grid flow, logical spacing and per-side border styles survive Editor Save and separate Publish',async t=>{
+  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
+  const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
+  const container=add({type:'grid',parentId:activePage(model).rootId,name:'Scrollable cards',style:{display:'grid',gridTemplateRows:'auto',width:'300px',height:'180px',padding:'8px',gap:'8px'}});
+  const children=['First card','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
+  let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const u=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'layout-user',role:'editor'}}});
+    if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+    if(u.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:'layout-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{ownerUserId:'layout-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+    if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(u.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+    const path=u.pathname==='/p/test'?'/visual-page.html':u.pathname,file=resolve(publicDir,'.'+path);
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  t.after(()=>new Promise(done=>server.close(done)));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:900}});
+  editor.on('pageerror',error=>errors.push(error.message));live.on('pageerror',error=>errors.push(error.message));
+  const select=async id=>{await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').first().click()};
+  const field=id=>editor.locator('[data-property-id="'+id+'"]');
+  const change=async(id,value)=>{
+    const f=field(id),title=f.locator('xpath=ancestor::section[1]').locator(':scope > .inspector-group-title');
+    if(await title.getAttribute('aria-expanded')==='false')await title.click();
+    await f.locator('select:not(.property-token-picker)').selectOption(value);
+    assert.equal(await f.locator('select:not(.property-token-picker)').inputValue(),value);
+  };
+  const canvas=id=>editor.locator('.node[data-node-id="'+id+'"]'),publicNode=id=>live.locator('.visual-editor-node[data-node-id="'+id+'"]');
+  const css=async(locator,keys)=>locator.evaluate((el,keys)=>Object.fromEntries(keys.map(key=>[key,getComputedStyle(el)[key]])),keys);
+  const containerKeys=['gridAutoFlow','overflowX','overflowY','scrollSnapType','scrollPaddingLeft','paddingInlineStart','paddingBlockStart'];
+  const childKeys=['scrollSnapAlign','scrollSnapStop','scrollMarginLeft','wordBreak','hyphens','borderTopWidth','borderBottomWidth'];
+  await editor.goto(base+'/editor-v2/index.html');await live.goto(base+'/p/test');
+  await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
+  const original=await css(publicNode(container),containerKeys);
+  await select(container);
+  for(const [id,value] of [['grid.autoFlow','column'],['layout.overflowX','auto'],['layout.overflowY','hidden'],['layout.scrollSnapType','x mandatory'],['layout.scrollPadding','16px'],['spacing.paddingInline','12px'],['spacing.paddingBlock','8px']])await change(id,value);
+  assert.deepEqual(await css(canvas(container),containerKeys),{gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x mandatory',scrollPaddingLeft:'16px',paddingInlineStart:'12px',paddingBlockStart:'8px'});
+  for(const child of children){await select(child);await change('layout.scrollSnapAlign','start')}
+  await select(children[0]);
+  for(const [id,value] of [['layout.scrollSnapStop','always'],['layout.scrollMargin','8px'],['typography.wordBreak','break-all'],['typography.hyphens','manual'],['border.topWidth','4px'],['border.bottomWidth','6px']])await change(id,value);
+  const childStyle=await css(canvas(children[0]),childKeys);assert.equal(childStyle.borderTopWidth,'4px');assert.equal(childStyle.borderBottomWidth,'6px');assert.equal(childStyle.scrollSnapAlign,'start');
+  await editor.locator('#undo').click();assert.notEqual((await css(canvas(children[0]),childKeys)).borderBottomWidth,'6px');
+  await editor.locator('#redo').click();assert.deepEqual(await css(canvas(children[0]),childKeys),childStyle);
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.at(-1).publish,false);assert.equal(draft.pages[pageId].nodes[container].responsive.mobile.scrollSnapType,'x mandatory');
+  await live.reload();assert.deepEqual(await css(publicNode(container),containerKeys),original);
+  await editor.reload();await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await select(container);
+  assert.deepEqual(await css(canvas(container),containerKeys),{gridAutoFlow:'column',overflowX:'auto',overflowY:'hidden',scrollSnapType:'x mandatory',scrollPaddingLeft:'16px',paddingInlineStart:'12px',paddingBlockStart:'8px'});
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
+  await live.reload();
+  assert.deepEqual(await css(publicNode(container),containerKeys),await css(canvas(container),containerKeys));assert.deepEqual(await css(publicNode(children[0]),childKeys),childStyle);
+  assert.ok(await publicNode(container).evaluate(el=>el.scrollWidth>el.clientWidth),'horizontally scrollable card layout');
+  assert.deepEqual(await publicNode(container).evaluate(el=>Array.from(el.children).filter(el=>el.matches('.visual-editor-node')).map(el=>el.dataset.nodeId)),children,'CSS flow preserves semantic order');
+  assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);
+});

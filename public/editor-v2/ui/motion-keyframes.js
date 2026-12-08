@@ -1,9 +1,9 @@
-import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY,
-  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-closure-v1';
+import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS, MOTION_SCROLL_RANGE_DEFAULTS, MOTION_SCROLL_MIN_SPAN, MOTION_SCROLL_MIN_OPACITY, MOTION_CURVE_DEFAULTS, MOTION_REPLAY_LIMITS,
+  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-integrated-v1';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
-  'ease-in-out': 'Lágy indulás és érkezés', 'cubic-bezier(0.22,1,0.36,1)': 'Határozott érkezés' };
+  'ease-in-out': 'Lágy indulás és érkezés', 'cubic-bezier(0.22,1,0.36,1)': 'Határozott érkezés', custom: 'Egyéni Bézier-görbe' };
 const deviceLabel = value => DEVICE_LABELS[value] || value;
 const create = (tag, text, className) => {
   const element = document.createElement(tag);
@@ -98,7 +98,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     body.replaceChildren();
     if (!draft) return;
     const timing = create('div', '', 'motion-keyframes-timing');
-    const trigger = select([['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']], draft.trigger, disabled);
+    const trigger = select([['on-load', 'Egyszer, betöltéskor'], ['in-view', 'Egyszer, láthatóvá váláskor'], ['in-view-replay', 'Ismét, visszagörgetéskor'], ['scroll-progress', 'Görgetési pozícióhoz kötve']], draft.trigger, disabled);
     const duration = numeric(draft.duration, MOTION_KEYFRAME_LIMITS.minDuration, MOTION_KEYFRAME_LIMITS.maxDuration, 1, disabled);
     const delay = numeric(draft.delay, 0, MOTION_KEYFRAME_LIMITS.maxDelay, 1, disabled);
     const easing = select(MOTION_KEYFRAME_EASINGS.map(value => [value, EASING_LABELS[value]]), draft.easing, disabled);
@@ -109,7 +109,36 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     const scrollHelp=create('p','Az elem elrendezési felső éle halad át a nézet tetejétől mért kezdő és végső ponton (0–100%, legalább '+MOTION_SCROLL_MIN_SPAN+' százalékpont különbség). A tartományon kívül vagy fókuszban álló az elem; a görgetés visszafelé is követhető. A ms érték csak a külön indított szerkesztői előnézet időtartama, nincs késleltetés. Rögzített vagy sticky környezetben statikus marad. A görgetési átlátszóság legalább 0,25×, hogy tartalom ne váljon teljesen láthatatlanná egy megtartott görgetési pozíción.','content-field-help');
     scrollHelp.dataset.motionScrollHelp='1';
     timing.append(field('Indítás', trigger, 'trigger'), durationField,delayField, field('Időzítési görbe', easing, 'easing'),startField,endField);
-    body.append(timing,scrollHelp);
+    const replayHelp=create('p','Újra lejátszható, ha az elem elhagyta a nézetet, majd ismét láthatóvá válik. Legalább '+MOTION_REPLAY_LIMITS.minInterval/1000+' másodperc a két indítás között, egy oldalra betöltve legfeljebb '+MOTION_REPLAY_LIMITS.maxStarts+' indítás. Fókuszban, rejtett lapon és csökkentett mozgásnál nincs automatikus animáció.','content-field-help');
+    replayHelp.dataset.motionReplayHelp='1';
+    const curvePanel=create('section','','motion-keyframes-body');curvePanel.dataset.motionCurvePanel='1';curvePanel.setAttribute('aria-label','Egyéni időzítési görbe');
+    curvePanel.append(create('p','Bézier vezérlőpontok: az X az idő, az Y a haladás. Négy 0–1 közötti szám, túllendülés és kód nélkül.','content-field-help'));
+    const curveFields=create('div','','motion-keyframes-timing'),curveInputs={};
+    for(const key of ['x1','y1','x2','y2']){
+      const input=numeric(draft.curve?.[key]??MOTION_CURVE_DEFAULTS[key],0,1,.01,disabled);curveInputs[key]=input;
+      curveFields.append(field('Bézier · '+key.toUpperCase(),input,'curve'+key.toUpperCase()));
+    }
+    const readCurve=()=>Object.fromEntries(Object.entries(curveInputs).map(([key,input])=>[key,input.valueAsNumber]));
+    // The graph is visual only; all values are accessible via labelled native
+    // numeric fields. Only known numeric coordinates become SVG attributes.
+    const svg=(tag,attrs)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,value] of Object.entries(attrs))el.setAttribute(key,String(value));return el;};
+    const graph=svg('svg',{viewBox:'0 0 120 120',width:'100%',height:112,'aria-hidden':'true',focusable:'false'});graph.dataset.motionCurveGraph='1';
+    graph.append(svg('rect',{x:10,y:10,width:100,height:100,fill:'none',stroke:'currentColor','stroke-opacity':'.25'}),svg('path',{d:'M 10 110 L 110 10',fill:'none',stroke:'currentColor','stroke-dasharray':'3 3','stroke-opacity':'.35'}));
+    const curvePath=svg('path',{fill:'none',stroke:'currentColor','stroke-width':2}),handles=svg('path',{fill:'none',stroke:'currentColor','stroke-opacity':'.55'}),
+      pointA=svg('circle',{r:3,fill:'currentColor'}),pointB=svg('circle',{r:3,fill:'currentColor'});
+    graph.append(handles,curvePath,pointA,pointB);curvePanel.append(curveFields,graph);
+    const syncCurve=()=>{
+      const custom=easing.value==='custom';curvePanel.hidden=!custom;curvePanel.style.display=custom?'':'none';
+      for(const input of Object.values(curveInputs))input.disabled=disabled||!custom;
+      const curve=readCurve(),valid=Object.values(curve).every(value=>Number.isFinite(value)&&value>=0&&value<=1);
+      for(const el of [curvePath,handles,pointA,pointB])el.setAttribute('visibility',valid?'visible':'hidden');
+      if(!valid)return;
+      const a=[10+100*curve.x1,110-100*curve.y1],b=[10+100*curve.x2,110-100*curve.y2];
+      curvePath.setAttribute('d',`M 10 110 C ${a[0]} ${a[1]}, ${b[0]} ${b[1]}, 110 10`);
+      handles.setAttribute('d',`M 10 110 L ${a[0]} ${a[1]} M 110 10 L ${b[0]} ${b[1]}`);
+      pointA.setAttribute('cx',String(a[0]));pointA.setAttribute('cy',String(a[1]));pointB.setAttribute('cx',String(b[0]));pointB.setAttribute('cy',String(b[1]));
+    };
+    body.append(timing,scrollHelp,replayHelp,curvePanel);syncCurve();
     let scrollMode=draft.trigger==='scroll-progress',legacyDelay=scrollMode?0:draft.delay;
     const opacityInputs=[];
     const syncTrigger=()=>{
@@ -121,6 +150,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       for(const input of opacityInputs)input.min=String(scrollMode?MOTION_SCROLL_MIN_OPACITY:0);
       durationField.firstElementChild.textContent=scrollMode?'Előnézet időtartama · ms':'Időtartam · ms';
       for(const field of [startField,endField,scrollHelp]){field.hidden=!scrollMode;field.style.display=scrollMode?'':'none';}
+      replayHelp.hidden=trigger.value!=='in-view-replay';replayHelp.style.display=replayHelp.hidden?'none':'';
     };
     syncTrigger();
     const timeline = create('div', '', 'motion-keyframes-timeline');
@@ -141,7 +171,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       }
     };
     const read = () => ({ trigger: trigger.value, duration: duration.valueAsNumber, delay: trigger.value==='scroll-progress'?0:delay.valueAsNumber,
-      ...(trigger.value==='scroll-progress'?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing: easing.value, frames: rows.map(row => ({ offset: row.offset.valueAsNumber,
+      ...(trigger.value==='scroll-progress'?{scrollRange:{start:start.valueAsNumber,end:end.valueAsNumber}}:{}),easing: easing.value, ...(easing.value==='custom'?{curve:readCurve()}:{}),frames: rows.map(row => ({ offset: row.offset.valueAsNumber,
         ...Object.fromEntries(MOTION_KEYFRAME_TRACKS.map(track => [track.key, row[track.key].valueAsNumber])) })) });
     const readValidated = () => {
       const next = read();
@@ -152,7 +182,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       const current = read();
       for (const { button, operation, index } of frameActions) button.disabled = disabled || !canEditMotionFrame(current, operation, index);
     };
-    const changed = () => { refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
+    const changed = () => { syncCurve();refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
     const edit = (operation, index) => {
       try {
         const result = editMotionFrame(readValidated(), operation, index);
@@ -168,7 +198,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       frameActions.push({ button, operation, index }); return button;
     };
     body.oninput = changed;
-    trigger.onchange=()=>{syncTrigger();changed();};
+    trigger.onchange=()=>{syncTrigger();changed();};easing.onchange=changed;
     for (const [index, frame] of draft.frames.entries()) {
       const first = index === 0, last = index === draft.frames.length - 1;
       const item = create('li', '', 'motion-keyframes-frame'); item.dataset.motionKeyframeIndex = String(index);

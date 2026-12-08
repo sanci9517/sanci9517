@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getFormConditionError, FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
+import { compareFormDefinitions, getFormConditionError, FORM_PALETTE_TYPES, appendFormPaletteField, getFormPaletteDefinitionActionState, getFormPaletteActionState, invokeFormPaletteAction } from "../public/editor-v2/ui/forms-inspector.js";
 import { FORM_SUBMIT_LABEL_SCHEMA_VERSION, DEFAULT_FORM_SUBMIT_LABEL, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const legacyDefinition = () => ({
@@ -111,4 +111,30 @@ test("conditional authoring rejects stale or nested rules exactly like the serve
   const missing = structuredClone(definition);
   missing.fields.find(field => field.id === "details").condition.fieldId = "missing";
   expectError(missing, "INVALID_FORM_CONDITION_SOURCE");
+});
+
+
+test("Form revision diff compares typed settings, consent, field identities, order, options, constraints and defaults without mutating",()=>{
+  const current={...legacyDefinition(),schemaVersion:12,submitLabel:"Küldés",fields:[{id:"choice",type:"select",label:"Téma",required:false,options:["A","B"],defaultValue:"B"},{id:"text",type:"text",label:"Szöveg",required:false,condition:{fieldId:"choice",equals:"A"}},{id:"remove",type:"checkbox",label:"Törölt",required:false}]};
+  const source=structuredClone(current);
+  source.name="<img onerror=alert(1)>";
+  source.retentionDays=60;
+  source.consent={...source.consent,version:"privacy-v2"};
+  source.fields[0].options.reverse(); source.fields[0].defaultValue="A";
+  source.fields[1].condition={equals:"A",fieldId:"choice"};
+  source.fields[1].required=true;
+  source.fields.reverse(); source.fields.shift(); source.fields.push({id:"add",type:"email",label:"E-mail",required:true});
+  const snapshot=structuredClone(source),original=structuredClone(current);
+  const changes=compareFormDefinitions(current,source);
+  assert.ok(changes.some(row=>row.label==="Űrlap neve"&&row.after===source.name));
+  assert.ok(changes.some(row=>row.label==="Hozzájárulás verziója"));
+  assert.ok(changes.some(row=>row.label==="Mező (choice) · választások"));
+  assert.ok(changes.some(row=>row.label==="Mező (choice) · alapérték"));
+  assert.ok(changes.some(row=>row.label==="Mező (text) · kötelező"));
+  assert.ok(changes.some(row=>row.label==="Mező (remove)"&&row.after==="—"));
+  assert.ok(changes.some(row=>row.label==="Mező (add)"&&row.before==="—"));
+  assert.ok(changes.some(row=>row.label==="Mezők sorrendje (azonosítók)"));
+  assert.ok(!changes.some(row=>row.label.includes("megjelenési feltétel")),"object property order is irrelevant");
+  assert.deepEqual(compareFormDefinitions(source,snapshot),[]);
+  assert.deepEqual(source,snapshot); assert.deepEqual(current,original);
 });

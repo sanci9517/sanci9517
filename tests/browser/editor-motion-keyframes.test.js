@@ -433,3 +433,68 @@ test('EDT-040 scroll-progress real Inspector authors, seeks, Saves and publishes
   assert.equal(results.quarter.time,results.reverse.time,'reverse scroll uses stable layout anchor');
   assert.deepEqual(errors,[]);
 });
+
+test('EDT-040 custom Bézier real Inspector graph, replay metadata, local preview, Save/reload and published native easing agree',async t=>{
+  const f=await fixture(t),page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',err=>errors.push(err.message));
+  await page.goto(`${f.origin}/editor-v2/index.html`);
+  const heading=page.locator(`.node[data-node-id="${f.headingId}"]`);let panel=await selectInspector(page,heading);
+  await panel.locator(selector('new')).click();await panel.locator(field('trigger')).selectOption('in-view-replay');
+  await panel.locator(field('easing')).selectOption('custom');await panel.locator(field('duration')).fill('2000');
+  assert.equal(await panel.locator('[data-motion-curve-graph]').isVisible(),true);
+  assert.equal(await panel.locator('[data-motion-replay-help]').isVisible(),true);
+  for(const [key,value] of Object.entries({X1:'0.25',Y1:'0.05',X2:'0.75',Y2:'0.95'}))await panel.locator(field('curve'+key)).fill(value);
+  await panel.locator(field('curveX1')).fill('1.5');await panel.locator(selector('apply')).click();
+  assert.match(await panel.locator('[data-motion-keyframes-status]').textContent(),/Bézier/);
+  assert.notEqual(await heading.getAttribute('data-motion-keyframes'),'1');
+  await panel.locator(field('curveX1')).fill('0.25');await panel.locator(selector('apply')).click();
+  await heading.waitFor({state:'attached'});assert.equal((await baseline(heading)).count,0,'Apply is static');
+  await page.locator('[data-motion-preview-action="play"]').click();
+  await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+  const easing=await heading.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getTiming().easing);
+  assert.equal(easing.replace(/\s/g,''),'cubic-bezier(0.25,0.05,0.75,0.95)');
+  await page.locator('[data-motion-preview-action="stop"]').click();
+  assert.equal(f.writes.length,0);await page.locator('#save').click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const timeline=f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;
+  assert.equal(timeline.trigger,'in-view-replay');assert.deepEqual(timeline.curve,{x1:.25,y1:.05,x2:.75,y2:.95});
+  assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes,undefined,'saving does not publish');
+  await page.reload();panel=await selectInspector(page,heading);
+  assert.equal(await panel.locator(field('easing')).inputValue(),'custom');assert.equal(await panel.locator(field('trigger')).inputValue(),'in-view-replay');
+  assert.equal(await panel.locator(field('curveY1')).inputValue(),'0.05');
+  f.publishFixture();const visitor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
+  visitor.on('pageerror',err=>errors.push(err.message));await visitor.goto(`${f.origin}/p/keyframes`);
+  const rendered=visitor.locator(`.creator-node[data-node-id="${f.headingId}"]`);await rendered.waitFor({state:'attached'});
+  await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(a=>a.constructor.name==='Animation'),f.headingId);
+  const publishedEasing=await rendered.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').effect.getTiming().easing);
+  assert.equal(publishedEasing.replace(/\s/g,''),easing.replace(/\s/g,''));
+  await visitor.emulateMedia({reducedMotion:'reduce'});
+  await visitor.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length===0,f.headingId);
+  assert.equal((await baseline(rendered)).opacity,'0.5');assert.deepEqual(errors,[]);
+});
+
+test('EDT-040 real Chromium explicit viewport replay re-enters after cooldown but cancels when hidden or focused',async t=>{
+  const f=await fixture(t),page=await f.browser.newPage({reducedMotion:'no-preference',viewport:{width:1000,height:700}});
+  await page.goto(`${f.origin}/visual-page.html`);
+  const result=await page.evaluate(async()=>{
+    const keyframes=await import('/editor-v2/core/motion-keyframes.js');
+    const root=document.createElement('main');root.style.cssText='height:2600px;position:relative';
+    const node=document.createElement('button');node.className='visual-editor-node';node.dataset.nodeId='test';node.textContent='Target';
+    node.style.cssText='position:absolute;top:1500px;opacity:.6;transform:translateX(12px)';root.append(node);document.body.replaceChildren(root);document.documentElement.style.scrollBehavior='auto';window.scrollTo(0,0);
+    const timeline={...keyframes.defaultMotionKeyframes(),trigger:'in-view-replay',duration:1000,easing:'custom',curve:{x1:0,y1:0,x2:1,y2:1}};
+    const model={type:'button',id:'test',metadata:{motionKeyframes:{version:1,desktop:timeline}}};
+    const cleanup=keyframes.mountPublishedMotionKeyframes(root,{nodes:{test:model}},'desktop');
+    const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const settle=async expect=>{for(let i=0;i<30&&node.getAnimations().length!==expect;i++)await sleep(25);return node.getAnimations().length;};
+    await sleep(100);const idle=node.getAnimations().length;
+    window.scrollTo(0,1300);const first=await settle(1);
+    window.scrollTo(0,0);const exit=await settle(0);
+    window.scrollTo(0,1300);await sleep(200);const tooSoon=node.getAnimations().length;
+    window.scrollTo(0,0);await sleep(keyframes.MOTION_REPLAY_LIMITS.minInterval+100);
+    window.scrollTo(0,1300);const second=await settle(1);
+    node.focus();const focused=await settle(0);
+    node.blur();const opacity=getComputedStyle(node).opacity;cleanup();cleanup();
+    return {idle,first,exit,tooSoon,second,focused,opacity};
+  });
+  assert.deepEqual(result,{idle:0,first:1,exit:0,tooSoon:0,second:1,focused:0,opacity:'0.6'});
+});

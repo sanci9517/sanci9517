@@ -50,6 +50,12 @@ test('persistent component library multi-entry management, search, import/export
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
     if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1'){
+      if(url.searchParams.has('sourceRevision')){
+       if(Number(url.searchParams.get('expectedRevision'))!==entry.revision)return fail('COMPONENT_REVISION_CONFLICT',409);
+       const source=(historyRows.get(requestId)||[]).find(row=>row.revision===Number(url.searchParams.get('sourceRevision')));
+       if(!source)return fail('COMPONENT_HISTORY_NOT_FOUND',404);
+       return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(source,siteId)});
+      }
       if(batchCheckpointMode==='dependency'){batchCheckpointMode=null;return fail('COMPONENT_DEPENDENCY_UNAVAILABLE',409)}
       if(batchCheckpointMode==='stale'){batchCheckpointMode=null;const newer={...entry,revision:entry.revision+1};return ok({id:entry.id,revision:newer.revision,checkpoint:createComponentCheckpoint(newer,siteId)})}
       return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});
@@ -146,7 +152,10 @@ test('persistent component library multi-entry management, search, import/export
  await action('replace').click();await action('confirm').click();await waitRevision(2);assert.equal(entries.get(master).revision,2);assert.match(await node(pinnedId).innerText(),/Első tartalom/,'master changes never auto-update a pinned instance');assert.match(await node(copyId).innerText(),/Első tartalom/);
  assert.equal(entries.get(alternative).revision,1,'an independent alternative does not follow source revision changes');assert.deepEqual(entries.get(alternative).snapshot.clipboard,originalEntry.snapshot.clipboard);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await instance.waitFor();await action('compare').click();assert.match(await instance.innerText(),/1 → könyvtári verzió: 2/);assert.match(await instance.innerText(),/Változások: Szerkezet: .*Tartalom: .*Stílus:/);assert.equal(await action('update').isEnabled(),true);
- await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
+ batchCheckpointMode='dependency';await action('update').click();await action('confirm').click();
+ await ui.getByRole('alert').filter({hasText:/erőforrása/}).waitFor();assert.match(await node(pinnedId).innerText(),/Első tartalom/);
+ assert.equal(pageWrites.length,0);assert.equal(await action('update').isDisabled(),true);
+ await action('compare').click();await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
  assert.match(await node(copyId).innerText(),/Első tartalom/,'independent copy is not affected by another instance update');
  await editor.locator('#undo').click();assert.match(await node(pinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
  // A different stored snapshot is not the next revision of the current
@@ -160,6 +169,9 @@ test('persistent component library multi-entry management, search, import/export
  await action('cancel').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await action('switch-alternative').click();await choose(alternative);assert.equal(await ui.locator('#componentLibraryConfirm').isHidden(),true,'target change invalidates confirmation');
  await choose(master);assert.equal(await action('switch-alternative').isDisabled(),true,'new detail requires a fresh comparison');
+ batchCheckpointMode='stale';await action('compare-alternative').click();await action('switch-alternative').click();await action('confirm').click();
+ await ui.getByRole('alert').filter({hasText:/időközben változott/}).waitFor();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ assert.equal(pageWrites.length,0);assert.equal(await action('switch-alternative').isDisabled(),true);
  await action('compare-alternative').click();await action('switch-alternative').click();await action('confirm').click();
  await node(variantPinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.equal(await selectedId(),variantPinnedId);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
  assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);assert.match(await node(copyId).innerText(),/Első tartalom/);
@@ -236,6 +248,10 @@ test('persistent component library multi-entry management, search, import/export
  await ui.getByLabel('Komponens átnevezése',{exact:true}).fill('Automatikus verzióelőzmény');await action('rename').click();await waitRevision(baseline.revision+1);
  await action('history-load').click();await ui.locator('#componentLibraryHistoryHint').filter({hasText:/Rögzített verziók:/}).waitFor();
  await ui.getByLabel('Korábbi rögzített verzió',{exact:true}).selectOption(String(baseline.revision));assert.equal(await action('history-restore').isDisabled(),true);
+ const writesBeforeHistoryExport=libraryWrites.length;
+ const [historyDownload]=await Promise.all([editor.waitForEvent('download'),action('history-export').click()]);
+ const exportedHistory=JSON.parse(await readFile(await historyDownload.path(),'utf8'));
+ assert.deepEqual(exportedHistory,createComponentCheckpoint(baseline,siteId));assert.equal(libraryWrites.length,writesBeforeHistoryExport);
  await action('history-preview').click();await ui.locator('#componentLibraryHistorySummary').filter({hasText:/Automatikusan módosított oldal vagy rögzített példány: 0/}).waitFor();
  assert.equal(libraryWrites.at(-1).action,'history-preview');assert.equal(entries.get(master).revision,baseline.revision+1);
  await action('history-restore').click();await action('cancel').click();assert.equal(entries.get(master).revision,baseline.revision+1);
@@ -281,7 +297,7 @@ test('component library discards stale account/site/list/detail responses, block
     import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-public-parity-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;window.switchCalls=[];
-    window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},onCompareAlternative:entry=>({canSwitch:window.ctx.selection.instance.canRefresh,expectation:{siteId:window.ctx.siteId,pageId:window.ctx.pageId,nodeId:window.ctx.selection.id,libraryId:window.ctx.selection.instance.libraryId,revision:window.ctx.selection.instance.revision,baseline:window.ctx.selection.instance.baseline,targetLibraryId:entry.id,targetRevision:entry.revision}}),onSwitch:(entry,expectedSource)=>{window.switchCalls.push({entryId:entry.id,expectedSource});return true},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
+    window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},onCompareAlternative:entry=>({canSwitch:window.ctx.selection.instance.canRefresh,expectation:{siteId:window.ctx.siteId,pageId:window.ctx.pageId,nodeId:window.ctx.selection.id,libraryId:window.ctx.selection.instance.libraryId,revision:window.ctx.selection.instance.revision,baseline:window.ctx.selection.instance.baseline,targetLibraryId:entry.id,targetRevision:entry.revision,targetSnapshot:JSON.stringify(entry.snapshot)}}),onSwitch:(entry,expectedSource)=>{window.switchCalls.push({entryId:entry.id,expectedSource});return true},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
     document.querySelector('#host').append(window.controller.element);window.controller.show();
     window.respond=(index,data,status=200)=>window.requests[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
    </script>`);
@@ -362,7 +378,8 @@ test('component library discards stale account/site/list/detail responses, block
  assert.equal(await page.locator(`[data-library-entry-id="${firstId}"]`).count(),0);assert.equal(await page.locator('[data-library-entry-id]').count(),100);
  assert.equal(await page.evaluate(()=>window.captureCalls),0);
  await page.locator(`[data-library-entry-id="${full[0].id}"]`).click();await page.waitForFunction(()=>window.requests.length===14);
- await page.evaluate(data=>window.respond(13,{ok:true,data}),{...full[0],snapshot:snapshotFor('site-D',full[0].name)});
+ const fullDetail={...full[0],snapshot:snapshotFor('site-D',full[0].name)};
+ await page.evaluate(data=>window.respond(13,{ok:true,data}),fullDetail);
  await variantAction.waitFor();assert.equal(await variantAction.isDisabled(),true,'capacity must disable alternative creation');
  assert.match(await page.locator('#componentLibraryVariantHint').innerText(),/100 aktív/);
  // Two distinct sources may have the same version and an identical stored
@@ -373,12 +390,20 @@ test('component library discards stale account/site/list/detail responses, block
  await page.evaluate(id=>{window.ctx.selection.instance.libraryId=id;window.controller.refreshContext({load:false})},thirdId);
  assert.equal(await switchAction.isDisabled(),true);assert.equal(await page.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await page.evaluate(()=>window.switchCalls.length),0);
  await compareAction.click();await switchAction.click();await confirmAction.click();
- assert.equal(await page.evaluate(()=>window.switchCalls.length),1);
+ await page.waitForFunction(()=>window.requests.length===15);
+ assert.equal(await page.evaluate(()=>new URL(window.requests[14].url,location.href).searchParams.get('checkpoint')),'1');
+ const checkpointData={id:fullDetail.id,revision:fullDetail.revision,checkpoint:createComponentCheckpoint(fullDetail,'site-D')};
+ await page.evaluate(data=>window.respond(14,{ok:true,data}),checkpointData);
+ await page.waitForFunction(()=>window.switchCalls.length===1);
  assert.equal(await page.evaluate(()=>window.switchCalls[0].expectedSource.libraryId),thirdId);
- await compareAction.click();await switchAction.click();
+ await compareAction.click();await switchAction.click();await confirmAction.click();
+ await page.waitForFunction(()=>window.requests.length===16);
  await page.evaluate(()=>{window.ctx.siteId='site-E';window.controller.refreshContext()});
  assert.equal(await page.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await page.evaluate(()=>window.switchCalls.length),1);
- await page.waitForFunction(()=>window.requests.length===15);await page.evaluate(()=>window.respond(14,{ok:true,data:{items:[]}}));
+ assert.equal(await page.evaluate(()=>window.requests[15].opts.signal.aborted),true);
+ await page.waitForFunction(()=>window.requests.length===17);await page.evaluate(data=>window.respond(15,{ok:true,data}),checkpointData);
+ await page.evaluate(()=>window.respond(16,{ok:true,data:{items:[]}}));
+ await page.waitForFunction(()=>window.switchCalls.length===1);
  const mobile=await page.locator('#componentLibrary').evaluate(el=>({width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('button,input')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
  assert.ok(mobile.width<=320&&mobile.scroll<=mobile.client+1,'narrow library has no horizontal overflow');assert.ok(mobile.heights.every(height=>height>=44),'mobile controls have 44px touch targets');
 });

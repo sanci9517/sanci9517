@@ -1079,3 +1079,91 @@ test("Forms Inspector ignores an older selection response after a faster later s
   assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Kapcsolat 3");
   assert.equal(await page.evaluate(() => window.formNode.props.formId), ids[2]);
 });
+
+test("Form revision history compares literal authored values and restores only the local scoped draft", async t => {
+  const scope={ownerId:"editor-one",siteId:"site-one"};
+  const historyContext=()=>({...scope});
+  const original={...structuredClone(definition),name:"Korábbi <img onerror=alert(1)>",consent:{text:"Régi tájékoztató",version:"v1",privacyUrl:"https://creator.test/privacy-v1"}};
+  let stored={...structuredClone(definition),name:"Jelenlegi űrlap",consent:{text:"Új tájékoztató",version:"v2",privacyUrl:"https://creator.test/privacy-v2"}};
+  let currentVersion=2,publishedVersion=1;
+  const revisions=new Map([[1,structuredClone(original)],[2,structuredClone(stored)]]);
+  const actions=[];
+  let pendingRead=null,signalRead=null,hold=false;
+  const readStarted=new Promise(resolveRead=>{signalRead=resolveRead});
+  const publicRoot=resolve(import.meta.dirname,"../../public");
+  const metadata=()=>({id:formId,status:"published",currentVersion,publishedVersion,historyContext:historyContext()});
+  const server=createServer(async(request,response)=>{
+    const url=new URL(request.url,"http://localhost");
+    const json=data=>{response.setHeader("Content-Type","application/json");response.end(JSON.stringify({ok:true,data}));};
+    if(url.pathname==="/"){response.setHeader("Content-Type","text/html");return response.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body></body></html>');}
+    if(url.pathname==="/editor-v2/ui/forms-inspector.js"){response.setHeader("Content-Type","text/javascript");return response.end(await readFile(resolve(publicRoot,"editor-v2/ui/forms-inspector.js")));}
+    if(url.pathname==="/editor-v2/editor-refresh.css"){response.setHeader("Content-Type","text/css");return response.end(await readFile(resolve(publicRoot,"editor-v2/editor-refresh.css")));}
+    if(url.pathname==="/api/admin/forms"&&request.method==="GET"){
+      if(!url.searchParams.has("formId"))return json([{...metadata(),name:stored.name}]);
+      if(url.searchParams.has("history")||url.searchParams.has("revision")){
+        assert.equal(url.searchParams.get("expectedOwnerId"),scope.ownerId);
+        assert.equal(url.searchParams.get("expectedSiteId"),scope.siteId);
+        if(url.searchParams.has("history"))return json({...metadata(),items:[...revisions.keys()].reverse().map(version=>({version,createdAt:"2026-12-01 10:00:00",ownRevision:version===2})),nextBeforeVersion:null});
+        if(hold){hold=false;await new Promise(resolveRead=>{pendingRead=resolveRead;signalRead()});}
+        const version=Number(url.searchParams.get("revision"));
+        return json({...metadata(),version,createdAt:"2026-12-01 10:00:00",ownRevision:false,definition:revisions.get(version)});
+      }
+      return json({...metadata(),name:stored.name,definition:stored,fileUploadsEnabled:false});
+    }
+    if(url.pathname==="/api/admin/forms"&&request.method==="POST"){
+      const chunks=[];for await(const chunk of request)chunks.push(chunk);
+      const body=JSON.parse(Buffer.concat(chunks).toString());actions.push(body);
+      assert.equal(body.expectedVersion,currentVersion);
+      assert.equal(body.expectedOwnerId,scope.ownerId);assert.equal(body.expectedSiteId,scope.siteId);
+      if(body.action==="save"){
+        stored=structuredClone(body.definition);revisions.set(++currentVersion,stored);return json(metadata());
+      }
+      if(body.action==="publish"){publishedVersion=currentVersion;return json(metadata());}
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolveServer=>server.listen(0,"127.0.0.1",resolveServer));
+  t.after(()=>{if(pendingRead)pendingRead();server.closeAllConnections();server.close()});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async({formId})=>{
+    const {renderFormsInspector,disposeFormsInspector}=await import("/editor-v2/ui/forms-inspector.js");
+    const node={id:"node-one",props:{formId,formBindingVersion:1}},draftSessions=new Map();let panel;
+    window.mountFormInspector=()=>{if(panel){disposeFormsInspector(panel);panel.remove()}panel=renderFormsInspector(node,{draftSessions});document.body.append(panel)};
+    window.mountFormInspector();
+  },{formId});
+  const name=page.getByRole("textbox",{name:"Űrlap neve",exact:true});
+  const history=page.locator(".form-inspector-history");
+  const open=history.getByRole("button",{name:"Verzióelőzmények betöltése"});
+  const compare=history.getByRole("button",{name:"v1 összehasonlítása"});
+  const restore=history.getByRole("button",{name:"v1 visszatöltése a helyi piszkozatba"});
+  const saveButton=page.getByRole("button",{name:"Űrlap piszkozat mentése"});
+  const publishButton=page.getByRole("button",{name:"Űrlap publikálása"});
+  await open.waitFor({state:"visible"});
+  assert.equal(await history.getByRole("region",{name:"Űrlapverzió összehasonlítása"}).isVisible(),false);
+  await open.click();await compare.click();await restore.waitFor({state:"visible"});
+  assert.match(await history.locator("dd").first().textContent(),/Korábbi <img onerror=alert\(1\)>/);
+  assert.equal(await history.locator("img").count(),0,"history values are text, not markup");
+  assert.equal(await saveButton.isDisabled(),true);
+  await name.fill("Közben szerkesztett");
+  await restore.click();assert.match(await history.getByRole("status").textContent(),/változott/);assert.equal(await name.inputValue(),"Közben szerkesztett");
+  await compare.click();await restore.waitFor({state:"visible"});
+  page.once("dialog",dialog=>dialog.dismiss());await restore.click();assert.equal(await name.inputValue(),"Közben szerkesztett");
+  hold=true;page.once("dialog",dialog=>dialog.accept());await restore.click();await readStarted;
+  await name.fill("Változtatás friss ellenőrzés alatt");pendingRead();pendingRead=null;
+  await history.getByRole("status").filter({hasText:"időközben"}).waitFor();
+  assert.equal(await name.inputValue(),"Változtatás friss ellenőrzés alatt");
+  await compare.click();await restore.waitFor({state:"visible"});page.once("dialog",dialog=>dialog.accept());await restore.click();
+  await page.waitForFunction(()=>document.querySelector('[aria-label="Űrlap neve"]')?.value.includes("Korábbi"));
+  assert.equal(await name.inputValue(),original.name);assert.equal(await publishButton.isDisabled(),true);
+  assert.equal(await saveButton.isEnabled(),true);assert.deepEqual(actions,[],"history and local reload never save or publish");
+  await page.evaluate(()=>window.mountFormInspector());await page.waitForFunction(()=>document.querySelector('[aria-label="Űrlap neve"]')?.value.includes("Korábbi"));
+  assert.equal(await name.inputValue(),original.name,"same scope remount preserves restored unsaved draft");
+  await saveButton.click();await page.getByRole("status").filter({hasText:"v3"}).waitFor();
+  assert.equal(currentVersion,3);assert.equal(publishedVersion,1);assert.equal(actions.length,1);assert.equal(actions[0].action,"save");
+  assert.deepEqual(revisions.get(1),original,"old history unchanged");assert.deepEqual(stored,original);
+  await publishButton.click();await page.getByRole("status").filter({hasText:"v3 publikálva"}).waitFor();
+  assert.equal(publishedVersion,3);assert.deepEqual(actions.map(action=>action.action),["save","publish"]);
+});

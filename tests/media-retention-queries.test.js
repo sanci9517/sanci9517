@@ -11,7 +11,7 @@ test("retention SQL cannot schedule referenced assets and cancellation is tenant
  const db=new DatabaseSync(":memory:");
  try {
   db.exec("PRAGMA foreign_keys=ON");
-  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);");
+  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);CREATE TABLE editor_templates(site_id TEXT,template_json TEXT);CREATE TABLE editor_components(site_id TEXT,component_json TEXT);CREATE TABLE editor_component_revisions(site_id TEXT,snapshot_json TEXT);");
   db.exec(readFileSync(new URL("../scripts/pending/media_retention_requests.sql",import.meta.url),"utf8"));
   db.prepare("INSERT INTO media VALUES(?,?,?,?)").run("asset-a","site-a","sites/site-a/media/a","2026-10-22");
   const request=db.prepare(retentionQueries.request);
@@ -37,7 +37,7 @@ test("retention request rejects mixed-case references in draft, published snapsh
  const db=new DatabaseSync(":memory:");
  try {
   db.exec("PRAGMA foreign_keys=ON");
-  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);");
+  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);CREATE TABLE editor_templates(site_id TEXT,template_json TEXT);CREATE TABLE editor_components(site_id TEXT,component_json TEXT);CREATE TABLE editor_component_revisions(site_id TEXT,snapshot_json TEXT);");
   db.exec(readFileSync(new URL("../scripts/pending/media_retention_requests.sql",import.meta.url),"utf8"));
   const id="a1b2c3d4-0000-4000-8000-123456789abc";
   const upper=id.toUpperCase();
@@ -64,7 +64,7 @@ test("retention request rejects mixed-case references in draft, published snapsh
 test("retention request rejects Unicode-escaped UUID references and respects site ownership",()=>{
  const db=new DatabaseSync(":memory:");
  try{
-  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);");
+  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);CREATE TABLE editor_templates(site_id TEXT,template_json TEXT);CREATE TABLE editor_components(site_id TEXT,component_json TEXT);CREATE TABLE editor_component_revisions(site_id TEXT,snapshot_json TEXT);");
   db.exec(readFileSync(new URL("../scripts/pending/media_retention_requests.sql",import.meta.url),"utf8"));
   const id="a1b2c3d4-0000-4000-8000-123456789abc";
   const escaped=String.fromCharCode(92)+"u0061"+id.slice(1);
@@ -90,7 +90,7 @@ test("retention request rejects Unicode-escaped UUID references and respects sit
 test("retention cannot queue archived Schedule cover assets when their same-site sidecar still exists",()=>{
  const db=new DatabaseSync(":memory:");
  try{
-  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);");
+  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);CREATE TABLE editor_templates(site_id TEXT,template_json TEXT);CREATE TABLE editor_components(site_id TEXT,component_json TEXT);CREATE TABLE editor_component_revisions(site_id TEXT,snapshot_json TEXT);");
   db.exec(readFileSync(new URL("../scripts/pending/media_retention_requests.sql",import.meta.url),"utf8"));
   const asset="a1b2c3d4-0000-4000-8000-123456789abc";
   const event="1d084f6e-12f2-45f7-9154-007bdb0b1833";
@@ -131,4 +131,27 @@ test("retention cannot queue archived Schedule cover assets when their same-site
   sidecar.run("schedule-artwork:site-b:"+foreign,'{"assetId":');
   assert.equal(request.run(...args).changes,1,"a malformed sidecar only blocks retention within its own site");
  }finally{db.close();}
+});
+
+
+test("retention commit guard protects all same-site saved library scopes and history",()=>{
+ const db=new DatabaseSync(":memory:");
+ try {
+  db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,archived_at TEXT);CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,content_json TEXT,published_content_json TEXT);CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,document_json TEXT);CREATE TABLE schedule_items(id TEXT PRIMARY KEY,site_id TEXT NOT NULL);CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL);CREATE TABLE editor_templates(site_id TEXT,template_json TEXT);CREATE TABLE editor_components(site_id TEXT,component_json TEXT);CREATE TABLE editor_component_revisions(site_id TEXT,snapshot_json TEXT);");
+  db.exec(readFileSync(new URL("../scripts/pending/media_retention_requests.sql",import.meta.url),"utf8"));
+  const id="a1b2c3d4-0000-4000-8000-123456789abc";
+  const raw='{"assetId":"\\u0061'+id.slice(1)+'"}';
+  db.prepare("INSERT INTO media VALUES(?,?,?,?)").run(id,"site-a","sites/site-a/media/library","2026-12-08");
+  const request=db.prepare(retentionQueries.request),args=['req','2027-01-08',id,'site-a'];
+  for(const table of ['editor_templates','editor_components','editor_component_revisions']){
+   const insert=db.prepare(`INSERT INTO ${table} VALUES(?,?)`);
+   insert.run('site-b',raw);insert.run('site-a',raw);
+   assert.equal(request.run(...args).changes,0,table+' escaped same-site candidate must block retention');
+   db.exec(`DELETE FROM ${table} WHERE site_id='site-a'`);
+   insert.run('site-a','{malformed');
+   assert.equal(request.run(...args).changes,0,table+' malformed same-site payload must fail closed');
+   db.exec(`DELETE FROM ${table} WHERE site_id='site-a'`);
+  }
+  assert.equal(request.run(...args).changes,1,'foreign site collisions do not block an otherwise unused asset');
+ } finally {db.close();}
 });

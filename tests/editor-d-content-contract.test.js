@@ -28,7 +28,7 @@ const D_CONTENT_FIELDS = Object.freeze({
   accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
   dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
   gallery: ['ariaLabel', 'columns', 'items'],
-  carousel: ['ariaLabel', 'ratio', 'slidePicker', 'pickerStyle', 'wrapNavigation', 'items']
+  carousel: ['ariaLabel', 'ratio', 'slidePicker', 'pickerStyle', 'wrapNavigation', 'autoRotate', 'rotationSeconds', 'items']
 });
 
 test('D authored CTA links reject private Editor media-preview routes after URL normalization', () => {

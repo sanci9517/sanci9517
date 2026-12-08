@@ -8,6 +8,7 @@ import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_T
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
+import {createCarouselRotationController} from '../core/carousel-rotation.js';
 import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl} from '../core/element-content.js';
 
 test('typed content edits preserve unknown legacy data and undo restores the complete node',()=>{
@@ -819,4 +820,85 @@ test('authored table visual structure operations preserve data, canonical bounda
  assert.match(authoredNodeHtml(activePage(state).nodes[id]),/<th scope="col">Point<\/th>/);
  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.rows,before);
  execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[id].props.rows,result.rows);
+});
+
+test('authored carousel rotation is opt-in, bounded, safe before runtime, and undoable',()=>{
+ const state=createEditorState(createDocument());
+ execute(state,{type:'element.add',payload:{type:'carousel',authored:true,props:{items:[{src:'/first.jpg',alt:'Első'},{src:'/second.jpg',alt:'Második'}]}}});
+ const id=state.selection.primaryId,read=()=>activePage(state).nodes[id],before=structuredClone(read());
+ assert.equal(contentProperties(read()).autoRotate,false);assert.equal(contentProperties(read()).rotationSeconds,'8');
+ assert.doesNotMatch(authoredNodeHtml(read()),/data-carousel-rotat/);
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{autoRotate:true,rotationSeconds:'5'}}});
+ assert.equal(read().props.autoRotate,true);assert.equal(read().props.rotationSeconds,'5');
+ validateElementContent(read());const markup=authoredNodeHtml(read());
+ assert.match(markup,/data-carousel-rotate="5"/);assert.doesNotMatch(markup,/data-carousel-rotate-manual/);
+ assert.match(markup,/^<button[^>]*data-carousel-rotation aria-controls="[^"]+-carousel" hidden>Automatikus lapozás indítása/);
+ for(const options of [{editor:true},{preview:true},{reducedMotion:true}])assert.match(authoredNodeHtml(read(),options),/data-carousel-rotate-manual="1"/);
+ assert.doesNotMatch(authoredNodeHtml({...read(),props:{...read().props,items:read().props.items.slice(0,1)}}),/data-carousel-rotat/);
+ assert.doesNotMatch(authoredNodeHtml({...read(),props:{...read().props,rotationSeconds:'1" onclick="alert(1)'}}),/data-carousel-rotat/);
+ assert.throws(()=>normalizeElementContent(read(),{autoRotate:'true'}),/Logikai/);
+ assert.throws(()=>normalizeElementContent(read(),{rotationSeconds:'1'}),/választás/);
+ assert.throws(()=>validateElementContent({...read(),props:{...read().props,rotationSeconds:'999999'}}),/választás/);
+ assert.doesNotMatch(authoredNodeHtml({...read(),type:'gallery'}),/data-carousel-rotat/);
+ execute(state,{type:'history.undo'});assert.deepEqual(read(),before);
+ execute(state,{type:'history.redo'});assert.equal(read().props.autoRotate,true);
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});
+ assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{autoRotate:false}}}),/locked/);
+});
+
+function rotationHarness({reduced=false,hidden=false,editor=false}={}){
+ const timers=new Map();let now=0,timerId=0;
+ const target=()=>{const listeners=new Map();return {addEventListener(type,fn){const group=listeners.get(type)||[];group.push(fn);listeners.set(type,group)},emit(type,event={}){for(const fn of listeners.get(type)||[])fn(event)}}};
+ const media={...target(),matches:reduced};
+ const view={...target(),matchMedia:()=>media,innerWidth:1000,innerHeight:1000,setTimeout(fn,delay){timers.set(++timerId,{fn,due:now+delay});return timerId},clearTimeout(id){timers.delete(id)}};
+ const doc={...target(),defaultView:view,hidden};
+ const root={...target(),ownerDocument:doc,tracks:[],contains:track=>root.tracks.includes(track),querySelectorAll:()=>root.tracks};
+ function addTrack({seconds='5',wrap=true,manual=false,wrongButton=false,slides=3}={}){
+  const match=(...keys)=>selector=>keys.includes(selector);
+  const status={attrs:{},setAttribute(key,value){this.attrs[key]=value}};
+  const track={id:'track-'+root.tracks.length,isConnected:true,dataset:{carouselRotate:seconds,...(wrap?{carouselWrap:'1'}:{}),...(manual?{carouselRotateManual:'1'}:{})},attrs:{},slides:Array(slides).fill({}),position:0,rect:{width:300,height:100,left:0,right:300,top:0,bottom:100},getBoundingClientRect(){return this.rect},matches:match('.creator-carousel[role="region"][data-carousel-rotate]'),toggleAttribute(key,on){this.attrs[key]=on}};
+  const button={hidden:true,disabled:false,matches:match('button[data-carousel-rotation]'),getAttribute:()=>wrongButton?'another-track':track.id,textContent:'',closest:selector=>selector==='button[data-carousel-rotation]'?button:null};
+  const controls={matches:match('.creator-carousel-controls'),querySelector:()=>status,previousElementSibling:track};
+  const pills={matches:match('.creator-carousel-pills[data-carousel-pills]'),previousElementSibling:button,nextElementSibling:track};
+  track.previousElementSibling=pills;track.nextElementSibling=controls;button.nextElementSibling=pills;
+  track.closest=selector=>track.matches(selector)?track:null;
+  root.tracks.push(track);return {track,button,status};
+ }
+ function advance(ms){const end=now+ms;while(true){const next=[...timers].filter(([,entry])=>entry.due<=end).sort((a,b)=>a[1].due-b[1].due)[0];if(!next)break;const [id,entry]=next;now=entry.due;timers.delete(id);entry.fn();}now=end}
+ const actions=[];
+ const begin=()=>createCarouselRotationController(root,{figures:track=>track.slides,position:track=>track.position,scrollTo(track,index,options){track.position=index;actions.push({track,index,options})},updateStatus(){},editor});
+ return {root,doc,media,view,timers,addTrack,advance,begin,actions};
+}
+
+test('rotating carousels stop independently on interaction and preference, without stale timers',()=>{
+ const h=rotationHarness(),a=h.addTrack(),b=h.addTrack({seconds:'8',wrap:false}),manual=h.addTrack({manual:true}),bad=h.addTrack({seconds:'0'}),wrong=h.addTrack({wrongButton:true}),single=h.addTrack({slides:1});
+ const controller=h.begin();assert.equal(h.timers.size,2);
+ assert.equal(a.button.hidden,false);assert.match(a.button.textContent,/leállítása/);assert.equal(a.status.attrs['aria-live'],'off');
+ assert.match(manual.button.textContent,/indítása/);assert.equal(bad.button.hidden,true);assert.equal(wrong.button.hidden,true);assert.equal(single.button.hidden,true);
+ h.advance(5000);assert.equal(a.track.position,1);assert.equal(b.track.position,0);
+ h.root.emit('pointerover',{pointerType:'mouse',target:a.track});assert.match(a.button.textContent,/indítása/);assert.equal(a.status.attrs['aria-live'],'polite');
+ h.advance(11000);assert.equal(a.track.position,1);assert.equal(b.track.position,2);
+ h.advance(8000);assert.match(b.button.textContent,/indítása/);assert.equal(h.timers.size,0,'nonwrapping rotation stops at the last slide');
+ h.root.emit('click',{target:b.button});assert.equal(b.track.position,0,'explicit Play at a bounded end restarts the deck');
+ h.root.emit('click',{target:manual.button});assert.equal(h.timers.size,2);
+ h.doc.hidden=true;h.doc.emit('visibilitychange');assert.equal(h.timers.size,0);
+ h.doc.hidden=false;controller.refresh();assert.equal(h.timers.size,0,'visibility restoration does not restart user-interrupted motion');
+ h.root.emit('click',{target:a.button});h.advance(5000);assert.equal(a.track.position,2);
+ h.advance(5000);assert.equal(a.track.position,0);assert.equal(h.actions.at(-1).options.instant,true);
+ h.media.matches=true;h.media.emit('change');assert.equal(h.timers.size,0);assert.equal(a.button.disabled,true);assert.equal(a.status.attrs['aria-live'],'polite');
+ h.media.matches=false;h.media.emit('change');assert.equal(a.button.disabled,false);assert.match(a.button.textContent,/indítása/);assert.equal(h.timers.size,0);
+ h.root.emit('click',{target:a.button});a.track.rect={width:300,height:100,left:0,right:300,top:1300,bottom:1400};h.advance(5000);assert.equal(a.track.position,0,'offscreen track never scrolls while offscreen');
+ h.root.tracks=h.root.tracks.filter(track=>track!==a.track);controller.refresh();assert.equal(h.timers.size,0);
+ h.root.tracks.push(a.track);controller.refresh();assert.match(a.button.textContent,/indítása/);assert.equal(h.timers.size,0,'responsive reattachment keeps stop state');
+ const fresh=h.addTrack();controller.refresh();assert.match(fresh.button.textContent,/leállítása/,'a distinct DOM instance starts from its own authored state');
+ h.view.emit('pagehide');assert.equal(h.timers.size,0);
+});
+
+test('editor preview rotation never starts implicitly and detached tracks cannot continue',()=>{
+ const h=rotationHarness({editor:true}),a=h.addTrack(),controller=h.begin();
+ h.advance(15000);assert.equal(h.timers.size,0);assert.equal(a.track.position,0);
+ h.root.emit('click',{target:a.button});h.advance(5000);assert.equal(a.track.position,1);
+ h.root.emit('focusin',{target:a.track});assert.equal(h.timers.size,0);
+ h.root.emit('click',{target:a.button});a.track.isConnected=false;h.advance(5000);assert.equal(a.track.position,1);assert.equal(h.timers.size,0);
+ const reduced=rotationHarness({reduced:true}),b=reduced.addTrack();reduced.begin();assert.equal(b.button.disabled,true);assert.equal(reduced.timers.size,0);
 });

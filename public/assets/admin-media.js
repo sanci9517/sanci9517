@@ -1,5 +1,5 @@
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
-import { mountRetentionRequest } from "./admin-media-retention-actions.js";
+import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
 import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261208-media-recovery-v1";
 import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js";
 let retentionStatus;
@@ -84,7 +84,7 @@ function explain(code) {
     MEDIA_METADATA_FAILED: "A fájl adatainak mentése nem sikerült.",
     MEDIA_STORAGE_UNAVAILABLE: "A médiatároló nincs bekötve.",
     MEDIA_ARCHIVED_EXISTS: "Ez a médiafájl már archiválva van. Az Archivált nézetben állíthatod vissza.",
-    MEDIA_ASSET_IN_USE: "A médiafájlra oldal vagy korábbi verzió hivatkozik. Nézd meg a Használati helyeket.",
+    MEDIA_ASSET_IN_USE: "A médiafájlra oldal vagy korábbi verzió hivatkozik, vagy könyvtári függőség védi. Nézd meg a Használati helyeket.",
     MEDIA_USAGE_INCOMPLETE: "A használati helyek ellenőrzése nem teljes, az archiválás biztonságból leállt.",
     MEDIA_ARCHIVE_CONFLICT: "A médiafájl állapota megváltozott. Frissítsd a listát.",
     MEDIA_OBJECT_MISSING: "A tárolt médiafájl hiányzik. Nem lehet visszaállítani.",
@@ -94,7 +94,7 @@ function explain(code) {
     RETENTION_REQUEST_NOT_FOUND: "A kérelem már nem érhető el ezen a webhelyen.",
     INVALID_TRANSITION: "Ez a kérelem ebben az állapotban nem vonható vissza.",
     INVALID_ORIGIN: "A művelet csak az eredeti adminoldalról indítható. Frissítsd az oldalt.",
-    ASSET_IN_USE: "Oldal vagy korábbi verzió hivatkozik a fájlra. Nézd meg a Használati helyeket.",
+    ASSET_IN_USE: "Oldal vagy korábbi verzió hivatkozik a fájlra, vagy könyvtári függőség védi. Nézd meg a Használati helyeket.",
     ASSET_NOT_ARCHIVED: "A fájl már nincs archiválva. Frissítsd a médiatárat.",
     USAGE_INCOMPLETE: "A használati helyek ellenőrzése nem teljes. Új ellenőrzés szükséges.",
     OBJECT_UNAVAILABLE: "A tárolt fájl nem érhető el.",
@@ -180,15 +180,24 @@ async function refresh(query = "", append = false) {
           const data = await api("/api/admin/media?usage=" + encodeURIComponent(asset.id));
           usage.replaceChildren();
           if (!data.complete) { const warning = document.createElement("p"); warning.textContent = "A vizsgálat nem teljes. Az asset használatban lehet; eltávolítás előtt további ellenőrzés szükséges."; usage.append(warning); }
-          if (!data.references.length) { const empty = document.createElement("p"); empty.textContent = data.complete ? "Nincs hivatkozás az oldalakban vagy korábbi verziókban." : "Nem található biztos hivatkozás."; usage.append(empty); }
+          if (!data.references.length) { const empty = document.createElement("p"); empty.textContent = data.complete ? "Nincs hivatkozás az oldalakban, korábbi verziókban vagy a könyvtárban." : "Nem található biztos hivatkozás."; usage.append(empty); }
           else {
             const list = document.createElement("ul");
             for (const ref of data.references) {
               const item = document.createElement("li");
-              const source = {draft:"Piszkozat",published:"Publikált",revision:"Korábbi verzió"}[ref.source] || ref.source;
-              const label = `${source}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.pageTitle || ref.slug || ref.pageId} / ${ref.nodeName} / ${ref.path}`;
-              if (ref.archived) item.textContent = label;
-              else { const target = document.createElement("a"); target.href = "/editor-v2/index.html?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
+              const librarySource={template:"Mentett sablon",component:"Könyvtári komponens", "component-revision":"Korábbi komponensverzió"};
+              if(ref.source==="protected-library") {
+                item.textContent="Nem részletezhető könyvtári függőség – a fájl biztonságból nem archiválható.";
+              } else if(Object.hasOwn(librarySource,ref.source)) {
+                // The shared or own library row can be named, but this is a
+                // conservative dependency candidate, not an exact page path.
+                item.textContent=`${librarySource[ref.source]}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.libraryName || "Könyvtári elem"} · lehetséges médiafüggőség`;
+              } else {
+                const source = {draft:"Piszkozat",published:"Publikált",revision:"Korábbi verzió"}[ref.source] || ref.source;
+                const label = `${source}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.pageTitle || ref.slug || ref.pageId} / ${ref.nodeName} / ${ref.path}`;
+                if (ref.archived || typeof ref.pageId!=="string" || ref.pageId.startsWith("schedule:")) item.textContent = label;
+                else { const target = document.createElement("a"); target.href = "/editor-v2/index.html?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
+              }
               list.append(item);
             }
             usage.append(list);

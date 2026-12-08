@@ -28,6 +28,38 @@ export function getFormConditionError(definition) {
   }
   return null;
 }
+const FORM_HISTORY_PROPERTIES = Object.freeze({ schemaVersion: "Sémaverzió", name: "Űrlap neve", retentionDays: "Megőrzési idő (nap)", successMessage: "Sikerüzenet", errorMessage: "Hibaüzenet", submitLabel: "Küldés gomb felirata" });
+const FORM_HISTORY_FIELD_PROPERTIES = Object.freeze({ type: "típus", label: "címke", required: "kötelező", helpText: "súgó", options: "választások", maxLength: "maximális karakterszám", minLength: "minimális karakterszám", min: "minimum", max: "maximum", step: "lépésköz", minDate: "legkorábbi dátum", maxDate: "legkésőbbi dátum", condition: "megjelenési feltétel", defaultValue: "alapérték" });
+const canonicalHistoryValue = value => Array.isArray(value) ? value.map(canonicalHistoryValue)
+  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonicalHistoryValue(value[key])])) : value;
+const historyFingerprint = value => JSON.stringify(canonicalHistoryValue(value));
+const historyValueText = value => value === undefined ? "—" : Array.isArray(value) ? value.map(historyValueText).join(" · ")
+  : typeof value === "boolean" ? (value ? "Igen" : "Nem") : value && typeof value === "object" ? JSON.stringify(value) : String(value);
+const sameHistoryContext = (left, right) => typeof left?.ownerId === "string" && Boolean(left.ownerId) &&
+  typeof left?.siteId === "string" && Boolean(left.siteId) && left.ownerId === right?.ownerId && left.siteId === right?.siteId;
+
+// Specific typed definition differences, not a generic JSON/string HTML diff.
+// Compare values structurally, preserve authored option/field ordering, and
+// report both sides as plain text in the Inspector.
+export function compareFormDefinitions(current, historical) {
+  const changes = [];
+  const add = (label, before, after) => {
+    if (historyFingerprint(before) !== historyFingerprint(after)) changes.push({ label, before: historyValueText(before), after: historyValueText(after) });
+  };
+  for (const [key, label] of Object.entries(FORM_HISTORY_PROPERTIES)) add(label, current[key], historical[key]);
+  for (const [key, label] of [["text", "Hozzájárulás szövege"], ["version", "Hozzájárulás verziója"], ["privacyUrl", "Adatkezelési hivatkozás"]]) add(label, current.consent?.[key], historical.consent?.[key]);
+  const currentFields = current.fields || [];
+  const historicFields = historical.fields || [];
+  add("Mezők sorrendje (azonosítók)", currentFields.map(field => field.id), historicFields.map(field => field.id));
+  const currentById = new Map(currentFields.map(field => [field.id, field]));
+  const historyById = new Map(historicFields.map(field => [field.id, field]));
+  for (const id of new Set([...currentById.keys(), ...historyById.keys()])) {
+    const before = currentById.get(id), after = historyById.get(id);
+    if (!before || !after) { add(`Mező (${id})`, before, after); continue; }
+    for (const [key, label] of Object.entries(FORM_HISTORY_FIELD_PROPERTIES)) add(`Mező (${id}) · ${label}`, before[key], after[key]);
+  }
+  return changes;
+}
 const DEFAULT_SUBMIT_LABEL = "Küldés";
 let formsInspectorSequence = 0;
 const inspectorControllers = new WeakMap();
@@ -204,7 +236,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   };
   const captureDraft = () => {
     if (disposed || !selected) return;
-    draftEntry = {definition: clone(selected.definition), expectedVersion};
+    draftEntry = {definition: clone(selected.definition), expectedVersion, historyContext: selected.historyContext};
     draftSessions.set(selected.id, draftEntry);
   };
   const applyLockedState = () => {
@@ -345,9 +377,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         Number.isInteger(field.minLength) && field.minLength >= 1 && field.minLength <= effectiveMaxLength;
     });
   };
+  const expectedScope = () => sameHistoryContext(selected?.historyContext, selected?.historyContext)
+    ? { expectedOwnerId: selected.historyContext.ownerId, expectedSiteId: selected.historyContext.siteId } : {};
   const jsonCall = (action, definition) => requestJson("/api/admin/forms", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition })
+    body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition,
+      ...expectedScope() })
   });
   const markDirty = () => {
     if (locked || disposed) return;
@@ -367,6 +402,118 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   const publishButton = document.createElement("button"); publishButton.type = "button"; publishButton.textContent = "Űrlap publikálása"; publishButton.disabled = true;
   const archiveButton = document.createElement("button"); archiveButton.type = "button"; archiveButton.textContent = "Űrlap archiválása"; archiveButton.disabled = true;
 
+  function renderHistoryPanel() {
+    const section = document.createElement("section"); section.className = "form-inspector-history form-inspector-inbox";
+    if (!sameHistoryContext(selected?.historyContext, selected?.historyContext)) { section.hidden = true; return section; }
+    const title = document.createElement("h4"); title.textContent = "Űrlap verzióelőzményei";
+    const help = document.createElement("p"); help.className = "content-field-help";
+    help.textContent = "Hasonlítsd össze egy korábbi mentést a jelenlegi helyi űrlappiszkozattal. A visszatöltés nem menti és nem publikálja az űrlapot vagy az oldalt.";
+    const open = document.createElement("button"); open.type = "button"; open.textContent = "Verzióelőzmények betöltése";
+    const historyStatus = document.createElement("p"); historyStatus.setAttribute("role", "status"); historyStatus.setAttribute("aria-live", "polite");
+    const list = document.createElement("div"); list.className = "form-inspector-history-list form-inspector-inbox-items";
+    const more = document.createElement("button"); more.type = "button"; more.textContent = "Korábbi űrlapverziók"; more.hidden = true;
+    const comparison = document.createElement("section"); comparison.className = "form-inspector-submission"; comparison.hidden = true; comparison.setAttribute("aria-label", "Űrlapverzió összehasonlítása");
+    section.append(title, help, open, historyStatus, list, more, comparison);
+    const form = selected, currentVersion = expectedVersion, generation = selectionGeneration;
+    const context = {...form.historyContext};
+    const attached = () => !locked && !disposed && section.isConnected && selected === form && generation === selectionGeneration && expectedVersion === currentVersion;
+    const active = () => attached() && !loading && !saving;
+    const unchangedServer = value => value?.id === form.id && value.currentVersion === currentVersion &&
+      value.publishedVersion === form.publishedVersion && value.status === form.status && sameHistoryContext(value.historyContext, context);
+    const url = extra => `/api/admin/forms?${new URLSearchParams({formId: form.id, expectedOwnerId: context.ownerId, expectedSiteId: context.siteId, ...extra})}`;
+    const staleMessage = "Az űrlap vagy a megnyitott fiók időközben megváltozott. Frissítsd az űrlapszerkesztőt; a helyi módosítások nem vesztek el.";
+    let busy = false, before = null;
+    const versionButtons = () => [...list.querySelectorAll("button")];
+    const setBusy = value => {
+      busy = value; open.disabled = value; more.disabled = value;
+      for (const button of versionButtons()) button.disabled = value;
+      for (const button of comparison.querySelectorAll("button")) button.disabled = value || button.dataset.unavailable === "true";
+      if (value) section.setAttribute("aria-busy", "true"); else section.removeAttribute("aria-busy");
+    };
+    const compare = async version => {
+      if (!active() || busy) return;
+      setBusy(true); historyStatus.textContent = `v${version} betöltése…`; comparison.hidden = true; comparison.replaceChildren();
+      try {
+        const source = await requestJson(url({revision: String(version)}));
+        if (!active()) return;
+        if (!unchangedServer(source) || source.version !== version || !Array.isArray(source.definition?.fields)) { historyStatus.textContent = staleMessage; return; }
+        const localFingerprint = historyFingerprint(form.definition);
+        const sourceFingerprint = historyFingerprint(source.definition);
+        const changes = compareFormDefinitions(form.definition, source.definition);
+        const heading = document.createElement("h5"); heading.textContent = `Helyi piszkozat ↔ v${version}`;
+        const summary = document.createElement("p"); summary.textContent = changes.length ? `${changes.length} eltérés. A bal érték a jelenlegi helyi, a jobb a kiválasztott verzió.` : "Nincs eltérés a két űrlapséma között.";
+        const details = document.createElement("dl");
+        for (const change of changes) {
+          const label = document.createElement("dt"); label.textContent = change.label;
+          const value = document.createElement("dd"); value.textContent = `Helyi: ${change.before} → v${version}: ${change.after}`;
+          details.append(label, value);
+        }
+        const restore = document.createElement("button"); restore.type = "button"; restore.textContent = `v${version} visszatöltése a helyi piszkozatba`;
+        const unavailable = !changes.length || restoredConflict || form.status === "archived" || source.definition.fields.some(field => field.type === "file") && !canUploadFiles;
+        restore.dataset.unavailable = String(unavailable);
+        if (unavailable && changes.length) {
+          const note = document.createElement("p"); note.className = "content-field-help";
+          note.textContent = "A visszatöltés jelenleg nem lehetséges (archivált űrlap, mentési ütközés vagy nem elérhető fájlfeltöltés).";
+          comparison.append(heading, summary, details, note, restore);
+        } else comparison.append(heading, summary, details, restore);
+        restore.onclick = async () => {
+          if (!active() || busy || restore.dataset.unavailable === "true") return;
+          if (localFingerprint !== historyFingerprint(form.definition)) { historyStatus.textContent = "A helyi piszkozat megváltozott. Előbb hasonlítsd össze újra a verziót."; return; }
+          if (!confirm(`A v${version} korábbi űrlapséma helyettesítse a jelenlegi helyi piszkozatot? A helyi módosítások felülíródhatnak. Mentés és publikálás nem történik.`)) return;
+          setBusy(true);
+          try {
+            // Revalidate authorization and canonical snapshot after explicit
+            // confirmation; an in-flight response must never replace a new
+            // selection or local edit.
+            const fresh = await requestJson(url({revision: String(version)}));
+            if (!active()) return;
+            if (!unchangedServer(fresh) || fresh.version !== version || historyFingerprint(fresh.definition) !== sourceFingerprint || localFingerprint !== historyFingerprint(form.definition)) {
+              historyStatus.textContent = staleMessage; return;
+            }
+            form.definition = clone(fresh.definition);
+            dirty = historyFingerprint(form.definition) !== historyFingerprint(serverDefinition);
+            if (!dirty) clearOwnDraft(form.id);
+            hasConstraintNotice = false;
+            renderEditor();
+            if (dirty) markDirty(); else notifyDefinition();
+            if (!hasConstraintNotice) announce(dirty ? `v${version} a helyi űrlappiszkozatba visszatöltve. Külön Save szükséges az új mentéshez; a publikált változat nem módosult.` : `v${version} megfelel a szerveren mentett piszkozatnak. A nem mentett helyi eltérések megszűntek; a publikált változat nem módosult.`);
+            // Native confirmation can disconnect the original control. Return
+            // focus to the new draft's Save control or name field.
+            if (saveButton.disabled) editor.querySelector('[aria-label="Űrlap neve"]')?.focus(); else saveButton.focus();
+          } catch (error) { if (active()) historyStatus.textContent = error.message; }
+          finally { if (attached()) setBusy(false); }
+        };
+        comparison.hidden = false; historyStatus.textContent = `v${version} összehasonlítása kész.`;
+      } catch (error) { if (active()) historyStatus.textContent = error.message; }
+      finally { if (attached()) setBusy(false); }
+    };
+    const load = async reset => {
+      if (!active() || busy) return;
+      if (reset) { before = null; list.replaceChildren(); comparison.hidden = true; comparison.replaceChildren(); }
+      setBusy(true); historyStatus.textContent = "Verzióelőzmények betöltése…";
+      try {
+        const result = await requestJson(url({history: "1", ...(!reset && before !== null ? {beforeVersion: String(before)} : {})}));
+        if (!active()) return;
+        if (!unchangedServer(result) || !Array.isArray(result.items)) { historyStatus.textContent = staleMessage; more.hidden = true; return; }
+        for (const item of result.items) {
+          if (!Number.isSafeInteger(item.version) || item.version < 1 || item.version > currentVersion) continue;
+          const button = document.createElement("button"); button.type = "button";
+          const states = [item.version === currentVersion ? "mentett piszkozat" : "", item.version === form.publishedVersion ? "élő" : ""].filter(Boolean).join(" · ");
+          const date = new Date(String(item.createdAt).replace(" ", "T") + (/Z$|[+-]\d{2}:?\d{2}$/.test(item.createdAt) ? "" : "Z"));
+          button.textContent = `v${item.version}${states ? ` · ${states}` : ""} · ${Number.isFinite(date.getTime()) ? date.toLocaleString("hu-HU") : ""} · ${item.ownRevision ? "Saját mentés" : "Korábbi mentés"}`;
+          button.setAttribute("aria-label", `v${item.version} összehasonlítása`);
+          button.onclick = () => compare(item.version); list.append(button);
+        }
+        before = Number.isSafeInteger(result.nextBeforeVersion) && result.nextBeforeVersion > 0 ? result.nextBeforeVersion : null;
+        more.hidden = before === null;
+        historyStatus.textContent = result.items.length ? `${result.items.length} mentett verzió betöltve.` : "Nincs több mentett verzió.";
+      } catch (error) { if (active()) historyStatus.textContent = error.message; }
+      finally { if (attached()) setBusy(false); }
+    };
+    open.onclick = () => load(true); more.onclick = () => load(false);
+    return section;
+  }
+
   function renderEditor() {
     editor.replaceChildren();
     renderPreview();
@@ -384,7 +531,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     editor.append(name.wrapper);
     const stateLine = document.createElement("p"); stateLine.textContent = `Állapot: ${selected.status} · piszkozat v${expectedVersion}` +
       (selected.publishedVersion ? ` · élő v${selected.publishedVersion}` : " · még nincs publikálva");
-    editor.append(stateLine);
+    editor.append(stateLine, renderHistoryPanel());
     const fieldHeading = document.createElement("h4"); fieldHeading.textContent = "Mezők"; editor.append(fieldHeading);
     if (restoredConflict) {
       const warning = document.createElement("p"); warning.setAttribute("role", "alert");
@@ -1110,6 +1257,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       expectedVersion = Number(value.currentVersion);
       dirty = false; restoredConflict = false;
       draftEntry = draftSessions.get(id) || null;
+      if (draftEntry?.historyContext && !sameHistoryContext(draftEntry.historyContext, value.historyContext)) {
+        // A draft from another signed-in actor/site is not a transferable
+        // private form snapshot, even if an identifier collides.
+        clearOwnDraft(id);
+        announce("A megnyitott fiók vagy webhely megváltozott; a korábbi fiók piszkozatát nem töltöttük be.");
+      }
       if (draftEntry) {
         selected.definition = clone(draftEntry.definition);
         dirty = true;
@@ -1179,7 +1332,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     setSaving(true, "Az űrlap publikálása folyamatban…");
     try {
       const published = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "publish", formId: targetFormId, expectedVersion: publishVersion }) });
+        body: JSON.stringify({ action: "publish", formId: targetFormId, expectedVersion: publishVersion, ...expectedScope() }) });
       if (selected?.id !== targetFormId) return;
       selected.status = "published"; selected.publishedVersion = published.publishedVersion;
       notifyDefinition({committed: true});
@@ -1199,7 +1352,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     setSaving(true, "Az űrlap archiválása folyamatban…");
     try {
       await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "archive", formId: targetFormId, expectedVersion: archiveVersion }) });
+        body: JSON.stringify({ action: "archive", formId: targetFormId, expectedVersion: archiveVersion, ...expectedScope() }) });
       if (selected?.id !== targetFormId) return;
       announce("Az űrlap archiválva; új beküldés nem fogadható.");
       onPreviewDefinition(null, {formId: targetFormId, dirty: false, status: "archived"});

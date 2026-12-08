@@ -1034,3 +1034,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 
 .richtext-plain-paste{display:flex;align-items:center;gap:8px;min-height:44px;max-width:100%;font-size:12px;white-space:normal;overflow-wrap:anywhere}
 .richtext-plain-paste input[type=checkbox]{flex:0 0 auto;width:18px;height:18px}
+/* Form history reuses the bounded inbox card layout, with stacked old/new
+   values so long consent text and identifiers also fit the mobile Inspector. */
+.form-inspector-history[hidden],.form-inspector-history [hidden]{display:none!important}
+.form-inspector-history{min-width:0;overflow-wrap:anywhere}
+.form-inspector-history>h4,.form-inspector-history p{margin:0}
+.form-inspector-history .form-inspector-history-list button{white-space:normal;overflow-wrap:anywhere;text-align:start;min-height:44px}
+.form-inspector-history .form-inspector-submission dl{grid-template-columns:minmax(0,1fr)}
+.form-inspector-history dl dt{font-weight:700;overflow-wrap:anywhere}

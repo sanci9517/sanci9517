@@ -328,3 +328,120 @@ test('EDT-040 scroll-progress layout anchor handles nested scrolling, clipping, 
   const stopReduced=mountPublishedMotionKeyframes(reduced.root,reduced.page);reduced.flush();
   assert.equal(reduced.animations.length,0);reduced.reduce(false);reduced.flush();assert.equal(reduced.animations.length,1);stopReduced();
 });
+
+test('EDT-040 custom cubic Bézier is strictly typed, composable with triggers, and uses the same native bounded easing', async()=>{
+  const {motionTimelineEasing,MOTION_CURVE_DEFAULTS}=await import('../core/motion-keyframes.js');
+  const curve={x1:.25,y1:.05,x2:.75,y2:.95};
+  const timeline={...defaultMotionKeyframes(),trigger:'in-view-replay',easing:'custom',curve};
+  assert.equal(validateMotionTimeline(timeline),true);
+  assert.equal(motionTimelineEasing(timeline),'cubic-bezier(0.25,0.05,0.75,0.95)');
+  assert.equal(motionTimelineEasing(defaultMotionKeyframes()),'ease-out');
+  assert.doesNotThrow(()=>validateMotionTimeline({...scrollTimeline(),easing:'custom',curve:MOTION_CURVE_DEFAULTS}));
+  const f=scrollFixture(),node=set(sampleNode(),'desktop',timeline),stored=node.metadata.motionKeyframes.desktop;
+  assert.notEqual(stored.curve,curve);assert.deepEqual(resolveMotionKeyframes(node,'mobile').timeline,timeline);
+  const animation=playMotionKeyframes(f.node,stored);
+  assert.equal(animation.options.easing,'cubic-bezier(0.25,0.05,0.75,0.95)');
+  assert.equal(animation.options.iterations,1);assert.equal(animation.options.fill,'none');
+  for(const unsafe of [
+    t=>delete t.curve,t=>t.curve.extra='raw',t=>t.curve.x1=-.1,t=>t.curve.y1=1.1,t=>t.curve.y2=-.001,
+    t=>t.curve.x2=Infinity,t=>t.curve.x2='0.5);display:none',t=>t.easing='linear',t=>t.curve=null,
+    t=>Object.defineProperty(t.curve,'x1',{get(){throw Error('accessor executed');}}),
+    t=>Object.defineProperty(t,'easing',{get(){throw Error('accessor executed');}}),
+    t=>t.easing='cubic-bezier(0.25,0.05,0.75,0.95)',t=>t.replayCount=100
+  ]){
+    const bad=structuredClone(timeline);unsafe(bad);
+    assert.throws(()=>validateMotionTimeline(bad),/^Error: Kulcskockás animáció:/);
+    assert.equal(playMotionKeyframes(f.node,bad),null);
+  }
+  assert.equal(f.animations.length,1);
+  const mixed=set(node,'mobile',{...defaultMotionKeyframes(),duration:900});
+  assert.equal(motionTimelineEasing(resolveMotionKeyframes(mixed,'mobile').timeline),'ease-out');
+  assert.equal(motionTimelineEasing(resolveMotionKeyframes(mixed,'desktop').timeline),'cubic-bezier(0.25,0.05,0.75,0.95)');
+});
+
+function replayFixture({observer=true}={}){
+  const f=scrollFixture();let instance;
+  if(observer)f.win.IntersectionObserver=class{
+    constructor(fn,options){instance=this;this.fn=fn;this.options=options;this.targets=new Set();}
+    observe(node){this.targets.add(node);}
+    unobserve(node){this.targets.delete(node);}
+    disconnect(){this.targets.clear();this.disconnected=true;}
+  };
+  const timeline={...defaultMotionKeyframes(),trigger:'in-view-replay',duration:1200,easing:'custom',curve:{x1:0,y1:0,x2:1,y2:1}};
+  f.page.nodes.n=set(sampleNode(),'desktop',timeline);
+  return {...f,notify:(inside,time)=>instance.fn([{target:f.node,isIntersecting:inside,time}]),get observer(){return instance;}};
+}
+
+test('EDT-040 native viewport replay only starts on entry, caps and cools repeated starts, cancels offscreen/focus/visibility, and leaves no state',async()=>{
+  const {mountPublishedMotionKeyframes,MOTION_REPLAY_LIMITS}=await import('../core/motion-keyframes.js');
+  const f=replayFixture(),other=replayFixture(),before=structuredClone(f.page);
+  const stop=mountPublishedMotionKeyframes(f.root,f.page),otherStop=mountPublishedMotionKeyframes(other.root,other.page);
+  assert.equal(f.observer.targets.has(f.node),true);assert.equal(f.animations.length,0);
+  f.notify(false,0);f.notify(true,20);f.notify(true,40);
+  assert.equal(f.animations.length,1,'duplicate observer notifications do not replay');
+  assert.equal(f.animations[0].options.easing,'cubic-bezier(0,0,1,1)');
+  assert.equal(other.animations.length,0,'same logical ID in another root is isolated');
+  f.notify(false,300);assert.equal(f.animations[0].canceled,1,'exit cancels pending or active playback');
+  f.notify(true,400);assert.equal(f.animations.length,1,'rapid repeated scroll cannot start another effect');
+  f.notify(false,2100);f.notify(true,2200);assert.equal(f.animations.length,2);
+  f.doc.activeElement=f.node;f.root.fire('focusin',{target:f.node});assert.equal(f.animations[1].canceled,1);
+  f.doc.activeElement=null;f.notify(true,4300);assert.equal(f.animations.length,2,'focus release while visible does not replay');
+  f.notify(false,4350);f.notify(true,4400);assert.equal(f.animations.length,3);
+  f.reduce(true);assert.equal(f.animations[2].canceled,1);
+  f.notify(false,6500);f.notify(true,6600);assert.equal(f.animations.length,3);
+  f.reduce(false);f.notify(true,6800);assert.equal(f.animations.length,3,'motion preference recovery is not a crossing');
+  f.notify(false,7000);f.notify(true,7100);assert.equal(f.animations.length,MOTION_REPLAY_LIMITS.maxStarts);
+  f.doc.hidden=true;f.doc.fire('visibilitychange');assert.equal(f.animations[3].canceled,1);
+  f.doc.hidden=false;f.doc.fire('visibilitychange');
+  f.notify(false,10000);f.notify(true,11000);assert.equal(f.animations.length,MOTION_REPLAY_LIMITS.maxStarts,'a page mount never autoplays indefinitely');
+  assert.equal(f.queue.size,0,'replay uses native observer, no animation frame polling');
+  stop();stop();assert.equal(f.observer.disconnected,true);assert.equal(f.win.count()+f.root.count()+f.doc.count()+f.media.count(),0);
+  f.notify(true,99999);assert.equal(f.animations.length,MOTION_REPLAY_LIMITS.maxStarts);
+  assert.deepEqual(f.page,before);otherStop();
+});
+
+test('EDT-040 viewport replay has static fallback without native observer, before preference recovery, and across page visibility suspension',async()=>{
+  const {mountPublishedMotionKeyframes}=await import('../core/motion-keyframes.js');
+  const no=replayFixture({observer:false});const stop=mountPublishedMotionKeyframes(no.root,no.page);
+  assert.equal(no.animations.length,0);assert.equal(no.queue.size,0);stop();
+  const f=replayFixture();f.reduce(true);const cleanup=mountPublishedMotionKeyframes(f.root,f.page);
+  f.notify(true,10);f.reduce(false);f.notify(true,100);assert.equal(f.animations.length,0);
+  f.notify(false,150);f.notify(true,200);assert.equal(f.animations.length,1);
+  f.win.fire('pagehide');assert.equal(f.animations[0].canceled,1);
+  f.notify(false,3000);f.notify(true,3100);f.win.fire('pageshow');f.notify(true,3200);assert.equal(f.animations.length,1);
+  f.notify(false,4000);f.notify(true,4100);assert.equal(f.animations.length,2);
+  cleanup();assert.equal(f.animations[1].canceled,1);
+});
+
+test('EDT-040 custom curve Inspector controls show a visual curve, keep edits local, validate on Apply and drop disabled fields',async t=>{
+  const {renderMotionKeyframesInspector}=await import('../ui/motion-keyframes.js');
+  class Surface{
+    constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.classList={toggle(){}};this.value='';this.textContent='';}
+    get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
+    get firstElementChild(){return this.children[0]||null;}
+    append(...children){this.children.push(...children);}
+    replaceChildren(...children){this.children=children;}
+    setAttribute(key,value){this.attrs[key]=String(value);}
+  }
+  const prior=globalThis.document;globalThis.document={createElement:tag=>new Surface(tag),createElementNS:(ns,tag)=>new Surface(tag)};
+  t.after(()=>{if(prior===undefined)delete globalThis.document;else globalThis.document=prior;});
+  const patches=[],node=sampleNode(),panel=renderMotionKeyframesInspector(node,'desktop',{onSet:value=>patches.push(value)});
+  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;};
+  const one=(key,value)=>walk(panel,e=>e.dataset[key]===value)[0],field=key=>one('motionKeyframeField',key),action=key=>one('motionKeyframesAction',key);
+  action('new').onclick();
+  const curvePanel=one('motionCurvePanel','1'),graph=one('motionCurveGraph','1'),trigger=field('trigger'),easing=field('easing');
+  const curvePath=graph.children[3];
+  assert.equal(curvePanel.hidden,true);assert.equal(field('curveX1').disabled,true);
+  easing.value='custom';easing.onchange();assert.equal(curvePanel.hidden,false);assert.equal(field('curveX1').disabled,false);
+  trigger.value='in-view-replay';trigger.onchange();assert.equal(one('motionReplayHelp','1').hidden,false);
+  field('curveX1').value='0.5';easing.onchange();assert.match(curvePath.attrs.d,/C 60 10/);assert.equal(graph.attrs['aria-hidden'],'true');
+  field('curveY1').value='2';easing.onchange();assert.equal(curvePath.attrs.visibility,'hidden');
+  action('apply').onclick();assert.equal(patches.length,0);assert.match(one('motionKeyframesStatus','1').textContent,/Bézier/);
+  field('curveY1').value='0.25';easing.onchange();assert.equal(curvePath.attrs.visibility,'visible');
+  assert.equal(patches.length,0,'input graph/selection edits are local');action('apply').onclick();
+  assert.equal(patches.length,1);assert.equal(patches[0].trigger,'in-view-replay');assert.deepEqual(patches[0].curve,{x1:.5,y1:.25,x2:.36,y2:1});
+  assert.equal(node.metadata.motionKeyframes,undefined);
+  easing.value='linear';easing.onchange();assert.equal(curvePanel.hidden,true);
+  action('apply').onclick();assert.equal(patches.length,2);assert.equal(Object.hasOwn(patches[1],'curve'),false);
+  assert.equal(patches[1].easing,'linear');
+});

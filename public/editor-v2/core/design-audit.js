@@ -1,15 +1,15 @@
 /* Page-local, read-only design diagnostics. A Page Model audit cannot replace
  * a rendered DOM, network, assistive-technology, or site-wide accessibility audit. */
-import {validateHierarchy} from './validation.js?v=20261208-editor-d-closure-v1';
+import {validateHierarchy} from './validation.js?v=20261208-editor-d-integrated-v1';
 import {effectiveAnchorId,opaqueContrast} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {VISIBILITY_DEVICES,isVisibleOnDevice} from './visibility.js?v=20261112-safe-node-children';
-import {resolveNodeStyle} from './canvas-engine.js?v=20261208-editor-d-closure-v1';
+import {resolveNodeStyle} from './canvas-engine.js?v=20261208-editor-d-integrated-v1';
 import {VIEWPORT_WIDTHS,normalizeViewportWidths} from './viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261208-editor-d-closure-v1';
+import {contentTag,contentAttributes,contentProperties,isAuthoredContent,getPublicationContentGuidance} from './authored-content.js?v=20261208-editor-d-integrated-v1';
 import {legacyImageSource,legacyImagePresentation,legacyPlayableSource} from './legacy-media-source.js?v=20261203-editor-components-responsive-v2';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-closure-v1';
-import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-closure-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-closure-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-integrated-v1';
+import {normalizePageInteractions} from './page-interactions.js?v=20261208-editor-d-integrated-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-integrated-v1';
 import {normalizeCardContent} from './card-content.js?v=20261203-editor-components-responsive-v2';
 
 export const DESIGN_AUDIT_LIMITS=Object.freeze({issueRows:200,modelChars:1000000,richTextParts:10000});
@@ -212,15 +212,27 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS}={}){
       if(invisible)add('hidden-anchor-target','warning',node,invisible,'A hivatkozás célrétege ezeken az eszközökön rejtett.','href');
       for(let index=0;index<DEVICES.length;index++)if(mask&(1<<index))for(const level of content.headings)headingOrders[index].push({node,level});
     }
-    let widthRisk=0,contrastRisk=0,minContrast=Infinity;
+    let widthRisk=0,contrastRisk=0,minContrast=Infinity,snapRisk=0,denseRisk=0;
     for(let index=0;index<DEVICES.length;index++)if(mask&(1<<index)){
       const device=DEVICES[index],style=resolveNodeStyle(node,device),minWidth=px(style.minWidth);
       // A width alone can be shrunk by flex/max-width. Only a fixed pixel
       // minimum is a model-level risk; actual DOM clipping/scrolling is not measured.
       if(minWidth!==null&&minWidth>widths[device])widthRisk|=1<<index;
+      if(style.display==='grid'&&['row dense','column dense'].includes(style.gridAutoFlow))denseRisk|=1<<index;
+      if(typeof style.scrollSnapType==='string'&&style.scrollSnapType!=='none'){
+        const [axis]=style.scrollSnapType.split(' '),scrollable=value=>['auto','scroll'].includes(value);
+        const overflow=typeof style.overflow==='string'?style.overflow.split(/\s+/):['visible'];
+        let x=style.overflowX||overflow[0],y=style.overflowY||overflow[1]||overflow[0];
+        // CSS computes visible to auto when the opposite axis scrolls.
+        if(x==='visible'&&['auto','scroll','hidden'].includes(y))x='auto';
+        if(y==='visible'&&['auto','scroll','hidden'].includes(x))y='auto';
+        if((axis==='x'&&!scrollable(x))||(axis==='y'&&!scrollable(y))||(axis==='both'&&(!scrollable(x)||!scrollable(y))))snapRisk|=1<<index;
+      }
       const ratio=!dynamic&&['heading','text','button','link'].includes(node.type)?contrastPair(style):null;
       if(ratio!==null&&ratio<3){contrastRisk|=1<<index;minContrast=Math.min(minContrast,ratio)}
     }
+    if(snapRisk)add('scroll-snap-no-scroll','warning',node,snapRisk,'Az illesztéshez megadott görgetési tengely nem görgethető a beállított túlcsordulás alapján. Ellenőrizd a tényleges tartalmat és a billentyűzetes görgetést.','scrollSnapType');
+    if(denseRisk)add('dense-grid-reading-order','info',node,denseRisk,'A sűrű rácselhelyezés vizuálisan eltérhet a valódi olvasási és fókuszsorrendtől. Ellenőrizd a billentyűzetes bejárást.','gridAutoFlow');
     if(widthRisk)add('min-width-risk','warning',node,widthRisk,'A beállított minimális szélesség nagyobb az adott előnézeti nézet szélességénél. Ellenőrizd a tényleges tördelést és görgetést.','minWidth');
     if(contrastRisk)add('solid-contrast-risk','warning',node,contrastRisk,`A beállított egyszínű előtér/háttér kontrasztaránya akár ${minContrast.toFixed(2)}:1. Ellenőrizd a tényleges megjelenítést.`,'color');
   }

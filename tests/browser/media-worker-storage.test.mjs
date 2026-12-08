@@ -41,15 +41,24 @@ test('real Worker Media Library upload and Editor image/audio/video Save-reload-
  // This committed evidence contains DDL only, not production business rows.
  const schema=JSON.parse(readFileSync(resolve(root,'docs/evidence/d1-ledger-postflight-2026-11-21.json'),'utf8')).result[0].results;
  for(const kind of ['table','index','trigger','view'])for(const row of schema.filter(x=>x.type===kind&&!x.name.startsWith('_cf_')))await DB.prepare(row.sql).run();
- const retention=JSON.parse(execFileSync('python3',['-c',`import sqlite3,json
+ const applyLocalMigration=async(file)=>{
+  const statements=JSON.parse(execFileSync('python3',['-c',`import sqlite3,json,sys
 from pathlib import Path
 buffer=''; result=[]
-for line in Path('scripts/pending/media_retention_requests.sql').read_text().splitlines(True):
+for line in Path(sys.argv[1]).read_text().splitlines(True):
  buffer+=line
  if sqlite3.complete_statement(buffer): result.append(buffer); buffer=''
 assert not buffer.strip()
-print(json.dumps(result))`],{cwd:root,encoding:'utf8'}));
- for(const sql of retention)await DB.prepare(sql).run();
+print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encoding:'utf8'}));
+  for(const sql of statements)await DB.prepare(sql).run();
+ };
+ await applyLocalMigration('media_retention_requests.sql');
+ // The DDL-only November fixture predates the already deployed library schema.
+ // Install its exact migrations exclusively in this synthetic Miniflare DB.
+ for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql']){
+  await applyLocalMigration(file);
+  await DB.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file).run();
+ }
  const password=crypto.randomUUID(), salt=generateSalt();
  await DB.batch([
   DB.prepare("INSERT INTO sites(id,slug,name) VALUES('site-default','fixture','Isolated media fixture')"),
@@ -300,6 +309,21 @@ print(json.dumps(result))`],{cwd:root,encoding:'utf8'}));
  const unusedUsage=await get('?usage='+restoreId);
  assert.equal(unusedUsage.complete,true,'the real Worker completes the site-scoped usage scan before positive archive');
  assert.deepEqual(unusedUsage.references,[],'the fixture image has no draft, published, revision, or schedule references');
+ // A saved library-only dependency must keep this otherwise-unused media
+ // active. Use only a synthetic site-shared template in the isolated D1.
+ const libraryId=crypto.randomUUID();
+ await DB.prepare("INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,category,schema_version,template_json,created_by,updated_by) VALUES(?,'site-default','fixture-user','site','Médiafüggő tesztsablon','page',1,?,'fixture-user','fixture-user')")
+  .bind(libraryId,JSON.stringify({document:{props:{assetId:restoreId}}})).run();
+ const libraryUsage=await get('?usage='+restoreId);
+ assert.deepEqual(libraryUsage.references,[{source:'template',libraryId,libraryName:'Médiafüggő tesztsablon',version:1,archived:false,candidate:true}]);
+ await restoreTile.getByRole('button',{name:'Használati helyek',exact:true}).click();
+ await restoreTile.getByText(/Mentett sablon v1: Médiafüggő tesztsablon · lehetséges médiafüggőség/).waitFor();
+ const deniedLibraryArchive=await context.request.patch(base+'/api/admin/media?id='+restoreId,{headers:{Origin:base},data:{archived:true}});
+ assert.equal(deniedLibraryArchive.status(),409,'a real Worker library-only dependency blocks archive');
+ assert.equal((await DB.prepare('SELECT archived_at FROM media WHERE id=?').bind(restoreId).first()).archived_at,null);
+ // Remove only the synthetic dependency, leaving the fixture template active.
+ await DB.prepare("UPDATE editor_templates SET template_json='{}' WHERE id=? AND site_id='site-default'").bind(libraryId).run();
+ assert.deepEqual((await get('?usage='+restoreId)).references,[]);
  const restorePublicBefore=await context.request.get(base+'/media/'+restoreId);
  assert.equal(restorePublicBefore.status(),404,'an unreferenced site-owned image is not publicly served');
  const restoreArchiveButton=restoreTile.getByRole('button',{name:'Médiafájl archiválása',exact:true});

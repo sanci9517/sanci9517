@@ -578,3 +578,39 @@ test('fresh checkpoint read used by batch refresh fences dependency, revision an
  await rejects(await request({query}),403,'SITE_ACCESS_DENIED');
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore,'the read path never writes a registry/audit row');
 });
+
+test('recorded historical checkpoint export is read-only, scoped, exactly versioned and meets the final dependency/session fence',async t=>{
+ const {request,db,binding}=await fixture(t,{historyStage:'marked'});
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Same name',type:'image',props:{assetId:mediaA,alt:'A old'}})}}));
+ const b=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Same name',type:'image',props:{assetId:mediaB,alt:'B old'}})}}));
+ await data(await request({body:{action:'update',id:a.id,expectedRevision:1,snapshot:snapshot('site-a',{name:'A new'})}}));
+ await data(await request({siteId:'site-b',user:'bob',body:{action:'update',id:b.id,expectedRevision:1,snapshot:snapshot('site-b',{name:'B new'})}}));
+ const query={id:a.id,checkpoint:1,sourceRevision:1,expectedRevision:2};
+ const before=db.prepare('SELECT * FROM editor_component_revisions ORDER BY site_id,revision').all(),auditBefore=db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ const exported=await data(await request({query}));
+ assert.deepEqual(exported,{id:a.id,revision:2,checkpoint:{format:'sanci-editor-component-checkpoint',version:1,siteId:'site-a',componentId:a.id,sourceRevision:1,snapshot:a.snapshot}});
+ const other=await data(await request({siteId:'site-b',user:'bob',query:{...query,id:b.id}}));
+ assert.deepEqual(other.checkpoint.snapshot,b.snapshot);
+ await rejects(await request({siteId:'site-b',user:'both',query}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({siteId:'site-a',user:'bob',query}),403,'SITE_ACCESS_DENIED');
+ for(const bad of [{...query,sourceRevision:0},{...query,sourceRevision:'01'},{...query,sourceRevision:2},{...query,sourceRevision:undefined},{...query,checkpoint:undefined}]){
+  const cleaned=Object.fromEntries(Object.entries(bad).filter(([,v])=>v!==undefined));
+  await rejects(await request({query:cleaned}),400,'INVALID_COMPONENT_HISTORY_REVISION');
+ }
+ await rejects(await request({query:{...query,expectedRevision:3}}),409,'COMPONENT_REVISION_CONFLICT');
+ const race=fn=>binding.afterRead=sql=>{if(/SELECT id,mime_type FROM media WHERE site_id=\? AND archived_at IS NULL AND mime_type IN/.test(sql)){binding.afterRead=null;fn();}};
+ race(()=>db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaA));
+ await rejects(await request({query}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaA);
+ const initiating=await hashSessionToken('alice');
+ race(()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(initiating));await rejects(await request({query}),401,'UNAUTHORIZED');
+ db.prepare("UPDATE sessions SET expires_at='2999-01-01' WHERE token_hash=?").run(initiating);
+ race(()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run());await rejects(await request({query}),403,'SITE_ACCESS_DENIED');
+ db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+ assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions ORDER BY site_id,revision').all(),before);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore);
+ race(()=>db.prepare("UPDATE editor_components SET revision=revision+1,updated_at='2026-12-08T10:00:00Z' WHERE id=?").run(a.id));await rejects(await request({query}),409,'COMPONENT_REVISION_CONFLICT');
+ await data(await request({body:{action:'archive',id:a.id,expectedRevision:3}}));
+ const archived=await data(await request({query:{...query,archived:1,expectedRevision:4}}));
+ assert.deepEqual(archived.checkpoint.snapshot,a.snapshot);
+});

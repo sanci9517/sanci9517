@@ -7,12 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261208-editor-d-closure-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-closure-v1';
+import { contentDefaults } from './authored-content.js?v=20261208-editor-d-integrated-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261208-editor-d-integrated-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-closure-v1';
-import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-closure-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-closure-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle,getFluidDimensionProperty} from './property-registry.js?v=20261208-editor-d-integrated-v1';
+import {previewFluidDimension} from './property-values.js?v=20261208-editor-d-integrated-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261208-editor-d-integrated-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -52,7 +52,15 @@ export const STYLE_MAP = Object.freeze({
   gridTemplateRows: 'gridTemplateRows',
   gridColumn: 'gridColumn',
   gridRow: 'gridRow',
+  gridAutoFlow:'gridAutoFlow',
   overflow: 'overflow',
+  overflowX:'overflowX',
+  overflowY:'overflowY',
+  scrollSnapType:'scrollSnapType',
+  scrollPadding:'scrollPadding',
+  scrollSnapAlign:'scrollSnapAlign',
+  scrollSnapStop:'scrollSnapStop',
+  scrollMargin:'scrollMargin',
   color: 'color',
   backgroundColor: 'backgroundColor',
   backgroundImage: 'backgroundImage',
@@ -61,6 +69,10 @@ export const STYLE_MAP = Object.freeze({
   backgroundRepeat: 'backgroundRepeat',
   backgroundBlendMode:'backgroundBlendMode',
   borderWidth: 'borderWidth',
+  borderTopWidth:'borderTopWidth',
+  borderRightWidth:'borderRightWidth',
+  borderBottomWidth:'borderBottomWidth',
+  borderLeftWidth:'borderLeftWidth',
   borderStyle: 'borderStyle',
   borderColor: 'borderColor',
   borderRadius: 'borderRadius',
@@ -83,12 +95,18 @@ export const STYLE_MAP = Object.freeze({
   textUnderlineOffset:'textUnderlineOffset',
   textWrap: 'textWrap',
   overflowWrap: 'overflowWrap',
+  wordBreak:'wordBreak',
+  hyphens:'hyphens',
   wordSpacing: 'wordSpacing',
   textIndent: 'textIndent',
   textShadow: 'textShadow',
   zIndex: 'zIndex',
   margin: 'margin',
   padding: 'padding',
+  marginInline:'marginInline',
+  marginBlock:'marginBlock',
+  paddingInline:'paddingInline',
+  paddingBlock:'paddingBlock',
   position: 'position',
   left: 'left',
   top: 'top'
@@ -108,6 +126,8 @@ export function needsRelativeOffsetPosition(style = {}) {
   return hasOffset && (!style.position || style.position === 'static');
 }
 
+const checkedStyleKeys=new Set([...ADVANCED_VISUAL_STYLE_KEYS,...STRICT_DESIGN_STYLE_KEYS]);
+const isCheckedStyle=(key,value,type)=>isAllowlistedAdvancedVisualStyle(key,value,type)&&isAllowlistedDesignControlStyle(key,value,type);
 export function resolveNodeStyle(node, device = 'desktop') {
   const base = { ...contentDefaults(node,device),...(node?.style ?? {}) };
   const properties = new Set([
@@ -118,13 +138,13 @@ export function resolveNodeStyle(node, device = 'desktop') {
   ]);
 
   for (const property of properties) {
-    if(ADVANCED_VISUAL_STYLE_KEYS.includes(property)){
+    if(checkedStyleKeys.has(property)){
       // Preserve the existing own-value/prototype-safe resolver. Malformed
       // imported overrides must not mask a wider valid effect.
       const scopes=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:device==='desktop'?['desktop']:[];
       for(const scope of scopes){
         const {value}=resolveResponsiveValue(node?.responsive,property,scope);
-        if(isAllowlistedAdvancedVisualStyle(property,value,node?.type)){base[property]=value;break}
+        if(isCheckedStyle(property,value,node?.type)){base[property]=value;break}
       }
       continue;
     }
@@ -133,8 +153,8 @@ export function resolveNodeStyle(node, device = 'desktop') {
   }
   // Both Canvas and published page call this resolver. New effect keys must
   // match the same finite registry values even for unmarked/legacy JSON.
-  for(const key of ADVANCED_VISUAL_STYLE_KEYS){
-    if(Object.hasOwn(base,key)&&!isAllowlistedAdvancedVisualStyle(key,base[key],node?.type))delete base[key];
+  for(const key of checkedStyleKeys){
+    if(Object.hasOwn(base,key)&&!isCheckedStyle(key,base[key],node?.type))delete base[key];
   }
   return base;
 }

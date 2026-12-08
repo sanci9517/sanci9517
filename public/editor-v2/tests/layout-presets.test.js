@@ -150,7 +150,7 @@ test('grid track count handles mixed repeats and named lines; inherited spans tr
 test('layout recipe replacement reconciles stale authored style markers and preserves unrelated fields',()=>{
   const {state,id,childId}=fixture();
   execute(state,{type:'style.set',payload:{nodeId:id,patch:{columnGap:'8px',borderRadius:'4px'}}});
-  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{rowGap:'20px',columnGap:'10px',width:'300px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{rowGap:'20px',columnGap:'10px',gridAutoFlow:'column dense',width:'300px'}}});
   execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))',color:'#114488'}}});
   const before=structuredClone(state.document),previous=activePage(state).nodes[id];
   assert.equal(validateInspectorStyleContract(previous),true);

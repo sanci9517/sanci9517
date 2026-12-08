@@ -14,7 +14,7 @@ import {validateStateStyles} from '../../public/editor-v2/core/state-styles.js';
 import {validatePageMotionKeyframes} from '../../public/editor-v2/core/motion-keyframes.js';
 import {validatePageForPublication,validateElementContent as validateAuthoredElementContent} from '../../public/editor-v2/core/authored-content.js';
 import {hasPublicNodeCapability} from '../../public/editor-v2/core/capability-matrix.js';
-import {validateInspectorStyleContract} from '../../public/editor-v2/core/inspector-style-contract.js';
+import {validateInspectorStyleContract,validateDesignControlStyles} from '../../public/editor-v2/core/inspector-style-contract.js';
 import {MEDIA_ASSET_ID} from '../../public/editor-v2/core/background-asset.js';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from '../../public/editor-v2/core/hierarchy-limits.js';
 
@@ -43,6 +43,7 @@ export function validateDraftStructure(document:any,pageId:string):string|null{
   const node=nodes[id];
   if(!record(node)||node.id!==id||typeof node.type!=='string'||!node.type||!Array.isArray(node.children)||(id!==page.rootId&&node.type==='root'))return 'INVALID_EDITOR_HIERARCHY';
   if(!validateNodeRichTextTables(node))return 'INVALID_RICH_TEXT_TABLE';
+  if(!validateDesignControlStyles(node))return 'INVALID_INSPECTOR_STYLE';
   try{validateStateStyles(node)}catch{return 'INVALID_EDITOR_CONTENT'}
   visited.add(id);
   for(const childId of node.children){

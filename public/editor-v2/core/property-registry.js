@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261208-editor-d-closure-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-closure-v1';
+import { NODE_TYPES } from './schema.js?v=20261208-editor-d-integrated-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-integrated-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -14,6 +14,10 @@ const gridRowChoices=[['Automatikus','auto'],['Egy sor','1fr'],...range(2,GRID_T
 const placementChoices=(kind)=>[['Automatikus','auto'],...range(1,GRID_TRACK_LIMIT).map(n=>[`${n}. ${kind}`,String(n)]),...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} ${kind} ${kind==='oszlop'?'széles':'magas'}`,`auto / span ${n}`]),[kind==='oszlop'?'Teljes sor':'Teljes oszlop','1 / -1']];
 const gridColumnPlacementChoices=placementChoices('oszlop'),gridRowPlacementChoices=placementChoices('sor');
 const valuesOf=choices=>choices.map(([,value])=>value);
+const spacingChoices=['0','4px','8px','12px','16px','20px','24px','32px','40px','48px','64px','80px','96px','128px','1rem','2rem','4rem','5%','10%'];
+const scrollOffsetChoices=['0','4px','8px','12px','16px','24px','32px','48px','64px','96px','128px'];
+const borderWidthChoices=['0',...range(1,16).map(n=>n+'px'),'20px','24px','32px'];
+const designControl=(id,key,group,label,options,help,extra={})=>({id,key,group,label,type:'select',options,help,appliesTo:nonRootNodeTypes,responsive:true,command:'responsive.set',...extra});
 
 /*
  * Sanci9517 Visual Editor v2 — Property Registry
@@ -59,11 +63,11 @@ const properties = [
   { id: 'size.maxHeight', key: 'maxHeight', group: 'size', label: 'Max. magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'spacing.margin', key: 'margin', group: 'spacing', label: 'Külső térköz', type: 'box', responsive: true, command: 'responsive.set' },
   { id: 'spacing.padding', key: 'padding', group: 'spacing', label: 'Belső térköz', type: 'box', responsive: true, command: 'responsive.set' },
-  { id: 'layout.display', key: 'display', group: 'layout', label: 'Megjelenítés', type: 'select', options: ['block', 'flex', 'grid', 'inline', 'none'], responsive: true, command: 'responsive.set' },
+  { id: 'layout.display', key: 'display', group: 'layout', label: 'Megjelenítés', type: 'select', options: ['block', 'flex', 'grid', 'inline', 'inline-block', 'none'], responsive: true, command: 'responsive.set' },
   // The authored page root must keep document-level scrolling; both the
   // static template and runtime renderer enforce visible overflow there.
   // Do not advertise an Inspector control whose published value cannot apply.
-  { id: 'layout.overflow', key: 'overflow', group: 'layout', label: 'Túlcsordulás', type: 'select', options: ['visible', 'hidden', 'auto', 'scroll'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes },
+  { id: 'layout.overflow', key: 'overflow', group: 'layout', label: 'Túlcsordulás', type: 'select', options: ['visible', 'hidden', 'clip', 'auto', 'scroll'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes },
   { id: 'position.position', key: 'position', group: 'position', label: 'Pozícionálás', type: 'select', options: ['static', 'relative', 'absolute', 'fixed', 'sticky'], responsive: true, command: 'responsive.set' },
   { id: 'position.x', key: 'x', group: 'position', label: 'X pozíció', type: 'dimension', units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'position.y', key: 'y', group: 'position', label: 'Y pozíció', type: 'dimension', units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
@@ -89,7 +93,7 @@ const properties = [
   { id: 'background.position', key: 'backgroundPosition', group: 'background', label: 'Háttérkép fókusza', type: 'select', options:['center center','center top','center bottom','left center','right center'], optionLabels:{'center center':'Középen','center top':'Fent középen','center bottom':'Lent középen','left center':'Bal középen','right center':'Jobb középen'}, responsive:true, command:'responsive.set', help:'Megadja, a kép melyik részét tartsuk szem előtt, amikor a Kitöltés levágja a széleit. Például portrénál a Fent középen választás segít, hogy az arc mobilon is látható maradjon.' },
   { id: 'background.repeat', key: 'backgroundRepeat', group: 'background', label: 'Háttérkép ismétlése', type: 'select', options:['no-repeat','repeat','repeat-x','repeat-y'], optionLabels:{'no-repeat':'Ne ismétlődjön',repeat:'Minden irányban','repeat-x':'Vízszintesen','repeat-y':'Függőlegesen'}, responsive:true, command:'responsive.set', help:'Az ismétlés kis mintázatképeknél hasznos: a minta vízszintesen, függőlegesen vagy mindkét irányban folytatódhat. Fotóhoz a Ne ismétlődjön beállítás ajánlott, és a Kitöltés illesztés gyakran jobb.' },
   { id: 'border.width', key: 'borderWidth', group: 'border', label: 'Szegélyvastagság', type: 'dimension', units: ['0', 'px'], responsive: true, command: 'responsive.set' },
-  { id: 'border.style', key: 'borderStyle', group: 'border', label: 'Szegélystílus', type: 'select', options: ['none', 'solid', 'dashed', 'dotted'], responsive: true, command: 'responsive.set' },
+  { id: 'border.style', key: 'borderStyle', group: 'border', label: 'Szegélystílus', type: 'select', options: ['none', 'solid', 'dashed', 'dotted','double'], responsive: true, command: 'responsive.set' },
   { id: 'border.color', key: 'borderColor', group: 'border', label: 'Szegélyszín', type: 'color', responsive: true, command: 'responsive.set' },
   { id: 'radius.all', key: 'borderRadius', group: 'radius', label: 'Lekerekítés', type: 'dimension', units: ['0', 'px', 'rem', '%'], responsive: true, command: 'responsive.set' },
   { id: 'radius.topLeft', key: 'borderTopLeftRadius', group: 'radius', label: 'Bal felső sarok', type: 'dimension', units: ['0', 'px', 'rem', '%'], responsive: true, command: 'responsive.set' },
@@ -135,6 +139,22 @@ const properties = [
   {id:'filter.isolation',key:'isolation',group:'filter',label:'Színkeverési csoport elkülönítése',type:'select',options:['auto','isolate'],optionLabels:{auto:'Normál keverés',isolate:'Elkülönített csoport'},defaultValue:'auto',appliesTo:nonRootNodeTypes,responsive:true,command:'responsive.set',help:'Elkülönített keverési csoportnál a gyermekelemek színkeverése nem terjed ki a csoport mögötti külső tartalomra. Az elem új rétegzési környezetet hoz létre.'},
   {id:'typography.decorationThickness',key:'textDecorationThickness',group:'typography',label:'Szövegdíszítés vastagsága',type:'select',options:['auto','from-font','1px','2px','3px','4px','6px'],optionLabels:{auto:'Automatikus','from-font':'Betűtípus szerint'},defaultValue:'auto',appliesTo:nonRootNodeTypes,responsive:true,command:'responsive.set',help:'A meglévő aláhúzás vagy áthúzás vonalvastagsága. A vonalat a Szöveg aláhúzása mezővel kapcsolhatod be.'},
   {id:'typography.underlineOffset',key:'textUnderlineOffset',group:'typography',label:'Aláhúzás távolsága',type:'select',options:['auto','1px','2px','4px','6px','8px'],optionLabels:{auto:'Automatikus'},defaultValue:'auto',appliesTo:nonRootNodeTypes,responsive:true,command:'responsive.set',help:'Az aláhúzás és a szöveg közti távolság; például elegáns hivatkozás vagy kiemelt cím. Csak bekapcsolt aláhúzásnál látható.'},
+  // Native, bounded controls; no arbitrary CSS and no layout change unless authored.
+  designControl('layout.overflowX','overflowX','layout','Vízszintes túlcsordulás',['visible','hidden','clip','auto','scroll'],'Külön vízszintes görgetés vagy levágás. A CSS az egyik tengely görgetésekor a másik tengely látható értékét is automatikusan módosíthatja. Az oldalszintű görgetés változatlan.'),
+  designControl('layout.overflowY','overflowY','layout','Függőleges túlcsordulás',['visible','hidden','clip','auto','scroll'],'Külön függőleges görgetés vagy levágás. Belső görgetéshez véges magasság szükséges; ellenőrizd a fókuszt és az olvashatóságot mobilon.'),
+  designControl('layout.scrollSnapType','scrollSnapType','layout','Görgetési illesztés',['none','x proximity','y proximity','both proximity','x mandatory','y mandatory','both mandatory'],'A konténer görgetésének megállási pontjait szabályozza. Használj auto/scroll túlcsordulást és állítsd be a gyermekek illesztési pontját. A kötelező illesztés hosszú tartalomnál akadályozhatja az olvasást.',{appliesTo:LAYOUT_TYPES}),
+  designControl('layout.scrollPadding','scrollPadding','layout','Görgetési belső eltartás',scrollOffsetChoices,'Belső görgetéskor ennyivel beljebb igazítja az illesztési pontot. Nem módosítja a tényleges belső térközt.',{appliesTo:LAYOUT_TYPES}),
+  designControl('layout.scrollSnapAlign','scrollSnapAlign','layout','Illesztési pont a görgetéshez',['none','start','center','end'],'A gyermek igazítási helye, ha a valamelyik szülő görgetési illesztést használ. Önmagában nem indít görgetést.'),
+  designControl('layout.scrollSnapStop','scrollSnapStop','layout','Illesztési pont átugrása',['normal','always'],'Normál esetben átugorható, a Mindig értéknél minden illesztési pontnál megáll a gyors görgetés. Kizárólag célzottan használd.'),
+  designControl('layout.scrollMargin','scrollMargin','layout','Görgetési külső eltartás',scrollOffsetChoices,'Görgetéskor az elem körüli extra eltartás; nem azonos a normál margóval.'),
+  designControl('grid.autoFlow','gridAutoFlow','grid','Automatikus rácssorrend',['row','column','row dense','column dense'],'Sor vagy oszlop szerint tölti ki a rácsot. A sűrű (dense) elhelyezés vizuálisan átrendezheti az elemeket, de a billentyűzetes és felolvasási sorrend változatlan.',{appliesTo:LAYOUT_TYPES,layoutContext:{kind:'container',modes:['grid']}}),
+  designControl('spacing.marginInline','marginInline','spacing','Külső térköz a sor irányában',['auto',...spacingChoices],'Mindkét oldali logikai külső térköz. Az aktív írásirányhoz igazodik és az általános külső térköz után érvényesül.'),
+  designControl('spacing.marginBlock','marginBlock','spacing','Külső térköz a blokk irányában',['auto',...spacingChoices],'A blokk kezdő és záró oldalának logikai térköze. Az általános külső térköz után érvényesül.'),
+  designControl('spacing.paddingInline','paddingInline','spacing','Belső térköz a sor irányában',spacingChoices,'Logikai belső térköz mindkét oldalon; az általános belső térköz után érvényesül.'),
+  designControl('spacing.paddingBlock','paddingBlock','spacing','Belső térköz a blokk irányában',spacingChoices,'Logikai belső térköz a blokk elején és végén; az általános belső térköz után érvényesül.'),
+  designControl('typography.wordBreak','wordBreak','typography','Szótörési szabály',['normal','break-all','keep-all'],'A hosszú szavak és kelet-ázsiai szövegek tördelését vezérli. A minden karakter közötti törés ronthatja az olvashatóságot.'),
+  designControl('typography.hyphens','hyphens','typography','Elválasztás',['none','manual','auto'],'Automatikus elválasztásnál a böngésző nyelvi szótárát használja; a szótár és a tartalom helyes nyelvi jelölése szükséges hozzá.'),
+  ...[['Top','Felső'],['Right','Jobb'],['Bottom','Alsó'],['Left','Bal']].map(([side,label])=>designControl('border.'+side.toLowerCase()+'Width','border'+side+'Width','border',label+' szegélyvastagság',borderWidthChoices,'Csak ezt az oldalt érinti; az általános szegélyvastagság után érvényesül. A szegély stílusát is állítsd be.')),
   { id: 'advanced.nodeName', key: 'name', group: 'advanced', label: 'Elem neve', type: 'text', command: 'element.update', responsive: false }
 ];
 
@@ -246,6 +266,19 @@ export const ADVANCED_VISUAL_STYLE_KEYS=Object.freeze([...advancedVisualProperti
 export function isAllowlistedAdvancedVisualStyle(key,value,nodeType){
   const property=advancedVisualPropertiesByKey.get(key);
   return !property||((!nodeType||property.appliesTo?.includes(nodeType))&&typeof value==='string'&&property.options.includes(value.trim()));
+}
+
+const strictDesignControlIds=Object.freeze([
+  'layout.overflowX','layout.overflowY','layout.scrollSnapType','layout.scrollPadding',
+  'layout.scrollSnapAlign','layout.scrollSnapStop','layout.scrollMargin','grid.autoFlow',
+  'spacing.marginInline','spacing.marginBlock','spacing.paddingInline','spacing.paddingBlock',
+  'typography.wordBreak','typography.hyphens','border.topWidth','border.rightWidth','border.bottomWidth','border.leftWidth'
+]);
+const strictDesignControls=new Map(strictDesignControlIds.map(id=>[getProperty(id).key,getProperty(id)]));
+export const STRICT_DESIGN_STYLE_KEYS=Object.freeze([...strictDesignControls.keys()]);
+export function isAllowlistedDesignControlStyle(key,value,nodeType){
+  const property=strictDesignControls.get(key);
+  return !property||((!nodeType||property.appliesTo.includes(nodeType))&&typeof value==='string'&&property.options.includes(value));
 }
 
 export function listProperties({ group = null, nodeType = null } = {}) {

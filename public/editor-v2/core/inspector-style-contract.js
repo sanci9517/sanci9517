@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261208-editor-d-closure-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-closure-v1';
+import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261208-editor-d-integrated-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-integrated-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';
@@ -25,11 +25,21 @@ export function trackInspectorStylePatch(node, scope, patch) {
   node.metadata=metadata;
 }
 
+/** New design controls have no legacy untyped definition. */
+export function validateDesignControlStyles(node) {
+  for(const scope of [node?.style,node?.responsive?.desktop,node?.responsive?.tablet,node?.responsive?.mobile]){
+    if(!scope||typeof scope!=='object')continue;
+    for(const key of STRICT_DESIGN_STYLE_KEYS)if(Object.hasOwn(scope,key)&&!isAllowlistedDesignControlStyle(key,scope[key],node?.type))return false;
+  }
+  return true;
+}
+
 /** Validate the fields this Editor version authored, leaving legacy styles readable. */
 export function validateInspectorStyleContract(node) {
+  if(!validateDesignControlStyles(node))return false;
   const contract=node?.metadata?.[CONTRACT_KEY];
   if (contract===undefined) return true;
-  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>Math.min(400,listProperties({nodeType:node?.type}).filter(property=>property.responsive).length*SCOPES.size)) return false;
+  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>Math.min(512,listProperties({nodeType:node?.type}).filter(property=>property.responsive).length*SCOPES.size)) return false;
   const seen=new Set();
   for (const field of contract.fields) {
     if (typeof field!=='string') return false;

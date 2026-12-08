@@ -56,3 +56,17 @@ test('scroll-progress ranges pass typed Save and Publish validation, unsafe or m
  for(const edit of [t=>delete t.scrollRange,t=>t.scrollRange.end=95,t=>t.scrollRange.start=101,t=>t.scrollRange.raw='url(x)',t=>t.delay=1,t=>t.frames[0].opacity=0])
   check(edit,'INVALID_MOTION_KEYFRAMES');
 });
+
+test('viewport replay and mapped custom Bézier curves pass Save and Publish and reject all malformed fields',()=>{
+ const state=createEditorState();
+ execute(state,{type:'element.add',payload:{type:'heading'}});
+ const id=state.document.activePageId,nodeId=state.selection.primaryId;
+ const timeline={...defaultMotionKeyframes(),trigger:'in-view-replay',easing:'custom',curve:{x1:.2,y1:.3,x2:.7,y2:.9}};
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId,device:'desktop',value:timeline}});
+ const check=(edit,expected)=>{
+  const doc=structuredClone(state.document),value=doc.pages[id].nodes[nodeId].metadata.motionKeyframes.desktop;edit(value);
+  const before=structuredClone(doc);assert.equal(validateDraftStructure(doc,id),expected);assert.equal(validatePublishDocument(doc,id),expected);assert.deepEqual(doc,before);
+ };
+ check(()=>{},null);
+ for(const edit of [t=>delete t.curve,t=>t.curve.x1=-1,t=>t.curve.y2=2,t=>t.curve.x2='0.5)',t=>t.curve.raw='script',t=>t.easing='linear',t=>t.replayCount=9,t=>t.easing='steps(100)'])check(edit,'INVALID_MOTION_KEYFRAMES');
+});

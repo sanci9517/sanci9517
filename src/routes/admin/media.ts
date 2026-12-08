@@ -2,6 +2,7 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
+import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
@@ -11,7 +12,7 @@ import { isLeafType } from "../../../public/editor-v2/core/schema.js";
 import { isStructuredType, normalizeElementContent } from "../../../public/editor-v2/core/element-content.js";
 import { prepareRetentionRequest, prepareRetentionCancellation } from "../../core/media-retention-request.js";
 import { retentionQueries } from "../../core/media-retention-queries.js";
-import { mediaReferenceSql } from "../../core/media-reference-sql.js";
+import { mediaReferenceSql, mediaLibraryReferenceSql, mediaLibraryArchiveGuard } from "../../core/media-reference-sql.js";
 import { SCHEDULE_ARTWORK_ARCHIVE_GUARD,SCHEDULE_ARTWORK_ASSET_MATCH,SCHEDULE_ARTWORK_MALFORMED_PRESENT } from "../../core/schedule-artwork.ts";
 
 // Keep playable uploads inside the existing low-cost, application-level cap.
@@ -484,7 +485,53 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
   return references;
 }
 
-async function mediaUsage(request: Request, env: Env, siteId: string, assetId: string): Promise<Response> {
+type PageUsageReference = { pageId: string; pageTitle: string; slug: string; archived: boolean; source: "draft" | "published" | "revision"; version?: number; nodeId: string; nodeName: string; path: string };
+type LibraryUsageReference = { source: "template" | "component" | "component-revision"; libraryId: string; libraryName: string; version: number; archived: boolean; candidate: true } | { source: "protected-library"; candidate: true };
+type LibraryUsageRow = { id: string; name: string; revision: number; archived_at: string | null; valid: number };
+
+/** Read metadata only, never return any library snapshot bytes. Candidate
+ * matching deliberately mirrors the atomic archive/retention guards, including
+ * malformed snapshots and references in historical/archived library records.
+ * Private templates owned by another user yield a single generic blocker:
+ * neither identity, name, revision, number nor snapshot path is disclosed. */
+async function libraryUsage(env: Env, siteId: string, userId: string, assetId: string, fence: EditorLibrarySessionFence): Promise<{references:LibraryUsageReference[];complete:boolean}> {
+  const references:LibraryUsageReference[]=[];
+  let complete=true;
+  try {
+    const [templates, components, history, privateTemplate] = await Promise.all([
+      env.DB.prepare(`SELECT t.id,t.name,t.revision,t.archived_at,json_valid(t.template_json) AS valid FROM editor_templates t
+        WHERE t.site_id=? AND (t.visibility_scope='site' OR t.owner_user_id=?) AND ${mediaLibraryReferenceSql('t.template_json','?')} AND ${fence.sql}
+        ORDER BY t.id LIMIT ${MAX_USAGE_REFERENCES+1}`).bind(siteId,userId,assetId,assetId,...fence.args).all<LibraryUsageRow>(),
+      env.DB.prepare(`SELECT c.id,c.name,c.revision,c.archived_at,json_valid(c.component_json) AS valid FROM editor_components c
+        WHERE c.site_id=? AND ${mediaLibraryReferenceSql('c.component_json','?')} AND ${fence.sql}
+        ORDER BY c.id LIMIT ${MAX_USAGE_REFERENCES+1}`).bind(siteId,assetId,assetId,...fence.args).all<LibraryUsageRow>(),
+      env.DB.prepare(`SELECT h.component_id AS id,h.name,h.revision,h.archived_at,json_valid(h.snapshot_json) AS valid FROM editor_component_revisions h
+        WHERE h.site_id=? AND ${mediaLibraryReferenceSql('h.snapshot_json','?')} AND ${fence.sql}
+        ORDER BY h.component_id,h.revision DESC LIMIT ${MAX_USAGE_REFERENCES+1}`).bind(siteId,assetId,assetId,...fence.args).all<LibraryUsageRow>(),
+      env.DB.prepare(`SELECT 1 AS present FROM editor_templates t
+        WHERE t.site_id=? AND t.visibility_scope='user' AND t.owner_user_id<>? AND ${mediaLibraryReferenceSql('t.template_json','?')} AND ${fence.sql}
+        LIMIT 1`).bind(siteId,userId,assetId,assetId,...fence.args).first<{present:number}>()
+    ]);
+    // Put the opaque dependency first; excess visible rows never turn it into
+    // a misleading "unused" result. Do not fetch private records to count them.
+    if(privateTemplate?.present===1)references.push({source:"protected-library",candidate:true});
+    const groups = [["template",templates.results],["component",components.results],["component-revision",history.results]] as const;
+    for (const [source,rows] of groups) for(const row of rows){
+      if(references.length>=MAX_USAGE_REFERENCES){complete=false;break;}
+      if(row.valid!==1)complete=false;
+      references.push({source,libraryId:row.id,libraryName:row.name.slice(0,160),version:row.revision,archived:Boolean(row.archived_at),candidate:true});
+    }
+  } catch {
+    // Do not guess absence from a missing/partially installed library schema
+    // or a failed query. This also blocks archive and retention preflights.
+    complete=false;
+  }
+  return {references,complete};
+}
+
+async function mediaUsage(request: Request, env: Env, siteId: string, assetId: string, userId: string): Promise<Response> {
+  const fence=await editorLibrarySessionFence(request,env,siteId,userId);
+  if(fence instanceof Response)return fence;
   const allowedOrigins = await mediaUrlOrigins(env, siteId, new URL(request.url).origin);
   if (!allowedOrigins) return error("MEDIA_USAGE_INCOMPLETE", 409);
   const asset = await env.DB.prepare("SELECT id FROM media WHERE id=? AND site_id=? LIMIT 1").bind(assetId, siteId).first<{ id: string }>();
@@ -495,7 +542,7 @@ async function mediaUsage(request: Request, env: Env, siteId: string, assetId: s
   const revisions = await env.DB.prepare(
     `SELECT p.id AS page_id,p.title,p.slug,p.archived_at,er.version,er.document_json FROM editor_revisions er JOIN pages p ON p.id=er.page_id WHERE p.site_id=? AND ${mediaReferenceSql("er.document_json","?")} ORDER BY er.version DESC,er.id DESC LIMIT ${MAX_USAGE_SNAPSHOTS + 1}`
   ).bind(siteId, assetId, assetId).all<{ page_id: string; title: string; slug: string; archived_at: string | null; version: number; document_json: string }>();
-  const references: { pageId: string; pageTitle: string; slug: string; archived: boolean; source: "draft" | "published" | "revision"; version?: number; nodeId: string; nodeName: string; path: string }[] = [];
+  const references: (PageUsageReference | LibraryUsageReference)[] = [];
   let complete = pages.results.length <= MAX_USAGE_SNAPSHOTS && revisions.results.length <= MAX_USAGE_SNAPSHOTS;
   const scan: AssetReferenceScanStatus = { complete: true, visited: 0 };
   const add = (json: string | null, page: { id: string; title: string; slug: string; archived_at: string | null }, source: "draft" | "published" | "revision", version?: number) => {
@@ -534,6 +581,14 @@ async function mediaUsage(request: Request, env: Env, siteId: string, assetId: s
       slug:"schedule",archived:false,source:"published",nodeId:item.id,
       nodeName:"Adás borítóképe",path:"schedule_items.artwork"});
   }
+  const library=await libraryUsage(env,siteId,userId,assetId,fence);
+  const remaining=MAX_USAGE_REFERENCES-references.length;
+  references.push(...library.references.slice(0,remaining));
+  if(!library.complete || library.references.length>remaining)complete=false;
+  // Recheck the same exact session, membership and verified host before
+  // returning any private metadata after the asynchronous reads.
+  const denied=await fence.denial();
+  if(denied)return denied;
   return ok({ assetId, references, complete });
 }
 
@@ -663,8 +718,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     if (!/^[0-9a-f-]{36}$/.test(id) || url.searchParams.has("name")) return error("INVALID_RETENTION_REQUEST",400);
     const asset=await env.DB.prepare("SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1").bind(id,siteId).first<MediaRow>();
     if (!asset) return error("MEDIA_NOT_FOUND",404);
-    const report=await mediaUsage(request,env,siteId,id);
-    if (!report.ok) return error("MEDIA_USAGE_INCOMPLETE",409);
+    const report=await mediaUsage(request,env,siteId,id,grant.id);
+    if (!report.ok) return report.status===401||report.status===403?report:error("MEDIA_USAGE_INCOMPLETE",409);
     const usage=(await report.json() as {data?:{complete?:boolean;references?:unknown[]}}).data;
     let objectPresent:boolean; try { objectPresent=Boolean(await env.MEDIA.head(asset.object_key)); } catch { return error("MEDIA_STORAGE_FAILED",503); }
     const prepared=await prepareRetentionRequest({asset,usage:{complete:usage?.complete===true,references:usage?.references||[]},objectPresent,now:new Date()});
@@ -673,8 +728,10 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const existing=await env.DB.prepare(retentionQueries.getByAsset).bind(id,siteId).first<{id:string;state:string;not_before:string}>();
       if (existing) return ok({id:existing.id,assetId:id,state:existing.state,notBefore:existing.not_before,created:false,permanentDeletionAuthorized:false});
       const requestId=crypto.randomUUID();
-      const saved=await env.DB.prepare(`${retentionQueries.request} AND ${writeFence.sql}`).bind(requestId,prepared.value.notBefore,id,siteId,...writeFence.args).run();
-      if (Number(saved.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("RETENTION_PRECONDITION_CHANGED",409);}
+      const libraryFence=await editorLibrarySessionFence(request,env,siteId,grant.id);
+      if(libraryFence instanceof Response)return libraryFence;
+      const saved=await env.DB.prepare(`${retentionQueries.request} AND ${libraryFence.sql}`).bind(requestId,prepared.value.notBefore,id,siteId,...libraryFence.args).run();
+      if (Number(saved.meta?.changes??0)!==1) {const denied=await libraryFence.denial();if(denied)return denied;return error("RETENTION_PRECONDITION_CHANGED",409);}
       return Response.json({ok:true,data:{id:requestId,assetId:id,state:"requested",notBefore:prepared.value.notBefore,created:true,permanentDeletionAuthorized:false}},{status:201,headers:{"Cache-Control":"no-store"}});
     } catch { return error("RETENTION_MIGRATION_NOT_ACTIVE",503); }
   }
@@ -750,8 +807,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
     ).bind(id,siteId).first<MediaRow>();
     if(!existing) return error("MEDIA_NOT_FOUND",404);
-    const report=await mediaUsage(request,env,siteId,id);
-    if(!report.ok) return error("MEDIA_USAGE_INCOMPLETE",409);
+    const report=await mediaUsage(request,env,siteId,id,grant.id);
+    if(!report.ok) return report.status===401||report.status===403?report:error("MEDIA_USAGE_INCOMPLETE",409);
     const payload=await report.json() as {data?:{complete?:boolean;references?:unknown[]}};
     const complete=payload.data?.complete===true;
     const references=payload.data?.references || [];
@@ -769,6 +826,9 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       retentionMigrationActive=true;
       if (row) existingRetentionRequest={id:row.id,state:row.state,notBefore:row.not_before};
     } catch { /* Unavailable or incompatible schema: keep request creation disabled. */ }
+    const libraryFence=await editorLibrarySessionFence(request,env,siteId,grant.id);
+    if(libraryFence instanceof Response)return libraryFence;
+    const denied=await libraryFence.denial();if(denied)return denied;
     return ok({
       assetId:id,archived:Boolean(existing.archived_at),objectPresent,
       references:references.length,usageComplete:complete,
@@ -867,8 +927,9 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       });
     }
     if (usageId !== null) {
-      if (id !== null || !/^[0-9a-f-]{36}$/.test(usageId)) return error("MEDIA_NOT_FOUND", 404);
-      return mediaUsage(request, env, siteId, usageId);
+      if (id !== null || url.searchParams.getAll("usage").length!==1 || !MEDIA_ASSET_ID.test(usageId)) return error("MEDIA_NOT_FOUND", 404);
+      if(request.headers.get("Sec-Fetch-Site")==="cross-site" || request.headers.get("Origin") && request.headers.get("Origin")!==url.origin)return error("INVALID_ORIGIN",403);
+      return mediaUsage(request, env, siteId, usageId.toLowerCase(), grant.id);
     }
     if (!id) {
       for(const key of ["collectionId","folderId","tagId"]){
@@ -1005,19 +1066,23 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       if (!existing) return error('MEDIA_NOT_FOUND',404);
       if (Boolean(existing.archived_at)===archived) return ok({id,archived,changed:false});
       if (archived) {
-        const report=await mediaUsage(request,env,siteId,id);
-        if (!report.ok) return error('MEDIA_USAGE_INCOMPLETE',409);
+        const report=await mediaUsage(request,env,siteId,id,grant.id);
+        if (!report.ok) return report.status===401||report.status===403?report:error('MEDIA_USAGE_INCOMPLETE',409);
         const data=await report.json() as {data?:{complete?:boolean;references?:unknown[]}};
         if (!data.data?.complete) return error('MEDIA_USAGE_INCOMPLETE',409);
         if (data.data.references?.length) return error('MEDIA_ASSET_IN_USE',409);
-        // Atomic predicate prevents archiving an asset referenced by an
-        // existing draft, live snapshot, archived page or editor revision.
-        const changed=await env.DB.prepare(
+        // Atomic predicates cover both page and library snapshots, including
+        // private/archived templates and historical component revisions.
+        const libraryFence=await editorLibrarySessionFence(request,env,siteId,grant.id);
+        if(libraryFence instanceof Response)return libraryFence;
+        let changed;
+        try { changed=await env.DB.prepare(
           "UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS NULL "+
           "AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.site_id=? AND ("+mediaReferenceSql("p.content_json","?")+" OR "+mediaReferenceSql("p.published_content_json","?")+")) "+
-          "AND NOT EXISTS (SELECT 1 FROM editor_revisions er JOIN pages p ON p.id=er.page_id WHERE p.site_id=? AND "+mediaReferenceSql("er.document_json","?")+")"+SCHEDULE_ARTWORK_ARCHIVE_GUARD+` AND ${writeFence.sql}`
-        ).bind(id,siteId,siteId,id,id,id,id,siteId,id,id,...writeFence.args).run();
-        if (Number(changed.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('MEDIA_ASSET_IN_USE',409);}
+          "AND NOT EXISTS (SELECT 1 FROM editor_revisions er JOIN pages p ON p.id=er.page_id WHERE p.site_id=? AND "+mediaReferenceSql("er.document_json","?")+")"+SCHEDULE_ARTWORK_ARCHIVE_GUARD+mediaLibraryArchiveGuard('media')+` AND ${libraryFence.sql}`
+        ).bind(id,siteId,siteId,id,id,id,id,siteId,id,id,...libraryFence.args).run(); }
+        catch {return error('MEDIA_USAGE_INCOMPLETE',409);}
+        if (Number(changed.meta?.changes??0)!==1) {const denied=await libraryFence.denial();if(denied)return denied;return error('MEDIA_ASSET_IN_USE',409);}
       } else {
         let present:unknown;
         try { present=await env.MEDIA.get(existing.object_key); }
