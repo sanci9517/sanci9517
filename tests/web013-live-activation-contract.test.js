@@ -45,7 +45,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0068");
+  assert.equal(latestManualMigration, "0069");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_READ_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY,"enabled");
@@ -75,7 +75,10 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const reconnectName="0067_twitch_managed_registration_reconnect_recovery.sql",reconnectPath="scripts/pending/"+reconnectName;
   assert.deepEqual(manual.find(e=>e.name===reconnectName),{name:reconnectName,path:reconnectPath,sha256:createHash("sha256").update(read("../"+reconnectPath)).digest("hex")});
   const globalBudgetName="0068_twitch_managed_global_send_budget.sql",globalBudgetPath="scripts/pending/"+globalBudgetName;
-  assert.deepEqual(manual.at(-1),{name:globalBudgetName,path:globalBudgetPath,sha256:createHash("sha256").update(read("../"+globalBudgetPath)).digest("hex")});
+  assert.deepEqual(manual.find(e=>e.name===globalBudgetName),{name:globalBudgetName,path:globalBudgetPath,sha256:createHash("sha256").update(read("../"+globalBudgetPath)).digest("hex")});
+  const repairName="0069_twitch_managed_operator_same_epoch_refresh.sql",repairPath="scripts/pending/"+repairName;
+  assert.deepEqual(manual.at(-1),{name:repairName,path:repairPath,sha256:createHash("sha256").update(read("../"+repairPath)).digest("hex")});
+  assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(repairName),false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(globalBudgetName),false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(reconnectName),false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(loyaltyName),false);

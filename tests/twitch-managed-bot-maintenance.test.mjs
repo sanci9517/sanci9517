@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
-import {prepareInitialManagedBotGrant,maintainStoredManagedBotGrant,inspectStoredManagedBotGrant,verifyStoredManagedBotGrant,MANAGED_REFRESH_QUARANTINE_MS} from "../src/core/twitch-managed-bot-renewal.ts";
+import {prepareInitialManagedBotGrant,renewManagedBotGrantAfter401,maintainStoredManagedBotGrant,inspectStoredManagedBotGrant,verifyStoredManagedBotGrant,MANAGED_REFRESH_QUARANTINE_MS} from "../src/core/twitch-managed-bot-renewal.ts";
 const migration=readFileSync(new URL("../scripts/pending/0055_twitch_managed_bot_operator_grant.sql",import.meta.url),"utf8");
+const legacySchema=readFileSync(new URL("../tests/fixtures/managed-operator-legacy-trigger-observed.sql",import.meta.url),"utf8");
+const repairSchema=readFileSync(new URL("../scripts/pending/0069_twitch_managed_operator_same_epoch_refresh.sql",import.meta.url),"utf8");
 const env={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1"};
 const now=Date.parse("2030-01-01T00:00:00Z");
 const due=now+3600000,early=due-300000;
@@ -20,8 +22,10 @@ function provider(onGet=()=>Response.json(validation),onPost=()=>Response.json(r
   };
   return {fetcher,calls};
 }
-async function setup(){
+async function setup(schema="repaired"){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(migration);
+  if(schema!=="fresh")sqlite.exec(legacySchema);
+  if(schema!=="legacy")sqlite.exec(repairSchema);
   const db={prepare(sql){
     const statement=sqlite.prepare(sql);
     const query=args=>({first:async()=>statement.get(...args)??null,run:async()=>({success:true,meta:{changes:Number(statement.run(...args).changes)}})});
@@ -195,4 +199,66 @@ test("legacy refreshing row is not automatically abandoned merely because the ac
   const p=provider();
   assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,now+86400000)).code,"operator_recovery_required");
   assert.deepEqual({...await store.read()},{...claim});assert.deepEqual(p.calls,[]);
+});
+
+test("observed legacy production guard reproduces failed renewal and quarantine; never retries rotated token",async()=>{
+  const {sqlite,store}=await setup("legacy");
+  const p=provider(auth=>auth==="OAuth old_access"?new Response("expired",{status:401}):Response.json(validation));
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due)).code,"storage_uncertain");
+  assert.deepEqual(p.calls.map(c=>c.method),["GET","POST","GET"]);
+  const claimed=await store.read();assert.equal(claimed.status,"refreshing");
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+MANAGED_REFRESH_QUARANTINE_MS)).code,"operator_recovery_required");
+  assert.equal((await store.read()).status,"uncertain");
+  const before=await store.read();sqlite.exec(repairSchema);sqlite.exec(repairSchema);
+  assert.deepEqual(await store.read(),before);
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+86400000)).code,"operator_recovery_required");
+  assert.equal(p.calls.filter(c=>c.method==="POST").length,1);
+  sqlite.close();
+});
+
+test("repaired database preserves existing grant/history and blocks invalid same-epoch resurrection and rollback",async()=>{
+  const {sqlite,store}=await setup("legacy");
+  // Produce history via the actual legacy trusted refresh path and guard.
+  assert.equal((await renewManagedBotGrantAfter401(env,store,1,provider().fetcher,now+1000)).code,"renewed");
+  const original=await store.read();
+  assert.equal(original.generation,2);
+  const oldHistory=sqlite.prepare("SELECT * FROM twitch_managed_operator_refresh_continuity").all();
+  sqlite.exec(repairSchema);sqlite.exec(repairSchema);
+  assert.deepEqual(await store.read(),original);
+  assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_operator_refresh_continuity").all(),oldHistory);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE name='twitch_managed_operator_refresh_continuity_transition'").get().n,0);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE name='twitch_managed_operator_refresh_continuity_transition_v2'").get().n,1);
+  const p=provider(auth=>auth==="OAuth new_access"?new Response("401",{status:401}):Response.json(validation),()=>Response.json({...refresh,access_token:"newer_access",refresh_token:"newer_refresh"}));
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,original.nextValidationDueAt)).code,"renewed");
+  assert.equal((await store.read()).generation,original.generation);
+  assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_operator_refresh_continuity").all(),oldHistory);
+  const change=(sql)=>assert.throws(()=>sqlite.exec(sql),/invalid_managed_operator|immutable_managed_operator/);
+  sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET status='uncertain'");
+  change("UPDATE twitch_managed_bot_operator_grant SET status='ready',revision=revision+1,verified_at=verified_at+1000,expires_at=expires_at+1000,next_validation_due_at=next_validation_due_at+1000,ciphertext='fake'");
+  change("UPDATE twitch_managed_bot_operator_grant SET generation=1,revision=revision+1,status='ready'");
+  change("UPDATE twitch_managed_operator_refresh_continuity SET start_generation=1");
+  change("DELETE FROM twitch_managed_operator_refresh_continuity");
+  change("INSERT INTO twitch_managed_operator_refresh_continuity VALUES(3,2,1,6,7,'testclient','1234567',9999999999999)");
+  change("DELETE FROM twitch_managed_bot_operator_grant");
+  sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET status='refreshing'");
+  for(const sql of [
+    "UPDATE twitch_managed_bot_operator_grant SET status='ready'",
+    "UPDATE twitch_managed_bot_operator_grant SET status='ready',revision=revision+1,client_id='other',verified_at=verified_at+1000,expires_at=expires_at+1000,next_validation_due_at=next_validation_due_at+1000,ciphertext='fake'",
+    "UPDATE twitch_managed_bot_operator_grant SET status='ready',revision=revision+1,verified_at=verified_at+1000,expires_at=expires_at+1000,next_validation_due_at=next_validation_due_at+1000"
+  ]) change(sql);
+  assert.equal((await store.read()).status,"refreshing");
+  assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_operator_refresh_continuity").all(),oldHistory);
+  sqlite.close();
+});
+
+test("fresh repair schema also preserves legacy generation-advancing transition contract",async()=>{
+  const {sqlite,store}=await setup("fresh");
+  const original=await store.read();
+  sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET status='refreshing',revision=revision+1");
+  sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET status='ready',generation=generation+1,revision=revision+1,verified_at=verified_at+1000,expires_at=expires_at+1000,next_validation_due_at=next_validation_due_at+1000,ciphertext='replacement'");
+  const updated=await store.read();
+  assert.equal(updated.generation,original.generation+1);
+  const history=sqlite.prepare("SELECT current_generation,previous_generation,start_generation,locked_revision,completed_revision FROM twitch_managed_operator_refresh_continuity").get();
+  assert.deepEqual({...history},{current_generation:2,previous_generation:1,start_generation:1,locked_revision:2,completed_revision:3});
+  sqlite.close();
 });

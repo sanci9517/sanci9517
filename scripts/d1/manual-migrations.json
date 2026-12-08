@@ -183,5 +183,10 @@
     "name": "0068_twitch_managed_global_send_budget.sql",
     "path": "scripts/pending/0068_twitch_managed_global_send_budget.sql",
     "sha256": "b7b39a3ea200c32fc90e2567cad5db9b668597efa352d2774839d893ad67fa65"
+  },
+  {
+    "name": "0069_twitch_managed_operator_same_epoch_refresh.sql",
+    "path": "scripts/pending/0069_twitch_managed_operator_same_epoch_refresh.sql",
+    "sha256": "6fe2acf67716938b5c9c859d76aa86b64dfcb27f3322cf5502d77228ed0c47e6"
   }
 ]

@@ -178,7 +178,18 @@ if(globalBudgetApplied){
  if(candidateManifest.some(e=>e.name===globalBudgetMigration.name)||JSON.stringify(manualManifest.find(e=>e.name===globalBudgetMigration.name))!==JSON.stringify(globalBudgetMigration))throw new Error("0068 applied ledger mismatch");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===globalBudgetMigration.name))!==JSON.stringify(globalBudgetMigration))throw new Error("0068 must remain review-only until verified manual apply");
 if(/"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY"\s*:\s*"enabled"/u.test(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"))&&!globalBudgetApplied)throw new Error("0068 must be verified before tenant runtime admission");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[])];
+// 0069 is a targeted repair of the observed incompatible 0062 trigger, not a
+// rewrite of its missing historical migration. New guard precedes exact old
+// guard retirement; no table/row destruction or automatic migration replay.
+const operatorRefreshRepair={"name": "0069_twitch_managed_operator_same_epoch_refresh.sql", "path": "scripts/pending/0069_twitch_managed_operator_same_epoch_refresh.sql", "sha256": "6fe2acf67716938b5c9c859d76aa86b64dfcb27f3322cf5502d77228ed0c47e6"};
+const repairSql=readFileSync(resolve(root,operatorRefreshRepair.path));
+if(createHash("sha256").update(repairSql).digest("hex")!==operatorRefreshRepair.sha256||migrations.includes(operatorRefreshRepair.name))throw new Error("0069 exact hash or migration isolation mismatch");
+const refreshRepairApplied=manualManifest.some(e=>e.name===operatorRefreshRepair.name);
+if(refreshRepairApplied){
+ expectedNames.push(operatorRefreshRepair.name);expectedPaths.set(operatorRefreshRepair.name,operatorRefreshRepair.path);
+ if(candidateManifest.some(e=>e.name===operatorRefreshRepair.name)||JSON.stringify(manualManifest.find(e=>e.name===operatorRefreshRepair.name))!==JSON.stringify(operatorRefreshRepair))throw new Error("0069 applied ledger mismatch");
+}else if(JSON.stringify(candidateManifest.find(e=>e.name===operatorRefreshRepair.name))!==JSON.stringify(operatorRefreshRepair))throw new Error("0069 must remain review-only until verified targeted manual repair");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -210,7 +221,7 @@ for (const entry of manualManifest) {
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
 if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0068 and other reviewed schema changes must never auto-replay from deploy:safe.");
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0069 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -313,7 +324,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0068 stay hash-pinned and outside automatic replay. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0069 stay hash-pinned and outside automatic replay. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

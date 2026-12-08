@@ -33,7 +33,9 @@ function dbFixture(t,{apply=true}={}){
  // including all recovery and timer triggers (not hand-written mock tables).
  for(const file of readdirSync(new URL("../migrations/",import.meta.url)).filter(s=>s.endsWith(".sql")).sort())
   db.exec("BEGIN;"+read("migrations/"+file)+";COMMIT;");
- const prior=JSON.parse(read("scripts/d1/manual-migrations.json")).filter(e=>e.path!==path);
+ const manifest=JSON.parse(read("scripts/d1/manual-migrations.json"));
+ const migrationIndex=manifest.findIndex(e=>e.path===path);assert.ok(migrationIndex>0);
+ const prior=manifest.slice(0,migrationIndex);
  assert.equal(prior.at(-1).name,"0067_twitch_managed_registration_reconnect_recovery.sql");
  for(const entry of prior)db.exec("BEGIN;"+read(entry.path)+";COMMIT;");
  db.prepare("INSERT INTO sites(id,slug,name) VALUES(?,?,?)").run(b.id,b.id,b.id);

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208082059-7d88980f",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T08:20:59.012Z",
+  "finished_at": "2026-12-08T08:28:32.895Z",
+  "wall_seconds": 454,
+  "paused_seconds": 0,
+  "measured_seconds": 454,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Éles D1 bot tokenmegújítási trigger javítása; 653 regresszió PASS; Twitch újrahitelesítés és élő megújulás ellenőrzése függőben.",
+  "evidence": [
+    "docs/evidence/2026-12-08-managed-operator-renewal-production-repair.md"
+  ],
+  "checks": "653/653 server tests; typecheck; migration gate; production schema and health",
+  "started_revision": "7000c4e29d0caef3ab14b1c8c360c42776973725",
+  "finished_revision": "c01dda2f6cf33722b74d01896f8c359b18676a5e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
