@@ -12,7 +12,7 @@ import { validateInspectorStyleContract } from '../core/inspector-style-contract
 import { normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS } from '../core/property-values.js?v=20261205-studio-tools-v1';
 import { updateRichTextInlineLink, updateRichTextInlineMark, readRichTextLinkTarget, readRichTextLinkHref, validatedLinkHref } from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 import { normalizeRichText } from '../core/schema.js?v=20261202-editor-advanced-v1';
-import { spliceRichTextInlineRuns } from '../core/richtext-paste.js?v=20261208-editor-d-deep-v1';
+import { spliceRichTextInlineRuns } from '../core/richtext-paste.js?v=20261208-editor-d-deep-v2';
 import { setBlockType,transformRichTextBlockTypes,normalizeRichTextCssColor } from '../core/richtext-engine.js?v=20261202-editor-advanced-v1';
 import { ELEMENT_CAPABILITIES, getElementCapability } from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import { TYPOGRAPHY_PRESETS, typographyPresetPatch } from '../core/typography-presets.js';

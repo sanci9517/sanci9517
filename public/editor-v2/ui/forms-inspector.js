@@ -1,4 +1,4 @@
-import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-deep-v1";
+import {MULTIPLE_FORM_CONDITIONS_SCHEMA_VERSION,MAX_FORM_CONDITION_RULES,getFormConditionError,hasFormCondition,formConditionRules,validFormConditionSource as validConditionSource,validFormConditionValue as validConditionValue,formFieldDependsOn,clearFormFieldCondition,remapFormFieldConditions,evaluateFormFieldVisibility} from "../core/form-conditions.js?v=20261208-editor-d-deep-v2";
 export {getFormConditionError};
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
@@ -1345,7 +1345,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       const label = String(field.label || "Mező");
       const wrapper = document.createElement("div"); wrapper.className = "form-inspector-preview-field";
     const conditionRules = formConditionRules(field);
-    const conditionLabel = hasFormCondition(field) ? ` · Csak akkor jelenik meg (${field.conditionGroup?.mode === "any" ? "bármelyik" : "mind"}): ${conditionRules.map(rule => `${String(previewFields.find(candidate => candidate?.id === rule?.fieldId)?.label || rule?.fieldId || "?")} = ${String(rule?.equals)}`).join(" · ")} · Kezdetben ${evaluateFormFieldVisibility(selected.definition,field,source=>source.defaultValue)?"látható":"rejtett"}` : "";
+    const conditionLabel = hasFormCondition(field) ? ` · Csak akkor jelenik meg${field.conditionGroup ? ` (${field.conditionGroup.mode === "any" ? "bármelyik" : "mind"})` : ""}: ${conditionRules.map(rule => `${String(previewFields.find(candidate => candidate?.id === rule?.fieldId)?.label || rule?.fieldId || "?")} = ${String(rule?.equals)}`).join(" · ")} · Kezdetben ${evaluateFormFieldVisibility(selected.definition,field,source=>source.defaultValue)?"látható":"rejtett"}` : "";
     const minLengthLabel = Number.isInteger(field.minLength) ? ` · Minimum ${field.minLength} karakter` : "";
     const caption = document.createElement("span"); caption.textContent = `${label}${field.required === true ? " · Kötelező" : ""}${minLengthLabel}${conditionLabel}`;
       wrapper.append(caption);

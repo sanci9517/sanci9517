@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261208-editor-d-deep-v1';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261208-editor-d-deep-v2';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

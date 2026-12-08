@@ -1,5 +1,5 @@
-import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261208-editor-d-deep-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-deep-v1';
+import { listProperties, STRICT_DESIGN_STYLE_KEYS, isAllowlistedDesignControlStyle } from './property-registry.js?v=20261208-editor-d-deep-v2';
+import { normalizeInspectorValue } from './property-values.js?v=20261208-editor-d-deep-v2';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

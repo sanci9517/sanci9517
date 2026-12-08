@@ -5,7 +5,7 @@
 import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS} from './schedule-schema.js?v=20261205-runtime-parity-v1';
 import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1';
 import {scheduleStartEpoch} from './schedule-time.js';
-import {safePublishedMediaUrl} from './element-content.js?v=20261208-editor-d-deep-v1';
+import {safePublishedMediaUrl} from './element-content.js?v=20261208-editor-d-deep-v2';
 
 export const DOMAIN_BLOCK_SOURCES=Object.freeze({
   schedule:Object.freeze({owner:'SCHEDULE',source:'schedule_items',version:1,endpoint:'/api/public/schedule',readPolicy:'visible-public-projection',canvas:'explicit-read'}),

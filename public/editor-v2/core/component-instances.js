@@ -4,25 +4,25 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-deep-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-deep-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-deep-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-deep-v2';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-deep-v2';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-deep-v2';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-deep-v2';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-deep-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-deep-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-deep-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-deep-v2';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-deep-v2';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-deep-v2';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-deep-v1';
+import {normalizeFormAppearance} from './form-appearance.js?v=20261208-editor-d-deep-v2';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-deep-v1';
+import {normalizeCardContent} from './card-content.js?v=20261208-editor-d-deep-v2';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-deep-v1';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-deep-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-deep-v2';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-deep-v2';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-deep-v2';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-deep-v2';
 import {MAX_PAGE_NODE_COUNT,MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
