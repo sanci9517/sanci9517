@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208184719-deb5a230",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T18:47:19.384Z",
+  "finished_at": "2026-12-08T19:10:10.773Z",
+  "wall_seconds": 1371,
+  "paused_seconds": 0,
+  "measured_seconds": 1371,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Six parallel INT-011 tenant control, portable V2, queue authoring, suspicious moderation, native API and 0074 correlation blocks; scoped source/test PASS, corrected Chromium + Worker D1 CI and production smoke PASS; global live acceptance remains open.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-tenant-controls-portable-v2.md"
+  ],
+  "checks": "integrated local suites, canonical plan, typecheck, migration gate, GitHub Twitch CI 48137869464, Cloudflare 100% corrected release, read-only DB integrity",
+  "started_revision": "626287ad271701acb7d45406fac0f505dce8d934",
+  "finished_revision": "5b29394df9ad35c738dd5b8cf039f5a0a9be39bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
