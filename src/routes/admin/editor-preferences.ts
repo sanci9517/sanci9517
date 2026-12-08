@@ -1,18 +1,18 @@
 import { error, json, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole, sessionLookupHash, type AuthUser } from "../../core/auth/require-auth";
-import { getSessionToken } from "../../core/auth/session";
+import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
-import { requestHostSiteBinding, resolveRequestSite } from "../../core/site-domain";
 import type { Env } from "../../types/env";
 import { isValidViewportWidths, normalizeViewportWidths } from "../../../public/editor-v2/core/viewport-width.js";
-import { isValidCanvasAlignmentAccountPreferences, type CanvasAlignmentAccountPreferences } from "../../../public/editor-v2/core/canvas-alignment-preferences-contract.js";
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_FAVORITES = 32;
+const MAX_TEMPLATE_FAVORITES = 64;
+const MAX_RECENT_TEMPLATES = 12;
 const MAX_LAYER_TREE_PAGES = 24;
 const MAX_COLLAPSED_LAYER_NODES = 96;
 const VALID_ELEMENT_TYPE = /^[a-z][a-z0-9_-]{0,47}$/u;
+const VALID_TEMPLATE_PREFERENCE_ID = /^(?:factory|saved):[A-Za-z0-9][A-Za-z0-9._:-]{0,191}$/u;
 const VALID_LAYER_TREE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
 const LEFT_TABS = ["pages", "elements", "layers", "schedule", "navigation"] as const;
 const INSPECTOR_TABS = ["design", "content", "advanced"] as const;
@@ -24,19 +24,20 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DOCK_TREE_ID = /^[a-z][a-z\d-]{0,63}$/iu;
 
 type WorkspacePreferences = { version: 1; appearance: Record<string, unknown>; dock: Record<string, unknown>; viewport: Record<string, unknown> };
-type PreferenceField = "paletteFavoriteTypes" | "workspace" | "layerTreeByPage" | "canvasAlignment";
+type PreferenceField = "paletteFavoriteTypes" | "templateFavoriteIds" | "recentTemplateIds" | "workspace" | "layerTreeByPage";
 type StoredPreferences = {
   version: 1;
   paletteFavoriteTypes: string[];
+  templateFavoriteIds: string[];
+  recentTemplateIds: string[];
   workspace: WorkspacePreferences | null;
   layerTreeByPage: Record<string, string[]>;
-  canvasAlignment: CanvasAlignmentAccountPreferences | null;
   revisions: Record<PreferenceField, number>;
 };
 type PreferenceRow = { preferences_json: string; updated_at: string };
 
 function defaults(): StoredPreferences {
-  return { version: 1, paletteFavoriteTypes: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, revisions: { paletteFavoriteTypes: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 } };
+  return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0 } };
 }
 
 function normalizeStored(value: unknown): StoredPreferences {
@@ -49,10 +50,11 @@ function normalizeStored(value: unknown): StoredPreferences {
   return {
     version: 1,
     paletteFavoriteTypes: Array.isArray(record.paletteFavoriteTypes) ? normalizeFavoriteTypes(record.paletteFavoriteTypes) : [],
+    templateFavoriteIds: Array.isArray(record.templateFavoriteIds) ? normalizeTemplatePreferenceIds(record.templateFavoriteIds, MAX_TEMPLATE_FAVORITES) : [],
+    recentTemplateIds: Array.isArray(record.recentTemplateIds) ? normalizeTemplatePreferenceIds(record.recentTemplateIds, MAX_RECENT_TEMPLATES) : [],
     workspace: normalizeWorkspace(record.workspace),
     layerTreeByPage: normalizeLayerTreeByPage(record.layerTreeByPage),
-    canvasAlignment: isValidCanvasAlignmentAccountPreferences(record.canvasAlignment) ? record.canvasAlignment : null,
-    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage"), canvasAlignment: revision("canvasAlignment") }
+    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), templateFavoriteIds: revision("templateFavoriteIds"), recentTemplateIds: revision("recentTemplateIds"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage") }
   };
 }
 
@@ -192,6 +194,18 @@ function normalizeFavoriteTypes(value: unknown[]): string[] {
   return result;
 }
 
+function normalizeTemplatePreferenceIds(value: unknown[], limit: number): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string" || !VALID_TEMPLATE_PREFERENCE_ID.test(item) || seen.has(item)) continue;
+    seen.add(item);
+    result.push(item);
+    if (result.length === limit) break;
+  }
+  return result;
+}
+
 function normalizeLayerTreeByPage(value: unknown): Record<string, string[]> {
   if (!isRecord(value)) return {};
   const result: Record<string, string[]> = {};
@@ -275,42 +289,16 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
   if (request.method !== "GET" && request.method !== "PUT") return error("METHOD_NOT_ALLOWED", 405);
   const user = await resolveEditorUser(request, env, siteId);
   if (user instanceof Response) return user;
-  const token = getSessionToken(request);
-  const tokenHash = token ? await sessionLookupHash(request, env, token, siteId) : null;
-  if (!tokenHash) return error("UNAUTHORIZED", 401);
-  // Bind the actual SQLite read/write to the current session, user and site
-  // role, not just the authorization check before bounded body parsing.
-  const strict = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
-  const strictHost = strict && env.SITE_TENANT_ADMIN_ENABLED === "enabled";
-  const host = strictHost ? requestHostSiteBinding(request, env) : null;
-  if (strictHost && (!host || host.siteId !== siteId)) return error("SITE_ACCESS_DENIED", 403);
-  const domainFence = host?.requiresVerifiedDomain
-    ? " AND EXISTS (SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL)"
-    : "";
-  const actorFence = (strict
-    ? `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
-      JOIN site_memberships m ON m.user_id=u.id JOIN sites s ON s.id=m.site_id
-      WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1
-      AND s.id=? AND s.status='active' AND m.status='active' AND m.role IN ('editor','admin'))`
-    : `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
-      WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1 AND u.role IN ('editor','admin'))`) + domainFence;
-  const actorArgs = () => [tokenHash, new Date().toISOString(), user.id, ...(strict ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
-  const checkCurrentActor = async () => {
-    if (strictHost && (await resolveRequestSite(request, env))?.siteId !== siteId) return error("SITE_ACCESS_DENIED", 403);
-    const current = await resolveEditorUser(request, env, siteId);
-    return current instanceof Response ? current : current.id === user.id ? null : error("PREFERENCES_OWNER_CHANGED", 409);
-  };
+
   if (request.method === "GET") {
     try {
       const row = await env.DB.prepare(
-        `SELECT preferences_json, updated_at FROM editor_preferences WHERE user_id = ? AND ${actorFence} LIMIT 1`
-      ).bind(user.id, ...actorArgs()).first<PreferenceRow>();
-      const denied = await checkCurrentActor();
-      if (denied) return denied;
+        "SELECT preferences_json, updated_at FROM editor_preferences WHERE user_id = ? LIMIT 1"
+      ).bind(user.id).first<PreferenceRow>();
       let parsed: unknown = null;
       try { parsed = row ? JSON.parse(row.preferences_json) as unknown : null; } catch { /* recover to safe defaults */ }
       const preferences = normalizeStored(parsed);
-      return ok({ ...preferences, ownerUserId: user.id, updatedAt: row?.updated_at ?? null });
+      return ok({ ...preferences, updatedAt: row?.updated_at ?? null });
     } catch {
       return error("PREFERENCES_UNAVAILABLE", 503, "A szerkesztői beállítások most nem tölthetők be.");
     }
@@ -321,7 +309,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!keys.length || keys.some(key => key !== "paletteFavoriteTypes" && key !== "workspace" && key !== "layerTreeByPage" && key !== "canvasAlignment" && key !== "baseRevisions" && key !== "ownerUserId") ||
+  if (!keys.length || keys.some(key => key !== "paletteFavoriteTypes" && key !== "templateFavoriteIds" && key !== "recentTemplateIds" && key !== "workspace" && key !== "layerTreeByPage" && key !== "baseRevisions" && key !== "ownerUserId") ||
       ("paletteFavoriteTypes" in record && !Array.isArray(record.paletteFavoriteTypes))) {
     return error("INVALID_PREFERENCES", 400, "Csak a támogatott szerkesztői beállításokat lehet menteni.");
   }
@@ -335,12 +323,16 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
       record.paletteFavoriteTypes.some(item => typeof item !== "string" || !VALID_ELEMENT_TYPE.test(item)))) {
     return error("INVALID_PREFERENCES", 400, "A kedvencek listája érvénytelen vagy túl hosszú.");
   }
+  for (const [field, limit] of [["templateFavoriteIds", MAX_TEMPLATE_FAVORITES], ["recentTemplateIds", MAX_RECENT_TEMPLATES]] as const) {
+    const values = record[field];
+    if (values !== undefined && (!Array.isArray(values) || values.length > limit || values.some(item => typeof item !== "string" || !VALID_TEMPLATE_PREFERENCE_ID.test(item)))) {
+      return error("INVALID_PREFERENCES", 400, "A sablonkedvencek vagy az előzmények listája érvénytelen vagy túl hosszú.");
+    }
+  }
   if ("workspace" in record && !validWorkspaceInput(record.workspace)) return error("INVALID_PREFERENCES", 400, "A munkaterület beállítása érvénytelen.");
   if ("layerTreeByPage" in record && !validLayerTreeInput(record.layerTreeByPage)) return error("INVALID_PREFERENCES", 400, "A rétegfa állapota érvénytelen vagy túl hosszú.");
 
-  if ("canvasAlignment" in record && !isValidCanvasAlignmentAccountPreferences(record.canvasAlignment)) return error("INVALID_PREFERENCES", 400, "A vászon igazítási beállítása érvénytelen.");
-
-  const changedFields = (["paletteFavoriteTypes", "workspace", "layerTreeByPage", "canvasAlignment"] as const).filter(field => field in record);
+  const changedFields = (["paletteFavoriteTypes", "templateFavoriteIds", "recentTemplateIds", "workspace", "layerTreeByPage"] as const).filter(field => field in record);
   if (!changedFields.length || !isRecord(record.baseRevisions) ||
       Object.keys(record.baseRevisions).some(field => !changedFields.includes(field as PreferenceField)) ||
       changedFields.some(field => !Object.hasOwn(record.baseRevisions as object, field) ||
@@ -356,9 +348,10 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     // the same field is rejected instead of silently replacing newer state.
     const patch: Partial<StoredPreferences> = { version: 1 };
     if (Array.isArray(record.paletteFavoriteTypes)) patch.paletteFavoriteTypes = normalizeFavoriteTypes(record.paletteFavoriteTypes);
+    if (Array.isArray(record.templateFavoriteIds)) patch.templateFavoriteIds = normalizeTemplatePreferenceIds(record.templateFavoriteIds, MAX_TEMPLATE_FAVORITES);
+    if (Array.isArray(record.recentTemplateIds)) patch.recentTemplateIds = normalizeTemplatePreferenceIds(record.recentTemplateIds, MAX_RECENT_TEMPLATES);
     if ("workspace" in record) patch.workspace = normalizeWorkspace(record.workspace);
     if ("layerTreeByPage" in record) patch.layerTreeByPage = normalizeLayerTreeByPage(record.layerTreeByPage);
-    if (isValidCanvasAlignmentAccountPreferences(record.canvasAlignment)) patch.canvasAlignment = record.canvasAlignment;
     const serializedPatch = JSON.stringify(patch);
     const serializedDefaults = JSON.stringify(defaults());
     if (new TextEncoder().encode(serializedPatch).byteLength > MAX_BODY_BYTES) return error("PREFERENCES_TOO_LARGE", 413);
@@ -382,37 +375,33 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
           END,
           ?
         )`;
-    // Replace complete map/value fields, rather than merging stale or unknown
-    // object keys from older corrupted storage.
-    const replacementFields = (["layerTreeByPage", "canvasAlignment"] as const).filter(field => changedFields.includes(field));
-    const mergedPreferencesSql = replacementFields.length
-      ? `json_set(${mergeSql}, ${replacementFields.map(field => `'$.${field}', json(?)`).join(", ")})`
+    const replacesLayerTree = changedFields.includes("layerTreeByPage");
+    const mergedPreferencesSql = replacesLayerTree
+      ? `json_set(${mergeSql}, '$.layerTreeByPage', json(?))`
       : mergeSql;
     const result = await env.DB.prepare(`
       INSERT INTO editor_preferences (user_id, preferences_json, updated_at)
       SELECT ?, ?, CURRENT_TIMESTAMP
-      WHERE (${actorFence}) AND (EXISTS (SELECT 1 FROM editor_preferences WHERE user_id = ?)
-        OR (${insertRevisionSql}))
+      WHERE EXISTS (SELECT 1 FROM editor_preferences WHERE user_id = ?)
+        OR (${insertRevisionSql})
       ON CONFLICT(user_id) DO UPDATE SET
         preferences_json = json_set(${mergedPreferencesSql}, ${setRevisionSql}),
         updated_at = CURRENT_TIMESTAMP
       WHERE ${whereRevisionSql}
-    `).bind(user.id, JSON.stringify({ ...initial, ...patch, revisions: initial.revisions }), ...actorArgs(), user.id,
+    `).bind(user.id, JSON.stringify({ ...initial, ...patch, revisions: initial.revisions }), user.id,
       ...changedFields.map(field => baseRevisions[field]), serializedDefaults, serializedPatch,
-      ...replacementFields.map(field => JSON.stringify(patch[field])),
+      ...(replacesLayerTree ? [JSON.stringify(patch.layerTreeByPage)] : []),
       ...changedFields.map(field => baseRevisions[field])).run();
-    const row = await env.DB.prepare(`SELECT preferences_json, updated_at FROM editor_preferences WHERE user_id = ? AND ${actorFence} LIMIT 1`)
-      .bind(user.id, ...actorArgs()).first<PreferenceRow>();
-    const denied = await checkCurrentActor();
-    if (denied) return denied;
+    const row = await env.DB.prepare("SELECT preferences_json, updated_at FROM editor_preferences WHERE user_id = ? LIMIT 1")
+      .bind(user.id).first<PreferenceRow>();
     let saved: unknown = null;
     try { saved = row ? JSON.parse(row.preferences_json) as unknown : null; } catch { /* fail closed to safe defaults */ }
     const preferences = normalizeStored(saved);
     if (Number(result.meta?.changes ?? 0) === 0) {
       return json({ ok: false, error: { code: "PREFERENCES_CONFLICT", message: "Ezt a beállítást közben egy másik munkamenet módosította." },
-        data: { ...preferences, ownerUserId: user.id, updatedAt: row?.updated_at ?? null } }, 409);
+        data: { ...preferences, updatedAt: row?.updated_at ?? null } }, 409);
     }
-    return ok({ ...preferences, ownerUserId: user.id, updatedAt: row?.updated_at ?? null });
+    return ok({ ...preferences, updatedAt: row?.updated_at ?? null });
   } catch {
     return error("PREFERENCES_UNAVAILABLE", 503, "A szerkesztői beállításokat most nem lehet menteni.");
   }

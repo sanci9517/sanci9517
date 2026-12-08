@@ -24,7 +24,8 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const originalPublishedBytes = JSON.stringify(original);
   const documents = new Map([[originalId, original]]),publishedDocuments=new Map([[originalId,structuredClone(original)]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
-  const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [], templateResponses=[];
+  const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [], templateResponses=[], preferenceWrites=[];
+  const editorPreferences={templateFavoriteIds:[],recentTemplateIds:[],revisions:{paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0}};
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
   let failArchivedTemplateList=false;
   let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
@@ -34,6 +35,16 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
     const url = new URL(req.url, 'http://localhost');
     const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     if (url.pathname === '/api/auth/session') return json({ok:true,data:{authenticated:true,user:{id:'alice'}}});
+    if(url.pathname==='/api/admin/editor/preferences'&&req.method==='GET')return json({ok:true,data:structuredClone(editorPreferences)});
+    if(url.pathname==='/api/admin/editor/preferences'&&req.method==='PUT'){
+      let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);preferenceWrites.push(body);
+      if(body.ownerUserId!=='alice')return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}},409);
+      for(const field of ['templateFavoriteIds','recentTemplateIds'])if(Object.hasOwn(body,field)){
+        if(body.baseRevisions?.[field]!==editorPreferences.revisions[field])return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:{revisions:editorPreferences.revisions}},409);
+        editorPreferences[field]=body[field];editorPreferences.revisions[field]++;
+      }
+      return json({ok:true,data:structuredClone(editorPreferences)});
+    }
     if (url.pathname === '/api/admin/editor-templates' && req.method === 'GET') {
       if(url.searchParams.get('expectedOwnerId')!=='alice'||url.searchParams.get('expectedSiteId')!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED',message:'wrong scope'}},403);
       const id=url.searchParams.get('id');
@@ -204,6 +215,15 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('[data-template-id="creator-home"]').click();
   assert.equal(await editor.locator('#newPagePreviewTitle').textContent(), 'Creator bemutatkozás');
   assert.match(await editor.locator('#newPagePreviewContent').innerText(), /Játék\. Kikapcsolódás\. Közösség\./);
+  await editor.locator('#newPageTemplateFavorite').click();
+  await editor.waitForFunction(()=>document.querySelector('#newPageTemplateFavorite')?.getAttribute('aria-pressed')==='true');
+  await editor.waitForFunction(async()=>{const response=await fetch('/api/admin/editor/preferences'),payload=await response.json();return payload.data?.templateFavoriteIds?.[0]==='factory:creator-home'});
+  assert.deepEqual(editorPreferences.templateFavoriteIds,['factory:creator-home'],'favorite preference is stored against the authenticated account in the server fixture');
+  assert.equal(await editor.evaluate(()=>Object.keys(localStorage).some(key=>/template(?:favorite|recent)|recentTemplate/u.test(key))),false,'template favorites and history do not use browser-local persistence');
+  await editor.locator('#newPageTemplateView').selectOption('favorites');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1,'favorite view shows only this account’s starred template');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').first().getAttribute('data-template-id'),'creator-home');
+  await editor.locator('#newPageTemplateView').selectOption('all');
   await editor.locator('[data-template-id="creator-schedule"]').click();
   assert.equal(await editor.locator('#newPagePreviewTitle').textContent(), 'Stream menetrend');
   assert.match(await editor.locator('#newPagePreviewContent').innerText(), /A sablon nem tartalmaz kitalált dátumot/);
@@ -223,6 +243,8 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('#newPageSlug').fill('creator-menetrend');
   await editor.locator('#createNewPage').click();
   await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent.includes('Új piszkozat megnyitva'));
+  await editor.waitForFunction(async()=>{const response=await fetch('/api/admin/editor/preferences'),payload=await response.json();return payload.data?.recentTemplateIds?.[0]==='factory:creator-schedule'});
+  assert.deepEqual(editorPreferences.recentTemplateIds,['factory:creator-schedule']);
   assert.equal(pageCreates.length, 2, 'one rejected attempt and one explicit retry are issued');
   const body = pageCreates[1], page = body.document.pages[body.id], nodes = Object.values(page.nodes), nodeIds = nodes.map(node => node.id);
   assert.equal(body.slug, 'creator-menetrend');
@@ -233,6 +255,11 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(pages.get(body.id).isPublished, false);
   assert.equal(editorWrites.length, 0, 'creating a template draft does not call Save or Publish');
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'the existing live page was not changed');
+  await editor.locator('#newPage').click();
+  await editor.locator('#newPageTemplateView').selectOption('recent');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1,'recent view restores this account’s last applied template');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').first().getAttribute('data-template-id'),'creator-schedule');
+  await editor.locator('#cancelNewPage').click();
   assert.equal(page.settings.templateId, 'creator-schedule');
   assert.ok(nodes.some(node => node.props?.text === 'Következő adások'), 'the selected schedule template is in the active canvas document');
   assert.ok(nodes.some(node => node.props?.text === 'Írd ide a napot és az időpontot.'), 'schedule cards contain editable prompts instead of invented times');

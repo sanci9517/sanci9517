@@ -39,6 +39,7 @@ import {getInspectorValueContract,normalizeInspectorValue} from './core/property
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
+import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTemplatePreferenceIds,rememberTemplatePreferenceId,templatePreferenceId,toggleTemplatePreferenceId} from './ui/template-preferences.js?v=20261208-edt041-template-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-closure-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
 import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-closure-v1';
@@ -110,7 +111,7 @@ let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
-let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0};let accountPreferenceConflicts=new Set();
+let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
 const sizes={...VIEWPORT_WIDTHS};
 const validHexColor=value=>typeof value==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value);
@@ -1032,6 +1033,7 @@ async function loadPaletteFavorites(){
   if(localCrash?.scope&&(result?.data?.authenticated!==true||user?.id!==localCrash.scope.ownerUserId)){handleEditorAccountChanged();const error=new Error('A fiók közben megváltozott.');error.code='PREFERENCES_OWNER_CHANGED';throw error;}
   if(result?.data?.authenticated===true){
    if(typeof user?.id!=='string')throw new Error('A bejelentkezett fiók azonosítója érvénytelen.');
+   if(paletteFavoritesUserId!==user.id){templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0}}
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(user.id)===false)throw new Error('A fiókhoz tartozó munkaterület-tárhely nem állítható be.');
    const alignmentTicket=setCanvasAlignmentPreferenceOwner(user.id);
    const ownedDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
@@ -1041,14 +1043,20 @@ async function loadPaletteFavorites(){
    paletteFavoriteTypes=readPaletteFavoriteTypes(user.id);
    try{
     const preferences=await api('/api/admin/editor/preferences');
+    if(paletteFavoritesUserId!==user.id)return;
     if(typeof preferences?.data?.ownerUserId==='string'&&preferences.data.ownerUserId!==user.id){handleEditorAccountChanged();const error=new Error('A fiók közben megváltozott.');error.code='PREFERENCES_OWNER_CHANGED';throw error;}
     canvasAlignmentAccount.hydrate(alignmentTicket,preferences?.data);
     const revisions=preferences?.data?.revisions;
     accountPreferenceRevisions={
      paletteFavoriteTypes:Number.isSafeInteger(revisions?.paletteFavoriteTypes)&&revisions.paletteFavoriteTypes>=0?revisions.paletteFavoriteTypes:0,
+     templateFavoriteIds:Number.isSafeInteger(revisions?.templateFavoriteIds)&&revisions.templateFavoriteIds>=0?revisions.templateFavoriteIds:0,
+     recentTemplateIds:Number.isSafeInteger(revisions?.recentTemplateIds)&&revisions.recentTemplateIds>=0?revisions.recentTemplateIds:0,
      workspace:Number.isSafeInteger(revisions?.workspace)&&revisions.workspace>=0?revisions.workspace:0,
      layerTreeByPage:Number.isSafeInteger(revisions?.layerTreeByPage)&&revisions.layerTreeByPage>=0?revisions.layerTreeByPage:0
     };
+    templateFavoriteIds=normalizeTemplatePreferenceIds(preferences?.data?.templateFavoriteIds,MAX_EDITOR_TEMPLATE_FAVORITES);
+    recentTemplateIds=normalizeTemplatePreferenceIds(preferences?.data?.recentTemplateIds,MAX_RECENT_EDITOR_TEMPLATES);
+    templatePreferencesReady=Array.isArray(preferences?.data?.templateFavoriteIds)&&Array.isArray(preferences?.data?.recentTemplateIds);
     if(Array.isArray(preferences?.data?.paletteFavoriteTypes)){
      paletteFavoriteTypes=normalizePaletteFavoriteTypes(preferences.data.paletteFavoriteTypes);
      writePaletteFavoriteTypes(user.id,paletteFavoriteTypes);
@@ -1065,16 +1073,17 @@ async function loadPaletteFavorites(){
     if(!hasWorkspace&&accountWorkspaceCachePresent)queueAccountWorkspaceWrite();
     if(locallyTouched.length)queueAccountLayerTreeWrite();
     if(state)renderLayers();
-   }catch(error){if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
+   }catch(error){if(paletteFavoritesUserId!==user.id)return;if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
   }else if(result?.data?.authenticated===false){
+   paletteFavoritesUserId=null;templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;accountPreferenceConflicts=new Set();
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(null)===false)throw new Error('A helyi munkaterület-tárhely nem állítható be.');
    setCanvasAlignmentPreferenceOwner(null);
    const localDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
    if(['design','content','advanced'].includes(localDock?.inspectorTab)){inspectorTab=localDock.inspectorTab;if(state)renderInspector()}
    if(status)status.textContent='A kedvencek használatához jelentkezz be.'
   }else if(status)status.textContent='A munkaterület és a kedvencek betöltése most nem érhető el.'
- }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
- paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');
+ }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
+ paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');renderPageStartCards();
 }
 function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
@@ -3895,10 +3904,57 @@ function syncNewPageRouteChoice({reset=false}={}){
  $('#newPageRouteHelp').textContent=target.shell?'A mentett piszkozat nem változtat az élő webhelyen. Külön publikálás után a 29 SANCI-útvonal és az Editor natív publikus oldalai ezt a közös fejlécet és láblécet kapják. Az oldalak tartalma nem változik. Visszavonáskor az alapértelmezett keret tér vissza.':'Csak külön Publikálás után vált a kiválasztott élő URL a szerkeszthető verzióra. Visszavonáskor az eredeti fix oldal tér vissza. A többi oldal nem változik.';
  if(check.checked){slug.value=target.slug;slug.readOnly=true}else slug.readOnly=false;
 }
+function saveTemplatePreference(field,values){
+ const ownerUserId=paletteFavoritesUserId;
+ if(!ownerUserId||!templatePreferencesReady||accountPreferenceConflicts.has(field))return Promise.resolve(false);
+ const normalized=normalizeTemplatePreferenceIds(values,field==='templateFavoriteIds'?MAX_EDITOR_TEMPLATE_FAVORITES:MAX_RECENT_EDITOR_TEMPLATES);
+ if(field==='templateFavoriteIds')templateFavoriteIds=normalized;else recentTemplateIds=normalized;
+ syncPageStartFilter();
+ accountPreferenceWrite=accountPreferenceWrite.catch(()=>{}).then(async()=>{
+  if(paletteFavoritesUserId!==ownerUserId||accountPreferenceConflicts.has(field))return false;
+  const body=JSON.stringify({ownerUserId,[field]:normalized,baseRevisions:{[field]:accountPreferenceRevisions[field]}});
+  const saved=await api('/api/admin/editor/preferences',{method:'PUT',body});
+  if(paletteFavoritesUserId!==ownerUserId)return false;
+  const revision=saved?.data?.revisions?.[field];if(!Number.isSafeInteger(revision)||revision<accountPreferenceRevisions[field])throw new Error('A fiókbeállítás új verziója nem igazolható.');
+  accountPreferenceRevisions[field]=revision;
+  const current=field==='templateFavoriteIds'?templateFavoriteIds:recentTemplateIds;
+  if(current.join('\0')===normalized.join('\0')){const status=$('#newPageTemplateStatus');if(status)status.textContent=field==='templateFavoriteIds'?'A sablonkedvencek a fiókodhoz mentve.':'A legutóbb használt sablonok a fiókodhoz mentve.'}
+  return true;
+ }).catch(error=>{
+  if(paletteFavoritesUserId!==ownerUserId)return false;
+  if(error?.code==='PREFERENCES_CONFLICT'||error?.code==='PREFERENCES_OWNER_CHANGED'){
+   accountPreferenceConflicts.add(field);const status=$('#newPageTemplateStatus');if(status)status.textContent='A sablonbeállítást egy másik munkamenet módosította. A választás ebben a munkamenetben megmaradt; töltsd újra az Editort a legfrissebb fiókbeállításhoz.';
+  }else{const status=$('#newPageTemplateStatus');if(status)status.textContent='A sablonbeállítás ezen a munkameneten megmaradt, de a fiókszinkron most nem érhető el.'}
+  return false;
+ });
+ return accountPreferenceWrite;
+}
+function toggleSelectedTemplateFavorite(){
+ const template=listEditorTemplates(pageStartScope()).find(item=>item.id===pageStartTemplate),key=templatePreferenceId(template);
+ if(!key||!templatePreferencesReady||!paletteFavoritesUserId)return;
+ templateFavoriteIds=toggleTemplatePreferenceId(templateFavoriteIds,key);
+ const button=$('#newPageTemplateFavorite'),selected=templateFavoriteIds.includes(key);
+ if(button){button.setAttribute('aria-pressed',String(selected));button.textContent=selected?'★':'☆';button.setAttribute('aria-label',`${selected?'Eltávolítás a kedvencekből':'Hozzáadás a kedvencekhez'}: ${template.label}`)}
+ const status=$('#newPageTemplateStatus');if(status)status.textContent=selected?`${template.label} elmentve a fiókod sablonkedvencei közé.`:`${template.label} eltávolítva a fiókod sablonkedvencei közül.`;
+ void saveTemplatePreference('templateFavoriteIds',templateFavoriteIds);
+}
+function recordRecentTemplate(templateId){
+ const template=listEditorTemplates(pageStartScope()).find(item=>item.id===templateId),key=templatePreferenceId(template);
+ if(!key||!templatePreferencesReady||!paletteFavoritesUserId)return Promise.resolve(false);
+ recentTemplateIds=rememberTemplatePreferenceId(recentTemplateIds,key);
+ return saveTemplatePreference('recentTemplateIds',recentTemplateIds);
+}
+function pageStartTemplateItems(){
+ const items=filterEditorTemplates($('#newPageTemplateSearch')?.value||'',$('#newPageTemplateCategory')?.value||'all',pageStartScope()),view=$('#newPageTemplateView')?.value||'all';
+ if(view==='favorites')return items.filter(item=>templateFavoriteIds.includes(templatePreferenceId(item)));
+ if(view==='recent')return items.filter(item=>recentTemplateIds.includes(templatePreferenceId(item)));
+ return items;
+}
+function emptyTemplateViewMessage(){const view=$('#newPageTemplateView')?.value;return view==='favorites'?'Még nincs sablonkedvenced. A kiválasztott sablon előnézeténél csillagozhatod.':view==='recent'?'Még nem használtál sablont.':'Nincs találat. Módosítsd a keresést vagy a típust.'}
 function syncPageStartFilter(){
   const cards=$('#newPageTemplates'),search=$('#newPageTemplateSearch'),category=$('#newPageTemplateCategory');
   if(!cards||!search||!category)return;
-  const matching=new Set(filterEditorTemplates(search.value,category.value,pageStartScope()).map(item=>item.id));
+  const matching=new Set(pageStartTemplateItems().map(item=>item.id));
   const buttons=[...cards.querySelectorAll('[data-template-id]')];
   const visible=buttons.filter(card=>matching.has(card.dataset.templateId));
   const selectedVisible=visible.some(card=>card.dataset.templateId===pageStartTemplate);
@@ -3909,9 +3965,9 @@ function syncPageStartFilter(){
   }
   $('#newPageTemplateResults').textContent=(visible.length
     ? `${visible.length} / ${buttons.length} sablon${selectedVisible?'':' · Válassz egy látható sablont a létrehozáshoz.'}`
-    : 'Nincs találat. Módosítsd a keresést vagy a típust.')+(savedEditorTemplatesLoadFailed?' · A saját könyvtár jelenleg nem elérhető.':'');
+    : emptyTemplateViewMessage())+(savedEditorTemplatesLoadFailed?' · A saját könyvtár jelenleg nem elérhető.':'');
   $('#createNewPage').disabled=pageCreateBusy||!selectedVisible;
-  search.disabled=pageCreateBusy;category.disabled=pageCreateBusy;
+  search.disabled=pageCreateBusy;category.disabled=pageCreateBusy;const view=$('#newPageTemplateView');if(view)view.disabled=pageCreateBusy;
   $('#cancelNewPage').disabled=pageCreateBusy;$('#cancelNewPageClose').disabled=pageCreateBusy;syncNewPageRouteChoice();
 }
 function renderPageStartTemplate(templateId=pageStartTemplate){
@@ -3921,6 +3977,7 @@ function renderPageStartTemplate(templateId=pageStartTemplate){
   const cards=$('#newPageTemplates'),preview=$('#newPagePreviewContent'),title=$('#newPagePreviewTitle');if(!cards||!preview||!title)return false;
   for(const card of cards.querySelectorAll('[data-template-id]')){const selected=card.dataset.templateId===template.id;card.setAttribute('aria-checked',String(selected));card.tabIndex=selected?0:-1}
   title.textContent=template.label;preview.replaceChildren();if(template.publicPath){const path=document.createElement('li');path.textContent='Forrás: '+template.publicPath+' · új szerkeszthető piszkozat, nem automatikus csere';preview.append(path)}for(const line of template.preview){const item=document.createElement('li');item.textContent=line;preview.append(item)}
+  const favorite=$('#newPageTemplateFavorite'),favoriteKey=templatePreferenceId(template),isFavorite=Boolean(favoriteKey&&templateFavoriteIds.includes(favoriteKey));if(favorite){favorite.hidden=!favoriteKey;favorite.disabled=!templatePreferencesReady||!paletteFavoritesUserId||pageCreateBusy;favorite.setAttribute('aria-pressed',String(isFavorite));favorite.textContent=isFavorite?'★':'☆';favorite.setAttribute('aria-label',`${isFavorite?'Eltávolítás a kedvencekből':'Hozzáadás a kedvencekhez'}: ${template.label}`);favorite.title=templatePreferencesReady?'Sablon kedvencek mentése a fiókodhoz':'A sablonkedvencek betöltése folyamatban van.'}
   $('#newPageTemplateStatus').textContent=`Kiválasztva: ${template.label}. A sablon ${template.version}. verziója kompatibilis az Editor ${template.schemaVersion}. sémájával.`;
   syncPageStartFilter();
   return true;
@@ -3958,13 +4015,13 @@ function initializePageStartDialog(){
     savedEditorTemplateArchiveOpen=!savedEditorTemplateArchiveOpen;renderSavedEditorTemplateManager();
   });
   cards.onkeydown=event=>{if(!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(event.key))return;const items=[...cards.querySelectorAll('[role="radio"]:not([hidden]):not(:disabled)')];if(!items.length)return;event.preventDefault();const current=Math.max(0,items.indexOf(document.activeElement)),step=['ArrowRight','ArrowDown'].includes(event.key)?1:-1,next=(current+step+items.length)%items.length;items[next].focus();items[next].click()};
-  $('#newPageTemplateSearch').oninput=syncPageStartFilter;$('#newPageTemplateCategory').onchange=syncPageStartFilter;
+  $('#newPageTemplateSearch').oninput=syncPageStartFilter;$('#newPageTemplateCategory').onchange=syncPageStartFilter;$('#newPageTemplateView').onchange=syncPageStartFilter;$('#newPageTemplateFavorite')?.addEventListener('click',toggleSelectedTemplateFavorite);
   renderPageStartTemplate('blank-page');
   const title=$('#newPageName'),slug=$('#newPageSlug'),dialog=$('#newPageDialog'),form=$('#newPageForm');
   title.oninput=()=>{if(!$('#newPageBindRoute').checked&&slug.dataset.touched!=='true')slug.value=pageSlugFromTitle(title.value)};$('#newPageBindRoute').onchange=()=>{if($('#newPageBindRoute').checked){previousUnboundSlug=slug.value}else{slug.value=previousUnboundSlug||pageSlugFromTitle(title.value);previousUnboundSlug=''}syncNewPageRouteChoice()};slug.oninput=()=>{slug.dataset.touched='true';slug.value=slug.value.toLowerCase()};
   const close=()=>{if(!pageCreateBusy)dialog?.close()};dialog?.addEventListener('cancel',event=>{if(pageCreateBusy)event.preventDefault()});$('#cancelNewPage')?.addEventListener('click',close);$('#cancelNewPageClose')?.addEventListener('click',close);
   form?.addEventListener('submit',async event=>{
-    event.preventDefault();if(event.target!==form||pageCreateBusy||!filterEditorTemplates($('#newPageTemplateSearch').value,$('#newPageTemplateCategory').value,pageStartScope()).some(item=>item.id===pageStartTemplate))return;
+    event.preventDefault();if(event.target!==form||pageCreateBusy||!pageStartTemplateItems().some(item=>item.id===pageStartTemplate))return;
     const cleanTitle=title.value.trim(),cleanSlug=slug.value.trim().toLowerCase(),error=$('#newPageError'),button=$('#createNewPage');error.hidden=true;error.textContent='';
     if(!cleanTitle||cleanTitle.length>160){error.textContent='Az oldal neve 1–160 karakter legyen.';error.hidden=false;title.focus();return}
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)||cleanSlug.length>80){error.textContent='A slug kisbetűt, számot és egyes kötőjeleket tartalmazhat.';error.hidden=false;slug.focus();return}
@@ -3985,7 +4042,7 @@ function initializePageStartDialog(){
       const id=document.activePageId;
       const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document,expectedListLifecycleToken:pageListLifecycleToken})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
-      createdId=id;dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
+      createdId=id;void recordRecentTemplate(pageStartTemplate);dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
     }catch(e){if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{error.textContent=e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });

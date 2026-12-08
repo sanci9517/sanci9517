@@ -49,7 +49,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorEntryVersion='20261208-editor-d-closure-v1';
   const editorScriptVersion='20261208-editor-d-closure-v1';
   const editorAppToken='20261208-editor-d-closure-v1';
-  const editorDocumentAppToken='20261208-editor-d-closure-v1';
+  const editorDocumentAppToken='20261208-edt041-template-preferences-v1';
   const formInspectorVersion='20261208-editor-d-closure-v1';
   const authoredContentVersion='20261208-editor-d-closure-v1';
   const authoredContentSourceVersion='20261208-editor-d-closure-v1';
@@ -96,6 +96,9 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor loads the form-submit action controls');
   assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=${authoredContentVersion}`),
     'the Inspector loads the publication warning for visibly named authored links and buttons');
+  assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
+  assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
+  assert.ok(css.includes('.new-page-favorite[aria-pressed=true]'),'the active favorite state stays visible and usable');
   const pageActionControls = await readFile(resolve(root,'ui/page-interaction-controls.js'),'utf8');
   assert.match(pageActionControls,/core\/page-interactions\.js\?v=20261208-editor-d-closure-v1/,
     'the Inspector loads the Form submit action allowlist');
@@ -323,7 +326,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
  for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261208-editor-d-closure-v1'));
- assert.ok(files[0].includes('editor-templates.css?v=20261208-template-metadata-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261208-edt041-template-preferences-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{

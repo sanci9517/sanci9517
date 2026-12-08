@@ -183,8 +183,9 @@ EXACT_TESTS['EDT-038'] = ['public/editor-v2/tests/clipboard-selection.test.js','
 EXACT_TESTS['EDT-039'] = ['public/editor-v2/tests/page-interactions.test.js','tests/browser/editor-page-interactions.test.js','tests/browser/editor-responsive-runtime.test.js']
 EXACT_TESTS['EDT-040'] = ['public/editor-v2/tests/motion.test.js','tests/browser/editor-motion.test.js','tests/browser/editor-responsive-runtime.test.js']
 EXACT_SOURCES.setdefault('EDT-041',[]).extend(['public/editor-v2/core/editor-templates.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-templates.css','src/routes/admin/editor-templates.ts','src/core/auth/tenant-mutation-fence.ts','src/index.ts','scripts/pending/0066_editor_site_template_library.sql','scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'])
-EXACT_SOURCES['EDT-041'] += ['public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts']
+EXACT_SOURCES['EDT-041'] += ['public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts','public/editor-v2/ui/template-preferences.js','src/routes/admin/editor-preferences.ts']
 EXACT_TESTS['EDT-041'] = ['public/editor-v2/tests/editor-templates.test.js','tests/browser/editor-template-start.test.js','tests/editor-templates-routes.test.js','tests/editor-templates-migration.test.js','tests/editor-public-asset-cache-bust.test.js','tests/integrations-admin-contract.test.js','tests/f0-3-route-integration.test.js']
+EXACT_TESTS['EDT-041'] += ['tests/editor-template-preferences.test.js','tests/editor-preferences-route.test.js']
 EXACT_SOURCES['EDT-042'] += SAVE_SOURCES
 EXACT_TESTS['EDT-042'] += SAVE_TESTS
 EXACT_TESTS['EDT-043'] = ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-inspector-richtext-controls.test.js','tests/browser/editor-richtext-nested-paste.test.js']
