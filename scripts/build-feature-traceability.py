@@ -296,6 +296,10 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-registration-service.test.m
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0065_twitch_managed_chatbot_loyalty.sql','src/core/twitch-managed-bot-loyalty-capability.ts','src/core/twitch-managed-bot-loyalty.ts','src/core/twitch-managed-bot-keyword-flow.ts','src/core/twitch-content-library.ts','src/core/twitch-audience.ts','src/core/twitch-managed-bot-credentials.ts','src/core/twitch-managed-bot-operator-store.ts','src/core/twitch-managed-bot-operator-oauth.ts','src/core/twitch-managed-bot-renewal.ts','src/routes/admin/managed-bot-operator.ts','public/admin-managed-bot-operator.js','public/admin-chatbot-enhancements.js','public/admin-chatbot-flow.js','public/admin-integrations.js']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-keyword-flow.test.mjs','tests/twitch-managed-bot-loyalty.test.mjs','tests/twitch-managed-bot-operator-oauth.test.mjs','tests/twitch-managed-bot-credentials.test.mjs','tests/twitch-managed-bot-renewal.test.mjs','tests/twitch-managed-bot-operator-store.test.mjs','tests/twitch-content-library.test.mjs','tests/twitch-audience.test.mjs','tests/browser/chatbot-managed-operator.test.mjs','tests/browser/chatbot-studio-onboarding.test.mjs','tests/browser/chatbot-studio-flow-quickstart.test.mjs','tests/browser/twitch-audience.test.mjs','tests/browser/twitch-content-library.test.mjs','tests/twitch-managed-bot-moderation-diagnostics.test.mjs','tests/integrations-admin-contract.test.js']
 
+# 2026-12-08 tenant reward administration and moderation UI, source-only.
+EXACT_SOURCES['INT-011'] += ['public/assets/admin-tenant-chatbot-rewards.js']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-managed-rewards.test.js','tests/browser/chatbot-managed-rewards.test.mjs','tests/browser/chatbot-managed-tenant-moderation-ui.test.mjs']
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

@@ -1,0 +1,21 @@
+# INT-011 — safe managed keyword flow automation and final virtual-balance fence
+
+2026-12-08. `v2/foundation`, exact baseline `8e664337`. No new migrations, scopes, provider charges, or live effects.
+
+## Cost command decision
+
+Managed point-cost commands remain explicitly unsupported. The canonical 0044 ledger can atomically debit/refund a scoped account but does not reserve balance capacity during an ambiguous external chat send. A crash or uncertain provider outcome cannot establish whether the effect occurred; a later adjustment/earn may also refill balance to the hard cap before a confirmed-failure refund. Safe managed spending needs a durable escrow/recovery policy and tested consent/diagnostic flow; this bounded block intentionally neither opens debit nor adds a hidden compensating write.
+
+Implemented independent useful read-only automation instead:
+
+- Existing single-message managed keyword graph now admits numeric conditions `clock.minute` (0..1439, UTC minute of the verified EventSub occurrence) and `points.balance` (0..1,000,000, only the invoking authenticated viewer's own canonical virtual-point account in the exact site), with eq/neq/lt/lte/gt/gte comparisons. The immutable active loyalty policy and existing readiness flag are mandatory for balance conditions. Clock uses the signed event, not dispatch delay. All branches remain strictly bounded, terminal single chat-reply only, no delay/loop/fanout/credit/spend/arbitrary effects.
+- A balance-conditioned first matching flow reserves the existing bounded command occurrence before reading the self-balance. Missing/disabled/blocked/stopped cases cancel that occurrence and never fall through to later matching flows. Pre-ACK handling still has no provider requests. The existing cooldown/dedup/quota/activation/permission and single source-channel send path remains in use.
+- Require the exact same scoped balance in the atomic reserved-to-sending receipt SQL; a concurrent earn/adjustment or gate drift cancels the effect. The shared final equality fence now also protects pre-existing free `{{points.balance}}` commands. No balance value is persisted in the receipt; graph replies cannot interpolate raw points, user IDs, or arbitrary input. Only existing activity earning may change a balance.
+- Existing legacy and managed keyword snapshots retain their schema shape; newly permitted balance graphs require a durable opted-in loyalty policy during decode. Existing plain text, signed-role and chance branches retain behavior. JSON flow drafts can author the new condition subset; dedicated condition UI is not part of this block.
+
+## Verification
+
+- `npm run typecheck` PASS.
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-managed-bot-keyword-flow.test.mjs tests/twitch-managed-bot-loyalty.test.mjs tests/twitch-managed-bot-command-activation.test.mjs tests/twitch-managed-bot-command-runtime.test.mjs tests/twitch-managed-bot-timer-store.test.mjs tests/chatbot-flows.test.js tests/chatbot-loyalty.test.js`: **127/127 PASS**. Tests use independently registered sites with shared managed webhook ingress and bot, colliding flow/viewer/message/delivery IDs, different canonical balances (5 vs 7) and independent signed source-channel-only sends to broadcasters 100 and 101. Negative cases cover cross-tenant notification, absent flag/storage, insufficient/stopped branch without fallback, hidden unsupported branches, expiry, malformed numeric thresholds, and an actual canonical ledger earn at the exact final receipt SQL blocking both keyword and ordinary free balance commands. UTC time tests use real test HMAC projections and deterministic event time. No debit or credit actions.
+- Exact mixed free self-balance + site URL + live category final claim captured from actual tested SQLite database: **54 bind parameters**, `EXPLAIN` PASS under `SQLITE_LIMIT_EXPR_DEPTH=100` and `SQLITE_LIMIT_VARIABLE_NUMBER=100`. D1-limit proxy, not a production D1 operation.
+- Scope-owned `git diff --check` PASS. No commit/push/deploy made by this work block; all provider calls simulated. Full INT-011, managed spending and actual two-live-creator Twitch acceptance remain OPEN. Integrated release verification is recorded separately.

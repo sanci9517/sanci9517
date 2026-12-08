@@ -6,8 +6,9 @@
   <title>Creator Platform — Saját chatbot</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
-  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=3">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=10"></script>
+  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=4">
+  <script defer src="/assets/admin-tenant-chatbot.js?v=11"></script>
+  <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=13"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
@@ -102,20 +103,24 @@
     <p id="tenant-mod-summary" role="status" aria-live="polite">A moderációs piszkozat betöltése…</p>
     <button type="button" id="tenant-mod-dry-run" hidden disabled>Átváltás próbaüzemre a piszkozatban</button>
     <p class="note">A mentés és a közös bot kiadásának aktiválása külön lépés. A megfigyelések összesítése a <a href="#bot-health-panel">Diagnosztika</a> részen kérhető le.</p>
+    <div class="tenant-list-tools"><div><label for="tenant-mod-search">Megfigyelési szabályok keresése</label><input id="tenant-mod-search" type="search" maxlength="160" placeholder="Típus, kifejezés, hostnév" autocomplete="off" disabled></div><div><label for="tenant-mod-filter">Állapot</label><select id="tenant-mod-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-mod-count" class="note" role="status" aria-live="polite"></p>
     <div id="tenant-mod-list" class="bot-cards" aria-live="polite"></div>
     <form id="tenant-mod-form" class="tenant-edit-form">
       <h3 id="tenant-mod-form-title">Új egyszerű megfigyelési szabály</h3>
-      <p class="note">Az új szabály csak helyi figyelmeztetési javaslatot adhat, alapból letiltott. A haladó kifejezések, szankciót javasló vagy fokozatos szabályok ezzel az egyszerű szerkesztővel nem módosíthatók.</p>
-      <label for="tenant-mod-kind">Megfigyelés típusa</label><select id="tenant-mod-kind" disabled><option value="caps">Nagybetűs üzenet</option><option value="repetition">Ismétlődő karakterek</option><option value="symbol">Szimbólumok</option><option value="long">Hosszú üzenet</option><option value="emote">Igazolt emote-ok</option><option value="flood">Üzenetáradat</option><option value="duplicate">Azonos üzenetek</option><option value="link">Nem engedélyezett linkek</option></select>
-      <div class="fields"><div><label for="tenant-mod-threshold" id="tenant-mod-threshold-label">Küszöbérték</label><input id="tenant-mod-threshold" type="number" step="1" required disabled></div><div id="tenant-mod-secondary-wrap" hidden><label for="tenant-mod-secondary" id="tenant-mod-secondary-label">Második küszöbérték</label><input id="tenant-mod-secondary" type="number" step="1" disabled></div></div>
+      <p class="note">Az új szabály csak helyi figyelmeztetési javaslatot adhat, alapból letiltott. A szankciót javasló vagy fokozatos szabályok ezzel az egyszerű szerkesztővel nem módosíthatók.</p>
+      <label for="tenant-mod-kind">Megfigyelés típusa</label><select id="tenant-mod-kind" disabled><option value="caps">Nagybetűs üzenet</option><option value="repetition">Ismétlődő karakterek</option><option value="symbol">Szimbólumok</option><option value="long">Hosszú üzenet</option><option value="emote">Igazolt emote-ok</option><option value="flood">Üzenetáradat</option><option value="duplicate">Azonos üzenetek</option><option value="link">Nem engedélyezett linkek</option><option value="phrase">Kifejezés vagy teljes szó</option></select>
+      <div class="fields" id="tenant-mod-threshold-wrap"><div><label for="tenant-mod-threshold" id="tenant-mod-threshold-label">Küszöbérték</label><input id="tenant-mod-threshold" type="number" step="1" required disabled></div><div id="tenant-mod-secondary-wrap" hidden><label for="tenant-mod-secondary" id="tenant-mod-secondary-label">Második küszöbérték</label><input id="tenant-mod-secondary" type="number" step="1" disabled></div></div>
       <div id="tenant-mod-links" hidden><label for="tenant-mod-domains">Megengedett hostnevek (soronként egy, nem URL)</label><textarea id="tenant-mod-domains" rows="3" maxlength="16320" disabled placeholder="example.com"></textarea><label for="tenant-mod-subdomains">A megengedett hostnevek aldomainjei</label><select id="tenant-mod-subdomains" disabled><option value="false">Nem engedélyezettek</option><option value="true">Engedélyezettek</option></select><p class="note">Üres listánál minden felismert link jelezhet. A szabály nem végez külső webes ellenőrzést.</p></div>
+      <div id="tenant-mod-phrase" hidden><label for="tenant-mod-terms">Megfigyelt szavak és kifejezések (soronként egy, legfeljebb 64)</label><textarea id="tenant-mod-terms" rows="4" maxlength="12864" autocomplete="off" disabled></textarea><label for="tenant-mod-exceptions">Kivételes egész kifejezések (soronként egy, legfeljebb 64)</label><textarea id="tenant-mod-exceptions" rows="3" maxlength="12864" autocomplete="off" disabled></textarea><label for="tenant-mod-diacritics">Ékezetek kezelése</label><select id="tenant-mod-diacritics" disabled><option value="false">Ékezetérzékeny</option><option value="true">Ékezetfüggetlen</option></select><p class="note">Teljes szavak sorozata, kis- és nagybetűtől függetlenül. Az írásjelek szóhatárként működnek. A kivételben szereplő teljes találatok kimaradnak; a próba nem ismer fel minden nyelvi vagy elrejtett változatot.</p></div>
+      <fieldset class="tenant-role-grid" aria-label="Megfigyelési szabály szerepkör-kivételei"><legend>További szerepkör-kivételek</legend><label><input id="tenant-mod-exempt-vip" type="checkbox" disabled> VIP</label><label><input id="tenant-mod-exempt-subscriber" type="checkbox" disabled> Feliratkozó</label><label><input id="tenant-mod-exempt-regular" type="checkbox" disabled> Általános néző (regular)</label></fieldset><p class="note">A saját csatornatulajdonos, moderátor és bot eleve védett; ezeket a kivételeket nem lehet kikapcsolni.</p>
       <label for="tenant-mod-enabled">Állapot a piszkozatban</label><select id="tenant-mod-enabled" disabled><option value="false">Letiltva</option><option value="true">Engedélyezve</option></select>
-      <div class="bot-actions"><button type="submit" id="tenant-mod-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-mod-cancel" hidden disabled>Mégse</button></div>
+      <div class="bot-actions"><button type="submit" id="tenant-mod-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-mod-cancel" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
     </form>
     <form id="tenant-mod-allow-form" class="tenant-edit-form">
       <h3>Teljes megfigyelési kivételek</h3><p class="note">Legfeljebb 200 pontos Twitch-felhasználóazonosító, soronként egy. Csak a saját piszkozatból kizárt felhasználók listáját módosítja, nem kér le fiókot és nem változtat Twitch-jogosultságot.</p>
       <label for="tenant-mod-allow-users">Felhasználóazonosítók, amelyekre a szabályok nem vonatkoznak</label><textarea id="tenant-mod-allow-users" rows="4" maxlength="6600" autocomplete="off" disabled></textarea><button type="submit" id="tenant-mod-allow-apply" disabled>Kivételek alkalmazása a piszkozatban</button>
     </form>
+    <section class="tenant-simulation" aria-labelledby="tenant-mod-sample-title"><h3 id="tenant-mod-sample-title">Tárolt próbaminta és piszkozat</h3><p class="note">Saját munkaterület · utolsó 24/48 óra, korlátozott minta. A kiválasztott legerősebb szabály nyugtája, nem minden találat vagy Twitch-szankció. A mintát külön frissítsd; más kiadás adatait nem kapcsoljuk automatikusan a jelenlegi piszkozathoz.</p><button id="tenant-mod-sample-refresh" type="button" disabled>Megfigyelési minta lekérése</button><p id="tenant-mod-sample-status" role="status" aria-live="polite">Még nincs lekért minta.</p><div id="tenant-mod-sample-results" class="bot-cards"></div><a href="#bot-health-panel">Részletes diagnosztika</a></section>
   </section>
   <section class="bot-panel" id="bot-loyalty-panel" aria-labelledby="tenant-points-title">
     <h2 id="tenant-points-title">Virtuális hűségpontok · saját munkaterület</h2>
@@ -127,7 +132,7 @@
       <label for="tenant-loyalty-interval">Minimum várakozás nézőnként, másodpercben (30–86400)</label><input id="tenant-loyalty-interval" type="number" min="30" max="86400" step="1" required disabled>
       <button type="submit" id="tenant-loyalty-apply" disabled>Alkalmazás a piszkozatban</button><p id="tenant-loyalty-summary" role="status" aria-live="polite">A piszkozat betöltése…</p>
     </form>
-    <p class="note">A helyi SANCI közösségi pontok nem Twitch Channel Points és nem nézésidő. Ez a kezelői nézet a saját munkaterületed tárolt pontnaplóját mutatja, beleértve a korábbi saját bot egyenlegét is. Nem igazolja az élő pontszerzés működését. A naplózott pontkorrekció csak a saját munkaterületen, külön megerősítéssel végezhető; jutalombeváltás itt még nincs.</p>
+    <p class="note">A helyi SANCI közösségi pontok nem Twitch Channel Points és nem nézésidő. Ez a kezelői nézet a saját munkaterületed tárolt pontnaplóját mutatja, beleértve a korábbi saját bot egyenlegét is. Nem igazolja az élő pontszerzés működését. A naplózott pontkorrekció csak a saját munkaterületen, külön megerősítéssel végezhető; a saját jutalomkatalógust és a korábbi beváltásokat alább kezelheted. Új közös bot-beváltás még nincs.</p>
     <form id="tenant-points-form" class="tenant-edit-form" hidden>
       <label for="tenant-points-user">Pontos Twitch-felhasználóazonosító (nem felhasználónév)</label><input id="tenant-points-user" type="text" inputmode="numeric" maxlength="32" pattern="[1-9][0-9]{0,31}" autocomplete="off" required disabled>
       <div class="bot-actions"><button type="submit" id="tenant-points-read" disabled>Egyenleg és utolsó pontmozgások lekérése</button><button type="button" id="tenant-points-clear" disabled>Adatok törlése a nézetből</button></div>
@@ -139,6 +144,7 @@
     </form>
     <p id="tenant-points-summary" role="status" aria-live="polite">A pontnapló elérhetőségének ellenőrzése…</p>
     <div id="tenant-points-results" class="bot-cards"></div>
+    <section id="tenant-reward-management" aria-label="SANCI jutalomkezelés" data-available="false" data-revision=""></section>
   </section>
   <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>
   <noscript>A chatbot kezelőfelületéhez JavaScript szükséges. A bot állapota ettől még nem változik.</noscript>

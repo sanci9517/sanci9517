@@ -52,10 +52,10 @@ async function readManagedPointsBody(request:Request){
 export async function adminChatbotRoute(request:Request,env:Env,siteId:string,action:string):Promise<Response>{
  const secondary=siteId!==getCanonicalSiteContext().siteId;
  // Only the managed, site-scoped surface is exposed to secondary tenants.
- // Reject legacy/private activation, credentials, overlays and reward writes
+ // Reject legacy/private activation, credentials, overlays and private reward reservation
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard"].includes(action)&&request.method==="POST";
+  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard","reward-list","reward-save","reward-history","reward-resolve"].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
@@ -96,6 +96,53 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const result=await adjustManagedPointsAccount(env,siteId,proof!,{userId:match[1],delta:Number(match[2]),reason:JSON.parse(match[3]),sourceId:match[4]});
    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
    return result.status==="blocked"?error(result.reason,result.reason==="INVALID_INPUT"?400:409):await protectedOk(result);
+  }
+  // The canonical virtual reward catalog belongs to the site, not to the
+  // private bot transport. Legacy reservation remains private-mode only;
+  // no new managed debit is possible until its atomic lifecycle is staged.
+  const rewardActions=["reward-list","reward-history","reward-save","reward-resolve","reward-reserve"];
+  if(rewardActions.includes(action)){
+   const managed=managedPointsReadAvailable(env,siteId),url=new URL(request.url);
+   if(secondary&&!managed||secondary&&action==="reward-reserve")return error("SITE_FEATURE_UNAVAILABLE",403);
+   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search)return error("INVALID_REQUEST",400);
+   const raw=await readBoundedManagedJson(request,8192);
+   if(raw===null)return error("INVALID_ORIGIN_OR_JSON",400);
+   let body:Record<string,unknown>;
+   try{
+    body=JSON.parse(raw);
+    // Flat primitive object: exact JSON.stringify representation avoids
+    // accepting duplicate keys, nested payloads, actor/site overrides.
+    if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body)!==raw.trim())return error("INVALID_REQUEST",400);
+   }catch{return error("INVALID_REQUEST",400);}
+   const fields:Record<string,string[]>={"reward-list":[],"reward-history":["redemptionId"],"reward-save":["rewardId","expectedRevision","title","description","cost","enabled","stock","cooldownSeconds","startsAtMs","endsAtMs","confirm"],"reward-reserve":["rewardId","expectedRewardRevision","userId","redemptionId","confirm"],"reward-resolve":["redemptionId","expectedStatus","decision","reason","confirm"]};
+   const expected=fields[action],keys=Object.keys(body);
+   if(keys.length!==expected.length||keys.some(k=>!expected.includes(k)))return error("INVALID_REQUEST",400);
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   const nowMs=Date.now(),actorId=user.id,auth=managedLifecycleRequestFence(env,siteId,proof!,nowMs),f={sql:auth.sql,args:auth.values};
+   if(action==="reward-list"){
+    const [catalog,redemptions]=await Promise.all([listChatbotRewards(env.DB,{siteId},f),listChatbotRedemptions(env.DB,{siteId},{limit:50},f)]);
+    if(!catalog||!redemptions)return error("REWARD_LIST_UNAVAILABLE",503);
+    let reservationAvailable=false;
+    if(!secondary){try{await assertPrivateTwitchBotAllowed(env,siteId);reservationAvailable=true;}catch{/* managed or unavailable: fail closed */}}
+    return await protectedOk({catalog,redemptions,pointsKind:"sanci_virtual",reservationAvailable});
+   }
+   if(action==="reward-history"){
+    if(typeof body.redemptionId!=="string")return error("INVALID_REDEMPTION",400);
+    const history=await readChatbotRewardHistory(env.DB,{siteId},body.redemptionId,f);
+    return history?await protectedOk({history}):error("INVALID_REDEMPTION",400);
+   }
+   if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
+   if(action==="reward-reserve"){
+    // Historical private bot support remains, but a managed grant never
+    // authorizes this legacy debit. Check current private mode atomically.
+    try{await assertPrivateTwitchBotAllowed(env,siteId);}catch{return error("SITE_FEATURE_UNAVAILABLE",403);}
+    const privateFence=privateTwitchBotFence(env,siteId);
+    if(privateFence.predicate){f.sql+=" AND ("+privateFence.predicate+")";f.args.push(...privateFence.bindings);}
+   }
+   const result=action==="reward-save"?await saveChatbotReward(env.DB,{siteId},{rewardId:body.rewardId as string,expectedRevision:body.expectedRevision as number,title:body.title as string,description:body.description as string,cost:body.cost as number,enabled:body.enabled as boolean,stock:body.stock as number|null,cooldownSeconds:body.cooldownSeconds as number,startsAtMs:body.startsAtMs as number|null,endsAtMs:body.endsAtMs as number|null,actorId,nowMs},f):action==="reward-reserve"?await reserveChatbotReward(env.DB,{siteId,platform:"twitch",userId:body.userId as string},{rewardId:body.rewardId as string,expectedRewardRevision:body.expectedRewardRevision as number,redemptionId:body.redemptionId as string,actorId,nowMs},f):await resolveChatbotReward(env.DB,{siteId},{redemptionId:body.redemptionId as string,expectedStatus:body.expectedStatus as "reserved"|"review_required",decision:body.decision as RewardDecision,reason:body.reason as string,actorId,nowMs},f);
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return result.status==="blocked"?error(result.reason,result.reason.startsWith("INVALID_")?400:409):await protectedOk(result);
   }
   if(action==="managed-config-diff"||action==="restore-managed-commands"){
    const url=new URL(request.url),compare=action==="managed-config-diff";
@@ -148,18 +195,6 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
   if(action==="pause"){
    await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId),env.DB.prepare("UPDATE chatbot_chat_inbox SET state='cancelled',lease_token=NULL,lease_until_ms=NULL,sealed_text=NULL,sealed_iv=NULL,finalized_at_ms=? WHERE site_id=? AND state IN ('queued','leased')").bind(Date.now(),siteId)]);return await protectedOk({paused:true});
-  }
-  if(action==="reward-list")return await protectedOk({catalog:await listChatbotRewards(env.DB,{siteId}),redemptions:await listChatbotRedemptions(env.DB,{siteId},{limit:50}),pointsKind:"sanci_virtual"});
-  if(action==="reward-history"){
-   if(typeof body.redemptionId!=="string")return error("INVALID_REDEMPTION",400);
-   const history=await readChatbotRewardHistory(env.DB,{siteId},body.redemptionId);
-   return history?await protectedOk({history}):error("INVALID_REDEMPTION",400);
-  }
-  if(action==="reward-save"||action==="reward-reserve"||action==="reward-resolve"){
-   if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
-   const actorId=user.id,nowMs=Date.now();
-   const result=action==="reward-save"?await saveChatbotReward(env.DB,{siteId},{rewardId:body.rewardId as string,expectedRevision:body.expectedRevision as number,title:body.title as string,description:body.description as string,cost:body.cost as number,enabled:body.enabled as boolean,stock:body.stock as number|null,cooldownSeconds:body.cooldownSeconds as number,startsAtMs:body.startsAtMs as number|null,endsAtMs:body.endsAtMs as number|null,actorId,nowMs}):action==="reward-reserve"?await reserveChatbotReward(env.DB,{siteId,platform:"twitch",userId:body.userId as string},{rewardId:body.rewardId as string,expectedRewardRevision:body.expectedRewardRevision as number,redemptionId:body.redemptionId as string,actorId,nowMs}):await resolveChatbotReward(env.DB,{siteId},{redemptionId:body.redemptionId as string,expectedStatus:body.expectedStatus as "reserved"|"review_required",decision:body.decision as RewardDecision,reason:body.reason as string,actorId,nowMs});
-   return result.status==="blocked"?error(result.reason,409):await protectedOk(result);
   }
   if(action==="points-read"||action==="points-adjust"||action==="points-leaderboard"){
    if(action==="points-leaderboard")return await protectedOk({entries:await readChatbotPointsLeaderboard(env.DB,{siteId,platform:"twitch"},50),pointsKind:"sanci_virtual"});

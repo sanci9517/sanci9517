@@ -13,8 +13,8 @@ import { managedRegistrationAvailability } from "./twitch-managed-bot-registrati
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
-import {MANAGED_KEYWORD_COOLDOWN_SECONDS,type ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
-import {resolveManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {MANAGED_KEYWORD_COOLDOWN_SECONDS} from "./twitch-managed-bot-keyword-replies";
+import {resolveManagedKeywordRule,matchManagedKeywordRule,managedKeywordRuleNeedsBalance,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,managedLoyaltyReady} from "./twitch-managed-bot-loyalty";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
@@ -91,7 +91,15 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   }
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed){
-    const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,config,actualNow());
+    const binding={...config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)};
+    const matched=matchManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
+    if(matched&&managedKeywordRuleNeedsBalance(matched)){
+      // Reserve the first matching rule before account reads. Missing/blocked
+      // branches consume that bounded occurrence; they never fall through.
+      if(!binding.loyaltyEnabled)return blocked("ignored");
+      return prepareKeywordReply(env,active,event,deliveryId,matched,actualNow);
+    }
+    const reply=resolveManagedKeywordRule(active.keywordReplies,config.prefix,event,binding,actualNow());
     return reply?prepareKeywordReply(env,active,event,deliveryId,reply,actualNow):blocked("ignored");
   }
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
@@ -166,7 +174,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const siteBindingCurrent=()=>!needsSite||!!host&&requestHostSiteBinding(new Request("https://"+host+"/"),env)?.siteId===siteId;
       // Exact activation/revision, lineage, live grants, receipt and
       // deadline fence immediately before the single provider effect.
-      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host,pointsBalance)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});
@@ -187,28 +195,32 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
 /** Literal FAQ reply uses exactly the same durable command receipt, quota,
  * cooldown, verified OAuth/EventSub and one-shot final activation fence.
  * No general-purpose flow executor or retained raw input is involved. */
-async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,reply:ManagedKeywordReply,actualNow:()=>number):Promise<ManagedCommandAdmission>{
- const registration=active.registration,reservedAt=actualNow();
+async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event:TwitchChatbotInboundEvent,deliveryId:string,rule:ManagedKeywordRule,actualNow:()=>number):Promise<ManagedCommandAdmission>{
+ const registration=active.registration,reservedAt=actualNow(),needsBalance=managedKeywordRuleNeedsBalance(rule);
  let r:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
  try{r=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
-  {commandId:reply.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);}
+  {commandId:rule.id,globalCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS,userCooldownSeconds:MANAGED_KEYWORD_COOLDOWN_SECONDS},reservedAt);}
  catch{return blocked("storage_unavailable");}
  if(!r.ok)return blocked(r.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
  const reservation=r.reservation;
  let used=false;
  return Object.freeze({code:"reserved",dispatch:async()=>{
   if(used)return;used=true;
-  const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&actualNow()<reservation.leaseUntilMs;
+  const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&managedCommandBindingMatches(env,registration)&&(!needsBalance||managedLoyaltyReady(env))&&actualNow()<reservation.leaseUntilMs;
   let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
   try{
    if(!fresh())return;
+   const pointsBalance=needsBalance?await readManagedLoyaltyBalance(env,active,event,actualNow()):undefined;
+   if(needsBalance&&(pointsBalance===undefined||!fresh()))return;
+   const reply=needsBalance?resolveManagedKeywordRule([rule],active.config.prefix,event,{...active.config,loyaltyEnabled:!!active.loyalty&&managedLoyaltyReady(env)},actualNow(),pointsBalance):"flow" in rule?undefined:rule;
+   if(!reply||!fresh())return;
    const proof=await readManagedRegistrationPreflight(env,registration.siteId,fetch,actualNow());
    if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
    const appToken=await getTwitchBotAppToken(env);
    if(!fresh())return;
    const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!,beforeProviderRequest:async()=>fresh()});
    if(provider?.status!=="enabled"||!fresh()||!env.TWITCH_CLIENT_ID)return;
-   if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow())||!fresh())return;
+   if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),undefined,undefined,pointsBalance)||!fresh())return;
    status="uncertain";
    const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
     botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message:reply.message});

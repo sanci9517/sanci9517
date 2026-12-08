@@ -23,7 +23,7 @@ async function projected({text="SZIA!",userId="300",displayName="Néző",message
  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const signature=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(deliveryId+timestamp+raw))).toString("hex");
  const req=new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":deliveryId,"Twitch-Eventsub-Message-Timestamp":timestamp,"Twitch-Eventsub-Message-Signature":"sha256="+signature,"Twitch-Eventsub-Message-Type":"notification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body:raw});
- return projectTwitchChatbotEventSub(await verifyTwitchChatbotEventSub(req,secret,now),binding);
+ return projectTwitchChatbotEventSub(await verifyTwitchChatbotEventSub(req,secret,when),binding);
 }
 async function event(options){const result=await projected(options);assert.equal(result.kind,"event");return result.event;}
 const select=(rules,event,opts={})=>resolveManagedKeywordRule(rules,opts.prefix??"!",event,opts.config??config,opts.now??now);
@@ -129,4 +129,21 @@ test("managed graph helper rejects foreign, stale, synthetic-not-verified, autom
   assert.equal(select([result],{...viewer,...change}),undefined,JSON.stringify(change));
  assert.equal(select([result],viewer,{config:{...config,revision:8}}),undefined);
  assert.equal(select([result],await event({userId:"900"})),undefined);
+});
+
+test("managed keyword supports signed UTC minute windows and bounded canonical self-points conditions",async()=>{
+ const timed=compiled(graph({nodes:[condition("check","clock.minute","gte",60),reply("yes","After 01:00 UTC"),reply("no","Before 01:00 UTC")]}));
+ const v=await event();
+ assert.equal(select([timed],v).message,"Before 01:00 UTC");
+ // Same event's captured time, unaffected by dispatch delay.
+ assert.equal(select([timed],await event({when:now+3600000}),{now:now+3600010}).message,"After 01:00 UTC");
+ const raw=graph({nodes:[condition("check","points.balance","gte",6),reply("yes","Member reward info"),reply("no","Keep collecting points")]});
+ const enabled={...config,loyaltyEnabled:true},reward=compileManagedKeywordGraph(raw,enabled);
+ assert.ok(reward);assert.equal(compileManagedKeywordGraph(raw,config),null);assert.equal(decodeManagedKeywordGraph(reward,config),null);
+ assert.ok(decodeManagedKeywordGraph(reward,enabled));
+ for(const balance of [undefined,-1,1000001,Infinity,6.1])assert.equal(resolveManagedKeywordRule([reward],"!",v,enabled,now,balance),undefined);
+ assert.equal(resolveManagedKeywordRule([reward],"!",v,enabled,now,5).message,"Keep collecting points");
+ assert.equal(resolveManagedKeywordRule([reward],"!",v,enabled,now,6).message,"Member reward info");
+ for(const bad of [condition("check","points.balance","gt",1000001),condition("check","clock.minute","gte",1440),condition("check","points.balance","contains",6)])assert.equal(compileManagedKeywordGraph(graph({nodes:[bad,reply("yes","yes"),reply("no","no")]}),enabled),null);
+ assert.equal(compileManagedKeywordGraph(graph({nodes:[condition("check","points.balance","gte",6),reply("yes","{{points.balance}}"),reply("no","no")]}),enabled),null,"condition-only: no new raw balance interpolation");
 });

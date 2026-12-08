@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208080118-2165cbca",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T08:01:18.198Z",
+  "finished_at": "2026-12-08T08:10:41.137Z",
+  "wall_seconds": 563,
+  "paused_seconds": 0,
+  "measured_seconds": 563,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: multi-tenant rewards admin, managed conditional automation, dry-run moderation and native AutoMod diagnostic; full acceptance remains OPEN.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-third-release.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "8e6643377b1535bc588a28318d3333e2fd70e8d1",
+  "finished_revision": "8e6643377b1535bc588a28318d3333e2fd70e8d1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

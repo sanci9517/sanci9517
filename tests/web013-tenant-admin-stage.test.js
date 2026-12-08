@@ -642,3 +642,88 @@ test('pinned chat write stage: only own current pin, exact actor and token, no s
   assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit_log').all()),/same-pin|private pinned text|token-|refresh-/);
  }finally{globalThis.fetch=original;}
 });
+
+test('tenant AutoMod simulation: read-only exact diagnostic route, own actor and per-channel result, no mutation or private audit',async t=>{
+ const {env,fetch,db}=await fixture(t),path='/api/integrations/twitch/automod-check',legacy='/api/integrations/twitch/moderation-extra';
+ const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY'];
+ env.TWITCH_TENANT_MANAGEMENT_READ_READY='enabled';
+ const body=(id,extra={})=>({action:'check-automod',expectedBroadcasterId:id,message:' private e\u0301 sample ',...extra});
+ assert.equal((await fetch(a,path,'alice','POST',body('501'))).status,403);
+ env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';
+ for(const flag of flags)assert.equal(tenantAdministrationAllowed({...env,[flag]:'disabled'},'site-a',path,'POST',false,new URLSearchParams()),false,flag);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST',false,new URLSearchParams()),true);
+ for(const method of ['GET','PATCH','DELETE','PUT','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false,method);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST',true,new URLSearchParams()),false);
+ for(const query of ['kind=check-automod','broadcaster_id=502','message=private','after=opaque','siteId=site-b'])assert.equal((await fetch(a,path+'?'+query,'alice','POST',body('501'))).status,403);
+ for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,path,who,'POST',body('501'))).status,status,who);
+ assert.equal((await fetch(b,path,'alice','POST',body('502'))).status,401);
+ assert.equal((await fetch(a,path,'alice','POST',body('501'),{Origin:b})).status,403);
+ assert.equal((await fetch(a,path,'alice','POST',body('501'),{'Sec-Fetch-Site':'cross-site'})).status,403);
+ assert.equal((await fetch(a,legacy,'alice','POST',body('501'))).status,403);
+ for(const input of [body('501',{action:'suspicious-status'}),body('501',{action:'manage-held-automod'}),body('501',{confirmed:true}),body('501',{expectedBroadcasterId:undefined}),body('501',{message:' '}),body('501',{message:'x'.repeat(501)}),body('501',{message:'x\n'}),body('501',{message:['sample']}),body('501',{broadcasterId:'502'}),body('501',{messages:['sample']})])assert.equal((await fetch(a,path,'alice','POST',input)).status,400);
+ db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
+ const scope='moderation:read',now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString();
+ for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502']]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify([scope]),expiry,now);
+ }
+ const original=globalThis.fetch,calls=[];let mode='ready';
+ globalThis.fetch=async (target,init={})=>{
+  const url=new URL(String(target)),id=init.headers.Authorization.slice('Bearer token-'.length),requestBody=JSON.parse(init.body);calls.push({id,requestBody});
+  assert.ok(['501','502'].includes(id));assert.equal(url.href,'https://api.twitch.tv/helix/moderation/enforcements/status?broadcaster_id='+id);
+  assert.equal(init.method,'POST');assert.equal(init.redirect,'manual');assert.equal(init.headers['Client-Id'],'fixture-client');assert.equal(init.headers['Content-Type'],'application/json');
+  assert.deepEqual(requestBody,{data:[{msg_id:'1',msg_text:'private é sample'}]});
+  if(mode==='revoke')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+  if(mode==='scope-change')db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(['moderator:read:automod_settings']));
+  if(mode==='foreign-correlation')return Response.json({data:[{msg_id:'2',is_permitted:true,private:'provider private'}]});
+  if(mode==='rate-limit')return Response.json({message:'provider private'}, {status:429});
+  if(mode==='provider-error')throw Error('provider private raw text');
+  return Response.json({data:[{msg_id:'1',is_permitted:id==='501',private:'provider private '+id}]});
+ };
+ const count=()=>db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ try{
+  assert.deepEqual(await data(await fetch(a,path,'alice','POST',body('501'),{'X-Site-ID':'site-b'})),{permitted:true});
+  assert.deepEqual(await data(await fetch(b,path,'bob','POST',body('502'),{'X-Site-ID':'site-a'})),{permitted:false});
+  assert.deepEqual(calls.map(x=>x.id),['501','502']);assert.equal(count(),0);
+  assert.equal((await fetch(a,path,'alice','POST',body('502'))).status,409);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(['moderator:read:automod_settings','moderator:manage:automod_settings']));
+  assert.equal((await fetch(a,path,'alice','POST',body('501'))).status,403);assert.equal(calls.length,2);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify([scope]));
+  for(const [m,status] of [['foreign-correlation',502],['rate-limit',429],['provider-error',502],['scope-change',403]]){
+   mode=m;const before=calls.length,r=await fetch(a,path,'alice','POST',body('501')),response=await r.text();
+   assert.equal(r.status,status,m+': '+response);assert.equal(calls.length,before+1,m);assert.doesNotMatch(response,/private|permitted|token-/);assert.equal(count(),0,m);
+  }
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify([scope]));
+  mode='revoke';const denied=await fetch(a,path,'alice','POST',body('501'));assert.equal(denied.status,403);assert.doesNotMatch(await denied.text(),/private|permitted|token-/);
+  const before=calls.length;assert.equal((await fetch(a,path,'alice','POST',body('501'))).status,403);assert.equal(calls.length,before);
+  mode='ready';assert.deepEqual(await data(await fetch(b,path,'bob','POST',body('502'))),{permitted:false});assert.equal(calls.length,before+1);
+  assert.equal(count(),0);
+ }finally{globalThis.fetch=original;}
+});
+
+test('tenant virtual reward routes are method-specific, use current site and never enable private debit',async t=>{
+ const {env,fetch,db}=await fixture(t),base='/api/admin/chatbot/reward-';
+ const reward=title=>({rewardId:'shared-id',expectedRevision:0,title,description:'Manual',cost:50,enabled:false,stock:null,cooldownSeconds:60,startsAtMs:null,endsAtMs:null,confirm:true});
+ assert.equal((await fetch(a,base+'list','alice','POST',{})).status,403);
+ Object.assign(env,{TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled'});
+ db.exec(file('scripts/pending/0043_chatbot_foundation.sql'));db.exec(file('scripts/pending/0044_chatbot_automation.sql'));db.exec(file('scripts/pending/0045_chatbot_rewards.sql'));
+ db.exec("CREATE TABLE twitch_managed_bot_registrations(site_id TEXT,state TEXT); INSERT INTO twitch_managed_bot_registrations VALUES('site-default','verified')");
+ for(const path of ['list','save','resolve','history']){
+  assert.equal(tenantAdministrationAllowed(env,'site-a',base+path,'POST'),true);
+  assert.equal(tenantAdministrationAllowed(env,'site-a',base+path,'GET'),false);
+ }
+ assert.equal(tenantAdministrationAllowed(env,'site-a',base+'reserve','POST'),false);
+ for(const [host,user,title] of [[a,'alice','Alpha private'],[b,'bob','Beta private'],[first,'first','Owner private']]){
+  assert.equal((await data(await fetch(host,base+'save',user,'POST',reward(title)))).entry.title,title);
+  const own=await data(await fetch(host,base+'list',user,'POST',{}));assert.deepEqual(own.catalog.map(r=>r.title),[title]);assert.equal(own.reservationAvailable,false);
+ }
+ assert.equal((await fetch(a,base+'list','bob','POST',{})).status,401);
+ assert.equal((await fetch(a,base+'list','reader','POST',{})).status,403);
+ assert.equal((await fetch(a,base+'list?siteId=site-b','alice','POST',{})).status,400);
+ assert.equal((await fetch(a,base+'save','alice','POST',reward('forged'),{Origin:b})).status,403);
+ assert.equal((await fetch(a,base+'reserve','alice','POST',{})).status,403);
+ env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY='disabled';assert.equal((await fetch(a,base+'list','alice','POST',{})).status,403);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_reward_catalog').get().n,3);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_loyalty_ledger').get().n,0);
+});

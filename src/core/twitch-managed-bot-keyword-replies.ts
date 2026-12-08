@@ -64,7 +64,7 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
  if(rules!==null){
   const ids=new Set<string>();
   for(const entry of rules as unknown[]){
-   const rule=decodeLiteral(entry)??(v2?decodeManagedKeywordGraph(entry,compiled.config):null);
+   const rule=decodeLiteral(entry)??(v2?decodeManagedKeywordGraph(entry,{...compiled.config,loyaltyEnabled:!!loyalty}):null);
    if(!rule||ids.has(rule.id)||compiled.config.commands.some(c=>c.id===rule.id))return null;
    ids.add(rule.id);keywordReplies.push(rule);
   }

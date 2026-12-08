@@ -131,6 +131,7 @@ const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/api/admin/chatbot/managed-points-read",["POST"]],
  ["/api/admin/chatbot/points-adjust",["POST"]],["/api/admin/chatbot/points-leaderboard",["POST"]],
  ["/api/admin/chatbot/restore-managed-commands",["POST"]],
+ ["/api/admin/chatbot/reward-list",["POST"]],["/api/admin/chatbot/reward-history",["POST"]],["/api/admin/chatbot/reward-save",["POST"]],["/api/admin/chatbot/reward-resolve",["POST"]],
  ["/api/integrations/twitch/connect",["GET"]],
  ["/api/integrations/twitch/callback",["GET"]]
 ]);
@@ -149,6 +150,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
+  (twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/automod-check"&&(!query||query.size===0))||
   twitchTenantManagementWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_INTERACTIONS_WRITE.has(pathname)||

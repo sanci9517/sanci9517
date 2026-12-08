@@ -32,7 +32,7 @@
     if(!d||typeof d!=='object'||Array.isArray(d)||!Array.isArray(d.commands)||!Array.isArray(d.timers)||typeof d.prefix!=='string')throw Error('A piszkozat parancs- vagy időzítőlistája érvénytelen.');
     return d;
   }
-  function emit(){document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{draftRevision:revision}}));}
+  function emit(){const available=state?.managedPointsReadAvailable===true,host=$('tenant-reward-management');host.dataset.available=String(available);host.dataset.revision=String(revision);document.dispatchEvent(new CustomEvent('chatbot-status',{detail:{draftRevision:revision,managedPointsReadAvailable:available}}));}
   function sync(){
     indicator.dataset.dirty=String(dirty());
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';
@@ -41,7 +41,7 @@
     $('tenant-compare-commands').disabled=!loaded||busy;
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncFaqForm();
-    for(const kind of ['command','faq','timer'])for(const suffix of ['search','filter'])$('tenant-'+kind+'-'+suffix).disabled=!loaded||busy;
+    for(const kind of ['command','faq','timer','mod'])for(const suffix of ['search','filter'])$('tenant-'+kind+'-'+suffix).disabled=!loaded||busy;
     for(const id of ['tenant-timer-message','tenant-timer-minutes','tenant-timer-live','tenant-timer-variable','tenant-timer-insert-variable','tenant-add-timer','tenant-cancel-timer'])$(id).disabled=!loaded||busy||!timerEditable;
     for(const id of ['tenant-loyalty-enabled','tenant-loyalty-award','tenant-loyalty-cap','tenant-loyalty-interval','tenant-loyalty-apply'])$(id).disabled=!loaded||busy||!loyaltyEditable;
     syncModeration();
@@ -112,7 +112,7 @@
     if(data.draftRevision!==revision)results.append(element('p','A saját mentett piszkozat időközben változott. Újratöltés szükséges.'));
     else if(dirty())results.append(element('p','A helyi, nem mentett szerkesztések nem részei az összehasonlításnak. A visszaállításhoz előbb ments vagy töltsd újra a piszkozatot.'));
   }
-  function updateDraft(d){editor.value=format(d);render();sync();}
+  function updateDraft(d){clearModerationSample('A helyi piszkozat változott. Kérj új mintát.');editor.value=format(d);render();sync();}
   function mutate(kind,id,fn){const d=readDraft(),rows=d[kind],index=rows.findIndex(x=>x?.id===id);if(index<0||rows.filter(x=>x?.id===id).length!==1)throw Error('A tétel megváltozott. Ellenőrizd a piszkozatot.');fn(rows,index);updateDraft(d);}
   const commandRoleNames={viewer:'Néző',owner:'Csatornatulajdonos',moderator:'Moderátor',subscriber:'Feliratkozó',vip:'VIP',founder:'Alapító'};
   const commandRoleKinds=['anyOf','allOf','noneOf'];
@@ -319,7 +319,7 @@
     if(!shown)$('tenant-'+kind+'-list').textContent=total?'Nincs találat a jelenlegi szűrésre.':empty;
   }
   function clearSearch(){
-    for(const kind of ['command','faq','timer']){$('tenant-'+kind+'-search').value='';$('tenant-'+kind+'-filter').value='all';$('tenant-'+kind+'-count').textContent='';}
+    for(const kind of ['command','faq','timer','mod']){$('tenant-'+kind+'-search').value='';$('tenant-'+kind+'-filter').value='all';$('tenant-'+kind+'-count').textContent='';}
   }
   function renderFaq(d){
     const list=$('tenant-faq-list');list.replaceChildren();faqEditable=uniqueFlows(d);
@@ -366,7 +366,8 @@
     emote:{label:'Igazolt emote-ok',fields:[['minEmotes','Igazolt emote-ok száma legalább',2,500,15]]},
     flood:{label:'Üzenetáradat',fields:[['windowSeconds','Minta időablaka másodpercben',2,300,10],['minMessages','Üzenetek száma legalább',2,101,6]]},
     duplicate:{label:'Azonos üzenetek',fields:[['windowSeconds','Minta időablaka másodpercben',2,300,30],['minMessages','Azonos üzenetek száma legalább',2,101,4]]},
-    link:{label:'Nem engedélyezett linkek',fields:[['minLinks','Nem engedélyezett linkek száma legalább',1,20,1]]}
+    link:{label:'Nem engedélyezett linkek',fields:[['minLinks','Nem engedélyezett linkek száma legalább',1,20,1]]},
+    phrase:{label:'Kifejezés vagy teljes szó',fields:[]}
   };
   const moderationRuleId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
   const moderationUserId=value=>typeof value==='string'&&/^[1-9]\d{0,31}$/.test(value);
@@ -377,6 +378,16 @@
     if(typeof raw!=='string'||raw.length>253||! /^[\p{L}\p{M}\p{N}.-]+$/u.test(raw))return null;
     try{const u=new URL('https://'+raw),host=u.hostname.toLowerCase().replace(/\.$/u,''),parts=host.split('.');return !u.port&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash&&host.length<=253&&parts.length>=2&&/^[a-z][a-z0-9-]{1,62}$/.test(parts.at(-1))&&parts.every(p=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p))?host:null;}catch{return null;}
   }
+  const modRoleLabels={broadcaster:'Csatornatulajdonos',moderator:'Moderátor',vip:'VIP',subscriber:'Feliratkozó',regular:'Általános néző (regular)'};
+  const optionalModRoles=['vip','subscriber','regular'];
+  function moderationTerm(raw,ignoreDiacritics){
+    if(typeof raw!=='string'||raw.length>200||[...raw].length>100||/[\u0000-\u001f\u007f-\u009f\p{Cs}]/u.test(raw))return null;
+    let text=raw.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/gu,' ').trim().toLowerCase();
+    if(ignoreDiacritics)text=text.normalize('NFD').replace(/\p{M}/gu,'').normalize('NFC');
+    const words=text.match(/[\p{L}\p{M}\p{N}]+/gu)??[],term=words.join(' ');
+    return words.length>0&&words.length<=12&&term.length<=200&&[...term].length<=100?term:null;
+  }
+  function phraseList(raw,ignoreDiacritics){return lineValues(raw).map(v=>moderationTerm(v,ignoreDiacritics));}
   function moderationPolicy(d){
     const m=d.moderation;
     if(!exactKeys(m,['mode','allowUserIds','rules'])||!['dry-run','enforce'].includes(m.mode)||!uniqueBounded(m.allowUserIds,200,moderationUserId)||!Array.isArray(m.rules)||m.rules.length>32||!m.rules.every(r=>r&&moderationRuleId(r.id)&&typeof r.kind==='string'&&typeof r.enabled==='boolean')||new Set(m.rules.map(r=>r.id)).size!==m.rules.length)return null;
@@ -384,9 +395,10 @@
   }
   function simpleModerationRule(r){
     if(!r||!Object.hasOwn(modSpecs,r.kind))return null;
-    const spec=modSpecs[r.kind],keys=['id','kind','enabled','exemptRoles','action','steps',...spec.fields.map(f=>f[0]),...(r.kind==='link'?['allowDomains','allowSubdomains']:[])];
+    const spec=modSpecs[r.kind],keys=['id','kind','enabled','exemptRoles','action','steps',...spec.fields.map(f=>f[0]),...(r.kind==='link'?['allowDomains','allowSubdomains']:r.kind==='phrase'?['terms','exceptions','ignoreDiacritics']:[])];
     if(!exactKeys(r,keys)||!moderationRuleId(r.id)||typeof r.enabled!=='boolean'||!uniqueBounded(r.exemptRoles,5,x=>['broadcaster','moderator','vip','subscriber','regular'].includes(x))||!exactKeys(r.action,['kind'])||r.action.kind!=='warn'||!Array.isArray(r.steps)||r.steps.length!==0||!spec.fields.every(([key,,min,max])=>within(r[key],min,max)))return null;
     if(r.kind==='link'&&(!uniqueBounded(r.allowDomains,64,x=>moderationDomain(x)===x)||typeof r.allowSubdomains!=='boolean'))return null;
+    if(r.kind==='phrase'&&(typeof r.ignoreDiacritics!=='boolean'||!uniqueBounded(r.terms,64,x=>moderationTerm(x,r.ignoreDiacritics)===x)||!r.terms.length||!uniqueBounded(r.exceptions,64,x=>moderationTerm(x,r.ignoreDiacritics)===x)))return null;
     return spec;
   }
   function modCurrent(){const d=readDraft(),m=moderationPolicy(d);if(!m||m.mode!=='dry-run')throw Error('Csak érvényes próbaüzemű piszkozat szerkeszthető.');return {d,m};}
@@ -396,40 +408,99 @@
     for(const [index,inputId,labelId] of [[0,'tenant-mod-threshold','tenant-mod-threshold-label'],[1,'tenant-mod-secondary','tenant-mod-secondary-label']]){
       const field=spec?.fields[index],input=$(inputId);$(labelId).textContent=field?field[1]:'Nem használt küszöb';input.min=field?String(field[2]):'';input.max=field?String(field[3]):'';input.value=field?String(rule?.[field[0]]??field[4]):'';
     }
-    $('tenant-mod-secondary-wrap').hidden=!spec?.fields[1];$('tenant-mod-links').hidden=kind!=='link';$('tenant-mod-domains').value=rule?.kind==='link'?rule.allowDomains.join('\n'):'';$('tenant-mod-subdomains').value=String(rule?.kind==='link'&&rule.allowSubdomains===true);syncModeration();
+    $('tenant-mod-threshold-wrap').hidden=!spec?.fields[0];$('tenant-mod-secondary-wrap').hidden=!spec?.fields[1];$('tenant-mod-links').hidden=kind!=='link';$('tenant-mod-domains').value=rule?.kind==='link'?rule.allowDomains.join('\n'):'';$('tenant-mod-subdomains').value=String(rule?.kind==='link'&&rule.allowSubdomains===true);
+    $('tenant-mod-phrase').hidden=kind!=='phrase';$('tenant-mod-terms').value=rule?.kind==='phrase'?rule.terms.join('\n'):'';$('tenant-mod-exceptions').value=rule?.kind==='phrase'?rule.exceptions.join('\n'):'';$('tenant-mod-diacritics').value=String(rule?.kind==='phrase'&&rule.ignoreDiacritics===true);
+    for(const role of optionalModRoles)$('tenant-mod-exempt-'+role).checked=!!rule?.exemptRoles.includes(role);
+    syncModeration();
   }
   function syncModeration(){
-    const active=loaded&&!busy&&modEditable,kind=$('tenant-mod-kind').value,link=kind==='link',hasSecond=Object.hasOwn(modSpecs,kind)&&modSpecs[kind].fields.length>1;
-    for(const id of ['tenant-mod-threshold','tenant-mod-enabled','tenant-mod-apply','tenant-mod-cancel','tenant-mod-allow-users','tenant-mod-allow-apply'])$(id).disabled=!active;
+    const active=loaded&&!busy&&modEditable,kind=$('tenant-mod-kind').value,link=kind==='link',phrase=kind==='phrase',hasFirst=Object.hasOwn(modSpecs,kind)&&modSpecs[kind].fields.length>0,hasSecond=Object.hasOwn(modSpecs,kind)&&modSpecs[kind].fields.length>1;
+    for(const id of ['tenant-mod-enabled','tenant-mod-apply','tenant-mod-cancel','tenant-mod-allow-users','tenant-mod-allow-apply',...optionalModRoles.map(r=>'tenant-mod-exempt-'+r)])$(id).disabled=!active;
+    $('tenant-mod-threshold').disabled=!active||!hasFirst;$('tenant-mod-threshold').required=hasFirst;
+    for(const id of ['tenant-mod-terms','tenant-mod-exceptions','tenant-mod-diacritics'])$(id).disabled=!active||!phrase;
+    $('tenant-mod-sample-refresh').disabled=!loaded||busy;
     $('tenant-mod-kind').disabled=!active||modEdit!==null;$('tenant-mod-secondary').disabled=!active||!hasSecond;$('tenant-mod-secondary').required=hasSecond;$('tenant-mod-domains').disabled=!active||!link;$('tenant-mod-subdomains').disabled=!active||!link;
     $('tenant-mod-dry-run').hidden=!modSwitchAllowed;$('tenant-mod-dry-run').disabled=!loaded||busy||!modSwitchAllowed;
   }
   function clearModEdit(){modEdit=null;$('tenant-mod-form').reset();$('tenant-mod-form-title').textContent='Új egyszerű megfigyelési szabály';$('tenant-mod-apply').textContent='Hozzáadás a piszkozathoz';$('tenant-mod-cancel').hidden=true;configureModForm();}
   function editModRule(id){
     const {m}=modCurrent(),{rule}=modRule(m,id);modEdit={id,snapshot:format(rule)};$('tenant-mod-kind').value=rule.kind;$('tenant-mod-enabled').value=String(rule.enabled);
-    $('tenant-mod-form-title').textContent='Egyszerű szabály szerkesztése';$('tenant-mod-apply').textContent='Módosítás a piszkozatban';$('tenant-mod-cancel').hidden=false;configureModForm(rule);$('tenant-mod-threshold').focus();
+    $('tenant-mod-form-title').textContent='Egyszerű szabály szerkesztése';$('tenant-mod-apply').textContent='Módosítás a piszkozatban';$('tenant-mod-cancel').hidden=false;configureModForm(rule);$(rule.kind==='phrase'?'tenant-mod-terms':'tenant-mod-threshold').focus();
   }
   function toggleModRule(id){const {d,m}=modCurrent(),{rule}=modRule(m,id);rule.enabled=!rule.enabled;if(modEdit?.id===id)clearModEdit();updateDraft(d);}
   function removeModRule(id){const {d,m}=modCurrent(),{index}=modRule(m,id);if(!window.confirm('Eltávolítod a megfigyelési szabályt a helyi piszkozatból? Az éles kiadás változatlan.'))return;m.rules.splice(index,1);if(modEdit?.id===id)clearModEdit();updateDraft(d);}
+  function duplicateModRule(id){const {d,m}=modCurrent(),{rule}=modRule(m,id);if(m.rules.length>=32)throw Error('A 32 szabályos korlát elérve.');const copyId=crypto.randomUUID();if(m.rules.some(r=>r.id===copyId))throw Error('Az új azonosító ütközik. Próbáld újra.');m.rules.push({...rule,id:copyId,enabled:false});updateDraft(d);notice('Letiltott szabálymásolat a helyi piszkozatban. Az éles kiadás változatlan.');}
   function renderModeration(d){
     const list=$('tenant-mod-list'),summary=$('tenant-mod-summary'),m=moderationPolicy(d);list.replaceChildren();modEditable=m?.mode==='dry-run';modSwitchAllowed=m?.mode==='enforce';
-    if(!m){summary.textContent='A moderációs konfiguráció nem ellenőrizhető. Ellenőrizd a teljes JSON-konfigurációt.';$('tenant-mod-allow-users').value='';clearModEdit();return;}
+    if(!m){$('tenant-mod-count').textContent='';summary.textContent='A moderációs konfiguráció nem ellenőrizhető. Ellenőrizd a teljes JSON-konfigurációt.';$('tenant-mod-allow-users').value='';clearModEdit();return;}
     if(modEdit&&(!modEditable||!m.rules.some(r=>r.id===modEdit.id&&format(r)===modEdit.snapshot)))clearModEdit();
     summary.textContent=modEditable?'Próbaüzem a helyi piszkozatban · '+m.rules.filter(r=>r.enabled).length+' engedélyezett megfigyelési szabály. Nem bizonyít éles működést.':'A piszkozat haladó, éles moderációs módot tartalmaz. A közös bot ezt nem támogatja; szerkesztés előtt válts kifejezetten próbaüzemre.';
     $('tenant-mod-allow-users').value=m.allowUserIds.join('\n');
-    if(!m.rules.length)list.textContent='Még nincs megfigyelési szabály.';
+    renderModerationCards(m);
+  }
+  function renderModerationCards(m){
+    const list=$('tenant-mod-list');list.replaceChildren();let shown=0;
     for(const [i,r] of m.rules.entries()){
-      const spec=simpleModerationRule(r),card=element('article');card.className='bot-card';card.append(element('strong',(i+1)+'. '+(Object.hasOwn(modSpecs,r.kind)?modSpecs[r.kind].label:r.kind==='phrase'?'Kifejezés':'Haladó szabály')),element('p',r.enabled?'Engedélyezett a piszkozatban':'Letiltva a piszkozatban'));
+      const spec=simpleModerationRule(r);
+      if(!matches('mod',r,[r.id,modSpecs[r.kind]?.label,...(spec&&r.kind==='phrase'?[...r.terms,...r.exceptions]:[]),...(spec&&r.kind==='link'?r.allowDomains:[])]))continue;
+      shown++;const card=element('article');card.className='bot-card';card.append(element('strong',(i+1)+'. '+(Object.hasOwn(modSpecs,r.kind)?modSpecs[r.kind].label:r.kind==='phrase'?'Kifejezés':'Haladó szabály')),element('p',r.enabled?'Engedélyezett a piszkozatban':'Letiltva a piszkozatban'));
       if(!spec)card.append(element('p','Haladó szabály · a teljes JSON-konfigurációban szerkeszthető, itt változatlan marad.'));
       else{
         for(const [key,label] of spec.fields)card.append(element('p',label+': '+r[key]));
         if(r.kind==='link')card.append(element('p','Megengedett hostnevek: '+(r.allowDomains.join(', ')||'nincs')+' · Aldomainek: '+(r.allowSubdomains?'igen':'nem')));
-        card.append(element('p','Csak helyi figyelmeztetési javaslat · további szerepkör-kivételek: '+(r.exemptRoles.join(', ')||'nincs')));
-        if(modEditable){const actions=element('div');actions.className='bot-actions';actions.append(button('Szerkesztés',()=>editModRule(r.id)),button(r.enabled?'Letiltás a piszkozatban':'Engedélyezés a piszkozatban',()=>toggleModRule(r.id)),button('Eltávolítás',()=>removeModRule(r.id)));card.append(actions);}
+        if(r.kind==='phrase')card.append(element('p','Megfigyelt kifejezések: '+r.terms.join(', ')),element('p','Kivételek: '+(r.exceptions.join(', ')||'nincs')+' · '+(r.ignoreDiacritics?'ékezetfüggetlen':'ékezetérzékeny')));
+        card.append(element('p','Csak helyi figyelmeztetési javaslat · további szerepkör-kivételek: '+(r.exemptRoles.map(x=>modRoleLabels[x]).join(', ')||'nincs')));
+        if(modEditable){const actions=element('div');actions.className='bot-actions';actions.append(button('Szerkesztés',()=>editModRule(r.id)),button('Másolás letiltva',()=>duplicateModRule(r.id)),button(r.enabled?'Letiltás a piszkozatban':'Engedélyezés a piszkozatban',()=>toggleModRule(r.id)),button('Eltávolítás',()=>removeModRule(r.id)));card.append(actions);}
       }
       list.append(card);
     }
+    showCount('mod',shown,m.rules.length,'Még nincs megfigyelési szabály.');
   }
+  // The endpoint returns only the bounded provenance-tagged stored sample.
+  // Never attach selected-rule counts to a mismatching or unsaved draft.
+  let modSampleEpoch=0,modSampleVersion=null;
+  function clearModerationSample(message='Még nincs lekért minta.'){
+    modSampleEpoch++;modSampleVersion=null;$('tenant-mod-sample-results').replaceChildren();$('tenant-mod-sample-status').textContent=message;
+  }
+  const sampleInt=n=>Number.isSafeInteger(n)&&n>=0&&n<=4001;
+  function sampleCounts(c){
+    return c&&['total','allow','dryRun','cancelled','pendingRecent','pendingStale'].every(k=>sampleInt(c[k]))&&['warn','delete','timeout','ban'].every(k=>sampleInt(c.proposals?.[k]))&&c.total===c.allow+c.dryRun+c.cancelled+c.pendingRecent+c.pendingStale&&c.dryRun===c.proposals.warn+c.proposals.delete+c.proposals.timeout+c.proposals.ban;
+  }
+  function showModerationSample(d){
+    if(d?.source!=='stored_managed_moderation_sample'||!['ready','disabled'].includes(d.code)||!['ready','disabled','configuration_invalid'].includes(d.runtimeGate)||d.enforcement?.available!==false||d.enforcement?.automaticBanAvailable!==false||d.enforcement?.code!=='managed_dry_run_only')throw Error('A tárolt próbaminta nem ellenőrizhető.');
+    if(d.code==='disabled'){$('tenant-mod-sample-status').textContent='A tárolt központi próbaminta szolgáltatása nincs engedélyezve.';return;}
+    const w=d.windows,a=d.storedActivation;
+    if(typeof d.complete!=='boolean'||![d.sampledRows,d.futureRows,d.unclassifiedRows].every(sampleInt)||!sampleCounts(w?.last24h)||!sampleCounts(w?.last48h)||d.sampledRows!==w.last48h.total+d.futureRows+d.unclassifiedRows||w.last24h.total>w.last48h.total||d.complete&&(d.futureRows!==0||d.sampledRows>=4001))throw Error('A tárolt próbaminta nem ellenőrizhető.');
+    if(a!==null&&(!a||!integer(a.activationVersion,1)||!integer(a.draftRevision,1)||typeof a.paused!=='boolean'||!['dry-run','none'].includes(a.policyMode)||!Array.isArray(a.rules)||a.rules.length>32||a.policyMode==='none'&&a.rules.length!==0||a.rules.some(r=>!r||!moderationRuleId(r.id)||!Object.hasOwn(modSpecs,r.kind)||!sampleInt(r.selectedLast24h)||!sampleInt(r.selectedLast48h)||r.selectedLast24h>r.selectedLast48h)||new Set(a.rules.map(r=>r.id)).size!==a.rules.length||a.rules.reduce((n,r)=>n+r.selectedLast48h,0)>w.last48h.dryRun||a.rules.reduce((n,r)=>n+r.selectedLast24h,0)>w.last24h.dryRun))throw Error('A tárolt szabályminta nem ellenőrizhető.');
+    const cards=[];
+    const card=element('article');card.className='bot-card';card.append(element('strong','Tárolt közös minta · 24 / 48 óra'));
+    const line=(label,key)=>element('p',label+': '+w.last24h[key]+' / '+w.last48h[key]);
+    card.append(line('Összes közös nyugta','total'),line('Próbajavaslat','dryRun'),line('Megszakított','cancelled'),line('Régi függő','pendingStale'),element('p','Eredetjelölés nélküli vagy saját bot nyugták: '+d.unclassifiedRows+' · jövőbeli időbélyeggel elvetve: '+d.futureRows),element('p',d.complete?'A tárolt minta lekérdezési ablakon belül teljes, a tényleges chatforgalomról nem ad teljes képet.':'Hiányos vagy bizonytalan minta. A számok nem teljes megfigyelési bizonyíték.'));cards.push(card);
+    if(a===null){cards.push(element('p','Nincs rögzített közös bot parancskiadás.'));}
+    else{
+      modSampleVersion={activationVersion:a.activationVersion,paused:a.paused};const activation=element('article');activation.className='bot-card';
+      const m=moderationPolicy(readDraft()),enabled=m?.mode==='dry-run'?m.rules.filter(r=>r.enabled):[],matchesDraft=loaded&&!dirty()&&a.draftRevision===revision&&!!m&&m.mode==='dry-run'&&enabled.length===a.rules.length&&enabled.every(r=>a.rules.some(x=>x.id===r.id&&x.kind===r.kind));
+      activation.append(element('strong','Rögzített kiadás: '+a.activationVersion+' · piszkozat: '+a.draftRevision),element('p',a.paused?'A tárolt kiadás szünetel.':'A tárolt kiadás nincs szüneteltetve. Ez nem igazol élő Twitch-kapcsolatot.'),element('p',matchesDraft?'A mentett piszkozat verziója és az engedélyezett szabályazonosságok egyeznek.':'Eltérő vagy mentetlen piszkozat · az alábbi nyugták kizárólag a tárolt kiadáshoz tartoznak.'));
+      if(!a.rules.length)activation.append(element('p','Nincs engedélyezett szabály a tárolt kiadásban.'));
+      for(const r of a.rules)activation.append(element('p',modSpecs[r.kind].label+' · '+r.id+' · kiválasztva 24 / 48 óra: '+r.selectedLast24h+' / '+r.selectedLast48h));
+      cards.push(activation);
+    }
+    $('tenant-mod-sample-results').replaceChildren(...cards);$('tenant-mod-sample-status').textContent=(d.runtimeGate==='ready'?'Helyi üzemeltetői kapu elérhető. ':'A helyi üzemeltetői kapu nem igazoltan nyitott. ')+(d.complete?'Tárolt próbaminta lekérve.':'Korlátozott próbaminta lekérve.')+' Éles szankció nem támogatott.';
+  }
+  $('tenant-mod-sample-refresh').addEventListener('click',async()=>{
+    if(!loaded||busy||workspaceSuspended)return;
+    clearModerationSample('Tárolt próbaminta lekérése…');const epoch=modSampleEpoch;busy=true;sync();
+    try{
+      const response=await fetch('/api/admin/chatbot/managed-moderation-diagnostics',{credentials:'same-origin',cache:'no-store'});
+      if(workspaceSuspended||!loaded)return;
+      if(response.status===401||response.status===403){invalidateWorkspace();if(response.status===401)location.replace('/admin/login');return;}
+      if(!response.ok)throw Error('unavailable');const data=await response.json();
+      if(workspaceSuspended||!loaded||epoch!==modSampleEpoch)return;showModerationSample(data);
+    }catch{if(epoch===modSampleEpoch&&loaded&&!workspaceSuspended)clearModerationSample('A tárolt próbaminta most nem ellenőrizhető. Kérj új mintát; nincs automatikus ismétlés.');}
+    finally{busy=false;sync();}
+  });
+  document.addEventListener?.('managed-command-state-changed',()=>clearModerationSample('A parancskiadás állapota változott. Kérj új mintát.'));
+  document.addEventListener?.('managed-command-state',event=>{if(modSampleVersion&&(event.detail?.activationVersion!==modSampleVersion.activationVersion||event.detail?.paused!==modSampleVersion.paused))clearModerationSample('A tárolt parancskiadás állapota változott vagy nem igazolható. Kérj új mintát.');});
   const timerLiveLabels={always:'Mindig','live-only':'Csak élő adásban','offline-only':'Csak offline'};
   const validTimerId=id=>typeof id==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(id);
   function uniqueTimers(d){return d.timers.length<=30&&d.timers.every(t=>t&&validTimerId(t.id)&&typeof t.enabled==='boolean')&&new Set(d.timers.map(t=>t.id)).size===d.timers.length;}
@@ -502,7 +573,7 @@
     showCount('timer',shown,d.timers.length,'Még nincs időzítő.');
   }
   function render(){
-    let d;try{d=readDraft();}catch(e){for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
+    let d;try{d=readDraft();}catch(e){for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-count').textContent='';$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
     renderFaq(d);renderLoyalty(d);renderModeration(d);renderCommands(d);renderTimers(d);$('tenant-prefix').value=d.prefix;
   }
   function renderConnection(){
@@ -518,7 +589,7 @@
   // revoked admin with a stale, apparently usable editor.
   function invalidateWorkspace(){
     loaded=false;state=null;revision=0;snapshot='';editor.value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;
-    clearSearch();clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();$('tenant-mod-allow-form').reset();$('tenant-loyalty-form').reset();
+    clearModerationSample('A jogosultság nem igazolható.');$('tenant-reward-management').dataset.available='false';$('tenant-reward-management').dataset.revision='';document.dispatchEvent(new CustomEvent('chatbot-workspace-invalidated'));clearSearch();clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();$('tenant-mod-allow-form').reset();$('tenant-loyalty-form').reset();
     $('tenant-prefix').value='';$('tenant-sim-message').value='';$('tenant-sim-result').textContent='Nincs igazolt szimuláció.';
     for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list','tenant-mod-list'])$(id).replaceChildren();
     $('tenant-loyalty-summary').textContent=$('tenant-mod-summary').textContent='A jogosultság nem igazolható.';
@@ -526,7 +597,7 @@
   }
   async function load(){
     if(busy)return;if(loaded&&dirty()&&!window.confirm('A helyi, nem mentett változtatások elvesznek. Újratöltöd a mentett piszkozatot?'))return;
-    clearHistory();clearPoints('A pontnapló elérhetőségének ellenőrzése…',true);busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
+    clearModerationSample();clearHistory();clearPoints('A pontnapló elérhetőségének ellenőrzése…',true);busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
     try{const d=await api('status');if(!d||!integer(d.draftRevision)||!d.draft||typeof d.tenantOAuthRedirectConfigured!=='boolean')throw Error('A munkaterület állapota nem igazolható.');revision=d.draftRevision;state=d;clearPoints(d.managedPointsReadAvailable===true?pointsPrompt:'A saját pontnapló lekérése még nem érhető el.');snapshot=format(d.draft);editor.value=snapshot;readDraft();loaded=true;clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();renderConnection();emit();notice('A saját munkaterület mentett állapota betöltve.');}
     catch(e){invalidateWorkspace();notice(e.message,true);}
     finally{busy=false;sync();}
@@ -541,7 +612,7 @@
   }
   $('tenant-connect').addEventListener('click',()=>connect(false));$('tenant-connect-moderator').addEventListener('click',()=>connect(true));
   $('tenant-verify').addEventListener('click',async()=>{if(busy||!loaded||state?.managedBot?.code!=='verification_required'||!window.confirm('Kéred a saját csatornád és a közös bot Twitch-engedélyeinek ellenőrzését?'))return;busy=true;sync();try{const r=await api('managed-bot-verify',{confirm:true});state={...state,managedBot:r};renderConnection();notice(Object.hasOwn(codes,r?.code)?codes[r.code]:'Az engedélyállapot nem igazolható.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
-  editor.addEventListener('input',()=>{clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();sync();});
+  editor.addEventListener('input',()=>{clearModerationSample('A helyi piszkozat változott. Kérj új mintát.');clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();sync();});
   $('tenant-prefix').addEventListener('change',()=>{if(busy||!loaded)return;try{const d=readDraft();d.prefix=$('tenant-prefix').value;updateDraft(d);}catch(e){notice(e.message,true);}});
   $('tenant-command-form').addEventListener('submit',e=>{
     e.preventDefault();if(busy||!loaded||!commandEditable)return;
@@ -590,7 +661,7 @@
   });
   for(const [kind,draw] of [['command',renderCommands],['faq',renderFaq],['timer',renderTimers]])for(const [suffix,event] of [['search','input'],['filter','change']])$('tenant-'+kind+'-'+suffix).addEventListener(event,()=>{if(!loaded||busy)return;try{draw(readDraft());sync();}catch(e){notice(e.message,true);}});
   $('reload').addEventListener('click',load);
-  $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearHistory('A mentett piszkozat megváltozott. Kérj új összehasonlítást.');clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
+  $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearHistory('A mentett piszkozat megváltozott. Kérj új összehasonlítást.');clearModerationSample('A mentett piszkozat változott. Kérj új mintát.');clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
   for(const id of ['tenant-faq-kind','tenant-faq-yes-kind','tenant-faq-no-kind'])$(id).addEventListener('change',syncFaqForm);
   $('tenant-faq-cancel').addEventListener('click',clearFaqEdit);
   $('tenant-faq-form').addEventListener('submit',e=>{
@@ -627,6 +698,7 @@
       d.loyalty=policy;updateDraft(d);notice('Pontszerzési beállítás a helyi piszkozatban. Egyetlen pontegyenleg és az éles kiadás sem változott.');
     }catch(error){notice(error.message,true);}
   });
+  for(const [suffix,event] of [['search','input'],['filter','change']])$('tenant-mod-'+suffix).addEventListener(event,()=>{if(!loaded||busy)return;try{const m=moderationPolicy(readDraft());if(m)renderModerationCards(m);sync();}catch(e){notice(e.message,true);}});
   $('tenant-mod-kind').addEventListener('change',()=>{if(!modEdit)configureModForm();});
   $('tenant-mod-cancel').addEventListener('click',clearModEdit);
   $('tenant-mod-dry-run').addEventListener('click',()=>{
@@ -639,9 +711,16 @@
       const {d,m}=modCurrent(),kind=$('tenant-mod-kind').value,spec=Object.hasOwn(modSpecs,kind)?modSpecs[kind]:null;if(!spec)throw Error('Ismeretlen szabálytípus.');
       const fields={};for(const [i,[key,,min,max]] of spec.fields.entries()){const value=Number($(i?'tenant-mod-secondary':'tenant-mod-threshold').value);if(!within(value,min,max))throw Error('A megfigyelési küszöb nem érvényes.');fields[key]=value;}
       if(kind==='link'){const list=lineValues($('tenant-mod-domains').value).map(moderationDomain);if(!uniqueBounded(list,64,x=>typeof x==='string'))throw Error('Legfeljebb 64 különböző érvényes hostnév adható meg, URL és helyettesítő karakter nélkül.');fields.allowDomains=list;fields.allowSubdomains=$('tenant-mod-subdomains').value==='true';}
-      const enabled=$('tenant-mod-enabled').value==='true';
+      if(kind==='phrase'){
+        const flag=$('tenant-mod-diacritics').value;if(!['true','false'].includes(flag))throw Error('Érvénytelen ékezetbeállítás.');
+        fields.ignoreDiacritics=flag==='true';fields.terms=phraseList($('tenant-mod-terms').value,fields.ignoreDiacritics);fields.exceptions=phraseList($('tenant-mod-exceptions').value,fields.ignoreDiacritics);
+        if(!fields.terms.length||![fields.terms,fields.exceptions].every(arr=>uniqueBounded(arr,64,x=>typeof x==='string')))throw Error('Legfeljebb 64 különböző érvényes kifejezés adható meg listánként, soronként legfeljebb 100 karakterrel és 12 szóval.');
+      }
+      const enabled=$('tenant-mod-enabled').value==='true',existing=modEdit?modRule(m,modEdit.id).rule:null;
+      fields.exemptRoles=[...new Set([...(existing?.exemptRoles??[]),...optionalModRoles])].filter(r=>optionalModRoles.includes(r)?$('tenant-mod-exempt-'+r).checked===true:true);
+
       if(modEdit){const {rule,index}=modRule(m,modEdit.id);if(format(rule)!==modEdit.snapshot||rule.kind!==kind)throw Error('A szerkesztett szabály időközben változott.');const next={...rule,...fields,enabled};if(!simpleModerationRule(next))throw Error('A szabály nem ellenőrizhető.');m.rules[index]=next;}
-      else{if(m.rules.length>=32)throw Error('A 32 szabályos korlát elérve.');const id=crypto.randomUUID(),rule={id,kind,enabled,exemptRoles:[],action:{kind:'warn'},steps:[],...fields};if(m.rules.some(r=>r.id===id)||!simpleModerationRule(rule))throw Error('A szabály nem ellenőrizhető.');m.rules.push(rule);}
+      else{if(m.rules.length>=32)throw Error('A 32 szabályos korlát elérve.');const id=crypto.randomUUID(),rule={id,kind,enabled,action:{kind:'warn'},steps:[],...fields};if(m.rules.some(r=>r.id===id)||!simpleModerationRule(rule))throw Error('A szabály nem ellenőrizhető.');m.rules.push(rule);}
       clearModEdit();updateDraft(d);notice('Megfigyelési szabály a helyi piszkozatban. Nem történt Twitch-moderáció.');
     }catch(error){notice(error.message,true);}
   });
@@ -714,7 +793,7 @@
       const localChanged=editor.value!==before;
       revision=data.revision;snapshot=format(data.draft);state={...state,draftRevision:revision,draft:data.draft};
       if(!localChanged){editor.value=snapshot;clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();}
-      clearHistory('A parancsok az új mentett piszkozatban vannak: '+revision+'. Az éles kiadások változatlanok.'+(localChanged?' A közben módosított helyi szerkesztéseid megmaradtak.':''));
+      clearModerationSample('A mentett piszkozat változott. Kérj új mintát.');clearHistory('A parancsok az új mentett piszkozatban vannak: '+revision+'. Az éles kiadások változatlanok.'+(localChanged?' A közben módosított helyi szerkesztéseid megmaradtak.':''));
       render();emit();notice($('tenant-history-summary').textContent);
     }catch(e){clearHistory(e.message+' Kérj új összehasonlítást.');notice(e.message,true);}finally{busy=false;sync();}
   });

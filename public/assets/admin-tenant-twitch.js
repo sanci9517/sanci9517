@@ -49,7 +49,7 @@
   function syncControls(){refresh.disabled=busy;for(const key of Object.keys(tools)){$(key+'-refresh').disabled=busy;if(tools[key][2])$(key+'-next').disabled=busy||!extraCursor.has(key);}
     for(const id of writeControls)$(id).disabled=busy||!writeEnabled||!broadcastSnapshot||!verifiedRecord;
     $('twitch-oauth-fields').disabled=busy||!oauthEnabled||!consentRecord;$('twitch-oauth-submit').disabled=busy||!oauthEnabled||!consentRecord;
-    syncNativeControls();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
+    syncNativeControls();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();syncAutoModCheckControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
   }
   function begin(){busy=true;syncControls();return ++epoch;}
   function finish(observedEpoch){if(observedEpoch===epoch){busy=false;syncControls();}}
@@ -96,7 +96,7 @@
   const emptyHosts=['connection-details','connection-scopes','broadcast-details','live-details','schedule-items','insight-metrics','insight-goals','insight-videos','insight-clips'];
   function clear(){extraCursor.clear();for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
     for(const key of Object.keys(tools)){$(key+'-items').replaceChildren();setState(key+'-state','Még nincs lekérés.');}
-    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
+    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();resetAutoModCheck();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
 
   function noData(message,kind='warning'){for(const id of ['broadcast-state','live-state','schedule-state','insights-state'])setState(id,message,kind);}
   function normalizeConnection(data){
@@ -629,6 +629,59 @@
   function onUnbanSelect(){const item=modSelected('unban-requests');$('unban-request-text').textContent=item&&listCan('unban-requests')?labelUser(item)+'\nKérelem: '+(item.text||'Nincs megadott szöveg.'):'Nincs kiválasztott kérelem.';$('unban-resolution-text').value='';syncControls();}
   function resolveUnban(status){const item=modSelected('unban-requests'),resolutionText=optionalReason($('unban-resolution-text').value);if(!item||!['approved','denied'].includes(status)||resolutionText===undefined){modError('unban-requests','Válassz friss függő kérelmet és adj meg érvényes választ.');return;}
     return modWrite('unban-requests','unban-requests','PATCH',{id:item.id,status,resolutionText},'Feloldási kérelem '+(status==='approved'?'jóváhagyása':'elutasítása')+': '+labelUser(item)+(resolutionText?'\nVálasz: '+resolutionText:''),d=>d?.result?.id===item.id&&d.result.status===status,modSnapshots['unban-requests'],modScopes.unban);}
+  // Read-only AutoMod diagnostic. The one explicit POST sends a sample to
+  // Twitch, never to chat or a mutating moderation endpoint. No retry.
+  const automodCheckScope='moderation:read',automodCheckInitial='Előbb ellenőrizd a saját Twitch-kapcsolatot.';
+  const automodCheckFresh=()=>!!identitySnapshot&&!!verifiedRecord&&sameAccount(identitySnapshot.record,verifiedRecord)&&Date.now()-identitySnapshot.at>=0&&Date.now()-identitySnapshot.at<=snapshotAgeMs;
+  function resetAutoModCheck(){$('automod-check-message').value='';setState('automod-check-state',automodCheckInitial);}
+  function syncAutoModCheckControls(){
+    const fresh=automodCheckFresh(),granted=fresh&&verifiedRecord.scopes.includes(automodCheckScope),available=!busy&&extraReadEnabled&&granted;
+    $('automod-check-fields').disabled=!available;$('automod-check-submit').disabled=!available;$('automod-check-verify').disabled=busy||!extraReadEnabled;
+    $('automod-check-account').textContent=!fresh?'Nincs frissen ellenőrzött saját csatorna.':('Saját csatorna: '+text(verifiedRecord.connection.account.name,120)+(granted?'':' · Hiányzó Twitch-engedély: '+automodCheckScope));
+  }
+  async function verifyAutoModCheck(){
+    if(busy||!extraReadEnabled)return;const observedEpoch=begin();resetAutoModCheck();setState('automod-check-state','Kapcsolat ellenőrzése…');
+    try{
+      const current=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
+      if(verifiedRecord&&!sameAccount(verifiedRecord,current)){invalidateView('A Twitch-kapcsolat vagy az engedély megváltozott.');setState('automod-check-state','A kapcsolat megváltozott; ellenőrizd újra.','error');return;}
+      if(!connected(current)){clear();renderConnection(current);prepareConsent(current);setState('automod-check-state','Nincs ellenőrzött saját Twitch-kapcsolat.');return;}
+      renderConnection(current);acceptVerified(current);prepareConsent(current);
+      setState('automod-check-state',current.scopes.includes(automodCheckScope)?'Saját kapcsolat ellenőrizve. Egy minta küldhető próbára. Öt perc után új ellenőrzés kell.':'Hiányzó Twitch-engedély: '+automodCheckScope,current.scopes.includes(automodCheckScope)?'ready':'warning');
+    }catch{if(observedEpoch!==epoch)return;invalidateView('A Twitch-kapcsolat nem igazolható.');setState('automod-check-state','A Twitch-kapcsolat nem igazolható.','error');}
+    finally{finish(observedEpoch);}
+  }
+  async function checkAutoModSample(){
+    if(busy||!extraReadEnabled)return;
+    if(!automodCheckFresh()||!verifiedRecord.scopes.includes(automodCheckScope)){setState('automod-check-state','Friss saját kapcsolat és moderation:read jogosultság szükséges.','error');syncControls();return;}
+    const raw=$('automod-check-message').value,message=raw.normalize('NFC').trim();
+    if(raw.length>1000||/[\u0000-\u001f\u007f]/u.test(raw)||!message||[...message].length>500){setState('automod-check-state','1–500 karakterből álló, vezérlőkarakter-mentes mintaszöveg szükséges.','error');return;}
+    const record=verifiedRecord,observedEpoch=begin();$('automod-check-message').value='';setState('automod-check-state','A saját Twitch-kapcsolat ellenőrzése…');
+    try{
+      const before=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
+      if(!sameAccount(record,before)){invalidateView('A Twitch-kapcsolat vagy az engedély megváltozott.');setState('automod-check-state','A minta nem került elküldésre. Ellenőrizd újra a kapcsolatot.','error');return;}
+      let verdict=null,problem=null;
+      setState('automod-check-state','A Twitch AutoMod ellenőrzése folyamatban…');
+      try{
+        const response=await fetch('/api/integrations/twitch/automod-check',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({action:'check-automod',expectedBroadcasterId:record.connection.account.id,message}),signal:AbortSignal.timeout(14000)});
+        const answer=await response.json().catch(()=>null);
+        if(!response.ok||answer?.ok!==true||typeof answer.data?.permitted!=='boolean')problem=fail(answer?.error?.code,response.status);
+        else verdict=answer.data.permitted;
+      }catch{problem='Az AutoMod próba nem igazolható. Ne ismételd meg automatikusan.';}
+      if(observedEpoch!==epoch)return;
+      const after=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
+      if(!sameAccount(before,after)){invalidateView('A Twitch-kapcsolat vagy az engedély megváltozott.');setState('automod-check-state','A korábbi fiók próbaeredménye nem jeleníthető meg.','error');return;}
+      renderConnection(after);acceptVerified(after);prepareConsent(after);
+      if(problem||verdict===null){setState('automod-check-state',problem||'Az eredmény nem igazolható.','error');return;}
+      setState('automod-check-state',verdict?'A Twitch szerint a minta átmehet a chaten.':'A Twitch szerint a mintát moderátori ellenőrzésre tartaná vissza vagy blokkolná.','ready');
+    }catch{if(observedEpoch!==epoch)return;invalidateView('A Twitch-kapcsolat nem igazolható.');setState('automod-check-state','A próbaeredmény nem jeleníthető meg ellenőrzött kapcsolat nélkül.','error');}
+    finally{finish(observedEpoch);}
+  }
+  function bindAutoModCheck(){
+    $('automod-check-panel').hidden=!extraReadEnabled;
+    $('automod-check-verify').addEventListener('click',verifyAutoModCheck);
+    $('automod-check-form').addEventListener('submit',e=>{e.preventDefault();return checkAutoModSample();});
+    $('automod-check-message').addEventListener('input',()=>{setState('automod-check-state','Új minta; próbára még nem küldtük el.');});
+  }
   function bindModeration(){const submit=(id,fn)=>$(id).addEventListener('submit',e=>{e.preventDefault();return fn();});submit('ban-form',banUser);submit('automod-overall-form',()=>saveAutomod(true));submit('automod-categories-form',()=>saveAutomod(false));submit('warning-form',warnUser);submit('blocked-term-add-form',addTerm);
     $('moderation-target-refresh').addEventListener('click',()=>readTool('chatters'));$('moderation-target-select').addEventListener('change',()=>{$('ban-mode').value='';$('ban-duration').value='600';$('ban-reason').value='';$('warning-reason').value='';syncControls();});for(const id of ['ban-mode','ban-remove-select','moderators-remove-select','vips-remove-select','blocked-term-select'])$(id).addEventListener('change',syncControls);$('unban-request-select').addEventListener('change',onUnbanSelect);
     $('ban-remove').addEventListener('click',removeBan);$('shield-enable').addEventListener('click',()=>shieldMode(true));$('shield-disable').addEventListener('click',()=>shieldMode(false));for(const key of ['moderators','vips']){ $(key+'-add').addEventListener('click',()=>changeRole(key,true));$(key+'-remove').addEventListener('click',()=>changeRole(key,false));}
@@ -707,7 +760,7 @@
     if(!v||title===null||duration===null||vodOffset===null||vodOffset<Math.ceil(duration)||vodOffset>v.durationSeconds){setState(id,'Válassz friss saját archív adást, címet, 5–60 másodperces időtartamot és az adáson belüli érvényes zárópozíciót.','error');return;}
     return mediaWrite('vod-clips',{vodId:v.id,title,duration,vodOffset},'Klipkérés a saját archív adásból: '+v.title+'\nKlip címe: '+title+'\nKlip kezdete: '+Number((vodOffset-duration).toFixed(1))+' mp; vége: '+vodOffset+' mp.',data=>validClip(data?.clip,duration)&&data.clip.vodId===v.id&&data.clip.vodOffset===vodOffset&&outcome('A Twitch elfogadta a VOD-klipkérést. A feldolgozás és a közzététel nem igazolt.'),vodSnapshot,mediaScopes.vod,id);}
   function bindChatMedia(){for(const [id,fn] of [['chat-message-form',sendChat],['chat-announcement-form',sendAnnouncement],['commercial-form',startCommercial],['marker-form',createMarker],['live-clip-form',createLiveClip],['vod-clip-form',createVodClip]])$(id).addEventListener('submit',e=>{e.preventDefault();return fn();});$('ads-snooze-submit').addEventListener('click',snoozeAd);$('vod-clip-select').addEventListener('change',onVodSelect);$('chat-message-pin').addEventListener('change',syncControls);resetChatMedia();}
-  const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read','Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];
+  const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read',extraReadEnabled?'Moderátorok, tiltások és AutoMod próba':'Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];
   if(extraReadEnabled)consentOptions.push(['moderator:read:chat_messages','Kitűzött chatüzenet olvasása'],['channel:read:editors','Csatornaszerkesztők listája'],['user:read:emotes','Saját fiók emote-jai']);
   if(interactionWriteEnabled)consentOptions.push([pollScope,'Szavazás kezelése (írási jogosultság)'],[predictionScope,'Tippek kezelése (írási jogosultság)']);
   if(pointsWriteEnabled)consentOptions.push([pointsScope,'Csatornapontos jutalmak és beváltások kezelése (írási jogosultság)']);
@@ -746,7 +799,7 @@
   $('broadcast-write-panel').hidden=!writeEnabled;$('twitch-oauth-panel').hidden=!oauthEnabled;$('twitch-oauth-unavailable').hidden=oauthEnabled;
   for(const key of Object.keys(tools)){$(key+'-refresh').addEventListener('click',()=>readTool(key));if(tools[key][2])$(key+'-next').addEventListener('click',()=>{if(extraCursor.has(key))return readTool(key,extraCursor.get(key));});}
   for(const field of ['title','tags'])$('broadcast-'+field+'-form').addEventListener('submit',e=>{e.preventDefault();return writeBroadcast(field);});
-  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindInteractions();bindModeration();bindChatMedia();syncControls();
+  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindInteractions();bindModeration();bindChatMedia();bindAutoModCheck();syncControls();
   refresh.addEventListener('click',load);
   // Prevent a cached private snapshot from appearing before the restored
   // document checks its session. Incrementing the epoch also fences late reads.

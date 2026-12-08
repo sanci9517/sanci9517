@@ -14,8 +14,8 @@ import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete}
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
 import {managedTimerFeatureReady,managedTimerActivityReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
 import {chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
-import {compileManagedKeywordGraph,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
-import type {ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
+import {compileManagedKeywordGraph,managedKeywordRuleNeedsBalance,type ManagedKeywordRule} from "./twitch-managed-bot-keyword-flow";
+import {CHATBOT_POINTS_BALANCE_LIMIT,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot-loyalty-capability";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
@@ -63,7 +63,7 @@ function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:n
  for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
  const keywordReplies:ManagedKeywordRule[]=[];
  for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){
-  const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f)??compileManagedKeywordGraph(f,compiled.commands);
+  const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f)??compileManagedKeywordGraph(f,{...compiled.commands,loyaltyEnabled:d.loyalty.enabled&&managedLoyaltyReady(env)});
   if(!reply||keywordReplies.some(x=>x.id===reply.id)||compiled.commands.commands.some(x=>x.id===reply.id))issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});
   else keywordReplies.push(reply);
  }}
@@ -397,17 +397,24 @@ const exactReservation=`site_id=? AND channel_user_id=? AND message_id=? AND del
 const reservationValues=(r:ManagedCommandSendReservation)=>[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,r.userId,r.nonce,r.reservedAtMs,r.leaseUntilMs] as const;
 /** Claim exactly once, immediately before dispatch. A crash after claim
  * leaves a terminally ambiguous receipt; no lease takeover/retry. */
-export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string):Promise<boolean>{
+export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext,siteHostname?:string,pointsBalance?:number):Promise<boolean>{
  if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return false;
  try{
   const command=a.config.commands.find(c=>c.id===r.commandId);
-  if(!command&&!a.keywordReplies.some(k=>k.id===r.commandId))return false;
+  const keyword=a.keywordReplies.find(k=>k.id===r.commandId);
+  if(!command&&!keyword)return false;
   const fence=command&&managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
   const needsSite=!!command&&chatbotTemplateVariableNames(command.template).has("site.url");
   if(needsSite&&(!siteHostname||typeof siteHostname!=="string"))return false;
   const siteFence=needsSite?" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)":"";
-  const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+siteFence)
-   .bind(...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[])).run();
+  const needsBalance=!!(command&&chatbotTemplateVariableNames(command.template).has("points.balance")||keyword&&managedKeywordRuleNeedsBalance(keyword));
+  if(needsBalance&&(!a.loyalty||typeof pointsBalance!=="number"||!Number.isSafeInteger(pointsBalance)||pointsBalance<0||pointsBalance>CHATBOT_POINTS_BALANCE_LIMIT))return false;
+  // A concurrent point adjustment/earn cannot authorize a stale self-balance
+  // command or graph branch. This is read-only and the exact receipt's scope
+  // supplies the account; never debit or refund uncertain chat sends.
+  const balanceCte=needsBalance?"WITH balanceEligibility AS MATERIALIZED(SELECT 1 WHERE COALESCE((SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=?),0)=?) ":"";
+  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+siteFence)
+   .bind(...(needsBalance?[r.siteId,r.userId,pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[])).run();
   return result.meta.changes===1;
  }catch{return false;}
 }

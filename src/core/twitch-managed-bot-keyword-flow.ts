@@ -7,6 +7,7 @@
 import {compileChatbotFlow,planChatbotFlow,type ChatbotFlowConfig,type FlowVariable} from "./chatbot-flows";
 import {chatbotKeywordWords} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
+import {CHATBOT_POINTS_BALANCE_LIMIT} from "./chatbot-loyalty";
 import type {ChatbotConfig} from "./chatbot-commands";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type {ManagedKeywordReply} from "./twitch-managed-bot-keyword-replies";
@@ -17,8 +18,9 @@ const EVENT_ID=/^[A-Za-z0-9_-]{1,128}$/u;
 const USER_ID=/^[1-9][0-9]{0,31}$/u;
 const UNSAFE_TEXT=/[{}\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 const DISPLAY_NAME_TOKEN="{{user.display_name}}";
+const NUMERIC_OPERATORS=new Set(["eq","neq","lt","lte","gt","gte"]);
 const ROLE_VARIABLES:ReadonlySet<FlowVariable>=new Set(["role.owner","role.moderator","role.vip","role.subscriber"]);
-type Binding=Pick<ChatbotConfig,"siteId"|"channelId"|"revision">;
+type Binding=Pick<ChatbotConfig,"siteId"|"channelId"|"revision">&{loyaltyEnabled?:boolean};
 type RuntimeBinding=Binding&Pick<ChatbotConfig,"botUserId"|"automationUserIds">;
 type Row=Record<string,unknown>;
 export type ManagedKeywordGraph=Readonly<{id:string;keyword:string;flow:ChatbotFlowConfig}>;
@@ -74,7 +76,13 @@ function checkedGraph(raw:unknown,binding:Binding,requireCanonical:boolean):Mana
  for(const node of flow.nodes){
   switch(node.kind){
    case "condition":
-    if(!ROLE_VARIABLES.has(node.variable)||typeof node.value!=="boolean"||!(node.operator==="eq"||node.operator==="neq"))return null;
+    if(ROLE_VARIABLES.has(node.variable)){
+     if(typeof node.value!=="boolean"||!(node.operator==="eq"||node.operator==="neq"))return null;
+    }else if(node.variable==="clock.minute"||node.variable==="points.balance"){
+     if(node.variable==="points.balance"&&binding.loyaltyEnabled!==true)return null;
+     const max=node.variable==="clock.minute"?1439:CHATBOT_POINTS_BALANCE_LIMIT;
+     if(typeof node.value!=="number"||!Number.isSafeInteger(node.value)||node.value<0||node.value>max||!NUMERIC_OPERATORS.has(node.operator))return null;
+    }else return null;
     break;
    case "chance":case "stop":break;
    case "action":{
@@ -113,8 +121,12 @@ export function decodeManagedKeywordGraph(raw:unknown,binding:Binding):ManagedKe
  }catch{return null;}
 }
 
-function signedVariables(evt:TwitchChatbotInboundEvent):Partial<Record<FlowVariable,string|boolean>>{
- const vars:Partial<Record<FlowVariable,string|boolean>>={
+/** The condition uses only the signed event's UTC minute of day, not the
+ * Worker clock at a later dispatch; no extra provider query or time-zone guess. */
+function signedVariables(evt:TwitchChatbotInboundEvent,pointsBalance?:number):Partial<Record<FlowVariable,string|boolean|number>>{
+ const vars:Partial<Record<FlowVariable,string|boolean|number>>={
+  "clock.minute":Math.floor(evt.occurredAtMs/60000)%1440,
+  ...(pointsBalance!==undefined?{"points.balance":pointsBalance}:{}),
   "role.owner":evt.userId===evt.channelId,
   "role.moderator":evt.badges.includes("moderator"),
   "role.vip":evt.badges.includes("vip"),
@@ -132,7 +144,7 @@ function signedVariables(evt:TwitchChatbotInboundEvent):Partial<Record<FlowVaria
  * rule; prefix commands (even unknown) retain precedence. This accepts the
  * short-lived projection from the already authenticated managed notification,
  * not user-supplied preview/identity data. */
-export function resolveManagedKeywordRule(rules:readonly ManagedKeywordRule[],prefix:string,event:TwitchChatbotInboundEvent,binding:RuntimeBinding,now:number):ManagedKeywordReply|undefined{
+export function matchManagedKeywordRule(rules:readonly ManagedKeywordRule[],prefix:string,event:TwitchChatbotInboundEvent,binding:RuntimeBinding,now:number):ManagedKeywordRule|undefined{
  try{
   if(!Array.isArray(rules)||rules.length>20||typeof prefix!=="string"||!prefix||!event||event.verified!==true||event.platform!=="twitch"||
    event.siteId!==binding.siteId||event.channelId!==binding.channelId||!USER_ID.test(event.userId)||event.userId===binding.botUserId||binding.automationUserIds.includes(event.userId)||
@@ -141,7 +153,17 @@ export function resolveManagedKeywordRule(rules:readonly ManagedKeywordRule[],pr
    !Array.isArray(event.badges)||event.badges.length>64||event.badges.some(b=>typeof b!=="string"||!EVENT_ID.test(b))||
    typeof event.text!=="string"||event.text.trimStart().startsWith(prefix))return undefined;
   const words=chatbotKeywordWords(event.text);
-  const selected=rules.find(rule=>words.has(rule.keyword));
+  return rules.find(rule=>words.has(rule.keyword));
+ }catch{return undefined;}
+}
+/** Balance-dependent branches require a verified self-balance sample.
+ * The value is condition-only, never rendered into the flow reply. */
+export function managedKeywordRuleNeedsBalance(rule:ManagedKeywordRule):boolean{
+ return "flow" in rule&&rule.flow.nodes.some(node=>node.kind==="condition"&&node.variable==="points.balance");
+}
+export function resolveManagedKeywordRule(rules:readonly ManagedKeywordRule[],prefix:string,event:TwitchChatbotInboundEvent,binding:RuntimeBinding,now:number,pointsBalance?:number):ManagedKeywordReply|undefined{
+ try{
+  const selected=matchManagedKeywordRule(rules,prefix,event,binding,now);
   if(!selected)return undefined;
   if(!("flow" in selected)){
    const message=resolvedText(selected.message);
@@ -151,10 +173,12 @@ export function resolveManagedKeywordRule(rules:readonly ManagedKeywordRule[],pr
   // helper caller accidentally supplies a raw draft instead of a release.
   const graph=decodeManagedKeywordGraph(selected,binding);
   if(!graph)return undefined;
+  const needsBalance=managedKeywordRuleNeedsBalance(graph);
+  if(needsBalance&&(binding.loyaltyEnabled!==true||typeof pointsBalance!=="number"||!Number.isSafeInteger(pointsBalance)||pointsBalance<0||pointsBalance>CHATBOT_POINTS_BALANCE_LIMIT))return undefined;
   const plan=planChatbotFlow(graph.flow,{
    siteId:binding.siteId,platform:"twitch",channelId:binding.channelId,verified:true,activeRevision:binding.revision,paused:false,
    mode:"plan",trigger:graph.flow.trigger,runId:event.messageId,occurrenceId:event.messageId,occurredAtMs:event.occurredAtMs,nowMs:now,expiresAtMs:event.occurredAtMs+60000,
-   capabilities:["twitch.chat.send"],variables:signedVariables(event)
+   capabilities:["twitch.chat.send"],variables:signedVariables(event,needsBalance?pointsBalance:undefined)
   });
   if(plan.status!=="ready"||plan.intents.length!==1)return undefined;
   const intent=plan.intents[0];
