@@ -7,7 +7,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let revision=0,draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-simulator.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const url=new URL(route.request().url()),path=url.pathname,action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -28,7 +28,12 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
- await page.locator("#bot-automation-tab").click();await page.locator("#simulate").click();await page.waitForFunction(()=>document.getElementById("result").textContent.includes("Szia!"));
+ await page.locator("#bot-automation-tab").click();
+ await page.locator("#result-command").selectOption("!hello");await page.locator("#result-use-command").click();
+ assert.equal(await page.locator("#message").inputValue(),"!hello");
+ await page.locator("#simulate").click();await page.waitForFunction(()=>document.getElementById("result").textContent.includes("Szia!"));
+ assert.match(await page.locator("#bot-result-summary").textContent(),/Szia!/);
+ await page.locator("#role").selectOption("founder");assert.doesNotMatch(await page.locator("#result").textContent(),/Szia!/);assert.match(await page.locator("#bot-result-summary").textContent(),/megváltozott/);
  assert.deepEqual(calls,["status","save","simulate"]);assert.equal(draft.commands[0].trigger,"hello");
  assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#bot-commands-tab").click();await page.getByText("Haladó konfiguráció – parancsok, időzítők, moderáció, folyamatok",{exact:true}).click();
@@ -51,7 +56,7 @@ test("moderation edits are draft-only and reward and provider actions require ex
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let reward=null,redemption=null,connected=false;
  const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-simulator.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname, action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -93,7 +98,7 @@ test("viewer rewards stay draft-only, health refresh is manual, and OBS settings
  page.on("dialog",d=>approve?d.accept():d.dismiss());
  const config={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}};
  const settings={sound:"off",tts:false,muted:false,volume:35,durationMs:5000,locale:"hu-HU"};
- const files=["admin-chatbot.html","admin-chatbot.js","admin-chatbot.css","admin-chatbot-flow.js","admin-chatbot-flow.css","admin-chatbot-controls.js","admin-chatbot-enhancements.js","admin-chatbot-health.js","admin-integrations.css"];
+ const files=["admin-chatbot.html","admin-chatbot.js","admin-chatbot-simulator.js","admin-chatbot.css","admin-chatbot-flow.js","admin-chatbot-flow.css","admin-chatbot-controls.js","admin-chatbot-enhancements.js","admin-chatbot-health.js","admin-integrations.css"];
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname,action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -127,7 +132,7 @@ test("beginner onboarding, safe migration preview and reusable command templates
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:360,height:800}}),calls=[],errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.dismiss());
  const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-simulator.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot-arguments.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path==="/api/admin/chatbot/status"){calls.push(path);return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft,activeRevision:1,paused:false,broadcaster:{id:"100",login:"creator",status:"connected"},bot:{channel_id:"100",bot_login:"creatorbot",status:"connected"},subscription:{status:"enabled"},connectionAvailable:true,inboxConfigured:true,activationAvailable:true,overlay:null,metrics:[],timerStates:[],providerEventsAvailable:false}}});}

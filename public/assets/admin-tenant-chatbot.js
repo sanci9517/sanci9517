@@ -5,7 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
-  let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0;
+  let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0,simulatorUi=null;
   let importEpoch=0,importReading=false,importPending=null,starterUi=null,communityQueueUi=null,commandCompatibility=null,commandArgumentUi=null;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
   const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
@@ -37,13 +37,13 @@
   function sync(){
     indicator.dataset.dirty=String(dirty());
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';
-    for(const id of ['save','tenant-prefix','draft','tenant-simulate'])$(id).disabled=!loaded||busy;
+    for(const id of ['save','tenant-prefix','draft'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
     $('tenant-compare-commands').disabled=!loaded||busy;
     for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
     syncImport();
-    starterUi?.sync();communityQueueUi?.sync();
+    starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();
     const queueBlocked=loaded&&!dirty()&&commandCompatibility?.draftRevision===revision&&commandCompatibility.queueBlocked===true;
     $('tenant-community-queue-block').hidden=!queueBlocked;$('tenant-community-queue-block').textContent=queueBlocked?'Várólistás speciális művelet: a pontosan hozzárendelt, igazolt forduló és külön engedélyezett üzemeltetői kapu szükséges. A mentett kiadáshoz ez jelenleg nem igazolt; nem aktiválható.':'';
     for(const id of ['tenant-command-category-filter','tenant-command-tag-filter','tenant-command-sort'])$(id).disabled=!loaded||busy||!commandEditable;
@@ -1084,7 +1084,7 @@
       render();emit();notice($('tenant-history-summary').textContent);
     }catch(e){clearHistory(e.message+' Kérj új összehasonlítást.');notice(e.message,true);}finally{busy=false;sync();}
   });
-  $('tenant-simulate').addEventListener('click',async()=>{if(busy||!loaded)return;let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const role=$('tenant-sim-role').value,r=await api('simulate',{revision,draft,text:$('tenant-sim-message').value,badges:role?[role]:[],liveStatus:$('tenant-sim-live').value});if(r?.simulationOnly!==true)throw Error('A szimuláció eredménye nem igazolható.');$('tenant-sim-result').textContent=format(r);notice('Szimuláció elkészült. Nem történt Twitch-üzenetküldés.');}catch(e){$('tenant-sim-result').textContent='Nincs igazolt szimuláció.';notice(e.message,true);}finally{busy=false;sync();}});
+  simulatorUi=window.mountChatbotSimulator?.(document,{ids:['tenant-sim-message','tenant-sim-role','tenant-sim-live','tenant-simulate','tenant-sim-result','draft'],context:()=>loaded&&!busy&&!workspaceSuspended?{revision,snapshot:editor.value}:null,readDraft,simulate:body=>api('simulate',body),notify:notice})??null;
   const callback=new URL(location.href).searchParams;
   if(callback.get('provider')==='twitch'&&callback.has('status')){
     const result=callback.get('status');const labels={connected:'A Twitch engedélyezési folyamat visszatért. A saját mentett kapcsolatot ellenőrizzük.',denied:'A Twitch engedélyezése elutasítva.',invalid:'Az engedélyezés nem igazolható.',error:'A Twitch csatlakoztatása nem sikerült.', 'permission-mismatch':'A megadott engedélyek nem egyeznek a kéréssel.','account-mismatch':'A Twitch-fiók nem egyezik az elvárt streamerfiókkal.','permission-reduction':'A meglévő jogosultságokat meg kell őrizni.'};

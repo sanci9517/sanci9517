@@ -652,6 +652,7 @@
   draftBox.addEventListener('chatbot-draft-changed',refresh);draftBox.addEventListener('change',refresh);draftBox.addEventListener('input',()=>{quickInvalidate?.();faqInvalidate?.();});
   new MutationObserver(refresh).observe(saveButton,{attributes:true,attributeFilter:['disabled']});
   simulateButton.addEventListener('click',()=>{simulationSnapshot=null;simulationResult=null;renderTrace();},{capture:true});
+  simulatorResult?.addEventListener('chatbot-simulation-invalidated',()=>{simulationSnapshot=null;simulationResult=null;renderTrace();});
   simulatorResult?.addEventListener('chatbot-simulation-complete',event=>{
     const detail=event.detail;if(detail?.snapshot!==draftBox.value||detail.result?.simulationOnly!==true)return;
     simulationSnapshot=detail.snapshot;simulationResult=detail.result;renderTrace();

@@ -5,14 +5,14 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Saját chatbot</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-  <link rel="stylesheet" href="/admin-chatbot.css?v=19">
+  <link rel="stylesheet" href="/admin-chatbot.css?v=20">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=6">
   <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script>
-  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=22"></script>
+  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=23"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=15"></script>
-  <script defer src="/admin-chatbot-health.js?v=8"></script>
+  <script defer src="/admin-chatbot-health.js?v=9"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body data-tenant-managed-chatbot="true">
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
@@ -84,7 +84,7 @@
       <p class="note">A visszaállítás nem aktiválja a botot, nem módosít élő beállításokat, és nem küld Twitch-üzenetet.</p>
     </section>
     <section class="tenant-simulation" aria-labelledby="tenant-simulation-title"><h3 id="tenant-simulation-title">Szimulátor — nincs élő küldés</h3><label for="tenant-sim-message">Tesztüzenet</label><input id="tenant-sim-message" value="!szia" maxlength="500">
-      <div class="fields"><div><label for="tenant-sim-role">Szerepkör</label><select id="tenant-sim-role"><option value="">Néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option><option value="broadcaster">Csatornatulajdonos</option></select></div><div><label for="tenant-sim-live">Adásállapot</label><select id="tenant-sim-live"><option value="unknown">Ismeretlen</option><option value="live">Élő</option><option value="offline">Offline</option></select></div></div>
+      <div class="fields"><div><label for="tenant-sim-role">Szerepkör</label><select id="tenant-sim-role"><option value="">Néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option><option value="broadcaster">Csatornatulajdonos</option><option value="founder">Alapító feliratkozó</option><option value="regular">Törzstag (moderációs minta)</option></select></div><div><label for="tenant-sim-live">Adásállapot</label><select id="tenant-sim-live"><option value="unknown">Ismeretlen</option><option value="live">Élő</option><option value="offline">Offline</option></select></div></div>
       <button type="button" id="tenant-simulate" disabled>Szimuláció futtatása</button><pre id="tenant-sim-result" aria-live="polite">Nincs futtatott próba.</pre>
     </section>
   </section>

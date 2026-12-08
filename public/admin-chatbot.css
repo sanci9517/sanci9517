@@ -177,3 +177,9 @@
 .command-argument-editor select,.command-argument-editor input{display:block;width:100%;max-width:100%;min-width:0}
 .command-argument-editor fieldset{min-width:0;max-width:100%;margin:8px 0;padding:8px;border:1px solid #44445b;border-radius:8px}
 .command-argument-editor button{margin:4px 4px 4px 0;white-space:normal;max-width:100%}
+
+/* Bounded activity receipts are easier to compare at full card width. */
+#chatbot-activity-timeline{grid-column:1/-1;min-width:0}
+#chatbot-activity-results{display:grid;gap:8px;min-width:0}
+#chatbot-activity-results>p{padding:8px 0;border-top:1px solid #45415a;overflow-wrap:anywhere}
+#bot-result-summary,#tenant-sim-summary{overflow-wrap:anywhere}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208212551-df340cc8",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T21:25:51.883Z",
+  "finished_at": "2026-12-08T21:33:21.423Z",
+  "wall_seconds": 450,
+  "paused_seconds": 0,
+  "measured_seconds": 450,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "P0.1 shared simulator and bounded activity facets; focused local tests PASS; hosted Chromium and release pending; full live acceptance OPEN.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-onboarding-activity-facets.md"
+  ],
+  "checks": "779 broad PASS, 11 optional SKIP; 16 targeted PASS; typecheck, migration gate, dryrun, plan contracts 17/17.",
+  "started_revision": "842b0e26d31b7be8dfbf1e63b6a575ad159c71c7",
+  "finished_revision": "842b0e26d31b7be8dfbf1e63b6a575ad159c71c7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

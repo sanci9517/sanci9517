@@ -80,12 +80,16 @@
  };
  const timelineReasons={schedule:"Ütemezési feltétel",stream_condition:"Adás- vagy játékfeltétel",activity_condition:"Chataktivitási feltétel",cooldown:"Várakozási idő",rate_or_budget:"Helyi keret vagy korlátozás",release_changed:"Kiadás vagy beállítás megváltozott",configuration:"Üzenet- vagy időzítőbeállítás",other:"Egyéb ok; részletek nem állapíthatók meg"};
  const timelineHeading="Közös bot · aktivitási idővonal · 24 óra";
- const timelineUnknown=()=>card(timelineHeading,[["Állapot","Nem állapítható meg"]],["Kérj új diagnosztikai jelentést."]);
+ // All timeline entries are projected from allowlisted labels and bounded
+ // timestamps only. Keep the two source contracts independent; the merged
+ // list is a convenient view, not correlation or a complete event history.
+ const timelineModel=(heading,source,notes,entries=[],availability=null)=>({heading,source,notes,entries,availability});
+ const timelineUnknown=()=>timelineModel(timelineHeading,"managed",["Kérj új diagnosztikai jelentést."],[],"Nem állapítható meg");
  function managedTimeline(d,sampledAt){
   if(d?.source!=="stored_managed_activity_timeline"||d.liveProviderCheck!==false||d.windowMs!==86400000||d.limit!==20||typeof d.timersIncluded!=="boolean"||!Array.isArray(d.events)||d.events.length>20)return timelineUnknown();
-  if(d.code!=="ready")return Object.hasOwn(timelineGate,d.code)&&d.events.length===0&&d.limited===null?card(timelineHeading,[["Állapot","Nem elérhető"]],[timelineGate[d.code]]):timelineUnknown();
+  if(d.code!=="ready")return Object.hasOwn(timelineGate,d.code)&&d.events.length===0&&d.limited===null?timelineModel(timelineHeading,"managed",[timelineGate[d.code]],[],"Nem elérhető"):timelineUnknown();
   if(typeof d.limited!=="boolean"||!Number.isSafeInteger(sampledAt)||sampledAt<0)return timelineUnknown();
-  const rows=[],notes=["Rögzített, redaktált nyugták az aktuális csatorna-regisztrációhoz; az időpont a foglalás vagy megfigyelés ideje, nem a nézői chat teljes idővonala. A moderációs nyugták csak a legutóbbi hozzárendelt kiadásból származnak; a próba és a rögzített törlési kimenetel külön kategória. Ez nem élő Twitch-állapotjelentés."];
+  const entries=[],notes=["Rögzített, redaktált nyugták az aktuális csatorna-regisztrációhoz; az időpont a foglalás vagy megfigyelés ideje, nem a nézői chat teljes idővonala. A moderációs nyugták csak a legutóbbi hozzárendelt kiadásból származnak; a próba és a rögzített törlési kimenetel külön kategória. Ez nem élő Twitch-állapotjelentés."];
   let prev=sampledAt,hasUncertain=false,hasLimited=false,hasRejected=false,hasSkip=false;
   for(const e of d.events){
    if(!e||!Object.hasOwn(timelineKinds,e.kind)||!Object.hasOwn(timelineCodes,e.code)||!Number.isSafeInteger(e.atMs)||e.atMs<Math.max(0,sampledAt-d.windowMs)||e.atMs>prev||!Number.isSafeInteger(e.activationVersion)||e.activationVersion<1||!Number.isSafeInteger(e.draftRevision)||e.draftRevision<1)return timelineUnknown();
@@ -93,7 +97,8 @@
    if(mod!==e.code.startsWith("moderation_")||skip&&e.kind!=="timer"||e.code==="ignored"&&e.kind!=="command"||e.kind==="timer"&&!d.timersIncluded||((mod||pending)?e.finalizedAtMs!==null:(!Number.isSafeInteger(e.finalizedAtMs)||e.finalizedAtMs<e.atMs||e.finalizedAtMs>sampledAt))||(skip?!Object.hasOwn(timelineReasons,e.reason):e.reason!==null))return timelineUnknown();
    prev=e.atMs;
    const details=(e.code.startsWith("moderation_delete_")?"Moderáció":timelineKinds[e.kind])+" · "+timelineCodes[e.code]+(skip?" — "+timelineReasons[e.reason]:"")+" · kiadás "+fmt(e.activationVersion)+" / piszkozat "+fmt(e.draftRevision)+(e.finalizedAtMs===null?"":" · lezárva: "+ts(e.finalizedAtMs))+(pending||["moderation_pending","moderation_pending_stale","moderation_delete_pending","moderation_delete_unknown"].includes(e.code)?" · rögzítés óta "+fmt(Math.floor((sampledAt-e.atMs)/1000))+" mp":"");
-   rows.push([ts(e.atMs),details]);
+   const type=e.code.startsWith("moderation_delete_")?"managed-delete":"managed-"+e.kind;
+   entries.push({source:"managed",type,kindLabel:type==="managed-delete"?"Üzenettörlés":timelineKinds[e.kind],statusLabel:timelineCodes[e.code],atMs:e.atMs,details});
    hasUncertain ||= ["uncertain","reserved_expired","sending_expired","moderation_pending_stale","moderation_delete_unknown"].includes(e.code);
    hasLimited ||= e.code==="rate_limited"||e.reason==="rate_or_budget";
    hasRejected ||= e.code==="rejected";
@@ -105,7 +110,7 @@
   if(hasLimited)notes.push("Korlátozás: várd meg a helyi keret felszabadulását; ne küldd ismét az eseményt.");
   if(hasRejected)notes.push("Elutasítás: vizsgáld meg a csatornakapcsolatot és a kiadás engedélyeit, mielőtt újra aktiválnál.");
   if(hasSkip)notes.push("Kihagyott időzítő: ellenőrizd az ütemezést, aktivitási feltételeket és a futtatási keretet.");
-  return card(timelineHeading,rows.length?rows:[["Minta","Nincs megjeleníthető nyugta ebben az időablakban"]],notes);
+  return timelineModel(timelineHeading,"managed",notes,entries);
  }
  const privateHeading="Saját bot · aktivitási idővonal · 24 óra";
  const privateKinds={inbox:"Hiteles chat feldolgozása",send:"Küldési nyugta",provider:"Twitch-esemény nyugta",flow:"Folyamatművelet"};
@@ -113,12 +118,12 @@
  const privateStatus={...statusNames,received:"Rögzítve",scheduled:"Időzítve",succeeded:"Sikeres művelet",failed:"Sikertelen művelet"};
  const flowLabels={"twitch.chat.send":"Chatküldés","twitch.chat.announce":"Közlemény","twitch.shoutout":"Shoutout","counter.write":"Számláló","loyalty.credit":"Hűségpont","overlay.emit":"Overlay","admin.notify":"Admin értesítés","community.join":"Közösségi jelentkezés",delay:"Késleltetés"};
  function privateTimeline(d,at){
-  const unavailable=()=>card(privateHeading,[["Állapot","Nem állapítható meg"]],["Kérj új diagnosztikai jelentést."]);
+  const unavailable=()=>timelineModel(privateHeading,"private",["Kérj új diagnosztikai jelentést."],[],"Nem állapítható meg");
   if(d?.source!=="stored_private_activity_timeline"||d.liveProviderCheck!==false||d.historyCorrelated!==false||d.windowMs!==86400000||d.limit!==20||!["ready","partial","storage_unavailable"].includes(d.code)||!Number.isSafeInteger(at)||at<0||!Array.isArray(d.available)||d.available.length>4||new Set(d.available).size!==d.available.length||!d.available.every(k=>Object.hasOwn(privateKinds,k))||!Array.isArray(d.events)||d.events.length>20)return unavailable();
   const expected=d.available.length===4?"ready":d.available.length===0?"storage_unavailable":"partial";
   if(d.code!==expected||expected==="storage_unavailable"&&(d.limited!==null||d.events.length!==0)||expected!=="storage_unavailable"&&typeof d.limited!=="boolean")return unavailable();
   if(expected==="storage_unavailable")return unavailable();
-  const notes=["Tárolt helyi események, nem élő Twitch-ellenőrzés. Korábbi csatlakozás eseményei is szerepelhetnek; az aktuális jogosultság nem igazolt.","A nyugták átfedhetik egymást. A küldési dátum foglalási idő, nem pontos Twitch-küldési idő. Nem jelenik meg üzenet, néző- vagy eseményazonosító."],rows=[];
+  const notes=["Tárolt helyi események, nem élő Twitch-ellenőrzés. Korábbi csatlakozás eseményei is szerepelhetnek; az aktuális jogosultság nem igazolt.","A nyugták átfedhetik egymást. A küldési dátum foglalási idő, nem pontos Twitch-küldési idő. Nem jelenik meg üzenet, néző- vagy eseményazonosító."],entries=[];
   let last=at,uncertain=false;
   for(const e of d.events){
    if(!e||!Object.hasOwn(privateKinds,e.kind)||!d.available.includes(e.kind)||!privateCodes[e.kind].includes(e.code)||!Number.isSafeInteger(e.atMs)||e.atMs<Math.max(0,at-d.windowMs)||e.atMs>last)return unavailable();last=e.atMs;
@@ -127,20 +132,70 @@
    if(e.kind==="flow"?e.revision!==null:(!Number.isSafeInteger(e.revision)||e.revision<1))return unavailable();
    const detail=e.kind==="provider"?(Object.hasOwn(eventNames,e.detail)?eventNames[e.detail]:null):e.kind==="flow"?(Object.hasOwn(flowLabels,e.detail)?flowLabels[e.detail]:null):"";
    if(detail===null||e.kind!=="provider"&&e.kind!=="flow"&&e.detail!==null||e.kind==="flow"&&(e.code==="scheduled"&&e.detail!=="delay"||e.detail==="delay"&&!["scheduled","succeeded","failed"].includes(e.code)))return unavailable();
-   rows.push([ts(e.atMs),privateKinds[e.kind]+" · "+privateStatus[e.code]+(detail?" · "+detail:"")+(e.revision===null?"":" · kiadás "+fmt(e.revision))+(terminal?" · lezárva: "+ts(e.finalizedAtMs):"")]);
+   entries.push({source:"private",type:"private-"+e.kind,kindLabel:privateKinds[e.kind],statusLabel:privateStatus[e.code],atMs:e.atMs,details:privateKinds[e.kind]+" · "+privateStatus[e.code]+(detail?" · "+detail:"")+(e.revision===null?"":" · kiadás "+fmt(e.revision))+(terminal?" · lezárva: "+ts(e.finalizedAtMs):"")});
    uncertain ||= ["uncertain","reserved","processing"].includes(e.code);
   }
   if(expected==="partial")notes.push("Hiányos tárolási minta. Nem elérhető: "+Object.keys(privateKinds).filter(k=>!d.available.includes(k)).map(k=>privateKinds[k]).join(", ")+".");
   if(d.limited)notes.push("Legfeljebb 20 nyugta; korábbi események kimaradhatnak.");
   if(uncertain)notes.push("Függő vagy bizonytalan kimenetel: ellenőrizd a tényleges eredményt; nincs automatikus újraküldés.");
-  return card(privateHeading,rows.length?rows:[["Minta","Nincs megjeleníthető nyugta ebben az időablakban"]],notes);
+  return timelineModel(privateHeading,"private",notes,entries);
+ }
+ const sourceNames={managed:"Közös bot",private:"Saját bot"};
+ const foldActivity=value=>value.normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("hu-HU").trim();
+ let disposeActivity=()=>{};
+ // One rendered list, sorted by stored observation/reservation time; the
+ // source windows and sampling limits are still separate. Filter locally:
+ // neither typed searches nor facets leave the browser or expose raw events.
+ function activityTimeline(models,at){
+  const item=element("article",undefined,"bot-card"),epoch=healthEpoch;
+  item.id="chatbot-activity-timeline";
+  item.append(element("h3","Egységes aktivitási idővonal · 24 óra"),element("p","Legfeljebb 20 nyugta forrásonként. Az események átfedhetik egymást; a találatok száma nem a teljes Twitch-forgalom és nem jelenlegi kapcsolatbizonyíték.","note"));
+  const entries=models.flatMap(m=>m.entries).sort((a,b)=>b.atMs-a.atMs);
+  for(const m of models){
+   const section=element("section");section.append(element("h4",m.heading),m.availability?row("Állapot",m.availability):row("Lekért nyugták",fmt(m.entries.length)));
+   for(const note of m.notes)section.append(element("p",note,"note"));item.append(section);
+  }
+  if(!entries.length){item.append(row("Minta","Nincs megjeleníthető nyugta ebben az időablakban"));return item;}
+  const controls=element("div",undefined,"bot-fields");
+  function select(id,label,options,allLabel){
+   const wrapper=element("label",label),control=element("select");control.id=id;
+   for(const [key,text] of [["all",allLabel],...options]){const opt=element("option",text);opt.value=key;control.append(opt);}
+   control.value="all";wrapper.append(control);controls.append(wrapper);return control;
+  }
+  // Count facets only over successfully validated, redacted sample entries.
+  const facets=(key,display)=>[...new Set(entries.map(key))].map(k=>[k,display(entries.find(e=>key(e)===k))+" ("+fmt(entries.filter(e=>key(e)===k).length)+")"]);
+  const source=select("chatbot-activity-source","Bot forrása",facets(e=>e.source,e=>sourceNames[e.source]),"Minden elérhető bot");
+  source.disabled=managedOnly;
+  const kind=select("chatbot-activity-kind","Esemény típusa",facets(e=>e.type,e=>sourceNames[e.source]+" · "+e.kindLabel),"Minden eseménytípus");
+  const outcome=select("chatbot-activity-outcome","Kimenetel",facets(e=>e.statusLabel,e=>e.statusLabel),"Minden állapot");
+  const period=select("chatbot-activity-period","Időablak a mintavételhez képest",[["1","Utolsó óra"],["6","Utolsó 6 óra"]],"Utolsó 24 óra");
+  const inputLabel=element("label","Keresés a redaktált nyugtákban"),search=element("input");search.id="chatbot-activity-search";search.type="search";search.maxLength=80;search.value="";search.setAttribute("autocomplete","off");search.placeholder="Pl. bizonytalan, követés";inputLabel.append(search);controls.append(inputLabel);
+  const reset=element("button","Szűrők törlése");reset.id="chatbot-activity-reset";reset.type="button";controls.append(reset);
+  const count=element("p");count.id="chatbot-activity-count";count.setAttribute("role","status");count.setAttribute("aria-live","polite");
+  const results=element("div");results.id="chatbot-activity-results";
+  const update=()=>{
+   if(epoch!==healthEpoch)return;
+   const query=foldActivity(search.value.slice(0,80)),minimum=period.value==="1"?at-3600000:period.value==="6"?at-21600000:at-86400000;
+   const visible=entries.filter(e=>(source.value==="all"||source.value===e.source)&&(kind.value==="all"||kind.value===e.type)&&(outcome.value==="all"||outcome.value===e.statusLabel)&&e.atMs>=minimum&&(!query||foldActivity(sourceNames[e.source]+" "+ts(e.atMs)+" "+e.kindLabel+" "+e.details).includes(query)));
+   count.textContent=fmt(visible.length)+" / "+fmt(entries.length)+" nyugta a lekért mintából";
+   results.replaceChildren(...(visible.length?visible.map(e=>row(ts(e.atMs),sourceNames[e.source]+" · "+e.details)):[element("p","Nincs találat a lekért mintában. Módosítsd a szűrőket vagy kérj új diagnosztikai jelentést.","note")]));
+  };
+  const clear=()=>{source.value=kind.value=outcome.value=period.value="all";search.value="";};
+  for(const control of [source,kind,outcome,period])control.addEventListener("change",update);search.addEventListener("input",update);
+  reset.addEventListener("click",()=>{if(epoch!==healthEpoch)return;clear();update();});
+  // Discard the redacted snapshot and local filter/search state on workspace
+  // changes, pagehide and replacement refresh, including detached handlers.
+  disposeActivity=()=>{entries.length=0;for(const m of models)m.entries.length=0;clear();for(const control of [source,kind,outcome,period]){control.replaceChildren();control.disabled=true;}search.disabled=true;reset.disabled=true;results.replaceChildren();count.textContent="";disposeActivity=()=>{};};
+  item.append(controls,count,results);update();return item;
  }
  function render(d){
-  const timeline=managedTimeline(d.managedTimeline,d.sampledAtMs);
+  const models=[managedTimeline(d.managedTimeline,d.sampledAtMs)];
+  if(!managedOnly)models.push(privateTimeline(d.privateTimeline,d.sampledAtMs));
+  const timeline=activityTimeline(models,d.sampledAtMs);
   if(managedOnly){summary.replaceChildren(managedSetup(d.managed),timeline);return;}
   const c=d.connection||{},s=d.eventSub||{},i=d.ingress||{},b=d.inbox||{},send=d.sends||{},cfg=d.configuration||{},limits=d.limits||{},flow=d.flowUncertainty||{},mod=d.moderation||{};
   const cards=[
-   managedSetup(d.managed),timeline,privateTimeline(d.privateTimeline,d.sampledAtMs),
+   managedSetup(d.managed),timeline,
    card("Saját bot · Kapcsolati készültség",[["Állapot",state(d.readiness)],["Szerverkonfiguráció",yes(cfg.credentialsConfigured)],["Csatornafiók",state(c.broadcasterState)],["Külön botfiók",state(c.botState)],["Fiók-összerendelés",yes(c.bindingMatches)],["Chat EventSub",state(s.state)],["EventSub összerendelés",yes(s.bindingMatches)],["EventSub utolsó állapotváltozása",ts(s.updatedAtMs)],["Piszkozatverzió",fmt(cfg.draftRevision)],["Aktív verzió",fmt(cfg.activeRevision)],["Szüneteltetve",yes(cfg.paused)]],[(Object.hasOwn(advice,d.readiness)?advice[d.readiness]:null)||"Ellenőrizd a kapcsolati állapotokat. A jelentés nem változtat beállítást."]),
    card("Rögzített engedélyek",[["Bot utolsó ellenőrzése",ts(c.botValidatedAtMs)],["Bot ellenőrzése friss",yes(c.botValidationFresh)],["Csatorna utolsó ellenőrzése",ts(c.broadcasterValidatedAtMs)],["Csatorna ellenőrzése friss",yes(c.broadcasterValidationFresh)],["Csatornajogosultság",state(c.channelGrantHint)],["Hiányzó chat scope",scopes(c.chatScopesMissing)],["Hiányzó moderációs scope",scopes(c.moderationScopesMissing)]],["A scope-ok a tárolt OAuth-adatokból származnak. A moderátori szerepkör külön feltétel."]),
    card("Beérkező események",[["Megfigyelés",state(i.state)],["Legutóbbi elfogadott hiteles chat",ts(i.lastVerifiedAcceptedAtMs)],["Legutóbbi egyéb megfigyelés",ts(i.lastObservedAtMs)],["Elfogadott hiteles chat / 24 óra",fmt(i.verifiedChatAccepted24h)],["Parancsnyugták / 24 óra",fmt(i.commandReceipts24h)],["Időzítő aktivitás / 24 óra",fmt(i.chatActivity24h)],["Provider esemény nyugta / 24 óra",fmt(i.providerAccepted24h)],["Moderációs megfigyelés / 24 óra",fmt(i.moderationObservations24h)]],["Az értékek átfedhetik egymást. Ez nem teljes nézői chatforgalom és nem kapcsolati heartbeat."]),
@@ -152,10 +207,10 @@
   summary.replaceChildren(...cards);
  }
  let healthEpoch=0;
- const invalidateHealth=()=>{if(!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;summary.replaceChildren();status.textContent="A diagnosztika új lekérést igényel.";refresh.disabled=false;content.removeAttribute("aria-busy");};
- refresh.addEventListener("click",async()=>{if(refresh.disabled)return;const epoch=++healthEpoch;summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
+ const invalidateHealth=()=>{if(!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika új lekérést igényel.";refresh.disabled=false;content.removeAttribute("aria-busy");};
+ refresh.addEventListener("click",async()=>{if(refresh.disabled)return;const epoch=++healthEpoch;disposeActivity();summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
   try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});const result=await response.json();if(!response.ok||!result.ok||!result.data||result.data.source!=="stored_site_telemetry")throw Error("unavailable");if(epoch!==healthEpoch)return;render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
-  catch{if(epoch!==healthEpoch)return;summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  catch{if(epoch!==healthEpoch)return;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
   finally{if(epoch===healthEpoch){refresh.disabled=false;content.removeAttribute("aria-busy");}}
  });
 

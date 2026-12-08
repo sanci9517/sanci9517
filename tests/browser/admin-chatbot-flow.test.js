@@ -17,7 +17,7 @@ async function fixture(t){
  page.setDefaultTimeout(10000);page.on('pageerror',err=>errors.push(err.message));page.on('dialog',dialog=>dialog.accept());
  let deferredSimulation=null;
  let revision=0,draft={prefix:'!',commands:[{id:'hello',trigger:'hello',template:'Szia!',enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-stream-workspace.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
+ const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot-simulator.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-stream-workspace.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
  await page.route('https://creator.test/**',async route=>{
   const path=new URL(route.request().url()).pathname,action=path.split('/').at(-1);
   if(path.startsWith('/api/admin/chatbot/')){
@@ -97,7 +97,9 @@ test('in-flight dry run never labels a newer draft as simulated',async t=>{
  const pending=deferNextSimulation();await flow.locator('#cb-flow-simulate').click();await pending.sent;
  await flow.locator('#cb-flow-text').fill('Más szöveg az újabb piszkozatban.');
  assert.match((await readDraft()).flows[0].nodes[0].action.text,/Más szöveg/);
- pending.release();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Szimuláció kész'));
+ const response=page.waitForResponse(r=>r.url().endsWith('/simulate'));pending.release();await response;
+ assert.match(await page.locator('#result').textContent(),/Nincs igazolt/);
+ assert.match(await page.locator('#bot-result-summary').textContent(),/megváltozott/);
  assert.match(await flow.locator('#cb-flow-trace').innerText(),/még nincs szimuláció/);
  await flow.locator('#cb-flow-simulate').click();await page.waitForFunction(()=>document.querySelector('#cb-flow-trace')?.textContent.includes('Szimulált'));
  assert.deepEqual(errors,[]);
