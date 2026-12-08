@@ -160,9 +160,10 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
   await page.locator('#tenant-points-user').fill('12345');await page.locator('#tenant-points-read').click();
   await page.getByText('Tárolt egyenleg: '+balance+' virtuális pont.').waitFor();
   assert.match(await page.locator('#tenant-points-results').textContent(),/Jóváírás/);
+  const held=balance===43?13:7;await page.getByText('Teljes naplózott egyenleg: '+balance+' pont · Foglalt: '+held+' pont · elkölthető: '+(balance-held)+' pont.',{exact:true}).waitFor();
  }
  assert.doesNotMatch(await pageA.locator('#tenant-points-summary').textContent(),/43 virtuális/);assert.doesNotMatch(await pageB.locator('#tenant-points-summary').textContent(),/20 virtuális/);
- await pageA.locator('#tenant-points-rank').click();await pageA.getByText('1. · Twitch ID: 12345 · 20 pont').waitFor();
+ await pageA.locator('#tenant-points-rank').click();await pageA.getByText('1. · Twitch ID: 12345 · teljes: 20 pont · Foglalt: 7 pont · elkölthető: 13 pont.',{exact:true}).waitFor();
  await pageA.locator('#tenant-points-delta').fill('5');await pageA.locator('#tenant-points-reason').fill('Helyi korrekció');await pageA.locator('#tenant-points-adjust').click();
  await pageA.getByText('A naplózott korrekció egyenlege: 25 virtuális pont. Friss egyenlegért kérd le a pontnaplót.').waitFor();
  assert.equal(a.points,25);assert.equal(b.points,43);assert.equal(await pageA.locator('#tenant-points-reason').inputValue(),'');
