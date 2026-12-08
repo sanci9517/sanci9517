@@ -1,6 +1,53 @@
-import {normalizeRichText} from './schema.js?v=20261208-template-portability-v1';
-import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument} from './richtext-engine.js?v=20261208-template-portability-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
+import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument,readRichTextInlineContainer} from './richtext-engine.js?v=20261208-editor-d-lifecycle-next-v1';
+import {textOffsetWithin} from './richtext-selection-offset.js';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
 import {validateRichTextTables} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
+
+const inlineDocument=children=>({schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children}]});
+const textLength=runs=>runs.reduce((sum,run)=>sum+run.text.length,0);
+
+/** Immutable exact UTF-16 splice. Prefix, pasted and suffix runs remain
+ * separate so a native caret can be restored outside any link/mark wrapper. */
+export function spliceRichTextInlineRuns(existing,from,to,incoming){
+  if(!Array.isArray(existing)||!Array.isArray(incoming))throw new Error('Érvénytelen szövegszakasz.');
+  const source=normalizeRichText(inlineDocument(existing)).blocks[0].children;
+  const inserted=normalizeRichText(inlineDocument(incoming)).blocks[0].children.filter(run=>run.text.length>0);
+  if(!inserted.length)throw new Error('A vágólapon nincs beilleszthető szöveg.');
+  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from||to>textLength(source))throw new Error('Érvénytelen szövegkijelölés.');
+  // The importer has already sanitized URLs; retain this defense for
+  // direct callers too. Unsafe links become inert text, never an anchor.
+  for(const run of [...source,...inserted])if(run.link){
+    try{run.link.href=validatedLinkHref(run.link.href)}catch{delete run.link}
+  }
+  const prefix=[],suffix=[];
+  let offset=0;
+  for(const run of source){
+    const end=offset+run.text.length;
+    const before=run.text.slice(0,Math.max(0,Math.min(run.text.length,from-offset)));
+    const after=run.text.slice(Math.max(0,Math.min(run.text.length,to-offset)));
+    if(before)prefix.push({...run,text:before});
+    if(after)suffix.push({...run,text:after});
+    offset=end;
+  }
+  return {runs:[...prefix,...inserted,...suffix],caretChildIndex:prefix.length+inserted.length};
+}
+
+function replaceInlineSelection(target,range,incoming,selection){
+  const from=textOffsetWithin(target,range.startContainer,range.startOffset);
+  const to=textOffsetWithin(target,range.endContainer,range.endOffset);
+  const result=spliceRichTextInlineRuns(readRichTextInlineContainer(target),from,to,incoming);
+  const temporary=target.ownerDocument.createElement('div');
+  renderRichTextEditor(temporary,inlineDocument(result.runs));
+  const children=[...temporary.firstChild.childNodes];
+  // Render first, mutate only the validated inline container and leave all
+  // list/table geometry, block identity and outer attributes intact.
+  target.replaceChildren(...children);
+  const caret=target.ownerDocument.createRange();
+  caret.setStart(target,result.caretChildIndex);caret.collapse(true);
+  selection.removeAllRanges();selection.addRange(caret);
+  return true;
+}
 
 /**
  * Insert a sanitized Rich Text document at the active native selection.
@@ -33,7 +80,12 @@ export function pasteRichTextDocument(editor,documentModel){
   const restoreCaret=()=>{
     if(!lastInserted?.isConnected)return false;
     const caret=document.createRange();
-    caret.selectNodeContents(lastInserted);
+    // A structural wrapper is not a valid native typing location. For a
+    // pasted table or list, continue in its final actual physical cell/item.
+    const editable=lastInserted.tagName==='TABLE'?[...lastInserted.querySelectorAll('td,th')].at(-1):
+      ['UL','OL'].includes(lastInserted.tagName)?lastInserted.lastElementChild:lastInserted;
+    if(!editable)return false;
+    caret.selectNodeContents(editable);
     caret.collapse(false);
     selection.removeAllRanges();selection.addRange(caret);
     return true;
@@ -51,27 +103,10 @@ export function pasteRichTextDocument(editor,documentModel){
     if(!startNested||!endNested||startNested!==endNested){
       throw new Error('Több listaelem vagy táblázatcella közötti beillesztés nem támogatott. Jelölj ki egyetlen elemet vagy cellát.');
     }
-    let inserted;
-    if(model.blocks.length===1&&['paragraph','heading','quote','code'].includes(model.blocks[0].type)){
-      const block=incoming[0];
-      inserted=[...block.childNodes];
-    }else{
-      const text=richTextToPlainText(model);
-      inserted=text?[document.createTextNode(text)]:[];
-    }
-    // Reject empty clipboard content without deleting selected text.
-    if(!inserted.length||inserted.every(node=>node.nodeType===Node.TEXT_NODE&&!node.nodeValue))return false;
-    const fragment=document.createDocumentFragment();
-    fragment.append(...inserted);
-    const last=fragment.lastChild;
-    range.deleteContents();
-    range.insertNode(fragment);
-    const caret=document.createRange();
-    caret.setStartAfter(last);
-    caret.collapse(true);
-    selection.removeAllRanges();
-    selection.addRange(caret);
-    return true;
+    const runs=model.blocks.length===1&&['paragraph','heading','quote','code'].includes(model.blocks[0].type)
+      ?model.blocks[0].children
+      :[{type:'text',text:richTextToPlainText(model),marks:[]}];
+    return replaceInlineSelection(startNested,range,runs,selection);
   }
 
   // The start/end nodes can both be ordinary paragraphs while the selection
@@ -112,18 +147,7 @@ export function pasteRichTextDocument(editor,documentModel){
   if(firstBlock&&firstBlock===lastBlock&&
      /^(?:P|H[1-6]|BLOCKQUOTE|PRE)$/.test(firstBlock.tagName)&&
      model.blocks.length===1&&['paragraph','heading','quote','code'].includes(model.blocks[0].type)){
-    const inlines=[...incoming[0].childNodes];
-    if(!inlines.some(node=>Boolean(node.textContent||node.nodeValue)))return false;
-    const fragment=document.createDocumentFragment();
-    fragment.append(...inlines);
-    const lastInline=fragment.lastChild;
-    range.deleteContents();
-    range.insertNode(fragment);
-    const caret=document.createRange();
-    caret.setStartAfter(lastInline);
-    caret.collapse(true);
-    selection.removeAllRanges();selection.addRange(caret);
-    return true;
+    return replaceInlineSelection(firstBlock,range,model.blocks[0].children,selection);
   }
 
   // Multiple imported blocks still split the surrounding top-level blocks.

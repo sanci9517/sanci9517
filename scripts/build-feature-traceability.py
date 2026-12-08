@@ -398,6 +398,25 @@ add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
 add_editor_scope(['EDT-041','DSN-015','WEB-013'],
     ['public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts','public/editor-v2/app.js','src/routes/admin/editor-templates.ts'],
     ['public/editor-v2/tests/editor-templates.test.js','tests/editor-templates-routes.test.js','tests/browser/editor-template-start.test.js'])
+# 2026-12-08 D lifecycle continuation; specific source and regression additions.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/motion-batch.js','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/motion-batch.test.js','tests/browser/editor-motion-keyframes.test.js'])
+add_editor_scope(['EDT-043'],
+    ['public/editor-v2/core/richtext-engine.js','public/editor-v2/core/richtext-import.js','public/editor-v2/core/richtext-paste.js','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-richtext-nested-paste.test.js'])
+add_editor_scope(['EDT-018','RES-009','RES-015','WEB-013'],
+    ['src/routes/admin/media.ts','public/assets/admin-media-integrity.js','public/assets/admin-media.js','public/admin-media.html'],
+    ['tests/media-api.test.js','tests/browser/admin-media-integrity.test.js'])
+add_editor_scope(['EDT-044'],
+    ['src/routes/admin/editor-preferences.ts','public/editor-v2/core/canvas-alignment-account.js','public/editor-v2/core/canvas-alignment-preferences-contract.js','public/editor-v2/core/canvas-alignment-preferences-contract.d.ts','public/editor-v2/app.js','public/editor-v2/index.html'],
+    ['tests/editor-preferences-route.test.js','public/editor-v2/tests/canvas-alignment-account.test.js','tests/browser/editor-workspace-appearance.test.js'])
+add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
+    ['src/routes/admin/editor-components.ts','public/editor-v2/core/component-instances.js','public/editor-v2/core/component-instances.d.ts','public/editor-v2/ui/component-library.js'],
+    ['tests/editor-components-routes.test.js','public/editor-v2/tests/component-library-ui.test.js','tests/browser/editor-component-library.test.js'])
+add_editor_scope(['EDT-027','EDT-028','EDT-029','EDT-030','EDT-032','EDT-033','WEB-013'],
+    ['src/core/auth/page-lifecycle-access.ts','src/routes/admin/editor.ts','src/routes/admin/pages.ts','src/routes/public/pages.ts'],
+    ['tests/admin-pages-sort.test.js','tests/f0-3-route-integration.test.js','tests/f1-1-page-archive.test.js','tests/f1-1-page-duplicate.test.js','tests/f1-1-page-navigation-usage.test.js','tests/web013-tenant-pages-editor.test.js','tests/web013-tenant-preview.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

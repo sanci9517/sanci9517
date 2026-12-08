@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t) {
+async function fixture(t, {multi = false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -18,6 +18,14 @@ async function fixture(t) {
   execute(state, { type: 'content.properties.set', payload: { nodeId: headingId, patch: { text: 'Readable keyframes', level: '2' } } });
   const heading = activePage(state).nodes[headingId];
   Object.assign(heading.responsive.desktop, { opacity: '0.5', scale: '1.05', rotate: '4deg', animationName: 'sanci-entry-left' });
+  let targetId=null;
+  if(multi){
+    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;
+    execute(state,{type:'motion.keyframes.set',payload:{nodeId:headingId,device:'desktop',value:timeline}});
+    execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId,name:'Timeline target'}});
+    targetId=state.selection.primaryId;
+    execute(state,{type:'content.properties.set',payload:{nodeId:targetId,patch:{text:'Target content'}}});
+  }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
   let revision = 1;
@@ -46,7 +54,7 @@ async function fixture(t) {
   t.after(async () => { server.closeAllConnections(); if (browser) await browser.close(); await new Promise(done => server.close(done)); });
   browser = await launch();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return { browser, origin, draft, pageId, headingId, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
+  return { browser, origin, draft, pageId, headingId, targetId, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
 }
 const selector = action => `[data-motion-keyframes-action="${action}"]`;
 const field = key => `[data-motion-keyframe-field="${key}"]`;
@@ -254,4 +262,43 @@ test('EDT-040 M2 frame tools and delay-aware keyboard scrub stay local to applie
   assert.equal(await scrub.inputValue(), '0');
   assert.equal((await baseline(heading)).count, 0);
   assert.deepEqual(errors, []);
+});
+
+
+test('EDT-040 custom timeline group fills selected nodes in layer order, one Undo, separate save and published static preference',async t=>{
+  const f=await fixture(t,{multi:true});
+  const page=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});page.setDefaultTimeout(10000);
+  await page.goto(f.origin+'/editor-v2/index.html');
+  const target=page.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
+  const source=page.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]');
+  await target.waitFor({state:'visible'});await target.click();await source.click({modifiers:['Control']});
+  if(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await page.locator('#openInspector').click();
+  const panel=page.locator('[data-bulk-keyframes]');
+  await panel.waitFor({state:'visible'});
+  assert.match(await panel.textContent(),/Keyframe heading/);
+  await panel.locator('[data-bulk-keyframes-field="order"]').selectOption('forward');
+  await panel.locator('[data-bulk-keyframes-field="step"]').selectOption('80');
+  await panel.locator('[data-bulk-keyframes-apply]').click();
+  const node=page.locator('.node[data-node-id="'+f.targetId+'"]');
+  await page.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes==='1',f.targetId);
+  assert.equal((await baseline(node)).count,0,'authoring stays stationary, even after the batch');
+  await page.locator('#undo').click();
+  await page.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes!=='1',f.targetId);
+  await page.locator('#redo').click();
+  await page.waitForFunction(id=>document.querySelector('.node[data-node-id="'+id+'"]')?.dataset.motionKeyframes==='1',f.targetId);
+  await page.locator('#save').click();
+  await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const saved=f.draft.pages[f.pageId].nodes;
+  assert.equal(saved[f.headingId].metadata.motionKeyframes.desktop.delay,0);
+  assert.equal(saved[f.targetId].metadata.motionKeyframes.desktop.delay,80);
+  assert.equal(saved[f.targetId].metadata.motionKeyframes.desktop.frames[0].x,16);
+  assert.equal(f.published.nodes[f.targetId].metadata.motionKeyframes,undefined,'Save did not publish the group');
+  await page.reload();await node.waitFor({state:'attached'});assert.equal(await node.getAttribute('data-motion-keyframes'),'1');
+  f.publishFixture();
+  const publicPage=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  await publicPage.goto(f.origin+'/p/keyframes');
+  const publicNode=publicPage.locator('[data-node-id="'+f.targetId+'"]');
+  await publicNode.waitFor({state:'attached'});
+  assert.equal(await publicNode.getAttribute('data-motion-keyframes'),'1');
+  assert.equal((await baseline(publicNode)).count,0,'reduced-motion leaves the published copied timeline static');
 });

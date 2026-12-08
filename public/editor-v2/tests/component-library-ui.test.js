@@ -56,3 +56,20 @@ test('alternative creation retains same-site admission and refuses invalid or eq
  const oversized=structuredClone(snapshot);oversized.clipboard.nodes[oversized.clipboard.rootIds[0]].name='x'.repeat(160001);
  assert.throws(()=>createComponentAlternativeSnapshot(oversized,'Másik változat',site),/nagy/);
 });
+
+import {createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES} from '../core/component-instances.js';
+test('manual component checkpoint is strict same-site data; preview reports content/style/name changes independent of node IDs',()=>{
+ const snapshot=sourceSnapshot(),site=snapshot.clipboard.siteId,id='00000000-0000-4000-8000-000000000001';
+ const point=createComponentCheckpoint({id,revision:1,snapshot},site),before=structuredClone(point);
+ assert.deepEqual(Object.keys(point).sort(),['componentId','format','siteId','snapshot','sourceRevision','version']);
+ assert.equal(point.sourceRevision,1);assert.equal(point.componentId,id);assert.deepEqual(point.snapshot,snapshot);
+ const current=structuredClone(snapshot),root=current.clipboard.nodes[current.clipboard.rootIds[0]];current.name='Új név';root.name='Módosult réteg';root.style.backgroundColor='#112233';
+ const comparison=compareComponentCheckpoint({id,revision:2,snapshot:current},point,site);
+ assert.equal(comparison.currentRevision,2);assert.equal(comparison.sourceRevision,1);assert.equal(comparison.nameChanged,true);assert.equal(comparison.contentChanged,true);assert.equal(comparison.styleChanged,true);assert.equal(comparison.structureChanged,false);assert.deepEqual(point,before);
+ assert.throws(()=>compareComponentCheckpoint({id,revision:1,snapshot:current},point,site),/régebbi/);
+ assert.throws(()=>compareComponentCheckpoint({id:'00000000-0000-4000-8000-000000000002',revision:2,snapshot:current},point,site),/kiválasztott/);
+ assert.throws(()=>validateComponentCheckpoint(point,'site-b'),/webhely/);
+ for(const damaged of [{...point,version:2},{...point,sourceRevision:0},{...point,ownerUserId:'alice'},{...point,sourceRevision:1.5}])assert.throws(()=>validateComponentCheckpoint(damaged,site));
+ const malicious=structuredClone(point);malicious.snapshot.clipboard.nodes[malicious.snapshot.clipboard.rootIds[0]].props.password='secret';assert.throws(()=>validateComponentCheckpoint(malicious,site));
+ const oversized=structuredClone(point);oversized.snapshot.name='x'.repeat(COMPONENT_CHECKPOINT_MAX_BYTES);assert.throws(()=>validateComponentCheckpoint(oversized,site),/nagy/);
+});

@@ -1,9 +1,5 @@
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole, sessionLookupHash } from "../../core/auth/require-auth";
-import { requireSiteGrant } from "../../core/auth/site-access";
-import { getSessionToken } from "../../core/auth/session";
-import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
-import type { AuthUser } from "../../core/auth/require-auth";
+import { pageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validateDraftStructure, validatePublishDocument } from "../../core/editor-validation";
 import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms, publicationFormCommitGuard } from "../../core/editor-publication";
@@ -23,33 +19,8 @@ async function rejectedRevisionWrite(env:Env,siteId:string,pageId:string):Promis
 }
 
 async function adminEditorRouteImpl(request:Request,env:Env,siteId:string):Promise<Response>{
- if(!siteId||!siteId.trim())return error('SITE_CONTEXT_INVALID',403);
- let user:AuthUser;
- if(env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'){
-  const grant=await requireSiteGrant(request,env,siteId,'editor');if(grant instanceof Response)return grant;user=grant.user;
- }else{
-  if(siteId!==DEFAULT_SITE_ID)return error('SITE_ACCESS_DENIED',403);
-  const legacyUser=await getAuthenticatedUser(request,env);if(!legacyUser)return error('UNAUTHORIZED',401,'Authentication required');if(!hasRole(legacyUser,'editor'))return error('FORBIDDEN',403,'Editor role required');user=legacyUser;
- }
- const membershipEnforced=env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled';
- // A D1 batch is atomic. Fence its first mutation with the exact request
- // session plus the current site membership, not only the earlier preflight.
- // All subsequent draft, publication, alias and audit statements depend on the
- // newly inserted revision or the immediately preceding successful UPDATE.
- const token=getSessionToken(request);
- const tokenHash=token?await sessionLookupHash(request,env,token,membershipEnforced?siteId:undefined):null;
- if(!tokenHash)return error('UNAUTHORIZED',401);
- const membershipFence=tenantMutationFence(siteId,user.id,'editor',membershipEnforced);
- const writeFence={sql:` AND (${membershipFence.sql}) AND EXISTS (SELECT 1 FROM sessions auth_session JOIN users auth_user ON auth_user.id=auth_session.user_id WHERE auth_session.token_hash=? AND auth_session.user_id=? AND julianday(auth_session.expires_at)>julianday('now') AND auth_user.is_active=1${membershipEnforced?'':" AND auth_user.role IN ('admin','editor')"})`,args:[...membershipFence.args,tokenHash,user.id]};
- // The final read authorization observes session and membership in the same
- // SQL snapshot. The multi-read helpers are only used to classify a denial,
- // never to turn a denied final authorization into a successful response.
- const currentActorDenial=async():Promise<Response|null>=>{
-  const allowed=await env.DB.prepare(`SELECT 1 AS authorized WHERE 1=1${writeFence.sql}`).bind(...writeFence.args).first<{authorized:number}>();
-  if(allowed?.authorized===1)return null;
-  if(membershipEnforced){const grant=await requireSiteGrant(request,env,siteId,'editor');return grant instanceof Response?grant:grant.user.id!==user.id?error('EDITOR_ACCOUNT_CHANGED',409):error('SITE_ACCESS_DENIED',403);}
-  const actor=await getAuthenticatedUser(request,env);return !actor?error('UNAUTHORIZED',401):actor.id!==user.id?error('EDITOR_ACCOUNT_CHANGED',409):error('FORBIDDEN',403);
- };
+ const access=await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return access;
+ const {user,denial:currentActorDenial}=access,writeFence={sql:` AND (${access.fence.sql})`,args:access.fence.args};
  const url=new URL(request.url),pageId=url.searchParams.get('pageId')||'';
  if(request.method==='GET'&&!pageId)return error('INVALID_PAGE_ID',400);
  if(request.method==='GET'){
@@ -65,7 +36,7 @@ async function adminEditorRouteImpl(request:Request,env:Env,siteId:string):Promi
   // A concurrent save after this SELECT must not attach its newer revision
   // token to the older document or allow a stale client to overwrite it.
   const scopedDocument={...document,siteId,activePageId:row.id,revision:version,pages:{[row.id]:{...document.pages[row.id],revision:version}}};
-  const revisions=await env.DB.prepare(`SELECT er.id,er.version,er.note,er.created_by,er.created_at FROM editor_revisions er INNER JOIN pages p ON p.id=er.page_id WHERE er.page_id=? AND p.site_id=? AND er.version<=? ORDER BY er.version DESC LIMIT 30`).bind(pageId,siteId,version).all();const denied=await currentActorDenial();if(denied)return denied;return ok({ownerUserId:user.id,page:{id:row.id,slug:row.slug,title:row.title,description:row.description,isPublished:Boolean(row.is_published),updatedAt:row.updated_at,publishedRevisionId:row.published_revision_id,parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,version,document:scopedDocument},revisions:revisions.results});
+  const revisions=await env.DB.prepare(`SELECT er.id,er.version,er.note,er.created_by,er.created_at FROM editor_revisions er INNER JOIN pages p ON p.id=er.page_id WHERE er.page_id=? AND p.site_id=? AND er.version<=? ORDER BY er.version DESC LIMIT 30`).bind(pageId,siteId,version).all();const active=await env.DB.prepare(`SELECT 1 AS authorized FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL${writeFence.sql} LIMIT 1`).bind(pageId,siteId,...writeFence.args).first<{authorized:number}>();if(active?.authorized!==1){const denied=await currentActorDenial();if(denied)return denied;return error('PAGE_NOT_FOUND',404);}return ok({ownerUserId:user.id,page:{id:row.id,slug:row.slug,title:row.title,description:row.description,isPublished:Boolean(row.is_published),updatedAt:row.updated_at,publishedRevisionId:row.published_revision_id,parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,version,document:scopedDocument},revisions:revisions.results});
  }
  if(request.method==='POST'){
   let body:any;try{body=await request.json()}catch{return error('INVALID_JSON',400)}if(!body||typeof body!=='object'||Array.isArray(body))return error('INVALID_JSON',400);if(Object.hasOwn(body,'expectedOwnerUserId')&&body.expectedOwnerUserId!==user.id)return error('EDITOR_ACCOUNT_CHANGED',409,'A szerkesztés óta másik fiók jelentkezett be. A helyi piszkozatot nem írtuk felül.');const id=typeof body.pageId==='string'?body.pageId:pageId;if(!id|| (pageId&&pageId!==id))return error('INVALID_PAGE_ID',400);

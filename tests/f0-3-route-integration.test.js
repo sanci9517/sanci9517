@@ -598,7 +598,7 @@ test('WEB-013 reservations reject shadowing and cross-site ownership while prese
  assert.throws(()=>f.db.prepare('INSERT INTO page_slug_redirects(site_id,from_slug,page_id) VALUES(?,?,?)').run('site-default','outside','foreign'),/REDIRECT_SITE_MISMATCH/);
  f.db.prepare('INSERT INTO page_slug_redirects(site_id,from_slug,page_id) VALUES(?,?,?)').run('other-site','p','foreign');
  assert.equal((await u.visit('p')).headers.get('Location'),'/p/renamed','foreign-site alias must not leak');
- assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p'})}),f.env)).status,409,'history owner cannot be permanently deleted');
+ assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',expectedVersion:3})}),f.env)).status,409,'history owner cannot be permanently deleted');
 });
 
 test('WEB-013 failed redirect write rolls back revision, published URL and history atomically',async t=>{
@@ -630,7 +630,7 @@ test('WEB-013 archived alias stays reserved but returns 404 until explicit repub
  f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Q','',json);
  assert.equal((await u.patch({slug:'renamed',expectedVersion:1})).status,200);
  assert.equal((await u.publish(2,'renamed')).status,200);
- const action=action=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',action})}),f.env);
+ const action=action=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',action,expectedVersion:3})}),f.env);
  assert.equal((await action('archive')).status,200);
  assert.equal((await u.visit('p')).status,404);
  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM page_slug_redirects WHERE from_slug=?').get('p').n,1);
@@ -897,7 +897,7 @@ test('archive cannot clear a page when a concurrent draft save wins the observed
 test('concurrent permanent deletes cannot remove the last active page or create false audit and sort changes', async t => {
  const f=await fixture(t);
  const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
- const del=(id)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id})}),f.env);
+ const del=(id)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id,expectedVersion:id==='p'?1:0})}),f.env);
  f.env.DB.beforeBatch=async()=>assert.equal((await del('q')).status,200);
  const stale=await del('p');assert.equal(stale.status,409);assert.equal((await stale.json()).error.code,'LAST_PAGE');
  const active=f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='site-default' AND archived_at IS NULL").all();assert.deepEqual(active.map(row=>({...row})),[{id:'p',sort_order:0}]);

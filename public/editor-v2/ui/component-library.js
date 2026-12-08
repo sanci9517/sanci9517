@@ -1,4 +1,4 @@
-import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261208-template-portability-v1';
+import {validateLibrarySnapshot,validateComponentCheckpoint,COMPONENT_CHECKPOINT_MAX_BYTES} from '../core/component-instances.js?v=20261208-editor-d-lifecycle-next-v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
@@ -25,7 +25,9 @@ const errors={
  COMPONENT_SNAPSHOT_TOO_LARGE:'A komponens meghaladja a 160 KB-os méretkorlátot.',
  REQUEST_TOO_LARGE:'A komponens meghaladja a megengedett kérésméretet.',
  COMPONENT_DEPENDENCY_UNAVAILABLE:'A komponens egyik hivatkozott erőforrása ezen a webhelyen nem érhető el.',
- COMPONENT_REVISION_REQUIRED:'A művelethez a komponens aktuális verziója szükséges; frissítsd a listát.'
+ COMPONENT_REVISION_REQUIRED:'A művelethez a komponens aktuális verziója szükséges; frissítsd a listát.',
+ INVALID_COMPONENT_CHECKPOINT:'Csak a kiválasztott webhely és komponens érvényes régebbi mentési pontja állítható vissza.',
+ COMPONENT_CHECKPOINT_PREVIEW_REQUIRED:'A mentési pont vagy a verzió megváltozott. Ellenőrizd újra az előnézetet.'
 };
 class LibraryError extends Error{constructor(code,status){super(errors[code]||(status===401||status===403?'Nincs jogosultságod a komponenskönyvtárhoz.':'A komponenskönyvtár művelete nem sikerült. Próbáld újra.'));this.code=code;this.status=status;}}
 function metadata(value){
@@ -77,7 +79,7 @@ export function createComponentAlternativeSnapshot(snapshot,name,siteId){
 export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,onCompare,onUpdate,onCompareAlternative,onSwitch,onDetach,fetcher=(...args)=>fetch(...args)}={}){
  const element=el('section',undefined,'component-library');element.id='componentLibrary';element.setAttribute('aria-label','Saját komponensek');
  const heading=el('h3','Komponenskönyvtár');
- const description=note('Webhelyhez kötött, tartós könyvtár (100 aktív, 200 összes komponens archiváltakkal együtt). A könyvtári módosítások nem publikálják az oldalt, és nem írják át automatikusan a már beszúrt példányokat. A könyvtár a jelenlegi mestert és az archiváláskor megőrzött mentést tárolja; nincs teljes verzióelőzmény.');
+ const description=note('Webhelyhez kötött, tartós könyvtár (100 aktív, 200 összes komponens archiváltakkal együtt). A könyvtári módosítások nem publikálják az oldalt, és nem írják át automatikusan a már beszúrt példányokat. A könyvtár a jelenlegi mestert tárolja; korábbi mentési pontot JSON-fájlban őrizhetsz meg és állíthatsz vissza. Nincs automatikus teljes verzióelőzmény.');
  const status=el('p',undefined,'component-library-status');status.id='componentLibraryStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const error=el('p',undefined,'component-library-error');error.setAttribute('role','alert');error.hidden=true;
  const search=input('componentLibrarySearch','search','Komponensek keresése');search.placeholder='Komponens keresése…';search.maxLength=160;
@@ -103,13 +105,20 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  variantName.setAttribute('aria-describedby',variantHint.id);variant.setAttribute('aria-describedby',variantHint.id);
  const variantBox=el('section',undefined,'component-library-box');variantBox.append(el('h4','Független változat'),field('Változat neve',variantName),variantHint,variant);
  const exportButton=button('JSON exportálása','export'),restore=button('Visszaállítás aktív komponensként','restore');
+ const checkpointExport=button('Verzió mentési pontjának letöltése','checkpoint-export');
+ const checkpointFile=input('componentLibraryCheckpointFile','file','Komponens mentési pont JSON-fájl');checkpointFile.accept='.json,application/json';
+ const checkpointHint=note('Töltsd be ennek a komponensnek egy korábban letöltött mentési pontját. Ez helyi, nem aláírt biztonsági másolat, nem automatikus szerveroldali verzióelőzmény.');
+ const checkpointPreview=button('Mentési pont összehasonlítása','checkpoint-preview'),checkpointRestore=button('Mentési pont visszaállítása','checkpoint-restore');
+ const checkpointSummary=note('');checkpointSummary.id='componentLibraryCheckpointSummary';checkpointSummary.setAttribute('role','status');checkpointSummary.hidden=true;
+ checkpointRestore.setAttribute('aria-describedby',checkpointSummary.id);
+ const checkpointBox=el('section',undefined,'component-library-box');checkpointBox.append(el('h4','Korábbi könyvtári verzió visszaállítása'),checkpointHint,field('Mentési pont fájl',checkpointFile),checkpointPreview,checkpointSummary,checkpointRestore);
  const archiveHelp=note('Archivált pillanatkép. Nem szúrható be és nem frissíthet példányokat. A visszaállítás új verziót hoz létre ugyanazzal a komponensazonosítóval, és nem változtatja meg a már beszúrt példányokat.');archiveHelp.hidden=true;restore.hidden=true;
  const structure=el('details',undefined,'component-library-structure');
  const structureList=el('ol',undefined,'component-library-structure-list');structureList.setAttribute('aria-label','Mentett komponens rétegei');
  structure.append(el('summary','Mentett szerkezet (csak olvasás)'),structureList);
  const activeActions=el('div',undefined,'component-library-active-actions');
- activeActions.append(detailHelp,row(copy,linked),insertHint,variantBox,field('Új név',renameInput),rename,replace,archive);
- detailBox.append(detailHeading,detailMeta,structure,activeActions,archiveHelp,restore,exportButton);
+ activeActions.append(detailHelp,row(copy,linked),insertHint,variantBox,field('Új név',renameInput),rename,replace,checkpointBox,archive);
+ detailBox.append(detailHeading,detailMeta,structure,activeActions,archiveHelp,restore,exportButton,checkpointExport);
  const instanceBox=el('section',undefined,'component-library-box');instanceBox.id='componentLibraryInstance';instanceBox.hidden=true;
  const instanceText=note(''),instanceReason=note(''),comparison=note('');comparison.hidden=true;
  const openInstance=button('Forráskomponens megnyitása','open-instance'),compare=button('Verziók összehasonlítása','compare'),update=button('Frissítés erre a verzióra','update'),detach=button('Kapcsolat leválasztása','detach');
@@ -128,6 +137,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  let active=false,disposed=false,scope=null,scopeGeneration=0,loaded=false,listAvailable=false,blockedScopeKey=null,listLoading=false,detailLoading=false,busy=false;
  let listSequence=0,detailSequence=0,listAbort=null,detailAbort=null,mutationAbort=null,fileSequence=0;
  let archiveView=false,items=[],detail=null,selectedId=null,contextTarget='',pendingConfirm=null,compared=null,imported=null;
+ let checkpointDraft=null,checkpointCompared=null,checkpointSequence=0;
  const announce=message=>{status.textContent=message||''};
  const clearError=()=>{error.textContent='';error.hidden=true};
  const showError=message=>{error.textContent=String(message||'');error.hidden=!message};
@@ -137,7 +147,10 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const clearConfirmation=({restoreFocus=false}={})=>{const trigger=pendingConfirm?.trigger;pendingConfirm=null;confirmBox.hidden=true;confirmText.textContent='';if(restoreFocus&&trigger?.isConnected&&!trigger.disabled)trigger.focus()};
  const clearComparison=()=>{compared=null;comparison.hidden=true;comparison.textContent=''};
  const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.'};
+ const clearCheckpoint=()=>{checkpointSequence++;checkpointDraft=null;checkpointCompared=null;checkpointFile.value='';checkpointSummary.hidden=true;checkpointSummary.textContent='';};
  function currentDetail(){return detail&&detail.id===selectedId&&!detailLoading?detail:null;}
+ const checkpointMatches=value=>Boolean(value&&checkpointDraft&&value.id===checkpointDraft.id&&value.revision===checkpointDraft.revision&&scope?.key===checkpointDraft.scopeKey);
+ const checkpointPreviewMatches=value=>Boolean(checkpointMatches(value)&&checkpointCompared&&checkpointCompared.draft===checkpointDraft&&checkpointCompared.id===value.id&&checkpointCompared.currentRevision===value.revision);
  function canOperate(context=ctx()){return !disposed&&active&&Boolean(scope)&&scopeOf(context)?.key===scope.key&&!busy&&!listLoading&&!detailLoading&&listAvailable;}
  function alternativeNameError(value,name){
   if(!value||value.archivedAt!==null||archiveView)return 'Csak aktív komponensből készíthető változat.';
@@ -174,6 +187,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
     for(const child of node.children)visit(child,depth+1);};
    clip.rootIds.forEach(id=>visit(id,0));
   }
+  if(checkpointDraft&&!checkpointMatches(value))clearCheckpoint();
   if(detailLoading)announce('Komponens betöltése…');
  }
  function comparisonMatches(context,value,instance){
@@ -205,6 +219,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   variant.disabled=!usable||Boolean(variantError);
   variantHint.textContent=variantError||`A megnyitott ${value?.revision || 1}. verzióból új, 1. verziós komponens készül. A forrás és a meglévő példányok változatlanok; vászonkijelölés nem szükséges.`;
   replace.disabled=!usable||!context.canCapture||typeof onCapture!=='function';archive.disabled=!usable;restore.disabled=!archivedUsable;exportButton.disabled=!usable&&!archivedUsable;
+  checkpointExport.disabled=!usable&&!archivedUsable;checkpointFile.disabled=!usable;checkpointPreview.disabled=!usable||!checkpointMatches(value);checkpointRestore.disabled=!usable||!checkpointPreviewMatches(value);
+  if(pendingConfirm?.kind==='checkpoint-restore'&&(!checkpointPreviewMatches(value)||pendingConfirm.checkpointCompared!==checkpointCompared))clearConfirmation();
   instanceBox.hidden=!instance;
   const sameEntry=Boolean(instance&&value?.id===instance.libraryId),newer=sameEntry&&value.revision>instance.revision;
   instanceText.textContent=instance?`Rögzített ${instance.revision}. verzió${instance.locallyModified?' · helyben módosítva':''}. A könyvtár nem írja felül automatikusan.`:'';
@@ -226,7 +242,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  function resetScope(next){
   scopeGeneration++;listSequence++;detailSequence++;listAbort?.abort();detailAbort?.abort();mutationAbort?.abort();listAbort=detailAbort=mutationAbort=null;
   scope=next;archiveView=false;items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
-  search.value='';captureName.value='';renameInput.value='';variantName.value='';clearImport();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
+  search.value='';captureName.value='';renameInput.value='';variantName.value='';clearImport();clearCheckpoint();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
   renderList();renderDetail();
  }
  function refreshContext({load=true}={}){
@@ -239,9 +255,9 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   refreshControls();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
- async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView}={}){
+ async function request(scopeAtStart,{detailId,mutation,signal,archived=archiveView,checkpoint=false}={}){
   const params=new URLSearchParams({expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId});
-  if(detailId)params.set('id',detailId);if(archived)params.set('archived','1');
+  if(detailId)params.set('id',detailId);if(archived)params.set('archived','1');if(checkpoint)params.set('checkpoint','1');
   const response=await fetcher(mutation?API:`${API}?${params}`,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId})}:{})});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||payload?.ok!==true)throw new LibraryError(payload?.error?.code,response.status);
@@ -279,7 +295,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  async function selectEntry(id,{keepError=false,allowDuringList=false}={}){
   if(disposed||!active||!scope||busy||(!allowDuringList&&listLoading)||!UUID.test(String(id||'')))return;
   detailAbort?.abort();const abort=new AbortController();detailAbort=abort;const sequence=++detailSequence,s=scope,stamp=scopeGeneration;
-  selectedId=id;detail=null;detailLoading=true;clearConfirmation();clearComparison();if(!keepError)clearError();renderList();renderDetail();refreshControls();
+  selectedId=id;detail=null;detailLoading=true;clearCheckpoint();clearConfirmation();clearComparison();if(!keepError)clearError();renderList();renderDetail();refreshControls();
   try{
    const payload=await request(s,{detailId:id,signal:abort.signal});
    if(!scopeValid(stamp,s.key)||sequence!==detailSequence||selectedId!==id)return;
@@ -305,7 +321,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  }
  async function mutate(mutation,successMessage,{focusCreatedEntry=false}={}){
   if(!canOperate())return;
-  const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearComparison();clearError();announce('Könyvtári módosítás mentése…');refreshControls();
+  const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearComparison();checkpointCompared=null;checkpointSummary.hidden=true;clearError();announce('Könyvtári módosítás mentése…');refreshControls();
   let conflict=false,removed=false,createdId=null;
   try{
    const data=await request(s,{mutation,signal:abort.signal});
@@ -319,6 +335,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    }else{
     const current=detailOf(data,s.siteId);const idx=items.findIndex(item=>item.id===current.id);
     if(mutation.action==='create'&&(idx>=0||current.id===selectedId||current.revision!==1||current.name!==mutation.snapshot.name))throw new LibraryError('INVALID_RESPONSE',0);
+    if(mutation.action==='checkpoint-restore'&&(current.id!==mutation.id||current.revision!==mutation.expectedRevision+1||current.name!==mutation.checkpoint.snapshot.name||data.restoredFromRevision!==mutation.checkpoint.sourceRevision||JSON.stringify(current.snapshot)!==JSON.stringify(mutation.checkpoint.snapshot)))throw new LibraryError('INVALID_RESPONSE',0);
+    if(mutation.action==='checkpoint-restore')clearCheckpoint();
     if(idx<0)items.unshift(metadata(current));else items[idx]=metadata(current);
     detail=current;selectedId=current.id;if(mutation.action==='create'){captureName.value='';clearImport();search.value='';}
     if(mutation.action==='create'&&focusCreatedEntry)createdId=current.id;
@@ -335,8 +353,8 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  }
  function ask(kind,text){
   if(!canOperate())return;
-  const context=ctx(),value=currentDetail();const instance=selectedInstance(context);pendingConfirm={kind,target:targetOf(context),detailId:value?.id,revision:value?.revision,instanceLibraryId:instance?.libraryId,instanceRevision:instance?.revision,baseline:instance?.baseline,expectation:kind==='switch'?compared?.expectation:null,trigger:document.activeElement};
-  confirmText.textContent=text;confirmButton.textContent={replace:'Új verzió mentése',archive:'Archiválás megerősítése',restore:'Visszaállítás megerősítése',update:'Példány frissítése',switch:'Példány cseréjének megerősítése',detach:'Leválasztás megerősítése'}[kind];confirmBox.hidden=false;refreshControls();confirmButton.focus();
+  const context=ctx(),value=currentDetail();const instance=selectedInstance(context);pendingConfirm={kind,target:targetOf(context),detailId:value?.id,revision:value?.revision,instanceLibraryId:instance?.libraryId,instanceRevision:instance?.revision,baseline:instance?.baseline,expectation:kind==='switch'?compared?.expectation:null,checkpointCompared:kind==='checkpoint-restore'?checkpointCompared:null,trigger:document.activeElement};
+  confirmText.textContent=text;confirmButton.textContent={replace:'Új verzió mentése',archive:'Archiválás megerősítése',restore:'Visszaállítás megerősítése','checkpoint-restore':'Új könyvtári verzióként visszaállítás',update:'Példány frissítése',switch:'Példány cseréjének megerősítése',detach:'Leválasztás megerősítése'}[kind];confirmBox.hidden=false;refreshControls();confirmButton.focus();
  }
  function localCommand(callback,args,caption){
   if(!canOperate()||typeof callback!=='function')return;
@@ -411,12 +429,53 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   try{
    if(confirmation.kind==='archive'&&value)void mutate({action:'archive',id:value.id,expectedRevision:value.revision},'A komponens archiválva. A beszúrt példányok megmaradtak.');
    else if(confirmation.kind==='restore'&&value&&value.archivedAt!==null&&!restore.disabled)void mutate({action:'restore',id:value.id,expectedRevision:value.revision},'A komponens új aktív verzióként visszaállítva. Nyisd meg az Aktív listát. A meglévő példányok változatlanok.');
+   else if(confirmation.kind==='checkpoint-restore'&&value&&checkpointPreviewMatches(value)&&confirmation.checkpointCompared===checkpointCompared){
+    const {point}=checkpointDraft;void mutate({action:'checkpoint-restore',id:value.id,expectedRevision:value.revision,checkpoint:point,previewToken:checkpointCompared.previewToken},'A mentési pont új könyvtári verzióként visszaállítva. Az oldalak és a rögzített példányok nem változtak.');
+   }
    else if(confirmation.kind==='replace'&&value)void mutate({action:'update',id:value.id,expectedRevision:value.revision,snapshot:captureSnapshot(value.name)},'Új könyvtári verzió mentve. Az oldal példányai nem változtak.');
    else if(confirmation.kind==='update'&&value&&instance?.canRefresh&&!update.disabled)localCommand(onUpdate,[value],'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
    else if(confirmation.kind==='switch'&&value&&instance?.canRefresh&&!switchAlternative.disabled&&matchesExpectation(confirmation.expectation,context,value,instance))localCommand(onSwitch,[value,confirmation.expectation],'A kijelölt példány a másik komponens verziójához kötve. Az oldal mentése és publikálása külön szükséges.');
    else if(confirmation.kind==='detach'&&instance&&!detach.disabled)localCommand(onDetach,[],'A kapcsolat leválasztva; a rétegek megmaradtak. Az oldal külön mentendő.');
    else showError('A művelet már nem érhető el ezen a kijelölésen.');
   }catch(err){showError(err.message)}finally{refreshControls()}
+ });
+ checkpointFile.addEventListener('change',async()=>{
+  const chosen=checkpointFile.files?.[0],value=currentDetail(),s=scope,stamp=scopeGeneration,sequence=++checkpointSequence;checkpointDraft=checkpointCompared=null;checkpointSummary.hidden=true;clearConfirmation();clearError();refreshControls();
+  if(!chosen||!s||!value||value.archivedAt!==null)return;
+  try{
+   if(chosen.size<1||chosen.size>COMPONENT_CHECKPOINT_MAX_BYTES)throw new Error('A mentési pont üres vagy túl nagy.');
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(await chosen.arrayBuffer()),point=validateComponentCheckpoint(JSON.parse(raw),s.siteId);
+   if(!scopeValid(stamp,s.key)||sequence!==checkpointSequence||currentDetail()?.id!==value.id||currentDetail()?.revision!==value.revision)return;
+   if(point.componentId!==value.id||point.sourceRevision>=value.revision)throw new Error('A megnyitott komponens régebbi mentési pontját válaszd.');
+   checkpointDraft={id:value.id,revision:value.revision,scopeKey:s.key,point};checkpointSummary.textContent=`Kiválasztva: ${point.snapshot.name}, ${point.sourceRevision}. verzió. Ellenőrizd az összehasonlítást.`;checkpointSummary.hidden=false;
+  }catch(err){if(scopeValid(stamp,s.key)&&sequence===checkpointSequence)showError(err.message||'A mentési pont nem olvasható.');}
+  finally{if(scopeValid(stamp,s.key)&&sequence===checkpointSequence)refreshControls();}
+ });
+ checkpointPreview.addEventListener('click',async()=>{
+  const value=currentDetail(),draft=checkpointDraft,s=scope,stamp=scopeGeneration;if(checkpointPreview.disabled||!s||!checkpointMatches(value))return;
+  const abort=new AbortController();mutationAbort=abort;busy=true;checkpointCompared=null;clearConfirmation();clearError();checkpointSummary.hidden=true;announce('Mentési pont ellenőrzése…');refreshControls();
+  try{
+   const preview=await request(s,{mutation:{action:'checkpoint-preview',id:value.id,expectedRevision:value.revision,checkpoint:draft.point},signal:abort.signal});
+   if(!scopeValid(stamp,s.key)||checkpointDraft!==draft||!checkpointMatches(currentDetail()))return;
+   const diff=preview?.comparison,counts=preview?.dependencyCounts;
+   if(preview.id!==value.id||preview.siteId!==s.siteId||preview.currentRevision!==value.revision||preview.sourceRevision!==draft.point.sourceRevision||preview.automaticPageChanges!==0||typeof preview.previewToken!=='string'||!/^[0-9a-f]{64}$/.test(preview.previewToken)||!object(diff)||diff.currentRevision!==value.revision||diff.sourceRevision!==draft.point.sourceRevision||!['nameChanged','structureChanged','contentChanged','styleChanged'].every(key=>typeof diff[key]==='boolean')||![diff.currentNodeCount,diff.latestNodeCount,counts?.media,counts?.forms].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2000))throw new LibraryError('INVALID_RESPONSE',0);
+   checkpointCompared={draft,id:value.id,currentRevision:value.revision,previewToken:preview.previewToken};
+   checkpointSummary.textContent=`${value.revision}. → ${draft.point.sourceRevision}. mentési pont, új ${value.revision+1}. verzióként. Elemek: ${diff.currentNodeCount} → ${diff.latestNodeCount}. Név: ${diff.nameChanged?'változik':'azonos'}; szerkezet: ${diff.structureChanged?'változik':'azonos'}; tartalom: ${diff.contentChanged?'változik':'azonos'}; stílus: ${diff.styleChanged?'változik':'azonos'}. Ellenőrzött média: ${counts.media}, űrlap: ${counts.forms}. Automatikusan módosított oldal vagy rögzített példány: 0.`;checkpointSummary.hidden=false;announce('A mentési pont előnézete elkészült.');
+  }catch(err){if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){showError(err.message);announce('A mentési pont ellenőrzése sikertelen.');}}
+  finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
+ });
+ checkpointRestore.addEventListener('click',()=>{const value=currentDetail();if(!checkpointRestore.disabled&&checkpointPreviewMatches(value))ask('checkpoint-restore',`A(z) ${value.name} jelenlegi könyvtári változata helyett a fájl ${checkpointDraft.point.sourceRevision}. verziójának tartalma lesz az új ${value.revision+1}. verzió. A meglévő példányok és a publikált oldal változatlanok. A jelenlegi mesterből nincs automatikus verzióelőzmény; előtte külön mentési pontot tölthetsz le.`);});
+ checkpointExport.addEventListener('click',async()=>{
+  const value=currentDetail(),s=scope,stamp=scopeGeneration;if(!value||!s||checkpointExport.disabled||!canOperate())return;
+  const abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearError();announce('Mentési pont előkészítése…');refreshControls();
+  try{
+   const payload=await request(s,{detailId:value.id,checkpoint:true,archived:value.archivedAt!==null,signal:abort.signal});
+   if(!scopeValid(stamp,s.key)||currentDetail()?.id!==value.id||currentDetail()?.revision!==value.revision)return;
+   const point=validateComponentCheckpoint(payload.checkpoint,s.siteId);if(payload.id!==value.id||payload.revision!==value.revision||point.componentId!==value.id||point.sourceRevision!==value.revision||point.snapshot.name!==value.name)throw new LibraryError('COMPONENT_REVISION_CONFLICT',409);
+   const blob=new Blob([JSON.stringify(point)],{type:'application/json'}),url=URL.createObjectURL(blob),anchor=el('a');anchor.href=url;anchor.download=`komponens-${value.id.slice(0,8)}-v${value.revision}-mentesi-pont.json`;document.body.append(anchor);try{anchor.click()}finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+   announce('A komponens mentési pontjának letöltése elindult.');
+  }catch(err){if(scopeValid(stamp,s.key)&&err.name!=='AbortError'&&!invalidateScopeOnError(err)){showError(err.message);announce('A mentési pont letöltése sikertelen.');}}
+  finally{if(scopeValid(stamp,s.key)){busy=false;refreshControls();}}
  });
  file.addEventListener('change',async()=>{
   const chosen=file.files?.[0],s=scope,stamp=scopeGeneration,sequence=++fileSequence;imported=null;refreshControls();clearError();

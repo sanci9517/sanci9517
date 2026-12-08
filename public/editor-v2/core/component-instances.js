@@ -4,14 +4,14 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-template-portability-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-template-portability-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-template-portability-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-template-portability-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-lifecycle-next-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-lifecycle-next-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-lifecycle-next-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-template-portability-v1';
-import {listProperties} from './property-registry.js?v=20261208-template-portability-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-template-portability-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-lifecycle-next-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-lifecycle-next-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-lifecycle-next-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -19,10 +19,10 @@ import {normalizeCardContent} from './card-content.js?v=20261203-editor-componen
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-template-portability-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
 import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
-import {STATE_IDS} from './state-styles.js?v=20261208-template-portability-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-template-portability-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-lifecycle-next-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-lifecycle-next-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
@@ -541,9 +541,7 @@ export function getLibraryInstanceState(document,nodeId){
  * content. The latest master is compared to the pinned, locally editable copy;
  * old immutable master revisions and field-level merging are not promised.
  */
-function compareInstanceSnapshot(document,nodeId,status,latest){
-  const current=subtree(getPage(document),nodeId).slice(1);
-  const snap=latest.snapshot.clipboard,next=subtree({nodes:snap.nodes},snap.rootIds[0]);
+function compareSnapshotTrees(current,next){
   const counts=nodes=>{
     const result=Object.create(null);
     for(const node of nodes)result[node.type]=(result[node.type]??0)+1;
@@ -576,9 +574,42 @@ function compareInstanceSnapshot(document,nodeId,status,latest){
     };
   };
   const old=projection(current),fresh=projection(next),changed=key=>canonicalJson(old[key])!==canonicalJson(fresh[key]);
-  return {...status,latestRevision:latest.revision,structureChanged:changed('structure'),
+  return {structureChanged:changed('structure'),
     contentChanged:changed('content'),styleChanged:changed('style'),
     currentNodeCount:current.length,latestNodeCount:next.length,currentTypes:counts(current),latestTypes:counts(next)};
+}
+
+function compareInstanceSnapshot(document,nodeId,status,latest){
+  const current=subtree(getPage(document),nodeId).slice(1);
+  const snap=latest.snapshot.clipboard,next=subtree({nodes:snap.nodes},snap.rootIds[0]);
+  return {...status,latestRevision:latest.revision,...compareSnapshotTrees(current,next)};
+}
+
+// A portable manual checkpoint is not a trusted historical server record. Its
+// component/site identity and previous revision are checked on both preview and
+// restore; the actor must still be authorized to edit the current master.
+export const COMPONENT_CHECKPOINT_MAX_BYTES=LIBRARY_SNAPSHOT_MAX_BYTES+1024;
+const CHECKPOINT_FORMAT='sanci-editor-component-checkpoint';
+const CHECKPOINT_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export function validateComponentCheckpoint(checkpoint,siteId){
+  assertPlainJson(checkpoint,COMPONENT_CHECKPOINT_MAX_BYTES);
+  keys(checkpoint,['format','version','siteId','componentId','sourceRevision','snapshot'],'component checkpoint',['format','version','siteId','componentId','sourceRevision','snapshot']);
+  if(checkpoint.format!==CHECKPOINT_FORMAT||checkpoint.version!==1||checkpoint.siteId!==siteId||typeof checkpoint.componentId!=='string'||!CHECKPOINT_ID.test(checkpoint.componentId)||!Number.isSafeInteger(checkpoint.sourceRevision)||checkpoint.sourceRevision<1||checkpoint.sourceRevision>2147483647)fail('A komponens mentési pontja hibás vagy másik webhelyhez tartozik.');
+  noTransferSecrets(checkpoint);
+  const snapshot=validateLibrarySnapshot(checkpoint.snapshot,siteId);
+  noTransferSecrets(snapshot);
+  const output={format:CHECKPOINT_FORMAT,version:1,siteId,componentId:checkpoint.componentId,sourceRevision:checkpoint.sourceRevision,snapshot};
+  assertPlainJson(output,COMPONENT_CHECKPOINT_MAX_BYTES);
+  return output;
+}
+export function createComponentCheckpoint(entry,siteId){
+  return validateComponentCheckpoint({format:CHECKPOINT_FORMAT,version:1,siteId,componentId:entry?.id,sourceRevision:entry?.revision,snapshot:entry?.snapshot},siteId);
+}
+export function compareComponentCheckpoint(current,checkpoint,siteId){
+  const stored=validateLibrarySnapshot(current.snapshot,siteId),target=validateComponentCheckpoint(checkpoint,siteId);
+  if(current.id!==target.componentId||!Number.isSafeInteger(current.revision)||current.revision<=target.sourceRevision)fail('Csak a kiválasztott komponens régebbi mentési pontja állítható vissza.');
+  const old=stored.clipboard,fresh=target.snapshot.clipboard;
+  return {currentRevision:current.revision,sourceRevision:target.sourceRevision,nameChanged:stored.name!==target.snapshot.name,...compareSnapshotTrees(subtree({nodes:old.nodes},old.rootIds[0]),subtree({nodes:fresh.nodes},fresh.rootIds[0]))};
 }
 
 export function compareLibraryInstance(document,nodeId,entry){

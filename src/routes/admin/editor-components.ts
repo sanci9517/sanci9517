@@ -1,9 +1,9 @@
 import { error, ok } from "../../core/response";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
-import { hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
+import { collectPublicationAssetIds, hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
-import { validateLibrarySnapshot } from "../../../public/editor-v2/core/component-instances.js";
+import { validateLibrarySnapshot, createComponentCheckpoint, validateComponentCheckpoint, compareComponentCheckpoint, type ComponentCheckpoint } from "../../../public/editor-v2/core/component-instances.js";
 import type { Env } from "../../types/env";
 
 export const MAX_COMPONENT_SNAPSHOT_BYTES = 160_000;
@@ -78,8 +78,8 @@ async function readJson(request: Request): Promise<Record<string, unknown> | Res
     return isRecord(value) ? value : error("INVALID_JSON", 400);
   } catch { return error("INVALID_JSON", 400); }
 }
-const auditAfterChange = (env: Env, userId: string, action: string, id: string, siteId: string, revision: number) => env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
-  SELECT ?,?,?,?,?,? WHERE changes()=1`).bind(crypto.randomUUID(), userId, `editor-component.${action}`, "editor-component", id, JSON.stringify({ siteId, revision }));
+const auditAfterChange = (env: Env, userId: string, action: string, id: string, siteId: string, revision: number, restoredFromRevision?:number) => env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
+  SELECT ?,?,?,?,?,? WHERE changes()=1`).bind(crypto.randomUUID(), userId, `editor-component.${action}`, "editor-component", id, JSON.stringify({ siteId, revision, ...(restoredFromRevision===undefined?{}:{restoredFromRevision}) }));
 function metadata(row: ComponentMetadata): ComponentMetadata {
   return { id: row.id, name: row.name, revision: row.revision, updatedAt: row.updatedAt, archivedAt: row.archivedAt };
 }
@@ -149,6 +149,50 @@ async function verifyDependencies(request: Request, env: Env, siteId: string, sn
   }
   return null;
 }
+const invalidCheckpoint=()=>error("INVALID_COMPONENT_CHECKPOINT",400,"Csak a kiválasztott webhely és komponens érvényes, régebbi mentési pontja állítható vissza.");
+const previewRequired=()=>error("COMPONENT_CHECKPOINT_PREVIEW_REQUIRED",409,"A mentési pont vagy a verzió megváltozott. Ellenőrizd újra az előnézetet.");
+/** Checkpoint restores use a stricter dependency admission than ordinary
+ * editing: all library references in the portable file belong to this site,
+ * and active MIME/form status/verified aliases are bound to the atomic CAS. */
+async function checkpointDependencies(request:Request,env:Env,siteId:string,snapshot:LibrarySnapshot){
+  const rejection=await verifyDependencies(request,env,siteId,snapshot);if(rejection)return rejection;
+  const mediaIds=new Set(collectPublicationAssetIds(snapshot)),forms=new Set<string>(),aliases=new Set<string>();
+  const origin=new URL(request.url).origin,origins=await mediaUrlOrigins(env,siteId,origin);if(!origins)return invalidDependency();
+  const pending:unknown[]=[snapshot];
+  while(pending.length){
+    const value=pending.pop();if(Array.isArray(value)){pending.push(...value);continue;}if(!isRecord(value))continue;
+    if(value.type==="form"&&isRecord(value.props)&&typeof value.props.formId==="string"&&value.props.formId)forms.add(value.props.formId);
+    for(const [key,item] of Object.entries(value)){
+      if(item&&typeof item==="object"){pending.push(item);continue;}
+      if(typeof item!=="string")continue;
+      if(["assetId","backgroundAssetId","imageAssetId","posterAssetId"].includes(key)&&FORM_ID.test(item))mediaIds.add(item.toLowerCase());
+      if(!["href","src","poster","imageSrc","url","actionHref","source"].includes(key)||!/^(?:https?:|\/)/i.test(item.trim()))continue;
+      let url:URL;try{url=new URL(item,origin)}catch{return invalidDependency();}
+      let path=url.pathname;try{for(let depth=0;depth<10;depth++){const next=decodeURIComponent(path);if(next===path)break;path=next;if(depth===9)return invalidDependency();}}catch{return invalidDependency();}
+      if(!/^\/media(?:\/|$)/i.test(path))continue;
+      const match=/^\/media\/([^/]+)\/?$/i.exec(path);
+      if(!match||path!==url.pathname||!FORM_ID.test(match[1])||!origins.has(url.origin))return invalidDependency();
+      mediaIds.add(match[1].toLowerCase());if(url.origin!==origin)aliases.add(url.hostname);
+    }
+  }
+  const media=[...mediaIds],formIds=[...forms],mimeRows:{id:string,mime_type:string}[]=[];
+  for(let offset=0;offset<media.length;offset+=80){
+    const group=media.slice(offset,offset+80);
+    const rows=await env.DB.prepare(`SELECT id,mime_type FROM media WHERE site_id=? AND archived_at IS NULL AND mime_type IN ('image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm') AND id IN (${group.map(()=>'?').join(',')})`).bind(siteId,...group).all<{id:string,mime_type:string}>();
+    if(rows.results.length!==group.length)return invalidDependency();mimeRows.push(...rows.results);
+  }
+  const sql:string[]=[],args:string[]=[];
+  if(media.length){sql.push(`NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM media m WHERE m.id=json_extract(required.value,'$.id') AND m.mime_type=json_extract(required.value,'$.mime_type') AND m.site_id=? AND m.archived_at IS NULL))`);args.push(JSON.stringify(mimeRows),siteId);}
+  if(formIds.length){sql.push(`NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM forms f WHERE f.id=required.value AND f.site_id=? AND f.status<>'archived'))`);args.push(JSON.stringify(formIds),siteId);}
+  if(aliases.size){sql.push(`NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM site_domains d WHERE d.hostname=required.value AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL))`);args.push(JSON.stringify([...aliases]),siteId);}
+  return {sql:sql.length?' AND '+sql.join(' AND '):'',args,mediaCount:media.length,formCount:formIds.length};
+}
+async function checkpointPreviewToken(owner:string,siteId:string,row:ComponentRow,point:ComponentCheckpoint,fence:EditorLibrarySessionFence){
+  // Content/revision binding, not an authorization credential or proof of
+  // historical provenance. The actual mutation independently checks the grant.
+  const bytes=new TextEncoder().encode(JSON.stringify([owner,siteId,row.id,row.revision,row.componentJson,point,fence.args]));
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
 const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
   FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} LIMIT 1`).bind(siteId, id, ...fence.args).first<ComponentRow>();
 
@@ -164,21 +208,32 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
       const archiveQuery = url.searchParams.get("archived");
       if (archiveQuery !== null && archiveQuery !== "1") return error("INVALID_COMPONENT_QUERY", 400);
       const archived = archiveQuery === "1";
-      const id = url.searchParams.get("id");
+      const id = url.searchParams.get("id"),checkpoint=url.searchParams.get("checkpoint");
+      if(checkpoint!==null&&(checkpoint!=="1"||id===null))return error("INVALID_COMPONENT_QUERY",400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
         const row = await componentRow(env, siteId, id, fence, archived);
         const denied = await fence.denial(); if (denied) return denied;
         if (!row) return notFound();
         const snapshot = storedSnapshot(row, siteId, archived);
-        return snapshot instanceof Response ? snapshot : ok({ ...metadata(row), snapshot });
+        if(snapshot instanceof Response)return snapshot;
+        if(checkpoint==='1'){
+          let point:ComponentCheckpoint;try{point=createComponentCheckpoint({...metadata(row),snapshot},siteId);}catch{return invalidCheckpoint();}
+          const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
+          const dependencyDenied=await fence.denial();if(dependencyDenied)return dependencyDenied;
+          if(deps instanceof Response)return deps;
+          const latest=await componentRow(env,siteId,id,fence,archived);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          if(!latest)return notFound();if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
+          return ok({id,revision:row.revision,checkpoint:point});
+        }
+        return ok({ ...metadata(row), snapshot });
       }
       const rows = await env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt
         FROM editor_components WHERE site_id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, ...fence.args, archived ? MAX_COMPONENT_TOTAL_PER_SITE : MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
@@ -217,6 +272,40 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         return error("COMPONENT_LIBRARY_LIMIT", 409, "A webhely komponenskönyvtára elérte a méretkorlátot (100 aktív, 200 összesen).");
       }
       return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot });
+    }
+    if(action==='checkpoint-preview'||action==='checkpoint-restore'){
+      const restoring=action==='checkpoint-restore';
+      if(!hasOnlyKeys(body,[...context,'id','expectedRevision','checkpoint',...(restoring?['previewToken']:[])]))return error('INVALID_COMPONENT_ACTION',400);
+      if(typeof body.id!=='string'||!COMPONENT_ID.test(body.id))return error('INVALID_COMPONENT_ID',400);
+      if(typeof body.expectedRevision!=='number'||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1||body.expectedRevision>=MAX_COMPONENT_REVISION)return error('COMPONENT_REVISION_REQUIRED',428);
+      const id=body.id,revision=body.expectedRevision;
+      const current=await componentRow(env,siteId,id,fence);const currentDenied=await fence.denial();if(currentDenied)return currentDenied;
+      if(!current)return notFound();if(current.revision!==revision)return conflict();
+      const stored=storedSnapshot(current,siteId);if(stored instanceof Response)return stored;
+      let point:ComponentCheckpoint,comparison:ReturnType<typeof compareComponentCheckpoint>;
+      try{point=validateComponentCheckpoint(body.checkpoint,siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
+      const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
+      const depsDenied=await fence.denial();if(depsDenied)return depsDenied;if(deps instanceof Response)return deps;
+      const previewToken=await checkpointPreviewToken(grant.user.id,siteId,current,point,fence);
+      if(!restoring){
+        const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+        if(!latest)return notFound();if(latest.revision!==revision||latest.componentJson!==current.componentJson)return conflict();
+        return ok({id,siteId,currentRevision:revision,sourceRevision:point.sourceRevision,comparison,dependencyCounts:{media:deps.mediaCount,forms:deps.formCount},previewToken,automaticPageChanges:0});
+      }
+      if(body.previewToken!==previewToken)return previewRequired();
+      const updatedAt=new Date().toISOString(),nextRevision=revision+1;
+      const result=await env.DB.batch([
+        env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND component_json=? AND ${fence.sql}${deps.sql}`).bind(point.snapshot.name,JSON.stringify(point.snapshot),updatedAt,nextRevision,id,siteId,revision,current.componentJson,...fence.args,...deps.args),
+        auditAfterChange(env,grant.user.id,'checkpoint-restore',id,siteId,nextRevision,point.sourceRevision)
+      ]);
+      if(Number(result[0]?.meta?.changes||0)!==1){
+        const denied=await fence.denial();if(denied)return denied;
+        const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+        if(!latest||latest.revision!==revision||latest.componentJson!==current.componentJson)return conflict();
+        const latestDeps=await checkpointDependencies(request,env,siteId,point.snapshot);if(latestDeps instanceof Response)return latestDeps;
+        return previewRequired();
+      }
+      return ok({id,name:point.snapshot.name,revision:nextRevision,updatedAt,archivedAt:null,snapshot:point.snapshot,restoredFromRevision:point.sourceRevision});
     }
     if (action !== "update" && action !== "rename" && action !== "archive" && action !== "restore") return error("INVALID_COMPONENT_ACTION", 400);
     const fields = action === "update" ? ["snapshot"] : action === "rename" ? ["name"] : [];

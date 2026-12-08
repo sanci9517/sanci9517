@@ -28,6 +28,7 @@ async function fixture(t) {
     INSERT INTO sites VALUES('site-default','sanci9517','Sanci9517'),('other-site','other','Other');
     INSERT INTO users VALUES('editor','editor@example.test','Editor','editor',1);
   `);
+  db.exec("ALTER TABLE sites ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashSessionToken('editor-token'), 'editor', '2999-01-01');
   const document = {
     schemaVersion: 1,
@@ -82,13 +83,13 @@ async function fixture(t) {
       }
     }
   };
-  const duplicate = body => adminPagesRoute(new Request('https://example.test/api/admin/pages', {
+  const duplicate = body => adminPagesRoute(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
     method: 'POST',
     headers: { Cookie: 'sanci9517_session=editor-token', 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   }), { DB });
-  const req=(path,method='GET',body,token='editor-token')=>new Request('https://example.test'+path,{method,headers:{Cookie:`sanci9517_session=${token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const action=(action,id='source-page',token='editor-token')=>adminPagesRoute(req('/api/admin/pages','PATCH',{id,action},token),{DB});
+  const req=(path,method='GET',body,token='editor-token')=>new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev'+path,{method,headers:{Cookie:`sanci9517_session=${token}`,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const action=(action,id='source-page',token='editor-token')=>adminPagesRoute(req('/api/admin/pages','PATCH',{id,action,expectedVersion:db.prepare('SELECT COALESCE(MAX(version),0) AS v FROM editor_revisions WHERE page_id=?').get(id).v},token),{DB});
   const list=(archived=false)=>adminPagesRoute(req('/api/admin/pages'+(archived?'?archived=1&meta=1':'')),{DB});
   const clearNav=()=>db.prepare('UPDATE site_navigation SET draft_json=?,published_json=?').run('{"schemaVersion":1,"items":[]}','{"schemaVersion":1,"items":[]}');
   await duplicate({sourcePageId:'source-page',title:'Second',slug:'second'});
@@ -124,7 +125,7 @@ test('archive hides public/preview/editor data, preserves draft/revisions, resto
 
 test('both nested draft and published navigation references block archive atomically',async t=>{
  const f=await fixture(t);
- const tree=JSON.stringify({schemaVersion:1,items:[{id:'external',type:'external',url:'https://example.test',label:'Menu',children:[{id:'nested',type:'page',pageId:'source-page',children:[]}]}]});
+ const tree=JSON.stringify({schemaVersion:1,items:[{id:'external',type:'external',url:'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev',label:'Menu',children:[{id:'nested',type:'page',pageId:'source-page',children:[]}]}]});
  const empty='{"schemaVersion":1,"items":[]}';
  for(const [draft,live] of [[tree,empty],[empty,tree]]){
   f.db.prepare('UPDATE site_navigation SET draft_json=?,published_json=?').run(draft,live);
@@ -243,7 +244,7 @@ test('WEB-002 explicit publish snapshots hierarchy; parent lifecycle guards prot
  assert.equal(f.db.prepare('SELECT published_parent_page_id FROM pages WHERE id=?').get(child.id).published_parent_page_id,'source-page');
  assert.equal((await publicPagesRoute(f.req('/api/public/pages?slug=second'),{DB:f.DB})).status,200);
  assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish',expectedVersion:0}),{DB:f.DB})).status,409);
- assert.equal((await adminPagesRoute(f.req('/api/admin/pages','DELETE',{id:'source-page'}),{DB:f.DB})).status,409);
+ assert.equal((await adminPagesRoute(f.req('/api/admin/pages','DELETE',{id:'source-page',expectedVersion:0}),{DB:f.DB})).status,409);
  assert.equal((await setParent(child.id,null,'source-page')).status,200);
  assert.equal(f.db.prepare('SELECT published_parent_page_id FROM pages WHERE id=?').get(child.id).published_parent_page_id,'source-page','draft reparent must not change LIVE snapshot');
  assert.equal((await setParent('source-page',child.id)).status,200);

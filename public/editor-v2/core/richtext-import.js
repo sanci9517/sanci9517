@@ -1,5 +1,6 @@
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-template-portability-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-template-portability-v1';
+import { normalizeRichTextCssColor as normalizeColor } from './richtext-engine.js?v=20261208-editor-d-lifecycle-next-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
 import { parseTableTsv } from './table-tsv.js';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
@@ -20,14 +21,6 @@ const INLINE_BOUNDARY_TAGS = new Set([...TEXT_BLOCK_TAGS,...BLOCK_WRAPPER_TAGS,'
 const BLOCK_DESCENDANT_SELECTOR=[...TEXT_BLOCK_TAGS,...BLOCK_WRAPPER_TAGS,'UL','OL','TABLE','HR'].map(tag=>tag.toLowerCase()).join(',');
 const DROPPED_HTML_SELECTOR=[...DROPPED_HTML_TAGS].map(tag=>tag.toLowerCase()).join(',');
 
-function normalizeColor(value) {
-  const raw = String(value ?? '').trim().toLowerCase();
-  const hex = raw.match(/^#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i);
-  if (hex) return `#${hex[1].toLowerCase()}`;
-  const rgb = raw.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/i);
-  if (!rgb || rgb.slice(1, 4).some(channel => Number(channel) > 255)) return null;
-  return `#${rgb.slice(1, 4).map(channel => Number(channel).toString(16).padStart(2, '0')).join('')}`;
-}
 
 function safeFontFamily(value) {
   const candidates = String(value ?? '').split(',').map(item => item.trim().replace(/^['\"]|['\"]$/g, ''));

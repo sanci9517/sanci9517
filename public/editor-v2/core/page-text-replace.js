@@ -3,9 +3,9 @@
  * canonical command payloads; the caller must rebuild it from the live page
  * immediately before an atomic executeBatch, never mutate the Page Model here.
  */
-import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261208-template-portability-v1';
-import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261208-template-portability-v1';
-import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261208-template-portability-v1';
+import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
+import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261208-editor-d-lifecycle-next-v1';
+import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261208-editor-d-lifecycle-next-v1';
 import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({

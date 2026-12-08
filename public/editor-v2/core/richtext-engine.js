@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — structured Rich Text DOM bridge. */
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-template-portability-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
 import { textOffsetWithin, isRichTextHardBreak } from './richtext-selection-offset.js';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-template-portability-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
 import { richTextTableGrid, readRichTextTableRows, MAX_RICH_TEXT_TABLE_CELLS } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 export function plainTextToRichText(text=''){
@@ -157,7 +157,16 @@ function marksFromNode(node,block){
   }
   return ['bold','italic','underline','strikethrough','subscript','superscript','code'].filter(mark=>marks.includes(mark));
 }
-function canonicalColor(value){const raw=String(value??'').trim().toLowerCase();if(/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(raw))return raw;const rgb=raw.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$/);if(!rgb||rgb.slice(1,4).some(channel=>Number(channel)>255))return null;return `#${rgb.slice(1,4).map(channel=>Number(channel).toString(16).padStart(2,'0')).join('')}`}
+/** Preserve canonical alpha when CSSOM serializes a safe hex color as rgba(). */
+export function normalizeRichTextCssColor(value){
+  const raw=String(value??'').trim().toLowerCase();
+  if(/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/.test(raw))return raw;
+  const rgb=raw.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(0|1(?:\.0+)?|0?\.\d+))?\s*\)$/);
+  if(!rgb||rgb.slice(1,4).some(channel=>Number(channel)>255))return null;
+  const hex=channel=>Number(channel).toString(16).padStart(2,'0');
+  const alpha=rgb[4]===undefined?255:Math.round(Number(rgb[4])*255);
+  return `#${rgb.slice(1,4).map(hex).join('')}${alpha===255?'':hex(alpha)}`;
+}
 function canonicalFontFamily(value){const first=String(value??'').split(',')[0].trim().replace(/^['\"]|['\"]$/g,'');return RICH_TEXT_FONT_FAMILIES.find(family=>family.toLowerCase()===first.toLowerCase())}
 function stylesFromNode(node,block){
   const styles={};
@@ -166,7 +175,7 @@ function stylesFromNode(node,block){
   for(let parent=node.parentElement;parent&&parent!==block;parent=parent.parentElement){
     for(const key of ['color','backgroundColor']){
       if(styles[key]!==undefined)continue;
-      const color=canonicalColor(parent.style?.[key]);
+      const color=normalizeRichTextCssColor(parent.style?.[key]);
       if(color)styles[key]=color;
     }
     if(styles.fontFamily===undefined){
@@ -180,7 +189,7 @@ function stylesFromNode(node,block){
   }
   return Object.keys(styles).length?styles:undefined;
 }
-function readInlines(element){
+export function readRichTextInlineContainer(element){
   const items=[];
   // A native Shift+Enter often creates <br> rather than a text node. Read
   // both elements and text to retain hard breaks instead of concatenating
@@ -214,19 +223,19 @@ export function richTextEditorToDocument(editor){
     if(invalidTables.has(el)){blocks.push(clone(invalidTables.get(el)));continue}
     const tag=el.tagName;
     if(tag==='TABLE'){
-      const {rows}=readRichTextTableRows(el,cell=>({header:cell.tagName==='TH',...(['left','center','right','justify'].includes(cell.style?.textAlign)?{align:cell.style.textAlign}:{}),children:readInlines(cell)}));
+      const {rows}=readRichTextTableRows(el,cell=>({header:cell.tagName==='TH',...(['left','center','right','justify'].includes(cell.style?.textAlign)?{align:cell.style.textAlign}:{}),children:readRichTextInlineContainer(cell)}));
       blocks.push({type:'table',rows});
       continue;
     }
     if(tag==='UL'||tag==='OL'){
-      const items=[...el.children].filter(child=>child.tagName==='LI').map(li=>({children:readInlines(li)}));
+      const items=[...el.children].filter(child=>child.tagName==='LI').map(li=>({children:readRichTextInlineContainer(li)}));
       blocks.push({type:tag==='UL'?'bulleted-list':'numbered-list',items:items.length?items:[{children:mergeRuns([])}]});
       continue;
     }
     const block=tag.startsWith('H')&&/^H[1-6]$/.test(tag)?{type:'heading',level:Number(tag.slice(1)),children:[]}:
       tag==='BLOCKQUOTE'?{type:'quote',children:[]}:tag==='PRE'?{type:'code',children:[]}:{type:'paragraph',children:[]};
     if(['left','center','right','justify'].includes(el.style?.textAlign))block.align=el.style.textAlign;
-    block.children=readInlines(el);blocks.push(block);
+    block.children=readRichTextInlineContainer(el);blocks.push(block);
   }
   if(!blocks.length&&editor.textContent)blocks.push({type:'paragraph',children:mergeRuns([{text:editor.textContent,marks:[]}])});
   return {schemaVersion:1,type:'richtext-document',blocks:blocks.length?blocks:[{type:'paragraph',children:[{type:'text',text:'',marks:[]}]}]};

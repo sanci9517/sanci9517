@@ -53,3 +53,66 @@ test('stagger limit is exactly the finite delay library and no partial batch is 
  assert.equal(plan.actions.length,0);assert.match(plan.reason,new RegExp(String(limit)));
  assert.equal(planBatchMotion(p(),{ids:ids.slice(0,limit)},'desktop',preset).actions.length,limit);
 });
+
+test('custom keyframe bulk copy is detached, bounded, ordered and a single responsive Undo/Redo step',async()=>{
+ const {planBatchKeyframes}=await import('../core/motion-batch.js');
+ const {defaultMotionKeyframes,resolveMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const {state,p,a,b,c}=fixture(),timeline=defaultMotionKeyframes();
+ timeline.delay=100;timeline.frames[0].x=16;
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:c,device:'desktop',value:timeline}});
+ setSelection(state,[c,b,a],c);
+ const before=structuredClone(state.document),past=state.history.past.length;
+ const plan=planBatchKeyframes(p(),state.selection,'mobile',{mode:'copy',order:'forward',step:80});
+ assert.deepEqual(plan.orderedIds,[a,b,c]);
+ assert.deepEqual(plan.actions.map(action=>action.payload.value.delay),[0,80,160]);
+ assert.equal(plan.actions[0].payload.value.frames[0].x,16);
+ assert.notEqual(plan.actions[0].payload.value.frames,plan.actions[1].payload.value.frames);
+ assert.deepEqual(state.document,before);
+ executeBatch(state,plan.actions,{atomic:true,label:'Custom motion group'});
+ assert.equal(state.history.past.length,past+1);
+ assert.equal(p().nodes[c].metadata.motionKeyframes.desktop.delay,100);
+ assert.equal(resolveMotionKeyframes(p().nodes[a],'mobile').timeline.delay,0);
+ assert.equal(resolveMotionKeyframes(p().nodes[b],'mobile').timeline.delay,80);
+ assert.equal(resolveMotionKeyframes(p().nodes[c],'mobile').timeline.delay,160);
+ assert.equal(planBatchKeyframes(p(),state.selection,'mobile',{mode:'copy',order:'forward',step:80}).actions.length,0,'repeating a stagger does not drift');
+ execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+ execute(state,{type:'history.redo'});assert.equal(resolveMotionKeyframes(p().nodes[b],'mobile').timeline.delay,80);
+ assert.equal(planBatchMotion(p(),state.selection,'mobile',preset).actions.length,0,'preset cannot silently override an unseen custom timeline');
+ const off=planBatchKeyframes(p(),state.selection,'mobile',{mode:'off'});
+ executeBatch(state,off.actions,{atomic:true});assert.ok([a,b,c].every(id=>resolveMotionKeyframes(p().nodes[id],'mobile').timeline===null));
+ assert.equal(p().nodes[c].metadata.motionKeyframes.desktop.delay,100);
+ const reset=planBatchKeyframes(p(),state.selection,'mobile',{mode:'inherit'});
+ executeBatch(state,reset.actions,{atomic:true});assert.equal(resolveMotionKeyframes(p().nodes[c],'mobile').timeline.delay,100);
+ assert.equal(resolveMotionKeyframes(p().nodes[a],'mobile').timeline,null);
+ assert.equal(planBatchKeyframes(p(),state.selection,'mobile',{mode:'inherit'}).actions.length,0);
+});
+
+test('custom keyframe batch rejects missing source, locked/invalid hierarchy, incompatible stagger, excess delay and page budget atomically',async()=>{
+ const {planBatchKeyframes}=await import('../core/motion-batch.js');
+ const {defaultMotionKeyframes}=await import('../core/motion-keyframes.js');
+ const {state,p,root,container,a,b,c,outside}=fixture();
+ const sel={ids:[a,b],primaryId:a};
+ assert.match(planBatchKeyframes(p(),sel,'desktop').reason,/nincs érvényes/);
+ const timeline=defaultMotionKeyframes();timeline.trigger='in-view';
+ execute(state,{type:'motion.keyframes.set',payload:{nodeId:a,device:'desktop',value:timeline}});
+ assert.match(planBatchKeyframes(p(),sel,'desktop',{order:'forward'}).reason,/betöltéskor/);
+ assert.equal(planBatchKeyframes(p(),sel,'desktop',{order:'together'}).actions.length,1);
+ for(const invalid of [{mode:'bad'},null,{step:9999},{order:'evil'},{raw:'x'}])assert.equal(planBatchKeyframes(p(),sel,'desktop',invalid).actions.length,0);
+ timeline.trigger='on-load';execute(state,{type:'motion.keyframes.set',payload:{nodeId:a,device:'desktop',value:timeline}});
+ assert.equal(planBatchKeyframes(p(),{ids:[a,outside],primaryId:a},'desktop',{order:'forward'}).actions.length,0);
+ assert.equal(planBatchKeyframes(p(),{ids:[a,root],primaryId:a},'desktop').actions.length,0);
+ assert.equal(planBatchKeyframes(p(),{ids:[a,'missing'],primaryId:a},'desktop').actions.length,0);
+ assert.equal(planBatchKeyframes(p(),{ids:[a,b],primaryId:c},'desktop').actions.length,0);
+ const snapshot=structuredClone(p());snapshot.nodes[b].parentId='not-a-parent';
+ assert.equal(planBatchKeyframes(snapshot,sel,'desktop').actions.length,0);
+ execute(state,{type:'element.lock.set',payload:{nodeId:container,locked:true}});
+ assert.match(planBatchKeyframes(p(),sel,'desktop').reason,/Zárolt/);
+ execute(state,{type:'element.lock.set',payload:{nodeId:container,locked:false}});
+ const ids=[a,b,c];while(ids.length<6){execute(state,{type:'element.add',payload:{type:'text',parentId:container}});ids.push(state.selection.primaryId)}
+ assert.match(planBatchKeyframes(p(),{ids,primaryId:a},'desktop',{order:'forward',step:250}).reason,/1000 ms/);
+ const newPage=structuredClone(p());
+ for(let index=0;index<63;index++){const id='budget'+index;newPage.nodes[id]={...structuredClone(newPage.nodes[a]),id,parentId:root};newPage.nodes[root].children.push(id)}
+ const before=structuredClone(newPage);
+ assert.match(planBatchKeyframes(newPage,sel,'desktop').reason,/64/);
+ assert.deepEqual(newPage,before);
+});

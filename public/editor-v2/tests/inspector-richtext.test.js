@@ -12,7 +12,8 @@ import { validateInspectorStyleContract } from '../core/inspector-style-contract
 import { normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS } from '../core/property-values.js?v=20261205-studio-tools-v1';
 import { updateRichTextInlineLink, updateRichTextInlineMark, readRichTextLinkTarget, readRichTextLinkHref, validatedLinkHref } from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 import { normalizeRichText } from '../core/schema.js?v=20261202-editor-advanced-v1';
-import { setBlockType,transformRichTextBlockTypes } from '../core/richtext-engine.js?v=20261202-editor-advanced-v1';
+import { spliceRichTextInlineRuns } from '../core/richtext-paste.js?v=20261208-editor-d-lifecycle-next-v1';
+import { setBlockType,transformRichTextBlockTypes,normalizeRichTextCssColor } from '../core/richtext-engine.js?v=20261202-editor-advanced-v1';
 import { ELEMENT_CAPABILITIES, getElementCapability } from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import { TYPOGRAPHY_PRESETS, typographyPresetPatch } from '../core/typography-presets.js';
 import { readRichTextSelectionFormatting, clearRichTextInlineFormatting } from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
@@ -586,4 +587,44 @@ test('block transformations preserve list item boundaries, marks, safe links and
   assert.throws(()=>transformRichTextBlockTypes(table,[-1],'paragraph'),/válassz/i);
   assert.throws(()=>transformRichTextBlockTypes(table,[0],'heading',7),/1–6/);
   assert.deepEqual(transformRichTextBlockTypes(table,[0],'heading',1).blocks[1],table.blocks[1]);
+});
+
+test('canonical paste splices exact inline ranges without inheriting links, marks or styles, with one Undo/Redo command',()=>{
+  const text=(text,marks=[],extra={})=>({type:'text',text,marks,...extra});
+  const oldLink={href:'/p/old',title:'old'}, newLink={href:'/p/new',target:'_self'};
+  const source=[text('Prefix '),text('ABCD',['bold'],{styles:{color:'#12345680'},link:oldLink}),text(' EF',['italic'])];
+  const incoming=[text('plain'),text('NEW',['underline'],{link:newLink}),text(' unsafe',[],{link:{href:'javascript:alert(1)'}})];
+  const original=structuredClone(source),unchangedIncoming=structuredClone(incoming);
+  const inserted=spliceRichTextInlineRuns(source,8,10,incoming);
+  assert.deepEqual(inserted.runs,[text('Prefix '),text('A',['bold'],{styles:{color:'#12345680'},link:oldLink}),
+    text('plain'),text('NEW',['underline'],{link:newLink}),text(' unsafe'),
+    text('D',['bold'],{styles:{color:'#12345680'},link:oldLink}),text(' EF',['italic'])]);
+  assert.equal(inserted.caretChildIndex,5,'native caret is after the inserted run, outside its formatting wrapper');
+  assert.deepEqual(source,original);assert.deepEqual(incoming,unchangedIncoming);
+  for(const [from,to] of [[-1,2],[5,4],[0,100],[0.5,2],[null,0]])assert.throws(()=>spliceRichTextInlineRuns(source,from,to,incoming),/Érvénytelen/);
+  assert.throws(()=>spliceRichTextInlineRuns(source,1,2,[text('')]),/nincs beilleszthető szöveg/);
+  assert.throws(()=>spliceRichTextInlineRuns(source,1,2,[{type:'text',text:'bad',marks:['unknown']}]),/Invalid Rich Text mark/);
+  const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:NODE_TYPES.RICHTEXT}});
+  const nodeId=state.selection.primaryId;
+  const doc=children=>({schemaVersion:1,type:'richtext-document',blocks:[{type:'heading',level:3,align:'right',children}]});
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:doc(source)}});
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:doc(inserted.runs)}});
+  assert.deepEqual(activePage(state).nodes[nodeId].props.richText,doc(inserted.runs));
+  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[nodeId].props.richText,doc(source));
+  execute(state,{type:'history.redo'});assert.deepEqual(activePage(state).nodes[nodeId].props.richText,doc(inserted.runs));
+});
+
+test('inline paste counts canonical hard breaks and UTF-16 offsets; safe RGBA keeps transparency',()=>{
+  const text=(text,marks=[])=>({type:'text',text,marks});
+  const source=[text('A😀\nB',['italic']),text('C')];
+  const inserted=spliceRichTextInlineRuns(source,1,4,[text('New\nLine')]);
+  assert.deepEqual(inserted,{runs:[text('A',['italic']),text('New\nLine'),text('B',['italic']),text('C')],caretChildIndex:2});
+  assert.deepEqual(spliceRichTextInlineRuns([text('')],0,0,[text('opened')]),{runs:[text('opened')],caretChildIndex:1});
+  assert.equal(normalizeRichTextCssColor('rgba(18, 52, 86, 0.5)'),'#12345680');
+  assert.equal(normalizeRichTextCssColor('rgba(0, 0, 0, 0)'),'#00000000');
+  assert.equal(normalizeRichTextCssColor('rgba(255, 0, 0, 1.0)'),'#ff0000');
+  assert.equal(normalizeRichTextCssColor('#ABCD'),'#abcd');
+  assert.equal(normalizeRichTextCssColor('rgba(255, 0, 0, 1.1)'),null);
+  assert.equal(normalizeRichTextCssColor('rgb(256,0,0)'),null);
+  assert.equal(normalizeRichTextCssColor('url(javascript:alert(1))'),null);
 });

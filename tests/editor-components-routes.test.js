@@ -392,3 +392,76 @@ test("tenant-bound component cookies reject copied/forged hosts and recheck veri
  restore();
  assert.equal((await data(await request({...context,query:{id:entry.id}}))).id,entry.id);
 });
+
+// A portable checkpoint is an explicit manual backup, not an immutable
+// server history record. Its validated payload is bound to the preview/CAS.
+test('component checkpoint export, preview and restore are same-site and monotonic; other rows/pages stay unchanged',async t=>{
+ const {request,db,binding}=await fixture(t);
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Közös név',props:{text:'Korábbi tartalom'}})}}));
+ const b=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Közös név',props:{text:'Másik tenant'}})}}));
+ db.prepare('INSERT INTO pages VALUES(?,?,?)').run('site-a-page','site-a','local');db.prepare('INSERT INTO pages VALUES(?,?,?)').run('site-b-page','site-b','local');
+ const otherBefore=db.prepare('SELECT * FROM editor_components WHERE id=?').get(b.id),pagesBefore=db.prepare('SELECT * FROM pages ORDER BY id').all();
+ await rejects(await request({siteId:'site-b',user:'bob',query:{id:a.id,checkpoint:1}}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({query:{checkpoint:1}}),400,'INVALID_COMPONENT_QUERY');
+ const exported=await data(await request({query:{id:a.id,checkpoint:1}}));
+ assert.equal(exported.id,a.id);assert.equal(exported.revision,1);
+ const point=exported.checkpoint;assert.deepEqual(Object.keys(point).sort(),['componentId','format','siteId','snapshot','sourceRevision','version']);
+ assert.equal(point.componentId,a.id);assert.equal(point.sourceRevision,1);assert.equal(point.siteId,'site-a');assert.equal(rootNode(point.snapshot).props.text,'Korábbi tartalom');
+ assert.ok(!JSON.stringify(point).includes('alice'));assert.equal(point.snapshot.clipboard.pageId,'library-snapshot');
+ const replacement=snapshot('site-a',{name:'Új név',props:{text:'Új tartalom'}});
+ await data(await request({body:{action:'update',id:a.id,expectedRevision:1,snapshot:replacement}}));
+ const body={action:'checkpoint-preview',id:a.id,expectedRevision:2,checkpoint:point};
+ const beforePreview=db.prepare('SELECT * FROM editor_components ORDER BY id').all(),auditBefore=db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ await rejects(await request({siteId:'site-b',user:'bob',body:{...body,id:b.id,expectedRevision:1}}),400,'INVALID_COMPONENT_CHECKPOINT');
+ await rejects(await request({user:'both',siteId:'site-b',body}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({body:{...body,expectedRevision:1}}),409,'COMPONENT_REVISION_CONFLICT');
+ const preview=await data(await request({body}));assert.equal(preview.id,a.id);assert.equal(preview.sourceRevision,1);assert.equal(preview.currentRevision,2);assert.equal(preview.automaticPageChanges,0);assert.equal(preview.comparison.nameChanged,true);assert.equal(preview.comparison.contentChanged,true);assert.equal(preview.comparison.structureChanged,false);assert.equal(preview.comparison.styleChanged,false);assert.deepEqual(preview.dependencyCounts,{media:0,forms:0});assert.match(preview.previewToken,/^[0-9a-f]{64}$/);
+ assert.deepEqual(db.prepare('SELECT * FROM editor_components ORDER BY id').all(),beforePreview);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore);
+ const restore={...body,action:'checkpoint-restore',previewToken:preview.previewToken};
+ await rejects(await request({body:{...restore,previewToken:'0'.repeat(64)}}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED');
+ const edited=structuredClone(point);rootNode(edited.snapshot).props.text='Modified after preview';await rejects(await request({body:{...restore,checkpoint:edited}}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED');
+ await rejects(await request({user:'both',body:restore}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED','another site editor cannot replay Alice’s preview');
+ const secondSession='alice-independent-session';db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashSessionToken(secondSession),'alice','2999-01-01');
+ await rejects(await request({token:secondSession,body:restore}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED');
+ binding.beforeBatch=()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run();await rejects(await request({body:restore}),403,'SITE_ACCESS_DENIED');
+ assert.deepEqual(db.prepare('SELECT * FROM editor_components ORDER BY id').all(),beforePreview);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore);
+ db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+ const restored=await data(await request({body:restore}));assert.equal(restored.id,a.id);assert.equal(restored.revision,3);assert.equal(restored.restoredFromRevision,1);assert.deepEqual(restored.snapshot,point.snapshot);assert.equal(restored.name,'Közös név');
+ assert.deepEqual(db.prepare('SELECT * FROM editor_components WHERE id=?').get(b.id),otherBefore);assert.deepEqual(db.prepare('SELECT * FROM pages ORDER BY id').all(),pagesBefore);
+ const audit=db.prepare("SELECT action,metadata_json FROM audit_log WHERE entity_id=? ORDER BY rowid DESC LIMIT 1").get(a.id);assert.equal(audit.action,'editor-component.checkpoint-restore');assert.deepEqual(JSON.parse(audit.metadata_json),{siteId:'site-a',revision:3,restoredFromRevision:1});
+ await rejects(await request({body:restore}),409,'COMPONENT_REVISION_CONFLICT');
+ await data(await request({body:{action:'archive',id:a.id,expectedRevision:3}}));await rejects(await request({query:{id:a.id,checkpoint:1}}),404,'COMPONENT_NOT_FOUND');
+ const archived=await data(await request({query:{id:a.id,archived:1,checkpoint:1}}));assert.equal(archived.checkpoint.sourceRevision,4);
+ await rejects(await request({body:{...body,expectedRevision:4}}),404,'COMPONENT_NOT_FOUND');
+});
+
+test('checkpoint dependency and initiating session changes fail closed at actual rollback commit',async t=>{
+ const {request,db,binding}=await fixture(t);
+ const imageSnapshot=snapshot('site-a',{name:'Image',type:'image',props:{src:`https://a.creator.test/media/${mediaA}`,alt:'Kép'}});
+ const image=await data(await request({body:{action:'create',snapshot:imageSnapshot}}));
+ const point=(await data(await request({query:{id:image.id,checkpoint:1}}))).checkpoint;
+ await data(await request({body:{action:'update',id:image.id,expectedRevision:1,snapshot:snapshot()}}));
+ const body={action:'checkpoint-preview',id:image.id,expectedRevision:2,checkpoint:point};
+ const preview=await data(await request({body}));assert.deepEqual(preview.dependencyCounts,{media:1,forms:0});
+ const restore={...body,action:'checkpoint-restore',previewToken:preview.previewToken};
+ const before=db.prepare('SELECT * FROM editor_components WHERE id=?').get(image.id),auditBefore=db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ await rejects(await request({body:{...body,checkpoint:{...point,ownerUserId:'alice'}}}),400,'INVALID_COMPONENT_CHECKPOINT');
+ const foreign=structuredClone(point);rootNode(foreign.snapshot).props.src=`https://b.creator.test/media/${mediaB}`;await rejects(await request({body:{...body,checkpoint:foreign}}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ const future=structuredClone(point);future.sourceRevision=2;await rejects(await request({body:{...body,checkpoint:future}}),400,'INVALID_COMPONENT_CHECKPOINT');
+ const other=structuredClone(point);other.componentId=crypto.randomUUID();await rejects(await request({body:{...body,checkpoint:other}}),400,'INVALID_COMPONENT_CHECKPOINT');
+ binding.beforeBatch=()=>db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaA);await rejects(await request({body:restore}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaA);
+ binding.beforeBatch=()=>db.prepare("UPDATE media SET mime_type='audio/mpeg' WHERE id=?").run(mediaA);await rejects(await request({body:restore}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ db.prepare("UPDATE media SET mime_type='image/png' WHERE id=?").run(mediaA);
+ binding.beforeBatch=()=>db.prepare("UPDATE site_domains SET status='pending' WHERE hostname='a.creator.test'").run();await rejects(await request({body:restore}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ db.prepare("UPDATE site_domains SET status='verified' WHERE hostname='a.creator.test'").run();
+ const initiating=await hashSessionToken('alice');binding.beforeBatch=()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(initiating);await rejects(await request({body:restore}),401,'UNAUTHORIZED');
+ assert.deepEqual(db.prepare('SELECT * FROM editor_components WHERE id=?').get(image.id),before);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,auditBefore);
+ db.prepare("UPDATE sessions SET expires_at='2999-01-01' WHERE token_hash=?").run(initiating);
+ const form=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{type:'form',name:'Form',props:{formId:formA,formBindingVersion:1}})}}));
+ const formPoint=(await data(await request({query:{id:form.id,checkpoint:1}}))).checkpoint;
+ await data(await request({body:{action:'update',id:form.id,expectedRevision:1,snapshot:snapshot()}}));
+ const formBody={action:'checkpoint-preview',id:form.id,expectedRevision:2,checkpoint:formPoint};const formPreview=await data(await request({body:formBody}));assert.deepEqual(formPreview.dependencyCounts,{media:0,forms:1});
+ binding.beforeBatch=()=>db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formA);await rejects(await request({body:{...formBody,action:'checkpoint-restore',previewToken:formPreview.previewToken}}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ assert.equal(db.prepare('SELECT revision FROM editor_components WHERE id=?').get(form.id).revision,2);
+});

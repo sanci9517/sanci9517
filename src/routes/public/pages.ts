@@ -1,12 +1,11 @@
 import {SANCI_SITE_SHELL_SLUG,sanciPageRoute} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import {publishedSanciShellSnapshot} from './sanci-brand';
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
+import { pageLifecycleAccess,type PageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
 import { normalizeEditorDocument } from "../../core/page-model";
 import type { Env } from "../../types/env";
 import { getCanonicalSiteContext } from "../../core/site-context";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
-import { requireSiteGrant } from "../../core/auth/site-access";
 import {isDraftPreviewRequested,withDraftPreviewHeaders,parseDraftPreviewRequest,savedDraftBinding,invalidDraftPreview,staleDraftPreview} from "../../core/draft-preview";
 
 type PageRow={id:string;slug:string;title:string;description:string;published_content_json:string|null;content_json:string;published_slug:string|null;published_title:string|null;published_description:string|null;sort_order:number;updated_at:string;published_at:string|null};
@@ -46,18 +45,8 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
   });
   return finish(ok({pages,truncated:results.length>PUBLIC_PAGE_CATALOG_LIMIT}));
  }
- if(explicitPreview){
-  if(env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'){
-   const grant=await requireSiteGrant(request,env,siteId,'editor');
-   if(grant instanceof Response)return finish(grant);
-  }else{
-   // Legacy global roles have never been valid for a foreign site's drafts.
-   if(siteId!==DEFAULT_SITE_ID)return finish(error('SITE_ACCESS_DENIED',403));
-   const user=await getAuthenticatedUser(request,env);
-   if(!user)return finish(error('UNAUTHORIZED',401,'Authentication required'));
-   if(!hasRole(user,'editor'))return finish(error('FORBIDDEN',403,'Editor role required'));
-  }
- }
+ let previewAccess:PageLifecycleAccess|null=null;
+ if(explicitPreview){const access=await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return finish(access);previewAccess=access;}
  // The draft endpoint is not an authenticated draft catalog; each request
  // names one concrete, current saved page. No historical snapshot/token path.
  if(request.method!=='GET')return finish(error('METHOD_NOT_ALLOWED',405));
@@ -78,6 +67,12 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
  const binding=await savedDraftBinding(siteId,row);
  if((previewRequest.binding!==null&&previewRequest.binding!==binding)||(previewRequest.revision!==null&&previewRequest.revision!==revision))return finish(staleDraftPreview());
  const shell=sanciPageRoute(page.content,siteId)?await publishedSiteShell(env,siteId,slug):null;
+ // Hashing/normalizing/shell lookup can yield. Before returning a private
+ // payload, prove that the *same* raw row and the initiating session,
+ // local role, site and host are still valid in one SQL snapshot.
+ const fence=previewAccess!.fence;
+ const current=await env.DB.prepare(`SELECT 1 AS authorized FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND slug=? AND title=? AND description=? AND content_json=? AND ${fence.sql} LIMIT 1`).bind(row.id,siteId,row.slug,row.title,row.description,row.content_json,...fence.args).first<{authorized:number}>();
+ if(current?.authorized!==1){const denied=await previewAccess!.denial();return finish(denied??staleDraftPreview());}
  return finish(ok({...page,...(shell?{siteShell:shell}:{}),preview:{pageId:row.id,revision,binding}}));
  }catch(cause){if(explicitPreview)return finish(error('PREVIEW_UNAVAILABLE',503,'Az előnézet átmenetileg nem tölthető be.'));throw cause;}
 }

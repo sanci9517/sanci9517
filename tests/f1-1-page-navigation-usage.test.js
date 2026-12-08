@@ -36,6 +36,7 @@ async function fixture(t) {
   `);
   db.exec(navigationMigration);
   db.exec(usageMigration);
+  db.exec("ALTER TABLE sites ADD COLUMN status TEXT NOT NULL DEFAULT 'active'");
   db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashSessionToken('editor-token'), 'editor', '2999-01-01');
   const DB = {
     prepare(sql) {
@@ -61,10 +62,10 @@ async function fixture(t) {
       }
     }
   };
-  const remove = id => adminPagesRoute(new Request('https://example.test/api/admin/pages', {
+  const remove = id => adminPagesRoute(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
     method: 'DELETE',
     headers: { Cookie: 'sanci9517_session=editor-token', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id })
+    body: JSON.stringify({ id,expectedVersion:0 })
   }), { DB });
   return { db, remove };
 }

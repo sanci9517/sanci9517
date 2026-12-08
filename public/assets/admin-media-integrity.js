@@ -1,4 +1,5 @@
-// Manual, bounded GET diagnostics. Findings never authorize repair or deletion.
+// Manual, bounded GET diagnostics. Findings never authorize a write.
+// Recovery is a separate, explicitly confirmed, exact-content operation.
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const opaqueCursor = /^[A-Za-z0-9_+/=:-]{1,1024}$/;
 const invalid = "A vizsgálat válasza nem ellenőrizhető. Indíts új vizsgálatot.";
@@ -41,6 +42,63 @@ function checkedReport(data, mode, cursors) {
   }
   return data.unregisteredCandidates;
 }
+const repairMessages = {
+  ...messages,
+  MEDIA_NOT_FOUND: "A bejegyzés már nem érhető el. Indíts új vizsgálatot.",
+  MEDIA_ARCHIVED_EXISTS: "Az archivált bejegyzés nem javítható ezzel a művelettel.",
+  MEDIA_REPAIR_CONTENT_MISMATCH: "A fájl nem egyezik az eredeti tartalommal, vagy az azonosító régi típusú. Nem módosult semmi.",
+  MEDIA_REPAIR_CONFLICT: "A fájl állapota közben megváltozott, vagy a tárolt tartalom eltér. Indíts új vizsgálatot.",
+  MEDIA_SIZE_INVALID: "Csak legfeljebb 4 MiB méretű, nem üres fájl használható.",
+  MEDIA_TYPE_UNSUPPORTED: "Ez a fájltípus nem támogatott.",
+  MEDIA_TYPE_MISMATCH: "A fájl tartalma és típusa nem egyezik.",
+  INVALID_ORIGIN: "A helyreállítás csak erről a webhelyről indítható."
+};
+function appendRepairControls(item, row) {
+  if (row.archived) return;
+  const details = document.createElement("details"); details.className = "media-repair";
+  const summary = document.createElement("summary");
+  summary.textContent = "Eredeti fájl helyreállítása";
+  const guidance = document.createElement("p");
+  guidance.textContent = "Csak az eredetivel byte-ra azonos, ellenőrizhető azonosítójú fájl tölthető vissza. A média azonosítója és a használati helyek megmaradnak; a már publikált oldalakon a kép vagy média újból megjelenhet. Régi, nem ellenőrizhető azonosítóhoz válassz másik fájlt az Editorban.";
+  const fileLabel = document.createElement("label");
+  fileLabel.textContent = "Eredeti fájl kiválasztása";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/ogg,audio/wav,video/webm";
+  fileLabel.append(file);
+  const confirmLabel = document.createElement("label");
+  const confirmed = document.createElement("input"); confirmed.type = "checkbox";
+  confirmLabel.append(confirmed, document.createTextNode(" Megerősítem az eredeti fájl visszatöltését."));
+  const submit = document.createElement("button"); submit.type = "button"; submit.textContent = "Helyreállítás indítása";
+  const status = document.createElement("p"); status.setAttribute("aria-live", "polite");
+  let busy = false, succeeded = false;
+  const sync = () => {
+    file.disabled = confirmed.disabled = busy || succeeded;
+    submit.disabled = busy || succeeded || !file.files?.length || !confirmed.checked;
+  };
+  file.addEventListener("change", () => { confirmed.checked = false; status.textContent = ""; sync(); });
+  confirmed.addEventListener("change", sync);
+  submit.addEventListener("click", async () => {
+    const selected = file.files?.[0];
+    if (busy || succeeded || !selected || !confirmed.checked) return;
+    if (!selected.size || selected.size > 4 * 1024 * 1024) { status.textContent = repairMessages.MEDIA_SIZE_INVALID; return; }
+    busy = true; details.setAttribute("aria-busy", "true"); sync(); status.textContent = "Az eredeti fájl ellenőrzése és visszatöltése…";
+    try {
+      const url = new URL("/api/admin/media", location.origin); url.searchParams.set("repair", row.id);
+      const response = await fetch(url, {method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":selected.type || "application/octet-stream"},body:selected});
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true) throw new Error(Object.hasOwn(repairMessages,payload?.error?.code) ? repairMessages[payload.error.code] : "A helyreállítás eredménye nem ellenőrizhető. Indíts új vizsgálatot, mielőtt újra próbálkozol.");
+      const data = payload.data;
+      if (data?.id !== row.id || typeof data.repaired !== "boolean" || data.alreadyPresent !== !data.repaired) throw new Error("A helyreállítás eredménye nem ellenőrizhető. Indíts új vizsgálatot.");
+      succeeded = true;
+      status.textContent = data.repaired ? "Az eredeti fájl helyreállítva. Friss vizsgálattal ellenőrizheted." : "Az eredeti fájl már elérhető. Nem történt új módosítás.";
+    } catch (error) {
+      status.textContent = error instanceof TypeError ? "Kapcsolati hiba. Az állapot bizonytalan; indíts új vizsgálatot. Nincs automatikus újrapróbálás." : error.message;
+      confirmed.checked = false;
+    } finally { busy = false; details.setAttribute("aria-busy", "false"); sync(); }
+  });
+  details.append(summary,guidance,fileLabel,confirmLabel,submit,status); item.append(details); sync();
+}
 function finding(row, mode) {
   const item = document.createElement("li");
   const title = document.createElement("strong");
@@ -53,6 +111,7 @@ function finding(row, mode) {
     detail.textContent = "Tárolt fájl azonosítója: " + row;
   }
   item.append(title, detail);
+  if (mode === "missing") appendRepairControls(item,row);
   return item;
 }
 

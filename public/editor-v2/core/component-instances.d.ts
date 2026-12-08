@@ -77,3 +77,10 @@ export const SAVED_TEMPLATE_TRANSFER_MAX_BYTES: number;
 export interface SavedTemplateTransfer {format:'sanci-editor-page-template';version:1;transferScope?:'portable';siteId:string;schemaVersion:1;name:string;description:string;category:string;document:any}
 export function createSavedTemplateTransfer(source: Omit<SavedTemplateTransfer,'format'|'version'|'schemaVersion'|'transferScope'> & {schemaVersion:number},siteId:string,transferScope?:'site'|'portable'):SavedTemplateTransfer;
 export function validateSavedTemplateTransfer(manifest:unknown,siteId:string):SavedTemplateTransfer;
+
+export const COMPONENT_CHECKPOINT_MAX_BYTES: number;
+export interface ComponentCheckpoint {format:'sanci-editor-component-checkpoint';version:1;siteId:string;componentId:string;sourceRevision:number;snapshot:LibrarySnapshot}
+export interface ComponentCheckpointComparison {currentRevision:number;sourceRevision:number;nameChanged:boolean;structureChanged:boolean;contentChanged:boolean;styleChanged:boolean;currentNodeCount:number;latestNodeCount:number;currentTypes:Record<string,number>;latestTypes:Record<string,number>}
+export function validateComponentCheckpoint(checkpoint:unknown,siteId:string):ComponentCheckpoint;
+export function createComponentCheckpoint(entry:LibraryEntry,siteId:string):ComponentCheckpoint;
+export function compareComponentCheckpoint(current:LibraryEntry,checkpoint:unknown,siteId:string):ComponentCheckpointComparison;

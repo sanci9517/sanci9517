@@ -22,7 +22,7 @@ after(async()=>{
   if(browserPromise)await (await browserPromise).close();
 });
 function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
-  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;let draft=structuredClone(document);const writes=[];let revision=1,publishedRevisionId=null,isPublished=false;let activeAccountUser=accountUser;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,revisions:{paletteFavoriteTypes:0,workspace:0}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
+  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;let draft=structuredClone(document);const writes=[];let revision=1,publishedRevisionId=null,isPublished=false;let activeAccountUser=accountUser,preferencesRevoked=false;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,canvasAlignment:null,revisions:{paletteFavoriteTypes:0,workspace:0,canvasAlignment:0}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=value=>{res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))};
@@ -30,16 +30,17 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,r
     if(url.pathname==='/api/auth/session'){if(sessionDelayMs)await new Promise(resolve=>setTimeout(resolve,sessionDelayMs));return json({ok:true,data:{authenticated:Boolean(activeAccountUser),user:activeAccountUser?{id:activeAccountUser}:null}})}
     if(url.pathname==='/api/admin/editor/preferences'){
       if(!activeAccountUser){res.statusCode=401;return json({ok:false,error:{code:'UNAUTHORIZED'}})}
+      if(preferencesRevoked){res.statusCode=403;return json({ok:false,error:{code:'SITE_ACCESS_DENIED'}})}
       const accountPreferences=preferencesForUser();
-      if(req.method==='GET')return json({ok:true,data:{...accountPreferences}});
+      if(req.method==='GET')return json({ok:true,data:{...accountPreferences,ownerUserId:activeAccountUser}});
       if(req.method==='PUT'){
         let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);
         if(patch.ownerUserId!==activeAccountUser){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'},data:structuredClone(accountPreferences)})}
-        const fields=['paletteFavoriteTypes','workspace'].filter(field=>Object.hasOwn(patch,field));
+        const fields=['paletteFavoriteTypes','workspace','canvasAlignment'].filter(field=>Object.hasOwn(patch,field));
         if(fields.some(field=>patch.baseRevisions?.[field]!==accountPreferences.revisions[field])){res.statusCode=409;return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(accountPreferences)})}
         if(patch.workspace?.appearance)delete patch.workspace.appearance.profiles;
         for(const field of fields){accountPreferences[field]=structuredClone(patch[field]);accountPreferences.revisions[field]+=1}
-        return json({ok:true,data:structuredClone(accountPreferences)})
+        return json({ok:true,data:{...structuredClone(accountPreferences),ownerUserId:activeAccountUser}})
       }
     }
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'proba',title:'Próba',content:draft,revision:1,isPublished:false}]});
@@ -57,7 +58,7 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,r
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{res.writeHead(404).end()}
   });
-  return {server,writes,accountPreferencesByUser,get accountPreferences(){return preferencesForUser()},switchAccountUser(userId){activeAccountUser=userId}};
+  return {server,writes,accountPreferencesByUser,get accountPreferences(){return preferencesForUser()},switchAccountUser(userId){activeAccountUser=userId},revokePreferences(){preferencesRevoked=true}};
 }
 async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false,blockWorkspaceStorageReads=false,blockShellStorageReads=false,ignoreWorkspacePreferenceWrites=false,initialDockState=null,initialAppearance=null,initialLegacyAppearance=null,unownedDockState=null,unownedAppearance=null,accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
   const fixture=fixtureServer({accountUser,sessionDelayMs,initialDocument,revisionLifecycle});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
@@ -4461,4 +4462,52 @@ test('stale account palette favorites stay local and surface a conflict instead 
     'the second device keeps its conflicting favorite visible locally');
   assert.deepEqual(first.writes,[],'preference conflicts never Save or Publish page content');
   assert.deepEqual(first.errors,[]);
+});
+
+test('EDT-044 canvas alignment account sync round-trips on two sites and clean devices, reset/conflict/revocation never Save or Publish',async t=>{
+  // Deliberately use the same logical document/page IDs in two independent
+  // tenant origins and browser storage contexts.
+  const document=publishableDocument();
+  const first=await openEditor(t,{accountUser:'alignment-a',initialDocument:document});
+  const other=await openEditor(t,{accountUser:'alignment-b',initialDocument:document});
+  const openAlignment=async page=>{
+    await page.locator('#canvasAlignmentMenu').click();
+    await page.waitForFunction(()=>document.querySelector('#canvasGridToggle')?.disabled===false&&document.querySelector('#canvasAlignmentStatus')?.textContent.length>0);
+  };
+  const waitStored=page=>page.waitForFunction(()=>document.querySelector('#canvasAlignmentStatus')?.textContent.includes('fiókodhoz mentve'));
+  const defaults={version:1,gridVisible:false,snapEnabled:true,guidesVisible:true,gridSpacing:8};
+  await openAlignment(first.page);await openAlignment(other.page);
+  await first.page.locator('#canvasGridToggle').click();
+  await first.page.locator('#canvasSnapToggle').click();
+  await first.page.locator('#canvasGuidesToggle').click();
+  await waitStored(first.page);
+  const a=first.accountPreferencesByUser.get('alignment-a');
+  assert.deepEqual(a.canvasAlignment,{...defaults,gridVisible:true,snapEnabled:false,guidesVisible:false});
+  assert.equal(a.revisions.canvasAlignment,3);
+  assert.equal(other.accountPreferencesByUser.get('alignment-b').canvasAlignment,null,'another tenant does not inherit A’s choices');
+  assert.equal(await other.page.locator('#canvasGridToggle').getAttribute('aria-pressed'),'false');
+  const browser=await getBrowser(),clean=await browser.newContext({viewport:{width:1366,height:900}});t.after(()=>clean.close());
+  const cleanPage=await clean.newPage();cleanPage.setDefaultTimeout(8000);
+  await cleanPage.goto(`http://127.0.0.1:${first.server.address().port}/editor-v2/index.html`,{waitUntil:'load'});
+  await cleanPage.locator('.page-canvas .node').first().waitFor();await openAlignment(cleanPage);
+  assert.equal(await cleanPage.locator('#canvasGridToggle').getAttribute('aria-pressed'),'true');
+  assert.equal(await cleanPage.locator('#canvasSnapToggle').getAttribute('aria-pressed'),'false');
+  assert.equal(await cleanPage.locator('#canvasGuidesToggle').getAttribute('aria-pressed'),'false');
+  await first.page.locator('#resetCanvasAlignment').click();await waitStored(first.page);
+  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,4);
+  await cleanPage.locator('#canvasGridToggle').click();
+  await cleanPage.waitForFunction(()=>document.querySelector('#canvasAlignmentStatus')?.textContent.includes('másik munkamenet'));
+  assert.deepEqual(a.canvasAlignment,defaults);assert.equal(a.revisions.canvasAlignment,4);
+  await cleanPage.locator('#canvasSnapToggle').click();
+  assert.equal(a.revisions.canvasAlignment,4,'an unresolved stale client never silently retries');
+  first.switchAccountUser('alignment-b');
+  await first.page.locator('#canvasGridToggle').click();
+  await first.page.waitForFunction(()=>document.querySelector('#canvasGridToggle')?.disabled&&document.querySelector('#canvasAlignmentStatus')?.textContent.includes('megváltozott'));
+  assert.equal(first.accountPreferencesByUser.get('alignment-b').canvasAlignment,null);
+  assert.deepEqual(a.canvasAlignment,defaults);
+  other.revokePreferences();await other.page.locator('#canvasGridToggle').click();
+  await other.page.waitForFunction(()=>document.querySelector('#canvasGridToggle')?.disabled&&document.querySelector('#canvasAlignmentStatus')?.textContent.includes('megváltozott'));
+  assert.equal(other.accountPreferencesByUser.get('alignment-b').canvasAlignment,null);
+  assert.deepEqual(first.writes,[]);assert.deepEqual(other.writes,[]);
+  assert.deepEqual(first.errors,[]);assert.deepEqual(other.errors,[]);
 });

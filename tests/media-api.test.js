@@ -1142,6 +1142,167 @@ test("a stale object or inaccessible cross-site match must never become duplicat
 });
 
 
+const repairCall = (f,id,bytes=png,opts={}) => f.call("POST",opts.actor || "editor",bytes,{...opts,rawQuery:"repair="+encodeURIComponent(id)});
+const mediaRow = (f,id) => f.db.prepare("SELECT * FROM media WHERE id=?").get(id);
+const repairAsset = async (f,site="site-default",actor="editor") => {
+  const response=await f.call("POST",actor,png,{name:"original.png",site});
+  assert.equal(response.status,201);
+  return (await response.json()).data;
+};
+
+test("explicit exact-original recovery preserves the asset ID, metadata, references and draft/published boundary",async t=>{
+  const f=await fixture(t),asset=await repairAsset(f);
+  await f.call("PATCH","editor",{altText:"Original description"},{id:asset.id});
+  const before=mediaRow(f,asset.id);
+  const document=JSON.stringify({type:"sanci-page-document",schemaVersion:1,activePageId:"repair-page",pages:{"repair-page":{rootId:"root",nodes:{root:{id:"root",type:"root",children:["image"]},image:{id:"image",type:"image",metadata:{contentVersion:1},props:{assetId:asset.id,alt:"Description"},children:[]}}}}});
+  f.db.prepare("INSERT INTO pages VALUES(?,?,NULL,0,NULL,?,?,?)").run("repair-page","site-default",document,"Repair page","repair-page");
+  const draft=f.db.prepare("SELECT * FROM pages WHERE id='repair-page'").get();
+  const publicRead=()=>publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id);
+  f.files.delete(before.object_key);
+  assert.equal((await publicRead()).status,404);
+  const missing=await (await f.call("GET","editor",null,{missingAudit:true})).json();
+  assert.deepEqual(missing.data.missing,[{id:asset.id,name:"original.png",archived:false}]);
+  assert.equal(missing.data.repairAuthorized,false,"a finding itself never authorizes a write");
+  const recovered=await repairCall(f,asset.id);
+  assert.equal(recovered.status,200);
+  assert.deepEqual((await recovered.json()).data,{id:asset.id,repaired:true,alreadyPresent:false});
+  const after=mediaRow(f,asset.id);
+  assert.notEqual(after.object_key,before.object_key);
+  assert.deepEqual({...after,object_key:before.object_key},{...before},"only the private binary pointer changes");
+  assert.equal(f.files.size,1);
+  assert.deepEqual(f.files.get(after.object_key),png);
+  assert.deepEqual(f.db.prepare("SELECT * FROM pages WHERE id='repair-page'").get(),draft,"repair is not a page Save or Publish");
+  assert.equal((await publicRead()).status,404,"draft remains private");
+  f.db.prepare("UPDATE pages SET is_published=1,published_content_json=? WHERE id='repair-page'").run(document);
+  assert.deepEqual(new Uint8Array(await (await publicRead()).arrayBuffer()),png,"existing published references resolve with the original ID");
+  const published=f.db.prepare("SELECT * FROM pages WHERE id='repair-page'").get();
+  f.files.delete(after.object_key);
+  assert.equal((await publicRead()).status,404,"broken published reference fails safely");
+  assert.equal((await repairCall(f,asset.id)).status,200);
+  assert.deepEqual(new Uint8Array(await (await publicRead()).arrayBuffer()),png,"recovery repairs already-published content without republishing");
+  assert.deepEqual(f.db.prepare("SELECT * FROM pages WHERE id='repair-page'").get(),published);
+  const replay=await repairCall(f,asset.id);
+  assert.deepEqual((await replay.json()).data,{id:asset.id,repaired:false,alreadyPresent:true});
+  assert.equal(f.files.size,1,"explicit retry does not upload a second object");
+  assert.equal((await (await f.call("GET","editor",null,{missingAudit:true})).json()).data.missing.length,0);
+});
+
+test("recovery denies unrelated users, tenant IDs, malformed requests, altered bytes and legacy/archived records",async t=>{
+  const f=await fixture(t),asset=await repairAsset(f);
+  const before=mediaRow(f,asset.id);
+  f.files.delete(before.object_key);
+  f.db.prepare("INSERT INTO site_memberships VALUES('other','viewer','editor','active')").run();
+  const foreign=await repairAsset(f,"other","viewer"),foreignBefore=mediaRow(f,foreign.id);
+  f.files.delete(foreignBefore.object_key);
+  assert.equal((await repairCall(f,asset.id,png,{actor:"viewer"})).status,403);
+  assert.equal((await repairCall(f,asset.id,png,{actor:"viewer",site:"other"})).status,404);
+  assert.equal((await repairCall(f,foreign.id)).status,404);
+  assert.equal((await repairCall(f,asset.id,png,{origin:"https://foreign.test"})).status,403);
+  for(const rawQuery of ["repair=invalid","repair="+asset.id+"&repair="+asset.id,"repair="+asset.id+"&missingAudit=1"]){
+    assert.equal((await f.call("POST","editor",png,{rawQuery})).status,400);
+  }
+  assert.equal((await f.call("GET","editor",null,{rawQuery:"repair="+asset.id})).status,405);
+  const altered=Uint8Array.from(png);altered[altered.length-1]^=1;
+  const mismatch=await repairCall(f,asset.id,altered);
+  assert.equal(mismatch.status,409);assert.equal((await mismatch.json()).error.code,"MEDIA_REPAIR_CONTENT_MISMATCH");
+  assert.equal((await repairCall(f,asset.id,png,{contentType:"image/gif"})).status,415);
+  assert.equal((await repairCall(f,asset.id,new Uint8Array(0))).status,413);
+  const legacy=mediaId(712);
+  f.db.prepare("INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes) VALUES(?,?,?,?,?,?)").run(legacy,"site-default","sites/site-default/media/legacy","legacy.png","image/png",png.length);
+  assert.equal((await repairCall(f,legacy)).status,409,"legacy IDs cannot attest exact original content");
+  f.db.prepare("UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=?").run(asset.id);
+  assert.equal((await repairCall(f,asset.id)).status,409,"recovery never unarchives");
+  assert.equal(f.files.size,0,"denials never create or overwrite an object");
+  assert.deepEqual(mediaRow(f,foreign.id),foreignBefore);
+  assert.equal((await repairCall(f,foreign.id,png,{actor:"viewer",site:"other"})).status,200,"the other tenant independently recovers its own asset");
+  assert.equal(f.files.size,1);
+  assert.equal(mediaRow(f,asset.id).object_key,before.object_key);
+});
+
+test("a present but inconsistent object is never overwritten by recovery",async t=>{
+  const f=await fixture(t),asset=await repairAsset(f),before=mediaRow(f,asset.id);
+  const altered=Uint8Array.from(png);altered[altered.length-1]^=1;
+  f.files.set(before.object_key,altered);
+  const response=await repairCall(f,asset.id);
+  assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,"MEDIA_REPAIR_CONFLICT");
+  assert.deepEqual(mediaRow(f,asset.id),before);
+  assert.deepEqual(f.files.get(before.object_key),altered);
+  assert.equal(f.files.size,1);
+});
+
+test("an already-present recovery replay rechecks current active asset and actor before success",async t=>{
+  for(const situation of ["revoke","archive"]){
+    const f=await fixture(t),asset=await repairAsset(f),before=mediaRow(f,asset.id);
+    const get=f.env.MEDIA.get;
+    f.env.MEDIA.get=async key=>{
+      const object=await get(key);
+      if(situation==="archive")f.db.prepare("UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=?").run(asset.id);
+      else f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='editor'").run();
+      return object;
+    };
+    const response=await repairCall(f,asset.id);
+    assert.equal(response.status,situation==="archive"?409:403);
+    assert.equal(mediaRow(f,asset.id).object_key,before.object_key);
+    assert.deepEqual(f.files.get(before.object_key),png);
+    assert.equal(f.files.size,1);
+  }
+});
+
+test("parallel exact recovery attempts are idempotent and only the losing new key is cleaned",async t=>{
+  const f=await fixture(t),asset=await repairAsset(f),before=mediaRow(f,asset.id);
+  f.files.delete(before.object_key);
+  const responses=await Promise.all([repairCall(f,asset.id),repairCall(f,asset.id)]);
+  assert.deepEqual(responses.map(response=>response.status),[200,200]);
+  const result=await Promise.all(responses.map(response=>response.json()));
+  assert.deepEqual(result.map(response=>response.data.repaired).sort(),[false,true]);
+  const after=mediaRow(f,asset.id);
+  assert.equal(f.files.size,1);
+  assert.deepEqual(f.files.get(after.object_key),png);
+  assert.notEqual(after.object_key,before.object_key);
+});
+
+test("recovery handles write failure, membership revocation, and concurrent archive without changing the registered pointer",async t=>{
+  for(const situation of ["put-failure","revoke","archive"]){
+    const f=await fixture(t),asset=await repairAsset(f),before=mediaRow(f,asset.id);
+    f.files.delete(before.object_key);
+    if(situation==="put-failure")f.env.MEDIA.put=async()=>{throw new Error("object unavailable")};
+    else f.setBeforeRun(()=>{
+      if(situation==="archive")f.db.prepare("UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=?").run(asset.id);
+      else f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='editor'").run();
+    });
+    const response=await repairCall(f,asset.id);
+    assert.equal(response.status,situation==="put-failure"?503:situation==="revoke"?403:409,situation);
+    assert.equal(mediaRow(f,asset.id).object_key,before.object_key,situation);
+    assert.equal(f.files.size,0,situation);
+  }
+});
+
+test("recovery reconciles a committed pointer when D1 acknowledgement is lost and preserves uncertain ownership",async t=>{
+  for(const loseRead of [false,true]){
+    const f=await fixture(t),asset=await repairAsset(f),before=mediaRow(f,asset.id);
+    f.files.delete(before.object_key);
+    const prepare=f.env.DB.prepare;let wrote=false;
+    f.env.DB.prepare=sql=>{
+      if(loseRead&&wrote&&sql.startsWith("SELECT id,site_id,object_key,original_name"))throw new Error("ownership lookup temporarily unavailable");
+      const stmt=prepare(sql);
+      if(sql.startsWith("UPDATE media SET object_key=")){
+        const run=stmt.run;stmt.run=async()=>{await run();wrote=true;throw new Error("lost commit ack")};
+      }
+      return stmt;
+    };
+    const response=await repairCall(f,asset.id);
+    assert.equal(response.status,loseRead?503:200);
+    const after=mediaRow(f,asset.id);
+    assert.notEqual(after.object_key,before.object_key);
+    assert.deepEqual(f.files.get(after.object_key),png,"a potentially committed key must never be deleted");
+    assert.equal(f.files.size,1);
+    f.env.DB.prepare=prepare;
+    const retry=await repairCall(f,asset.id);
+    assert.deepEqual((await retry.json()).data,{id:asset.id,repaired:false,alreadyPresent:true});
+  }
+});
+
 test("a D1 acknowledgement lost after commit must not delete the successfully stored image",async t=>{
   const f=await fixture(t);
   const originalPrepare=f.env.DB.prepare;

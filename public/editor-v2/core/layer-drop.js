@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261208-template-portability-v1';
+import {canContain,getNode} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // A single bounded placement planner is used by previews, keyboard/Inspector

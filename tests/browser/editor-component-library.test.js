@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
-import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
+import {validateLibrarySnapshot,createComponentCheckpoint,validateComponentCheckpoint,compareComponentCheckpoint} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
@@ -47,7 +47,7 @@ test('persistent component library multi-entry management, search, import/export
    if(req.method==='GET'){
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
-    if(requestId){const entry=entries.get(requestId);return entry&&Boolean(entry.archivedAt)===archived?ok(entry):fail('COMPONENT_NOT_FOUND',404)}
+    if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1')return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});return ok(entry)}
     return ok({items:[...entries.values()].filter(e=>Boolean(e.archivedAt)===archived).map(({snapshot,...meta})=>meta)});
    }
    const body=await readJson(req);libraryWrites.push(body);
@@ -59,6 +59,12 @@ test('persistent component library multi-entry management, search, import/export
    if(restoreConflict&&body.action==='restore'){restoreConflict=false;entry.revision+=2;entry.archivedAt='2026-12-02T18:45:00Z';return fail('COMPONENT_REVISION_CONFLICT',409)}
    if(revisionConflict){revisionConflict=false;entry.revision++;entry.name='Másik munkamenet neve';entry.snapshot.name=entry.name;return fail('COMPONENT_REVISION_CONFLICT',409)}
    if(entry.revision!==body.expectedRevision)return fail('COMPONENT_REVISION_CONFLICT',409);
+   if(body.action==='checkpoint-preview'||body.action==='checkpoint-restore'){
+    const point=validateComponentCheckpoint(body.checkpoint,siteId),comparison=compareComponentCheckpoint(entry,point,siteId),previewToken='a'.repeat(64);
+    if(body.action==='checkpoint-preview')return ok({id:entry.id,siteId,currentRevision:entry.revision,sourceRevision:point.sourceRevision,comparison,dependencyCounts:{media:0,forms:0},previewToken,automaticPageChanges:0});
+    if(body.previewToken!==previewToken)return fail('COMPONENT_CHECKPOINT_PREVIEW_REQUIRED',409);
+    entry.revision++;entry.name=point.snapshot.name;entry.snapshot=point.snapshot;return ok({...entry,restoredFromRevision:point.sourceRevision});
+   }
    entry.revision++;
    if(body.action==='rename'){entry.name=body.name;entry.snapshot.name=body.name;return ok(entry)}
    if(body.action==='update'){entry.snapshot=validateLibrarySnapshot(body.snapshot,siteId);entry.name=entry.snapshot.name;return ok(entry)}
@@ -100,6 +106,8 @@ test('persistent component library multi-entry management, search, import/export
  await editor.reload();await layer(rootId);await palette();assert.equal(await entryList.count(),2,'persistent entries restore from server after reload');
  await choose(master);
  const originalEntry=structuredClone(entries.get(master)),variantField=ui.getByLabel('Új változat neve',{exact:true});
+ const [checkpointDownload]=await Promise.all([editor.waitForEvent('download'),action('checkpoint-export').click()]);
+ const checkpoint=JSON.parse(await readFile(await checkpointDownload.path(),'utf8'));assert.equal(checkpoint.format,'sanci-editor-component-checkpoint');assert.equal(checkpoint.siteId,siteId);assert.equal(checkpoint.componentId,master);assert.equal(checkpoint.sourceRevision,1);assert.deepEqual(checkpoint.snapshot,originalEntry.snapshot);
  assert.equal(await action('create').isDisabled(),true,'the page root cannot be captured as a component');
  assert.equal(await variantField.inputValue(),'Közösségi CTA – változat');
  await variantField.fill('  KOZOSSEGI CTA  ');assert.equal(await action('create-variant').isDisabled(),true);
@@ -186,6 +194,20 @@ test('persistent component library multi-entry management, search, import/export
  const crossSite=structuredClone(exported);crossSite.clipboard.siteId='foreign-site';
  await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'foreign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(crossSite))});await ui.getByRole('alert').waitFor();assert.equal(await action('import').isDisabled(),true,'foreign-site file rejected before POST');
  exported.name='Importált példány';await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'same-site.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await action('import').click();await detail.getByRole('heading',{name:'Importált példány'}).waitFor();assert.equal(await entryList.count(),4);
+ // Restore a prior local checkpoint to the same master identity, after an
+ // explicit read-only comparison. Foreign files and stale detail cannot write.
+ await choose(master);const beforeRollback=structuredClone(entries.get(master)),beforeRollbackWrites=libraryWrites.length,beforeRollbackPublished=JSON.stringify(published),beforeRollbackDraft=JSON.stringify(draft);
+ const checkpointFile=ui.getByLabel('Komponens mentési pont JSON-fájl',{exact:true});
+ await checkpointFile.setInputFiles({name:'foreign-checkpoint.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...checkpoint,siteId:'foreign-site'}))});
+ await ui.getByRole('alert').waitFor();assert.equal(await action('checkpoint-preview').isDisabled(),true);assert.equal(libraryWrites.length,beforeRollbackWrites);
+ const validCheckpointFile={name:'checkpoint.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(checkpoint))};
+ await checkpointFile.setInputFiles(validCheckpointFile);await action('checkpoint-preview').click();await ui.locator('#componentLibraryCheckpointSummary').filter({hasText:/Automatikusan módosított oldal vagy rögzített példány: 0/}).waitFor();
+ assert.equal(libraryWrites.at(-1).action,'checkpoint-preview');assert.deepEqual(entries.get(master),beforeRollback);assert.equal(await action('checkpoint-restore').isEnabled(),true);
+ await action('checkpoint-restore').click();await action('cancel').click();assert.deepEqual(entries.get(master),beforeRollback);
+ await action('checkpoint-restore').click();await choose(alternative);assert.equal(await ui.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await action('checkpoint-restore').isDisabled(),true);
+ await choose(master);await checkpointFile.setInputFiles(validCheckpointFile);await action('checkpoint-preview').click();await action('checkpoint-restore').click();await action('confirm').click();await waitRevision(beforeRollback.revision+1);
+ assert.equal(libraryWrites.at(-1).action,'checkpoint-restore');assert.equal(libraryWrites.at(-1).expectedRevision,beforeRollback.revision);assert.equal(entries.get(master).revision,beforeRollback.revision+1);assert.deepEqual(entries.get(master).snapshot,originalEntry.snapshot);
+ assert.equal(JSON.stringify(published),beforeRollbackPublished);assert.equal(JSON.stringify(draft),beforeRollbackDraft);assert.equal(pageWrites.length,0);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await choose(other);await action('archive').click();await action('cancel').click();assert.equal(entries.get(other).archivedAt,null);await action('archive').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${other}"]`).waitFor({state:'detached'});assert.ok(entries.get(other).archivedAt);assert.equal(await entryList.count(),3);
  assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
  assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));

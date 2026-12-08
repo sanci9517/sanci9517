@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208135440-40cdfc6f",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T13:54:40.437Z",
+  "finished_at": "2026-12-08T14:05:54.555Z",
+  "wall_seconds": 674,
+  "paused_seconds": 0,
+  "measured_seconds": 674,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Six D lifecycle gaps implemented, portable template parent preserved, 1076 integrated npm executions PASS; whole Editor open, Chromium locally blocked.",
+  "evidence": [
+    "docs/evidence/editor-d-lifecycle-next-batch-2026-12-08.md"
+  ],
+  "checks": "test:editor,test:forms,test:components,test:web013,test:editor:publish-guard,test:media,test:creator-live,typecheck,plan-contract,deploy:safe dry-run",
+  "started_revision": "65234923d2f3f5303319edb5a6917a392c73ee78",
+  "finished_revision": "96d24ed34ce18ecb669c7532f77ef1bd5335dea3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

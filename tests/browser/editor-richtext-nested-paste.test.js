@@ -20,7 +20,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       {type:'bulleted-list',items:[
         [{type:'text',text:'Alpha',marks:[]}],
         [{type:'text',text:'Beta',marks:[]}],
-        [{type:'text',text:'Gamma',marks:['italic']}]
+        [{type:'text',text:'Gamma',marks:['italic'],styles:{color:'#12345680'},link:{href:'/p/old'}}]
       ]},
       {type:'table',rows:[{cells:[
         {header:true,align:'center',children:[{type:'text',text:'Head',marks:[]}]},
@@ -53,8 +53,9 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  let browser;
+  t.after(async()=>{await browser?.close();await new Promise(done=>server.close(done))});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const base='http://127.0.0.1:'+server.address().port;
   for(const width of [390,1366]){
     draft=structuredClone(fixture);published=null;version=1;posts.length=0;
@@ -92,6 +93,62 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     const canvas=page.locator(`.node[data-node-id="${nodeId}"] .richtext-content`).first();
     assert.deepEqual(await canvas.locator('ul > li').allTextContents(),['Alpha','BNEWa','Gamma']);
     assert.equal(await canvas.locator('ul li:nth-child(2) a').getAttribute('href'),'/p/inserted');
+
+    // Pasting into an existing linked, styled run must split the surrounding
+    // link instead of creating nested anchors or inheriting italic/color.
+    // Put ordinary typing and the following paste in the same JS task so
+    // a timing delay can never accidentally pass the distinct Undo test.
+    const inputTypes=await editor.evaluate(el=>{
+      const native=window.getSelection();
+      const select=(target,from,to)=>{
+        const text=document.createTreeWalker(target,NodeFilter.SHOW_TEXT).nextNode();
+        const range=document.createRange();range.setStart(text,from);range.setEnd(text,to);
+        native.removeAllRanges();native.addRange(range);
+      };
+      const events=[],record=event=>events.push(event.inputType);el.addEventListener('input',record);
+      try{
+        el.focus();select(el.querySelector('ul li:first-child'),5,5);
+        document.execCommand('insertText',false,'!');
+        select(el.querySelector('ul li:nth-child(3) a'),1,3);
+        const data=new DataTransfer();
+        data.setData('text/html','<p>plain<a href="/p/new"><u>NEW</u></a></p>');
+        data.setData('text/plain','plainNEW');
+        el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+        return events;
+      }finally{el.removeEventListener('input',record)}
+    });
+    assert.ok(inputTypes.includes('insertText'));
+    assert.equal(inputTypes.filter(type=>type==='insertFromPaste').length,1,'sanitize + splice emits exactly one semantic paste input');
+    const pastedLi=editor.locator('ul li:nth-child(3)');
+    const assertSplicedLi=async li=>{
+      assert.equal(await li.textContent(),'GplainNEWma');
+      assert.deepEqual(await li.locator('a').evaluateAll(anchors=>anchors.map(a=>[a.getAttribute('href'),a.textContent])),[
+        ['/p/old','G'],['/p/new','NEW'],['/p/old','ma']
+      ]);
+      assert.equal(await li.locator('a a').count(),0,'nested anchor markup is never created');
+      assert.deepEqual(await li.locator('em').allTextContents(),['G','ma'],'incoming plain and linked content never inherits the destination italic mark');
+      assert.equal(await li.locator('a[href="/p/new"] u').textContent(),'NEW');
+      assert.equal(await li.locator('a[href="/p/old"] span').first().evaluate(async el=>{
+        const {normalizeRichTextCssColor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-pro-authoring-v1');
+        return normalizeRichTextCssColor(el.style.color);
+      }),'#12345680');
+    };
+    await assertSplicedLi(pastedLi);
+    await assertSplicedLi(canvas.locator('ul li:nth-child(3)'));
+    assert.equal(await editor.evaluate(el=>{
+      const sel=window.getSelection(),anchor=sel.anchorNode;
+      const element=anchor?.nodeType===Node.ELEMENT_NODE?anchor:anchor?.parentElement;
+      return sel.isCollapsed&&element?.closest('li')===el.querySelector('ul li:nth-child(3)')&&!element.closest('a');
+    }),true,'caret remains inside the list item, outside the pasted anchor');
+    await page.locator('#undo').evaluate(button=>button.click());
+    await editor.waitFor();
+    assert.deepEqual(await editor.locator('ul > li').allTextContents(),['Alpha!','BNEWa','Gamma'],
+      'one Undo reverses only the last paste, retaining immediately preceding ordinary typing');
+    assert.equal(await editor.locator('ul li:nth-child(3) a').getAttribute('href'),'/p/old');
+    await page.locator('#redo').evaluate(button=>button.click());
+    await editor.waitFor();await assertSplicedLi(editor.locator('ul li:nth-child(3)'));
+    assert.equal(await editor.locator('ul li:first-child').textContent(),'Alpha!');
+    assert.deepEqual(await canvas.locator('ul > li').allTextContents(),['Alpha!','BNEWa','GplainNEWma']);
 
     // Multiple source paragraphs inside one table cell become plain text,
     // preserving table structure and the header + alignment metadata.
@@ -158,6 +215,9 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       assert.equal(model.blocks[0].items.length,3);
       assert.equal(model.blocks[0].items[1].map(item=>item.text).join(''),'BNEWa');
       assert.equal(model.blocks[0].items[1].find(item=>item.text==='NEW')?.link?.href,'/p/inserted');
+      assert.deepEqual(model.blocks[0].items[2].map(run=>[run.text,run.link?.href??null,run.marks,run.styles?.color??null]),[
+        ['G','/p/old',['italic'],'#12345680'],['plain',null,[],null],['NEW','/p/new',['underline'],null],['ma','/p/old',['italic'],'#12345680']
+      ]);
       assert.equal(model.blocks[1].rows[0].cells[0].header,true);
       assert.equal(model.blocks[1].rows[0].cells[0].align,'center');
       assert.equal(model.blocks[1].rows[0].cells[1].align,'right');
@@ -168,7 +228,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       const publicTab=await browser.newPage({viewport:{width:390,height:870}});
       await publicTab.goto(base+'/p/nested-paste');
       const output=publicTab.locator('.visual-richtext');await output.waitFor();
-      assert.deepEqual(await output.locator('ul li').allTextContents(),['Alpha','BNEWa','Gamma']);
+      assert.deepEqual(await output.locator('ul li').allTextContents(),['Alpha!','BNEWa','GplainNEWma']);
+      await assertSplicedLi(output.locator('ul li:nth-child(3)'));
       assert.equal(await output.locator('ul li:nth-child(2) a strong').textContent(),'NEW');
       assert.equal(await output.locator('table td').textContent(),'CeOne\nTwoll');
       assert.equal(await output.locator('table th').textContent(),'Head');
@@ -203,6 +264,10 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     const tableRows=async locator=>locator.evaluate(el=>[...el.querySelectorAll('tr')].map(tr=>[...tr.children].map(cell=>cell.textContent)));
     const expectedMerged=[['Bevételek','Év'],['Csoport','Első\nMásodik','2026'],['B','2027']];
     assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
+    assert.equal(await editor.evaluate(el=>{
+      const sel=window.getSelection(),anchor=sel.anchorNode,element=anchor?.nodeType===Node.ELEMENT_NODE?anchor:anchor?.parentElement;
+      return sel.isCollapsed&&element?.closest('td')===el.querySelector('table:last-child tr:last-child td:last-child');
+    }),true,'pasted table caret must be inside the last physical cell, not inside TABLE/TBODY/TR');
     assert.deepEqual(await tableRows(canvas.locator('table').last()),expectedMerged);
     const assertNativeSpans=async table=>{
       assert.equal(await table.locator('tr').nth(0).locator('th').first().getAttribute('colspan'),'2');
@@ -231,6 +296,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
     await assertNativeSpans(editor.locator('table').last());
     assert.equal(await editor.locator('p').textContent(),mixedText);
+    await assertSplicedLi(editor.locator('ul li:nth-child(3)'));
     await page.locator('#publish').evaluate(button=>button.click());
     await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
     assert.equal(posts.at(-1).publish,true);
@@ -238,6 +304,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     await latestPublic.goto(base+'/p/nested-paste');
     const latestOutput=latestPublic.locator('.visual-richtext');await latestOutput.waitFor();
     assert.equal(await latestOutput.locator('p').textContent(),mixedText);
+    await assertSplicedLi(latestOutput.locator('ul li:nth-child(3)'));
     assert.equal(await latestOutput.locator('p a').getAttribute('href'),'/p/schedule');
     assert.equal(await latestOutput.locator('p a').count(),1);
     assert.deepEqual(await tableRows(latestOutput.locator('table').last()),expectedMerged);
@@ -288,6 +355,54 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       host.remove();return result;
     });
     assert.deepEqual(multi,{ok:true,paragraphs:['Before','First','Second','After'],strong:'First',italic:'Second'});
+
+    // Paste within a linked paragraph and table cell uses the same canonical
+    // splice as LI. A subsequent structured list paste leaves a valid LI caret.
+    const inlineTargets=await page.evaluate(async()=>{
+      const {renderRichTextEditor,richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-pro-authoring-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-pro-authoring-v1');
+      const {importRichTextClipboard}=await import('/editor-v2/core/richtext-import.js?v=20261202-editor-advanced-v1');
+      const host=document.createElement('div');host.contentEditable='true';document.body.append(host);
+      const old=()=>[{type:'text',text:'LINK',marks:['bold'],link:{href:'/p/old'}}];
+      renderRichTextEditor(host,{schemaVersion:1,type:'richtext-document',blocks:[
+        {type:'heading',level:2,align:'right',children:old()},
+        {type:'table',rows:[{cells:[{header:true,align:'center',children:old()}]}]}
+      ]});
+      const selections=[];
+      const payload=importRichTextClipboard({html:'<p><span style="background-color:rgba(255,0,0,.5)">PLAIN</span><a href="/p/new"><em>NEW</em></a></p>'});
+      for(const target of [host.querySelector('h2'),host.querySelector('th')]){
+        const text=document.createTreeWalker(target,NodeFilter.SHOW_TEXT).nextNode(), native=window.getSelection();
+        host.focus(); const range=document.createRange();range.setStart(text,1);range.setEnd(text,3);
+        native.removeAllRanges();native.addRange(range);
+        const ok=pasteRichTextDocument(host,payload);
+        selections.push({ok,tag:target.tagName,text:target.textContent,align:target.style.textAlign,
+          nestedLinks:target.querySelectorAll('a a').length,
+          links:[...target.querySelectorAll('a')].map(a=>[a.getAttribute('href'),a.textContent]),
+          bold:[...target.querySelectorAll('strong')].map(node=>node.textContent),
+          caretOnTarget:native.isCollapsed&&target.contains(native.anchorNode)&&
+            !(native.anchorNode.nodeType===Node.ELEMENT_NODE?native.anchorNode:native.anchorNode.parentElement).closest('a')});
+      }
+      const imported=richTextEditorToDocument(host);
+      const native=window.getSelection(), range=document.createRange();
+      range.setStart(host,host.childNodes.length);range.collapse(true);
+      native.removeAllRanges();native.addRange(range);
+      pasteRichTextDocument(host,{schemaVersion:1,type:'richtext-document',blocks:[
+        {type:'numbered-list',items:[[{type:'text',text:'One',marks:[]}],[{type:'text',text:'Two',marks:[]}]]}
+      ]});
+      const listCaret=native.isCollapsed&&host.querySelector('ol li:last-child').contains(native.anchorNode);
+      const result={selections,listCaret,highlight:imported.blocks[0].children.find(run=>run.text==='PLAIN')?.styles?.backgroundColor,
+        tableHighlight:imported.blocks[1].rows[0].cells[0].children.find(run=>run.text==='PLAIN')?.styles?.backgroundColor};
+      host.remove();return result;
+    });
+    const splicedExpected={ok:true,text:'LPLAINNEWK',nestedLinks:0,
+      links:[['/p/old','L'],['/p/new','NEW'],['/p/old','K']],bold:['L','K'],caretOnTarget:true};
+    assert.deepEqual(inlineTargets.selections,[
+      {...splicedExpected,tag:'H2',align:'right'},{...splicedExpected,tag:'TH',align:'center'}
+    ]);
+    assert.equal(inlineTargets.listCaret,true,'pasted list caret is in the last item instead of the list wrapper');
+    assert.equal(inlineTargets.highlight,'#ff000080');
+    assert.equal(inlineTargets.tableHighlight,'#ff000080');
+
 
     // Mixed paragraph selections must not silently remove a complete table
     // or list in the middle. Both Inspector mobile/desktop browser paths share

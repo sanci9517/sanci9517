@@ -24,7 +24,7 @@ async function fixture(t, enabled=true) {
     CREATE TABLE page_slug_redirects(site_id TEXT,from_slug TEXT,page_id TEXT,PRIMARY KEY(site_id,from_slug));
     CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,object_key TEXT NOT NULL,mime_type TEXT NOT NULL,original_name TEXT NOT NULL,size_bytes INTEGER NOT NULL,alt_text TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,archived_at TEXT DEFAULT NULL);
     CREATE TABLE site_domains(hostname TEXT,site_id TEXT,status TEXT,verified_at TEXT,verification_method TEXT);
-    INSERT INTO site_domains VALUES ('trusted.example.test','other','verified','2026-11-01','test');
+    INSERT INTO site_domains VALUES ('trusted.example.test','other','verified','2026-11-01','test'),('default.example.test','site-default','verified','2026-11-01','test');
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
     INSERT INTO sites VALUES ('site-default','active'),('other','active');
     INSERT INTO users VALUES ('admin','a@test','Admin','admin',1),('editor','e@test','Editor','viewer',1),('viewer','v@test','Viewer','viewer',1);
@@ -46,11 +46,11 @@ async function fixture(t, enabled=true) {
     db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,1,?)').run(`r-${id}`,id,json);
   }
   let beforeBatch=null,afterAll=null;
-  const env={...(enabled?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{
+  const env={SITE_HOST_BINDINGS:JSON.stringify({'default.example.test':'site-default','trusted.example.test':'other'}),...(enabled?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{
     prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...values){params=values;return this;},async first(){return stmt.get(...params)??null;},async all(){const results=stmt.all(...params);if(afterAll)afterAll(sql,results);return {results};},run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},
     async batch(statements){const hook=beforeBatch;beforeBatch=null;if(hook)hook();db.exec('BEGIN');try{const result=statements.map(s=>s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
   }};
-  const call=(route,user,site,method='GET',body,query='')=>route(new Request(`https://example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
+  const call=(route,user,site,method='GET',body,query='')=>route(new Request(`https://${site==='site-default'?'default':'trusted'}.example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
     method,headers:user?{Cookie:`sanci9517_session=${user}`}:{},...(body!==undefined?{body:JSON.stringify(body)}:{})
   }),env,site);
   return {db,env,document,setBeforeBatch(hook){beforeBatch=hook;},setAfterAll(hook){afterAll=hook;},pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
@@ -601,9 +601,9 @@ test('page lifecycle keeps create, ordering, archive and restore inside one site
   assert.equal(f.db.prepare('SELECT is_published FROM pages WHERE id=?').get('c').is_published,0);
   assert.equal((await f.pages('editor','other','PATCH',{id:'c',sortOrder:0})).status,200);
   assert.equal(f.db.prepare('SELECT sort_order FROM pages WHERE id=?').get('c').sort_order,0);
-  assert.equal((await f.pages('editor','other','PATCH',{id:'c',action:'archive'})).status,200);
+  assert.equal((await f.pages('editor','other','PATCH',{id:'c',action:'archive',expectedVersion:1})).status,200);
   assert.ok(f.db.prepare('SELECT archived_at FROM pages WHERE id=?').get('c').archived_at);
-  assert.equal((await f.pages('editor','other','PATCH',{id:'c',action:'restore'})).status,200);
+  assert.equal((await f.pages('editor','other','PATCH',{id:'c',action:'restore',expectedVersion:1})).status,200);
   assert.equal(f.db.prepare('SELECT archived_at,is_published FROM pages WHERE id=?').get('c').is_published,0);
   assert.equal(f.db.prepare('SELECT title FROM pages WHERE id=?').get('a').title,'Title');
   assert.equal((await f.editor('editor','other','GET',undefined,'?pageId=a')).status,404);
@@ -749,4 +749,68 @@ test('Countdown publication rejects impossible calendar dates without revisions,
   const after=snapshots();assert.equal(after.revisions.length,before.revisions.length+1);assert.equal(after.audit.length,before.audit.length+1);
   const live=JSON.parse(after.page.published_content_json);
   assert.equal(live.pages.b.nodes.deadline.props.countdown.targetISO,targetISO,'validation must not silently rewrite the authored timestamp');
+});
+
+test('all lifecycle effects bind exact session and verified host even after initial authorization',async t=>{
+ const f=await fixture(t);const snapshot=()=>({pages:f.db.prepare('SELECT * FROM pages ORDER BY id').all(),revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),audit:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all()});
+ const created=await f.pages('editor','other','POST',{id:'race-second',slug:'race-second',title:'Second',document:f.document('race-second')});assert.equal(created.status,200);
+ const original=snapshot(),hash=await hashSessionToken('editor');
+ const operations=[
+  ['create',()=>f.pages('editor','other','POST',{id:'race-new',slug:'race-new',title:'Race',document:f.document('race-new')})],
+  ['duplicate',()=>f.pages('editor','other','POST',{sourcePageId:'b',slug:'race-copy',title:'Copy'})],
+  ['metadata',()=>f.pages('editor','other','PATCH',{id:'b',title:'New',expectedVersion:1})],
+  ['sort',()=>f.pages('editor','other','PATCH',{id:'b',sortOrder:1})],
+  ['parent',()=>f.pages('editor','other','PATCH',{id:'b',action:'setParent',parentPageId:'race-second',expectedParentPageId:null})],
+  ['archive',()=>f.pages('editor','other','PATCH',{id:'b',action:'archive',expectedVersion:1})],
+  ['delete',()=>f.pages('editor','other','DELETE',{id:'b',expectedVersion:1})],
+  ['save',()=>f.editor('editor','other','POST',{pageId:'b',document:f.document('b','Denied'),expectedVersion:1,publish:false})],
+  ['publish',()=>f.editor('editor','other','POST',{pageId:'b',document:f.document('b','Denied'),expectedVersion:1,publish:true})],
+  ['unpublish',()=>f.editor('editor','other','POST',{pageId:'b',action:'unpublish',expectedVersion:1})],
+  ['rollback',()=>f.editor('editor','other','PUT',{pageId:'b',version:1,expectedVersion:1})],
+ ];
+ for(const [name,call] of operations){
+  f.setBeforeBatch(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash));
+  assert.equal((await call()).status,401,name+' logout');assert.deepEqual(snapshot(),original,name+' logout no write');
+  f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash,'editor','2999-01-01');
+  f.setBeforeBatch(()=>f.db.exec("UPDATE site_domains SET site_id='site-default' WHERE hostname='trusted.example.test'"));
+  assert.equal((await call()).status,403,name+' host reassignment');assert.deepEqual(snapshot(),original,name+' host reassignment no write');
+  f.db.exec("UPDATE site_domains SET site_id='other' WHERE hostname='trusted.example.test'");
+ }
+ const forged=await adminEditorRoute(new Request('https://default.example.test/api/admin/editor?pageId=b',{headers:{Cookie:'sanci9517_session=editor'}}),f.env,'other');assert.equal(forged.status,403);
+ for(const route of [f.pages,f.editor]){
+  f.setAfterAll(()=>f.db.exec("UPDATE site_domains SET status='pending' WHERE hostname='trusted.example.test'"));const result=await route('editor','other');assert.equal(result.status,403);assert.equal((await result.json()).data,undefined);
+  f.db.exec("UPDATE site_domains SET status='verified' WHERE hostname='trusted.example.test'");f.setAfterAll(null);
+ }
+});
+
+test('archive, restore and permanent delete require exact client version; stale retries and forged versions do not mutate',async t=>{
+ const f=await fixture(t);const created=await f.pages('editor','other','POST',{id:'version-second',slug:'version-second',title:'Second',document:f.document('version-second')});assert.equal(created.status,200);
+ const snapshot=()=>({page:f.db.prepare("SELECT * FROM pages WHERE id='b'").get(),revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),audit:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all()});
+ const original=snapshot();for(const [method,action] of [['PATCH','archive'],['PATCH','restore'],['DELETE',undefined]])for(const [expectedVersion,status] of [[undefined,428],[0,409],['1',400],[1.2,400]]){
+  const body={id:'b',...(action?{action}:{}),...(expectedVersion!==undefined?{expectedVersion}:{})};const response=await f.pages('editor','other',method,body);assert.equal(response.status,status,method+' '+action+' '+expectedVersion);assert.deepEqual(snapshot(),original);
+ }
+ const saved=await f.editor('editor','other','POST',{pageId:'b',document:f.document('b','New draft'),expectedVersion:1,publish:false});assert.equal(saved.status,200);const winner=snapshot();assert.equal(winner.page.is_published,1);assert.equal(winner.page.published_content_json,original.page.published_content_json);assert.equal(winner.page.published_revision_id,original.page.published_revision_id);
+ for(const [method,action] of [['PATCH','archive'],['DELETE',undefined]])assert.equal((await f.pages('editor','other',method,{id:'b',action,expectedVersion:1})).status,409);
+ assert.deepEqual(snapshot(),winner);
+});
+
+test('bulk order and combined metadata/order updates reject stale tenant-list snapshots without partial writes or audit',async t=>{
+ const f=await fixture(t);for(const id of ['order-c','order-d'])assert.equal((await f.pages('editor','other','POST',{id,slug:id,title:id,document:f.document(id)})).status,200);
+ const revisions=()=>f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),audits=()=>f.db.prepare('SELECT * FROM audit_log ORDER BY id').all(),order=()=>f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='other' AND archived_at IS NULL ORDER BY sort_order,id").all().map(row=>[row.id,row.sort_order]);
+ const revBefore=revisions(),auditBefore=audits(),foreign=f.db.prepare("SELECT * FROM pages WHERE id='a'").get();
+ f.setBeforeBatch(()=>f.db.exec("UPDATE pages SET sort_order=CASE id WHEN 'b' THEN 2 WHEN 'order-d' THEN 0 ELSE sort_order END WHERE site_id='other'"));
+ assert.equal((await f.pages('editor','other','PATCH',{id:'b',sortOrder:1})).status,409);assert.deepEqual(order(),[['order-d',0],['order-c',1],['b',2]]);assert.deepEqual(revisions(),revBefore);assert.deepEqual(audits(),auditBefore);
+ f.setBeforeBatch(()=>f.db.exec("UPDATE pages SET archived_at=CURRENT_TIMESTAMP WHERE id='order-c'"));
+ assert.equal((await f.pages('editor','other','PATCH',{id:'b',title:'Stale title',sortOrder:0,expectedVersion:1})).status,409);assert.equal(f.db.prepare("SELECT title FROM pages WHERE id='b'").get().title,'Title');assert.deepEqual(revisions(),revBefore);assert.deepEqual(audits(),auditBefore);assert.deepEqual(f.db.prepare("SELECT * FROM pages WHERE id='a'").get(),foreign);
+ const winner=await f.pages('editor','other','PATCH',{id:'b',title:'Winner',sortOrder:0,expectedVersion:1});assert.equal(winner.status,200);assert.deepEqual(order(),[['b',0],['order-d',1]]);assert.equal(revisions().length,revBefore.length+1);assert.equal(audits().length,auditBefore.length+1);
+});
+
+test('duplication cannot commit a stale or re-owned source; archived/foreign in-flight Editor reads do not disclose the draft',async t=>{
+ const f=await fixture(t);const revisionCount=()=>f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions').get().n,auditCount=()=>f.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+ const before=[revisionCount(),auditCount()];const original=f.db.prepare("SELECT content_json FROM pages WHERE id='b'").get().content_json;
+ f.setBeforeBatch(()=>f.db.exec("UPDATE pages SET content_json='{}' WHERE id='b'"));
+ assert.equal((await f.pages('editor','other','POST',{sourcePageId:'b',slug:'stale-copy',title:'Copy'})).status,409);assert.deepEqual([revisionCount(),auditCount()],before);assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM pages WHERE slug='stale-copy'").get().n,0);
+ f.db.prepare("UPDATE pages SET content_json=? WHERE id='b'").run(original);
+ f.setAfterAll(sql=>{if(sql.includes('FROM editor_revisions er'))f.db.exec("UPDATE pages SET site_id='site-default' WHERE id='b'");});
+ const read=await f.editor('editor','other');assert.equal(read.status,404);assert.equal((await read.json()).data,undefined);
 });

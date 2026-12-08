@@ -17,6 +17,8 @@ async function fixture(t, { enabled=true }={}) {
   db.exec(`
     PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+    INSERT INTO site_domains VALUES('example.test','site-default','verified','2026-10-17'),('other.example.test','other','verified','2026-10-17');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
     CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT,PRIMARY KEY(site_id,user_id));
@@ -45,24 +47,25 @@ async function fixture(t, { enabled=true }={}) {
       await hashSessionToken(id),id,'2999-01-01T00:00:00.000Z'
     );
   }
-  const env={
+  let afterRow=null;
+  const env={SITE_HOST_BINDINGS:JSON.stringify({'example.test':'site-default','other.example.test':'other'}),
     ...(enabled?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),
     DB:{prepare(sql) {
       const statement=db.prepare(sql);
       let args=[];
       return {
         bind(...values){args=values;return this;},
-        async first(){return statement.get(...args)??null;},
+        async first(){const result=statement.get(...args)??null;if(afterRow&&sql.includes('SELECT id,slug,title,description')){const hook=afterRow;afterRow=null;hook();}return result;},
         async all(){return {results:statement.all(...args)};}
       };
     }}
   };
   const fetch=(id,siteId='site-default',slug='draft-default')=>publicPagesRoute(
-    new Request('https://example.test/api/public/pages?preview=1&slug='+slug,{
+    new Request('https://'+(siteId==='other'?'other.':'')+'example.test/api/public/pages?preview=1&slug='+slug,{
       headers:id?{Cookie:`sanci9517_session=${id}`}:{}
     }),env,siteId
   );
-  return {db,fetch,env};
+  return {db,fetch,env,afterRead(hook){afterRow=hook;}};
 }
 
 test('cross-site drafts require membership even for a global admin',async t=>{
@@ -138,7 +141,7 @@ function assertPrivatePreviewHeaders(response){
 
 test('preview reads exactly one saved current page; binding detects changed content, metadata and slug reuse',async t=>{
  const f=await fixture(t),id='draft-default';
- const request=(query,auth='editor',site='site-default',method='GET')=>publicPagesRoute(new Request('https://example.test/api/public/pages?'+query,{method,headers:auth?{Cookie:`sanci9517_session=${auth}`}:{}}),f.env,site);
+ const request=(query,auth='editor',site='site-default',method='GET')=>publicPagesRoute(new Request('https://'+(site==='other'?'other.':'')+'example.test/api/public/pages?'+query,{method,headers:auth?{Cookie:`sanci9517_session=${auth}`}:{}}),f.env,site);
  const source=JSON.parse(doc(id));source.revision=7;source.pages[id].revision=7;
  f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(source),id);
  const initial=await request('preview=1&slug='+id+'&pageId='+id+'&revision=7');
@@ -177,4 +180,19 @@ test('a previously valid binding never grants expired, deactivated or revoked se
  f.db.prepare('UPDATE users SET is_active=1 WHERE id=?').run('editor');
  f.db.prepare('UPDATE site_memberships SET status=? WHERE user_id=?').run('revoked','editor');
  denied=await request();assert.equal(denied.status,403);assertPrivatePreviewHeaders(denied);
+});
+
+
+test('preview final private response is bound to the exact current snapshot, session, role and verified domain after asynchronous processing',async t=>{
+ for(const [name,mutate,status] of [
+  ['logout',db=>db.exec("DELETE FROM sessions WHERE user_id='viewer'"),401],
+  ['downgrade',db=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='other' AND user_id='viewer'"),403],
+  ['domain reassignment',db=>db.exec("UPDATE site_domains SET site_id='site-default' WHERE hostname='other.example.test'"),403],
+  ['archive',db=>db.exec("UPDATE pages SET archived_at='2026-12-08' WHERE id='draft-other'"),409],
+  ['draft replacement',db=>db.exec("UPDATE pages SET content_json='{}' WHERE id='draft-other'"),409],
+  ['ownership replacement',db=>db.exec("UPDATE pages SET site_id='site-default' WHERE id='draft-other'"),409],
+ ]){
+  const f=await fixture(t);const original=await f.fetch('viewer','other','draft-other');assert.equal(original.status,200);
+  f.afterRead(()=>mutate(f.db));const response=await f.fetch('viewer','other','draft-other');assert.equal(response.status,status,name);assertPrivatePreviewHeaders(response);const payload=await response.json();assert.equal(payload.data,undefined,name);
+ }
 });

@@ -19,7 +19,7 @@ async function fixture(t,handler,width=390){
   if(url.pathname==='/api/admin/media'){
    calls.push({method:req.method,query:url.search,cache:req.headers['cache-control']});
    if(url.searchParams.has('retentionStatus'))return json(res,{ok:true,data:{migrationActive:true,requests:[],complete:true,nextCursor:null,permanentDeletionAuthorized:false}});
-   if(url.searchParams.has('missingAudit')||url.searchParams.has('orphanAudit'))return handler(req,res,url);
+   if(url.searchParams.has('missingAudit')||url.searchParams.has('orphanAudit')||url.searchParams.has('repair'))return handler(req,res,url);
    if(url.searchParams.has('id')){res.writeHead(200,{'content-type':'image/png'});return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64'));}
    return json(res,{ok:true,data:{assets:[{id:id(999),name:'Médiatár fixture.png',mimeType:'image/png',sizeBytes:10,altText:''}]}});
   }
@@ -28,8 +28,9 @@ async function fixture(t,handler,width=390){
   catch{res.writeHead(404).end();}
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
- t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+ let browser;
+ t.after(async()=>{await browser?.close();await new Promise(done=>server.close(done));});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);await page.locator('.tile').waitFor();
  const region=page.getByRole('region',{name:'Fájlok és nyilvántartás ellenőrzése'});
@@ -163,4 +164,37 @@ test('a diagnostic response cannot steal focus from the library search',async t=
  await f.panels.missing.locator('[data-audit-start]').click();await f.state('missing','loading');
  const search=f.page.getByRole('searchbox',{name:'Keresés a médiafájlok között'});await search.focus();finish();await f.state('missing','empty');
  assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+});
+
+
+test('missing active file recovery is explicit, exact-content checked, and never retries automatically', async t=>{
+ let attempts=0,uploaded=null;
+ const f=await fixture(t,async(req,res,url)=>{
+  if(url.searchParams.has('missingAudit'))return json(res,{ok:true,data:missing([row(),{...row(2),archived:true}])});
+  assert.equal(url.searchParams.get('repair'),id(1)); assert.equal(req.method,'POST');
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);uploaded=Buffer.concat(chunks).toString();
+  if(++attempts===1)return json(res,{ok:false,error:{code:'MEDIA_REPAIR_CONTENT_MISMATCH'}},409);
+  return json(res,{ok:true,data:{id:id(1),repaired:true,alreadyPresent:false}});
+ });
+ await f.panels.missing.locator('[data-audit-start]').click();await f.state('missing','findings');
+ const active=f.panels.missing.locator('li').first(),archived=f.panels.missing.locator('li').nth(1);
+ assert.equal(await archived.getByText('Eredeti fájl helyreállítása',{exact:true}).count(),0,'archived objects cannot be recovered');
+ assert.ok(f.calls.every(call=>call.method==='GET'),'diagnostics remain read-only');
+ await active.getByText('Eredeti fájl helyreállítása',{exact:true}).click();
+ const submit=active.getByRole('button',{name:'Helyreállítás indítása'}),file=active.getByLabel('Eredeti fájl kiválasztása');
+ const confirm=active.getByRole('checkbox',{name:'Megerősítem az eredeti fájl visszatöltését.'});
+ assert.equal(await submit.isDisabled(),true);
+ await file.setInputFiles({name:'wrong.png',mimeType:'image/png',buffer:Buffer.from('wrong')});
+ assert.equal(await submit.isDisabled(),true,'choosing a file is not authorization');
+ await confirm.check();await submit.click();
+ await active.getByText(/A fájl nem egyezik az eredeti tartalommal/).waitFor();
+ assert.equal(uploaded,'wrong');assert.equal(attempts,1);assert.equal(await confirm.isChecked(),false);assert.equal(await submit.isDisabled(),true);
+ await file.setInputFiles({name:'original.png',mimeType:'image/png',buffer:Buffer.from('original')});
+ await confirm.check();await submit.click();
+ await active.getByText(/Az eredeti fájl helyreállítva/).waitFor();
+ assert.equal(uploaded,'original');assert.equal(attempts,2);assert.equal(await submit.isDisabled(),true);
+ assert.equal(await f.panels.missing.locator('li').count(),2,'successful recovery does not erase the scan snapshot');
+ assert.equal(f.audits().length,1,'no automatic rescan');
+ assert.ok(await f.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'recovery controls fit the mobile viewport');
+ assert.deepEqual(f.errors,[]);
 });
