@@ -85,11 +85,12 @@ export async function resolveManagedCostHold(env:ReviewEnv,siteId:string,actor:M
  try{
   const written=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_cost_reviews(site_id,receipt_nonce,expected_updated_at_ms,decision,actor_id,reason,reviewed_at_ms)
    SELECT h.site_id,h.receipt_nonce,h.updated_at_ms,?,?,?,? FROM twitch_managed_chatbot_cost_holds h
-   WHERE h.site_id=? AND h.receipt_nonce=? AND h.state='review_required' AND h.updated_at_ms=? AND (${fence.sql})`).bind(input.decision,actor.userId,reason,now,siteId,input.receiptNonce,input.expectedUpdatedAtMs,...fence.values).run();
+   WHERE h.site_id=? AND h.receipt_nonce=? AND h.state='review_required' AND h.updated_at_ms=? AND (${fence.sql}) RETURNING receipt_nonce,decision`).bind(input.decision,actor.userId,reason,now,siteId,input.receiptNonce,input.expectedUpdatedAtMs,...fence.values).first<{receipt_nonce:string;decision:Decision}>();
+  if(written&&(written.receipt_nonce!==input.receiptNonce||written.decision!==input.decision))return conflict();
   const responseFence=currentFence(env,siteId,actor,now);if(!responseFence)return conflict();
   const row=await env.DB.prepare(`SELECT ${holdColumns} FROM ${holdJoin} WHERE h.site_id=? AND h.receipt_nonce=? AND (${responseFence.sql})`)
    .bind(siteId,input.receiptNonce,...responseFence.values).first<HoldRow>();
   if(!row||!readyFlag(env)||row.decision!==input.decision||row.actor_id!==actor.userId||row.reason!==reason||row.expected_updated_at_ms!==input.expectedUpdatedAtMs||row.state!==(input.decision==="confirmed_sent"?"settled":"released"))return conflict();
-  return {ok:true,code:written.meta.changes===1?"resolved":"duplicate",hold:projected(row)};
+  return {ok:true,code:written?"resolved":"duplicate",hold:projected(row)};
  }catch{return conflict();}
 }

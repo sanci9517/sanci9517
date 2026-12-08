@@ -367,12 +367,12 @@ const RECEIPT_LIMIT=`(SELECT count(*) FROM twitch_managed_chatbot_command_receip
  * cannot create a provider effect. Accepted ignored rows retain no command. */
 export async function recordManagedCommandReceipt(db:DB,a:ManagedCommandActivation,e:EventMeta,now=Date.now()):Promise<boolean>{
  if(!eventValid(a,e,now))return false;
- const r=a.registration;
+ const r=a.registration,key=nonce();
  try{
   const result=await db.prepare(`INSERT INTO twitch_managed_chatbot_command_receipts(site_id,channel_user_id,message_id,delivery_id,attempt_id,activation_version,draft_revision,nonce,user_id,command_id,state,occurred_at_ms,reserved_at_ms,lease_until_ms,expires_at_ms,finalized_at_ms)
-   SELECT ?,?,?,?,?,?,?,?,?,NULL,'ignored',?,?,?,?,? WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING`)
-   .bind(r.siteId,r.channelUserId,e.messageId,e.deliveryId,r.attemptId,a.activationVersion,a.draftRevision,nonce(),e.userId,e.occurredAtMs,now,now+LEASE,now+RETENTION,now,...exactActivationValues(a,now),r.siteId,now-DAY).run();
-  return result.meta.changes===1;
+   SELECT ?,?,?,?,?,?,?,?,?,NULL,'ignored',?,?,?,?,? WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING RETURNING nonce,state`)
+   .bind(r.siteId,r.channelUserId,e.messageId,e.deliveryId,r.attemptId,a.activationVersion,a.draftRevision,key,e.userId,e.occurredAtMs,now,now+LEASE,now+RETENTION,now,...exactActivationValues(a,now),r.siteId,now-DAY).first<{nonce:string;state:string}>();
+  return result?.nonce===key&&result.state==="ignored";
  }catch{return false;}
 }
 export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation,e:EventMeta,c:CommandMeta,now=Date.now()):Promise<ReserveResult>{
@@ -397,14 +397,14 @@ export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation
    THEN 1 ELSE 0 END AS send)
    INSERT INTO twitch_managed_chatbot_command_receipts(site_id,channel_user_id,message_id,delivery_id,attempt_id,activation_version,draft_revision,nonce,user_id,command_id,state,occurred_at_ms,reserved_at_ms,lease_until_ms,expires_at_ms,finalized_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,CASE WHEN send=1 THEN ? ELSE NULL END,CASE WHEN send=1 THEN 'reserved' ELSE 'ignored' END,?,?,?,?,CASE WHEN send=1 THEN NULL ELSE ? END FROM allowed
-   WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING`)
+   WHERE ${exactActivation} AND ${RECEIPT_LIMIT} ON CONFLICT DO NOTHING RETURNING nonce,state`)
    .bind(r.siteId,now-MINUTE,r.siteId,now-DAY,r.siteId,r.channelUserId,command.id,now-command.globalCooldownSeconds*1000,
     r.siteId,r.channelUserId,command.id,e.userId,now-command.userCooldownSeconds*1000,r.siteId,now-MINUTE,...(builtin?[r.siteId,now-DAY,r.siteId,e.userId,now-MANAGED_VIEWER_REWARD_USER_COOLDOWN*1000]:[]),
     r.siteId,r.channelUserId,e.messageId,e.deliveryId,r.attemptId,a.activationVersion,a.draftRevision,key,e.userId,command.id,e.occurredAtMs,now,now+LEASE,now+RETENTION,now,
-    ...exactActivationValues(a,now),r.siteId,now-DAY).run();
-  if(result.meta.changes!==1)return deny("blocked");
-  const inserted=await db.prepare("SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND message_id=? AND nonce=?").bind(r.siteId,r.channelUserId,e.messageId,key).first<{state:string}>();
-  if(inserted?.state!=="reserved")return deny("blocked");
+    ...exactActivationValues(a,now),r.siteId,now-DAY).first<{nonce:string;state:string}>();
+  // D1 meta.changes includes nested trigger writes. A global-budget trigger
+  // can instead insert an ignored receipt; it cannot return our reserved row.
+  if(result?.nonce!==key||result.state!=="reserved")return deny("blocked");
   const reservation=Object.freeze({siteId:r.siteId,channelUserId:r.channelUserId,messageId:e.messageId,deliveryId:e.deliveryId,attemptId:r.attemptId,activationVersion:a.activationVersion,draftRevision:a.draftRevision,commandId:command.id,userId:e.userId,nonce:key,reservedAtMs:now,leaseUntilMs:now+LEASE});
   reservations.set(reservation,a);return Object.freeze({ok:true,reservation});
  }catch{return deny("storage_unavailable");}
@@ -438,9 +438,11 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
   const holds=needsBalance?await managedCostHoldStoragePresent(db):false;
   if(holds===undefined)return false;
   const balanceCte=needsBalance?"WITH balanceEligibility AS MATERIALIZED(SELECT 1 WHERE ("+managedSpendableBalanceSql(holds)+")=?) ":"";
-  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+siteFence)
-   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[])).run();
-  if(result.meta.changes!==1)return false;
+  const result=await db.prepare(balanceCte+"UPDATE twitch_managed_chatbot_command_receipts SET state='sending'"+(needsBalance?" FROM balanceEligibility":"")+" WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql+siteFence+" RETURNING nonce,state")
+   .bind(...(needsBalance?[...managedSpendableBalanceArgs(holds,r.siteId,r.userId),pointsBalance!]:[]),...reservationValues(r),now,...exactActivationValues(a,now),...fence.args,...(needsSite?[siteHostname!,a.registration.siteId]:[])).first<{nonce:string;state:string}>();
+  // A paid hold is a trigger write; use the exact primary claim row rather
+  // than D1 total_changes (which differs from SQLite stmt.run().changes).
+  if(result?.nonce!==r.nonce||result.state!=="sending")return false;
   if(!paid)return true;
   // Atomic claim must have created the exact hold. A partially installed or
   // tampered trigger may never yield a paid POST even if the receipt changed.
@@ -453,9 +455,9 @@ export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandAct
 export async function finalizeManagedCommandSend(db:DB,r:ManagedCommandSendReservation,state:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled",now=Date.now()):Promise<boolean>{
  if(!reservations.has(r)||!clock(now)||now<r.reservedAtMs||!["sent","dropped","rejected","rate_limited","uncertain","cancelled"].includes(state))return false;
  try{
-  const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state=?,finalized_at_ms=? WHERE "+exactReservation+" AND "+(state==="cancelled"||state==="uncertain"?"state IN ('reserved','sending')":"state='sending'"))
-   .bind(state,now,...reservationValues(r)).run();
-  return result.meta.changes===1;
+  const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state=?,finalized_at_ms=? WHERE "+exactReservation+" AND "+(state==="cancelled"||state==="uncertain"?"state IN ('reserved','sending')":"state='sending'")+" RETURNING nonce,state")
+   .bind(state,now,...reservationValues(r)).first<{nonce:string;state:string}>();
+  return result?.nonce===r.nonce&&result.state===state;
  }catch{return false;}
 }
 /** Bounded, site-scoped retention; every deleted event is >48h stale and can
@@ -463,8 +465,8 @@ export async function finalizeManagedCommandSend(db:DB,r:ManagedCommandSendReser
 export async function purgeManagedCommandReceipts(db:DB,siteId:string,now=Date.now()):Promise<number>{
  if(!isSiteId(siteId)||!clock(now))return 0;
  try{
-  const result=await db.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE rowid IN (SELECT rowid FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=? ORDER BY expires_at_ms LIMIT 200)").bind(siteId,now).run();
-  return Number(result.meta.changes)||0;
+  const result=await db.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE rowid IN (SELECT rowid FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=? ORDER BY expires_at_ms LIMIT 200) RETURNING nonce").bind(siteId,now).all<{nonce:string}>();
+  return result.results.length;
  }catch{return 0;}
 }
 

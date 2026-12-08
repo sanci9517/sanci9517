@@ -35,7 +35,7 @@ async function setup({active=true,command={},moderation=emptyDraft.moderation,ti
   const moderationSQL=migration("0044_chatbot_automation");sqlite.exec(moderationSQL.slice(moderationSQL.indexOf("CREATE TABLE IF NOT EXISTS chatbot_moderation_events"),moderationSQL.indexOf("CREATE TABLE IF NOT EXISTS chatbot_flow_runs")));
   const reads=[],writes=[];
   const DB={prepare(sql){
-    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)}),run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
+    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{(/\bRETURNING\b/i.test(sql)?writes:reads).push(sql);return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)}),run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
     return {...query([]),bind:(...args)=>query(args)};
   }};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"runtime_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_USER_ID:"200"};

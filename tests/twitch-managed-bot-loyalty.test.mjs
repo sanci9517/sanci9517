@@ -9,7 +9,7 @@ import {serializeManagedCommandConfig} from "../src/core/twitch-managed-bot-keyw
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
-import {readManagedCommandActivation,pauseManagedCommands,activateManagedCommands,reserveManagedCommandSend,confirmManagedCommandSendCurrent} from "../src/core/twitch-managed-bot-command-activation.ts";
+import {readManagedCommandActivation,pauseManagedCommands,activateManagedCommands,reserveManagedCommandSend,confirmManagedCommandSendCurrent,purgeManagedCommandReceipts} from "../src/core/twitch-managed-bot-command-activation.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,purgeManagedLoyaltyReceipts} from "../src/core/twitch-managed-bot-loyalty.ts";
 import {saveChatbotReward,reserveChatbotReward,resolveChatbotReward,listChatbotRedemptions} from "../src/core/chatbot-rewards.ts";
@@ -26,7 +26,7 @@ const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["use
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
 const policy={enabled:true,award:5,dailyCap:10,minIntervalSeconds:30};
-async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={},second=false,flows=[],viewerRewards=false,viewerSchema=false,viewerGate=false,costCandidate=false,costMarker=false}={}){
+async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={},second=false,flows=[],viewerRewards=false,viewerSchema=false,viewerGate=false,costCandidate=false,costMarker=false,d1TotalChanges=false}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -39,7 +39,13 @@ async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command
   t.after(()=>sqlite.close());
   const reads=[],writes=[];
   const DB={prepare(sql){
-    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)}),run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
+    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{(/\bRETURNING\b/i.test(sql)?writes:reads).push(sql);return stmt.get(...args)??null;},all:async()=>({results:stmt.all(...args)}),run:async()=>{writes.push(sql);
+     // Workerd D1 meta.changes includes nested trigger writes, unlike SQLite
+     // StatementSync.run().changes. Reproduce that contract for escrow tests.
+     const previous=d1TotalChanges?Number(sqlite.prepare("SELECT total_changes() n").get().n):0;
+     const direct=Number(stmt.run(...args).changes);
+     return {success:true,meta:{changes:d1TotalChanges?Number(sqlite.prepare("SELECT total_changes() n").get().n)-previous:direct}};
+    }});
     return {...query([]),bind:(...args)=>{assert.ok(args.length<=100,"D1 parameter bound");return query(args);}};
   }};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"runtime_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_USER_ID:"200"};
@@ -545,7 +551,7 @@ test("0071 cost escrow candidate bounds unresolved per-viewer holds separately i
 });
 
 async function reviewFixture(t,applyReview=true,extra={}){
- const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true,...extra});
+ const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true,d1TotalChanges:true,...extra});
  f.sqlite.exec(`CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT,is_active INTEGER);
   CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
   INSERT INTO users VALUES('admin-a','admin',1),('admin-b','admin',1),('editor-b','admin',1);
@@ -746,4 +752,14 @@ test("paid stage refuses incomplete schema and revocation immediately after hold
  await pending.dispatch();
  assert.equal(raced,true);assert.equal(postCalls(calls).length,0);assert.equal(costHoldRows(f)[0].state,"released");assert.equal(costBalance(f,SITE),105);
  assert.equal(ledger(f).filter(x=>x.kind==="spend"||x.kind==="refund").length,0);
+});
+
+
+test("D1-style nested trigger changes never inflate primary expired paid receipt purge count",async t=>{
+ const f=await reviewFixture(t);noProvider(t);
+ costAdjust(f,SITE,"300",100,"initial");
+ const id=costReceipt(f,SITE,1);assert.equal(claimCost(f,SITE,id).changes,1);
+ assert.equal(await purgeManagedCommandReceipts(f.env.DB,SITE,now+172800000),1);
+ assert.equal(costHoldRows(f)[0].state,"review_required");
+ assert.equal(await purgeManagedCommandReceipts(f.env.DB,SITE,now+172800000),0);
 });
