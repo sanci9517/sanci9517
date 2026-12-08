@@ -6,7 +6,7 @@ import {adminChatbotRoute} from '../src/routes/admin/chatbot.ts';
 import {generateTenantSessionToken,hashTenantSessionToken} from '../src/core/auth/session.ts';
 const A='site-default',B='site-other',origin={[A]:'https://tenant-a.test',[B]:'https://tenant-b.test'},url='/api/admin/chatbot/managed-points-read';
 const SCHEMA=readFileSync(new URL('../scripts/pending/0044_chatbot_automation.sql',import.meta.url),'utf8');
-async function fixture(t){
+async function fixture(t,{write=false}={}){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
@@ -35,7 +35,7 @@ async function fixture(t){
  let race=null,afterRace=false;const privateQueries=[],otherQueries=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',
   SITE_HOST_BINDINGS:JSON.stringify({'tenant-a.test':A,'tenant-b.test':B}),DB:{prepare(sql){
-   assert.match(sql,/^\s*SELECT/i,'only SELECT is permitted');const stmt=db.prepare(sql);
+   assert.ok(/^\s*SELECT/i.test(sql)||(write&&/^WITH candidate\(/.test(sql)&&sql.includes('INSERT INTO chatbot_loyalty_ledger')),'only SELECT and explicit loyalty append are permitted');const stmt=db.prepare(sql);
    const query=args=>({first:async()=>{
     if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race&&!afterRace){const fn=race;race=null;fn();}}
     else otherQueries.push(sql);
@@ -43,10 +43,10 @@ async function fixture(t){
    }});return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
   }}};
  const fetchBefore=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=fetchBefore);
- const call=(site=A,actor='a',body={userId:'12345'},options={})=>adminChatbotRoute(new Request((options.host??origin[site])+url+(options.query??''),{
+ const call=(site=A,actor='a',body={userId:'12345'},options={})=>adminChatbotRoute(new Request((options.host??origin[site])+'/api/admin/chatbot/'+(options.action??'managed-points-read')+(options.query??''),{
   method:options.method??'POST',headers:{...(tokens[actor]?{Cookie:'sanci9517_session='+tokens[actor]}:{}),Origin:options.origin??origin[site],'Content-Type':'application/json',...(options.headers??{})},
   ...((options.method??'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})
- }),env,site,'managed-points-read');
+ }),env,site,options.action??'managed-points-read');
  const snapshot=()=>[db.prepare('SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id').all(),db.prepare('SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,user_id,source_key').all()];
  return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRace(fn,after=false){race=fn;afterRace=after;}};
 }
@@ -96,4 +96,51 @@ test('completed managed points projection is withheld after exact session loss d
  f.setRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.a),true);
  const r=await f.call(A,'a');assert.equal(r.status,403);assert.equal((await r.json()).data,undefined);
  assert.equal((await f.call(A,'a2')).status,200);assert.equal((await f.call(B,'b')).status,200);assert.deepEqual(f.snapshot(),before);
+});
+
+const adjustment=(delta=5,sourceId='same-operation',reason='Önkéntes javítás')=>({userId:'12345',delta,reason,sourceId,confirm:true});
+const adjusted={action:'points-adjust'},ranked={action:'points-leaderboard'};
+test('two tenant point rankings and exact atomic corrections use independent ledgers; no provider call or raw correction data disclosure',async t=>{
+ const f=await fixture(t,{write:true});
+ // Force a real 51-item sentinel only in tenant A; identical Twitch ID may
+ // exist in both tenants, but neither result includes another site's balances.
+ const at=Date.UTC(2025,0,1);
+ for(let i=100;i<151;i++)f.db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(A,'twitch',String(i),'adjust:rank','adjust',1,1,at,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
+ const ranksA=(await (await f.call(A,'a',{},ranked)).json()).data;
+ const ranksB=(await (await f.call(B,'b',{},ranked)).json()).data;
+ assert.equal(ranksA.hasMore,true);assert.equal(ranksA.entries.length,50);assert.deepEqual(ranksA.entries[0],{user_id:'12345',balance:20});
+ assert.deepEqual(ranksB,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:43}],hasMore:false});
+ for(const [site,actor,delta,expected] of [[A,'a',5,25],[B,'b',-5,38]]){
+  const body=adjustment(delta,'same-operation','Érvényes "idézet" \\ ok');
+  const r=await f.call(site,actor,body,adjusted);assert.equal(r.status,200);const d=(await r.json()).data;
+  assert.equal(d.status,'applied');assert.deepEqual(Object.keys(d.entry).sort(),['balance_after','created_at_ms','delta','kind']);
+  assert.equal(d.entry.balance_after,expected);assert.equal(d.entry.delta,delta);assert.doesNotMatch(JSON.stringify(d),/idézet|actor|source|PRIVATE/);
+  const retry=(await (await f.call(site,actor,body,adjusted)).json()).data;
+  assert.equal(retry.status,'duplicate');assert.deepEqual(retry.entry,d.entry);
+  assert.equal((await f.call(site,actor,{...body,delta:delta+1},adjusted)).status,409);
+ }
+ assert.equal(f.db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE source_key='adjust:same-operation'").get().n,2);
+ assert.equal((await (await f.call(A,'a',{userId:'12345'})).json()).data.balance,25);
+ assert.equal((await (await f.call(B,'b',{userId:'12345'})).json()).data.balance,38);
+ const plan=f.privateQueries.find(x=>x.sql.includes('entries_json'));
+ assert.match(f.db.prepare('EXPLAIN QUERY PLAN '+plan.sql).all(...plan.args).map(x=>x.detail).join('\n'),/chatbot_loyalty_leaderboard/);
+});
+test('points adjust exact browser confirmation, target, limits and tenant binding; atomic domain/session loss blocks append',async t=>{
+ const f=await fixture(t,{write:true}),before=f.snapshot();
+ for(const x of [{...adjustment(),siteId:B},{...adjustment(),confirm:false},{...adjustment(),delta:0},{...adjustment(),delta:1.2},{...adjustment(),userId:'01'},{...adjustment(),reason:'  '},{...adjustment(),reason:'bad\ncontrol'},{...adjustment(),delta:1000001},'{"userId":"1","userId":"12345","delta":5,"reason":"x","sourceId":"s","confirm":true}'])assert.equal((await f.call(A,'a',x,adjusted)).status,400);
+ assert.equal((await f.call(B,'b',adjustment(-999),adjusted)).status,409);
+ assert.equal((await f.call(B,'a',adjustment(),adjusted)).status,401);
+ assert.equal((await f.call(A,'viewer',adjustment(),adjusted)).status,403);
+ assert.equal((await f.call(A,'a',adjustment(),{...adjusted,origin:origin[B]})).status,400);
+ assert.equal((await f.call(A,'a',adjustment(),{...adjusted,query:'?siteId='+B})).status,403);
+ assert.equal((await f.call(A,'a',{siteId:B},ranked)).status,400);
+ f.setRace(()=>f.db.prepare("UPDATE site_domains SET status='revoked' WHERE hostname='tenant-a.test'").run());
+ assert.equal((await f.call(A,'a',adjustment(),adjusted)).status,403);assert.deepEqual(f.snapshot(),before);
+ f.db.prepare("UPDATE site_domains SET status='verified' WHERE hostname='tenant-a.test'").run();
+ f.setRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.b));
+ assert.equal((await f.call(B,'b',adjustment(),adjusted)).status,403);assert.deepEqual(f.snapshot(),before);
+ assert.equal((await f.call(B,'b2',{},ranked)).status,200);
+ f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A),true);
+ assert.equal((await f.call(A,'a',{},ranked)).status,403);
+ assert.deepEqual(f.snapshot(),before);
 });

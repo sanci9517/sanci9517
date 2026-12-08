@@ -5,8 +5,8 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
-  let workspaceSuspended=false;
-  let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false;
+  let workspaceSuspended=false,pointsAdjustLocked=false;
+  let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
   const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const format=value=>JSON.stringify(value,null,2);
   const integer=(value,min=0)=>Number.isSafeInteger(value)&&value>=min&&value<=maxRevision;
@@ -15,7 +15,7 @@
   const codes={disabled:'A közös bot még nincs engedélyezve.',operator_unconfigured:'A közös bot üzemeltetői engedélye hiányos.',tenant_disconnected:'A csatorna még nincs csatlakoztatva.',tenant_scope_missing:'A csatornaengedély (channel:bot) hiányzik.',tenant_token_expired:'Új Twitch-engedélyezés vagy ellenőrzés szükséges.',distinct_account_required:'A streamerfiók nem lehet azonos a központi botfiókkal.',private_bot_connected:'A munkaterületen a külön botfiók módja ütközik. Üzemeltetői ellenőrzés szükséges.',subscription_exists:'Ütköző, külön bothoz tartozó eseménykapcsolat. Üzemeltetői ellenőrzés szükséges.',verification_required:'A Twitch-engedélyek külön ellenőrizhetők.',operator_grant_invalid:'A központi bot üzemeltetői engedélye nem érvényes.',tenant_grant_invalid:'A csatornaengedély nem érvényes.',connection_changed:'A kapcsolat megváltozott. Töltsd újra az állapotot.',provider_unavailable:'A Twitch jelenleg nem elérhető.',storage_unavailable:'A tárolt állapot nem érhető el.',grants_verified:'A Twitch igazolta az engedélyeket. Ez nem aktiválás.'};
   const responseErrors=value=>{
     const issues=Array.isArray(value?.errors)?value.errors.slice(0,12).map(e=>typeof e==='string'?e:typeof e?.code==='string'?e.code+(typeof e.path==='string'?' ('+e.path+')':''):'Érvénytelen mező'):[];
-    return issues.length?'Ellenőrizd a piszkozatot: '+issues.join(', '):['REVISION_CONFLICT','CHATBOT_MANAGED_REVISION_CONFLICT'].includes(value?.error?.code)?'A piszkozat vagy a jogosultság időközben változott. Újratöltés előtt másold ki a helyi változtatásokat.':['SITE_ACCESS_DENIED','CHATBOT_MANAGED_HISTORY_DENIED'].includes(value?.error?.code)?'A munkaterület jogosultsága megváltozott.':value?.error?.code==='CHATBOT_MANAGED_RESTORE_INCOMPATIBLE'?'A tárolt parancsok nem illeszkednek a jelenlegi piszkozat többi beállításához. Azok változatlanok.':value?.error?.code==='CHATBOT_MANAGED_SNAPSHOT_INVALID'?'A tárolt parancskiadás nem ellenőrizhető.':'A művelet nem érhető el.';
+    return issues.length?'Ellenőrizd a piszkozatot: '+issues.join(', '):['REVISION_CONFLICT','CHATBOT_MANAGED_REVISION_CONFLICT'].includes(value?.error?.code)?'A piszkozat vagy a jogosultság időközben változott. Újratöltés előtt másold ki a helyi változtatásokat.':['SITE_ACCESS_DENIED','CHATBOT_MANAGED_HISTORY_DENIED','CHATBOT_MANAGED_POINTS_DENIED'].includes(value?.error?.code)?'A munkaterület jogosultsága megváltozott.':value?.error?.code==='CHATBOT_MANAGED_RESTORE_INCOMPATIBLE'?'A tárolt parancsok nem illeszkednek a jelenlegi piszkozat többi beállításához. Azok változatlanok.':value?.error?.code==='CHATBOT_MANAGED_SNAPSHOT_INVALID'?'A tárolt parancskiadás nem ellenőrizhető.':'A művelet nem érhető el.';
   };
   async function api(action,body){
     if(workspaceSuspended)throw Error('A munkaterületet újra ellenőrizni kell.');
@@ -24,7 +24,7 @@
     if(r.status===401){invalidateWorkspace();location.replace('/admin/login');throw Error('A munkamenet lejárt.');}
     const j=await r.json().catch(()=>null);
     if(workspaceSuspended)throw Error('A munkaterületet újra ellenőrizni kell.');
-    if(!r.ok||j?.ok!==true){if(r.status===403&&['SITE_ACCESS_DENIED','FORBIDDEN','SITE_FEATURE_UNAVAILABLE','UNAUTHORIZED'].includes(j?.error?.code))invalidateWorkspace();throw Error(responseErrors(j));}
+    if(!r.ok||j?.ok!==true){if(r.status===403&&['SITE_ACCESS_DENIED','FORBIDDEN','SITE_FEATURE_UNAVAILABLE','UNAUTHORIZED','CHATBOT_MANAGED_POINTS_DENIED'].includes(j?.error?.code))invalidateWorkspace();throw Error(responseErrors(j));}
     return j.data;
   }
   function readDraft(){
@@ -36,17 +36,19 @@
   function sync(){
     indicator.dataset.dirty=String(dirty());
     indicator.textContent=!loaded?'Nincs ellenőrzött mentett állapot.':dirty()?'Nincs mentve · az éles kiadás változatlan':revision?'Mentve · '+revision+'. piszkozatverzió · az aktiválás külön lépés':'Még nincs mentett kiadás';
-    for(const id of ['save','tenant-prefix','draft','tenant-add-command','tenant-simulate'])$(id).disabled=!loaded||busy;
+    for(const id of ['save','tenant-prefix','draft','tenant-simulate'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
     $('tenant-compare-commands').disabled=!loaded||busy;
+    for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncFaqForm();
     for(const kind of ['command','faq','timer'])for(const suffix of ['search','filter'])$('tenant-'+kind+'-'+suffix).disabled=!loaded||busy;
-    for(const id of ['tenant-timer-message','tenant-timer-minutes','tenant-timer-live','tenant-add-timer','tenant-cancel-timer'])$(id).disabled=!loaded||busy||!timerEditable;
+    for(const id of ['tenant-timer-message','tenant-timer-minutes','tenant-timer-live','tenant-timer-variable','tenant-timer-insert-variable','tenant-add-timer','tenant-cancel-timer'])$(id).disabled=!loaded||busy||!timerEditable;
     for(const id of ['tenant-loyalty-enabled','tenant-loyalty-award','tenant-loyalty-cap','tenant-loyalty-interval','tenant-loyalty-apply'])$(id).disabled=!loaded||busy||!loyaltyEditable;
     syncModeration();
     const pointsAvailable=loaded&&state?.managedPointsReadAvailable===true;
     $('tenant-points-form').hidden=!pointsAvailable;
-    for(const id of ['tenant-points-user','tenant-points-read','tenant-points-clear'])$(id).disabled=!pointsAvailable||busy;
+    for(const id of ['tenant-points-user','tenant-points-read','tenant-points-clear','tenant-points-rank','tenant-points-delta','tenant-points-reason'])$(id).disabled=!pointsAvailable||busy;
+    $('tenant-points-adjust').disabled=!pointsAvailable||busy||pointsAdjustLocked;
     $('tenant-restore-commands').disabled=!loaded||busy||dirty()||comparison?.canRestore!==true||comparison.draftRevision!==revision;
     const verified=loaded&&state?.tenantOAuthRedirectConfigured===true&&state?.tenantOAuthRedirect===channelRedirect;
     const expansion=verified&&state?.tenantOAuthScopeExpansionSupported===true;
@@ -55,14 +57,14 @@
     $('tenant-connect-moderator').hidden=!expansion;
     $('tenant-connect-moderator').disabled=busy||!expansion;
     $('tenant-verify').disabled=busy||!loaded||state?.managedBot?.code!=='verification_required';
-    for(const b of document.querySelectorAll('#tenant-command-list button,#tenant-timer-list button,#tenant-faq-list button,#tenant-mod-list button,#tenant-command-form input,#tenant-command-form textarea'))b.disabled=busy||!loaded;
+    for(const b of document.querySelectorAll('#tenant-command-list button,#tenant-timer-list button,#tenant-faq-list button,#tenant-mod-list button'))b.disabled=busy||!loaded;
   }
   const element=(tag,content)=>{const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n;};
   const button=(label,fn)=>{const b=element('button',label);b.type='button';b.addEventListener('click',()=>{if(busy||!loaded)return;try{fn();}catch(e){notice(e.message,true);}});return b;};
   const pointsPrompt='Írd be a saját munkaterületeden vizsgálandó néző Twitch-azonosítóját.';
   function clearPoints(message=pointsPrompt,clearInput=false){
     $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
-    if(clearInput)$('tenant-points-user').value='';
+    if(clearInput)for(const id of ['tenant-points-user','tenant-points-delta','tenant-points-reason'])$(id).value='';
   }
   function showPoints(data){
     const point=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
@@ -112,9 +114,104 @@
   }
   function updateDraft(d){editor.value=format(d);render();sync();}
   function mutate(kind,id,fn){const d=readDraft(),rows=d[kind],index=rows.findIndex(x=>x?.id===id);if(index<0||rows.filter(x=>x?.id===id).length!==1)throw Error('A tétel megváltozott. Ellenőrizd a piszkozatot.');fn(rows,index);updateDraft(d);}
-  function clearEdit(){editing=null;$('tenant-command-form').reset();$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';}
-  function remove(kind,id){if(!window.confirm('Eltávolítod a tételt a piszkozatból? A mentett és éles kiadás ettől még nem változik.'))return;if(kind==='commands'&&editing===id)clearEdit();if(kind==='timers'&&timerEdit?.id===id)clearTimerEdit();mutate(kind,id,(rows,i)=>rows.splice(i,1));}
-  function editCommand(id){const c=readDraft().commands.find(x=>x?.id===id);if(!c||typeof c.template!=='string'||c.actionRef||c.template.length>500)throw Error('Ezt a haladó parancsot a teljes JSON-konfigurációban szerkeszd.');editing=id;$('tenant-command-form-title').textContent='Szöveges parancs szerkesztése';$('tenant-command-trigger').value=c.trigger;$('tenant-command-template').value=c.template;$('tenant-add-command').textContent='Módosítás a piszkozatban';$('tenant-cancel-command').hidden=false;$('tenant-command-trigger').focus();}
+  const commandRoleNames={viewer:'Néző',owner:'Csatornatulajdonos',moderator:'Moderátor',subscriber:'Feliratkozó',vip:'VIP',founder:'Alapító'};
+  const commandRoleKinds=['anyOf','allOf','noneOf'];
+  const commandRoleInputs=commandRoleKinds.flatMap(kind=>Object.keys(commandRoleNames).map(role=>'tenant-command-role-'+kind+'-'+role));
+  const commandAvailability={always:'Mindig',live:'Csak élő adásban',offline:'Csak offline'};
+  const knownCommandVariables=new Set(['user.display_name','args.text','channel.name','site.url','schedule.next','command.count','stream.game','stream.uptime','stream.uptime_human','points.balance','random.choice','random.dice',...Array.from({length:10},(_,i)=>'args['+i+']')]);
+  const timerVariables=new Set(['channel.name','site.url','schedule.next','stream.game','stream.uptime','stream.uptime_human']);
+  const streamVariable=name=>name.startsWith('stream.');
+  const templateControl=/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+  function templateNames(text,allowed){
+    if(typeof text!=='string'||text.length>4000||[...text].length>2000||templateControl.test(text)||!text.trim()||text.trimStart().startsWith('/'))return null;
+    const names=[];let pos=0,staticLength=0;
+    while(pos<text.length){
+      const start=text.indexOf('{{',pos),stray=text.indexOf('}}',pos);
+      if(stray!==-1&&(start===-1||stray<start))return null;
+      if(start===-1){staticLength+=[...text.slice(pos)].length;break;}
+      staticLength+=[...text.slice(pos,start)].length;
+      const end=text.indexOf('}}',start+2),name=text.slice(start+2,end).trim();
+      if(end===-1||!allowed.has(name)||names.length>=24)return null;
+      names.push(name);pos=end+2;
+    }
+    return staticLength<=500?names:null;
+  }
+  function commandToken(raw,prefix){
+    if(typeof raw!=='string'||! /^[!?.#$%&*+:-]$/u.test(prefix)||raw.length>64||templateControl.test(raw))return null;
+    const clean=raw.trim(),bare=clean.startsWith(prefix)?clean.slice(prefix.length):clean;
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/u.test(bare)?bare.toLowerCase():null;
+  }
+  function commandRolePolicy(raw){
+    const roles=raw===undefined?{}:raw;
+    if(!exactKeys(roles,[],[...commandRoleKinds,'ownerBypass'])||roles.ownerBypass!==undefined&&typeof roles.ownerBypass!=='boolean')return null;
+    const normalized={ownerBypass:roles.ownerBypass===true};
+    for(const key of commandRoleKinds){
+      const values=roles[key]===undefined?[]:roles[key];
+      if(!Array.isArray(values)||values.length>6||values.some(v=>!Object.hasOwn(commandRoleNames,v))||new Set(values).size!==values.length)return null;
+      normalized[key]=values.slice();
+    }
+    return normalized.allOf.some(r=>normalized.noneOf.includes(r))||normalized.anyOf.length&&normalized.anyOf.every(r=>normalized.noneOf.includes(r))?null:normalized;
+  }
+  function commandTokens(c,prefix){
+    const aliases=c?.aliases===undefined?[]:c.aliases;
+    if(!Array.isArray(aliases)||aliases.length>10)return null;
+    const tokens=[c?.trigger,...aliases].map(t=>commandToken(t,prefix));
+    return tokens.every(Boolean)&&new Set(tokens).size===tokens.length?tokens:null;
+  }
+  function uniqueCommands(d){
+    if(! /^[!?.#$%&*+:-]$/u.test(d.prefix)||d.commands.length>200)return false;
+    const ids=new Set(),tokens=new Set();
+    for(const c of d.commands){
+      const names=commandTokens(c,d.prefix);
+      if(!c||typeof c.id!=='string'||! /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(c.id)||ids.has(c.id)||!names||names.some(n=>tokens.has(n)))return false;
+      ids.add(c.id);names.forEach(n=>tokens.add(n));
+    }
+    return true;
+  }
+  function simpleCommand(c,prefix){
+    if(!c||c.actionRef!=null||c.pointsCost!==undefined&&c.pointsCost!==0||typeof c.template!=='string'||c.template.length>2000||!templateNames(c.template,knownCommandVariables))return null;
+    const tokens=commandTokens(c,prefix),roles=commandRolePolicy(c.roles),availability=c.availability===undefined?'always':c.availability,replyMode=c.replyMode===undefined?'chat':c.replyMode,globalCooldownSeconds=c.globalCooldownSeconds===undefined?0:c.globalCooldownSeconds,userCooldownSeconds=c.userCooldownSeconds===undefined?0:c.userCooldownSeconds;
+    if(!tokens||!roles||!Object.hasOwn(commandAvailability,availability)||!['chat','reply'].includes(replyMode)||![globalCooldownSeconds,userCooldownSeconds].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400))return null;
+    return {trigger:tokens[0],aliases:tokens.slice(1),roles,availability,replyMode,globalCooldownSeconds,userCooldownSeconds};
+  }
+  function validateCommandName(d,trigger,aliases,exclude){
+    const names=[trigger,...aliases];if(!trigger||aliases.length>10||names.some(n=>!n)||new Set(names).size!==names.length)throw Error('Érvényes, különböző ASCII parancsnév és legfeljebb 10 alias szükséges.');
+    if(d.commands.some(c=>c.id!==exclude&&commandTokens(c,d.prefix)?.some(n=>names.includes(n)))||d.viewerRewards?.enabled===true&&d.prefix==='!'&&names.some(n=>['pont','jutalmak','bevalt'].includes(n)))throw Error('A parancsnév vagy alias már foglalt.');
+  }
+  function clearEdit(){editing=null;$('tenant-command-form').reset();for(const id of commandRoleInputs)$(id).checked=false;$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';$('tenant-command-policy').open=false;$('tenant-command-variable-note').textContent='';}
+  function remove(kind,id){if(!window.confirm('Eltávolítod a tételt a piszkozatból? A mentett és éles kiadás ettől még nem változik.'))return;if(kind==='commands'&&editing?.id===id)clearEdit();if(kind==='timers'&&timerEdit?.id===id)clearTimerEdit();mutate(kind,id,(rows,i)=>rows.splice(i,1));}
+  function commandCurrent(id){const d=readDraft();if(!uniqueCommands(d))throw Error('A parancslista nem ellenőrizhető.');const c=d.commands.find(x=>x.id===id),projection=simpleCommand(c,d.prefix);if(!projection)throw Error('Ezt a haladó parancsot a teljes JSON-konfigurációban szerkeszd.');return {d,c,projection};}
+  function editCommand(id){
+    const {d,c,projection:p}=commandCurrent(id);editing={id,snapshot:format(c),prefix:d.prefix};
+    $('tenant-command-form-title').textContent='Szöveges parancs szerkesztése';$('tenant-command-trigger').value=p.trigger;$('tenant-command-template').value=c.template;$('tenant-command-aliases').value=p.aliases.join(', ');
+    $('tenant-command-availability').value=p.availability;$('tenant-command-reply-mode').value=p.replyMode;$('tenant-command-global-cooldown').value=String(p.globalCooldownSeconds);$('tenant-command-user-cooldown').value=String(p.userCooldownSeconds);
+    for(const kind of commandRoleKinds)for(const role of Object.keys(commandRoleNames))$('tenant-command-role-'+kind+'-'+role).checked=p.roles[kind].includes(role);
+    $('tenant-command-owner-bypass').value=String(p.roles.ownerBypass);$('tenant-add-command').textContent='Módosítás a piszkozatban';$('tenant-cancel-command').hidden=false;$('tenant-command-trigger').focus();
+    drawVariableNote('command');
+  }
+  function duplicateCommand(id){
+    const {d,c,projection}=commandCurrent(id);if(d.commands.length>=200)throw Error('A parancsok száma elérte a megengedett korlátot.');
+    const occupied=new Set(d.commands.flatMap(item=>commandTokens(item,d.prefix)));
+    let trigger=null;
+    for(let i=1;i<=200;i++){const suffix=i===1?'-masolat':'-masolat-'+i,candidate=projection.trigger.slice(0,32-suffix.length)+suffix;if(!occupied.has(candidate)){trigger=candidate;break;}}
+    if(!trigger)throw Error('Nem található szabad másolatnév.');
+    const newId=crypto.randomUUID();if(d.commands.some(item=>item.id===newId)||d.flows?.some(f=>'flow:'+f?.id===newId))throw Error('Az új azonosító ütközik. Próbáld újra.');
+    d.commands.push({...c,id:newId,trigger,aliases:[],enabled:false});updateDraft(d);notice('Letiltott parancsmásolat a helyi piszkozatban, új névvel és aliasok nélkül. Az éles kiadás változatlan.');
+  }
+  function drawVariableNote(kind){
+    const name=$('tenant-'+kind+'-variable').value;
+    $('tenant-'+kind+'-variable-note').textContent=streamVariable(name)?'Friss, igazolt élő adás nélkül nincs ilyen válasz.':name==='points.balance'?'Engedélyezett pontszerzés és elérhető saját egyenleg szükséges. A válasz nyilvános chatben jelenhet meg.':name==='schedule.next'?'A tényleges Twitch-menetrendet a futtatás ellenőrzi.':name==='command.count'?'Csak az aktív kiadás 48 órán belüli igazolt küldései; nem teljes élettartam.':name==='random.choice'?'A néző 2–10 különböző lehetőséget ad meg, | jellel elválasztva.':'Az adatot a külön aktivált futtatás ellenőrzi; ez csak helyi piszkozat.';
+  }
+  function insertVariable(kind){
+    if(busy||!loaded||!(kind==='command'?commandEditable:timerEditable))return;
+    const name=$('tenant-'+kind+'-variable').value,field=$('tenant-'+kind+(kind==='command'?'-template':'-message')),allowed=kind==='command'?knownCommandVariables:timerVariables;
+    if(!allowed.has(name))return;
+    if(streamVariable(name)&&(kind==='timer'?$('tenant-timer-live').value==='offline-only':$('tenant-command-availability').value==='offline')){notice('Adásváltozó nem használható offline-only feltétellel.',true);return;}
+    const start=Number.isInteger(field.selectionStart)?field.selectionStart:field.value.length,end=Number.isInteger(field.selectionEnd)?field.selectionEnd:start;
+    const token='{{'+name+'}}',next=field.value.slice(0,start)+token+field.value.slice(end);
+    if(next.length>(kind==='command'?2000:500)){notice('A válaszszöveg elérte a szerkesztési korlátot.',true);return;}
+    field.value=next;field.focus();field.setSelectionRange?.(start+token.length,start+token.length);drawVariableNote(kind);
+  }
   const exactKeys=(value,required,allowed=required)=>value&&typeof value==='object'&&!Array.isArray(value)&&required.every(k=>Object.hasOwn(value,k))&&Object.keys(value).every(k=>allowed.includes(k));
   const validFlowId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,123}$/.test(id);
   function keywordValue(raw){
@@ -337,20 +434,9 @@
   const validTimerId=id=>typeof id==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(id);
   function uniqueTimers(d){return d.timers.length<=30&&d.timers.every(t=>t&&validTimerId(t.id)&&typeof t.enabled==='boolean')&&new Set(d.timers.map(t=>t.id)).size===d.timers.length;}
   function timerMessage(raw,live){
-    if(typeof raw!=='string'||raw.length>2000||/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(raw))return null;
-    const value=raw.normalize('NFC').trim();if(!value||value.length>500||value.startsWith('/'))return null;
-    // Match only the three stream variables admitted by the managed timer
-    // renderer. No viewer placeholders, actions or arbitrary expressions.
-    let count=0,pos=0;
-    while(pos<value.length){
-      const start=value.indexOf('{{',pos),stray=value.indexOf('}}',pos);
-      if(stray!==-1&&(start===-1||stray<start))return null;
-      if(start===-1)break;
-      const end=value.indexOf('}}',start+2);
-      if(end===-1||!['stream.game','stream.uptime','stream.uptime_human'].includes(value.slice(start+2,end).trim())||++count>24||live==='offline-only')return null;
-      pos=end+2;
-    }
-    return value;
+    if(typeof raw!=='string'||raw.length>2000||templateControl.test(raw))return null;
+    const value=raw.normalize('NFC').trim(),names=templateNames(value,timerVariables);
+    return value.length<=500&&names&&!(live==='offline-only'&&names.some(streamVariable))?value:null;
   }
   // The exact interval/text projection edits only 3 fields; the original
   // schedule anchor, rotation identity/weight/mode and advanced guards remain.
@@ -361,7 +447,7 @@
     if(!exactKeys(r,['mode','items'])||!['sequential','random','weighted'].includes(r.mode)||!Array.isArray(r.items)||r.items.length!==1||!exactKeys(item,['id','kind','value'],['id','kind','value','weight'])||!validTimerId(item.id)||item.kind!=='text'||!timerMessage(item.value,live)||!Number.isInteger(item.weight??1)||(item.weight??1)<1||(item.weight??1)>100||r.mode!=='weighted'&&(item.weight??1)!==1)return null;
     return {minutes:s.intervalSeconds/60,message:item.value,live};
   }
-  function clearTimerEdit(){timerEdit=null;$('tenant-timer-form').reset();$('tenant-timer-form-title').textContent='Új ismétlődő szöveges időzítő';$('tenant-add-timer').textContent='Időzítő a piszkozathoz';$('tenant-cancel-timer').hidden=true;}
+  function clearTimerEdit(){timerEdit=null;$('tenant-timer-form').reset();$('tenant-timer-form-title').textContent='Új ismétlődő szöveges időzítő';$('tenant-add-timer').textContent='Időzítő a piszkozathoz';$('tenant-cancel-timer').hidden=true;$('tenant-timer-variable-note').textContent='';}
   function timerCurrent(id){
     const d=readDraft();if(!uniqueTimers(d))throw Error('Az időzítőlista nem ellenőrizhető.');
     const timer=d.timers.find(t=>t.id===id),projection=simpleTimer(timer);if(!projection)throw Error('A haladó időzítő a teljes JSON-konfigurációban szerkeszthető.');
@@ -380,12 +466,22 @@
     updateDraft(d);notice('Letiltott időzítőmásolat a helyi piszkozatban. A mentett és éles kiadás változatlan.');
   }
   function renderCommands(d){
-    const list=$('tenant-command-list');list.replaceChildren();let shown=0;
-    for(const c of d.commands.slice(0,200)){
-      if(!c||typeof c.id!=='string'||typeof c.trigger!=='string'||!matches('command',c,[c.id,c.trigger,d.prefix+c.trigger,c.template,...(Array.isArray(c.aliases)?c.aliases:[])]))continue;
-      shown++;const card=element('article');card.className='bot-card';const actions=element('div');actions.className='bot-actions';
-      actions.append(button('Szerkesztés',()=>editCommand(c.id)),button(c.enabled?'Letiltás a piszkozatban':'Engedélyezés a piszkozatban',()=>mutate('commands',c.id,(rows,i)=>{rows[i].enabled=!rows[i].enabled;})),button('Eltávolítás',()=>remove('commands',c.id)));
-      card.append(element('strong',d.prefix+c.trigger+(c.enabled?'':' · letiltva')),element('p',typeof c.template==='string'?c.template:'Haladó művelet'),actions);list.append(card);
+    const list=$('tenant-command-list');list.replaceChildren();let shown=0;commandEditable=uniqueCommands(d);
+    if(!commandEditable){$('tenant-command-count').textContent='';list.textContent='A parancslista vagy az aliasok nem ellenőrizhetők. Javítsd a teljes JSON-konfigurációt.';clearEdit();return;}
+    if(editing&&(editing.prefix!==d.prefix||!d.commands.some(c=>c.id===editing.id&&format(c)===editing.snapshot)))clearEdit();
+    for(const c of d.commands){
+      if(!matches('command',c,[c.id,c.trigger,d.prefix+c.trigger,c.template,c.category,...(c.aliases??[]),...(Array.isArray(c.tags)?c.tags:[])]))continue;
+      shown++;const card=element('article');card.className='bot-card';const actions=element('div');actions.className='bot-actions';const p=simpleCommand(c,d.prefix);
+      if(p)actions.append(button('Szerkesztés',()=>editCommand(c.id)),button('Másolás letiltva',()=>duplicateCommand(c.id)));
+      actions.append(button(c.enabled?'Letiltás a piszkozatban':'Engedélyezés a piszkozatban',()=>mutate('commands',c.id,(rows,i)=>{rows[i].enabled=!rows[i].enabled;})),button('Eltávolítás',()=>remove('commands',c.id)));
+      card.append(element('strong',d.prefix+c.trigger+(c.enabled?'':' · letiltva')),element('p',typeof c.template==='string'?c.template:'Haladó művelet'));
+      if(p){
+        if(p.aliases.length)card.append(element('p','Aliasok: '+p.aliases.map(a=>d.prefix+a).join(', ')));
+        card.append(element('p',commandAvailability[p.availability]+' · '+(p.replyMode==='reply'?'Válasz az eredeti üzenetre':'Chatüzenet')+' · '+p.globalCooldownSeconds+' mp / nézőnként '+p.userCooldownSeconds+' mp'));
+        for(const [key,label] of [['anyOf','Legalább egy'],['allOf','Mind'],['noneOf','Kizárva']])if(p.roles[key].length)card.append(element('p',label+': '+p.roles[key].map(r=>commandRoleNames[r]).join(', ')));
+        if(p.roles.ownerBypass)card.append(element('p','Kifejezett csatornatulajdonosi szerepkör-kivétel'));
+      }else card.append(element('p','Haladó parancs · csak a teljes JSON-konfigurációban szerkeszthető.'));
+      card.append(actions);list.append(card);
     }
     showCount('command',shown,d.commands.length,'Még nincs parancs.');
   }
@@ -406,7 +502,7 @@
     showCount('timer',shown,d.timers.length,'Még nincs időzítő.');
   }
   function render(){
-    let d;try{d=readDraft();}catch(e){for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=false;clearTimerEdit();clearModEdit();return;}
+    let d;try{d=readDraft();}catch(e){for(const kind of ['command','timer','faq']){$('tenant-'+kind+'-list').textContent=e.message;$('tenant-'+kind+'-count').textContent='';}$('tenant-loyalty-summary').textContent=e.message;$('tenant-mod-list').replaceChildren();$('tenant-mod-summary').textContent=e.message;$('tenant-mod-allow-users').value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;clearEdit();clearTimerEdit();clearModEdit();return;}
     renderFaq(d);renderLoyalty(d);renderModeration(d);renderCommands(d);renderTimers(d);$('tenant-prefix').value=d.prefix;
   }
   function renderConnection(){
@@ -421,7 +517,7 @@
   // private projections (including local form copies) rather than leaving a
   // revoked admin with a stale, apparently usable editor.
   function invalidateWorkspace(){
-    loaded=false;state=null;revision=0;snapshot='';editor.value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=false;
+    loaded=false;state=null;revision=0;snapshot='';editor.value='';faqEditable=loyaltyEditable=modEditable=modSwitchAllowed=timerEditable=commandEditable=false;
     clearSearch();clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();$('tenant-mod-allow-form').reset();$('tenant-loyalty-form').reset();
     $('tenant-prefix').value='';$('tenant-sim-message').value='';$('tenant-sim-result').textContent='Nincs igazolt szimuláció.';
     for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list','tenant-mod-list'])$(id).replaceChildren();
@@ -447,14 +543,38 @@
   $('tenant-verify').addEventListener('click',async()=>{if(busy||!loaded||state?.managedBot?.code!=='verification_required'||!window.confirm('Kéred a saját csatornád és a közös bot Twitch-engedélyeinek ellenőrzését?'))return;busy=true;sync();try{const r=await api('managed-bot-verify',{confirm:true});state={...state,managedBot:r};renderConnection();notice(Object.hasOwn(codes,r?.code)?codes[r.code]:'Az engedélyállapot nem igazolható.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
   editor.addEventListener('input',()=>{clearEdit();clearFaqEdit();clearTimerEdit();clearModEdit();render();sync();});
   $('tenant-prefix').addEventListener('change',()=>{if(busy||!loaded)return;try{const d=readDraft();d.prefix=$('tenant-prefix').value;updateDraft(d);}catch(e){notice(e.message,true);}});
-  $('tenant-command-form').addEventListener('submit',e=>{e.preventDefault();if(busy||!loaded)return;try{const d=readDraft(),trigger=$('tenant-command-trigger').value.trim(),template=$('tenant-command-template').value;if(editing){const c=d.commands.find(x=>x?.id===editing);if(!c||typeof c.template!=='string'||c.actionRef)throw Error('A tétel megváltozott.');c.trigger=trigger;c.template=template;}else{if(d.commands.length>=200)throw Error('A parancsok száma elérte a megengedett korlátot.');d.commands.push({id:crypto.randomUUID(),trigger,template,enabled:true,globalCooldownSeconds:30,userCooldownSeconds:30});}clearEdit();updateDraft(d);notice('Parancs a helyi piszkozatban. A mentés és az aktiválás külön lépés.');}catch(e){notice(e.message,true);}});
+  $('tenant-command-form').addEventListener('submit',e=>{
+    e.preventDefault();if(busy||!loaded||!commandEditable)return;
+    try{
+      const d=readDraft();if(!uniqueCommands(d))throw Error('A parancslista nem ellenőrizhető.');
+      const trigger=commandToken($('tenant-command-trigger').value,d.prefix),aliases=$('tenant-command-aliases').value.split(',').map(s=>s.trim()).filter(Boolean).map(s=>commandToken(s,d.prefix)),template=$('tenant-command-template').value.normalize('NFC'),names=templateNames(template,knownCommandVariables);
+      const availability=$('tenant-command-availability').value,replyMode=$('tenant-command-reply-mode').value,globalRaw=$('tenant-command-global-cooldown').value,userRaw=$('tenant-command-user-cooldown').value,globalCooldownSeconds=Number(globalRaw),userCooldownSeconds=Number(userRaw);
+      validateCommandName(d,trigger,aliases,editing?.id);
+      if(!names||template.length>2000||availability==='offline'&&names.some(streamVariable))throw Error('Érvénytelen sablon vagy nem megfelelő adásfeltétel. Csak az engedélyezett változók használhatók; az állandó szöveg legfeljebb 500 karakter.');
+      if(!Object.hasOwn(commandAvailability,availability)||!['chat','reply'].includes(replyMode)||![globalRaw,userRaw].every(v=>/^\d+$/.test(v))||![globalCooldownSeconds,userCooldownSeconds].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=86400))throw Error('Érvényes válaszmód, adásfeltétel és 0–86400 egész mp szükséges.');
+      const existing=editing?d.commands.find(c=>c.id===editing.id):null;
+      if(editing&&(!simpleCommand(existing,d.prefix)||editing.prefix!==d.prefix||format(existing)!==editing.snapshot))throw Error('A szerkesztett parancs időközben változott.');
+      const roleSelection={ownerBypass:$('tenant-command-owner-bypass').value==='true'},original=commandRolePolicy(existing?.roles);
+      if(!['true','false'].includes($('tenant-command-owner-bypass').value))throw Error('Érvénytelen szerepkör-kivétel.');
+      for(const kind of commandRoleKinds)roleSelection[kind]=[...new Set([...original[kind],...Object.keys(commandRoleNames)])].filter(role=>$('tenant-command-role-'+kind+'-'+role).checked===true);
+      const roles=commandRolePolicy(roleSelection);if(!roles)throw Error('Ellentmondó szerepkörfeltételek. Ellenőrizd a kötelező és kizáró szerepeket.');
+      const fields={trigger,aliases,template,availability,replyMode,globalCooldownSeconds,userCooldownSeconds,roles};
+      if(existing)Object.assign(existing,fields);
+      else{if(d.commands.length>=200)throw Error('A parancsok száma elérte a megengedett korlátot.');const id=crypto.randomUUID();if(d.commands.some(c=>c.id===id))throw Error('Az új azonosító ütközik. Próbáld újra.');d.commands.push({id,...fields,enabled:true});}
+      clearEdit();updateDraft(d);notice('Parancs a helyi piszkozatban. A mentés és az aktiválás külön lépés.');
+    }catch(e){notice(e.message,true);}
+  });
+  for(const kind of ['command','timer']){
+    $('tenant-'+kind+'-variable').addEventListener('change',()=>drawVariableNote(kind));
+    $('tenant-'+kind+'-insert-variable').addEventListener('click',()=>insertVariable(kind));
+  }
   $('tenant-cancel-command').addEventListener('click',clearEdit);
   $('tenant-cancel-timer').addEventListener('click',clearTimerEdit);
   $('tenant-timer-form').addEventListener('submit',e=>{
     e.preventDefault();if(busy||!loaded||!timerEditable)return;
     try{
       const d=readDraft(),minutes=Number($('tenant-timer-minutes').value),live=$('tenant-timer-live').value,message=timerMessage($('tenant-timer-message').value,live);
-      if(!uniqueTimers(d)||!Number.isInteger(minutes)||minutes<1||minutes>10080||!Object.hasOwn(timerLiveLabels,live)||!message)throw Error('Érvényes, egyetlen sorból álló üzenet és 1–10080 egész perc szükséges. Csak támogatott adásváltozók használhatók; slash-parancsok nem.');
+      if(!uniqueTimers(d)||!Number.isInteger(minutes)||minutes<1||minutes>10080||!Object.hasOwn(timerLiveLabels,live)||!message)throw Error('Érvényes, egyetlen sorból álló üzenet és 1–10080 egész perc szükséges. Csak támogatott csatorna-, webhely-, menetrend- és adásváltozók használhatók; slash-parancsok nem.');
       if(timerEdit){
         const current=d.timers.find(t=>t.id===timerEdit.id);
         if(!simpleTimer(current)||format(current)!==timerEdit.snapshot)throw Error('A szerkesztett időzítő időközben változott.');
@@ -536,9 +656,39 @@
     const id=$('tenant-points-user').value;
     if(!/^[1-9]\d{0,31}$/.test(id)){clearPoints('Pontos, pozitív Twitch-felhasználóazonosító szükséges.');return;}
     busy=true;sync();clearPoints('A saját munkaterület pontnaplójának lekérése…');
-    try{const data=await api('managed-points-read',{userId:id});if($('tenant-points-user').value===id)showPoints(data);}
+    try{const data=await api('managed-points-read',{userId:id});if($('tenant-points-user').value===id){showPoints(data);pointsAdjustLocked=false;}}
     catch(e){clearPoints('A pontnapló nem érhető el. Ellenőrizd a jogosultságot és próbáld később újra.');}
     finally{busy=false;sync();}
+  });
+  $('tenant-points-rank').addEventListener('click',async()=>{
+    if(busy||!loaded||state?.managedPointsReadAvailable!==true)return;
+    busy=true;sync();clearPoints('A saját ranglista lekérése…');
+    try{
+      const data=await api('points-leaderboard',{});
+      if(data?.scope!=='site-community-virtual-ledger'||data.pointsKind!=='sanci_virtual'||typeof data.hasMore!=='boolean'||!Array.isArray(data.entries)||data.entries.length>50||data.hasMore&&data.entries.length!==50||
+        !data.entries.every(r=>r&&/^[1-9]\d{0,31}$/.test(r.user_id)&&Number.isSafeInteger(r.balance)&&r.balance>0&&r.balance<=1000000))throw Error('A ranglista nem ellenőrizhető.');
+      const card=element('article');card.className='bot-card';
+      card.append(element('strong','Saját virtuális pontok ranglistája'));
+      data.entries.forEach((r,i)=>card.append(element('p',(i+1)+'. · Twitch ID: '+r.user_id+' · '+r.balance+' pont')));
+      clearPoints(data.entries.length?(data.hasMore?'Az első 50 egyenleg.':'A pozitív egyenlegek rangsora.'):'Nincs pozitív egyenleg.');if(data.entries.length)$('tenant-points-results').append(card);
+    }catch{clearPoints('A ranglista nem érhető el.');}finally{busy=false;sync();}
+  });
+  $('tenant-points-adjust').addEventListener('click',async()=>{
+    if(busy||!loaded||state?.managedPointsReadAvailable!==true||pointsAdjustLocked)return;
+    const userId=$('tenant-points-user').value,delta=Number($('tenant-points-delta').value),reason=$('tenant-points-reason').value.trim();
+    if(!/^[1-9]\d{0,31}$/.test(userId)||!Number.isSafeInteger(delta)||!delta||Math.abs(delta)>1000000||!reason||[...reason].length>256||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(reason)){clearPoints('Érvényes Twitch-azonosító, egész pontváltozás és rövid indok szükséges.');return;}
+    if(!window.confirm('Saját virtuális pontok módosítása (nem Twitch csatornapont): '+userId+' · '+(delta>0?'+':'')+delta+' pont. Indok: '+reason))return;
+    busy=true;sync();clearPoints('A pontkorrekció eredményének ellenőrzése…');
+    try{
+      const data=await api('points-adjust',{userId,delta,reason,sourceId:crypto.randomUUID(),confirm:true}),e=data?.entry;
+      if(!['applied','duplicate'].includes(data?.status)||data?.pointsKind!=='sanci_virtual'||e?.kind!=='adjust'||e.delta!==delta||!Number.isSafeInteger(e.balance_after)||e.balance_after<0||e.balance_after>1000000||!Number.isSafeInteger(e.created_at_ms)||e.created_at_ms<0)throw Error('A korrekció eredménye nem ellenőrizhető.');
+      if($('tenant-points-user').value!==userId)return;
+      clearPoints('A naplózott korrekció egyenlege: '+e.balance_after+' virtuális pont. Friss egyenlegért kérd le a pontnaplót.');
+      $('tenant-points-delta').value='';$('tenant-points-reason').value='';
+    }catch{
+      pointsAdjustLocked=true;
+      clearPoints('A korrekció eredménye nem igazolt. Újabb módosítás előtt kérd le az egyenleget; nincs automatikus ismétlés.');
+    }finally{busy=false;sync();}
   });
   // A cached document can outlive the session/account that rendered it. Hide
   // the entire private workspace (including auxiliary runtime/health panels)

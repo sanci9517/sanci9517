@@ -5,12 +5,12 @@ import {readChatbotHealth} from "../../core/chatbot-health";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
 import {ok,error,json} from "../../core/response";
-import {compileDraft,emptyDraft,readWorkspace,saveDraft,simulateDraft,syntheticIdentity,readManagedConfigDiff,restoreManagedCommandsToDraft,validManagedRestoreSelection,validManagedPointsViewerId,managedPointsReadAvailable,readManagedPointsAccount} from "../../core/chatbot-workspace";
+import {compileDraft,emptyDraft,readWorkspace,saveDraft,simulateDraft,syntheticIdentity,readManagedConfigDiff,restoreManagedCommandsToDraft,validManagedRestoreSelection,validManagedPointsViewerId,managedPointsReadAvailable,readManagedPointsAccount,readManagedPointsLeaderboard,adjustManagedPointsAccount} from "../../core/chatbot-workspace";
 import {createTwitchBotAuthorizationUrl,ensureValidTwitchBotConnection,createTwitchBotChatSubscription,readTwitchBotChatSubscription,deleteTwitchBotChatSubscription,revokeTwitchBotConnection,getTwitchBotModerationToken,TWITCH_BOT_MODERATION_SCOPES,TWITCH_BOT_OAUTH_CALLBACK_PATH,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "../../core/twitch-chatbot-oauth";
 import {verifyChatbotModeratorRole} from "../../core/chatbot-moderation-dispatch";
 import {getCanonicalSiteContext} from "../../core/site-context";
 import {resolveRequestSite,resolvedRequestSite} from "../../core/site-domain";
-import {managedLifecycleActor,managedLifecycleReadAllowed,type ManagedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
+import {managedLifecycleActor,managedLifecycleReadAllowed,managedLifecycleRequestFence,type ManagedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
 import {managedTenantOAuthRedirectConfigured,managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,readChatbotProviderEvents,subscribeChatbotProviderEvent,reconcileChatbotProviderEvent,unsubscribeChatbotProviderEvent} from "../../core/chatbot-provider-events";
 import {compileChatbotFlow} from "../../core/chatbot-flows";
@@ -55,7 +55,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
  // Reject legacy/private activation, credentials, overlays and reward writes
  // before loading their data, even if a future Worker caller misroutes them.
  if(secondary){
-  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read"].includes(action)&&request.method==="POST";
+  const allowed=["status","health","managed-config-diff"].includes(action)?request.method==="GET":["save","simulate","managed-bot-verify","restore-managed-commands","managed-points-read","points-adjust","points-leaderboard"].includes(action)&&request.method==="POST";
   if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
   try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
@@ -75,6 +75,27 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const id=await readManagedPointsBody(request);if(!id)return error("INVALID_VIEWER_OR_ORIGIN",400);
    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
    return await protectedOk(await readManagedPointsAccount(env,siteId,id,proof!));
+  }
+
+  if((action==="points-adjust"||action==="points-leaderboard")&&(secondary||managedPointsReadAvailable(env,siteId))){
+   const url=new URL(request.url);
+   if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search||!managedPointsReadAvailable(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
+   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
+   const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
+   const raw=await readBoundedManagedJson(request,2048);
+   if(raw===null)return error("INVALID_ORIGIN_OR_JSON",400);
+   if(action==="points-leaderboard"){
+    if(!/^\s*\{\s*\}\s*$/u.test(raw))return error("INVALID_REQUEST",400);
+    return await protectedOk(await readManagedPointsLeaderboard(env,siteId,proof!));
+   }
+   // Match the exact existing first-site client contract. Disallow duplicate
+   // fields, caller-owned actor/site, noninteger deltas and unconfirmed writes.
+   const match=/^\s*\{\s*"userId"\s*:\s*"([1-9]\d{0,31})"\s*,\s*"delta"\s*:\s*(-?[1-9]\d{0,6})\s*,\s*"reason"\s*:\s*("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")\s*,\s*"sourceId"\s*:\s*"([A-Za-z0-9][A-Za-z0-9_.:-]{0,127})"\s*,\s*"confirm"\s*:\s*true\s*\}\s*$/u.exec(raw);
+   if(!match)return error("INVALID_ADJUSTMENT",400);
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   const result=await adjustManagedPointsAccount(env,siteId,proof!,{userId:match[1],delta:Number(match[2]),reason:JSON.parse(match[3]),sourceId:match[4]});
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return result.status==="blocked"?error(result.reason,result.reason==="INVALID_INPUT"?400:409):await protectedOk(result);
   }
   if(action==="managed-config-diff"||action==="restore-managed-commands"){
    const url=new URL(request.url),compare=action==="managed-config-diff";
@@ -146,7 +167,9 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const account={siteId,platform:"twitch" as const,userId:body.userId};
    if(action==="points-read")return await protectedOk({balance:await readChatbotPoints(env.DB,account),history:await readChatbotPointsHistory(env.DB,account,{limit:30}),level:await readChatbotLoyaltyLevel(env.DB,account),pointsKind:"sanci_virtual"});
    if(body.confirm!==true||typeof body.delta!=="number"||typeof body.reason!=="string"||typeof body.sourceId!=="string")return error("INVALID_ADJUSTMENT",400);
-   const result=await adjustChatbotPoints(env.DB,account,{sourceId:body.sourceId,delta:body.delta,actorId:user.id,reason:body.reason,nowMs:Date.now()});
+   const at=Date.now(),fence=managedLifecycleRequestFence(env,siteId,proof!,at);
+   const result=await adjustChatbotPoints(env.DB,account,{sourceId:body.sourceId,delta:body.delta,actorId:user.id,reason:body.reason,nowMs:at},{sql:fence.sql,args:fence.values});
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
    return result.status==="blocked"?error(result.reason,409):await protectedOk(result);
   }
   if(action==="overlay-settings"){

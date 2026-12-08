@@ -36,6 +36,15 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
      assert.equal(method,'POST');assert.equal(url.search,'');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{userId:'12345'});
      return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false}}});
     }
+    if(action==='points-leaderboard'){
+     assert.equal(method,'POST');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{});
+     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points}],hasMore:false}}});
+    }
+    if(action==='points-adjust'){
+     const body=route.request().postDataJSON();assert.equal(method,'POST');assert.equal(state.pointsReady,true);assert.deepEqual(Object.keys(body),['userId','delta','reason','sourceId','confirm']);
+     assert.equal(body.userId,'12345');assert.equal(body.confirm,true);assert.equal(body.delta,5);assert.equal(body.reason,'Helyi korrekció');assert.match(body.sourceId,/^[0-9a-f-]{36}$/u);
+     state.points+=body.delta;return route.fulfill({status:200,json:{ok:true,data:{status:'applied',pointsKind:'sanci_virtual',entry:{kind:'adjust',delta:body.delta,balance_after:state.points,created_at_ms:1796550000000}}}});
+    }
     if(action==='simulate'){const message=state.draft.commands.at(-1).template;if(state.holdSimulation)await state.holdSimulation;return route.fulfill({status:200,json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message}}}}});}
     return route.fulfill({status:404});
    }
@@ -53,6 +62,16 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('a[href^="/admin/integrations"]').count(),0);
  await pageA.locator('#tenant-command-trigger').fill('szia');await pageA.locator('#tenant-command-template').fill('A new response');await pageA.locator('#tenant-add-command').click();
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='true'&&document.getElementById('managed-command-activate').disabled);
+ // Edit the new command without touching the other tenant's colliding hello.
+ const newCommand=pageA.locator('#tenant-command-list article').last();await newCommand.getByRole('button',{name:'Szerkesztés',exact:true}).click();
+ await pageA.locator('#tenant-command-policy summary').click();await pageA.locator('#tenant-command-aliases').fill('szalut, SZERVUSZ');
+ await pageA.locator('#tenant-command-availability').selectOption('live');await pageA.locator('#tenant-command-reply-mode').selectOption('reply');await pageA.locator('#tenant-command-global-cooldown').fill('45');await pageA.locator('#tenant-command-user-cooldown').fill('90');
+ await pageA.locator('#tenant-command-role-anyOf-vip').check();await pageA.locator('#tenant-command-role-noneOf-founder').check();
+ await pageA.locator('#tenant-command-template').fill('A new response ');await pageA.locator('#tenant-command-variable').selectOption('user.display_name');await pageA.locator('#tenant-command-insert-variable').click();await pageA.locator('#tenant-add-command').click();
+ assert.match(await newCommand.textContent(),/A new response.*user.display_name.*szalut.*szervusz.*Csak élő adásban.*45 mp.*90 mp.*VIP.*Alapító/);
+ await newCommand.getByRole('button',{name:'Másolás letiltva',exact:true}).click();await pageA.locator('#tenant-command-filter').selectOption('disabled');assert.equal(await pageA.locator('#tenant-command-list article').count(),1);assert.match(await pageA.locator('#tenant-command-list article').textContent(),/szia-masolat/);
+ assert.doesNotMatch(await pageA.locator('#tenant-command-list article').textContent(),/Aliasok:/);await pageA.locator('#tenant-command-list article').getByRole('button',{name:'Eltávolítás',exact:true}).click();await pageA.locator('#tenant-command-filter').selectOption('all');assert.equal(a.draft.commands.length,1);assert.equal(b.draft.commands.length,1);
+
  await pageA.locator('#tenant-timer-message').fill('Timer A');await pageA.locator('#tenant-add-timer').click();
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
  const timerCard=pageA.locator('#tenant-timer-list article').first();
@@ -143,12 +162,16 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
   assert.match(await page.locator('#tenant-points-results').textContent(),/Jóváírás/);
  }
  assert.doesNotMatch(await pageA.locator('#tenant-points-summary').textContent(),/43 virtuális/);assert.doesNotMatch(await pageB.locator('#tenant-points-summary').textContent(),/20 virtuális/);
+ await pageA.locator('#tenant-points-rank').click();await pageA.getByText('1. · Twitch ID: 12345 · 20 pont').waitFor();
+ await pageA.locator('#tenant-points-delta').fill('5');await pageA.locator('#tenant-points-reason').fill('Helyi korrekció');await pageA.locator('#tenant-points-adjust').click();
+ await pageA.getByText('A naplózott korrekció egyenlege: 25 virtuális pont. Friss egyenlegért kérd le a pontnaplót.').waitFor();
+ assert.equal(a.points,25);assert.equal(b.points,43);assert.equal(await pageA.locator('#tenant-points-reason').inputValue(),'');
  await pageA.locator('#tenant-points-user').fill('99999');assert.equal(await pageA.locator('#tenant-points-results').textContent(),'');
  await pageA.locator('#tenant-points-clear').click();assert.equal(await pageA.locator('#tenant-points-user').inputValue(),'');
  // The readiness flag must hide the capability and clear selected private data on reload.
  b.pointsReady=false;await pageB.locator('#reload').click();await pageB.getByText('A saját pontnapló lekérése még nem érhető el.').waitFor();
  assert.equal(await pageB.locator('#tenant-points-form').isVisible(),false);assert.equal(await pageB.locator('#tenant-points-results').textContent(),'');assert.equal(await pageB.locator('#tenant-points-user').inputValue(),'');
- assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands'],[a.host,'managed-points-read'],[b.host,'managed-points-read']]);
+ assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands'],[a.host,'managed-points-read'],[b.host,'managed-points-read'],[a.host,'points-leaderboard'],[a.host,'points-adjust']]);
  // A revoked site can no longer display the old draft, including newly
  // added FAQ and loyalty forms; the other tenant's workspace stays usable.
  a.revoked=true;await pageA.locator('#reload').click();await pageA.getByText('Nincs ellenőrzött mentett állapot.').waitFor();
@@ -209,20 +232,29 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
   for(const match of html.matchAll(/<form\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gu)){
    const form=$(match[1]),ids=[...match[2].matchAll(/\bid="([^"]+)"/gu)].map(x=>x[1]);form.reset=()=>{for(const id of ids){const n=$(id);if(['input','textarea','select'].includes(n.tag))n.value=n.defaultValue;}};
   }
-  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0};
+  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0,points:siteId==='site-a'?20:43,confirm:true};
+  Object.assign(state.draft.commands[0],{category:'Private group '+siteId,tags:['test','private'],locale:'hu-HU',aliases:['greeting'],roles:{anyOf:['subscriber','vip'],allOf:[],noneOf:['founder'],ownerBypass:false},globalCooldownSeconds:8,userCooldownSeconds:13,availability:'always',replyMode:'chat',pointsCost:0,actionRef:null});
+
   const interval={id:'shared-timer-id',revision:1,enabled:true,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.UTC(2025,0,1),intervalSeconds:900},startAt:Date.UTC(2025,0,1),endAt:Date.UTC(2029,0,1),livePolicy:'live-only',channelId:null,gameIds:['123'],quietHours:{startMinute:60,endMinute:420},activity:{windowSeconds:180,minMessages:4,minContributors:2},cooldownSeconds:60,maxLatenessSeconds:90,priority:17,rotation:{mode:'weighted',items:[{id:'shared-item-id',kind:'text',value:siteId+' timer',weight:7}]}};
   const calendar={...interval,id:'advanced-timer-id',schedule:{kind:'weekly',weekdays:[1,5],minuteOfDay:1200},rotation:{mode:'sequential',items:[{id:'other-item-id',kind:'command',value:'colliding-logical-id',weight:1}]}};
   const seed=compileDraft({...state.draft,timers:[interval,calendar]},syntheticIdentity(siteId),1);assert.ok(seed.ok);state.draft.timers=seed.draft.timers;
 const lifecycle=new Map();let nextId=0;
   const fetch=async(path,options)=>{
-   assert.match(path,/^\/api\/admin\/chatbot\/(status|save)$/u);assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');state.calls.push(path.split('/').at(-1));
+   assert.match(path,/^\/api\/admin\/chatbot\/(status|save|managed-points-read|points-leaderboard|points-adjust)$/u);assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');state.calls.push(path.split('/').at(-1));
    const response=(status,j)=>({status,ok:status===200,json:async()=>structuredClone(j)});
    if(state.revoked)return response(403,{ok:false,error:{code:'SITE_ACCESS_DENIED'}});
-   if(path.endsWith('/status')){const captured=structuredClone(state.draft);if(state.holdStatus)await state.holdStatus;return response(200,{ok:true,data:{draftRevision:state.revision,draft:captured,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}});}
+   if(path.endsWith('/status')){const captured=structuredClone(state.draft);if(state.holdStatus)await state.holdStatus;return response(200,{ok:true,data:{draftRevision:state.revision,draft:captured,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:true}});}
+   if(path.endsWith('/points-leaderboard')){assert.deepEqual(JSON.parse(options.body),{});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',entries:[{user_id:'12345',balance:state.points}],hasMore:false}});}
+   if(path.endsWith('/managed-points-read')){assert.deepEqual(JSON.parse(options.body),{userId:'12345'});return response(200,{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:1796550000000}],hasMore:false}});}
+   if(path.endsWith('/points-adjust')){
+    const value=JSON.parse(options.body);assert.deepEqual(Object.keys(value),['userId','delta','reason','sourceId','confirm']);assert.equal(value.userId,'12345');assert.equal(value.confirm,true);assert.equal(value.reason,'Javítás');
+    if(state.adjustFail)return response(503,{ok:false,error:{code:'CHATBOT_STORAGE_UNAVAILABLE'}});
+    state.points+=value.delta;return response(200,{ok:true,data:{status:'applied',pointsKind:'sanci_virtual',entry:{kind:'adjust',delta:value.delta,balance_after:state.points,created_at_ms:1796550000000}}});
+   }
    const body=JSON.parse(options.body);assert.deepEqual(Object.keys(body),['revision','draft']);if(body.revision!==state.revision)return response(409,{ok:false,error:{code:'REVISION_CONFLICT'}});
    const compiled=compileDraft(body.draft,syntheticIdentity(siteId),state.revision+1);assert.equal(compiled.ok,true,JSON.stringify(compiled));state.draft=compiled.draft;state.revision++;return response(200,{ok:true,data:{revision:state.revision,draft:state.draft}});
   };
-  runInNewContext(source,{document:{getElementById:$,createElement:tag=>new Node(tag),querySelectorAll:()=>[],dispatchEvent(){}},window:{confirm:()=>true,addEventListener:(type,fn)=>lifecycle.set(type,fn)},location:{origin:'https://'+siteId+'.test',href:'https://'+siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){state.reloads++;}},history:{replaceState(){}},CustomEvent:class{},URL,fetch,crypto:{randomUUID:()=>`12345678-1234-4123-a123-${String(++nextId).padStart(12,'0')}`},navigator:{},console});
+  runInNewContext(source,{document:{getElementById:$,createElement:tag=>new Node(tag),querySelectorAll:()=>[],dispatchEvent(){}},window:{confirm:()=>state.confirm,addEventListener:(type,fn)=>lifecycle.set(type,fn)},location:{origin:'https://'+siteId+'.test',href:'https://'+siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){state.reloads++;}},history:{replaceState(){}},CustomEvent:class{},URL,fetch,crypto:{randomUUID:()=>`12345678-1234-4123-a123-${String(++nextId).padStart(12,'0')}`},navigator:{},console});
   const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
   const read=()=>JSON.parse($('draft').value);
   const card=i=>$('tenant-faq-list').children[i];
@@ -276,16 +308,41 @@ const lifecycle=new Map();let nextId=0;
  assert.deepEqual(duplicate,{...expected,id:duplicate.id,enabled:false,rotation:{...expected.rotation,items:[{...expected.rotation.items[0],id:duplicate.rotation.items[0].id}]}});
  await a.set('tenant-timer-filter','disabled','change');assert.equal(a.$('tenant-timer-count').textContent,'1 / 3 tétel');await a.set('tenant-timer-filter','all','change');
  await buttonAt(a,0,'Szerkesztés').fire('click');const raw=a.read();raw.timers[0].priority=38;await a.set('draft',JSON.stringify(raw,null,2),'input');assert.equal(a.$('tenant-cancel-timer').hidden,true);assert.equal(a.$('tenant-timer-message').value,'');
+ // Advanced command policy editor + duplication from the real normalized
+ // shape. Existing unrelated metadata and timer references remain exact.
+ const commandBefore=structuredClone(a.state.draft.commands[0]),bCommands=structuredClone(b.state.draft.commands),commandLocalBefore=a.$('draft').value;
+ const commandButton=(f,i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const found=walk(f.$('tenant-command-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(found,label);return found;};
+ assert.equal(commandBefore.id,bCommands[0].id);await commandButton(a,0,'Szerkesztés').fire('click');
+ assert.equal(a.$('tenant-command-aliases').value,'greeting');assert.equal(a.$('tenant-command-role-anyOf-vip').checked,true);assert.equal(a.$('tenant-command-role-noneOf-founder').checked,true);
+ await a.set('tenant-command-aliases','HELLO');await a.$('tenant-command-form').fire('submit');assert.equal(a.$('draft').value,commandLocalBefore);assert.match(a.$('status').textContent,/különböző ASCII/);
+ await a.set('tenant-command-aliases','hi, SZIA');a.$('tenant-command-role-allOf-founder').checked=true;await a.$('tenant-command-form').fire('submit');assert.equal(a.$('draft').value,commandLocalBefore);assert.match(a.$('status').textContent,/Ellentmondó/);
+ a.$('tenant-command-role-allOf-founder').checked=false;await a.set('tenant-command-template','{{unknown}}');await a.$('tenant-command-form').fire('submit');assert.equal(a.$('draft').value,commandLocalBefore);
+ await a.set('tenant-command-template','site-a reply ');await a.set('tenant-command-variable','user.display_name','change');await a.$('tenant-command-insert-variable').fire('click');assert.equal(a.$('tenant-command-template').value,'site-a reply {{user.display_name}}');
+ await a.set('tenant-command-availability','live');await a.set('tenant-command-reply-mode','reply');await a.set('tenant-command-global-cooldown','45');await a.set('tenant-command-user-cooldown','90');a.$('tenant-command-role-allOf-viewer').checked=true;
+ await a.$('tenant-command-form').fire('submit');
+ const expectedCommand={...commandBefore,aliases:['hi','szia'],template:'site-a reply {{user.display_name}}',availability:'live',replyMode:'reply',globalCooldownSeconds:45,userCooldownSeconds:90,roles:{ownerBypass:false,anyOf:['subscriber','vip'],allOf:['viewer'],noneOf:['founder']}};
+ assert.deepEqual(a.read().commands[0],expectedCommand);assert.deepEqual(a.state.draft.commands[0],commandBefore);assert.deepEqual(b.read().commands,bCommands);
+ await commandButton(a,0,'Másolás letiltva').fire('click');const commandCopy=a.read().commands[1];assert.notEqual(commandCopy.id,expectedCommand.id);assert.deepEqual(commandCopy,{...expectedCommand,id:commandCopy.id,trigger:'hello-masolat',aliases:[],enabled:false});
+ await commandButton(a,0,'Másolás letiltva').fire('click');assert.equal(a.read().commands[2].trigger,'hello-masolat-2');await commandButton(a,2,'Eltávolítás').fire('click');
+ await commandButton(a,0,'Szerkesztés').fire('click');const rawCommand=a.read();rawCommand.commands[0].category='Later category';await a.set('draft',JSON.stringify(rawCommand,null,2),'input');assert.equal(a.$('tenant-cancel-command').hidden,true);assert.equal(a.$('tenant-command-template').value,'');assert.equal(a.$('tenant-command-role-anyOf-vip').checked,false);
+ // Timer variable picker supports context-only data without a viewer.
+ await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-message','Web: ');await a.set('tenant-timer-variable','site.url','change');await a.$('tenant-timer-insert-variable').fire('click');assert.equal(a.$('tenant-timer-message').value,'Web: {{site.url}}');await a.$('tenant-timer-form').fire('submit');assert.equal(a.read().timers[0].rotation.items[0].value,'Web: {{site.url}}');
+ await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-message','A edited timer {{site.url}} {{channel.name}} {{schedule.next}}');await a.$('tenant-timer-form').fire('submit');
+ // All non-viewer tenant data is allowed offline, unlike live stream data.
+ await a.set('tenant-timer-live','offline-only');await a.set('tenant-timer-message','{{channel.name}} {{site.url}} ');await a.set('tenant-timer-variable','schedule.next','change');await a.$('tenant-timer-insert-variable').fire('click');
+ assert.equal(a.$('tenant-timer-message').value,'{{channel.name}} {{site.url}} {{schedule.next}}');await a.set('tenant-timer-variable','stream.game','change');await a.$('tenant-timer-insert-variable').fire('click');assert.doesNotMatch(a.$('tenant-timer-message').value,/stream.game/);
+ await a.$('tenant-timer-form').fire('submit');assert.equal(a.read().timers[3].livePolicy,'offline-only');await buttonAt(a,3,'Eltávolítás').fire('click');
+ assert.deepEqual(b.state.draft.commands,bCommands);assert.deepEqual(a.state.calls,callsBefore);
  const compiledTimers=compileDraft(a.read(),syntheticIdentity('site-a'),3);assert.ok(compiledTimers.ok,JSON.stringify(compiledTimers));assert.equal(compiledTimers.draft.timers[0].priority,38);assert.equal(compiledTimers.draft.timers[0].schedule.anchorAt,timerBefore.schedule.anchorAt);assert.deepEqual(compiledTimers.draft.timers[1],{...advancedTimer,revision:3});
  assert.deepEqual(b.read().timers,bTimers);assert.deepEqual(b.state.draft.timers,bTimers);assert.deepEqual(a.state.calls,callsBefore);
- await a.$('save').fire('click');assert.equal(a.state.revision,3);assert.equal(a.$('draft-indicator').dataset.dirty,'false');assert.deepEqual(a.state.draft,compiledTimers.draft);assert.deepEqual(b.state.draft.timers,bTimers);assert.equal(b.state.revision,2);
+ await a.$('save').fire('click');assert.equal(a.state.revision,3);assert.equal(a.$('draft-indicator').dataset.dirty,'false');assert.deepEqual(a.state.draft,compiledTimers.draft);assert.equal(a.state.draft.commands[0].category,'Later category');assert.deepEqual(b.state.draft.commands,bCommands);assert.deepEqual(b.state.draft.timers,bTimers);assert.equal(b.state.revision,2);
  // Preserve local timer edits through a conflict, then scrub private form/filter
  // copies from the revoked workspace (including a currently edited timer).
- await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-search','A edited timer','input');
+ await commandButton(a,0,'Szerkesztés').fire('click');await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-search','A edited timer','input');
  // Server revision conflict leaves the local draft intact but cannot overwrite
  // the later saved state. Explicit scope loss clears all private form data.
  await a.edit(1);await a.set('tenant-faq-yes-message','A stale local edit');await a.submit();const stale=a.$('draft').value;const remote=structuredClone(a.state.draft);a.state.revision=4;await a.$('save').fire('click');assert.equal(a.$('draft').value,stale);assert.deepEqual(a.state.draft,remote);assert.match(a.$('status').textContent,/időközben változott/);
- a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.equal(a.$('tenant-timer-list').children.length,0);assert.equal(a.$('tenant-timer-search').value,'');assert.equal(a.$('tenant-timer-message').value,'');assert.equal(a.$('tenant-add-timer').disabled,true);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
+ a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.equal(a.$('tenant-timer-list').children.length,0);assert.equal(a.$('tenant-timer-search').value,'');assert.equal(a.$('tenant-timer-message').value,'');assert.equal(a.$('tenant-add-timer').disabled,true);assert.equal(a.$('tenant-command-template').value,'');assert.equal(a.$('tenant-command-role-anyOf-vip').checked,false);assert.equal(a.$('tenant-command-role-anyOf-vip').disabled,true);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
  assert.deepEqual(a.state.calls,['status','save','save','save','status']);assert.deepEqual(b.state.calls,['status','save']);
  // Discard an in-flight status response after navigation, even when it
  // contained a successfully authenticated prior-session draft. No retry.
@@ -295,4 +352,12 @@ const lifecycle=new Map();let nextId=0;
  release();await pending;assert.equal(b.$('draft').value,'');assert.equal(b.$('tenant-command-list').textContent,'');assert.equal(b.$('save').disabled,true);
  b.lifecycle.get('pageshow')({persisted:true});assert.equal(b.state.reloads,1);assert.equal(b.$('main').hidden,true);
  assert.deepEqual(b.state.calls,['status','save','status']);
+ // Separate exact managed points controls with confirmed writes and no retry.
+ const c=fixture('site-a'),d=fixture('site-b');await new Promise(setImmediate);
+ for(const f of [c,d]){await f.set('tenant-points-user','12345','input');await f.$('tenant-points-rank').fire('click');assert.match(f.$('tenant-points-results').textContent,new RegExp(f.state.points+' pont'));}
+ await c.set('tenant-points-delta','5');await c.set('tenant-points-reason','Javítás');c.state.confirm=false;await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.points,20);assert.equal(c.state.calls.at(-1),'points-leaderboard');
+ c.state.confirm=true;await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.points,25);assert.equal(d.state.points,43);assert.match(c.$('tenant-points-summary').textContent,/25 virtuális/);assert.equal(c.$('tenant-points-reason').value,'');
+ await c.set('tenant-points-delta','1');await c.set('tenant-points-reason','Javítás');c.state.adjustFail=true;await c.$('tenant-points-adjust').fire('click');assert.equal(c.$('tenant-points-adjust').disabled,true);const count=c.state.calls.length;
+ await c.$('tenant-points-adjust').fire('click');assert.equal(c.state.calls.length,count);await c.$('tenant-points-form').fire('submit');assert.equal(c.$('tenant-points-adjust').disabled,false);
+ c.state.revoked=true;await c.$('tenant-points-rank').fire('click');assert.equal(c.$('tenant-points-form').hidden,true);assert.equal(c.$('tenant-points-reason').value,'');assert.equal(c.$('tenant-points-results').textContent,'');
 });

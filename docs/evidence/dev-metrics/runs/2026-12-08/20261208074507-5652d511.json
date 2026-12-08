@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208074507-5652d511",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T07:45:07.908Z",
+  "finished_at": "2026-12-08T07:53:40.153Z",
+  "wall_seconds": 512,
+  "paused_seconds": 0,
+  "measured_seconds": 512,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: tenant timer variables, advanced command UI, own pinned chat actions, virtual points rank and correction; 1010 tests PASS, full acceptance OPEN",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-second-release.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "32642f19e6a05281dd4bf626d54262d6237685cb",
+  "finished_revision": "32642f19e6a05281dd4bf626d54262d6237685cb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -2,7 +2,7 @@ import {compileChatbotConfig,evaluateChatbotCommand,parseChatbotCommand,simulati
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
-import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
+import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,adjustChatbotPoints,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
 import {DEFAULT_SITE_ID,isSiteId} from "./site-context";
@@ -228,4 +228,32 @@ export async function readManagedPointsAccount(env:Env,siteId:string,userId:stri
  let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
  if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
  return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
+}
+
+
+/** Explicit manager-only leaderboard of the canonical virtual ledger. One
+ * bounded indexed query, never a provider viewer directory or watch metric. */
+export async function readManagedPointsLeaderboard(env:Env,siteId:string,actor:DraftActor){
+ const gate=draftAuthorization(env,siteId,actor,Date.now());
+ if(!managedPointsReadAvailable(env,siteId)||!gate||!actor)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ const row=await env.DB.prepare(`SELECT (SELECT json_group_array(json_object('user_id',r.user_id,'balance',r.balance))
+   FROM (SELECT b.user_id,b.balance FROM chatbot_loyalty_balances b WHERE b.site_id=s.id AND b.platform='twitch' AND b.balance>0
+     ORDER BY b.balance DESC,b.user_id ASC LIMIT 51) r) AS entries_json FROM sites s
+   WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(siteId,...gate.args).first<{entries_json:string}>();
+ if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ if(typeof row.entries_json!=="string"||row.entries_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ let entries:unknown;try{entries=JSON.parse(row.entries_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
+ if(!Array.isArray(entries)||entries.length>51||!entries.every(x=>record(x)&&Object.keys(x).length===2&&validManagedPointsViewerId(x.user_id)&&pointBalance(x.balance)&&x.balance>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,entries:entries.slice(0,50),hasMore:entries.length>50};
+}
+export async function adjustManagedPointsAccount(env:Env,siteId:string,actor:DraftActor,input:{userId:string;sourceId:string;delta:number;reason:string}){
+ const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
+ if(!managedPointsReadAvailable(env,siteId)||!gate||!actor||!validManagedPointsViewerId(input.userId))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ // The same append and balance trigger as every other virtual points
+ // operation, with site/session/domain authorization IN the INSERT. The
+ // source key gives idempotence; no provider request or ledger rewrite.
+ const result=await adjustChatbotPoints(env.DB,{siteId,platform:"twitch",userId:input.userId},{sourceId:input.sourceId,delta:input.delta,reason:input.reason,actorId:actor.userId,nowMs:now},gate);
+ if(result.status==="blocked")return result;
+ const {kind,delta,balance_after,created_at_ms}=result.entry;
+ return {status:result.status,pointsKind:result.pointsKind,entry:{kind,delta,balance_after,created_at_ms}};
 }

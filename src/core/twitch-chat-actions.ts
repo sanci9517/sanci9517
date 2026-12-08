@@ -60,7 +60,7 @@ function text(value: unknown, limit: number, allowEmpty = false): value is strin
     value.length <= limit * 2 && [...value].length <= limit && !CONTROL.test(value);
 }
 
-function timestamp(value: unknown): value is string {
+export function twitchChatTimestamp(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value) &&
     Number.isFinite(Date.parse(value));
@@ -159,7 +159,7 @@ export async function readTwitchPinnedChatMessage(input: TwitchChatContext): Pro
   if (row.broadcaster_id !== input.broadcasterId || !messageId(row.message_id) ||
       !userId(row.sender_user_id) || !text(row.sender_user_login, 128) || !text(row.sender_user_name, 128) ||
       !userId(row.pinned_by_user_id) || !text(row.pinned_by_user_login, 128) || !text(row.pinned_by_user_name, 128) ||
-      !timestamp(row.starts_at) || (row.ends_at !== null && !timestamp(row.ends_at))) {
+      !twitchChatTimestamp(row.starts_at) || (row.ends_at !== null && !twitchChatTimestamp(row.ends_at))) {
     throw new Error("TWITCH_CHAT_ACTIONS_INVALID_RESPONSE");
   }
   let messageText: string | null = null;
@@ -180,7 +180,7 @@ export async function readTwitchSharedChatSession(input: TwitchChatContext): Pro
   if (!row) return null;
   if (!messageId(row.session_id) || !userId(row.host_broadcaster_id) ||
       !Array.isArray(row.participants) || row.participants.length > 100 ||
-      !timestamp(row.created_at) || !timestamp(row.updated_at)) {
+      !twitchChatTimestamp(row.created_at) || !twitchChatTimestamp(row.updated_at)) {
     throw new Error("TWITCH_CHAT_ACTIONS_INVALID_RESPONSE");
   }
   const participantBroadcasterIds: string[] = [];

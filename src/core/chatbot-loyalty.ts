@@ -39,6 +39,8 @@ export type ChatbotLoyaltyResult =
   | { status: "blocked"; reason: string };
 
 type Candidate = ChatbotLoyaltyEntry & { account: ChatbotPointsAccount };
+/** Internal SQL proof derived from the exact authenticated browser session. */
+type AdjustmentAuthority = {sql:string;args:string[]};
 const blocked = (reason: string): ChatbotLoyaltyResult => ({ status: "blocked", reason });
 const success = (status: "applied" | "duplicate", entry: ChatbotLoyaltyEntry): ChatbotLoyaltyResult => ({ status, pointsKind: CHATBOT_POINTS_KIND, entry });
 const isInteger = (value: unknown, min: number, max: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
@@ -72,7 +74,7 @@ function makeCandidate(account: ChatbotPointsAccount, sourceKey: string, kind: E
  * statement that appends the ledger and invokes the balance trigger. The
  * hard upper bound is also enforced by the migration independently of policy.
  */
-function prepareInsert(db: D1Database, c: Candidate, policy?: ChatbotLoyaltyPolicy, commandGuard?: { messageId: string; revision: number; commandId: string }, activityGuard?: ChatbotLoyaltyScope,executionBinding?:PrivateChatbotExecutionBinding): D1PreparedStatement {
+function prepareInsert(db: D1Database, c: Candidate, policy?: ChatbotLoyaltyPolicy, commandGuard?: { messageId: string; revision: number; commandId: string }, activityGuard?: ChatbotLoyaltyScope,executionBinding?:PrivateChatbotExecutionBinding,authority?:AdjustmentAuthority): D1PreparedStatement {
   const earnCondition = c.kind === "earn" ? `
     AND COALESCE((SELECT SUM(e.delta) FROM chatbot_loyalty_ledger e WHERE e.site_id=c.site_id AND e.platform=c.platform AND e.user_id=c.user_id AND e.kind='earn' AND e.earn_day=c.earn_day),0)+c.delta<=?
     AND NOT EXISTS(SELECT 1 FROM chatbot_loyalty_ledger e WHERE e.site_id=c.site_id AND e.platform=c.platform AND e.user_id=c.user_id AND e.kind='earn' AND e.created_at_ms>?)
@@ -94,15 +96,15 @@ function prepareInsert(db: D1Database, c: Candidate, policy?: ChatbotLoyaltyPoli
     FROM candidate c LEFT JOIN chatbot_loyalty_balances b ON b.site_id=c.site_id AND b.platform=c.platform AND b.user_id=c.user_id
     WHERE COALESCE(b.balance,0)+c.delta BETWEEN 0 AND ${CHATBOT_POINTS_BALANCE_LIMIT}
       AND NOT EXISTS(SELECT 1 FROM chatbot_loyalty_ledger e WHERE e.site_id=c.site_id AND e.platform=c.platform AND e.user_id=c.user_id AND e.source_key=c.source_key)
-      ${earnCondition}${refundCondition}${commandCondition}${activityCondition}${execution?" AND "+execution.sql:""}
+      ${earnCondition}${refundCondition}${commandCondition}${activityCondition}${execution?" AND "+execution.sql:""}${authority?" AND ("+authority.sql+")":""}
     ON CONFLICT DO NOTHING RETURNING ${ENTRY_FIELDS}`;
   return db.prepare(sql).bind(c.account.siteId,c.account.platform,c.account.userId,c.source_key,c.kind,c.delta,c.created_at_ms,c.earn_day,c.reversal_of,c.actor_id,c.reason,
     ...(policy ? [policy.dailyCap, c.created_at_ms - policy.minIntervalSeconds*1000] : []),
     ...(commandGuard ? [commandGuard.messageId,commandGuard.revision,commandGuard.commandId] : []),
-    ...(activityGuard && policy ? [activityGuard.activeRevision,activityGuard.channelId,activityGuard.botUserId,policy.dailyCap,policy.minIntervalSeconds] : []),...(execution?.args??[]));
+    ...(activityGuard && policy ? [activityGuard.activeRevision,activityGuard.channelId,activityGuard.botUserId,policy.dailyCap,policy.minIntervalSeconds] : []),...(execution?.args??[]),...(authority?.args??[]));
 }
-function findEntry(db: D1Database, a: ChatbotPointsAccount, sourceKey: string): Promise<ChatbotLoyaltyEntry|null> {
-  return db.prepare(`SELECT ${ENTRY_FIELDS} FROM chatbot_loyalty_ledger WHERE site_id=? AND platform=? AND user_id=? AND source_key=?`).bind(a.siteId,a.platform,a.userId,sourceKey).first<ChatbotLoyaltyEntry>();
+function findEntry(db: D1Database, a: ChatbotPointsAccount, sourceKey: string, authority?:AdjustmentAuthority): Promise<ChatbotLoyaltyEntry|null> {
+  return db.prepare(`SELECT ${ENTRY_FIELDS} FROM chatbot_loyalty_ledger WHERE site_id=? AND platform=? AND user_id=? AND source_key=?${authority?" AND ("+authority.sql+")":""}`).bind(a.siteId,a.platform,a.userId,sourceKey,...(authority?.args??[])).first<ChatbotLoyaltyEntry>();
 }
 function sameOperation(c: Candidate, entry: ChatbotLoyaltyEntry): boolean {
   // Replayed verified activity remains the already-awarded amount even if
@@ -110,10 +112,10 @@ function sameOperation(c: Candidate, entry: ChatbotLoyaltyEntry): boolean {
   // different amount, actor, or reason is a conflict, not a second mutation.
   return entry.kind === c.kind && (c.kind === "earn" || (entry.delta === c.delta && entry.reversal_of === c.reversal_of && entry.actor_id === c.actor_id && entry.reason === c.reason));
 }
-async function apply(db: D1Database, c: Candidate, policy?: ChatbotLoyaltyPolicy, activityGuard?: ChatbotLoyaltyScope,executionBinding?:PrivateChatbotExecutionBinding): Promise<ChatbotLoyaltyResult> {
-  const inserted = await prepareInsert(db,c,policy,undefined,activityGuard,executionBinding).first<ChatbotLoyaltyEntry>();
+async function apply(db: D1Database, c: Candidate, policy?: ChatbotLoyaltyPolicy, activityGuard?: ChatbotLoyaltyScope,executionBinding?:PrivateChatbotExecutionBinding,authority?:AdjustmentAuthority): Promise<ChatbotLoyaltyResult> {
+  const inserted = await prepareInsert(db,c,policy,undefined,activityGuard,executionBinding,authority).first<ChatbotLoyaltyEntry>();
   if (inserted) return success("applied",inserted);
-  const previous = await findEntry(db,c.account,c.source_key);
+  const previous = await findEntry(db,c.account,c.source_key,authority);
   if (previous) return sameOperation(c,previous) ? success("duplicate",previous) : blocked("SOURCE_CONFLICT");
   // Conditions may change concurrently; do not make a misleading precise
   // assertion from a later read. The candidate was not inserted.
@@ -180,13 +182,13 @@ export async function refundChatbotPoints(db: D1Database, account: ChatbotPoints
 }
 
 /** Manual correction is a new compensating record, not a ledger rewrite. */
-export async function adjustChatbotPoints(db: D1Database, account: ChatbotPointsAccount, input: { sourceId: string; delta: number; actorId: string; reason: string; nowMs: number }): Promise<ChatbotLoyaltyResult> {
+export async function adjustChatbotPoints(db: D1Database, account: ChatbotPointsAccount, input: { sourceId: string; delta: number; actorId: string; reason: string; nowMs: number },authority?:AdjustmentAuthority): Promise<ChatbotLoyaltyResult> {
   if (!validAccount(account) || !input || !isId(input.sourceId) || !isId(input.actorId) || !validTime(input.nowMs) ||
       !isInteger(input.delta,-CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_BALANCE_LIMIT) || input.delta === 0 || typeof input.reason !== "string" ||
       input.reason.length > 512 || CONTROL.test(input.reason)) return blocked("INVALID_INPUT");
   const reason = input.reason.normalize("NFC").trim();
   if (!reason || [...reason].length > 256) return blocked("INVALID_INPUT");
-  return apply(db,makeCandidate(account,`adjust:${input.sourceId}`,"adjust",input.delta,input.nowMs,{actor_id:input.actorId,reason}));
+  return apply(db,makeCandidate(account,`adjust:${input.sourceId}`,"adjust",input.delta,input.nowMs,{actor_id:input.actorId,reason}),undefined,undefined,undefined,authority);
 }
 
 /** Private, account-scoped history/export page. Actor/reason is admin-only. */

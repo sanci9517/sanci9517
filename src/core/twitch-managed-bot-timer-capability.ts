@@ -2,7 +2,7 @@
  * admission to managed execution is deliberately narrower than private mode.
  * Both explicit gates are required, plus the parent command runtime gate. */
 import type {ChatbotTimer,ChatbotTimerMessage} from "./chatbot-timers";
-import type {ChatbotConfig} from "./chatbot-commands";
+import type {ChatbotConfig,ChatbotTemplateVariables} from "./chatbot-commands";
 import {chatbotTemplateVariableNames} from "./chatbot-commands";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {chatbotCategoryFinalFence,chatbotCommandStreamFinalFence,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
@@ -25,6 +25,7 @@ export function managedTimerActivityReady(env:ManagedTimerFlags):boolean{
  return managedTimerFeatureReady(env)&&env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled";
 }
 const STREAM_VARIABLES=new Set(["stream.game","stream.uptime","stream.uptime_human"]);
+const TENANT_VARIABLES=new Set(["site.url","channel.name","schedule.next"]);
 const DELIMITERS=/\{\{|\}\}/u;
 function safeMessage(value:unknown):string|null{
  const text=normalizeTwitchChatMessage(value);
@@ -37,7 +38,7 @@ function templateNames(template:string):ReadonlySet<string>|null{
  if(!safeMessage(template))return null;
  if(!DELIMITERS.test(template))return new Set();
  const names=chatbotTemplateVariableNames(template);
- return names.size&&[...names].every(name=>STREAM_VARIABLES.has(name))?names:null;
+ return names.size&&[...names].every(name=>(STREAM_VARIABLES.has(name)||TENANT_VARIABLES.has(name)))?names:null;
 }
 /** Resolve an exact rotation item against the same normalized active command
  * snapshot. A timer has no viewer, and its receipt cannot enforce a native
@@ -59,7 +60,7 @@ export function resolveManagedTimerRotationItem(timer:ChatbotTimer,item:ChatbotT
  }else if(item.kind!=="text")return null;
  if(template===null)return null;
  const names=templateNames(template),message=safeMessage(template);
- if(!message||names===null||(names.size&&timer.livePolicy==="offline-only"))return null;
+ if(!message||names===null||([...names].some(name=>STREAM_VARIABLES.has(name))&&timer.livePolicy==="offline-only"))return null;
  return Object.freeze({message,commandId,itemId:item.id});
 }
 /** All stream conditions and actual substitutions are checked after a durable
@@ -71,7 +72,7 @@ export function managedTimerSupported(timer:ChatbotTimer,config?:ChatbotConfig,a
   timer.rotation.items.every(item=>resolveManagedTimerRotationItem(timer,item,config)!==null);
 }
 export function managedTimerNeedsStream(timer:ChatbotTimer,template:string):boolean{
- return timer.livePolicy!=="always"||timer.gameIds.length>0||DELIMITERS.test(template);
+ return timer.livePolicy!=="always"||timer.gameIds.length>0||[...(templateNames(template)??[])].some(name=>STREAM_VARIABLES.has(name));
 }
 /** Only the provisional calendar/quiet-hours/rotation decision is neutralized.
  * This reserves budget and the occurrence, never permission to send. */
@@ -84,21 +85,21 @@ export function managedTimerProvisionalPolicy(timer:ChatbotTimer):ChatbotTimer{
 export function managedTimerLocalPolicy(timer:ChatbotTimer):ChatbotTimer{
  return {...timer,activity:null};
 }
-/** A single-pass fixed variable substitution using only freshly verified
- * stream evidence. Uptime is measured at the sample's timestamp, so a
+/** A single-pass fixed variable substitution using only trusted tenant
+ * variables and freshly verified stream evidence. Uptime is measured at the sample's timestamp, so a
  * later final SQL check cannot accidentally change the message. */
-export function renderManagedTimerText(template:string,stream:ChatbotStreamContext|undefined,now:number):string|null{
+export function renderManagedTimerText(template:string,stream:ChatbotStreamContext|undefined,now:number,variables?:Readonly<ChatbotTemplateVariables>):string|null{
  const names=templateNames(template);
  if(!names)return null;
  if(!names.size)return safeMessage(template);
- if(!stream||stream.liveState!=="live"||stream.observedAt===null||!isFreshChatbotStreamContext(stream,now))return null;
- const startedAt=safeLiveStartedAt(stream.startedAt,stream.observedAt);
- const n=startedAt?Math.floor((stream.observedAt-Date.parse(startedAt))/1000):NaN;
+ if([...names].some(name=>STREAM_VARIABLES.has(name))&&(!stream||stream.liveState!=="live"||stream.observedAt===null||!isFreshChatbotStreamContext(stream,now)))return null;
+ const startedAt=stream?.observedAt!=null?safeLiveStartedAt(stream.startedAt,stream.observedAt):null;
+ const n=startedAt&&stream?.observedAt!=null?Math.floor((stream.observedAt-Date.parse(startedAt))/1000):NaN;
  const human=Number.isSafeInteger(n)&&n>=0?[Math.floor(n/3600)?Math.floor(n/3600)+" óra":"",Math.floor((n%3600)/60)?Math.floor((n%3600)/60)+" perc":"",n%60||n<60?n%60+" mp":""].filter(Boolean).join(" "):null;
  let valid=true;
  const text=template.replace(/\{\{([^{}]*)\}\}/gu,(_match,variable:string)=>{
-  const name=variable.trim(),value=name==="stream.game"?stream.gameName:name==="stream.uptime"?(Number.isSafeInteger(n)&&n>=0?String(n):null):name==="stream.uptime_human"?human:null;
-  if(!value){valid=false;return "";}return value;
+  const name=variable.trim(),value=name==="stream.game"?stream?.gameName:name==="stream.uptime"?(Number.isSafeInteger(n)&&n>=0?String(n):null):name==="stream.uptime_human"?human:TENANT_VARIABLES.has(name)&&variables&&Object.hasOwn(variables,name)?variables[name as keyof ChatbotTemplateVariables]:null;
+  if(typeof value!=="string"||!value){valid=false;return "";}return value;
  });
  return valid?safeMessage(text):null;
 }
@@ -109,7 +110,6 @@ export function managedTimerStreamFinalFence(timer:ChatbotTimer,template:string,
  const deny={sql:"0",args:[]};
  if(!stream||!isFreshChatbotStreamContext(stream,now))return deny;
  if(timer.gameIds.length&&(!stream.gameId||!timer.gameIds.includes(stream.gameId)))return deny;
- if(!renderManagedTimerText(template,stream,now))return deny;
  const availability=timer.livePolicy==="offline-only"?"offline":"live";
  const fence=chatbotCommandStreamFinalFence(stream,{availability,template},siteId,broadcasterId,now);
  if(timer.gameIds.length){

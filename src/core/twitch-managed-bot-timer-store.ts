@@ -11,6 +11,7 @@ import {normalizeChatbotTimer,latestChatbotTimerOccurrence,nextChatbotTimerOccur
 import {managedCommandRuntimeAvailability,readManagedCommandActivation,managedCommandActivationFence,type ManagedCommandActivation,type ManagedCommandEnv} from "./twitch-managed-bot-command-activation";
 import {reconcileManagedBotRegistration} from "./twitch-managed-bot-registration-service";
 import {managedTimerSupported,managedTimerFeatureReady,managedTimerActivityReady,MANAGED_TIMER_ACTIVITY_DAILY_CAP,managedTimerProvisionalPolicy,managedTimerLocalPolicy,managedTimerStreamFinalFence,renderManagedTimerText,resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
+import {managedTimerTenantContextFinalFence,type ManagedTimerTenantContext} from "./chatbot-tenant-context";
 import {isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {MANAGED_TIMER_ACTIVITY_RETENTION_MS,MANAGED_TIMER_ACTIVITY_MAX_ROWS,managedActivityHashes,managedActivityScope,managedActivityStats} from "./twitch-managed-bot-timer-activity";
@@ -253,13 +254,13 @@ export async function reserveManagedTimerRun(env:TimerEnv,row:ManagedDueTimer,no
   reservations.set(reservation,{row,random,message,commandId,itemId});return Object.freeze({claimed:true,reservation,message,commandId,itemId});
  }catch{return denied("storage-unavailable");}
 }
-export async function confirmManagedTimerSendCurrent(env:TimerEnv,row:ManagedDueTimer,reservation:ManagedTimerReservation,now:number,stream?:ChatbotStreamContext):Promise<boolean>{
+export async function confirmManagedTimerSendCurrent(env:TimerEnv,row:ManagedDueTimer,reservation:ManagedTimerReservation,now:number,stream?:ChatbotStreamContext,context?:ManagedTimerTenantContext):Promise<boolean>{
  const trusted=dueRows.get(row),claim=reservations.get(reservation);
  if(!trusted||claim?.row!==row||!managedTenantRuntimeAllowed(env,reservation.siteId)||!clock(now)||now<reservation.reservedAtMs||now>=reservation.leaseUntilMs||gate(env)!=="ready"||!matchesEnv(env,row.activation))return false;
  const d=decision(row,now,claim.random,stream);
  if(d.decision!=="run"||d.occurrence.scheduledAt!==reservation.scheduledAt||d.occurrence.occurrenceKey!==reservation.occurrenceKey)return false;
  const m=resolveManagedTimerRotationItem(row.timer,d.message,row.activation.config);
- if(!m||m.commandId!==claim.commandId||m.itemId!==claim.itemId||m.message!==claim.message||!renderManagedTimerText(m.message,stream,now))return false;
+ if(!m||m.commandId!==claim.commandId||m.itemId!==claim.itemId||m.message!==claim.message||!renderManagedTimerText(m.message,stream,now,context?.variables))return false;
  const f=managedCommandActivationFence(row.activation,now),tf=timerFence(trusted.snapshot),sf=managedTimerStreamFinalFence(row.timer,m.message,stream,reservation.siteId,reservation.channelUserId,now);
  try{
   const policy=row.timer.activity;
@@ -267,16 +268,19 @@ export async function confirmManagedTimerSendCurrent(env:TimerEnv,row:ManagedDue
   const scoped=policy?managedActivityStats(trusted.snapshot,await managedActivityScope(env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET,trusted.snapshot),policy,now,reservation.leaseUntilMs):null;
   if(!managedTenantRuntimeAllowed(env,reservation.siteId)||policy&&!managedTimerActivityReady(env))return false;
   const activityFence=scoped&&policy?{sql:`EXISTS(SELECT 1 FROM (${scoped.sql}) WHERE messages>=? AND contributors>=?)`,args:[...scoped.args,policy.minMessages,policy.minContributors]}:{sql:"1",args:[]};
+  const cf=managedTimerTenantContextFinalFence(env,context,reservation.siteId,reservation.channelUserId,row.activation.registration.callback,m.message,now,reservation.leaseUntilMs);
+  if(cf.sql==="0")return false;
   // D1 uses expression depth 100. Materialize independent eligibility
   // inside the same atomic statement before joining to the exact receipt;
   // the split avoids multiplying trigger/stream/fence expression depth.
   const result=await env.DB.prepare(`WITH commandEligibility AS MATERIALIZED(SELECT 1 WHERE ${f.sql}),
+   contextEligibility AS MATERIALIZED(SELECT 1 WHERE ${cf.sql}),
    localEligibility AS MATERIALIZED(SELECT 1 WHERE ${tf.sql} AND ${sf.sql} AND ${activityFence.sql}
    AND EXISTS(SELECT 1 FROM twitch_managed_chatbot_timer_states s WHERE s.site_id=? AND s.timer_id=? AND s.activation_version=? AND s.last_processed_ms=?)
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE state='rate_limited' AND finalized_at_ms>=?)
    AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_timer_receipts WHERE state='rate_limited' AND finalized_at_ms>=?))
-   UPDATE twitch_managed_chatbot_timer_receipts SET state='sending' FROM commandEligibility,localEligibility WHERE ${exactReceipt} AND state='reserved' AND lease_until_ms>?`)
-   .bind(...f.values,...tf.values,...sf.args,...activityFence.args,reservation.siteId,reservation.timerId,reservation.timerActivationVersion,reservation.scheduledAt,now-MINUTE,now-MINUTE,...receiptValues(reservation),now).run();
+   UPDATE twitch_managed_chatbot_timer_receipts SET state='sending' FROM commandEligibility,contextEligibility,localEligibility WHERE ${exactReceipt} AND state='reserved' AND lease_until_ms>?`)
+   .bind(...f.values,...cf.args,...tf.values,...sf.args,...activityFence.args,reservation.siteId,reservation.timerId,reservation.timerActivationVersion,reservation.scheduledAt,now-MINUTE,now-MINUTE,...receiptValues(reservation),now).run();
   return result.meta.changes>=1;
  }catch{return false;}
 }

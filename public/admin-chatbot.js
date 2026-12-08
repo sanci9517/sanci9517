@@ -387,7 +387,16 @@ $("overlayTest").onclick=()=>run("overlay-test",{},()=>notice("Tesztjelzés lét
 $("overlayCopy").onclick=()=>navigator.clipboard.writeText($("overlayUrl").value).then(()=>notice("OBS URL másolva.")).catch(()=>notice("Másold ki a mezőből."));
 $("pointsRead").onclick=()=>run("points-read",{userId:$("pointsUser").value},r=>{$("pointsResult").textContent=JSON.stringify(r,null,2);});
 $("pointsRank").onclick=()=>run("points-leaderboard",{},r=>{$("pointsResult").textContent=JSON.stringify(r,null,2);});
-$("pointsAdjust").onclick=()=>{const delta=Number($("pointsDelta").value);if(confirm("Módosítod a saját SANCI pontok egyenlegét (nem Twitch csatornapont)?"))run("points-adjust",{userId:$("pointsUser").value,delta,reason:$("pointsReason").value,sourceId:crypto.randomUUID(),confirm:true},r=>{$("pointsResult").textContent=JSON.stringify(r,null,2);});};
+$("pointsAdjust").onclick=async()=>{
+ const button=$("pointsAdjust"),userId=$("pointsUser").value,delta=Number($("pointsDelta").value),reason=$("pointsReason").value.trim();
+ if(button.disabled)return;
+ if(!/^[1-9]\d{0,31}$/.test(userId)||!Number.isSafeInteger(delta)||!delta||Math.abs(delta)>1000000||!reason||[...reason].length>256){notice("Érvényes Twitch-azonosító, egész pontváltozás és indok szükséges.");return;}
+ if(!confirm("A saját munkaterület virtuális pontjainak módosítása (nem Twitch csatornapont): "+userId+" · "+(delta>0?"+":"")+delta+" pont. Indok: "+reason))return;
+ button.disabled=true;
+ try{const r=await api("points-adjust",{userId,delta,reason,sourceId:crypto.randomUUID(),confirm:true});$("pointsResult").textContent=JSON.stringify(r,null,2);}
+ catch(e){notice("A korrekció eredménye nem igazolt. Újabb művelet előtt kérd le az egyenleget. "+e.message);}
+ finally{button.disabled=false;}
+};
 load();
 
 /* Workspace navigation is local-only; changing views never sends a provider request. */

@@ -253,11 +253,14 @@ test("timer-compatible draft is gated and command activation never creates timer
  f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
  f.env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
- for(const changed of [{livePolicy:"offline-only",gameIds:["33214"]},{activity:{windowSeconds:60,minMessages:1,minContributors:0}},{rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}},{rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{channel.name}}"}]}}]){
+ for(const changed of [{livePolicy:"offline-only",gameIds:["33214"]},{activity:{windowSeconds:60,minMessages:1,minContributors:0}},{rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}},{rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{user.display_name}}"}]}}]){
    draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[{...timer,...changed}]});
    assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
  }
- draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[timer]});
+ // Tenant-owned timer variables now qualify, but command activation still
+ // must not write or activate the independently released timer state.
+ const localTimer={...timer,rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{channel.name}} {{site.url}} {{schedule.next}}"}]}};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[localTimer]});
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,true);
  await activate(f);
  assert.ok(!f.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='twitch_managed_chatbot_timer_activations'").get());

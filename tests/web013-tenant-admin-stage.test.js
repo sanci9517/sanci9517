@@ -571,3 +571,74 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,0);
  }finally{globalThis.fetch=original;}
 });
+
+test('pinned chat write stage: only own current pin, exact actor and token, no shared-session or stale effects',async t=>{
+ const {env,fetch,db}=await fixture(t),path='/api/integrations/twitch/pinned-chat-actions',read='/api/integrations/twitch/chat-actions?kind=pinned';
+ const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY'];
+ for(const f of flags.slice(0,-1))env[f]='enabled';
+ const starts=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString(),scopes=['moderator:manage:chat_messages'];
+ const payload=(id,action='unpin',extra={})=>({confirmed:true,expectedBroadcasterId:id,action,messageId:'same-pin',expectedPinnedStartsAt:starts,expectedPinnedEndsAt:null,...(action==='update-pin'?{durationSeconds:120}:{}),...extra});
+ assert.match(await(await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-pinned-write-ready="disabled"/);
+ assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,403);
+ env.TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY='enabled';
+ for(const flag of flags)assert.equal(tenantAdministrationAllowed({...env,[flag]:'disabled'},'site-a',path,'POST'),false,flag);
+ for(const method of ['GET','PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',path,method),false);
+ assert.equal(tenantAdministrationAllowed(env,'site-a',path,'POST',true),false);
+ assert.match(await(await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-pinned-write-ready="enabled"/);
+ assert.match(await(await fetch(b,'/admin/twitch','bob')).text(),/data-twitch-pinned-write-ready="enabled"/);
+ for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,path,who,'POST',payload('501'))).status,status,who);
+ assert.equal((await fetch(b,path,'alice','POST',payload('502'))).status,401);
+ assert.equal((await fetch(a,path+'?broadcaster_id=502','alice','POST',payload('501'))).status,403);
+ assert.equal((await fetch(a,'/api/integrations/twitch/chat-actions','alice','POST',payload('501'))).status,403);
+ assert.equal((await fetch(a,path,'alice','POST',payload('501'),{Origin:b})).status,403);
+ for(const form of [payload('501','pin'),payload('501','clear-chat'),payload('501','shoutout'),payload('501','update-pin',{durationSeconds:29}),payload('501','unpin',{durationSeconds:60}),payload('501','unpin',{expectedBroadcasterId:undefined}),payload('501','unpin',{expectedPinnedEndsAt:undefined}),payload('501','unpin',{messageId:''}),payload('501','unpin',{broadcasterId:'502'})])assert.equal((await fetch(a,path,'alice','POST',form)).status,400);
+ assert.equal((await fetch(a,path,'alice','POST',payload('501','unpin',{confirmed:false}))).status,400);
+ db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
+ for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502']]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(scopes),expiry,starts);
+ }
+ const original=globalThis.fetch,calls=[],effects=[];let mode='ready';
+ globalThis.fetch=async (target,init={})=>{
+  const url=new URL(String(target)),id=init.headers.Authorization.slice('Bearer token-'.length);calls.push({url,method:init.method,id});
+  assert.equal(url.origin,'https://api.twitch.tv');assert.ok(['501','502'].includes(id));assert.equal(url.searchParams.get('broadcaster_id'),id);assert.equal(init.redirect,'manual');
+  if(url.pathname!=='/helix/shared_chat/session')assert.equal(url.searchParams.get('moderator_id'),id);
+  if(init.method==='GET'){
+   if(url.pathname==='/helix/shared_chat/session')return Response.json({data:mode==='shared'?[{session_id:'shared-1',host_broadcaster_id:id,participants:[{broadcaster_id:id},{broadcaster_id:'900'}],created_at:starts,updated_at:starts}]:[]});
+   assert.equal(url.pathname,'/helix/chat/pins');
+   if(mode==='revoke-read')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+   return Response.json({data:mode==='empty'?[]:[{broadcaster_id:mode==='foreign'?'502':id,message_id:mode==='changed'?'different-pin':'same-pin',sender_user_id:'900',sender_user_login:'viewer',sender_user_name:'Viewer '+id,pinned_by_user_id:id,pinned_by_user_login:'creator',pinned_by_user_name:'Creator '+id,message:{text:'private pinned text '+id},starts_at:mode==='replaced'?'2026-01-01T00:00:00Z':starts,ends_at:null}]});
+  }
+  assert.equal(url.searchParams.get('message_id'),'same-pin');effects.push({id,path:url.pathname,method:init.method,duration:url.searchParams.get('duration_seconds')});
+  if(mode==='revoke-write')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+  if(mode==='uncertain')throw Error('provider connection closed after effect');
+  return new Response(null,{status:204});
+ };
+ try{
+  for(const [host,user,id] of [[a,'alice','501'],[b,'bob','502']]){
+   const pin=await data(await fetch(host,read,user));assert.equal(pin.messageId,'same-pin');assert.equal(pin.text,'private pinned text '+id);
+   for(const action of ['update-pin','unpin','delete-message']){
+    assert.deepEqual(await data(await fetch(host,path,user,'POST',payload(id,action),{'X-Site-ID':id==='501'?'site-b':'site-a'})),{ok:true});
+    assert.deepEqual(effects.at(-1),{id,path:action==='delete-message'?'/helix/moderation/chat':'/helix/chat/pins',method:action==='update-pin'?'PATCH':'DELETE',duration:action==='update-pin'?'120':null});
+    assert.equal(calls.at(-2).url.pathname,'/helix/chat/pins');assert.equal(calls.at(-3).url.pathname,'/helix/shared_chat/session');
+   }
+  }
+  assert.equal(effects.length,6);
+  const count=()=>db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;assert.equal(count(),6);
+  const providerCalls=calls.length;
+  assert.equal((await fetch(a,path,'alice','POST',payload('502'))).status,409);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(['moderator:read:chat_messages']));
+  assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,403);assert.equal(calls.length,providerCalls);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes));
+  for(const [m,status] of [['shared',409],['changed',409],['replaced',409],['empty',409],['foreign',502],['revoke-read',403]]){
+   mode=m;const r=await fetch(a,path,'alice','POST',payload('501'));assert.equal(r.status,status,m+': '+await r.text());assert.equal(effects.length,6,m);assert.equal(count(),6,m);
+  }
+  db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
+  mode='uncertain';assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,502);assert.equal(effects.length,7);assert.equal(count(),7);
+  mode='revoke-write';assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,502);assert.equal(effects.length,8);assert.equal(count(),8);
+  assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,403);assert.equal(effects.length,8);
+  mode='ready';assert.deepEqual(await data(await fetch(b,path,'bob','POST',payload('502'))),{ok:true});assert.equal(effects.length,9);assert.equal(count(),9);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM audit_log').all()),/same-pin|private pinned text|token-|refresh-/);
+ }finally{globalThis.fetch=original;}
+});

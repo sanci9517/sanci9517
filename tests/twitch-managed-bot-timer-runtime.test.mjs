@@ -534,3 +534,86 @@ test("timer release and pause recheck the initiating session, not a second sessi
  assert.equal(row(siteA).timer_activation_version,1);assert.equal(row(siteA).paused,0);
  assert.equal(sqlite.prepare("SELECT status FROM site_memberships WHERE site_id=?").get(siteB).status,"active");
 });
+
+const tenantVariables="{{channel.name}} | {{site.url}} | {{schedule.next}}";
+const tenantVariableTimer=(template=tenantVariables,extra={})=>mkTimer({rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:template}]},...extra});
+const addSchedule=(sqlite,site,title,start="2030-01-02T18:00:00+01:00",id="colliding-schedule")=>sqlite.prepare("INSERT INTO schedule_items VALUES(?,?,?,'twitch',?,'scheduled')").run(id,site,title,start);
+test("two independent tenant timers resolve current local domain, channel and colliding schedules, never the shared ingress",async t=>{
+ const {env,sqlite}=await setup(t,{second:true,timers:[tenantVariableTimer()],otherTimer:tenantVariableTimer()});
+ addSchedule(sqlite,SITE,"Első csatorna");addSchedule(sqlite,"site-other","Második csatorna");
+ const calls=stub(t,{subscriptionId:"both",onValidate:token=>Response.json(token==="OAuth operator_access"?operator:token==="OAuth tenant_access_b"?{...tenant,user_id:"101",login:"creator2"}:tenant),onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})});
+ assert.equal((await run(env)).sent,1);
+ assert.equal((await run(env,now,"site-other")).sent,1);
+ const sent=calls.filter(c=>c.kind==="send");
+ assert.equal(sent[0].body.broadcaster_id,"100");assert.equal(sent[1].body.broadcaster_id,"101");
+ assert.equal(sent[0].body.message,"creator | https://example.test/ | 2030. 01. 02. 18:00 (Budapest) · Első csatorna");
+ assert.equal(sent[1].body.message,"creator2 | https://other.test/ | 2030. 01. 02. 18:00 (Budapest) · Második csatorna");
+ assert.equal(sent[0].body.for_source_only,true);assert.equal(sent[1].body.for_source_only,true);
+ assert.doesNotMatch(JSON.stringify(receipts(sqlite)),/Első csatorna|Második csatorna|https:\/\/other.test/);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts").get().n,0);
+ noPrivateRows(sqlite);
+});
+for(const [kind,mutation] of [
+ ["site reassignment",f=>f.sqlite.exec("UPDATE site_domains SET site_id='site-other' WHERE hostname='example.test'")],
+ ["deployment binding drift",f=>f.env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-other","other.test":"site-other"})],
+ ["login rename",f=>f.sqlite.exec("UPDATE site_twitch_connections SET broadcaster_login='renamed' WHERE site_id='site-default'")],
+ ["login validation drift",f=>f.sqlite.exec("UPDATE site_twitch_connections SET last_validated_at='2000-01-01T00:00:00.000Z' WHERE site_id='site-default'")],
+ ["schedule edit",f=>f.sqlite.exec("UPDATE schedule_items SET title='Changed' WHERE site_id='site-default'")],
+ ["earlier schedule insertion",f=>addSchedule(f.sqlite,SITE,"Earlier","2030-01-01T18:00:00+01:00","earlier-schedule")],
+ ["schedule cancellation",f=>f.sqlite.exec("UPDATE schedule_items SET status='cancelled' WHERE site_id='site-default'")],
+]){
+ test("tenant timer final claim fails closed: "+kind,async t=>{
+  const f=await setup(t,{second:true,timers:[tenantVariableTimer()],otherTimer:tenantVariableTimer()}),calls=stub(t),db=f.env.DB;
+  addSchedule(f.sqlite,SITE,"Original");addSchedule(f.sqlite,"site-other","Other");
+  let raced=false;
+  f.env.DB={...db,prepare(sql){const stmt=db.prepare(sql);if(!sql.includes("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'"))return stmt;return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{mutation(f);raced=true;return bound.run();}};}};}};
+  assert.equal((await run(f.env)).sent,0);assert.equal(raced,true);assert.equal(sendCount(calls),0);
+  assert.equal(receipts(f.sqlite)[0].state,"cancelled");
+  assert.equal((await run(f.env)).sent,0);
+ });
+}
+test("tenant context resolves no schedule; stale near-lease login or near-start schedule fail closed",async t=>{
+ const f=await setup(t,{timers:[tenantVariableTimer()]}),calls=stub(t);
+ assert.equal((await run(f.env)).sent,1);
+ assert.match(messages(calls)[0],/Nincs meghirdetett Twitch-adás\.$/);
+ addSchedule(f.sqlite,SITE,"Too close",new Date(now+65000).toISOString());
+ assert.equal((await run(f.env,now+60000)).sent,0);
+ assert.equal(receipts(f.sqlite)[1].state,"cancelled");
+ f.sqlite.prepare("UPDATE site_twitch_connections SET last_validated_at=? WHERE site_id=?").run(new Date(now+120000-3600000+10000).toISOString(),SITE);
+ assert.equal((await run(f.env,now+120000)).sent,0);
+ assert.equal(receipts(f.sqlite)[2].state,"cancelled");
+ assert.equal(sendCount(calls),1);
+});
+test("mixed tenant context, stream, category and activity timer claim respects the D1 bind cap",async t=>{
+ const f=await setup(t,{activity:true,timers:[tenantVariableTimer(tenantVariables+" | {{stream.game}} {{stream.uptime_human}}",{gameIds:["123"],livePolicy:"live-only",activity:{windowSeconds:60,minMessages:1,minContributors:1}})]});
+ const a=await readManagedCommandActivation(f.env.DB,SITE,now-500);
+ assert.ok(a);
+ assert.equal(await recordManagedTimerActivity(f.env,a,{verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId:"300",messageId:"activity-1",occurredAtMs:now-500,text:"discarded",displayName:"discarded",badges:[]},"delivery-1",now-500),true);
+ addSchedule(f.sqlite,SITE,"Next");
+ const live=timerStreamReader(t,f.sqlite),calls=stub(t);
+ assert.equal((await run(f.env)).sent,1);
+ assert.match(messages(calls)[0],/creator \| https:\/\/example.test\/.*Fortnite 1 óra 30 perc$/);
+ assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+});
+
+test("managed timer reads only the referenced local dependency; unavailable domain cannot fall back to another tenant's shared ingress",async t=>{
+ const f=await setup(t,{second:true,timers:[tenantVariableTimer("{{site.url}}")],otherTimer:tenantVariableTimer("{{site.url}}")});
+ const calls=stub(t,{subscriptionId:"both",onValidate:token=>Response.json(token==="OAuth operator_access"?operator:token==="OAuth tenant_access_b"?{...tenant,user_id:"101",login:"creator2"}:tenant),onRead:id=>Response.json({data:[id==="sub-1"?subscription:{...subscription,id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}}]})});
+ assert.equal((await run(f.env)).sent,1);
+ assert.deepEqual(messages(calls),["https://example.test/"]);
+ assert.ok(!f.reads.some(sql=>sql.includes("schedule_items")||sql.includes("SELECT broadcaster_login,last_validated_at")));
+ f.sqlite.exec("UPDATE site_domains SET status='pending' WHERE site_id='site-other'");
+ assert.equal((await run(f.env,now,"site-other")).sent,0);
+ assert.equal(sendCount(calls),1);
+ assert.equal(f.sqlite.prepare("SELECT state FROM twitch_managed_chatbot_timer_receipts WHERE site_id='site-other'").get().state,"cancelled");
+});
+test("managed timer command reference with tenant-owned variables renders only current data and keeps no command receipt",async t=>{
+ const timer=mkTimer({rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"notice"}]}});
+ const f=await setup(t,{timers:[timer],commands:[{id:"notice",trigger:"notice",template:tenantVariables}]}),calls=stub(t);
+ addSchedule(f.sqlite,SITE,"Következő");
+ assert.equal((await run(f.env)).sent,1);assert.match(messages(calls)[0],/creator \| https:\/\/example.test\/.*Következő$/);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts").get().n,0);
+ // A bounded 101-row candidate set must not deliver a misleading chosen item.
+ for(let i=0;i<100;i++)addSchedule(f.sqlite,SITE,"Another event","2030-01-03T18:00:00+01:00","other-"+i);
+ assert.equal((await run(f.env,now+60000)).sent,0);assert.equal(sendCount(calls),1);
+});

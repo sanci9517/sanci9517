@@ -7,8 +7,8 @@ import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {readChatbotPoints,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
 import {creatorLiveReader,type LiveReading} from "./creator-live";
 import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
-import {scheduleStartEpoch} from "../../public/editor-v2/core/schedule-time.js";
-import {requestHostSiteBinding,resolveRequestSite} from "./site-domain";
+import {readManagedCommandSiteUrl,readCommandChannelName,readNextTwitchSchedule} from "./chatbot-tenant-context";
+import {resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
 import {subscriptionMatchesChatEvent,readPrivateChatbotExecutionBinding,privateExecutionFence} from "./chatbot-private-execution-fence";
 export type SubscriptionRow={site_id?:string;subscription_id:string|null;broadcaster_id:string;bot_id:string;callback:string;status:string;updated_at:number};
@@ -29,26 +29,6 @@ export async function broadcasterGrant(env:Env,siteId:string,broadcasterId:strin
  return {broadcasterScopes:scopes as string[],botIsModerator:true};
 }
 const COMMAND_COUNT_DAYS=7, COMMAND_COUNT_MAX=4000;
-const LOGIN_VALIDATION_MS=3600000;
-const PUBLIC_SITE_HOST=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
-/** Managed webhooks use one platform ingress for every tenant. Resolve the
- * public link independently from that ingress, against both deployed bindings
- * and active, verified domain records. Prefer a verified same-site callback
- * host, otherwise select the first verified deployed host in stable order. */
-async function readManagedCommandSiteUrl(env:Env,siteId:string,callback:string):Promise<string|undefined>{
- try{
-  const callbackHost=new URL(callback).hostname;
-  const rows=await env.DB.prepare("SELECT d.hostname FROM site_domains d JOIN sites s ON s.id=d.site_id WHERE d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL AND s.status='active' ORDER BY d.hostname LIMIT 33").bind(siteId).all<{hostname:string}>();
-  if(!Array.isArray(rows.results)||rows.results.length>32)return;
-  const hosts=rows.results.map(row=>row.hostname).filter(host=>{
-   if(typeof host!=="string"||!PUBLIC_SITE_HOST.test(host))return false;
-   const binding=requestHostSiteBinding(new Request("https://"+host+"/"),env);
-   return binding?.siteId===siteId&&binding.hostname===host;
-  });
-  const host=hosts.includes(callbackHost)?callbackHost:hosts[0];
-  return host?"https://"+host+"/":undefined;
- }catch{return;}
-}
 /** The stored subscription is not itself a public-origin proof. Revalidate it
  * against today's deployed host binding and the tenant's verified domain. */
 async function readCommandSiteUrl(env:Env,siteId:string,callback:string):Promise<string|undefined>{
@@ -62,16 +42,6 @@ async function readCommandSiteUrl(env:Env,siteId:string,callback:string):Promise
   return url.origin+"/";
  }catch{return;}
 }
-async function readCommandChannelName(env:Env,siteId:string,broadcasterId:string,now:number):Promise<string|undefined>{
- try{
-  const row=await env.DB.prepare("SELECT broadcaster_login,last_validated_at FROM site_twitch_connections WHERE site_id=? AND broadcaster_id=? AND status='connected'").bind(siteId,broadcasterId).first<{broadcaster_login:string;last_validated_at:string|null}>();
-  if(!row||!row.last_validated_at||!(/^[a-z0-9_]{1,25}$/u.test(row.broadcaster_login)))return;
-  // SQLite CURRENT_TIMESTAMP is UTC, but lacks the zone designator.
-  const validated=Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(row.last_validated_at)?row.last_validated_at.replace(" ","T")+"Z":row.last_validated_at);
-  if(!Number.isFinite(validated)||validated>now||now-validated>=LOGIN_VALIDATION_MS)return;
-  return row.broadcaster_login;
- }catch{return;}
-}
 /** Count actually confirmed prior chat sends in this revision only. Outbox and
  * receipt retention is seven days; a lifetime counter would be misleading.
  * Internal action/flow/timer IDs cannot be attributed to a custom command. */
@@ -83,24 +53,6 @@ async function readCommandCount(env:Env,siteId:string,commandId:string,revision:
     WHERE o.site_id=? AND o.command_id=? AND o.revision=? AND o.status='sent' AND o.created_at>=? AND o.created_at<=?
       AND instr(o.message_id,':')=0 LIMIT ${COMMAND_COUNT_MAX+1})`).bind(siteId,commandId,revision,now-COMMAND_COUNT_DAYS*86400000,now).first<{total:number}>();
   return result&&Number.isSafeInteger(result.total)&&result.total>=0&&result.total<=COMMAND_COUNT_MAX?result.total:undefined;
- }catch{return;}
-}
-const scheduleDateFormat=new Intl.DateTimeFormat("hu-HU",{timeZone:"Europe/Budapest",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-/** Read only public schedule title/start, not notes or arbitrary links. A bounded
- * candidate set is sorted by exact epoch (including Budapest wall-clock rows).
- * Refuse a partial result rather than guessing which event comes first. */
-async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<string|undefined>{
- try{
-  if(!Number.isSafeInteger(now)||now<0)return;
-  const cutoff=new Date(now-2*86400000).toISOString().slice(0,10);
-  const rows=await env.DB.prepare("SELECT id,title,starts_at FROM schedule_items WHERE site_id=? AND lower(trim(platform))='twitch' AND status='scheduled' AND substr(starts_at,1,10)>=? ORDER BY starts_at,id LIMIT 101").bind(siteId,cutoff).all<{id:string;title:string;starts_at:string}>();
-  if(!Array.isArray(rows.results)||rows.results.length>100)return;
-  const future=rows.results.map(row=>({row,epoch:scheduleStartEpoch(row.starts_at)})).filter((x):x is {row:{id:string;title:string;starts_at:string};epoch:number}=>x.epoch!==null&&x.epoch>now);
-  future.sort((a,b)=>a.epoch-b.epoch||String(a.row.id).localeCompare(String(b.row.id)));
-  if(!future.length)return "Nincs meghirdetett Twitch-adás.";
-  const {row,epoch}=future[0];
-  if(typeof row.title!=="string"||/[\u0000-\u001f\u007f-\u009f]/u.test(row.title)||!row.title.trim()||[...row.title].length>160)return;
-  return scheduleDateFormat.format(epoch)+" (Budapest) · "+row.title.trim().normalize("NFC");
  }catch{return;}
 }
 /** Resolve only dependencies present in a compiled response, with the shared

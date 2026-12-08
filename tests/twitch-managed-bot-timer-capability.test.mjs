@@ -9,8 +9,8 @@ const timer=(overrides={})=>{const t=normalizeChatbotTimer({...base,...overrides
 const text=value=>({rotation:{mode:"sequential",items:[{id:"one",kind:"text",value}]}});
 const stream={liveState:"live",observedAt:now,gameId:"123",gameName:"Fortnite",startedAt:new Date(now-5401000).toISOString()};
 test("managed timer admission permits only normalized stream policies and fixed supported text variables",()=>{
- for(const t of [timer(),timer({livePolicy:"live-only"}),timer({livePolicy:"offline-only"}),timer({gameIds:["123"]}),timer({...text("{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"),livePolicy:"live-only"})])assert.equal(managedTimerSupported(t),true);
- for(const t of [timer({gameIds:["123"],livePolicy:"offline-only"}),timer({activity:{windowSeconds:60,minMessages:1,minContributors:0}}),timer({...text("{{stream.game}}"),livePolicy:"offline-only"}),timer({rotation:{mode:"sequential",items:[{id:"one",kind:"command",value:"hello"}]}}),...["{{user.display_name}}","{{channel.name}}","{{command.count}}","{{stream.game}} {{broken}}","{{stream.game","}}","/moderation"].map(v=>timer(text(v)))])assert.equal(managedTimerSupported(t),false);
+ for(const t of [timer(),timer(text("{{site.url}} {{channel.name}} {{schedule.next}}")),timer({...text("{{site.url}} {{channel.name}} {{schedule.next}}"),livePolicy:"offline-only"}),timer({livePolicy:"live-only"}),timer({livePolicy:"offline-only"}),timer({gameIds:["123"]}),timer({...text("{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}"),livePolicy:"live-only"})])assert.equal(managedTimerSupported(t),true);
+ for(const t of [timer({gameIds:["123"],livePolicy:"offline-only"}),timer({activity:{windowSeconds:60,minMessages:1,minContributors:0}}),timer({...text("{{stream.game}}"),livePolicy:"offline-only"}),timer({rotation:{mode:"sequential",items:[{id:"one",kind:"command",value:"hello"}]}}),...["{{user.display_name}}","{{command.count}}","{{stream.game}} {{broken}}","{{stream.game","}}","/moderation"].map(v=>timer(text(v)))])assert.equal(managedTimerSupported(t),false);
  assert.equal(normalizeChatbotTimer({...base,gameIds:["0"]}),null);
  assert.equal(managedTimerNeedsStream(timer(),"Hello!"),false);assert.equal(managedTimerNeedsStream(timer(),"{{stream.game}}"),true);
 });
@@ -54,7 +54,7 @@ test("managed timer references never bypass native command permissions, cooldown
  for(const changes of [
   {enabled:false},{roles:{anyOf:["moderator"]}},{roles:{allOf:["subscriber"]}},{roles:{noneOf:["vip"]}},{roles:{ownerBypass:true}},
   {pointsCost:1},{globalCooldownSeconds:1},{userCooldownSeconds:1},{actionRef:"special"},{replyMode:"reply"},{replyMode:"none",template:null,actionRef:"special"},
-  ...["{{user.display_name}}","{{args.text}}","{{channel.name}}","{{command.count}}","{{random.dice}}","/moderation"].map(template=>({template})),
+  ...["{{user.display_name}}","{{args.text}}","{{command.count}}","{{random.dice}}","/moderation"].map(template=>({template})),
  ])assert.equal(managedTimerSupported(t,config(changes)),false,JSON.stringify(changes));
 });
 
@@ -65,4 +65,17 @@ test("managed activity timer capability has an independent schema gate and bound
  assert.equal(managedTimerSupported(t,undefined,true),true);
  assert.equal(managedTimerSupported(timer({activity:{windowSeconds:120,minMessages:2001,minContributors:1}}),undefined,true),false);
  assert.equal(managedTimerSupported(timer({activity:{windowSeconds:120,minMessages:1,minContributors:2001}}),undefined,true),false);
+});
+
+test("tenant-owned variables render independently of stream state and never reinterpret substitutions",()=>{
+ const tpl="{{channel.name}} {{site.url}} {{schedule.next}}",vars={"channel.name":"creator","site.url":"https://creator.test/","schedule.next":"Nincs meghirdetett Twitch-adás."};
+ assert.equal(managedTimerNeedsStream(timer(),tpl),false);
+ assert.equal(renderManagedTimerText(tpl,undefined,now,vars),"creator https://creator.test/ Nincs meghirdetett Twitch-adás.");
+ assert.equal(renderManagedTimerText(tpl,undefined,now,{"channel.name":"creator"}),null);
+ assert.equal(renderManagedTimerText(tpl,undefined,now),null);
+ assert.equal(renderManagedTimerText("{{schedule.next}}",undefined,now,{"schedule.next":"{{channel.name}}"}),"{{channel.name}}");
+ assert.equal(renderManagedTimerText("{{schedule.next}}",undefined,now,{"schedule.next":"/mod unsafe"}),null);
+ assert.equal(renderManagedTimerText(tpl+" {{stream.game}}",undefined,now,vars),null);
+ assert.equal(renderManagedTimerText(tpl+" {{stream.game}}",stream,now,vars),"creator https://creator.test/ Nincs meghirdetett Twitch-adás. Fortnite");
+ assert.equal(managedTimerSupported(reference("command-id",{livePolicy:"offline-only"}),config({template:tpl})),true);
 });

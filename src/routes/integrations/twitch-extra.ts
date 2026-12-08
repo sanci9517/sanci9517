@@ -12,14 +12,15 @@ import { error, ok } from '../../core/response.ts';
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from '../../core/twitch-site-ownership.ts';
 import { getTwitchConnection, getValidTwitchAccessToken } from '../../core/twitch-oauth.ts';
 import { decryptTwitchToken } from '../../core/twitch-crypto.ts';
-import { executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
+import { twitchChatTimestamp, executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
 import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
+import { twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -193,7 +194,32 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     return true;
   }
   if(body&&!removeExpectedBroadcaster(body))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
-  if (route === 'chat-actions') {
+  if (route === 'pinned-chat-actions') {
+    // Separate exact route: legacy broad chat actions remain closed to tenants.
+    if (!twitchTenantManagementPinnedWriteAllowed(env,access.siteId)) return error('SITE_FEATURE_UNAVAILABLE',403);
+    if (method !== 'POST') return error('METHOD_NOT_ALLOWED',405);
+    if (body!.confirmed !== true) return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+    const {confirmed: _confirmed, expectedPinnedStartsAt, expectedPinnedEndsAt, ...input}=body!;
+    const action=normalizeTwitchChatAction(input);
+    if (!expectedBroadcasterId || !twitchChatTimestamp(expectedPinnedStartsAt) ||
+        (expectedPinnedEndsAt !== null && !twitchChatTimestamp(expectedPinnedEndsAt)) ||
+        !action || !('messageId' in action) || !['update-pin','unpin','delete-message'].includes(action.action) ||
+        (action.action === 'update-pin' && action.durationSeconds === undefined))
+      return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=[TWITCH_CHAT_ACTIONS_MANAGE_SCOPE];
+    intent=`chat.pinned_${action.action}`;
+    invoke=async ctx=>{
+      // Shared chat may span other broadcasters, so refuse any active session.
+      if(await readTwitchSharedChatSession(ctx))throw Error('TWITCH_PINNED_CHAT_PRECONDITION_FAILED');
+      const current=await readTwitchPinnedChatMessage(ctx);
+      if(!current||current.messageId!==action.messageId||current.startsAt!==expectedPinnedStartsAt||current.endsAt!==expectedPinnedEndsAt)
+        throw Error('TWITCH_PINNED_CHAT_PRECONDITION_FAILED');
+      // Both reads are fenced, and the final provider write has an independent
+      // exact actor/credential fence + audited intent. Helix does not expose
+      // an atomic pin-version precondition; we dispatch only the confirmed ID.
+      return executeTwitchChatAction({...ctx,action});
+    };
+  } else if (route === 'chat-actions') {
     if (method === 'GET') {
       if (query !== undefined || cursor !== undefined) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       if (kind === 'pinned') { scopes = [TWITCH_CHAT_ACTIONS_READ_SCOPE,TWITCH_CHAT_ACTIONS_MANAGE_SCOPE]; invoke = readTwitchPinnedChatMessage; }
@@ -395,6 +421,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   } catch (cause) {
     if(cause instanceof ExtraWriteDenied)return cause.response;
     const code = cause instanceof Error ? cause.message : '';
+    if(code==='TWITCH_PINNED_CHAT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);
     if (['TWITCH_CONNECTION_NOT_FOUND','INTEGRATION_CONNECTION_NOT_FOUND'].includes(code)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     if (['TWITCH_ACCESS_TOKEN_INVALID','TWITCH_REAUTHORIZATION_REQUIRED'].includes(code) || /^TWITCH_[A-Z_]+_AUTHORIZATION_FAILED$/.test(code)) return error('TWITCH_REAUTHORIZATION_REQUIRED',401);

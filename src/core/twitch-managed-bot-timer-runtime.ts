@@ -7,6 +7,7 @@ import { managedTenantRuntimeAllowed } from "./twitch-managed-bot-tenant-policy.
 import { decideChatbotTimerRun } from "./chatbot-timers.ts";
 import { managedTimerFeatureReady, managedTimerSupported, managedTimerActivityReady, managedTimerLocalPolicy, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText, resolveManagedTimerRotationItem } from "./twitch-managed-bot-timer-capability.ts";
 import { readChatbotStreamContext, isFreshChatbotStreamContext, type ChatbotStreamContext } from "./chatbot-stream-context.ts";
+import { readManagedTimerTenantContext, managedTimerTenantContextFinalFence } from "./chatbot-tenant-context.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
@@ -76,12 +77,15 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
     const stream=needsStream?Object.freeze(await readChatbotStreamContext(env,siteId,registration.channelUserId,{now:actualNow,verifyCategory:true})):undefined;
     const template=currentTemplate(stream);
     if(!ready()||!template||(needsStream&&(!stream||!isFreshChatbotStreamContext(stream,actualNow()))))return "skipped";
-    const message=renderManagedTimerText(template,stream,actualNow());
-    if(!message||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!ready())return "skipped";
-    // The local activation+receipt+stream contradiction gate is the LAST
+    const context=await readManagedTimerTenantContext(env,siteId,registration.channelUserId,registration.callback,template,actualNow());
+    if(!context||!ready())return "skipped";
+    const contextFresh=()=>managedTimerTenantContextFinalFence(env,context,siteId,registration.channelUserId,registration.callback,template,actualNow(),reservation.leaseUntilMs).sql!=="0";
+    const message=renderManagedTimerText(template,stream,actualNow(),context.variables);
+    if(!message||!contextFresh()||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!ready())return "skipped";
+    // The local activation+receipt+tenant context+stream contradiction gate is the LAST
     // awaited operation before POST; never send if the sample aged during it.
-    if(!await confirmManagedTimerSendCurrent(env,row,reservation,actualNow(),stream)||!ready()||
-      currentTemplate(stream)!==template||renderManagedTimerText(template,stream,actualNow())!==message||
+    if(!await confirmManagedTimerSendCurrent(env,row,reservation,actualNow(),stream,context)||!ready()||!contextFresh()||
+      currentTemplate(stream)!==template||renderManagedTimerText(template,stream,actualNow(),context.variables)!==message||
       (needsStream&&(!stream||!isFreshChatbotStreamContext(stream,actualNow()))))return "skipped";
     // One source-channel-only POST (sender sets for_source_only). Never replay
     // uncertainty, never interpret timer text as an action/command/reply.
