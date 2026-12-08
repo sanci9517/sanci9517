@@ -47,8 +47,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261205-runtime-parity-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261208-editor-d-completion-v1';
-  const editorDocumentAppToken='20261208-editor-d-completion-v1';
+  const editorAppToken='20261208-editor-d-parallel-v2';
+  const editorDocumentAppToken='20261208-editor-d-parallel-v2';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261208-editor-d-completion-v1';
   const authoredContentSourceVersion='20261208-editor-d-completion-v1';
@@ -56,7 +56,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorTreeVersion='20261202-editor-advanced-v1';
   const trustedFormSubmitVersion='20261208-editor-d-completion-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261208-editor-d-completion-v1';
+  const publicRendererVersion='20261208-editor-d-parallel-v2';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -167,9 +167,9 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261208-editor-d-completion-v1';
+  const editorAppToken='20261208-editor-d-parallel-v2';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261208-editor-d-completion-v1';
+  const publicRendererVersion='20261208-editor-d-parallel-v2';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261205-runtime-parity-v1`));
@@ -228,7 +228,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261208-editor-d-completion-v1'),'Editor app cache key includes the private template copy workflow');
+ assert.ok(html.includes('app.js?v=20261208-editor-d-parallel-v2'),'Editor app cache key includes the private template copy workflow');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261208-editor-d-completion-v1':token)),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
@@ -284,7 +284,7 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261205-motion-components-v1':name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261208-editor-d-completion-v1':name==='core/commands.js'?'20261208-hierarchy-guard-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261205-motion-components-v1':name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261208-editor-d-parallel-v2':name==='core/commands.js'?'20261208-hierarchy-guard-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -313,7 +313,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):(name==='page-renderer.js'?'20261208-editor-d-completion-v1':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):(name==='page-renderer.js'||name.endsWith('motion-keyframes.js')||name==='motion-keyframes.css'?'20261208-editor-d-parallel-v2':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -335,6 +335,6 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261208-editor-d-completion-v1'));
+ assert.ok(worker.includes('page-renderer.js?v=20261208-editor-d-parallel-v2'));
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });

@@ -1,5 +1,5 @@
 import { defaultMotionKeyframes, MOTION_KEYFRAME_EASINGS, MOTION_KEYFRAME_LIMITS, MOTION_KEYFRAME_TRACKS,
-  neutralMotionFrame, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261205-public-parity-v1';
+  canEditMotionFrame, editMotionFrame, motionKeyframeProgress, resolveMotionKeyframes, validateMotionKeyframes, validateMotionTimeline } from '../core/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 
 const DEVICE_LABELS = { desktop: 'Asztali', tablet: 'Tablet', mobile: 'Mobil' };
 const EASING_LABELS = { linear: 'Egyenletes', ease: 'Lágy', 'ease-in': 'Lassan indul', 'ease-out': 'Lassan érkezik',
@@ -35,6 +35,28 @@ function select(options, current, disabled) {
   input.value = current;
   return input;
 }
+// A native range remains keyboard- and touch-operable without pointer-only
+// drag handling. It is only shown for a validated, applied custom timeline.
+export function renderMotionScrubControl(onSeek) {
+  const wrapper = create('label', '', 'motion-keyframes-scrub motion-keyframes-field');
+  wrapper.dataset.motionKeyframeScrub = '1'; wrapper.hidden = true;
+  const input = numeric(0, 0, 100, 1, true); input.type = 'range';
+  input.dataset.motionPreviewAction = 'scrub'; input.setAttribute('aria-label', 'Idővonal pozíciója');
+  const output = create('span', '0%'); output.dataset.motionPreviewProgress = '1'; output.setAttribute('aria-hidden', 'true');
+  input.oninput = () => { if (!input.disabled) onSeek?.(input.valueAsNumber); };
+  wrapper.append(create('span', 'Idővonal pozíciója · %'), input, output);
+  return wrapper;
+}
+export function syncMotionScrubControl(controls, timeline, animation, allowed) {
+  const wrapper = controls?.querySelector('[data-motion-keyframe-scrub]'); if (!wrapper) return;
+  wrapper.hidden = !timeline;
+  const input = wrapper.querySelector('input'), output = wrapper.querySelector('[data-motion-preview-progress]');
+  const progress = timeline ? motionKeyframeProgress(animation, timeline) : 0;
+  input.disabled = !timeline || !allowed;
+  if (input.valueAsNumber !== progress) input.value = String(progress);
+  if (output.textContent !== `${progress}%`) output.textContent = `${progress}%`;
+}
+
 const SOURCE_LABEL = (resolved, device) => resolved.source ?
   `${deviceLabel(device)} · ${resolved.inherited ? `örökölt innen: ${deviceLabel(resolved.source)}` : 'saját beállítás'}${resolved.timeline ? '' : ' · kikapcsolva'}` :
   `${deviceLabel(device)} · nincs egyéni idővonal`;
@@ -88,7 +110,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
     const strip = create('div', '', 'motion-keyframes-strip');
     const scale = create('div', '', 'motion-keyframes-scale'); scale.append(create('span', '0%'), create('span', '50%'), create('span', '100%'));
     timeline.append(strip, scale); body.append(timeline);
-    const rows = [];
+    const rows = [], frameActions = [];
     const frames = create('ol', '', 'motion-keyframes-frames');
     const refreshMarkers = () => {
       strip.replaceChildren();
@@ -108,7 +130,25 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       validateMotionTimeline(next);
       return next;
     };
-    const changed = () => { refreshMarkers(); report('Nem alkalmazott módosítások.'); };
+    const refreshActions = () => {
+      const current = read();
+      for (const { button, operation, index } of frameActions) button.disabled = disabled || !canEditMotionFrame(current, operation, index);
+    };
+    const changed = () => { refreshMarkers(); refreshActions(); report('Nem alkalmazott módosítások.'); };
+    const edit = (operation, index) => {
+      try {
+        const result = editMotionFrame(readValidated(), operation, index);
+        if (!result) throw new Error('Ez a művelet a kiválasztott kulcskockán nem végezhető el.');
+        draft = result.timeline; draw(); report('Nem alkalmazott módosítások.');
+        const target = body.querySelector(`[data-motion-keyframe-index="${result.index}"] [data-motion-keyframe-field="offset"]:not(:disabled)`);
+        (target || body.querySelector('[data-motion-keyframes-action="add"]:not(:disabled)') || body.querySelector('[data-motion-keyframes-action="apply"]'))?.focus({ preventScroll: true });
+      } catch (error) { report(error.message, true); }
+    };
+    const frameAction = (label, operation, index, key = operation) => {
+      const button = action(label, key, () => edit(operation, index), disabled || !canEditMotionFrame(draft, operation, index));
+      if (Number.isInteger(index)) button.setAttribute('aria-label', `${index + 1}. kulcskocka: ${label}`);
+      frameActions.push({ button, operation, index }); return button;
+    };
     body.oninput = changed;
     for (const [index, frame] of draft.frames.entries()) {
       const first = index === 0, last = index === draft.frames.length - 1;
@@ -119,10 +159,7 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
       const row = { offset }; rows.push(row);
       headline.append(field('Idővonal · %', offset, 'offset'));
       if (!first && !last) {
-        const remove = action('Törlés', 'remove', () => {
-          try { draft = readValidated(); draft.frames.splice(index, 1); draw(); report('Nem alkalmazott módosítások.'); }
-          catch (error) { report(error.message, true); }
-        }, disabled);
+        const remove = frameAction('Törlés', 'remove', index);
         remove.setAttribute('aria-label', `${index + 1}. kulcskocka törlése`); headline.append(remove);
       }
       item.append(headline);
@@ -132,32 +169,23 @@ export function renderMotionKeyframesInspector(node, device, { onSet, locked = f
         row[track.key] = input;
         tracks.append(field(track.label, input, track.key));
       }
-      item.append(tracks); frames.append(item);
+      item.append(tracks);
+      if (!last) {
+        const tools = create('div', '', 'motion-keyframes-actions');
+        tools.append(frameAction('Beszúrás utána', 'insert-after', index), frameAction('Másolat utána', 'duplicate-after', index));
+        if (!first) tools.append(frameAction('Korábbra', 'earlier', index), frameAction('Későbbre', 'later', index));
+        item.append(tools);
+      }
+      frames.append(item);
     }
     body.append(frames); refreshMarkers();
     const editActions = create('div', '', 'motion-keyframes-actions');
-    editActions.append(action('+ Kulcskocka', 'add', () => {
-      try {
-        draft = readValidated();
-        let gap = -1, index = 0;
-        for (let cursor = 0; cursor < draft.frames.length - 1; cursor++) {
-          const span = draft.frames[cursor + 1].offset - draft.frames[cursor].offset;
-          if (span > gap) { gap = span; index = cursor; }
-        }
-        if (gap < 2) throw new Error('Nincs szabad százalékos hely.');
-        const left = draft.frames[index], right = draft.frames[index + 1], offset = Math.floor((left.offset + right.offset) / 2);
-        const frame = neutralMotionFrame(offset);
-        for (const track of MOTION_KEYFRAME_TRACKS) {
-          const interpolated = left[track.key] + (right[track.key] - left[track.key]) * ((offset - left.offset) / gap);
-          frame[track.key] = Math.round(interpolated * 100) / 100;
-        }
-        draft.frames.splice(index + 1, 0, frame); draw(); report('Nem alkalmazott módosítások.');
-      } catch (error) { report(error.message, true); }
-    }, disabled || draft.frames.length >= MOTION_KEYFRAME_LIMITS.maxFrames), action('Idővonal alkalmazása', 'apply', () => {
+    editActions.append(frameAction('+ Kulcskocka', 'insert-largest', undefined, 'add'), action('Idővonal alkalmazása', 'apply', () => {
       try { commit(readValidated()); }
       catch (error) { report(error.message, true); }
     }, disabled));
-    body.append(editActions, create('p', 'Alkalmazás után az Animáció előnézete gombbal játszható le. Az alkalmazás a tervet módosítja, a Mentés külön művelet. A csökkentett mozgás beállításakor az eredeti állapot látható.', 'content-field-help'));
+    refreshActions();
+    body.append(editActions, create('p', 'Alkalmazás után az Animáció előnézetében lejátszható, szüneteltethető és az idővonal csúszkájával pozicionálható. Az alkalmazás a tervet módosítja, a Mentés külön művelet. A csökkentett mozgás beállításakor az eredeti állapot látható.', 'content-field-help'));
   }
   draw();
   return panel;

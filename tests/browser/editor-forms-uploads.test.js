@@ -39,8 +39,9 @@ async function fixture(t, { conditional = false, fileFieldCount = 1, fileHelpTex
     if (url.pathname === '/api/public/pages') return json({ ok: true, data: { id: pageId, slug: 'upload-test', title: 'Teszt', description: '', content } });
     if (url.pathname === '/api/public/navigation') return json({ ok: true, data: { items: [] } });
     if (url.pathname === '/api/public/presentation') return json({ ok: true, data: { tokens: {} } });
-    if (url.pathname === '/api/public/forms' && request.method === 'GET') { formReads++; return json({ ok: true, data: { id: formId, definition } }); }
+    if (url.pathname === '/api/public/forms' && request.method === 'GET') { formReads++; return json({ ok: true, data: { id: formId, version: 1, definition } }); }
     if (url.pathname === '/api/public/forms/uploads' && request.method === 'POST') {
+      assert.equal(request.headers['x-form-version'],'1');
       let body = Buffer.alloc(0); for await (const chunk of request) body = Buffer.concat([body, chunk]);
       uploads.push({ url, host: request.headers.host, contentType: request.headers['content-type'], body });
       if (failNextUpload) { failNextUpload = false; return json({ ok: false }, 503); }
@@ -50,6 +51,7 @@ async function fixture(t, { conditional = false, fileFieldCount = 1, fileHelpTex
       deletes.push({ url, token: request.headers['x-form-upload-token'] }); return json({ ok: true, data: { deleted: true } });
     }
     if (url.pathname === '/api/public/forms' && request.method === 'POST') {
+      assert.equal(request.headers['x-form-version'],'1');
       let body = ''; for await (const chunk of request) body += chunk;
       submissions.push({ body: JSON.parse(body), key: request.headers['idempotency-key'] });
       resolveSubmitStarted?.(); resolveSubmitStarted = undefined;

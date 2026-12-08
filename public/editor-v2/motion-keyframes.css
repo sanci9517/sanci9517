@@ -19,3 +19,8 @@
 .motion-keyframes-frame-heading strong {flex:1 1 80px;font-size:11px;}
 .motion-keyframes-frame-heading .motion-keyframes-field {flex:0 1 68px;}
 .motion-keyframes-frame-heading button {flex:0 1 auto;}
+/* Native, keyboard-operable timeline scrubber and finger-sized controls. */
+.motion-keyframes-scrub[hidden] {display:none!important;}
+.motion-keyframes-scrub {display:grid;min-width:0;gap:4px;padding-block:6px;}
+.motion-keyframes-scrub input[type=range] {width:100%;min-width:0;min-height:44px;touch-action:manipulation;}
+.motion-keyframes-actions button,.motion-keyframes-frame-heading button {min-height:44px;}

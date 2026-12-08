@@ -1,0 +1,18 @@
+# EDT-040 / Motion Studio M2 — scrub and direct keyframe structure (2026-12-08)
+
+**Status: implementation slice; local unit PASS; actual Chromium acceptance blocked locally.** This is a bounded advance under the existing 77.44 plan; it does not certify all D-06, all Motion Studio, or the Visual Editor. The canonical `docs/creator-master/part-02-of-12.md` §38.10.A M2 previously identified `set/remove/reorder keyframe` and Play/Pause/Stop/scrub, while the 2026-12-05 evidence had only simple insertion/removal and explicit preview Play/Pause/Stop; scrub remained OPEN.
+
+## Implementation
+
+- Custom applied, single-node keyframe timelines now expose a native keyboard/touch range for 0–100% of the active timeline. A seek starts the selected element's ephemeral WAAPI preview if idle and pauses the same preview if already playing. Its native time is `delay + duration × percent / 100`; normal play and resume update the visible range via an owned, bounded animation-frame loop. Stop, new Canvas render, reduced motion and hidden-document handling restore static authored styles and cancel the loop. The scrub control is hidden for ordinary presets, disabled under reduced motion, and never stored in the Page Model or public renderer. It uses the existing finite/neutral endpoint WAAPI contract; no public autoplay behavior changes.
+- Inspector frame tools now support insertion in a chosen interval with interpolated track values, copying a chosen frame into the next interval, moving a middle frame's track values to the earlier/later position (without moving endpoint anchors), and removal. Availability reflects the shared 2–8 frames, unique integer offsets, and exact 0/100% anchor validation; successful edits restore keyboard focus to the selected frame offset. Editing remains local until explicit Apply (one existing model command), with separate draft Save vs Publish.
+- No new third-party dependencies, arbitrary CSS/JS execution, server route, D1/R2 schema, or cross-tenant storage operation. Existing independently implemented Motion/WAAPI adapter and baseline composition from `motion-keyframes-2026-12-05.md` reused unchanged for public motion.
+
+## Local verification
+
+- `node --test public/editor-v2/tests/motion-keyframes.test.js` — **PASS 8/8** (previous 6 + 2 new). New tests cover frame insertion, duplication, reorder, delete, pure model behavior, invalid inputs, protected anchors, max frame/offset gap bounds, delayed active-time seek, progress bounds, no metadata mutations.
+- `npm run typecheck -- --pretty false` — **PASS** in this work block (parent integrates and reruns the final combined release check).
+- `node --check` changed application, model, UI and browser files; scoped `git diff --check` — **PASS**.
+- New browser test `EDT-040 M2 frame tools and delay-aware keyboard scrub stay local to applied draft Canvas animation` tests actual frame control focus, ordering/track values, native range keyboard controls, exact WAAPI paused time and transform, resume and stop, reduced-motion cancellation, separate Save/reload and published snapshot unchanged, no persisted playhead. `node --test --test-name-pattern='EDT-040 M2 frame tools and delay-aware' tests/browser/editor-motion-keyframes.test.js` — **BLOCKED before Chromium initialization**, because `/usr/bin/chromium` launcher cannot find `/usr/lib/chromium/chromium` (exit 127). No browser PASS claimed; cleanup now also closes fixture server if launch fails.
+
+Remaining M2/M3 scope: multi-node timeline / coordinated choreography, scroll-progress custom tracks, text reveal, advanced curve and cross-page effects, hosted browser/release confirmation and consolidated owner acceptance. No new cost; Save ≠ Publish.

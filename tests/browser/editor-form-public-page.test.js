@@ -29,7 +29,8 @@ const formDefinition = {
 };
 
 async function fixture(t, { withSubmitInteraction = false, definitionOverride = null, touch = false, multipleForms = false } = {}) {
-  const activeDefinition = definitionOverride || formDefinition;
+  let activeDefinition = definitionOverride || formDefinition;
+  let activeVersion = 1;
   const document = createDocument();
   const generatedPageId = document.activePageId;
   const pageId = crypto.randomUUID();
@@ -56,6 +57,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   let formReadOutcome = 'success';
   const submissions = [];
   const submissionKeys = [];
+  const submissionVersions = [];
   const acceptedSubmissions = new Map();
   let submissionOutcome = 'success';
   let resolveSubmissionStarted;
@@ -71,11 +73,12 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
     if (url.pathname === '/api/public/navigation') return json({ ok: true, data: { items: [] } });
     if (url.pathname === '/api/public/presentation') return json({ ok: true, data: { tokens: {} } });
     if (url.pathname === '/api/public/forms') {
-      if (request.method === 'GET') { formGetCount++; if(formReadOutcome==='failure')return json({ok:false,error:{message:'private failure detail'}},503); return json({ ok: true, data: { id: formId, name: activeDefinition.name, version: 1, definition: activeDefinition } }); }
+      if (request.method === 'GET') { formGetCount++; if(formReadOutcome==='failure')return json({ok:false,error:{message:'private failure detail'}},503); return json({ ok: true, data: { id: formId, name: activeDefinition.name, version: activeVersion, definition: activeDefinition } }); }
       if (request.method === 'POST') {
         let body = ''; for await (const chunk of request) body += chunk;
         const values = JSON.parse(body), key = request.headers['idempotency-key'];
-        submissions.push(values); submissionKeys.push(key);
+        submissions.push(values); submissionKeys.push(key); submissionVersions.push(request.headers['x-form-version']);
+        if(request.headers['x-form-version']!==String(activeVersion))return json({ok:false,error:{code:'FORM_PUBLICATION_CHANGED'}},409);
         resolveSubmissionStarted?.(); resolveSubmissionStarted = undefined;
         if (submissionOutcome === 'failure-400') {
           return json({ ok: false, error: { message: 'Sensitive internal validation details must never reach the visitor.' } }, 400);
@@ -117,13 +120,38 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, ...(touch ? { isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
-  return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys,
+  return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys, submissionVersions,
     acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId,
     setSubmissionOutcome: outcome => { submissionOutcome = outcome; },
     setFormReadOutcome: outcome => { formReadOutcome = outcome; },
+    publishForm: definition => { activeDefinition=definition;activeVersion++; },
     waitForSubmissionStart: () => new Promise(resolve => { resolveSubmissionStarted = resolve; }),
     releaseSubmission: () => releasePendingSubmission?.() };
 }
+
+test('a stale open browser cannot silently agree to the new published consent policy', async t => {
+  const original = {...formDefinition,fields:[{id:'message',type:'text',label:'Üzenet',required:true,maxLength:100}],consent:{text:'Régi adatkezelési feltételek.',version:'old'}};
+  const f = await fixture(t,{definitionOverride:original});
+  await f.page.goto(f.base+'/p/forms-test');
+  const region = f.page.getByRole('region',{name:'Írj a Sanci9517-nek'});
+  await region.getByLabel('Üzenet').fill('Ne veszítsük el a beírt üzenetet.');
+  await region.getByLabel('Régi adatkezelési feltételek.').check();
+  f.publishForm({...original,consent:{text:'Új adatkezelési feltételek.',version:'new'}});
+  await region.getByRole('button',{name:'Küldés'}).click();
+  await region.getByRole('status').filter({hasText:'frissítsd az oldalt'}).waitFor();
+  assert.equal(f.acceptedSubmissionCount(),0);
+  assert.deepEqual(f.submissionVersions,['1']);
+  assert.equal(await region.getByLabel('Üzenet').inputValue(),'Ne veszítsük el a beírt üzenetet.');
+  await f.page.reload();
+  await region.getByLabel('Üzenet').fill('Új hozzájárulás szerinti üzenet.');
+  const consent=region.getByLabel('Új adatkezelési feltételek.');
+  assert.equal(await consent.isChecked(),false,'the newly published consent always needs a new explicit check');
+  await consent.check();
+  await region.getByRole('button',{name:'Küldés'}).click();
+  await region.getByRole('status').filter({hasText:original.successMessage}).waitFor();
+  assert.deepEqual(f.submissionVersions,['1','2']);
+  assert.equal(f.acceptedSubmissionCount(),1);
+});
 
 test('multiple public forms keep field IDs and accessible group labels scoped to each form instance', async t => {
   const f = await fixture(t, { multipleForms: true });

@@ -45,15 +45,15 @@ async function fixture(t, enabled=true) {
       VALUES(?,?,?,?,?,?,?,?,1,?,?,?)`).run(id,site,id,'Title','Description',json,json,`r-${id}`,id,'Title','Description');
     db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,1,?)').run(`r-${id}`,id,json);
   }
-  let beforeBatch=null;
+  let beforeBatch=null,afterAll=null;
   const env={...(enabled?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{
-    prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...values){params=values;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},
+    prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...values){params=values;return this;},async first(){return stmt.get(...params)??null;},async all(){const results=stmt.all(...params);if(afterAll)afterAll(sql,results);return {results};},run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},
     async batch(statements){const hook=beforeBatch;beforeBatch=null;if(hook)hook();db.exec('BEGIN');try{const result=statements.map(s=>s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
   }};
   const call=(route,user,site,method='GET',body,query='')=>route(new Request(`https://example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
     method,headers:user?{Cookie:`sanci9517_session=${user}`}:{},...(body!==undefined?{body:JSON.stringify(body)}:{})
   }),env,site);
-  return {db,env,document,setBeforeBatch(hook){beforeBatch=hook;},pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
+  return {db,env,document,setBeforeBatch(hook){beforeBatch=hook;},setAfterAll(hook){afterAll=hook;},pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
 }
 
 test('Pages and Editor enforce tenant membership before reads and writes',async t=>{
@@ -104,6 +104,66 @@ test('an already-open tenant Editor cannot Save or Publish after its active role
     before.revisionCount,'a denied Publish creates no revision');
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,
     before.auditCount,'a denied Publish creates no audit event');
+});
+
+test('Editor commit boundary denies a concurrent membership downgrade, revocation and session logout on all four mutation paths',async t=>{
+  const f=await fixture(t);
+  const snapshot=()=>({pages:f.db.prepare('SELECT * FROM pages ORDER BY id').all(),revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),aliases:f.db.prepare('SELECT * FROM page_slug_redirects ORDER BY site_id,from_slug').all(),audits:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all()});
+  const original=snapshot(),hash=await hashSessionToken('editor');
+  const operations=[
+    ['save','POST',{pageId:'b',expectedVersion:1,document:f.document('b','Denied save'),publish:false}],
+    ['publish','POST',{pageId:'b',expectedVersion:1,document:f.document('b','Denied publish'),publish:true}],
+    ['unpublish','POST',{pageId:'b',expectedVersion:1,action:'unpublish'}],
+    ['restore','PUT',{pageId:'b',expectedVersion:1,version:1}]
+  ];
+  const reset=()=>{
+    f.db.prepare("UPDATE site_memberships SET role='editor',status='active' WHERE site_id='other' AND user_id='editor'").run();
+    f.db.prepare("UPDATE sites SET status='active' WHERE id='other'").run();
+    f.db.prepare("UPDATE users SET is_active=1 WHERE id='editor'").run();
+    f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash);
+    f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash,'editor','2999-01-01');
+  };
+  const races=[
+    ['role downgrade',()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='other' AND user_id='editor'").run(),403],
+    ['membership revoked',()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='other' AND user_id='editor'").run(),403],
+    ['site suspended',()=>f.db.prepare("UPDATE sites SET status='suspended' WHERE id='other'").run(),403],
+    ['account disabled',()=>f.db.prepare("UPDATE users SET is_active=0 WHERE id='editor'").run(),401],
+    ['session logged out',()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash),401],
+    ['session expired',()=>f.db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(hash),401]
+  ];
+  for(const [operation,method,body] of operations)for(const [race,trigger,status] of races){
+    reset();f.setBeforeBatch(trigger);
+    const response=await f.editor('editor','other',method,body);
+    assert.equal(response.status,status,`${operation}: ${race}`);
+    assert.deepEqual(snapshot(),original,`${operation}: ${race} cannot modify any page, revision, alias or audit`);
+  }
+  reset();const successful=await f.editor('editor','other','POST',{pageId:'b',expectedVersion:1,document:f.document('b','Authorized publish'),publish:true});
+  assert.equal(successful.status,200);assert.equal(f.db.prepare("SELECT published_content_json FROM pages WHERE id='b'").get().published_content_json.includes('Authorized publish'),true);
+  assert.deepEqual(f.db.prepare("SELECT * FROM pages WHERE id='a'").get(),original.pages[0]);
+});
+
+test('Editor does not expose a loaded private draft or its revisions following in-flight role revocation',async t=>{
+  const f=await fixture(t);
+  f.setAfterAll(sql=>{
+    if(sql.includes('FROM editor_revisions er'))f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='other' AND user_id='editor'").run();
+  });
+  const response=await f.editor('editor','other');
+  assert.equal(response.status,403);const payload=await response.json();
+  assert.equal(payload.ok,false);assert.equal(payload.data,undefined);assert.equal(payload.error.code,'SITE_ACCESS_DENIED');
+  f.db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='other' AND user_id='editor'").run();
+  f.setAfterAll(sql=>{if(sql.includes('FROM editor_revisions er'))f.db.prepare("DELETE FROM sessions WHERE user_id='editor'").run();});
+  const loggedOut=await f.editor('editor','other');assert.equal(loggedOut.status,401);assert.equal((await loggedOut.json()).data,undefined);
+});
+
+test('legacy first-site Editor still enforces the current session and global role at commit',async t=>{
+  const f=await fixture(t,false);const snapshot=()=>({pages:f.db.prepare('SELECT * FROM pages ORDER BY id').all(),revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),audit:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all()});const original=snapshot();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE users SET role='viewer' WHERE id='admin'").run());
+  assert.equal((await f.editor('admin','site-default','POST',{pageId:'a',expectedVersion:1,document:f.document('a','Denied'),publish:true})).status,403);
+  assert.deepEqual(snapshot(),original);
+  f.db.prepare("UPDATE users SET role='admin' WHERE id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("DELETE FROM sessions WHERE user_id='admin'").run());
+  assert.equal((await f.editor('admin','site-default','POST',{pageId:'a',expectedVersion:1,action:'unpublish'})).status,401);
+  assert.deepEqual(snapshot(),original);
 });
 
 test('default-site page mutations recheck membership and role inside the write batch',async t=>{

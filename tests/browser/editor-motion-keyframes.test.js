@@ -42,8 +42,9 @@ async function fixture(t) {
     catch { res.writeHead(404).end(); }
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await launch();
-  t.after(async () => { await browser.close(); await new Promise(done => server.close(done)); });
+  let browser;
+  t.after(async () => { server.closeAllConnections(); if (browser) await browser.close(); await new Promise(done => server.close(done)); });
+  browser = await launch();
   const origin = `http://127.0.0.1:${server.address().port}`;
   return { browser, origin, draft, pageId, headingId, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
 }
@@ -169,4 +170,88 @@ test('EDT-040 M2 actual Chromium once-on-entry timeline cancels on focus and nev
     return { idle, started, focused, replay, opacity, transform };
   });
   assert.deepEqual(result, { idle: 0, started: 1, focused: 0, replay: 0, opacity: '0.6', transform: 'matrix(1, 0, 0, 1, 12, 0)' });
+});
+
+test('EDT-040 M2 frame tools and delay-aware keyboard scrub stay local to applied draft Canvas animation', async t => {
+  const f = await fixture(t);
+  const page = await f.browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  page.setDefaultTimeout(10000);
+  const errors = []; page.on('pageerror', err => errors.push(err.message));
+  await page.goto(`${f.origin}/editor-v2/index.html`);
+  const heading = page.locator(`.node[data-node-id="${f.headingId}"]`);
+  let panel = await selectInspector(page, heading);
+  const scrub = page.locator('[data-motion-preview-action="scrub"]');
+  assert.equal(await scrub.isVisible(), false, 'preset-only preview does not expose a custom timeline scrubber');
+  await panel.locator(selector('new')).click();
+  assert.equal(await scrub.isVisible(), false, 'unapplied keyframe edits remain local');
+  const frame = index => panel.locator(`[data-motion-keyframe-index="${index}"]`);
+  await panel.locator(field('duration')).fill('1800');
+  await panel.locator(field('delay')).fill('300');
+  await panel.locator(field('easing')).selectOption('linear');
+  await frame(0).locator(selector('insert-after')).click();
+  assert.equal(await frame(1).locator(field('offset')).inputValue(), '50');
+  assert.equal(await frame(1).locator(field('offset')).evaluate(el => el === document.activeElement), true, 'insertion focuses the new offset');
+  await frame(1).locator(field('x')).fill('16');
+  await frame(1).locator(field('opacity')).fill('0.8');
+  await frame(1).locator(selector('duplicate-after')).click();
+  assert.equal(await frame(2).locator(field('offset')).inputValue(), '75');
+  assert.equal(await frame(2).locator(field('x')).inputValue(), '16');
+  await frame(2).locator(field('x')).fill('-12');
+  await frame(2).locator(selector('earlier')).click();
+  assert.equal(await frame(1).locator(field('offset')).inputValue(), '50');
+  assert.equal(await frame(1).locator(field('x')).inputValue(), '-12');
+  assert.equal(await frame(2).locator(field('x')).inputValue(), '16');
+  assert.equal(await frame(1).locator(selector('earlier')).isDisabled(), true, '0% remains a fixed anchor');
+  assert.equal(await frame(2).locator(selector('later')).isDisabled(), true, '100% neutral anchor remains fixed');
+  await panel.locator(selector('apply')).click();
+  await scrub.waitFor({ state: 'visible' });
+  assert.equal(await scrub.isDisabled(), false);
+  assert.equal((await baseline(heading)).count, 0);
+  // Native keyboard slider seeking from idle creates a paused animation without
+  // first playing the entrance. Set exactly 50% for a deterministic frame.
+  await scrub.focus();
+  await scrub.press('End');
+  // At the exact out-of-effect endpoint a native no-fill animation need not
+  // appear in getAnimations(); the toolbar, however, retains its paused time.
+  await page.waitForFunction(() => document.querySelector('[data-motion-preview-action="scrub"]')?.value === '100');
+  assert.equal(await scrub.inputValue(), '100');
+  assert.equal((await baseline(heading)).opacity, '0.5', 'the 100% frame is the original steady style');
+  await scrub.press('Home');
+  await scrub.press('ArrowRight');
+  assert.equal(await scrub.inputValue(), '1', 'native range Arrow keys select the adjacent percentage');
+  await scrub.evaluate(el => { el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+  const seek = await heading.evaluate(el => {
+    const animation = el.getAnimations().find(item => item.constructor.name === 'Animation');
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+    return { currentTime: animation?.currentTime, playState: animation?.playState, opacity: Number(getComputedStyle(el).opacity), x: matrix.m41, y: matrix.m42 };
+  });
+  assert.equal(seek.currentTime, 1200, '50% excludes the authored 300 ms delay');
+  assert.equal(seek.playState, 'paused');
+  assert.ok(Math.abs(seek.opacity - .4) < .001);
+  assert.ok(Math.abs(seek.x + 12) < .001 && Math.abs(seek.y - 6) < .001, 'scrub samples the exact reordered transform track');
+  assert.equal(await page.locator('[data-motion-preview-progress]').textContent(), '50%');
+  await page.locator('[data-motion-preview-action="pause"]').click();
+  await page.waitForFunction(() => Number(document.querySelector('[data-motion-preview-action="scrub"]')?.value) > 50);
+  await page.locator('[data-motion-preview-action="stop"]').click();
+  assert.equal(await scrub.inputValue(), '0');
+  assert.deepEqual(await baseline(heading), { opacity: '0.5', rotate: '4deg', scale: '1.05', transform: 'none', animationName: 'none', count: 0 });
+  await scrub.press('ArrowRight');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(id => document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().length === 0, f.headingId);
+  assert.equal(await scrub.isDisabled(), true);
+  assert.equal((await baseline(heading)).opacity, '0.5');
+  assert.equal(f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes, undefined, 'preview and Apply are not persisted until Save');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.locator('#save').click();
+  await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+  const timeline = f.draft.pages[f.pageId].nodes[f.headingId].metadata.motionKeyframes.desktop;
+  assert.deepEqual(timeline.frames.map(item => [item.offset, item.x]), [[0, 0], [50, -12], [75, 16], [100, 0]]);
+  assert.equal(Object.hasOwn(timeline, 'progress'), false, 'scrub time is never part of Page Model');
+  assert.equal(f.published.nodes[f.headingId].metadata.motionKeyframes, undefined);
+  await page.reload();
+  panel = await selectInspector(page, heading);
+  assert.equal(await frame(1).locator(field('x')).inputValue(), '-12');
+  assert.equal(await scrub.inputValue(), '0');
+  assert.equal((await baseline(heading)).count, 0);
+  assert.deepEqual(errors, []);
 });

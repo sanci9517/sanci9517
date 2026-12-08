@@ -20,7 +20,7 @@ import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261205-runtime-parity-v1';
-import {validateMotionKeyframes} from './motion-keyframes.js?v=20261205-public-parity-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 import {STATE_IDS} from './state-styles.js?v=20261205-runtime-parity-v1';
 import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-runtime-parity-v1';
 

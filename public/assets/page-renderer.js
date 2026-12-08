@@ -10,7 +10,7 @@ import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validE
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
 import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261205-runtime-parity-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
-import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261205-public-parity-v1";
+import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-parallel-v2";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261205-runtime-parity-v1";
 import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261205-runtime-parity-v1";
@@ -425,10 +425,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(!upload?.uploadId||!upload?.uploadToken)return false;
   try{const response=await fetch(formUploadUrl(formId,pageId,fieldId,upload),{method:'DELETE',credentials:'same-origin',cache:'no-store',headers:{'X-Form-Upload-Token':upload.uploadToken}});return response.ok}catch{return false}
  }
- async function createPublicFormUpload(formId,pageId,fieldId,file){
+ async function createPublicFormUpload(formId,pageId,fieldId,file,formVersion){
   const body=new FormData();body.append('file',file,file.name);
-  const response=await fetch(formUploadUrl(formId,pageId,fieldId),{method:'POST',credentials:'same-origin',cache:'no-store',body});
+  const response=await fetch(formUploadUrl(formId,pageId,fieldId),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Form-Version':String(formVersion)},body});
   const payload=await response.json().catch(()=>null),data=payload?.data;
+  if(payload?.error?.code==='FORM_PUBLICATION_CHANGED')throw new Error('FORM_PUBLICATION_CHANGED');
   if(!response.ok||payload?.ok!==true||!data||!FORM_UPLOAD_ID.test(data.uploadId||'')||
      typeof data.uploadToken!=='string'||data.uploadToken.length<16||data.uploadToken.length>512||
      typeof data.displayName!=='string'||!data.displayName.trim()||Array.from(data.displayName).length>120||
@@ -540,9 +541,9 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   try{
    const response=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{cache:'no-store',credentials:'same-origin'});
    const payload=await response.json().catch(()=>null);
-   if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields))throw new Error('form-load-failed');
+   if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields)||!Number.isSafeInteger(payload.data.version)||payload.data.version<1)throw new Error('form-load-failed');
    if(!mount.isConnected)continue;
-   const data=payload.data,definition=data.definition,form=document.createElement('form');form.className='creator-form';form.noValidate=true;form.dataset.publicFormRuntime='1';const formInstanceId=++nextPublicFormInstanceId;
+   const data=payload.data,definition=data.definition,formVersion=data.version,form=document.createElement('form');form.className='creator-form';form.noValidate=true;form.dataset.publicFormRuntime='1';const formInstanceId=++nextPublicFormInstanceId;
    const heading=document.createElement('h2');heading.textContent=definition.name;form.append(heading);
    const errorSummary=document.createElement('div');errorSummary.className='creator-form-error-summary';errorSummary.setAttribute('role','alert');errorSummary.setAttribute('aria-live','assertive');errorSummary.setAttribute('aria-atomic','true');errorSummary.tabIndex=-1;errorSummary.hidden=true;
    const errorHeading=document.createElement('h3');errorHeading.textContent='Ellenőrizd az űrlap hibáit';errorSummary.append(errorHeading);
@@ -755,11 +756,15 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      if(existing&&existing.file===file){uploads.push({fieldId:field.id,uploadId:existing.uploadId,uploadToken:existing.uploadToken});continue}
      if(!file)continue;
      try{
-      const uploaded=await createPublicFormUpload(formId,pageId,field.id,file);
+      const uploaded=await createPublicFormUpload(formId,pageId,field.id,file,formVersion);
       fileUploads.set(field.id,uploaded);
       fileUploadStatuses.get(field.id).textContent=`${uploaded.displayName} · ${Math.ceil(uploaded.sizeBytes/1024)} KiB · feltöltve, küldésre vár.`;
       uploads.push({fieldId:field.id,uploadId:uploaded.uploadId,uploadToken:uploaded.uploadToken});
-     }catch{
+     }catch(error){
+      if(error?.message==='FORM_PUBLICATION_CHANGED'){
+       status.textContent='Az űrlap időközben megváltozott. A folytatáshoz frissítsd az oldalt és ellenőrizd az új adatkezelési feltételeket.';
+       return null;
+      }
       fileUploadStatuses.get(field.id).textContent='A fájl feltöltése nem sikerült. Ellenőrizd a fájlt, majd próbáld újra.';
       // Upload failures are transient and happen after native form validation.
       // Keep the live status/described-by error, but do not leave a customError
@@ -781,11 +786,15 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};
     try{
      const result=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{
-      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':pendingSubmission.key},
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':pendingSubmission.key,'X-Form-Version':String(formVersion)},
       body:JSON.stringify({values,...(definition.fields.some(field=>field.type==='file')?{uploads}:{}),consentAccepted:consent.checked,website:trap.value})
      });
      const resultPayload=await result.json().catch(()=>null);
      if(!result.ok||resultPayload?.ok!==true){
+      if(resultPayload?.error?.code==='FORM_PUBLICATION_CHANGED'){
+       status.textContent='Az űrlap időközben megváltozott. A folytatáshoz frissítsd az oldalt és ellenőrizd az új adatkezelési feltételeket.';
+       return;
+      }
       if(result.status===409)pendingSubmission={fingerprint,key:crypto.randomUUID()};
       status.textContent=result.status===400?'A beküldés egy vagy több mezőjét ellenőrizd, majd próbáld újra.':result.status===409?'A beküldési adatok megváltoztak. Küldd el újra az űrlapot.':failureMessage;return;
      }

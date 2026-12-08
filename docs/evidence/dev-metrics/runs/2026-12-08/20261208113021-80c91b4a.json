@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208113021-80c91b4a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T11:30:21.204Z",
+  "finished_at": "2026-12-08T11:40:21.984Z",
+  "wall_seconds": 601,
+  "paused_seconds": 0,
+  "measured_seconds": 601,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Three integrated Motion Studio, Forms publication/consent and editor session/role slices, local focused and integration tests passed; full D and hosted browser acceptance open.",
+  "evidence": [
+    "docs/evidence/editor-d-parallel-batch-2026-12-08.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "4ced4492def3a6ca7fccc03caeb7ee038fff8863",
+  "finished_revision": "4ced4492def3a6ca7fccc03caeb7ee038fff8863",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

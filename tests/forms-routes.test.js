@@ -141,12 +141,12 @@ function bindPublishedForm(db, {
 }
 
 function publicRequest(method, body, {
-  origin = "https://creator.test", headers = {}, requestFormId = formId, requestPageId = pageId
+  origin = "https://creator.test", headers = {}, requestFormId = formId, requestPageId = pageId, loadedVersion = 1
 } = {}) {
   const query = new URLSearchParams({ formId: requestFormId, pageId: requestPageId });
   return new Request(`https://creator.test/api/public/forms?${query}`, {
     method,
-    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json", Origin: origin }), ...headers },
+    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json", Origin: origin, ...(loadedVersion === null ? {} : { "X-Form-Version": String(loadedVersion) }) }), ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
   });
 }
@@ -180,6 +180,51 @@ test("public submission is bound to the published schema and snapshots its conse
   assert.ok(Date.parse(row.expires_at) > Date.now() + 29 * 86_400_000);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, 1);
   assert.doesNotMatch(JSON.stringify(db.prepare("SELECT client_hash FROM form_submission_rate_limits").get()), /203\.0\.113\.23/);
+});
+
+test("the public submission commit rejects withdrawn or replaced publications without charging another tenant", async t => {
+  const foreignSiteId = "site-second", foreignFormId = "31111111-1111-4111-8111-111111111111", foreignPageId = "32222222-2222-4222-8222-222222222222";
+  const submit = (id = formId, page = pageId) => publicRequest("POST", validSubmission(), {
+    requestFormId: id, requestPageId: page, headers: { "CF-Connecting-IP": "203.0.113.53", "Idempotency-Key": crypto.randomUUID() }
+  });
+  for (const [label, change] of [
+    ["page unpublished", db => db.prepare("UPDATE pages SET is_published=0 WHERE id=?").run(pageId)],
+    ["page archived", db => db.prepare("UPDATE pages SET archived_at=CURRENT_TIMESTAMP WHERE id=?").run(pageId)],
+    ["page republished", db => db.prepare("UPDATE pages SET published_revision_id='page-revision-v2' WHERE id=?").run(pageId)],
+    ["binding removed even at same revision", db => db.prepare("UPDATE pages SET published_content_json='{}' WHERE id=?").run(pageId)],
+    ["form republished", db => db.prepare("UPDATE forms SET published_version=2 WHERE id=?").run(formId)],
+    ["form archived", db => db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formId)],
+    ["site suspended", db => db.prepare("UPDATE sites SET status='suspended' WHERE id=?").run(siteId)]
+  ]) await t.test(label, async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    bindPublishedForm(db);
+    db.prepare("INSERT INTO sites(id,name) VALUES (?,?)").run(foreignSiteId, "Second");
+    bindPublishedForm(db, { boundSiteId: foreignSiteId, boundFormId: foreignFormId, boundPageId: foreignPageId });
+    assert.equal((await publicFormRoute(submit(foreignFormId, foreignPageId), env, foreignSiteId)).status, 200);
+    env.DB.beforeBatch = () => change(db);
+    const stale = await publicFormRoute(submit(), env, siteId);
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).error.code, "FORM_PUBLICATION_CHANGED");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE site_id=?").get(siteId).n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits WHERE site_id=?").get(siteId).n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE site_id=?").get(foreignSiteId).n, 1);
+    assert.equal((await publicFormRoute(submit(foreignFormId, foreignPageId), env, foreignSiteId)).status, 200);
+    assert.equal((await publicFormRoute(submit(foreignFormId, foreignPageId), env, siteId)).status, 404);
+  });
+  await t.test("draft-only Save keeps the published revision usable", async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    bindPublishedForm(db);
+    env.DB.beforeBatch = () => {
+      db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,3,?)")
+        .run(siteId, formId, JSON.stringify(definition(5, "draft-v3")));
+      db.prepare("UPDATE forms SET current_version=3,name='draft-v3',retention_days=5 WHERE id=?").run(formId);
+    };
+    const result = await publicFormRoute(submit(), env, siteId);
+    assert.equal(result.status, 200);
+    assert.deepEqual({ ...db.prepare("SELECT form_version,consent_version FROM form_submissions").get() }, { form_version: 1, consent_version: "published-v1" });
+  });
 });
 
 test("same idempotency key and payload replays success without a second row or rate-limit attempt", async t => {
@@ -556,14 +601,23 @@ test("a consent policy revision remains private until Form Publish and each subm
   const newPublic = await publicGet();
   assert.equal(newPublic.status, 200);
   assert.deepEqual((await newPublic.json()).data, { id: formId, name: draftV3.name, version: 3, definition: draftV3 });
+  for (const loadedVersion of [null, 1, 2, "3, 3", "03"]) {
+    const stale = await publicFormRoute(publicRequest("POST", validSubmission(), {
+      loadedVersion, headers: { "CF-Connecting-IP": "203.0.113.72" }
+    }), env, siteId);
+    assert.equal(stale.status, 409, "an old or versionless browser cannot agree to a newly published consent text");
+    assert.equal((await stale.json()).error.code, "FORM_PUBLICATION_CHANGED");
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, 1);
   const uncheckedNewPolicy = await publicFormRoute(publicRequest("POST", validSubmission({ consentAccepted: false }), {
-    headers: { "CF-Connecting-IP": "203.0.113.72" }
+    loadedVersion:3, headers: { "CF-Connecting-IP": "203.0.113.72" }
   }), env, siteId);
   assert.equal(uncheckedNewPolicy.status, 400);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
   const newConsentSubmission = await publicFormRoute(publicRequest("POST", validSubmission({ values: {
     email: "new-policy@example.test", message: "Az új verzió szerint"
-  } }), { headers: { "CF-Connecting-IP": "203.0.113.73" } }), env, siteId);
+  } }), { loadedVersion:3, headers: { "CF-Connecting-IP": "203.0.113.73" } }), env, siteId);
   assert.equal(newConsentSubmission.status, 200);
   const rows = db.prepare("SELECT form_version,consent_text,consent_version,consent_accepted_at,page_revision_id FROM form_submissions ORDER BY rowid").all();
   assert.deepEqual(rows.map(row => ({

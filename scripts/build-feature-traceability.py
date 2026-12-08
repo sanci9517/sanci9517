@@ -223,6 +223,10 @@ add_editor_scope(['EDT-027','EDT-029','EDT-030','EDT-031','EDT-042'],
 add_editor_scope(['EDT-019','EDT-033'],
     ['src/core/editor-publication.ts','src/routes/admin/editor.ts','src/routes/admin/pages.ts'],
     ['tests/f0-3-route-integration.test.js'])
+# Editor session and role commit-time fencing; narrow existing lifecycle IDs.
+add_editor_scope(['EDT-027','EDT-029','EDT-030','EDT-031','EDT-033'],
+    ['src/core/auth/require-auth.ts','src/core/auth/session.ts','src/core/auth/tenant-mutation-fence.ts','src/core/auth/site-access.ts','src/routes/admin/editor.ts'],
+    ['tests/web013-tenant-pages-editor.test.js'])
 add_editor_scope(['EDT-039','EDT-040'],
     ['public/editor-v2/core/page-interactions.js','public/editor-v2/core/authored-content.js','public/editor-v2/ui/page-interaction-controls.js','public/editor-v2/editor-motion.css'],
     ['tests/browser/editor-page-anchor.test.js'])

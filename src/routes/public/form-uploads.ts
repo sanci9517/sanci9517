@@ -1,4 +1,4 @@
-import { clientDigest, loadPublishedForm } from "./forms";
+import { clientDigest, loadPublishedForm, publishedFormWriteFence, publishedFormStillCurrent, formPublicationChanged, matchesLoadedFormRevision } from "./forms";
 import { error, ok } from "../../core/response";
 import { validateFormUpload, MAX_FORM_UPLOAD_BYTES } from "../../core/forms-upload-policy";
 import type { Env } from "../../types/env";
@@ -77,7 +77,7 @@ async function hashToken(token: string): Promise<string> {
   return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-type PendingUpload = { id: string; object_key: string; token_hash: string };
+type PendingUpload = { id: string; object_key: string };
 
 async function discardUpload(request: Request, env: Env, siteId: string, formId: string, pageId: string, fieldId: string): Promise<Response> {
   const originError = sameOrigin(request);
@@ -86,18 +86,24 @@ async function discardUpload(request: Request, env: Env, siteId: string, formId:
   const token = request.headers.get("X-Form-Upload-Token") || "";
   if (!UUID_V4.test(id) || !TOKEN.test(token)) return error("INVALID_FORM_UPLOAD_REFERENCE", 400);
   try {
-    const row = await env.DB.prepare(`SELECT id,object_key,token_hash FROM form_submission_uploads
-      WHERE id=? AND site_id=? AND form_id=? AND page_id=? AND field_id=?
-        AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP LIMIT 1`)
-      .bind(id.toLowerCase(), siteId, formId.toLowerCase(), pageId.toLowerCase(), fieldId)
+    const tokenHash = await hashToken(token);
+    // Atomically invalidate a pending token before touching R2. The public
+    // submission transaction can no longer attach an expired upload. If the
+    // submission already won the race this update returns no row; its object
+    // must not be deleted. A matching bearer can safely retry cleanup of an
+    // expired, unattached object, and the retention job can also finish it.
+    const row = await env.DB.prepare(`UPDATE form_submission_uploads SET expires_at=CURRENT_TIMESTAMP
+      WHERE id=? AND site_id=? AND form_id=? AND page_id=? AND field_id=? AND token_hash=?
+        AND submission_id IS NULL RETURNING id,object_key`)
+      .bind(id.toLowerCase(), siteId, formId.toLowerCase(), pageId.toLowerCase(), fieldId, tokenHash)
       .first<PendingUpload>();
-    if (!row || row.token_hash !== await hashToken(token)) return error("FORM_UPLOAD_NOT_FOUND", 404);
+    if (!row) return error("FORM_UPLOAD_NOT_FOUND", 404);
     // R2 deletion is idempotent. Keep the D1 row if storage fails, so a later
     // client retry or retention pass can safely finish the discard.
     await env.MEDIA.delete(row.object_key);
     await env.DB.prepare(`DELETE FROM form_submission_uploads WHERE id=? AND site_id=?
-      AND token_hash=? AND submission_id IS NULL`)
-      .bind(row.id, siteId, row.token_hash).run();
+      AND token_hash=? AND object_key=? AND submission_id IS NULL AND datetime(expires_at)<=CURRENT_TIMESTAMP`)
+      .bind(row.id, siteId, tokenHash, row.object_key).run();
     return ok({ discarded: true });
   } catch {
     return error("FORM_UPLOAD_UNAVAILABLE", 503);
@@ -126,6 +132,7 @@ export async function publicFormUploadRoute(request: Request, env: Env, siteId: 
   try {
     const published = await loadPublishedForm(env, siteId, pageId, formId);
     if (!published) return error("FORM_NOT_FOUND", 404);
+    if (!matchesLoadedFormRevision(request, published)) return formPublicationChanged();
     const field = published.definition.fields.find(candidate => candidate.id === fieldId && candidate.type === "file");
     if (!field) return error("FORM_UPLOAD_FIELD_NOT_FOUND", 404);
     if (published.definition.fields.filter(candidate => candidate.type === "file").length > 3) return error("FORM_UPLOAD_UNAVAILABLE", 503);
@@ -161,17 +168,20 @@ export async function publicFormUploadRoute(request: Request, env: Env, siteId: 
     const token = uploadToken();
     const tokenHash = await hashToken(token);
     const objectKey = `form-uploads/${id}`;
-    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1_000).toISOString();
+    const publicationFence = publishedFormWriteFence(siteId, published);
 
     // Reserve metadata first. A failed/ambiguous object write leaves an
     // expiring row that the bounded retention worker can clean idempotently.
     const inserted = await env.DB.prepare(`INSERT INTO form_submission_uploads
       (id,token_hash,site_id,form_id,form_version,page_id,page_revision_id,field_id,object_key,
        original_name,mime_type,size_bytes,submission_id,expires_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?, ?,NULL,?)`)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,NULL,datetime('now','+2 hours') WHERE ${publicationFence.sql}`)
       .bind(id, tokenHash, siteId, formId, published.form.version, pageId, published.page.published_revision_id,
-        fieldId, objectKey, validated.value.displayName, validated.value.mimeType, validated.value.sizeBytes, expiresAt).run();
-    if (Number(inserted.meta?.changes || 0) !== 1) return error("FORM_UPLOAD_UNAVAILABLE", 503);
+        fieldId, objectKey, validated.value.displayName, validated.value.mimeType, validated.value.sizeBytes, ...publicationFence.args).run();
+    if (Number(inserted.meta?.changes || 0) !== 1) {
+      if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
+      return error("FORM_UPLOAD_UNAVAILABLE", 503);
+    }
     try {
       await env.MEDIA.put(objectKey, bytes, { httpMetadata: { contentType: validated.value.mimeType } });
     } catch {
@@ -179,6 +189,9 @@ export async function publicFormUploadRoute(request: Request, env: Env, siteId: 
       // object before throwing, and expiry cleanup will idempotently remove it.
       return error("FORM_UPLOAD_STORAGE_UNAVAILABLE", 503);
     }
+    // A public form may have been withdrawn during the network write. Do not
+    // return a stale token. Its row/object remain bounded by the expiry job.
+    if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
     return ok({
       uploadId: id,
       uploadToken: token,

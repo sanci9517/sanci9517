@@ -14,8 +14,8 @@ import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/c
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-runtime-parity-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion} from './core/motion-batch.js?v=20261205-runtime-parity-v1';
-import {resolveMotionKeyframes,playMotionKeyframes} from './core/motion-keyframes.js?v=20261205-public-parity-v1';
-import {renderMotionKeyframesInspector} from './ui/motion-keyframes.js?v=20261205-public-parity-v1';
+import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
+import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
@@ -1826,17 +1826,32 @@ function syncMotionPreviewControls(message){
   play.disabled=!allowed;play.textContent=running?'Újraindítás':'Lejátszás';
   pause.disabled=!allowed||!running;pause.textContent=running&&activeMotionPreview.animation.playState==='paused'?'Folytatás':'Szünet';
   stop.disabled=!running;
+  syncMotionScrubControl(controls,available?.timeline,running?activeMotionPreview.animation:null,allowed);
   const status=controls.querySelector('[data-motion-preview-status]');
   status.textContent=message||(prefersReducedMotion()?'A csökkentett mozgás beállítása miatt az előnézet áll.':!available?'Válassz egy látható, animált elemet.':running?(activeMotionPreview.animation.playState==='paused'?'Szüneteltetve.':'Animáció lejátszása.'): 'Álló vászon · csak külön indításra mozog.');
 }
 function stopMotionPreview(refresh=true){
   const preview=activeMotionPreview;activeMotionPreview=null;
-  if(preview){delete preview.element.dataset.motionPreview;try{preview.animation.cancel()}catch{}}
+  if(preview){if(preview.progressFrame!=null)cancelAnimationFrame(preview.progressFrame);delete preview.element.dataset.motionPreview;try{preview.animation.cancel()}catch{}}
   if(refresh)syncMotionPreviewControls();
 }
-function playMotionPreview(){
+function scheduleMotionPreviewProgress(preview){
+  if(!preview?.timeline||preview.progressFrame!=null||activeMotionPreview!==preview)return;
+  const update=()=>{
+    preview.progressFrame=null;
+    if(activeMotionPreview!==preview)return;
+    const controls=inspector.querySelector('[data-motion-preview-controls]');
+    if(controls?.dataset.motionPreviewControls===preview.id)syncMotionScrubControl(controls,preview.timeline,preview.animation,!prefersReducedMotion());
+    // Do not poll a paused timeline. Resume explicitly schedules a new frame.
+    if(preview.animation.playState==='running'||preview.animation.pending)preview.progressFrame=requestAnimationFrame(update);
+  };
+  update();
+}
+function playMotionPreview(progress=null){
   const target=motionPreviewTarget();
   if(!target||prefersReducedMotion())return;
+  const seek=Number.isInteger(progress)&&progress>=0&&progress<=100?progress:null;
+  if(seek!==null&&!target.timeline)return;
   stopMotionPreview(false);
   // Flush the idle style before replay so a restarted animation gets a new
   // timeline even when play is clicked during the previous run.
@@ -1849,21 +1864,35 @@ function playMotionPreview(){
     animation=target.element.getAnimations?.().find(item=>item.animationName===target.name&&item.effect?.target===target.element);
   }
   if(!animation){delete target.element.dataset.motionPreview;syncMotionPreviewControls('A böngésző nem tudja lejátszani ezt az előnézetet. A statikus tartalom megmarad.');return}
-  const playing={...target,animation};activeMotionPreview=playing;
+  if(seek!==null&&!seekMotionKeyframeAnimation(animation,target.timeline,seek)){try{animation.cancel()}catch{}syncMotionPreviewControls('Az idővonal pozíciója nem állítható be. A statikus tartalom megmarad.');return}
+  const playing={...target,animation,progressFrame:null};activeMotionPreview=playing;
   animation.finished.then(()=>{if(activeMotionPreview!==playing)return;stopMotionPreview(false);syncMotionPreviewControls('Az előnézet befejeződött.');},()=>{if(activeMotionPreview===playing)stopMotionPreview()});
-  syncMotionPreviewControls();
+  syncMotionPreviewControls();scheduleMotionPreviewProgress(playing);
+}
+function scrubMotionPreview(percent){
+  const target=motionPreviewTarget();
+  if(!target?.timeline||prefersReducedMotion()||!Number.isInteger(percent)||percent<0||percent>100)return;
+  const preview=activeMotionPreview;
+  // A slider can start an idle preview directly, without playing a frame first.
+  // Dragging or keyboard-seeking a running preview pauses the same animation.
+  if(!preview||preview.element!==target.element||!preview.timeline){playMotionPreview(percent);return}
+  if(!seekMotionKeyframeAnimation(preview.animation,preview.timeline,percent)){
+    stopMotionPreview(false);syncMotionPreviewControls('Az idővonal pozíciója nem állítható be. A statikus tartalom megmarad.');return;
+  }
+  syncMotionPreviewControls();scheduleMotionPreviewProgress(preview);
 }
 function renderMotionPreviewControls(node){
   const controls=document.createElement('div');controls.className='motion-preview-controls';controls.dataset.motionPreviewControls=node.id;
   const caption=document.createElement('strong');caption.textContent='Animáció előnézete';
   const actions=document.createElement('div');actions.className='motion-preview-actions';
   const button=(kind,label,click)=>{const item=document.createElement('button');item.type='button';item.dataset.motionPreviewAction=kind;item.textContent=label;item.onclick=click;return item};
-  const play=button('play','Lejátszás',playMotionPreview);
-  const pause=button('pause','Szünet',()=>{const preview=activeMotionPreview;if(!preview||prefersReducedMotion())return;if(preview.animation.playState==='paused')preview.animation.play();else preview.animation.pause();syncMotionPreviewControls()});
+  const play=button('play','Lejátszás',()=>playMotionPreview());
+  const pause=button('pause','Szünet',()=>{const preview=activeMotionPreview;if(!preview||prefersReducedMotion())return;if(preview.animation.playState==='paused')preview.animation.play();else preview.animation.pause();syncMotionPreviewControls();scheduleMotionPreviewProgress(preview)});
   const stop=button('stop','Leállítás',()=>stopMotionPreview());
   actions.append(play,pause,stop);
+  const scrub=renderMotionScrubControl(scrubMotionPreview);
   const status=document.createElement('p');status.dataset.motionPreviewStatus='1';status.setAttribute('role','status');status.className='content-field-help';
-  controls.append(caption,actions,status);queueMicrotask(()=>{if(controls.isConnected)syncMotionPreviewControls()});
+  controls.append(caption,actions,scrub,status);queueMicrotask(()=>{if(controls.isConnected)syncMotionPreviewControls()});
   return controls;
 }
 function renderBulkMotionControls(nodes){

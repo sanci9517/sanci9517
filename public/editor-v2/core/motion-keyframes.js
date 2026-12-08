@@ -58,6 +58,51 @@ export function validateMotionTimeline(timeline) {
   return true;
 }
 
+// Frame structure edits preserve both endpoint anchors and all track values.
+// This pure helper is used by Inspector button state and editing alike; no
+// sorting or coercion of invalid user offsets is performed implicitly.
+export function canEditMotionFrame(timeline, operation, index) {
+  try { validateMotionTimeline(timeline); } catch { return false; }
+  const frames = timeline.frames, last = frames.length - 1;
+  if (operation === 'insert-largest') return frames.length < MOTION_KEYFRAME_LIMITS.maxFrames &&
+    frames.some((frame, i) => i < last && frames[i + 1].offset - frame.offset >= 2);
+  if (!integer(index, 0, last)) return false;
+  if (operation === 'insert-after' || operation === 'duplicate-after') return frames.length < MOTION_KEYFRAME_LIMITS.maxFrames &&
+    index < last && frames[index + 1].offset - frames[index].offset >= 2;
+  if (operation === 'earlier') return index > 1 && index < last;
+  if (operation === 'later') return index > 0 && index < last - 1;
+  if (operation === 'remove') return index > 0 && index < last;
+  return false;
+}
+export function editMotionFrame(timeline, operation, index) {
+  if (!canEditMotionFrame(timeline, operation, index)) return null;
+  const next = clone(timeline), frames = next.frames;
+  if (operation === 'insert-largest') {
+    let gap = -1;
+    for (let cursor = 0; cursor < frames.length - 1; cursor++) {
+      const span = frames[cursor + 1].offset - frames[cursor].offset;
+      if (span > gap) { gap = span; index = cursor; }
+    }
+    operation = 'insert-after';
+  }
+  if (operation === 'insert-after' || operation === 'duplicate-after') {
+    const left = frames[index], right = frames[index + 1], offset = Math.floor((left.offset + right.offset) / 2);
+    const frame = neutralMotionFrame(offset);
+    for (const track of MOTION_KEYFRAME_TRACKS) frame[track.key] = operation === 'duplicate-after' ? left[track.key] :
+      Math.round((left[track.key] + (right[track.key] - left[track.key]) * ((offset - left.offset) / (right.offset - left.offset))) * 100) / 100;
+    frames.splice(++index, 0, frame);
+  } else if (operation === 'remove') {
+    frames.splice(index, 1); index = Math.min(index, frames.length - 1);
+  } else {
+    const target = index + (operation === 'earlier' ? -1 : 1), time = frames[target].offset;
+    frames[target].offset = frames[index].offset; frames[index].offset = time;
+    [frames[index], frames[target]] = [frames[target], frames[index]];
+    index = target;
+  }
+  validateMotionTimeline(next);
+  return { timeline: next, index };
+}
+
 function validateScopes(value) {
   if (!record(value) || !own(value, 'version') ||
       Reflect.ownKeys(value).some(key => !SCOPE_KEYS.includes(key) || !own(Object.getOwnPropertyDescriptor(value, key), 'value')) || value.version !== 1) fail('ismeretlen verzió vagy eszköz.');
@@ -140,6 +185,27 @@ export function playMotionKeyframes(element, timeline) {
       easing: timeline.easing, iterations: 1, direction: 'normal', fill: 'none' });
     return animation;
   } catch { return null; }
+}
+
+// Editor-only native WAAPI scrub. Percent is over the active timeline (the
+// entrance delay is excluded). Seeking pauses playback; the same no-fill
+// animation and baseline composition as Play are used, so 100% is static.
+// Neither helper touches Page Model metadata or published runtime scheduling.
+export function seekMotionKeyframeAnimation(animation, timeline, percent) {
+  if (!animation || typeof animation.pause !== 'function' || !integer(percent, 0, 100)) return false;
+  try {
+    validateMotionTimeline(timeline);
+    animation.pause();
+    animation.currentTime = timeline.delay + timeline.duration * percent / 100;
+    return true;
+  } catch { return false; }
+}
+export function motionKeyframeProgress(animation, timeline) {
+  if (!animation || typeof animation.currentTime !== 'number' || !Number.isFinite(animation.currentTime)) return 0;
+  try {
+    validateMotionTimeline(timeline);
+    return Math.max(0, Math.min(100, Math.round((animation.currentTime - timeline.delay) / timeline.duration * 100)));
+  } catch { return 0; }
 }
 
 // Mount only validated published/preview nodes. This is intentionally a one-shot

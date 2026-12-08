@@ -30,7 +30,7 @@ import {getElementContentProfileMetadata} from './content-profiles.js?v=20261205
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
 import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-runtime-parity-v1';
 import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstanceAlternative} from './component-instances.js?v=20261205-runtime-parity-v1';
-import {patchMotionKeyframes} from './motion-keyframes.js?v=20261205-public-parity-v1';
+import {patchMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
 import {planHierarchyPlacement} from './layer-drop.js?v=20261208-hierarchy-guard-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 

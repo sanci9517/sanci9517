@@ -61,13 +61,21 @@ function makeDb({ published = true } = {}) {
   const binding = {
     afterSubmissionRead: null,
     beforeBatch: null,
+    beforeRun: null,
+    beforeDiscard: null,
     prepare(query) {
       const statement = db.prepare(query);
       let values = [];
       const prepared = {
         bind(...args) { values = args; return prepared; },
         async first() {
+          if (query.startsWith("UPDATE form_submission_uploads SET expires_at=CURRENT_TIMESTAMP") && binding.beforeDiscard) {
+            const race = binding.beforeDiscard; binding.beforeDiscard = null; race();
+          }
           const result = statement.get(...values) ?? null;
+          if (query.startsWith("SELECT id,object_key,token_hash FROM form_submission_uploads") && binding.beforeDiscard) {
+            const race = binding.beforeDiscard; binding.beforeDiscard = null; race();
+          }
           if (!result && query.includes("FROM form_submissions WHERE id=? LIMIT 1") && binding.afterSubmissionRead) {
             const race = binding.afterSubmissionRead;
             binding.afterSubmissionRead = null;
@@ -76,7 +84,12 @@ function makeDb({ published = true } = {}) {
           return result;
         },
         async all() { return { results: statement.all(...values) }; },
-        async run() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
+        async run() {
+          if (query.startsWith("INSERT INTO form_submission_uploads") && binding.beforeRun) {
+            const race = binding.beforeRun; binding.beforeRun = null; race();
+          }
+          const result = statement.run(...values); return { meta: { changes: Number(result.changes) } };
+        },
         _runForTest() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; }
       };
       return prepared;
@@ -100,14 +113,20 @@ function pngBytes() {
   return bytes;
 }
 
-function uploadRequest(file, { origin = "https://creator.test", form = formId, page = pageId, field = "attachment" } = {}) {
+function uploadRequest(file, { origin = "https://creator.test", form = formId, page = pageId, field = "attachment", loadedVersion = 1 } = {}) {
   const url = new URL("https://creator.test/api/public/forms/uploads");
   url.searchParams.set("formId", form);
   url.searchParams.set("pageId", page);
   url.searchParams.set("fieldId", field);
   const body = new FormData();
   body.append("file", new File([file.bytes], file.name, { type: file.type }));
-  return new Request(url, { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": "203.0.113.99" }, body });
+  return new Request(url, { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": "203.0.113.99", ...(loadedVersion===null?{}:{"X-Form-Version":String(loadedVersion)}) }, body });
+}
+
+function discardRequest(data, { token = data.uploadToken, form = formId, page = pageId, field = "attachment" } = {}) {
+  const url = new URL("https://creator.test/api/public/forms/uploads");
+  url.search = new URLSearchParams({formId:form,pageId:page,fieldId:field,uploadId:data.uploadId}).toString();
+  return new Request(url, { method: "DELETE", headers: { Origin:"https://creator.test", "X-Form-Upload-Token":token } });
 }
 
 function uploadEnv(binding, bucket = new Map(), { failPut = false, failDelete = false } = {}) {
@@ -126,12 +145,12 @@ function uploadEnv(binding, bucket = new Map(), { failPut = false, failDelete = 
   };
 }
 
-function jsonRequest({ uploads, values, key = crypto.randomUUID() }) {
+function jsonRequest({ uploads, values, key = crypto.randomUUID(), loadedVersion=1 }) {
   return new Request(`https://creator.test/api/public/forms?formId=${formId}&pageId=${pageId}`, {
     method: "POST",
     headers: {
       Origin: "https://creator.test", "CF-Connecting-IP": "203.0.113.99",
-      "Content-Type": "application/json", "Idempotency-Key": key
+      "Content-Type": "application/json", "Idempotency-Key": key, ...(loadedVersion===null?{}:{"X-Form-Version":String(loadedVersion)})
     },
     body: JSON.stringify({ values: values || { email: "creator@example.com", message: "Szia", attachment: [uploads[0].uploadId] },
       uploads, consentAccepted: true })
@@ -189,6 +208,11 @@ test("origin, published revision, file type and bounded body checks fail before 
   const { env, events } = uploadEnv(binding);
   const wrongOrigin = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }, { origin: "https://attacker.test" }), env, siteId);
   assert.equal(wrongOrigin.status, 403);
+  for (const loadedVersion of [null, 2]) {
+    const stale = await publicFormUploadRoute(uploadRequest({ bytes:pngBytes(), name:"stale.png", type:"image/png" },{loadedVersion}),env,siteId);
+    assert.equal(stale.status,409);
+    assert.equal((await stale.json()).error.code,"FORM_PUBLICATION_CHANGED");
+  }
   const hiddenField = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }, { field: "email" }), env, siteId);
   assert.equal(hiddenField.status, 404);
   const mismatch = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.pdf", type: "application/pdf" }), env, siteId);
@@ -239,6 +263,108 @@ test("only the same-origin bearer token can discard its own pending object", asy
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, 0);
   assert.equal(objects.size, 0);
   assert.equal(events.at(-1)[0], "delete");
+});
+
+test("a published revision change during upload creation never returns a stale bearer token", async t => {
+  for (const stage of ["before-metadata", "during-r2"]) await t.test(stage, async t => {
+    const { db, binding } = makeDb();
+    t.after(() => db.close());
+    const objects = new Map();
+    const { env, events } = uploadEnv(binding, objects);
+    const revoke = () => db.prepare("UPDATE pages SET is_published=0 WHERE id=?").run(pageId);
+    if (stage === "before-metadata") binding.beforeRun = revoke;
+    else {
+      const put = env.MEDIA.put;
+      env.MEDIA.put = async (...args) => { await put(...args); revoke(); };
+    }
+    const result = await publicFormUploadRoute(uploadRequest({ bytes:pngBytes(), name:"race.png", type:"image/png" }), env, siteId);
+    assert.equal(result.status, 409);
+    const payload = await result.json();
+    assert.equal(payload.error.code, "FORM_PUBLICATION_CHANGED");
+    assert.equal(payload.data, undefined);
+    const count = stage === "before-metadata" ? 0 : 1;
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, count);
+    assert.equal(objects.size, count);
+    assert.equal(events.filter(([kind])=>kind==="put").length, count);
+    assert.equal(events.some(([kind])=>kind==="delete"), false, "stale uploads are left for expiry cleanup rather than an unsafe delete");
+  });
+});
+
+test("a withdrawn page cannot accept an uploaded file while the submission batch is pending", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env } = uploadEnv(binding, objects);
+  const response = await publicFormUploadRoute(uploadRequest({bytes:pngBytes(),name:"pending.png",type:"image/png"}),env,siteId);
+  assert.equal(response.status,200);
+  const data = (await response.json()).data;
+  const reference = {fieldId:"attachment",uploadId:data.uploadId,uploadToken:data.uploadToken};
+  binding.beforeBatch = () => db.prepare("UPDATE pages SET published_content_json='{}' WHERE id=?").run(pageId);
+  const result = await publicFormRoute(jsonRequest({uploads:[reference]}),env,siteId);
+  assert.equal(result.status,409);
+  assert.equal((await result.json()).error.code,"FORM_PUBLICATION_CHANGED");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,0);
+  assert.equal(db.prepare("SELECT attempts FROM form_submission_rate_limits").get().attempts,1,"stale submission does not spend the remaining rate budget");
+  assert.equal(db.prepare("SELECT submission_id FROM form_submission_uploads WHERE id=?").get(data.uploadId).submission_id,null);
+  assert.equal(objects.size,1);
+});
+
+test("discard and submission claim the pending file atomically and never delete a winning attachment", async t => {
+  for(const winner of ["submission", "discard"]) await t.test(winner, async t => {
+    const { db, binding } = makeDb();
+    t.after(() => db.close());
+    const objects = new Map();
+    const { env, events } = uploadEnv(binding, objects);
+    const response = await publicFormUploadRoute(uploadRequest({bytes:pngBytes(),name:"race.png",type:"image/png"}),env,siteId);
+    const data = (await response.json()).data;
+    const reference = {fieldId:"attachment",uploadId:data.uploadId,uploadToken:data.uploadToken};
+    const key = crypto.randomUUID();
+    if (winner === "submission") {
+      binding.beforeDiscard = () => commitWinningUploadSubmission(db,key,data.uploadId);
+      const result = await publicFormUploadRoute(discardRequest(data),env,siteId);
+      assert.equal(result.status,404);
+      assert.equal(db.prepare("SELECT submission_id FROM form_submission_uploads WHERE id=?").get(data.uploadId).submission_id,key);
+      assert.equal(objects.size,1);
+      assert.equal(events.some(([kind])=>kind==="delete"),false);
+    } else {
+      const remove = env.MEDIA.delete;
+      env.MEDIA.delete = async objectKey => {
+        const competing = await publicFormRoute(jsonRequest({uploads:[reference],key}),env,siteId);
+        assert.equal(competing.status,400,"token already expires before R2 deletion starts");
+        assert.equal((await competing.json()).error.code,"FORM_UPLOAD_NOT_FOUND");
+        assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,0);
+        await remove(objectKey);
+      };
+      const result = await publicFormUploadRoute(discardRequest(data),env,siteId);
+      assert.equal(result.status,200);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n,0);
+      assert.equal(objects.size,0);
+    }
+  });
+});
+
+test("failed discard keeps an invalidated cleanup row, and legacy same-day ISO expiries cannot submit", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env } = uploadEnv(binding, objects);
+  const response = await publicFormUploadRoute(uploadRequest({bytes:pngBytes(),name:"retry.png",type:"image/png"}),env,siteId);
+  const data = (await response.json()).data;
+  const reference = {fieldId:"attachment",uploadId:data.uploadId,uploadToken:data.uploadToken};
+  const remove = env.MEDIA.delete;
+  env.MEDIA.delete = async()=>{throw new Error("R2 outage");};
+  assert.equal((await publicFormUploadRoute(discardRequest(data),env,siteId)).status,503);
+  assert.equal(db.prepare("SELECT datetime(expires_at)<=CURRENT_TIMESTAMP AS expired FROM form_submission_uploads WHERE id=?").get(data.uploadId).expired,1);
+  assert.equal(objects.size,1);
+  assert.equal((await publicFormRoute(jsonRequest({uploads:[reference]}),env,siteId)).status,400);
+  // The earlier route stored ISO strings: lexical comparisons considered a
+  // same-day T-separated time to be later than SQLite's space-separated now.
+  db.prepare("UPDATE form_submission_uploads SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 second') WHERE id=?").run(data.uploadId);
+  assert.equal((await publicFormRoute(jsonRequest({uploads:[reference]}),env,siteId)).status,400);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n,0);
+  env.MEDIA.delete = remove;
+  assert.equal((await publicFormUploadRoute(discardRequest(data),env,siteId)).status,200,"same bearer safely retries failed cleanup");
+  assert.equal(objects.size,0);
 });
 
 test("submission binds the pending upload token and immutable published page/form revision atomically", async t => {

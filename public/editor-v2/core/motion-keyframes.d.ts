@@ -17,7 +17,13 @@ export function validatePageMotionKeyframes(page:unknown):void;
 export function resolveMotionKeyframes(node:unknown,device?:MotionDevice):{timeline:MotionTimeline|null;source:MotionDevice|null;inherited:boolean};
 export function patchMotionKeyframes(node:unknown,device:MotionDevice,value:MotionTimeline|null|undefined):Record<string,unknown>;
 export type NativeMotionFrame = {offset:number;opacity?:number;transform?:string};
-export type NativeMotionAnimation = {playState:string;finished:Promise<unknown>;play():void;pause():void;cancel():void};
+export type NativeMotionAnimation = {playState:string;currentTime:number|null;finished:Promise<unknown>;play():void;pause():void;cancel():void};
 export function motionAnimationFrames(timeline:MotionTimeline,baseline?:{opacity?:number;transform?:string}):NativeMotionFrame[];
 export function playMotionKeyframes(element:unknown,timeline:MotionTimeline):NativeMotionAnimation|null;
 export function mountPublishedMotionKeyframes(root:unknown,page:unknown,device?:MotionDevice):()=>void;
+
+export type MotionFrameEditOperation = 'insert-largest'|'insert-after'|'duplicate-after'|'earlier'|'later'|'remove';
+export function canEditMotionFrame(timeline:unknown,operation:MotionFrameEditOperation,index?:number):boolean;
+export function editMotionFrame(timeline:MotionTimeline,operation:MotionFrameEditOperation,index?:number):{timeline:MotionTimeline;index:number}|null;
+export function seekMotionKeyframeAnimation(animation:unknown,timeline:MotionTimeline,percent:number):boolean;
+export function motionKeyframeProgress(animation:unknown,timeline:MotionTimeline):number;

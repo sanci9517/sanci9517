@@ -43,7 +43,7 @@ export async function purgeExpiredFormData(env: Env, nowSeconds = Math.floor(Dat
     let afterId = "";
     for (let batch = 0; batch < maxBatches; batch++) {
       const rows = await env.DB.prepare(`SELECT id,site_id,object_key FROM form_submission_uploads
-        WHERE expires_at<=datetime(?,'unixepoch') AND id>?
+        WHERE datetime(expires_at)<=datetime(?,'unixepoch') AND id>?
         ORDER BY id ASC LIMIT ?`).bind(nowSeconds, afterId, batchSize).all<UploadRow>() as RowResult<UploadRow>;
       const expired = rows.results || [];
       if (expired.length === 0) break;
@@ -53,7 +53,7 @@ export async function purgeExpiredFormData(env: Env, nowSeconds = Math.floor(Dat
         try {
           await env.MEDIA.delete(upload.object_key);
           const removed = await env.DB.prepare(`DELETE FROM form_submission_uploads
-            WHERE id=? AND site_id=? AND object_key=? AND expires_at<=datetime(?,'unixepoch')`)
+            WHERE id=? AND site_id=? AND object_key=? AND datetime(expires_at)<=datetime(?,'unixepoch')`)
             .bind(upload.id, upload.site_id, upload.object_key, nowSeconds).run() as DeleteResult;
           if (Number(removed.meta?.changes || 0) === 1) uploadObjectsDeleted++;
         } catch {

@@ -112,6 +112,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       if (!isBoundAndPublic) return json({ ok: false, error: { message: 'Not found' } }, 404);
       if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: publishedFormDefinition.name, version: publishedFormVersion, definition: publishedFormDefinition, fileUploadsEnabled: true } });
       if (request.method === 'POST') {
+        if (request.headers['x-form-version'] !== String(publishedFormVersion)) return json({ ok: false, error: { code: 'FORM_PUBLICATION_CHANGED', message: 'Form publication changed' } }, 409);
         const body = await readJson(request);
         if (body.consentAccepted !== true) return json({ ok: false, error: { message: 'Consent is required' } }, 400);
         const uploadsMatchCurrentRevision = (body.uploads || []).every(reference => uploads.some(upload =>
@@ -144,6 +145,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       if (!isBoundAndPublic || url.searchParams.get('formId') !== formId || url.searchParams.get('pageId') !== pageId || url.searchParams.get('fieldId') !== 'attachment') {
         return json({ ok: false, error: { message: 'Not found' } }, 404);
       }
+      if (request.headers['x-form-version'] !== String(publishedFormVersion)) return json({ ok: false, error: { code: 'FORM_PUBLICATION_CHANGED', message: 'Form publication changed' } }, 409);
       const nextUpload = uploads.length === 0
         ? { id: uploadId, token: uploadToken }
         : uploads.length === 1
@@ -317,7 +319,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal(publicFormReads.length, requestsBeforeUncheckedSubmit, 'unchecked required consent blocks submission in the browser');
   assert.equal(submissions.length, 1, 'missing v2 consent creates no submission');
   const missingConsent = await publicRequest(publicPage, {
-    method: 'SUBMIT', formId, pageId, uploadId: replacementUploadId, uploadToken: replacementUploadToken, consentAccepted: false
+    method: 'SUBMIT', formId, pageId, loadedVersion: 3, uploadId: replacementUploadId, uploadToken: replacementUploadToken, consentAccepted: false
   });
   assert.equal(missingConsent.status, 400, 'the server rejects a crafted submission without required consent');
   assert.equal(submissions.length, 1, 'server-side consent rejection does not persist a submission');
@@ -355,8 +357,8 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal(pageActions.at(-1)?.publish, true, 'Form removal reaches the public snapshot only through explicit page Publish');
   assert.equal(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'), false);
   assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 404, 'public Form GET is denied after its page binding is unpublished');
-  assert.equal((await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png })).status, 404, 'public upload is denied after its page binding is unpublished');
-  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
+  assert.equal((await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, loadedVersion: 3, png })).status, 404, 'public upload is denied after its page binding is unpublished');
+  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, loadedVersion: 3, uploadId, uploadToken })).status, 404,
     'public submission is denied after its page binding is unpublished');
   assert.equal(uploads.length, 2, 'a revoked page binding cannot create another pending upload');
   assert.equal(submissions.length, 2, 'a revoked page binding cannot create another submission');
@@ -383,17 +385,17 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.ok(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'));
   await publicPage.reload();
   assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 200, 'the re-published binding exposes the Form again');
-  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
+  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, loadedVersion: 3, uploadId, uploadToken })).status, 404,
     'an upload token minted for the old page revision stays invalid after re-publication');
   assert.equal(submissions.length, 2, 'the old-revision token does not create a submission');
   assert.equal(uploads.length, 2, 'the stale token is rejected without creating a replacement upload');
 
-  const freshUpload = await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png });
+  const freshUpload = await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, loadedVersion: 3, png });
   assert.equal(freshUpload.status, 201, 'the re-published Form can create a fresh upload');
   assert.equal(freshUpload.body.data.uploadId, '55555555-5555-4555-8555-555555555555');
   assert.equal(freshUpload.body.data.uploadToken, 'opaque-v2-upload-token');
   assert.equal((await publicRequest(publicPage, {
-    method: 'SUBMIT', formId, pageId, uploadId: freshUpload.body.data.uploadId, uploadToken: freshUpload.body.data.uploadToken
+    method: 'SUBMIT', formId, pageId, loadedVersion: 3, uploadId: freshUpload.body.data.uploadId, uploadToken: freshUpload.body.data.uploadToken
   })).status, 200, 'a current-revision upload is accepted after explicit page re-publication');
   assert.equal(uploads.length, 3);
   assert.equal(submissions.length, 3);
@@ -406,8 +408,8 @@ async function publishPage(editor) {
   assert.equal((await response).status(), 200, 'explicit page Publish completes before changing the public snapshot');
 }
 
-async function publicRequest(page, { method, formId, pageId, png, uploadId, uploadToken, consentAccepted = true }) {
-  return page.evaluate(async ({ method, formId, pageId, bytes, uploadId, uploadToken, consentAccepted }) => {
+async function publicRequest(page, { method, formId, pageId, png, uploadId, uploadToken, loadedVersion, consentAccepted = true }) {
+  return page.evaluate(async ({ method, formId, pageId, bytes, uploadId, uploadToken, loadedVersion, consentAccepted }) => {
     const formUrl = `/api/public/forms?formId=${encodeURIComponent(formId)}&pageId=${encodeURIComponent(pageId)}`;
     let response;
     if (method === 'GET') {
@@ -415,11 +417,11 @@ async function publicRequest(page, { method, formId, pageId, png, uploadId, uplo
     } else if (method === 'UPLOAD') {
       const data = new FormData();
       data.append('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'revocation.png');
-      response = await fetch(`/api/public/forms/uploads?formId=${formId}&pageId=${pageId}&fieldId=attachment`, { method: 'POST', body: data });
+      response = await fetch(`/api/public/forms/uploads?formId=${formId}&pageId=${pageId}&fieldId=attachment`, { method: 'POST', headers: { 'X-Form-Version': String(loadedVersion) }, body: data });
     } else {
       response = await fetch(formUrl, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'X-Form-Version': String(loadedVersion) },
         body: JSON.stringify({
           values: { email: 'viewer@example.test', message: 'Revision regression', attachment: [uploadId] },
           consentAccepted,
@@ -428,7 +430,7 @@ async function publicRequest(page, { method, formId, pageId, png, uploadId, uplo
       });
     }
     return { status: response.status, body: await response.json().catch(() => null) };
-  }, { method, formId, pageId, bytes: png ? [...png] : [], uploadId, uploadToken, consentAccepted });
+  }, { method, formId, pageId, bytes: png ? [...png] : [], uploadId, uploadToken, loadedVersion, consentAccepted });
 }
 
 async function readJson(request) {

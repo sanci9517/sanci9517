@@ -139,17 +139,19 @@ test("expired R2 objects and metadata are removed before attached submissions; p
   addSubmission(db, "kept-b", "site-b", "form-b", "2999-01-01 00:00:00");
   addUpload(db, "upload-expired", "site-a", "form-a", "form-uploads/site-a/expired", "expired-a", "1970-01-01 00:15:00");
   addUpload(db, "upload-pending", "site-a", "form-a", "form-uploads/site-a/pending", null, "1970-01-01 00:15:00");
+  addUpload(db, "upload-legacy-iso", "site-a", "form-a", "form-uploads/site-a/legacy-iso", null, "1970-01-01T00:15:00.000Z");
   addUpload(db, "upload-kept", "site-b", "form-b", "form-uploads/site-b/kept", "kept-b", "2999-01-01 00:00:00");
 
   const result = await purgeExpiredFormData(env, 1_000);
 
-  assert.equal(result.uploadObjectsDeleted, 2);
+  assert.equal(result.uploadObjectsDeleted, 3);
   assert.equal(result.uploadDeleteFailures, 0);
   assert.deepEqual(db.prepare("SELECT id FROM form_submission_uploads ORDER BY id").all().map(row => row.id), ["upload-kept"]);
   assert.deepEqual(db.prepare("SELECT id FROM form_submissions ORDER BY id").all().map(row => row.id), ["kept-b"]);
   assert.ok(events.indexOf("r2:form-uploads/site-a/expired") < events.indexOf("delete-submissions"),
     "R2 objects are removed before the submission row that owns them");
   assert.ok(events.indexOf("r2:form-uploads/site-a/pending") < events.indexOf("delete-submissions"));
+  assert.ok(events.indexOf("r2:form-uploads/site-a/legacy-iso") >= 0,"legacy ISO deadlines are compared by actual time");
 });
 
 test("an R2 failure leaves upload metadata and its attached submission for a later retry", async t => {

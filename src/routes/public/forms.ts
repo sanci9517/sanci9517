@@ -7,6 +7,7 @@ export type PublishedForm = {
   id: string; retention_days: number; version: number; definition_json: string;
 };
 type PublishedPage = { id: string; published_revision_id: string | null; published_content_json: string | null };
+type PublishedFormBinding = { form: PublishedForm; page: PublishedPage; definition: FormDefinition };
 type ExistingSubmission = {
   id: string; site_id: string; form_id: string; form_version: number; page_id: string;
   page_revision_id: string | null; values_json: string; consent_text: string; consent_version: string;
@@ -61,11 +62,10 @@ function safeFormBinding(page: PublishedPage, formId: string): boolean {
   }
 }
 
-export async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string): Promise<{
-  form: PublishedForm; page: PublishedPage; definition: FormDefinition;
-} | null> {
+export async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string): Promise<PublishedFormBinding | null> {
   const page = await env.DB.prepare(`SELECT id,published_revision_id,published_content_json FROM pages
-    WHERE id=? AND site_id=? AND is_published=1 AND archived_at IS NULL LIMIT 1`)
+    WHERE id=? AND site_id=? AND is_published=1 AND archived_at IS NULL
+      AND EXISTS(SELECT 1 FROM sites s WHERE s.id=pages.site_id AND s.status='active') LIMIT 1`)
     .bind(pageId, siteId).first<PublishedPage>();
   if (!page || !safeFormBinding(page, formId)) return null;
   const form = await env.DB.prepare(`SELECT f.id,f.retention_days,
@@ -82,6 +82,40 @@ export async function loadPublishedForm(env: Env, siteId: string, pageId: string
   // the current publication gate for a user-visible privacy notice.
   if (!normalized.ok || !normalized.value.consent.privacyUrl) return null;
   return { form, page, definition: normalized.value };
+}
+
+/** Use the exact validated public snapshots at the mutation boundary. A
+ * draft Save does not change either public snapshot; an archive, withdrawal,
+ * republish, or same-revision content repair invalidates this write. */
+export function publishedFormWriteFence(siteId: string, published: PublishedFormBinding) {
+  return {
+    sql: `EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active')
+      AND EXISTS(SELECT 1 FROM pages p WHERE p.id=? AND p.site_id=? AND p.is_published=1
+        AND p.archived_at IS NULL AND p.published_revision_id IS ? AND p.published_content_json IS ?)
+      AND EXISTS(SELECT 1 FROM forms f JOIN form_revisions r
+        ON r.site_id=f.site_id AND r.form_id=f.id AND r.version=f.published_version
+        WHERE f.id=? AND f.site_id=? AND f.status='published'
+          AND f.published_version=? AND r.definition_json IS ?)`,
+    args: [siteId, published.page.id, siteId, published.page.published_revision_id,
+      published.page.published_content_json, published.form.id, siteId,
+      published.form.version, published.form.definition_json]
+  };
+}
+
+export async function publishedFormStillCurrent(env: Env, siteId: string, published: PublishedFormBinding): Promise<boolean> {
+  const fence = publishedFormWriteFence(siteId, published);
+  return Boolean(await env.DB.prepare(`SELECT 1 AS active WHERE ${fence.sql}`).bind(...fence.args).first());
+}
+
+export function formPublicationChanged(): Response {
+  return error("FORM_PUBLICATION_CHANGED", 409, "Az űrlap vagy az oldal időközben változott. Frissítsd az oldalt, majd próbáld újra.");
+}
+
+export function matchesLoadedFormRevision(request: Request, published: PublishedFormBinding): boolean {
+  // The actual displayed consent belongs to the revision returned by GET.
+  // Old clients without a revision cannot safely claim consent to a newer
+  // definition. Fail closed and ask the visitor to reload instead.
+  return request.headers.get("X-Form-Version") === String(published.form.version);
 }
 
 function sameOriginJson(request: Request): Response | null {
@@ -162,6 +196,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     if (originError) return originError;
     const body = await readBody(request);
     if (isResponse(body)) return body;
+    if (!matchesLoadedFormRevision(request, published)) return formPublicationChanged();
     if (Object.keys(body).some(key => !["values", "consentAccepted", "website", "uploads"].includes(key))) return error("INVALID_FORM_SUBMISSION", 400);
     const suppliedKey = request.headers.get("Idempotency-Key");
     if (suppliedKey !== null && !validIdempotencyKey(suppliedKey)) return error("INVALID_IDEMPOTENCY_KEY", 400);
@@ -196,7 +231,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       const upload = await env.DB.prepare(`SELECT id FROM form_submission_uploads
         WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=?
           AND page_id=? AND page_revision_id IS ? AND field_id=?
-          AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP LIMIT 1`)
+          AND submission_id IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP LIMIT 1`)
         .bind(reference.uploadId, tokenHash, siteId, formId, published.form.version, pageId,
           published.page.published_revision_id, reference.fieldId).first<{ id: string }>();
       if (!upload) {
@@ -210,7 +245,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     }
     const submittedUploadGuards = uploadRows.map(() => ` AND EXISTS(SELECT 1 FROM form_submission_uploads
       WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=? AND page_id=?
-        AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP)`).join("");
+        AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP)`).join("");
     const submittedUploadGuardParameters = uploadRows.flatMap(({ reference, tokenHash }) => [
       reference.uploadId, tokenHash, siteId, formId, published.form.version, pageId,
       published.page.published_revision_id, reference.fieldId
@@ -218,12 +253,13 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     await env.DB.prepare(`DELETE FROM form_submission_rate_limits
       WHERE expires_at<=? AND rowid IN (SELECT rowid FROM form_submission_rate_limits WHERE expires_at<=? LIMIT 100)`)
       .bind(nowSeconds, nowSeconds).run();
+    const publicationFence = publishedFormWriteFence(siteId, published);
     const result = await env.DB.batch([
       env.DB.prepare(`INSERT INTO form_submission_rate_limits(site_id,form_id,client_hash,window_start,attempts,expires_at)
-        SELECT ?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?)
+        SELECT ?,?,?,?,1,? WHERE NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?) AND ${publicationFence.sql}
         ON CONFLICT(site_id,form_id,client_hash,window_start) DO UPDATE SET attempts=form_submission_rate_limits.attempts+1
         WHERE form_submission_rate_limits.attempts<5 AND NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?)`)
-        .bind(siteId, formId, clientHash, windowStart, windowStart + windowSeconds * 2, submissionId, submissionId),
+        .bind(siteId, formId, clientHash, windowStart, windowStart + windowSeconds * 2, submissionId, ...publicationFence.args, submissionId),
       env.DB.prepare(`INSERT INTO form_submissions
         (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
         SELECT ?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now','+' || ? || ' days')
@@ -235,15 +271,19 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       ...uploadRows.map(({ reference, tokenHash }) => env.DB.prepare(`UPDATE form_submission_uploads
         SET submission_id=?,expires_at=(SELECT expires_at FROM form_submissions WHERE id=?)
         WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=? AND page_id=?
-          AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP
+          AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND datetime(expires_at)>CURRENT_TIMESTAMP
           AND EXISTS(SELECT 1 FROM form_submissions WHERE id=? AND site_id=? AND form_id=? AND form_version=? AND values_json=?)`)
         .bind(submissionId, submissionId, reference.uploadId, tokenHash, siteId, formId, published.form.version,
           pageId, published.page.published_revision_id, reference.fieldId, submissionId, siteId, formId,
           published.form.version, valuesJson))
     ]);
     if (uploadRows.length && uploadRows.some((_, index) => Number(result[2 + index]?.meta?.changes || 0) !== 1)) {
-      return replayAfterConcurrentSubmissionOrError(env, suppliedKey, expectedSubmission,
-        published.definition.successMessage, "FORM_UPLOAD_NOT_FOUND", 409);
+      if (suppliedKey) {
+        const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage);
+        if (replay) return replay;
+      }
+      if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
+      return error("FORM_UPLOAD_NOT_FOUND", 409);
     }
     if (Number(result[1]?.meta?.changes || 0) !== 1) {
       if (suppliedKey) {
@@ -254,6 +294,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       }
     }
     if (Number(result[0]?.meta?.changes || 0) !== 1 || Number(result[1]?.meta?.changes || 0) !== 1) {
+      if (!await publishedFormStillCurrent(env, siteId, published)) return formPublicationChanged();
       return error("FORM_RATE_LIMITED", 429, "Túl sok beküldés érkezett. Próbáld újra később.");
     }
     return ok({ submitted: true, message: published.definition.successMessage });
