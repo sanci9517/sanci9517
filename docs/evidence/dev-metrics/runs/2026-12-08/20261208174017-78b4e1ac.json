@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208174017-78b4e1ac",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T17:40:17.145Z",
+  "finished_at": "2026-12-08T18:01:12.239Z",
+  "wall_seconds": 1255,
+  "paused_seconds": 0,
+  "measured_seconds": 1255,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Six verified parallel INT-011 source slices, scoped plan checks, production rollout and corrected hosted Twitch suite; INT-011 overall OPEN, queue and cost enablement OFF.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-moderation-eventsub-queue.md"
+  ],
+  "checks": "Twitch CI 48124304676 SUCCESS; local 729 bot, 416 API, 146 WEB013, 665 Editor, 33 DOM, 9 live, 7 Workerd; 110+4 hosted browser; typecheck, canonical, migration gate, production smoke PASS",
+  "started_revision": "10dcc3be1b5317eb2654ae477c75d73dda8617ae",
+  "finished_revision": "007537fbc64743aed64d6448ddb18b25a8c581a0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
