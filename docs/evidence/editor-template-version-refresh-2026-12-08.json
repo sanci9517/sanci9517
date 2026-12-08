@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "task": "77.44.7.D / EDT-041",
-  "captured_at": "2026-12-08T08:22:07Z",
+  "captured_at": "2026-12-08T08:31:03Z",
   "change_kind": "runtime and regression coverage",
   "summary": "Add a tenant-fenced saved-template version refresh action from a persisted page snapshot. Save and Publish are not invoked.",
   "runtime_files": [
@@ -44,7 +44,7 @@
   },
   "release_state": {
     "source_commit": "c01dda2f6cf33722b74d01896f8c359b18676a5e",
-    "exact_sha_github_ci": "Editor Core Test IN_PROGRESS; F0 baseline, canonical plan, active-point audit, Twitch Integration Check and Production Worker source smoke SUCCESS",
+    "exact_sha_github_ci": "Editor Core workflow 48019167078 IN_PROGRESS at real Worker media upload integration; typecheck, Editor core tests, Admin, Forms, D1 restore, R2 media API and showcase steps PASS; final Editor browser-layout and following schedule/domain/design steps pending. F0, canonical plan, active-point audit, Twitch Integration Check and Production Worker source smoke SUCCESS.",
     "worker_deployment": "6de9a446-a83f-4a2a-b9d8-18e10b2e5311",
     "worker_version": "686827ff-a276-4051-af57-8fb646c8f479",
     "worker_traffic": "100% on version 686827ff-a276-4051-af57-8fb646c8f479",
@@ -60,7 +60,7 @@
     "latest_prechange_source_commit": "f9a7ce37836f6bbbf7dbd6d47d3b57f590f08019",
     "latest_prechange_production_worker_source_smoke": "PASS: GitHub workflow run 48017360734 exact f9a7ce3 source"
   },
-  "latest_tested_base": "cc88b28; fast-forwarded from 8e664337 before this change",
+  "latest_tested_base": "Local checks ran after fast-forward to cc88b28; subsequent 7000c4e docs-only evidence commit was included by rebase and changed no tested runtime or Editor files.",
   "other_branch_ci_observation": {
     "commit": "f9a7ce37836f6bbbf7dbd6d47d3b57f590f08019",
     "editor_core": "IN_PROGRESS at last observation",
@@ -75,7 +75,7 @@
     "build_minutes_limit_exceeded_at_precheck": false
   },
   "acceptance": {
-    "edt_041_template_refresh_slice": "PENDING FINAL CHECKS",
+    "edt_041_template_refresh_slice": "IMPLEMENTED AND DEPLOYED; local regression and exact-SHA Editor test step PASS; overall capability/manual acceptance not certified",
     "shared_public_cross_tenant_template_catalog": "OPEN",
     "d06": "OPEN / NOT CERTIFIED",
     "full_d_block": "OPEN / NOT CERTIFIED",
