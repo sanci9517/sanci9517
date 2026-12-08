@@ -510,6 +510,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **2026-12-08 — D-06 / WEB-020 lokális Forms Inbox részfunkció:** státusz és keresés szerinti szűrés, lapozási kontextus, revízióhoz kötött csatolmányok, explicit site/account/session ellenőrzés és felülvizsgálati státusz CAS. Célzott SQLite/R2 és Chromium ellenőrzés; [bizonyíték](../evidence/editor-d-forms-followup-2026-12-08.md). A teljes Forms, WEB-020, D-block és Visual Editor OPEN / NOT CERTIFIED.
 
+**2026-12-08 — Négy részfunkció integrált éles kiadása:** `327174ed448f841ae212b7422439eda7950ba53d` a `v2/foundation` ágon; Cloudflare Build sikeres, Worker `15bbdb5b-2cfd-4178-8955-addf395b8b0c` 100% forgalom, exact-source `/api/health` HTTP 200 és SHA-256 smoke PASS. A teljes Hosted Editor Core / Twitch kapu a legutóbbi ellenőrzéskor még fut; a teljes 77.44.7.D, a fizikai/tenant acceptance változatlanul OPEN. [Integrált kiadási bizonyíték](../evidence/editor-d-functional-batch-2026-12-08.md).
+
 ### 38.17 — Editor workspace, usability és power-user funkciók
 
 - Resizable/collapsible side panels, left/right panel state, canvas workspace, fullscreen/focus mode.
