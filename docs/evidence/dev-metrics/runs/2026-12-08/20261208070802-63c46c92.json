@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261208070802-63c46c92",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-08T07:08:02.987Z",
+  "finished_at": "2026-12-08T07:32:43.191Z",
+  "wall_seconds": 1480,
+  "paused_seconds": 360,
+  "measured_seconds": 1120,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Javított három Editor CI böngészőhibát, pontosan frissítette a 396-os source crosswalkot, CI/production runtime igazolást rögzített; a teljes Editor Core CI még fut, D-06 nyitva marad.",
+  "evidence": [
+    "docs/evidence/editor-core-browser-ci-repairs-2026-12-08.json",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "targeted Chromium 3 PASS; admin-shell contract PASS; local browser blocked by sandbox; typecheck/templates/plan/traceability PASS; CI canonical/F0/Twitch PASS, Editor Core in progress at layout; Worker deployment 100%, health 200, CSS hash matched; D1 SELECT-only 0 writes",
+  "started_revision": "173b0162e27310e0723cabad43942e3378da9605",
+  "finished_revision": "a56de4a901bdc20cebaf57e362b40cd6aa92cd5c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
