@@ -248,7 +248,9 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
   assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
-  assert.match(editor, /app\.js\?v=20261208-template-version-refresh-v1/);
+  // The dedicated Editor asset-cache contract pins the exact currently released token.
+  // This integration-navigation contract only requires the versioned module and is independent of parallel Editor releases.
+  assert.match(editor, /<script\s+type="module"\s+src="\/editor-v2\/app\.js\?v=\d{8}-[a-z0-9-]+"/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
     assert.match(source, /action-catalog\.js\?v=20261205-public-parity-v1/, `${file} requests the refreshed Editor action`);

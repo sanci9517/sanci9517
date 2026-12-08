@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208100912-f581cc26",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T10:09:12.808Z",
+  "finished_at": "2026-12-08T10:19:55.556Z",
+  "wall_seconds": 643,
+  "paused_seconds": 0,
+  "measured_seconds": 643,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant Shoutout runtime and audited cost-review candidate plus both UI surfaces; production safety gates and exact hosted Twitch Integration PASS; separate live tenant and cost admission remain open.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-sixth-production.md"
+  ],
+  "checks": "1044 backend, 132 WEB013, 26 DOM, 93 hosted browser, 1 Worker/D1, plan 17 and 396 mappings, exact production smoke PASS; Editor source token corrected and rerun pending",
+  "started_revision": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
+  "finished_revision": "5525c14cc4ca8223c0200061d9095276f5d35486",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
