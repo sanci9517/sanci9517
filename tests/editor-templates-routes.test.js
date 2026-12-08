@@ -85,6 +85,30 @@ test("page templates are server-snapshotted, site-local, revisioned and always a
  assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row=>row.action),["editor-template.create","editor-template.create","editor-template.rename","editor-template.archive","editor-template.restore"]);
 });
 
+test("template refresh replaces only the saved snapshot with revision CAS and same-site membership fencing",async t=>{
+ const {request,db}=await fixture(t);
+ const own=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Saját pillanatkép"}}));
+ const before=await data(await request({query:{id:own.id}}));
+ const source=JSON.parse(db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json);
+ const textNode=Object.values(source.pages[uuidA].nodes).find(node=>node.type==="text");
+ textNode.props.text="Új, mentett változat";
+ db.prepare("UPDATE pages SET content_json=? WHERE id=? AND site_id=?").run(JSON.stringify(source),uuidA,"site-a");
+ const refreshed=await data(await request({method:"POST",body:{action:"update",id:own.id,expectedRevision:1,sourcePageId:uuidA}}));
+ assert.deepEqual({revision:refreshed.revision,templateVersion:refreshed.templateVersion,schemaVersion:refreshed.schemaVersion},{revision:2,templateVersion:2,schemaVersion:before.schemaVersion});
+ const after=await data(await request({query:{id:own.id}}));
+ assert.equal(Object.values(after.document.pages[uuidA].nodes).find(node=>node.type==="text").props.text,"Új, mentett változat");
+ assert.equal(after.templateVersion,2);
+ assert.equal(after.document.pages[uuidA].metadata.sanciPublicRoute,undefined);
+ await reject(await request({method:"POST",body:{action:"update",id:own.id,expectedRevision:1,sourcePageId:uuidA}}),409,"TEMPLATE_REVISION_CONFLICT");
+ await reject(await request({user:"charlie",method:"POST",body:{action:"update",id:own.id,expectedRevision:2,sourcePageId:uuidA}}),404,"TEMPLATE_NOT_FOUND");
+
+ const shared=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Webhelyi pillanatkép",visibilityScope:"site"}}));
+ const sharedRefresh=await data(await request({user:"charlie",method:"POST",body:{action:"update",id:shared.id,expectedRevision:1,sourcePageId:uuidA}}));
+ assert.deepEqual({revision:sharedRefresh.revision,templateVersion:sharedRefresh.templateVersion},{revision:2,templateVersion:2});
+ assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row=>row.action),["editor-template.create","editor-template.update","editor-template.create","editor-template.update"]);
+ assert.equal(db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json,JSON.stringify(source),"refresh snapshots a saved source page but does not mutate that page");
+});
+
 test("the first creator's default-site template writes recheck membership inside the atomic D1 batch",async t=>{
  const {request,db,revokeBeforeNextBatch}=await fixture(t);
  revokeBeforeNextBatch();
@@ -99,4 +123,9 @@ test("the first creator's default-site template writes recheck membership inside
  await reject(await request({siteId:"site-default",user:"alice",method:"POST",body:{action:"archive",id:created.id,expectedRevision:1}}),403,"SITE_ACCESS_DENIED");
  assert.equal(db.prepare("SELECT archived_at FROM editor_templates WHERE id=?").get(created.id).archived_at,null,"revocation before the UPDATE preserves the active template");
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1,"only the successful create is audited");
+ db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-default','alice','admin','active') ON CONFLICT(site_id,user_id) DO UPDATE SET role=excluded.role,status=excluded.status").run();
+ revokeBeforeNextBatch();
+ await reject(await request({siteId:"site-default",user:"alice",method:"POST",body:{action:"update",id:created.id,expectedRevision:1,sourcePageId:uuidB}}),403,"SITE_ACCESS_DENIED");
+ assert.equal(db.prepare("SELECT template_version FROM editor_templates WHERE id=?").get(created.id).template_version,1,"revocation before the snapshot UPDATE preserves the prior version");
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1,"a denied update does not append an audit row");
 });

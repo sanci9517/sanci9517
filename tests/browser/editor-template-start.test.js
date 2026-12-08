@@ -21,7 +21,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   rootNode.children.push(existingTextNode.id);
   originalPage.slug = 'existing-home'; originalPage.name = 'Meglévő oldal'; originalPage.status = 'published';
   const originalPublishedBytes = JSON.stringify(original);
-  const documents = new Map([[originalId, original]]);
+  const documents = new Map([[originalId, original]]),publishedDocuments=new Map([[originalId,structuredClone(original)]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
   const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [];
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
@@ -49,7 +49,11 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
         if(body.action==='rename')item.name=body.name;
         if(body.action==='archive')item.archivedAt=new Date().toISOString();
         if(body.action==='restore')item.archivedAt=null;
-        item.updatedAt=new Date().toISOString();return json({ok:true,data:{id:item.id,siteId:item.siteId,name:item.name,revision:item.revision,updatedAt:item.updatedAt,archivedAt:item.archivedAt}});
+        if(body.action==='update'){
+          const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
+          item.templateVersion++;item.schemaVersion=source.schemaVersion;savedTemplateDocuments.set(item.id,structuredClone(source));
+        }
+        item.updatedAt=new Date().toISOString();return json({ok:true,data:{id:item.id,siteId:item.siteId,name:item.name,revision:item.revision,templateVersion:item.templateVersion,updatedAt:item.updatedAt,archivedAt:item.archivedAt}});
       }
       const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
       const id='a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',item={id,siteId:'site-default',visibilityScope:body.visibilityScope,name:body.name,description:body.description,category:body.category,templateVersion:1,revision:1,schemaVersion:source.schemaVersion,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),archivedAt:null};
@@ -80,12 +84,15 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
     }
     if (url.pathname === '/api/admin/editor' && req.method === 'POST') {
       let raw = ''; for await (const chunk of req) raw += chunk;
-      editorWrites.push(JSON.parse(raw)); onEditorWriteCaptured?.();
+      const body=JSON.parse(raw);editorWrites.push(body);onEditorWriteCaptured?.();
       if (blockNextEditorWrite) {
         blockNextEditorWrite = false;
         await new Promise(resolveWrite => { releaseEditorWrite = resolveWrite; });
       }
-      return json({ ok: true, data: { pageId: originalId, version: 2, revisionId: 'revision-2' } });
+      documents.set(body.pageId,structuredClone(body.document));
+      if(body.publish===true)publishedDocuments.set(body.pageId,structuredClone(body.document));
+      const version=Number(body.expectedVersion||1)+1;
+      return json({ ok: true, data: { pageId: body.pageId, version, revisionId: `revision-${version}` } });
     }
     if (url.pathname.startsWith('/api/')) return json({ ok: true, data: { items: [], tokens: {}, siteName: 'Test' } });
     const path = url.pathname.startsWith('/p/') ? '/visual-page.html' : url.pathname;
@@ -157,7 +164,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(await editor.locator('#newPageTemplates [role="radio"][aria-checked="true"]').getAttribute('data-template-id'), 'blank-page');
   await editor.locator('#cancelNewPage').click();
   assert.equal(pageCreates.length, 0, 'cancel performs no write');
-  assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'cancel leaves the current page and published bytes untouched');
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'cancel leaves published bytes untouched');
 
   await editor.locator('#newPage').click();
   assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 42,
@@ -198,7 +205,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(await dialog.evaluate(element => element.open), true, 'slug conflict does not close the flow or discard the preview');
   assert.match(await editor.locator('#newPageError').textContent(), /Slug already exists/);
   assert.equal(await editor.locator('#newPageTemplates [aria-checked="true"]').getAttribute('data-template-id'), 'creator-schedule');
-  assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'a rejected slug does not touch existing live content');
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'a rejected slug does not touch existing live content');
   await editor.locator('#newPageSlug').fill('creator-menetrend');
   await editor.locator('#createNewPage').click();
   await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent.includes('Új piszkozat megnyitva'));
@@ -211,7 +218,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(body.isPublished, false, 'UI explicitly requests a draft, never publication');
   assert.equal(pages.get(body.id).isPublished, false);
   assert.equal(editorWrites.length, 0, 'creating a template draft does not call Save or Publish');
-  assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'the existing live page was not changed');
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'the existing live page was not changed');
   assert.equal(page.settings.templateId, 'creator-schedule');
   assert.ok(nodes.some(node => node.props?.text === 'Következő adások'), 'the selected schedule template is in the active canvas document');
   assert.ok(nodes.some(node => node.props?.text === 'Írd ide a napot és az időpontot.'), 'schedule cards contain editable prompts instead of invented times');
@@ -222,7 +229,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.waitForFunction(() => document.querySelectorAll('#pageSelect option').length === 1);
   assert.deepEqual(pageDeletes, [body.id], 'the created draft can be rolled back through the existing explicit delete confirmation');
   assert.equal(pages.has(body.id), false);
-  assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'rollback preserves the pre-existing published page byte-for-byte');
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)), originalPublishedBytes, 'rollback preserves the pre-existing published page byte-for-byte');
   assert.equal(editorWrites.length, 0, 'rollback and new-page creation do not merge Save or Publish');
   // A complete page follows the same isolated creation path. Test the chooser
   // at mobile width as well as the actual composed Page Model accepted by POST.
@@ -259,7 +266,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(portalPage.status,'draft');
   assert.equal(pages.get(portal.id).isPublished,false);
   assert.equal(editorWrites.length,0);
-  assert.equal(JSON.stringify(documents.get(originalId)),originalPublishedBytes);
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes);
 
   // Save the current server-saved page as site-shared, then apply it through
   // the chooser as a detached draft. This exercises the real app JS in Chromium.
@@ -295,11 +302,18 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('#toggleArchivedEditorTemplates').click();
   const managedTemplate=editor.locator('#editorTemplateManagementList li');
   assert.match(await managedTemplate.innerText(),/Webhelyi megosztás/);
+  editor.once('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');assert.match(dialog.message(),/publikált webhely nem változik/);await dialog.accept()});
+  await managedTemplate.getByRole('button',{name:'Közös creator sablon frissítése az aktuális mentett oldalból'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon új verziója elmentve'));
+  assert.deepEqual({action:templateWrites[1].action,revision:templateWrites[1].expectedRevision,owner:templateWrites[1].expectedOwnerId,site:templateWrites[1].expectedSiteId,source:templateWrites[1].sourcePageId},
+    {action:'update',revision:1,owner:'alice',site:'site-default',source:originalId});
+  assert.equal(savedTemplates.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3').templateVersion,2);
+  assert.equal(editorWrites.length,0,'template versioning does not Save or Publish the current page');
   await managedTemplate.getByRole('button',{name:'Közös creator sablon átnevezése'}).click();
   await managedTemplate.locator('.editor-template-rename-form input').fill('Creator indulósablon');
   await managedTemplate.getByRole('button',{name:'Név mentése'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon neve elmentve'));
-  assert.deepEqual({action:templateWrites[1].action,revision:templateWrites[1].expectedRevision,owner:templateWrites[1].expectedOwnerId,site:templateWrites[1].expectedSiteId,name:templateWrites[1].name},{action:'rename',revision:1,owner:'alice',site:'site-default',name:'Creator indulósablon'});
+  assert.deepEqual({action:templateWrites[2].action,revision:templateWrites[2].expectedRevision,owner:templateWrites[2].expectedOwnerId,site:templateWrites[2].expectedSiteId,name:templateWrites[2].name},{action:'rename',revision:2,owner:'alice',site:'site-default',name:'Creator indulósablon'});
   editor.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept()});
   await managedTemplate.getByRole('button',{name:'Creator indulósablon archiválása'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('archívumba került'));
@@ -319,10 +333,10 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const detached=pageCreates[3],detachedPage=detached.document.pages[detached.id];
   assert.equal(detached.document.siteId,'site-default');assert.equal(detached.isPublished,false);assert.equal(detachedPage.status,'draft');
   assert.equal(detachedPage.name,'Sablonból létrehozott oldal');
-  assert.equal(detachedPage.settings.templateId,'saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3@1');
+  assert.equal(detachedPage.settings.templateId,'saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3@2');
   const sourceIds=new Set(Object.keys(originalPage.nodes));
   assert.ok(Object.keys(detachedPage.nodes).every(id=>!sourceIds.has(id)),'saved templates remap every node into an independent draft');
   assert.equal(editorWrites.length,0,'template saving and application never Save or Publish the source page');
-  assert.equal(JSON.stringify(documents.get(originalId)),originalPublishedBytes,'the source published page remains byte-for-byte unchanged');
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes,'the source published page remains byte-for-byte unchanged');
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });

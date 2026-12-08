@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D / EDT-041",
+  "captured_at": "2026-12-08T08:22:07Z",
+  "change_kind": "runtime and regression coverage",
+  "summary": "Add a tenant-fenced saved-template version refresh action from a persisted page snapshot. Save and Publish are not invoked.",
+  "runtime_files": [
+    "src/routes/admin/editor-templates.ts",
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html"
+  ],
+  "regression_files": [
+    "tests/editor-templates-routes.test.js",
+    "tests/browser/editor-template-start.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "tests/integrations-admin-contract.test.js"
+  ],
+  "coverage": [
+    "Private template refresh remains owner-only; site-shared refresh requires active editor membership on that same site.",
+    "The source page is loaded from the same site, normalized and validated, and is not modified by the refresh.",
+    "Template version and revision advance atomically with an audit record; stale revisions conflict and membership revocation blocks the write.",
+    "The UI requires confirmation, refuses dirty/saving/blocked editor state, and applies a refreshed template only as a detached draft.",
+    "The operation does not invoke Save or Publish and does not alter the published page.",
+    "No database schema migration, R2 operation, paid service, or new dependency is required."
+  ],
+  "local_checks": {
+    "template_route_tests": "PASS: 5 template-route/migration assertions, including tenant ownership, shared-site membership, CAS, audit, revocation and no source-page mutation",
+    "browser_lifecycle": "PASS: 1 Chromium test; confirms saved template update, detached new draft, and unchanged published page after final HTML cache-token adjustment",
+    "cache_bust_and_integrations_contract": "PASS: 2 files after final cache-token adjustment",
+    "editor_full_suite": "PASS: npm run test:editor exited 0 on the latest fetched v2/foundation base; template/migration assertions 5, preference cases 15, runner cases 4, Editor unit/contract files 61; no failures",
+    "typecheck": "PASS: npm run typecheck exited 0",
+    "canonical_plan_and_traceability": "PASS: canonical 13-file master, 396 mappings, plan contract 17/17 and active cursor audit; full functional acceptance remains NOT CERTIFIED",
+    "deploy_safe_dry_run": "PASS: npm run deploy:safe -- --dry-run exited 0; Wrangler 4.130.0 packaged 489 assets; no deployment. Runner could not write its optional Wrangler log under read-only /home/agent."
+  },
+  "production_d1_preflight": {
+    "mode": "SELECT only",
+    "editor_templates_table": "present",
+    "latest_migration": "0068_twitch_managed_global_send_budget.sql",
+    "rows_read": 651,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration_needed": false
+  },
+  "release_state": {
+    "source_commit": "PENDING",
+    "exact_sha_github_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "worker_traffic": "PENDING",
+    "production_health": "PENDING",
+    "changed_public_asset_hashes": "PENDING",
+    "latest_prechange_deployment": "8189022f-f905-4c72-b181-be1a0a6147ba",
+    "latest_prechange_worker_version": "af6234e9-f993-4749-8bb8-cd8aaf8c2dce",
+    "latest_prechange_traffic": "100%",
+    "latest_prechange_source_commit": "f9a7ce37836f6bbbf7dbd6d47d3b57f590f08019",
+    "latest_prechange_production_worker_source_smoke": "PASS: GitHub workflow run 48017360734 exact f9a7ce3 source"
+  },
+  "latest_tested_base": "cc88b28; fast-forwarded from 8e664337 before this change",
+  "other_branch_ci_observation": {
+    "commit": "f9a7ce37836f6bbbf7dbd6d47d3b57f590f08019",
+    "editor_core": "IN_PROGRESS at last observation",
+    "twitch_integration_check": "failed once in the newly added rewards Chromium test; reproduced locally as PASS using the installed Chromium after granting test-only process permission; exact failed job rerun requested, pending",
+    "other_relevant_checks": "F0, canonical plan, active point and production worker source smoke PASS"
+  },
+  "data_safety": {
+    "production_d1_mutation": false,
+    "production_r2_operation": false,
+    "new_paid_service_or_spend": false,
+    "new_cost_huf": 0,
+    "build_minutes_limit_exceeded_at_precheck": false
+  },
+  "acceptance": {
+    "edt_041_template_refresh_slice": "PENDING FINAL CHECKS",
+    "shared_public_cross_tenant_template_catalog": "OPEN",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "multi_user_acceptance": "OPEN / NOT CERTIFIED"
+  },
+  "development_metrics_run_id": "20261208075750-9ab7ebe7"
+}
