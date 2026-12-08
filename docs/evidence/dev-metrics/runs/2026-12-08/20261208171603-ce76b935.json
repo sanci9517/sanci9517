@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208171603-ce76b935",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T17:16:03.163Z",
+  "finished_at": "2026-12-08T17:37:33.908Z",
+  "wall_seconds": 1291,
+  "paused_seconds": 0,
+  "measured_seconds": 1291,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "INT-011 six scoped slices: four tenant catalog reads, literal FAQ, portable draft, timer preview, managed timeline, cost Worker D1 rehearsal. Source, corrected hosted CI and deployed runtime verified; cost gate and live Twitch acceptance remain open.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-portability-timeline.md"
+  ],
+  "checks": "Twitch CI 48119610767 PASS; canonical/active/F0/smoke PASS; runtime 2ec6cd26-f0e5-4980-a023-37386fab7ee3 and combined 7356aa45-d51d-437c-a6df-30c68a580911; postflight FK0",
+  "started_revision": "b1c51367eb63155638c41b843e1ea8aa5c377148",
+  "finished_revision": "898bd73f5b148fae029cc11172673ea2a57f5c17",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
