@@ -8,7 +8,7 @@ import {readManagedCommandActivationStatus,activateManagedCommands,pauseManagedC
 export const MANAGED_COMMAND_RUNTIME_ADMIN_PATH="/api/admin/chatbot/managed-command-runtime";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","X-Content-Type-Options":"nosniff"};
 const reject=(status=404)=>new Response(null,{status,headers});
-type Action=Readonly<{action:"activate";expectedDraftRevision:number;expectedActivationVersion:number}|{action:"pause";expectedActivationVersion:number}>;
+type Action=Readonly<{action:"activate";expectedDraftRevision:number;expectedActivationVersion:number;confirmedModerationDelete?:true}|{action:"pause";expectedActivationVersion:number}>;
 const validVersion=(v:number,minimum=0)=>Number.isSafeInteger(v)&&v>=minimum&&v<=2147483647;
 async function readAction(request:Request):Promise<Action|null>{
  if(!request.body)return null;
@@ -24,6 +24,8 @@ async function readAction(request:Request):Promise<Action|null>{
  // Explicit bounded grammar eliminates duplicate keys and caller-selected IDs.
  const activate=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"action"\s*:\s*"activate"\s*,\s*"expectedDraftRevision"\s*:\s*([1-9]\d{0,9})\s*,\s*"expectedActivationVersion"\s*:\s*(0|[1-9]\d{0,9})\s*\}\s*$/u.exec(raw);
  if(activate&&validVersion(Number(activate[1]),1)&&validVersion(Number(activate[2])))return {action:"activate",expectedDraftRevision:Number(activate[1]),expectedActivationVersion:Number(activate[2])};
+ const moderation=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"action"\s*:\s*"activate"\s*,\s*"expectedDraftRevision"\s*:\s*([1-9]\d{0,9})\s*,\s*"expectedActivationVersion"\s*:\s*(0|[1-9]\d{0,9})\s*,\s*"confirmedModerationDelete"\s*:\s*true\s*\}\s*$/u.exec(raw);
+ if(moderation&&validVersion(Number(moderation[1]),1)&&validVersion(Number(moderation[2])))return {action:"activate",expectedDraftRevision:Number(moderation[1]),expectedActivationVersion:Number(moderation[2]),confirmedModerationDelete:true};
  const pause=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"action"\s*:\s*"pause"\s*,\s*"expectedActivationVersion"\s*:\s*([1-9]\d{0,9})\s*\}\s*$/u.exec(raw);
  if(pause&&validVersion(Number(pause[1]),1))return {action:"pause",expectedActivationVersion:Number(pause[1])};
  return null;
@@ -52,7 +54,7 @@ export async function managedBotCommandRuntimeRoute(request:Request,env:Env,site
   const authorization=proof;
   const now=Date.now();
   const result=await (action.action==="activate"
-    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion,now,authorization)
+    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion,now,authorization,action.confirmedModerationDelete===true)
     :pauseManagedCommands(env,siteId,action.expectedActivationVersion,now,authorization));
   // Authorization failures from the core carry only a neutral status. Other
   // results may contain revisions, timer IDs or draft issues; never disclose

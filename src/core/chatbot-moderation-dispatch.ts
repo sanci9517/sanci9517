@@ -57,7 +57,7 @@ function date(value: unknown): value is string {
 /** Never cache role proof for enforcement. Check a maximum of two complete
  * pages (200 channels); incomplete/invalid/paged-out responses fail closed.
  */
-export async function verifyChatbotModeratorRole(c: VerifiedModeratorContext): Promise<ChatbotModeratorRole> {
+export async function verifyChatbotModeratorRole(c: VerifiedModeratorContext,beforeProviderRead?:()=>Promise<boolean>): Promise<ChatbotModeratorRole> {
   if (!validContext(c)) return 'grant_unverified';
   const url = new URL(HELIX + '/channels');
   url.searchParams.set('user_id', c.botId);
@@ -65,6 +65,7 @@ export async function verifyChatbotModeratorRole(c: VerifiedModeratorContext): P
   const cursors = new Set<string>();
   try {
     for (let page = 0; page < MAX_ROLE_PAGES; page++) {
+      if(beforeProviderRead&&!await beforeProviderRead())return 'grant_unverified';
       const response = await request(url, c, 'GET');
       if (response.status !== 200) return 'grant_unverified';
       const body: unknown = await response.json();

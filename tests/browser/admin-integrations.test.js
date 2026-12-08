@@ -1104,3 +1104,98 @@ test("the integrations admin center scopes actions, status and provider errors w
 
 
 });
+
+test("first-site native EventSub recovery is explicit, exact-ID, mobile-safe and never replays provider mutations", async t => {
+  const html = await readFile(resolve(publicRoot,"admin-integrations.html"),"utf8");
+  const css = await readFile(resolve(publicRoot,"admin-integrations.css"),"utf8")+"\n"+await readFile(resolve(publicRoot,"admin-stream-workspace.css"),"utf8");
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.clock.install({time:new Date()});
+  let dismiss=false;const dialogs=[];
+  page.on("dialog",async dialog=>{dialogs.push(dialog.message());if(dismiss){dismiss=false;await dialog.dismiss();}else await dialog.accept();});
+  const fixture=html.replace(/<link rel="stylesheet"[^>]*>/gu,"").replace("</head>",`<style>${css}</style></head>`).replace(/<script[^>]*><\/script>/gu,"");
+  await page.route("https://creator.example.test/**",r=>r.fulfill({status:200,contentType:"text/html",body:fixture}));
+  await page.goto("https://creator.example.test/admin/twitch");
+  await page.evaluate(()=>{
+    window.__native={online:"new",offline:"pending",writes:[],reads:0,offlineFailure:true,invalid:false,roleChanged:false};
+    const sub=(type,id)=>({id,type,version:"1",status:"enabled",transportMethod:"webhook",managedByThisSite:true,createdAt:"2026-12-05T18:00:00.000Z",cost:1,batchingEnabled:false});
+    window.fetch=async (input,init={})=>{
+      const path=new URL(typeof input==="string"?input:input.url,location.origin).pathname;
+      const json=(data,status=200)=>new Response(JSON.stringify(status===200?{ok:true,data}:{ok:false,error:{code:data}}),{status,headers:{"Content-Type":"application/json"}});
+      const s=window.__native;
+      if(path==="/api/integrations")return json({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:[],connection:{connected:true,status:"connected",account:{id:"12345",name:"Creator A"},scopes:[],accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}}]});
+      if(path==="/api/integrations/twitch/eventsub"){
+        if((init.method||"GET")==="GET"){
+          s.reads++;
+          const subscriptions=s.online==="ready"?[sub("stream.online","new-proof-id")]:[];
+          const online=s.online==="new"?{type:"stream.online",action:"create"}:s.online==="challenge"?{type:"stream.online",action:"recover_create",subscriptionId:"new-proof-id"}:{type:"stream.online",action:"delete",subscriptionId:"new-proof-id"};
+          const offline=s.offline==="pending"?{type:"stream.offline",action:"reconcile_delete",subscriptionId:"pending-delete-id"}:{type:"stream.offline",action:"blocked"};
+          return json({transportScope:"app_webhook_conduit",total:subscriptions.length,totalCost:subscriptions.length,blockedByOtherCallbackTypes:[],truncated:false,webhookConfigured:true,
+            supportedTypes:["stream.online","stream.offline","channel.update"],historyCorrelated:true,events:[],subscriptions,
+            correlationActions:s.invalid?[online,offline,{type:"channel.update",action:"recover_create",subscriptionId:"<img src=x onerror=alert(1)>"}]:[online,offline,{type:"channel.update",action:"blocked"}]});
+        }
+        const body=JSON.parse(init.body);s.writes.push({method:init.method,body});
+        if(s.roleChanged)return json("TWITCH_EVENTSUB_CONNECTION_CHANGED",409);
+        if(body.recoverCorrelation===true){s.online="ready";return json({recovered:true,subscription:sub("stream.online","new-proof-id"),providerWrite:false});}
+        if(body.reconcileDeletion===true){
+          if(s.offlineFailure)return json("TWITCH_EVENTSUB_CORRELATION_BLOCKED",409);
+          s.offline="deleted";return json({reconciled:true,subscriptionId:"pending-delete-id",providerWrite:false});
+        }
+        if(body.type==="stream.online"){s.online="challenge";return json("TWITCH_EVENTSUB_WRITE_UNCERTAIN",502);}
+        return json("UNEXPECTED_WRITE",400);
+      }
+      return json("NOT_FOUND",404);
+    };
+  });
+  await page.addScriptTag({path:resolve(publicRoot,"admin-integrations.js")});
+  await page.locator("#twitch-module-events-tab").click();
+  const panel=page.locator(".twitch-eventsub");
+  const create=panel.getByRole("button",{name:"stream.online webhook bekapcsolása"});
+  const recover=panel.getByRole("button",{name:"stream.online webhook létrehozás ellenőrzése"});
+  const reconcile=panel.getByRole("button",{name:"stream.offline webhook törlés ellenőrzése"});
+  const reload=panel.getByRole("button",{name:/^EventSub-állapot frissítése/u});
+  await create.waitFor();
+  assert.equal(await reconcile.isEnabled(),true);
+  assert.equal(await panel.getByRole("button",{name:"channel.update webhook zárolva"}).isDisabled(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await panel.locator(".eventsub-controls").evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+  await create.click();
+  await panel.getByText(/A Twitch webhook-művelet eredménye bizonytalan/u).waitFor();
+  assert.equal(await reconcile.isDisabled(),true,"an uncertain write requires a fresh projection, even for existing recovery");
+  await reconcile.evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(await page.evaluate(()=>window.__native.writes.length),1);
+  await page.clock.fastForward(16000);await reload.click();await recover.waitFor();
+  assert.equal(await recover.isEnabled(),true);assert.equal(await reconcile.isEnabled(),true);
+  dismiss=true;await recover.click();
+  assert.equal(await page.evaluate(()=>window.__native.writes.length),1);
+  assert.match(dialogs.at(-1),/Pontos előfizetés: new-proof-id.*nem hozunk létre új webhookot/u);
+  await recover.click();
+  await panel.getByText(/A helyi webhook-kapcsolatot a pontos Twitch-azonosító igazolta/u).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__native.writes[1]),{method:"POST",body:{type:"stream.online",confirmed:true,expectedBroadcasterId:"12345",expectedSubscriptionId:"new-proof-id",recoverCorrelation:true}});
+  assert.equal(await panel.getByRole("button",{name:"stream.online webhook leállítása"}).isDisabled(),true,"prior uncertainty still fences provider writes");
+  // A non-absent provider result never re-enables normal delete and needs fresh GET before another explicit check.
+  await reconcile.click();
+  await panel.getByText(/Az egyeztetés még nem igazolható/u).waitFor();
+  assert.match(dialogs.at(-1),/Pontos előfizetés: pending-delete-id.*nem küldünk új törlést/u);
+  assert.equal(await reconcile.isDisabled(),true);
+  await reconcile.evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(await page.evaluate(()=>window.__native.writes.length),3);
+  await page.evaluate(()=>{window.__native.offlineFailure=false;window.__native.oldButton=document.querySelector('[aria-label="stream.offline webhook törlés ellenőrzése"]');});
+  await page.clock.fastForward(16000);await reload.click();await reconcile.waitFor();await page.waitForFunction(()=>!document.querySelector('[aria-label="stream.offline webhook törlés ellenőrzése"]').disabled);
+  await page.evaluate(()=>window.__native.oldButton.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(await page.evaluate(()=>window.__native.writes.length),3,"detached stale recovery control cannot run");
+  await reconcile.click();
+  await panel.getByText(/a helyi törlési állapot lezárult/u).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__native.writes[3]),{method:"POST",body:{type:"stream.offline",confirmed:true,expectedBroadcasterId:"12345",expectedSubscriptionId:"pending-delete-id",reconcileDeletion:true}});
+  assert.equal(await panel.getByRole("button",{name:"stream.offline webhook zárolva"}).isDisabled(),true);
+  assert.equal(await panel.getByRole("button",{name:"stream.offline webhook bekapcsolása"}).count(),0);
+  assert.deepEqual(await page.evaluate(()=>window.__native.writes.map(w=>[w.method,Boolean(w.body.recoverCorrelation||w.body.reconcileDeletion)])),[["POST",false],["POST",true],["POST",true],["POST",true]]);
+  // Invalid/missing action evidence fails closed, including forged provider-controlled IDs.
+  await page.evaluate(()=>{window.__native.invalid=true;});
+  await page.clock.fastForward(16000);await reload.click();
+  await panel.getByText(/Az EventSub állapota most nem kérdezhető le/u).waitFor();
+  assert.equal(await panel.locator(".eventsub-controls button:disabled").count(),3);
+  assert.equal(await panel.locator("img").count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

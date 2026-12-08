@@ -110,6 +110,7 @@ async function json(response,status=200,code){
 }
 const createBody=type=>({type,confirmed:true,expectedBroadcasterId:BROADCASTER});
 const recoverBody=(type='stream.online',id='collision-sub')=>({...createBody(type),recoverCorrelation:true,expectedSubscriptionId:id});
+const reconcileBody=(type='stream.online',id='collision-sub')=>({...createBody(type),reconcileDeletion:true,expectedSubscriptionId:id});
 const deleteBody=id=>({id,confirmed:true,expectedBroadcasterId:BROADCASTER});
 async function noRows(db,t,delivery){assert.equal((await rows(db,'SELECT * FROM twitch_eventsub_events WHERE site_id=? AND message_id=?',t.site,delivery)).length,0);}
 function providerFixture(){
@@ -120,7 +121,7 @@ function providerFixture(){
   assert.equal(u.origin+u.pathname,'https://api.twitch.tv/helix/eventsub/subscriptions');
   assert.equal(request.headers.get('Client-Id'),CLIENT);assert.equal(request.headers.get('Authorization'),'Bearer fixture_app_token');
   if(request.method==='GET'){
-   if(out.onRead)await out.onRead(u);
+   if(out.onRead){const response=await out.onRead(u);if(response instanceof Response)return response;}
    return Response.json({data:u.searchParams.has('subscription_id')?(out.exact?[out.exact]:[]):out.inventory,pagination:{}});
   }
   if(request.method==='POST'){
@@ -287,6 +288,9 @@ test('0074 real D1: explicitly recover unknown create only from an exact signed 
  await json(await admin(mf,a,'POST',createBody('stream.online')),502,'TWITCH_EVENTSUB_WRITE_UNCERTAIN');
  const before=await attempt(db,a),key=secretFor(before);
  assert.equal(before.challenge_subscription_id,'collision-sub');assert.equal(before.create_subscription_id,null);
+ const projected=await json(await admin(mf,a));
+ assert.deepEqual(projected.correlationActions.find(x=>x.type==='stream.online'),{type:'stream.online',action:'recover_create',subscriptionId:'collision-sub'});
+ assert.equal((await json(await admin(mf,b))).correlationActions,undefined,'no recovery control disclosure on secondary');
  assert.equal((await signed(mf,a,key,{delivery:'before-recovery'})).status,403);await noRows(db,a,'before-recovery');
  const initialCalls=provider.calls.length;
  for(const body of [
@@ -325,7 +329,9 @@ test('0074 real D1: explicitly recover unknown create only from an exact signed 
  assert.equal((await attempt(db,a)).create_subscription_id,'collision-sub');
  assert.equal((await signed(mf,a,key,{delivery:'after-recovery'})).status,204);
  provider.onRead=null;provider.inventory=[sub(a)];
- assert.deepEqual((await json(await admin(mf,a))).events.map(e=>e.id),['after-recovery']);
+ const afterRecovery=await json(await admin(mf,a));
+ assert.deepEqual(afterRecovery.events.map(e=>e.id),['after-recovery']);
+ assert.deepEqual(afterRecovery.correlationActions.find(x=>x.type==='stream.online'),{type:'stream.online',action:'delete',subscriptionId:'collision-sub'});
  assert.equal(provider.creates.length,1);assert.deepEqual(provider.deletes,[]);
  // Even the exact previously signed proof does not authorize recovery if
  // a revocation was received while the exact provider GET was in flight.
@@ -348,6 +354,121 @@ test('0074 real D1: explicitly recover unknown create only from an exact signed 
  assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
 });
 
+test('0074 real D1: uncertain deletion only reconciles exact proven absence; no re-delete or same-epoch recreate',opts,async t=>{
+ const provider=providerFixture(),mf=worker(provider.handle);t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');await seed(db);
+ provider.exact=sub(a);
+ await json(await admin(mf,a,'DELETE',deleteBody('collision-sub')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ assert.deepEqual(provider.deletes,[],'no legacy adoption or new deletion without current proof');
+ provider.onCreate=async body=>{
+  const id=body.type==='stream.online'?'collision-sub':'offline-reconcile-id';
+  const row=await attempt(db,a,body.type);
+  assert.equal((await signed(mf,a,secretFor(row),{kind:'webhook_callback_verification',type:body.type,id,delivery:'delete-proof-'+body.type})).status,200);
+  return Response.json({data:[sub(a,body.type,id)]},{status:202});
+ };
+ await json(await admin(mf,a,'POST',createBody('stream.online')));
+ const first=await attempt(db,a),key=secretFor(first),peer=await seedPeerProof(db,b),peerKey=secretFor(peer);
+ assert.equal((await signed(mf,a,key,{delivery:'before-delete'})).status,204);
+ provider.inventory=[sub(a)];
+ assert.deepEqual((await json(await admin(mf,a))).correlationActions.find(x=>x.type==='stream.online'),{type:'stream.online',action:'delete',subscriptionId:'collision-sub'});
+ assert.equal((await json(await admin(mf,b))).correlationActions,undefined);
+ provider.onDelete=async()=>{
+  assert.equal((await attempt(db,a)).state,'delete_pending');
+  assert.equal((await signed(mf,a,key,{delivery:'during-uncertain-delete'})).status,403);
+  return new Response('provider uncertain',{status:500});
+ };
+ const concurrent=await Promise.all([admin(mf,a,'DELETE',deleteBody('collision-sub')),admin(mf,a,'DELETE',deleteBody('collision-sub'))]);
+ assert.deepEqual(concurrent.map(r=>r.status).sort(),[409,502]);
+ assert.deepEqual(provider.deletes,['collision-sub'],'durable pending reservation prevents racing provider DELETEs');
+ assert.equal((await attempt(db,a)).state,'delete_pending');
+ await json(await admin(mf,a,'DELETE',deleteBody('collision-sub')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ assert.deepEqual(provider.deletes,['collision-sub'],'no repeat DELETE while unresolved');
+ provider.inventory=[]; // broad list absent does not certify anything
+ const pending=await json(await admin(mf,a));
+ assert.deepEqual(pending.correlationActions.find(x=>x.type==='stream.online'),{type:'stream.online',action:'reconcile_delete',subscriptionId:'collision-sub'});
+ assert.deepEqual(pending.events,[]);
+ assert.equal((await attempt(db,a)).state,'delete_pending');
+ assert.doesNotMatch(JSON.stringify(pending),/connection-a|fixture_native|delete-proof-stream|private-never-return/);
+ const initialCalls=provider.calls.length;
+ for(const body of [
+  {...reconcileBody(),confirmed:false},{...reconcileBody(),reconcileDeletion:false},{...reconcileBody(),recoverCorrelation:true},
+  {...reconcileBody(),expectedSubscriptionId:'bad id'},{...reconcileBody(),expectedBroadcasterId:undefined}
+ ])assert.equal((await admin(mf,a,'POST',body)).status,400);
+ assert.equal((await admin(mf,a,'POST',reconcileBody(),{query:'?recover=true'})).status,400);
+ assert.equal((await admin(mf,a,'POST',reconcileBody(),{headerOrigin:b.origin})).status,403);
+ assert.equal((await admin(mf,b,'POST',reconcileBody())).status,403);
+ await json(await admin(mf,a,'POST',{...reconcileBody(),expectedBroadcasterId:'54321'}),409,'TWITCH_EVENTSUB_CONNECTION_CHANGED');
+ await json(await admin(mf,a,'POST',reconcileBody('stream.offline')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ await json(await admin(mf,a,'POST',reconcileBody('stream.online','wrong-id')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ assert.equal(provider.calls.length,initialCalls);
+ const exactRead=u=>assert.deepEqual([...u.searchParams],[['subscription_id','collision-sub']]);
+ const pendingCheck=async()=>assert.equal((await attempt(db,a)).state,'delete_pending');
+ provider.onRead=exactRead;
+ for(const present of [sub(a),sub(a,'stream.online','collision-sub','authorization_revoked')]){
+  provider.exact=present;
+  await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');await pendingCheck();
+ }
+ for(const invalid of [sub(b),{id:'collision-sub'},sub(a,'stream.online','other-id')]){
+  provider.exact=invalid;
+  await json(await admin(mf,a,'POST',reconcileBody()),404,'TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND');await pendingCheck();
+ }
+ for(const response of [
+  () => Response.json({data:[],pagination:{cursor:'non-final'}}),
+  () => Response.json({data:null,pagination:{}}),
+  () => Response.json({data:[sub(a),sub(a)],pagination:{}}),
+  () => new Response(null,{status:404}),
+  () => new Response(null,{status:500})
+ ]){
+  provider.onRead=u=>{exactRead(u);return response();};
+  assert.equal((await admin(mf,a,'POST',reconcileBody())).status,502);await pendingCheck();
+ }
+ provider.exact=null;
+ provider.onRead=async u=>{exactRead(u);await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=?").bind(a.site).run();};
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CONNECTION_CHANGED');await pendingCheck();
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=?").bind(a.site).run();
+ provider.onRead=async u=>{exactRead(u);await db.prepare("UPDATE site_domains SET verified_at=NULL WHERE site_id=?").bind(a.site).run();};
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CONNECTION_CHANGED');await pendingCheck();
+ await db.prepare("UPDATE site_domains SET verified_at=? WHERE site_id=?").bind(new Date().toISOString(),a.site).run();
+ provider.onRead=async u=>{exactRead(u);await db.prepare("UPDATE site_twitch_connections SET id='new-connection-a' WHERE site_id=?").bind(a.site).run();};
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CONNECTION_CHANGED');await pendingCheck();
+ // A new epoch cannot replace an ambiguous pending old attempt.
+ provider.onRead=null;
+ await json(await admin(mf,a,'POST',createBody('stream.online')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ await db.prepare("UPDATE site_twitch_connections SET id=? WHERE site_id=?").bind(a.connection,a.site).run();
+ provider.onRead=exactRead;
+ const repaired=await json(await admin(mf,a,'POST',reconcileBody()));
+ assert.deepEqual(repaired,{reconciled:true,subscriptionId:'collision-sub',providerWrite:false});
+ assert.equal((await attempt(db,a)).state,'deleted');
+ assert.equal((await attempt(db,b)).state,'submitted');assert.equal((await signed(mf,b,peerKey,{delivery:'same-id-peer-after-delete'})).status,204);
+ assert.equal((await signed(mf,a,key,{delivery:'after-reconciled-delete'})).status,403);
+ await noRows(db,a,'during-uncertain-delete');await noRows(db,a,'after-reconciled-delete');
+ provider.onRead=null;
+ assert.deepEqual((await json(await admin(mf,a))).correlationActions.find(x=>x.type==='stream.online'),{type:'stream.online',action:'blocked'});
+ await json(await admin(mf,a,'POST',reconcileBody()),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ await json(await admin(mf,a,'POST',createBody('stream.online')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ assert.equal(provider.creates.length,1);assert.deepEqual(provider.deletes,['collision-sub']);
+ // Signed revocation racing the absence proof is a distinct terminal fact,
+ // not permission to overwrite the terminal state or retry a delete.
+ await json(await admin(mf,a,'POST',createBody('stream.offline')));
+ const offline=await attempt(db,a,'stream.offline'),offlineKey=secretFor(offline);
+ provider.exact=sub(a,'stream.offline','offline-reconcile-id');
+ provider.onDelete=async()=>{assert.equal((await attempt(db,a,'stream.offline')).state,'delete_pending');return new Response('provider uncertain',{status:500});};
+ await json(await admin(mf,a,'DELETE',deleteBody('offline-reconcile-id')),502,'TWITCH_EVENTSUB_WRITE_UNCERTAIN');
+ provider.exact=null;
+ provider.onRead=async u=>{
+  assert.deepEqual([...u.searchParams],[['subscription_id','offline-reconcile-id']]);
+  assert.equal((await signed(mf,a,offlineKey,{type:'stream.offline',id:'offline-reconcile-id',kind:'revocation',delivery:'reconcile-race-revoke'})).status,204);
+ };
+ await json(await admin(mf,a,'POST',reconcileBody('stream.offline','offline-reconcile-id')),409,'TWITCH_EVENTSUB_CORRELATION_BLOCKED');
+ assert.equal((await attempt(db,a,'stream.offline')).state,'revoked');
+ assert.equal(provider.creates.length,2);assert.deepEqual(provider.deletes,['collision-sub','offline-reconcile-id']);
+ const audits=await rows(db,"SELECT * FROM audit_log WHERE action='integration.twitch.eventsub.subscription_delete_reconciliation_requested'");
+ assert.ok(audits.length>=1);
+ assert.doesNotMatch(JSON.stringify(audits),/fixture_native|fixture_app_token|delete-proof|private-never-return/);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+});
+
 test('0074 flag ON without candidate schema fails closed before provider effects; flag OFF remains 0042 compatible',opts,async t=>{
  for(const enabled of [true,false]){
   const provider=providerFixture(),mf=worker(provider.handle,{TWITCH_EVENTSUB_CORRELATION_READY:enabled?'enabled':'disabled'});
@@ -355,6 +476,7 @@ test('0074 flag ON without candidate schema fails closed before provider effects
    const db=await mf.getD1Database('DB');await seed(db,{candidate:false});
    provider.exact=sub(a);
    if(enabled){
+    await json(await admin(mf,a,'POST',reconcileBody()),502,'TWITCH_EVENTSUB_UNAVAILABLE');
     await json(await signed(mf,a,ROOT),503,'TWITCH_EVENTSUB_STORAGE_UNAVAILABLE');
     await json(await admin(mf,a),502,'TWITCH_EVENTSUB_UNAVAILABLE');
     await json(await admin(mf,a,'POST',createBody('stream.online')),502,'TWITCH_EVENTSUB_WRITE_UNCERTAIN');
@@ -363,6 +485,7 @@ test('0074 flag ON without candidate schema fails closed before provider effects
     assert.equal((await rows(db,'SELECT * FROM twitch_eventsub_events')).length,2);
    }else{
     await json(await admin(mf,a,'POST',recoverBody()),503,'TWITCH_EVENTSUB_NOT_CONFIGURED');
+    await json(await admin(mf,a,'POST',reconcileBody()),503,'TWITCH_EVENTSUB_NOT_CONFIGURED');
     assert.equal(provider.calls.length,0);
     await json(await admin(mf,a,'POST',createBody('stream.online')));
     assert.equal(provider.creates[0].transport.secret,ROOT);
@@ -370,7 +493,7 @@ test('0074 flag ON without candidate schema fails closed before provider effects
     assert.equal((await signed(mf,a,ROOT)).status,204);
     assert.equal((await signed(mf,a,ROOT,{kind:'revocation',delivery:'legacy-advisory-revoke'})).status,204);
     const data=await json(await admin(mf,a));
-    assert.equal(data.historyCorrelated,false);assert.equal(data.historyScope,'stored_site_channel_receipts');
+    assert.equal(data.historyCorrelated,false);assert.equal(data.historyScope,'stored_site_channel_receipts');assert.equal(data.correlationActions,undefined);
     assert.deepEqual(new Set(data.events.map(e=>e.id)),new Set(['legacy-collision','collision-notification']));
     assert.doesNotMatch(JSON.stringify(data),/private-never-return|legacy-title-site-other/);
     await json(await admin(mf,a,'DELETE',deleteBody('collision-sub')));assert.deepEqual(provider.deletes,['collision-sub']);

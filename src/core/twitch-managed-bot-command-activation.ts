@@ -22,8 +22,11 @@ import {managedCostCommandsReady,managedCostCommandFlag,managedCostHoldStoragePr
 import {managedCommunityQueueFlag,managedCommunityQueueReady,managedCommunityQueueTarget,type ManagedCommunityFlags} from "./twitch-managed-bot-community-capability";
 import {targetedCommunityQueueFence,managedCommunityMutationBatch,type TargetedCommunityQueueProof} from "./community-participation";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
+import {managedModerationDeleteAllowed,managedModerationDeletePolicy,normalizeManagedModerationDeleteActor,type ManagedModerationDeleteFlags} from "./twitch-managed-bot-moderation-delete-policy";
+import {inspectManagedBotGrantProfile} from "./twitch-managed-bot-renewal";
+import {createManagedBotOperatorGrantStore} from "./twitch-managed-bot-operator-store";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & ManagedViewerRewardFlags & ManagedCostCommandFlags & ManagedCommunityFlags & ManagedModerationDeleteFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -74,8 +77,14 @@ async function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revi
   if(!reply||keywordReplies.some(x=>x.id===reply.id)||compiled.commands.commands.some(x=>x.id===reply.id))issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});
   else keywordReplies.push(reply);
  }}
- const moderation=compiled.moderation.mode==="dry-run"&&compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null;
- if(d.moderation.mode==="enforce")issues.push({kind:"configuration",reasons:["moderation_enforce"]});
+ let moderation=compiled.moderation.mode==="dry-run"&&compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null;
+ if(d.moderation.mode==="enforce"){
+  let ready=false;
+  if(managedModerationDeleteAllowed(env,r.siteId)&&managedModerationDeletePolicy(compiled.moderation)&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1"){
+   try{const profile=await inspectManagedBotGrantProfile(env,await createManagedBotOperatorGrantStore(env.DB).read(),now);ready=profile.ready&&profile.profile==="moderation";}catch{/* disabled */}
+  }
+  if(ready)moderation=compiled.moderation;else issues.push({kind:"configuration",reasons:["moderation_enforce"]});
+ }
  const loyalty=d.loyalty.enabled?d.loyalty:null;
  if(loyalty&&!managedLoyaltyReady(env))issues.push({kind:"configuration",reasons:["loyalty_not_ready"]});
  const viewerRewards=d.viewerRewards.enabled;
@@ -129,7 +138,7 @@ const COLS=`a.site_id AS siteId,a.attempt_id AS attemptId,a.subscription_id AS s
  a.channel_generation AS channelGeneration,a.operator_generation AS operatorGeneration,a.bot_user_id AS botUserId,a.client_id AS clientId,a.callback,a.registration_version AS registrationVersion,
  a.activation_version AS activationVersion,a.draft_revision AS draftRevision,a.compiled_commands_json AS configJson,a.paused,a.activated_at_ms AS activatedAtMs,a.updated_at_ms AS updatedAtMs`;
 type ActiveRow=ActivationRow&{createdAtMs:number;expiresAtMs:number;registrationUpdatedAtMs:number;currentChannelGeneration:string;currentOperatorGeneration:string};
-export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;activatedAtMs:number;updatedAtMs:number}>;
+export type ManagedCommandActivation=Readonly<{registration:ManagedRegistrationRecord;activationVersion:number;draftRevision:number;config:ChatbotConfig;keywordReplies:readonly ManagedKeywordRule[];moderation:ChatbotModerationPolicy|null;moderationDeleteActor:ManagedLifecycleActor|null;loyalty:ChatbotLoyaltyPolicy|null;viewerRewards:boolean;costCommands:boolean;activatedAtMs:number;updatedAtMs:number}>;
 const trusted=new WeakMap<ManagedCommandActivation,{json:string;pair:ManagedRegistrationEpochPair}>();
 /** 0071 escrow deliberately supports original verified grant epochs only. */
 export function managedCostCommandEpochOriginal(a:ManagedCommandActivation):boolean{
@@ -146,7 +155,7 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
   const compiled=decodeManagedCommandConfig(JSON.parse(a.configJson));
   if(!compiled||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c,!!compiled.loyalty,compiled.costCommands))||compiled.config.automationUserIds.length!==0||compiled.config.commands.some(c=>{const target=c.enabled?managedCommunityQueueTarget(c):null;return !!target&&(compiled.config.prefix!=="!"||target.channelId!==a.channelUserId);} ))return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
-  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),moderation:deepFreeze(compiled.moderation),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,costCommands:compiled.costCommands,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
+  const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),keywordReplies:deepFreeze(compiled.keywordReplies),moderation:deepFreeze(compiled.moderation),moderationDeleteActor:deepFreeze(compiled.moderationDeleteActor),loyalty:deepFreeze(compiled.loyalty),viewerRewards:compiled.viewerRewards,costCommands:compiled.costCommands,activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   const currentPair={channelGeneration:a.currentChannelGeneration,operatorGeneration:a.currentOperatorGeneration};
   if(!/^[0-9a-f]{32}$/u.test(currentPair.channelGeneration)||!(/^[1-9]\d{0,15}$/u.test(currentPair.operatorGeneration)&&Number.isSafeInteger(Number(currentPair.operatorGeneration))))return null;
   trusted.set(result,{json:a.configJson,pair:Object.freeze(currentPair)});return result;
@@ -235,14 +244,15 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason,issues);
   if(a.paused===1)return status(eligible?"paused":reason,d,a,false,eligible,reason,issues);
   if(!managedCommandBindingMatches(env,a))return status("connection_changed",d,a,false,eligible,reason,issues);
-  const active=!!exact&&exact.activationVersion===a.activationVersion&&exact.draftRevision===a.draftRevision;
+  const deleteCurrent=exact?.moderation?.mode!=="enforce"||!!exact.moderationDeleteActor&&managedModerationDeleteAllowed(env,siteId)&&await adminStillAllowed(env,siteId,exact.moderationDeleteActor,now);
+  const active=!!exact&&deleteCurrent&&exact.activationVersion===a.activationVersion&&exact.draftRevision===a.draftRevision;
   return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason,issues);
  // The local control tuple was already verified by its independent SELECT.
  // A broken eligibility read does not prove a running connection, but must
  // not erase the only version against which the unsafe release can be paused.
  }catch{return status("storage_unavailable",d,a);}
 }
-export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now(),actor?:ManagedCommandActor):Promise<ManagedCommandStatus>{
+export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now(),actor?:ManagedCommandActor,confirmedModerationDelete=false):Promise<ManagedCommandStatus>{
  if(!isSiteId(siteId)||!clock(now)||!version(expectedDraftRevision)||!version(expectedActivationVersion,0))return status("invalid");
  if(!managedTenantRuntimeAllowed(env,siteId))return status("disabled");
  const gate=managedCommandRuntimeAvailability(env);if(gate!=="ready")return status(gate);
@@ -259,12 +269,14 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
   const inspected=await inspectCommandConfig(raw,r,d.draftRevision,env,actualNow()),config=inspected.config;
   if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
-  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty,inspected.viewerRewards,inspected.costCommands);
+  const deleteActor=inspected.moderation?.mode==="enforce"&&confirmedModerationDelete===true?normalizeManagedModerationDeleteActor(actor,siteId):null;
+  if(inspected.moderation?.mode==="enforce"&&!deleteActor||confirmedModerationDelete===true&&!deleteActor)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",[{kind:"configuration",reasons:["moderation_enforce"]}]);
+  const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty,inspected.viewerRewards,inspected.costCommands,deleteActor);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
   // Repeating the exact already-active revision is an idempotent no-op.
   // Advancing its version without a change would invalidate live timers
   // and pending commands for the same draft even though nothing was edited.
-  if(previous?.paused===0&&previous.draftRevision===expectedDraftRevision){
+  if(previous?.paused===0&&previous.draftRevision===expectedDraftRevision&&(!deleteActor||previous.configJson===configJson)){
    const current=await readManagedCommandActivationStatus(env,siteId,actualNow());
    if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
    if(current.activationVersion!==expectedActivationVersion||current.draftRevision!==expectedDraftRevision)
@@ -284,6 +296,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(!latest.record||!sameRegistration(r,latest.record))return status("connection_changed",d,previous);
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
   if(!managedTenantRuntimeAllowed(env,siteId)||managedCommandRuntimeAvailability(env)!=="ready"||!managedCommandBindingMatches(env,r))return status("connection_changed",d,previous);
+  if(deleteActor&&(!managedModerationDeleteAllowed(env,siteId)||verifiedEpoch.channelGeneration!==r.channelGeneration||verifiedEpoch.operatorGeneration!==r.operatorGeneration))return status("unsupported_draft",d,previous);
   if(inspected.costCommands&&(!await managedCostCommandsReady(env)||verifiedEpoch.channelGeneration!==r.channelGeneration||verifiedEpoch.operatorGeneration!==r.operatorGeneration))return status("unsupported_draft",d,previous);
   if(inspected.viewerRewards&&!await managedViewerRewardsReady(env))return status("unsupported_draft",d,previous);
   for(const c of config.commands){const target=c.enabled?managedCommunityQueueTarget(c):null;if(target&&!await managedCommunityQueueReady(env,siteId,target.channelId,target.roundId,at,target.operation))return status("unsupported_draft",d,previous);}
@@ -373,6 +386,18 @@ function exactActivationValues(a:ManagedCommandActivation,now:number){
 export function managedCommandActivationFence(a:ManagedCommandActivation,now:number){
  if(!trusted.has(a)||!clock(now)||!isSiteId(a.registration.siteId))return {sql:"0",values:[] as readonly unknown[]};
  return {sql:exactActivation,values:exactActivationValues(a,now)};
+}
+
+/** Standalone MATERIALIZED checks for the reviewed moderation envelope.
+ * Do not nest the long verified epoch predicate under an extra EXISTS: D1
+ * enforces SQLITE_LIMIT_EXPR_DEPTH=100. Both CTEs remain in the same SQL CAS. */
+export function managedModerationActivationCTEs(a:ManagedCommandActivation,now:number):{ctes:string;values:readonly unknown[]}|null{
+ const proof=trusted.get(a);if(!proof||!clock(now)||!isSiteId(a.registration.siteId))return null;
+ const r=a.registration;
+ return {ctes:`moderation_exact AS MATERIALIZED(SELECT 1 FROM twitch_managed_chatbot_command_activations a ${JOIN}
+ WHERE a.site_id=? AND a.activation_version=? AND a.draft_revision=? AND a.paused=0 AND a.activated_at_ms=? AND a.updated_at_ms=? AND a.compiled_commands_json=? AND ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}),
+ moderation_live AS MATERIALIZED(SELECT 1 FROM twitch_managed_bot_registrations r WHERE r.site_id=? AND r.attempt_id=? AND ${LIVE})`,
+ values:[r.siteId,a.activationVersion,a.draftRevision,a.activatedAtMs,a.updatedAtMs,proof.json,...registrationValues(r),...pairValues(proof.pair),...liveRegistrationValues(r,now)]};
 }
 
 function eventValid(a:ManagedCommandActivation,e:EventMeta,now:number){

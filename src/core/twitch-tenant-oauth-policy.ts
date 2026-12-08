@@ -6,7 +6,7 @@ import {readTwitchPermissionQuery} from "./twitch-permission-state";
 // requires manage:broadcast for the read endpoint; it does not enable writes
 // through this application unless the separate native-mutation stage is on.
 const MANAGEMENT_SCOPES=new Set(["channel:manage:broadcast","moderator:read:followers","channel:read:subscriptions","channel:read:goals","channel:read:ads","channel:read:polls","channel:read:predictions","channel:read:redemptions","moderator:read:chat_settings","moderator:read:chatters","moderator:read:automod_settings","moderator:read:shield_mode","moderation:read","moderator:read:blocked_terms","moderator:read:unban_requests","channel:read:vips"]);
-const EXTRA_READ_SCOPES=new Set(["moderator:read:chat_messages","channel:read:editors","user:read:emotes","bits:read","channel:read:charity","channel:read:hype_train","user:read:broadcast","user:read:blocked_users","user:read:follows","user:read:moderated_channels"]);
+const EXTRA_READ_SCOPES=new Set(["moderator:read:chat_messages","channel:read:editors","user:read:emotes","bits:read","channel:read:charity","channel:read:hype_train","user:read:broadcast","user:read:blocked_users","user:read:follows","user:read:moderated_channels","user:read:subscriptions"]);
 const NATIVE_SETTINGS_SCOPES=new Set(["channel:manage:schedule","moderator:manage:chat_settings"]);
 const INTERACTION_SCOPES=new Set(["channel:manage:polls","channel:manage:predictions"]);
 const POINTS_SCOPES=new Set(["channel:manage:redemptions"]);
@@ -21,6 +21,7 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
  return twitchTenantManagementOAuthAllowed(env,siteId)&&(isManagementOAuthScopeSelection(scopes)||scopes.includes("channel:bot"))&&scopes.every(scope=>MANAGEMENT_SCOPES.has(scope)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&EXTRA_READ_SCOPES.has(scope)||
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&NATIVE_SETTINGS_SCOPES.has(scope)||
+  twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&twitchTenantManagementExtraReadAllowed(env,siteId)&&["user:manage:chat_color","user:edit"].includes(scope)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&INTERACTION_SCOPES.has(scope)||
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&POINTS_SCOPES.has(scope)||
   twitchTenantManagementModerationWriteAllowed(env,siteId)&&MODERATION_SCOPES.has(scope)||

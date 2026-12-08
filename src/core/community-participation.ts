@@ -139,6 +139,37 @@ export async function nextPlayer(db:D1Database,site:string,id:string,expected?:{
     AND (? IS NULL OR (login=? AND joined_at=?)) RETURNING login`).bind(site,id,expected?.login??null,expected?.login??null,expected?.joinedAt??null).first<{login:string}>();
   return r?.login??null;
 }
+/** Managed admin's exact round transition. The caller constructs the internal
+ * observation/authorization SQL fence; no browser field is interpolated as SQL.
+ * These are the canonical game states used by open/close/reopen/next above.
+ * Unlike legacy maintenance helpers, this path never sweeps other rounds. */
+export type ManagedCommunityQueueTransition="next"|"pause"|"resume";
+export async function applyManagedCommunityQueueTransition(db:D1Database,site:string,id:string,action:ManagedCommunityQueueTransition,now:number,headId:string|null,fence:{sql:string;values:readonly (string|number|null)[]}){
+  if(action==="next"){
+    if(headId===null)return false;
+    const result=await db.prepare(`UPDATE community_entries SET status='called' WHERE round_id=? AND participant_id=? AND status='waiting'
+      AND EXISTS(SELECT 1 FROM community_rounds r WHERE r.id=community_entries.round_id AND r.site_id=? AND r.kind='game' AND r.rehearsal=0 AND r.status='open'
+      AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?) AND community_entries.participant_id=(SELECT e.participant_id FROM community_entries e WHERE e.round_id=r.id AND e.status='waiting' ORDER BY e.joined_at,e.participant_id LIMIT 1)) AND (${fence.sql}) RETURNING 1 AS changed`)
+      .bind(id,headId,site,now,now,...fence.values).first<{changed:number}>();
+    return result?.changed===1;
+  }
+  if(action==="pause"){
+    const result=await db.prepare(`UPDATE community_rounds SET status='closed',closed_at=CASE WHEN deadline_at<=? THEN deadline_at ELSE ? END
+      WHERE site_id=? AND id=? AND kind='game' AND rehearsal=0 AND status='open' AND opened_at<=? AND (${fence.sql}) RETURNING 1 AS changed`)
+      .bind(now,now,site,id,now,...fence.values).first<{changed:number}>();
+    return result?.changed===1;
+  }
+  if(action!=="resume")return false;
+  // Reopening retains every entry, including previously called/left viewers;
+  // no resetting, snapshot or public publication is implied. A newer open
+  // round, even expired, is never swept to make this operation succeed.
+  const result=await db.prepare(`UPDATE community_rounds SET status='open',opened_at=?,deadline_at=?,closed_at=NULL
+    WHERE site_id=? AND id=? AND kind='game' AND rehearsal=0 AND status='closed' AND opened_at<? AND created_at>=?
+    AND NOT EXISTS(SELECT 1 FROM community_rounds r WHERE r.site_id=community_rounds.site_id AND r.kind='game' AND r.rehearsal=0 AND r.status='open')
+    AND (${fence.sql}) RETURNING 1 AS changed`)
+    .bind(now,now+6*60*60*1000,site,id,now,now-retentionMs,...fence.values).first<{changed:number}>();
+  return result?.changed===1;
+}
 const toHex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 const hash=async (value:unknown)=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(value))));
 type FrozenEntry={participant_id:string;login:string;joined_at:number};

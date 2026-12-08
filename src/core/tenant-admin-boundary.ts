@@ -8,7 +8,7 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_MANAGED_BOT_SCHEMA_READY?:string; TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string; TWITCH_AUTOMOD_REVIEW_ENABLED?:string; TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
+export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_MANAGED_BOT_SCHEMA_READY?:string; TWITCH_MANAGED_BOT_COMMUNITY_LIFECYCLE_READY?:string; TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string; TWITCH_AUTOMOD_REVIEW_ENABLED?:string; TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
 type Flags=TenantManagementFlags;
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
@@ -43,13 +43,23 @@ const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boole
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
  ["/api/integrations/twitch/account-read",new Map([["markers",true],["blocked-users",true],["icalendar",false]])],
  ["/api/integrations/twitch/moderated-channels",new Map([["directory",true]])],
- ["/api/integrations/twitch/catalog-read",new Map([["content-labels",false],["cheermotes",false],["followed-channels",true],["followed-streams",true],["global-emotes",false],["global-badges",false]])],
+ ["/api/integrations/twitch/catalog-read",new Map([["content-labels",false],["cheermotes",false],["followed-channels",true],["followed-streams",true],["global-emotes",false],["global-badges",false],["chat-color",false],["channel-teams",false],["own-profile",false],["top-games",true]])],
  ["/api/integrations/twitch/community-insights",new Map([["bits-leaderboard",false],["custom-power-ups",false],["charity",false],["charity-donations",true],["hype-train",false]])],
  ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
 ]);
 function twitchExtraReadQueryAllowed(path:string,query:URLSearchParams|undefined):boolean{
  if(!query||query.getAll("kind").length!==1)return false;
  if(path==="/api/integrations/twitch/account-read"&&query.get("kind")==="clip-download")return query.size===2&&query.getAll("query").length===1&&/^[A-Za-z0-9_-]{1,120}$/.test(query.get("query")??"");
+ if(path==="/api/integrations/twitch/catalog-read"){
+  const kind=query.get("kind"),value=query.get("query")??"";
+  if(kind==="emote-sets"||kind==="games"||kind==="team"||kind==="check-subscription"){
+   return query.size===2&&query.getAll("query").length===1&&(kind==="emote-sets"?/^[A-Za-z0-9._:-]{1,128}$/.test(value):/^\d{1,32}$/.test(value));
+  }
+  if(kind==="search-channels"){
+   if(query.getAll("query").length!==1||value!==value.trim()||value.length<2||value.length>80||/[\u0000-\u001f\u007f]/u.test(value)||query.size!==(query.has("after")?3:2))return false;
+   const after=query.get("after");return after===null||query.getAll("after").length===1&&after.length>0&&after.length<=4096&&!/[\u0000-\u001f\u007f]/u.test(after);
+  }
+ }
  const paginated=TWITCH_MANAGEMENT_EXTRA_READ_KINDS.get(path)?.get(query.get("kind")!);
  if(paginated===undefined)return false;
  // No ad hoc actor, target, ID list or query injection; only an opaque
@@ -171,10 +181,12 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&pathname==="/api/admin/chatbot/community-queue-targets"&&method==="GET"&&(!query||query.size===0)||
+  managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&pathname==="/api/admin/chatbot/community-queue-lifecycle"&&["GET","POST"].includes(method)&&(!query||query.size===0)||
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&COST_HOLD_REVIEW_PATHS.has(pathname)&&method==="POST"&&(!query||query.size===0)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementModerationWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/suspicious-status"&&exactTargetQueryAllowed(method,query)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/account-update"&&method==="POST"&&(!query||query.size===0)||
   twitchPublicCountersAllowed(env,siteId)&&pathname==="/api/admin/twitch-public-counters"&&["GET","PUT"].includes(method)&&(!query||query.size===0)||
   twitchTenantAutoModReviewAllowed(env,siteId)&&["GET","POST"].includes(method)&&pathname==="/api/integrations/twitch/automod-review"&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&pathname==="/api/integrations/twitch/eventsub"&&(!query||query.size===0)||

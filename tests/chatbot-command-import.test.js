@@ -275,7 +275,7 @@ test('P1.2 portable v1 rejects unknown schema, privileged rows, secret-bearing t
  const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
  const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');const d=structuredClone(emptyDraft),now=Date.UTC(2030,0,1);
  const good=createChatbotPortableBundle({...d,commands:[{id:'safe',trigger:'safe',template:'Hello'}]});assert.ok(good.ok);const envelope=good.bundle;
- for(const invalid of [{...envelope,version:3},{...envelope,accessToken:'secret'},{...envelope,prefix:'?'},d])assert.equal(previewChatbotPortableImport(JSON.stringify(invalid),d,now).ok,false);
+ for(const invalid of [{...envelope,version:3},{...envelope,version:4},{...envelope,accessToken:'secret'},{...envelope,prefix:'?'},d])assert.equal(previewChatbotPortableImport(JSON.stringify(invalid),d,now).ok,false);
  for(const row of [{...envelope.commands[0],enabled:true},{...envelope.commands[0],pointsCost:2},{...envelope.commands[0],template:'Bearer 1234567890123456789'},{...envelope.commands[0],roles:{anyOf:['admin']}},{...envelope.commands[0],template:'$(urlfetch example.test)'},{...envelope.commands[0],template:'{{points.balance}}'}]){
   const r=previewChatbotPortableImport(JSON.stringify({...envelope,commands:[row]}),d,now);assert.ok(r.ok);assert.equal(r.counts.ready,0);
  }
@@ -363,4 +363,98 @@ test('portable v2 rejects malformed typed contracts and timer bypass, V1 stays s
  // Reject any unpreviewed additions, including otherwise plausible disabled config.
  assert.equal(appendChatbotPortableDraft(target,{commands:[{...safe,enabled:false}],timers:[],flows:[],rules:[]}),null);
  const exact=previewChatbotPortableImport(exported.text,target,at);assert.ok(exact.ok);assert.ok(appendChatbotPortableDraft(target,exact.additions));
+});
+
+const portableGraph=()=>({schemaVersion:1,id:'private-graph-id',enabled:true,trigger:{kind:'chat.keyword',reference:'hello'},entry:'private-role-node',nodes:[
+ {id:'private-role-node',kind:'condition',variable:'role.moderator',operator:'eq',value:true},
+ {id:'private-chance-node',kind:'chance',percent:100},
+ {id:'private-clock-node',kind:'condition',variable:'clock.minute',operator:'gte',value:720},
+ {id:'private-positive-node',kind:'action',action:{kind:'chat.reply',text:'Hi {{user.display_name}}'}},
+ {id:'private-negative-node',kind:'action',action:{kind:'chat.reply',text:'Members only'}},
+ {id:'private-stop-node',kind:'stop'}
+],edges:[
+ {from:'private-role-node',to:'private-chance-node',when:'true'},
+ {from:'private-role-node',to:'private-negative-node',when:'false'},
+ {from:'private-chance-node',to:'private-clock-node',when:'true'},
+ {from:'private-chance-node',to:'private-stop-node',when:'false'},
+ {from:'private-clock-node',to:'private-positive-node',when:'true'},
+ {from:'private-clock-node',to:'private-stop-node',when:'false'}
+]});
+
+test('P1.2 portable v3 remaps a closed managed graph, preserves mixed flow priority, typed dependencies and two-tenant disabled-only draft',async()=>{
+ const {createChatbotPortableBundle,chatbotPortableExportVersion,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft,compileDraft,syntheticIdentity}=await import('../src/core/chatbot-workspace.ts');
+ const {compileManagedKeywordGraph,resolveManagedKeywordRule}=await import('../src/core/twitch-managed-bot-keyword-flow.ts');
+ const now=Date.UTC(2030,0,1,13),sourceFlow=portableGraph(),literal={schemaVersion:1,id:'private-literal-id',enabled:true,trigger:{kind:'chat.keyword',reference:'hello world'},entry:'private-entry',nodes:[{id:'private-entry',kind:'action',action:{kind:'chat.reply',text:'Literal response'}}],edges:[]};
+ const typed={id:'private-typed',trigger:'typed',template:'Value {{args[0]}}',argumentPolicy:{fields:[{kind:'integer',required:true,min:1,max:4}]}};
+ const plain={id:'private-plain',trigger:'plain',template:'Plain'},timer={id:'private-timer',enabled:true,timezone:'UTC',schedule:{kind:'interval',intervalSeconds:600,anchorAt:now},rotation:{mode:'sequential',items:[{id:'private-item',kind:'command',value:plain.id}]}};
+ const a=compileDraft({...structuredClone(emptyDraft),commands:[typed,plain],timers:[timer,{...timer,id:'private-typed-timer',rotation:{mode:'sequential',items:[{id:'private-typed-item',kind:'command',value:typed.id}]}}],flows:[sourceFlow,literal],moderation:{...emptyDraft.moderation,allowUserIds:['135792468']}},syntheticIdentity('tenant-a'),3);
+ assert.ok(a.ok,JSON.stringify(a));const before=structuredClone(a.draft);
+ assert.equal(chatbotPortableExportVersion(a.draft),3);
+ const old=createChatbotPortableBundle(a.draft,{version:2});assert.ok(old.ok);assert.equal(old.bundle.faqs.length,1);assert.equal(old.rows.find(r=>r.kind==='faqs'&&r.index===0).status,'skipped');assert.match(old.rows.find(r=>r.kind==='faqs'&&r.index===0).reason,/V3/);
+ const exported=createChatbotPortableBundle(a.draft,{version:3});assert.ok(exported.ok,JSON.stringify(exported));assert.deepEqual(exported.counts,{ready:5,skipped:1});assert.deepEqual(a.draft,before);
+ assert.equal(Object.hasOwn(exported.bundle,'faqs'),false);assert.equal(exported.bundle.commands[0].argumentPolicy.fields[0].max,4);
+ assert.deepEqual(exported.bundle.flows.map(f=>f.trigger.reference),['hello','hello world']);
+ assert.doesNotMatch(exported.text,/private-|tenant-a|135792468|siteId|channelId|botUserId|revision|anchorAt|pointsCost|actionRef|enabled/);
+ const graph=exported.bundle.flows[0],localIds=sourceFlow.nodes.map((_,i)=>'node-'+(i+1));
+ assert.deepEqual(graph.dependencies,{nodes:localIds,external:[]});assert.deepEqual(graph.nodes.map(n=>n.id),localIds);
+ const remap=new Map(sourceFlow.nodes.map((n,i)=>[n.id,localIds[i]]));
+ assert.equal(graph.entry,remap.get(sourceFlow.entry));assert.deepEqual(graph.edges,sourceFlow.edges.map(e=>({from:remap.get(e.from),to:remap.get(e.to),when:e.when})));
+ const target={...structuredClone(emptyDraft),commands:[{id:'portable-command-plain',trigger:'target',template:'Tenant B only',enabled:false}],flows:[{...literal,id:'portable-flow-1',trigger:{kind:'chat.keyword',reference:'unrelated'}}],moderation:{...emptyDraft.moderation,allowUserIds:['246813579']}};
+ const targetBefore=structuredClone(target),p=previewChatbotPortableImport(exported.text,target,now+60000);
+ assert.ok(p.ok,JSON.stringify(p));assert.deepEqual(p.counts,{ready:5,skipped:0});assert.deepEqual(target,targetBefore);
+ for(const rows of Object.values(p.additions))assert.ok(rows.every(r=>r.enabled===false));
+ assert.equal(p.additions.flows[0].id,'portable-flow-1-2');assert.equal(p.additions.timers[0].rotation.items[0].value,'portable-command-plain-2');assert.deepEqual(p.additions.commands[0].argumentPolicy,typed.argumentPolicy);
+ const {dependencies,...projection}=graph;assert.deepEqual(p.additions.flows[0],{schemaVersion:1,id:'portable-flow-1-2',enabled:false,...projection});
+ const next=appendChatbotPortableDraft(target,p.additions);assert.ok(next);assert.equal(appendChatbotPortableDraft(target,p.additions),null);assert.deepEqual(next.flows[0],targetBefore.flows[0]);assert.deepEqual(next.moderation,targetBefore.moderation);assert.deepEqual(a.draft,before);
+ const b=compileDraft(next,syntheticIdentity('tenant-b'),9);assert.ok(b.ok,JSON.stringify(b));
+ assert.deepEqual(previewChatbotPortableImport(exported.text,b.draft,now).counts,{ready:0,skipped:5});
+ // Dry evaluation only; ordinary compiler confirms both remapped flows preserve
+ // first-match priority and every approved branch after deliberate activation.
+ function evaluate(draft,siteId,revision,flows,minute,badges){
+  const binding={...syntheticIdentity(siteId),revision,automationUserIds:[],loyaltyEnabled:false};
+  const graphs=flows.map(f=>compileManagedKeywordGraph({...f,enabled:true},binding));assert.ok(graphs.every(Boolean));
+  const at=Date.UTC(2030,0,1)+minute*60000,evt={verified:true,platform:'twitch',siteId,channelId:binding.channelId,sourceChannelId:null,userId:'888',messageId:'occurred-1',occurredAtMs:at,badges,displayName:'Test viewer',text:'hello world'};
+  return resolveManagedKeywordRule(graphs,draft.prefix,evt,binding,at)?.message;
+ }
+ for(const [minute,badges,expected] of [[780,['moderator'],'Hi Test viewer'],[300,['moderator'],undefined],[780,[],'Members only']]){
+  assert.equal(evaluate(a.draft,'tenant-a',3,a.draft.flows,minute,badges),expected);
+  assert.equal(evaluate(b.draft,'tenant-b',9,b.draft.flows.slice(1),minute,badges),expected);
+ }
+ const conflict=previewChatbotPortableImport(exported.text,{...target,commands:[{id:'other',trigger:'plain',template:'Wrong target'}],flows:[{...literal,trigger:{kind:'chat.keyword',reference:'hello'}}]},now);
+ assert.ok(conflict.ok);assert.deepEqual(conflict.counts,{ready:2,skipped:3});assert.equal(conflict.additions.timers.length,0);assert.equal(conflict.additions.flows.length,1);assert.equal(conflict.additions.flows[0].trigger.reference,'hello world');
+});
+
+test('portable v3 rejects a whole graph on malformed manifest, branch/ID collision, paid/provider/action dependency or stale proof; old envelopes remain strict',async()=>{
+ const {createChatbotPortableBundle,chatbotPortableExportVersion,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');const draft=structuredClone(emptyDraft),now=Date.UTC(2030,0,1),source=portableGraph(),exported=createChatbotPortableBundle({...draft,flows:[source]},{version:3});
+ assert.ok(exported.ok);const envelope=exported.bundle,good=envelope.flows[0],mutate=fn=>{const f=structuredClone(good);fn(f);return f;};
+ for(const fn of [
+  f=>f.dependencies.external.push({kind:'command',reference:'elsewhere'}),
+  f=>f.dependencies.nodes.pop(),f=>f.dependencies.nodes.reverse(),f=>f.dependencies.extra='identity',
+  f=>f.entry='missing',f=>f.nodes[1].id=f.nodes[0].id,f=>f.nodes[1].id='source-node',
+  f=>f.edges[0].to='missing',f=>f.edges[0].to=f.entry,f=>f.edges.push({...f.edges[0],to:'node-4'}),
+  f=>f.edges.splice(1,1),f=>f.edges.push({from:'node-4',to:'node-5',when:'success'}),
+  f=>f.nodes[0].variable='points.balance',f=>{f.nodes[0].variable='user.id';f.nodes[0].value='123456';},
+  f=>{f.nodes[3].action={kind:'overlay.emit',overlayId:'secret-overlay',event:'custom'};},
+  f=>{f.nodes[3].action.text='{{points.balance}}';},f=>{f.nodes[3].action.text='/ban x';},f=>{f.nodes[3].action.text='token=do-not-echo';},
+  f=>{f.nodes[1].percent=101;},f=>{f.nodes[2].value=1440;},f=>{f.nodes[0].operator='contains';},
+  f=>{f.trigger={kind:'chat.command',reference:'elsewhere'};},f=>{f.trigger={kind:'timer',reference:'elsewhere'};},
+  f=>{f.enabled=true;},f=>{f.siteId='private-site';},f=>{f.nodes[5].kind='delay';f.nodes[5].seconds=30;},
+ ]){
+  const bad=mutate(fn),r=previewChatbotPortableImport(JSON.stringify({...envelope,flows:[bad]}),draft,now);
+  assert.ok(r.ok);assert.deepEqual(r.counts,{ready:0,skipped:1},JSON.stringify(bad));assert.deepEqual(r.additions.flows,[]);assert.doesNotMatch(JSON.stringify(r),/do-not-echo|secret-overlay|private-site/);
+ }
+ const dup=previewChatbotPortableImport(JSON.stringify({...envelope,flows:[good,{...good,dependencies:{nodes:[],external:[]}}]}),draft,now);
+ assert.deepEqual(dup.counts,{ready:0,skipped:2});
+ for(const bad of [{...envelope,faqs:[]},{...envelope,version:2},{...envelope,version:1},{...envelope,version:4},{...envelope,flows:Array(21).fill(good)}])assert.equal(previewChatbotPortableImport(JSON.stringify(bad),draft,now).ok,false);
+ const sourceUnsupported=structuredClone(source);sourceUnsupported.nodes[0].variable='points.balance';sourceUnsupported.nodes[0].value=100;
+ const unsupported=createChatbotPortableBundle({...draft,flows:[sourceUnsupported]},{version:3});assert.deepEqual(unsupported.counts,{ready:0,skipped:1});
+ assert.equal(chatbotPortableExportVersion({...draft,flows:[sourceUnsupported]}),1);
+ const duplicateSource=createChatbotPortableBundle({...draft,flows:[source,{...source,trigger:{kind:'chat.keyword',reference:'different'}}]},{version:3});assert.deepEqual(duplicateSource.counts,{ready:0,skipped:2});
+ for(const changed of [{...draft,flows:[{...source,trigger:{kind:'chat.keyword',reference:'other'}}]},{...draft,moderation:{...draft.moderation,allowUserIds:['222']}}]){
+  const p=previewChatbotPortableImport(exported.text,draft,now);assert.equal(appendChatbotPortableDraft(changed,p.additions),null);
+ }
+ const p=previewChatbotPortableImport(exported.text,draft,now);assert.equal(appendChatbotPortableDraft(draft,structuredClone(p.additions)),null);p.additions.flows[0].edges.pop();assert.equal(appendChatbotPortableDraft(draft,p.additions),null);
+ assert.ok(appendChatbotPortableDraft(draft,previewChatbotPortableImport(exported.text,draft,now).additions));
 });

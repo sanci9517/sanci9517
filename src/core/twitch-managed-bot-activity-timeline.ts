@@ -13,7 +13,7 @@ const SOURCE="stored_managed_activity_timeline" as const;
 const SEND_STATES=["ignored","skipped","reserved","sending","sent","dropped","rejected","rate_limited","uncertain","cancelled"] as const;
 const SKIP_REASONS=["schedule","stream_condition","activity_condition","cooldown","rate_or_budget","release_changed","configuration","other"] as const;
 type SkipReason=typeof SKIP_REASONS[number];
-type EventCode=typeof SEND_STATES[number]|"reserved_expired"|"sending_expired"|"moderation_pending"|"moderation_pending_stale"|"moderation_allow"|"moderation_dry_run"|"moderation_cancelled";
+type EventCode=typeof SEND_STATES[number]|"reserved_expired"|"sending_expired"|"moderation_pending"|"moderation_pending_stale"|"moderation_allow"|"moderation_dry_run"|"moderation_cancelled"|"moderation_delete_pending"|"moderation_delete_unknown"|"moderation_delete_confirmed"|"moderation_delete_blocked";
 type TimelineEvent=Readonly<{kind:"command"|"timer"|"moderation";code:EventCode;atMs:number;finalizedAtMs:number|null;activationVersion:number;draftRevision:number;reason:SkipReason|null}>;
 type TimelineCode="ready"|"disabled"|"configuration_invalid"|"site_unavailable"|"grant_unavailable"|"storage_unavailable";
 export type ManagedActivityTimeline=Readonly<{
@@ -62,6 +62,10 @@ const readSql=(timers:boolean)=>`WITH p(site,attempt,channel,since,at) AS (VALUE
  WHEN status='allow' AND rule_id IS NULL AND proposed_action IS NULL AND match_count=0 THEN 'moderation_allow'
  WHEN status='cancelled' AND rule_id IS NULL AND proposed_action IS NULL AND match_count=0 THEN 'moderation_cancelled'
  WHEN status='dry_run' AND rule_id IS NOT NULL AND proposed_action IN ('warn','delete','timeout','ban') AND match_count BETWEEN 1 AND 32 THEN 'moderation_dry_run'
+ WHEN proposed_action='delete' AND rule_id IS NOT NULL AND match_count BETWEEN 1 AND 8 AND status IN ('managed_delete_reserved','managed_delete_dispatching') THEN 'moderation_delete_pending'
+ WHEN proposed_action='delete' AND rule_id IS NOT NULL AND match_count BETWEEN 1 AND 8 AND status='managed_delete_executed' THEN 'moderation_delete_confirmed'
+ WHEN proposed_action='delete' AND rule_id IS NOT NULL AND match_count BETWEEN 1 AND 8 AND status='managed_delete_provider_uncertain' THEN 'moderation_delete_unknown'
+ WHEN proposed_action='delete' AND rule_id IS NOT NULL AND match_count BETWEEN 1 AND 8 AND status IN ('managed_delete_dispatch_cancelled','managed_delete_dispatch_grant_unverified','managed_delete_role_missing','managed_delete_shared_chat_blocked','managed_delete_provider_rejected','managed_delete_provider_auth_failed','managed_delete_provider_rate_limited') THEN 'moderation_delete_blocked'
  ELSE 'invalid' END AS state
  FROM chatbot_moderation_events INDEXED BY chatbot_mod_budget
  WHERE ${window("received_at")} ORDER BY received_at DESC LIMIT ${PER_SOURCE}
@@ -83,7 +87,8 @@ function project(row:Row,since:number,now:number):TimelineEvent|null{
   if(row.leaseUntilMs!==null||row.finalizedAtMs!==null||row.reason!==null)return null;
   switch(row.state){
    case "moderation_pending":code=row.atMs<=now-60000?"moderation_pending_stale":"moderation_pending";break;
-   case "moderation_allow":case "moderation_cancelled":case "moderation_dry_run":code=row.state;break;
+   case "moderation_delete_pending":code=row.atMs<=now-30000?"moderation_delete_unknown":"moderation_delete_pending";break;
+   case "moderation_allow":case "moderation_cancelled":case "moderation_dry_run":case "moderation_delete_confirmed":case "moderation_delete_unknown":case "moderation_delete_blocked":code=row.state;break;
    default:return null;
   }
  }else{

@@ -450,8 +450,10 @@ test("staged native EventSub correlates early/late challenge and provider receip
   db.prepare("UPDATE site_twitch_connections SET id='connection-2' WHERE site_id='site-default'").run();
   assert.equal((await emit(body,"notification","stale-after-relink",oldSecret)).status,403);
   assert.deepEqual((await (await route("GET")).json()).data.events,[]);
-  assert.equal((await route("DELETE",{confirmed:true,id:"sub-stage-a"})).status,200);assert.equal(deleteCount,1);
-  assert.equal(db.prepare("SELECT state FROM twitch_native_eventsub_attempts").get().state,"deleted");
+  assert.equal((await route("DELETE",{confirmed:true,id:"sub-stage-a"})).status,409,"new grant must not mutate old-epoch registration");assert.equal(deleteCount,0);
+  assert.equal(db.prepare("SELECT state FROM twitch_native_eventsub_attempts").get().state,"submitted");
+  // Simulate external Twitch removal of this known old registration.
+  provider=[];
   early=false;replyId=challengeId="sub-stage-b";
   response=await route("POST",{type:"stream.online",confirmed:true});assert.equal(response.status,200,await response.text());assert.notEqual(webhookSecret,oldSecret);
   const bodyB={...body,subscription:providerSubscription({id:replyId})};
@@ -464,7 +466,7 @@ test("staged native EventSub correlates early/late challenge and provider receip
   assert.equal((await emit({subscription:{...bodyB.subscription,status:"authorization_revoked"}},"revocation","revoke-b")).status,204);
   assert.equal((await emit(bodyB,"notification","after-revocation")).status,403);
   assert.equal(db.prepare("SELECT status FROM site_twitch_connections").get().status,"connected","revocation affects exact registration only");
-  assert.equal(postCount,2);assert.equal(deleteCount,1);
+  assert.equal(postCount,2);assert.equal(deleteCount,0);
 });
 
 test("staged EventSub never adopts an inconsistent early challenge or retries an unresolved POST",async t=>{

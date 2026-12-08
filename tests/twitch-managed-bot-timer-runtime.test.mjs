@@ -462,7 +462,8 @@ test("timer admin APIs bind sessions to the owning active tenant and recheck mem
  });
  const activate={confirm:true,action:"activate",expectedDraftRevision:1,expectedCommandActivationVersion:1,expectedTimerActivationVersion:2};
  result=await call(b,"https://other.test","site-other",activate);assert.equal(result.status,403);
- assert.equal((await result.json()).active,false);
+ // Revoked actor receives no timer or release fields, even neutral placeholders.
+ assert.deepEqual(await result.json(),{code:"authorization_changed"});
  assert.equal(calls.filter(c=>c.kind==="read").length,1);
  assert.equal(sqlite.prepare("SELECT timer_activation_version FROM twitch_managed_chatbot_timer_activations WHERE site_id='site-other'").get().timer_activation_version,2);
  assert.equal((await call(b,"https://other.test","site-other")).status,403);
@@ -535,7 +536,7 @@ test("timer release and pause recheck the initiating session, not a second sessi
  });
  const denied=async(token,action)=>{
   const response=await call(token,originB,siteB,action);
-  assert.equal(response.status,403);const result=await response.json();assert.equal(result.code,"authorization_changed");assert.equal(result.timerActivationVersion,0);
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"authorization_changed"});
  };
  // Provider reconciliation leaves the old paused release intact after
  // either deletion or expiry of ONLY the initiating browser's session.

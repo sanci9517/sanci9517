@@ -59,7 +59,13 @@ export async function reserveNativeEventSubAttempt(env:Env,a:NativeEventSubAttem
    ON CONFLICT(site_id,event_type) DO UPDATE SET attempt_id=excluded.attempt_id,connection_id=excluded.connection_id,
    broadcaster_id=excluded.broadcaster_id,callback_url=excluded.callback_url,client_id=excluded.client_id,submitted_at_ms=excluded.submitted_at_ms,
    state='submitted',create_subscription_id=NULL,challenge_subscription_id=NULL,challenge_delivery_id=NULL
-   WHERE twitch_native_eventsub_attempts.connection_id<>excluded.connection_id OR twitch_native_eventsub_attempts.state IN ('revoked','deleted')`)
+   -- A new grant may replace only a known old registration, not an
+   -- ambiguous pending delete/challenge-only/blocked result. Same-epoch
+   -- terminal recreation needs its own future protocol.
+   WHERE twitch_native_eventsub_attempts.connection_id<>excluded.connection_id AND
+     (twitch_native_eventsub_attempts.state IN ('revoked','deleted') OR
+      (twitch_native_eventsub_attempts.state='submitted' AND create_subscription_id IS NOT NULL AND
+       create_subscription_id=challenge_subscription_id AND challenge_delivery_id IS NOT NULL))`)
    .bind(...key.values,...fence.values).run();
  return result.meta?.changes===1;
 }
@@ -83,9 +89,9 @@ export async function markNativeEventSubTerminal(env:Env,a:NativeEventSubAttempt
  if(!safe(id,SUB))return false;
  const key=nativeAttemptIdentity(a),from=next==="deleted"?"delete_pending":"submitted";
  const result=await env.DB.prepare(`UPDATE twitch_native_eventsub_attempts SET state=? WHERE ${key.sql}
-  AND (state=? OR (state IN ('blocked','revoked','delete_pending') AND ?='delete_pending') OR (state IN ('delete_pending','revoked') AND ?='revoked') OR (state='revoked' AND ?='deleted'))
+  AND (state=? OR (state IN ('delete_pending','revoked') AND ?='revoked') OR (state='revoked' AND ?='deleted'))
   AND (create_subscription_id=? OR challenge_subscription_id=?)
   AND (create_subscription_id IS NULL OR create_subscription_id=?) AND (challenge_subscription_id IS NULL OR challenge_subscription_id=?)
-  AND ${fence.sql}`).bind(next,...key.values,from,next,next,next,id,id,id,id,...fence.values).run();
+  AND ${fence.sql}`).bind(next,...key.values,from,next,next,id,id,id,id,...fence.values).run();
  return result.meta?.changes===1;
 }

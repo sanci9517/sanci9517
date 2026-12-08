@@ -514,8 +514,8 @@ test("secondary community insight exact scoped read and donation campaign contin
   mode="empty";calls=[];fences=0;campaigns=0;assert.deepEqual(await get(),{items:[],nextCursor:null,campaignId:null});assert.deepEqual(calls,["/helix/charity/campaigns"]);
 });
 
-test("tenant catalog admits only six exact kinds, including global chat assets, fixed Hungarian locale and read-only follows scope",async t=>{
-  assert.deepEqual(TWITCH_TENANT_CATALOG_SCOPES,{"content-labels":null,cheermotes:null,"global-emotes":null,"global-badges":null,"followed-channels":"user:read:follows","followed-streams":"user:read:follows"});
+test("tenant catalog admits fifteen exact kinds, with fixed actor and only bounded explicit public lookups",async t=>{
+  assert.deepEqual(TWITCH_TENANT_CATALOG_SCOPES,{"content-labels":null,cheermotes:null,"global-emotes":null,"global-badges":null,"chat-color":null,"emote-sets":null,games:null,"top-games":null,"search-channels":null,"channel-teams":null,team:null,"check-subscription":"user:read:subscriptions","own-profile":null,"followed-channels":"user:read:follows","followed-streams":"user:read:follows"});
   assert.deepEqual(normalizeTwitchTenantCatalogQuery("followed-streams","opaque/=="),{kind:"followed-streams",cursor:"opaque/=="});
   const calls=mock(t,{data:[]});
   for(const [kind,cursor] of [["users",undefined],["__proto__",undefined],["content-labels","next"],["cheermotes","next"],["global-emotes","next"],["global-badges","next"],["followed-channels",""],["followed-streams",null],["followed-streams","a".repeat(4097)],["followed-streams","\u0000"]]){
@@ -523,6 +523,10 @@ test("tenant catalog admits only six exact kinds, including global chat assets, 
     await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
   }
   assert.equal(calls.length,0);
+  for(const [kind,cursor,query] of [["chat-color",undefined,"99"],["own-profile",undefined,"99"],["channel-teams",undefined,"99"],["emote-sets",undefined,"1,2"],["games",undefined,"foo"],["team","next","99"],["top-games",undefined,"99"],["check-subscription",undefined,"-1"],["search-channels",undefined,"x"],["search-channels",undefined," x "],["search-channels",undefined,"abc\n"]]){
+    assert.equal(normalizeTwitchTenantCatalogQuery(kind,cursor,query),null);await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor,query}),/INVALID_REQUEST/);
+  }
+  assert.deepEqual(normalizeTwitchTenantCatalogQuery("search-channels","opaque/=","example"),{kind:"search-channels",cursor:"opaque/=",query:"example"});assert.equal(calls.length,0);
   assert.deepEqual(await readTwitchTenantCatalog({...input,kind:"content-labels"}),{items:[],nextCursor:null});
   assertRequest(calls,"/content_classification_labels",{locale:"hu-HU"});
 });

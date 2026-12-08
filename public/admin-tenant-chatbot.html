@@ -8,10 +8,10 @@
   <link rel="stylesheet" href="/admin-chatbot.css?v=19">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=6">
   <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script>
-  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=20"></script>
+  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/assets/admin-tenant-chatbot.js?v=21"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
-  <script defer src="/admin-managed-bot-registration.js?v=13"></script>
+  <script defer src="/admin-managed-bot-registration.js?v=15"></script>
   <script defer src="/admin-chatbot-health.js?v=7"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body data-tenant-managed-chatbot="true">
@@ -60,7 +60,7 @@
     <details class="tenant-simulation tenant-command-migration" id="tenant-command-migration">
       <summary>Parancsok áthozása és hordozható SANCI-konfiguráció</summary>
       <p class="note">Csak a kiválasztott saját JSON-fájl kerül feldolgozásra a böngészőben. Az előnézet nem küld konfigurációt külső szolgáltatónak, és nem ment automatikusan. Minden átvett konfigurációs elem letiltva kerül a saját helyi piszkozatba.</p>
-      <label for="tenant-import-source">Forrás</label><select id="tenant-import-source" disabled><option value="nightbot">Nightbot · egyéni parancslista</option><option value="streamelements">StreamElements · helyi JSON-formátum</option><option value="portable">SANCI · hordozható konfiguráció (v1/v2)</option></select>
+      <label for="tenant-import-source">Forrás</label><select id="tenant-import-source" disabled><option value="nightbot">Nightbot · egyéni parancslista</option><option value="streamelements">StreamElements · helyi JSON-formátum</option><option value="portable">SANCI · hordozható konfiguráció (V1/V2/V3)</option></select>
       <label for="tenant-import-file">JSON-fájl (legfeljebb 64 KiB, 200 rekord)</label><input id="tenant-import-file" type="file" accept=".json,application/json" disabled>
       <details><summary>Támogatott fájlformátumok</summary>
         <p>Nightbot: dokumentált egyéni parancslista, például:</p>
@@ -72,7 +72,7 @@
       <div class="bot-actions"><button id="tenant-import-preview" type="button" disabled>Import előnézete</button><button id="tenant-import-apply" type="button" disabled>Átvehető parancsok hozzáadása letiltva</button><button id="tenant-import-clear" type="button" disabled>Fájl és előnézet törlése</button></div>
       <p id="tenant-import-summary" role="status" aria-live="polite">Válassz JSON-fájlt az előnézethez.</p><div id="tenant-import-results" class="migration-results"></div>
       <div class="bot-actions"><button id="tenant-portable-export" type="button" disabled>SANCI-csomag export előnézete</button><button id="tenant-portable-download" type="button" disabled>Előnézet letöltése JSON-ként</button></div>
-      <p class="note">A hordozható csomag ingyenes szöveges parancsokat, támogatott időzítőket, egyszerű GYIK-válaszokat és számszerű figyelmeztető szabályokat vihet át. A v1 a szabad szöveges, a v2 a típusos paraméterfeltételeket is megőrzi; ha van típusos parancs, az export v2 formátumot választ. Nem másol csatornát, hozzáférési adatokat, nézőlistákat, pontokat, állapotot, jogosultságot vagy teljes aktív kiadást. Ellenőrizd a kimenő szövegeket: ne tartalmazzanak személyes adatot vagy titkot. A nem támogatott elemek kimaradnak.</p>
+      <p class="note">A hordozható csomag ingyenes szöveges parancsokat, támogatott időzítőket, egyszerű GYIK-válaszokat és számszerű figyelmeztető szabályokat vihet át. A V1 az alapformátum, a V2 a típusos paraméterfeltételeket, a V3 a támogatott feltételes GYIK-folyamatokat és csomagon belüli függőségeiket is megőrzi. Az export automatikusan a szükséges verziót választja. A függőségek csak új, letiltott helyi elemekre köthetők át. Nem másol csatornát, hozzáférési adatokat, nézőlistákat, pontokat, állapotot, jogosultságot vagy teljes aktív kiadást. Ellenőrizd a kimenő szövegeket: ne tartalmazzanak személyes adatot vagy titkot. A nem támogatott elemek kimaradnak.</p>
       <p class="note"><strong>Biztonságos átállás:</strong> ellenőrizd az átalakított válaszokat, feltételeket és aliasokat; mentsd a piszkozatot. A régi bot azonos parancsait saját felületén kézzel tiltsd le, majd a SANCI parancsot külön engedélyezd, szimuláld, mentsd és aktiváld. Ellenőrizd a tényleges választ. A másik bot állapotát ez a panel nem ismeri és nem változtatja meg.</p>
     </details>
     <details><summary>Teljes konfiguráció · JSON</summary><p class="note">Itt szerkeszthetők a haladó parancsok, szerepkörök, időzítők, próbaüzemű moderáció, virtuális pontszerzés és egyéb piszkozatbeállítások. Az éles központi bot csak az aktiváláskor ellenőrzött, támogatott funkciókat használja.</p><label for="draft">Verziózott piszkozat</label><textarea id="draft" rows="18" maxlength="65536" spellcheck="false" disabled></textarea></details>

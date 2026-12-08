@@ -20,7 +20,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'catalog-read', 'moderated-channels', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'catalog-read', 'moderated-channels', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -425,12 +425,11 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       return result;
     };
   } else if (route === 'catalog-read') {
-    // Exact advanced-read stage; no broad public catalog filters, foreign
-    // user/channel IDs or mutations are admitted through this route.
+    // Exact advanced-read stage; only explicit, single public lookup targets
+    // and fixed owner-bound reads. No arbitrary actor/filter or mutation.
     if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
     if(method!=='GET')return error('METHOD_NOT_ALLOWED',405);
-    if(query!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
-    const selected=normalizeTwitchTenantCatalogQuery(kind,cursor);
+    const selected=normalizeTwitchTenantCatalogQuery(kind,cursor,query);
     if(!selected)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
     scopes=required(TWITCH_TENANT_CATALOG_SCOPES[selected.kind]);
     const requireStage=()=>{if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
@@ -465,6 +464,31 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
         requireStage();return result;
       };
     }
+  } else if (route === 'account-update') {
+    const stage=()=>twitchTenantManagementExtraReadAllowed(env,access.siteId)&&twitchTenantManagementNativeSettingsWriteAllowed(env,access.siteId);
+    if(!stage())return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(method!=='POST')return error('METHOD_NOT_ALLOWED',405);
+    if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
+    const {confirmed:_confirmed,expectedValue,...input}=body!;
+    const action=normalizeTwitchAccountAction(input);
+    if(!expectedBroadcasterId||!action||(action.action!=='chat-color'&&action.action!=='update-description'))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    if(action.action==='chat-color'?(expectedValue!==null&&(typeof expectedValue!=='string'||!/^#[0-9a-f]{6}$/iu.test(expectedValue))):typeof expectedValue!=='string'||expectedValue.length>1200||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(expectedValue))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=[TWITCH_ACCOUNT_WRITE_SCOPES[action.action]];intent=`account.${action.action}`;
+    const requireStage=()=>{if(!stage())throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+    invoke=async ctx=>{
+      const guarded={...ctx,beforeProviderRead:async()=>{requireStage();await ctx.beforeProviderRead?.();requireStage();},beforeProviderWrite:async()=>{requireStage();await ctx.beforeProviderWrite?.();requireStage();}};
+      const current=await readTwitchTenantCatalog({...guarded,kind:action.action==='chat-color'?'chat-color':'own-profile'});
+      const row=current.items[0];if(current.items.length!==1||!row||row.id!==ctx.broadcasterId)throw Error('TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED');
+      const currentValue=action.action==='chat-color'?row.color:row.description;
+      const sameColor=(a:unknown,b:unknown)=>typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b;
+      if(action.action==='chat-color'){
+        const colors:Record<string,string>={blue:'#0000ff',blue_violet:'#8a2be2',cadet_blue:'#5f9ea0',chocolate:'#d2691e',coral:'#ff7f50',dodger_blue:'#1e90ff',firebrick:'#b22222',golden_rod:'#daa520',green:'#008000',hot_pink:'#ff69b4',orange_red:'#ff4500',red:'#ff0000',sea_green:'#2e8b57',spring_green:'#00ff7f',yellow_green:'#9acd32'};
+        if(!sameColor(currentValue,expectedValue)||sameColor(currentValue,colors[action.color]??action.color))throw Error('TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED');
+      }else if(currentValue!==expectedValue||currentValue===action.description||currentValue===action.description.replace(/</g,'&lt;').replace(/>/g,'&gt;'))throw Error('TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED');
+      const result=await executeTwitchAccountAction({...guarded,action});
+      if(action.action==='update-description'&&result.description!==action.description&&result.description!==action.description.replace(/</g,'&lt;').replace(/>/g,'&gt;'))throw Error('TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED');
+      if(!stage())throw Error('TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED');return {ok:true};
+    };
   } else if (route === 'account-tools') {
     if (method === 'GET') {
       if (kind === 'icalendar') {
@@ -614,6 +638,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if(cause instanceof ExtraWriteDenied)return cause.response;
     const code = cause instanceof Error ? cause.message : '';
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
+    if(code==='TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_RAID_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SHOUTOUT_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_SUSPICIOUS_STATUS_PRECONDITION_FAILED')return error(code,409);

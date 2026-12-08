@@ -304,7 +304,7 @@ export function previewChatbotCommandImport(source, text, draft) {
  * fields are not copied. All additions are disabled and require separate
  * normal save/activation; server compiler remains authoritative. */
 const PORTABLE_FORMAT = "sanci-chatbot-portable";
-const PORTABLE_VERSIONS = [1,2];
+const PORTABLE_VERSIONS = [1,2,3];
 const PORTABLE_COMMAND_KEYS = ["trigger","aliases","category","tags","availability","roles","globalCooldownSeconds","userCooldownSeconds","replyMode","template","locale"];
 const PORTABLE_ROLES = ["viewer","owner","moderator","subscriber","vip","founder"];
 const PORTABLE_MOD_ROLES = ["broadcaster","moderator","subscriber","vip","regular"];
@@ -341,7 +341,7 @@ function pTemplate(value,variables,limit=24){
   return staticSize<=500?{text,names}:null;
 }
 function pCommand(raw,prefix,source,version){
-  const keys=version===2?[...PORTABLE_COMMAND_KEYS,"argumentPolicy"]:PORTABLE_COMMAND_KEYS;
+  const keys=version>=2?[...PORTABLE_COMMAND_KEYS,"argumentPolicy"]:PORTABLE_COMMAND_KEYS;
   if(source?!pOwn(raw,[...keys,"id","enabled","pointsCost","actionRef"]):!pExact(raw,keys))return null;
   if(source&&(typeof raw.id!=="string"||!SAFE_ID.test(raw.id)||raw.enabled!==undefined&&typeof raw.enabled!=="boolean"||raw.pointsCost!==undefined&&raw.pointsCost!==0||raw.actionRef!=null))return null;
   const trigger=token(raw.trigger,prefix),aliases=raw.aliases===undefined?[]:Array.isArray(raw.aliases)&&raw.aliases.length<=10?raw.aliases.map(t=>token(t,prefix)):null;
@@ -359,12 +359,12 @@ function pCommand(raw,prefix,source,version){
   // object = exact typed contract (including zero permitted fields). A source
   // record with an explicitly malformed policy must never become legacy.
   let argumentPolicy=null;
-  if(version===2&&own(raw,"argumentPolicy")&&(source||raw.argumentPolicy!==null)){
+  if(version>=2&&own(raw,"argumentPolicy")&&(source||raw.argumentPolicy!==null)){
     argumentPolicy=normalizeCommandArgumentPolicy(raw.argumentPolicy);
     if(!argumentPolicy||!argumentPolicyTemplateCompatible(argumentPolicy,template.names)||
        argumentPolicy.fields.some(f=>f.kind==="choice"&&f.values.some(v=>!pText(v,1,40))))return null;
   }
-  return {trigger,aliases,category,tags:cleanTags,availability,roles:{anyOf,allOf,noneOf,ownerBypass:role.ownerBypass===true},globalCooldownSeconds,userCooldownSeconds,replyMode,template:template.text,locale,...(version===2?{argumentPolicy}:{})};
+  return {trigger,aliases,category,tags:cleanTags,availability,roles:{anyOf,allOf,noneOf,ownerBypass:role.ownerBypass===true},globalCooldownSeconds,userCooldownSeconds,replyMode,template:template.text,locale,...(version>=2?{argumentPolicy}:{})};
 }
 function pSchedule(v,source){
   if(!record(v))return null;
@@ -417,6 +417,75 @@ function pFaq(v,source){
   const keyword=pKeyword(raw.keyword),message=typeof raw.message==="string"&&!/[{}]/u.test(raw.message.replaceAll("{{user.display_name}}",""))?pTemplate(raw.message,new Set(["user.display_name"]),16)?.text:null;
   return keyword&&message&&[...message].length<=500?{keyword,message}:null;
 }
+
+// V3 is the bounded managed keyword graph subset, not a generic flow backup.
+// The manifest is closed: node IDs are package-local, and no external command,
+// timer, viewer, provider, overlay or paid-state dependency is accepted.
+const PORTABLE_FLOW_KEYS=["trigger","dependencies","entry","nodes","edges"];
+const pFlowId=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,128}$/u.test(v)&&!["__proto__","prototype","constructor"].includes(v);
+const PORTABLE_FLOW_ROLES=new Set(["role.owner","role.moderator","role.vip","role.subscriber"]);
+const PORTABLE_FLOW_OPS=new Set(["eq","neq","lt","lte","gt","gte"]);
+const PORTABLE_FLOW_REPLY=new Set(["user.display_name"]);
+function pFlow(v,source){
+  if(source){
+    if(!pOwn(v,["schemaVersion","id","revision","enabled","trigger","entry","nodes","edges"])||v.schemaVersion!==1||!pFlowId(v.id)||v.id.length>123||typeof v.enabled!=="boolean"||own(v,"revision")&&!pInt(v.revision,1,Number.MAX_SAFE_INTEGER))return null;
+  }else if(!pExact(v,PORTABLE_FLOW_KEYS))return null;
+  if(!pExact(v.trigger,["kind","reference"])||v.trigger.kind!=="chat.keyword")return null;
+  const keyword=pKeyword(v.trigger.reference);
+  if(!keyword||!source&&keyword!==v.trigger.reference||!pFlowId(v.entry)||!Array.isArray(v.nodes)||!pInt(v.nodes.length,1,16)||!Array.isArray(v.edges)||v.edges.length>16)return null;
+  const ids=new Map(),nodes=[],edges=[],outgoing=new Map();let actions=0;
+  for(const [i,n] of v.nodes.entries()){
+    if(!record(n)||!pFlowId(n.id)||ids.has(n.id))return null;
+    const id="node-"+(i+1);
+    if(!source&&n.id!==id)return null;
+    ids.set(n.id,id);
+    outgoing.set(id,[]);
+    if(n.kind==="condition"){
+      if(!pExact(n,["id","kind","variable","operator","value"]))return null;
+      if(PORTABLE_FLOW_ROLES.has(n.variable)){
+        if(typeof n.value!=="boolean"||!["eq","neq"].includes(n.operator))return null;
+      }else if(n.variable!=="clock.minute"||!pMinute(n.value)||!PORTABLE_FLOW_OPS.has(n.operator))return null;
+      nodes.push({id,kind:n.kind,variable:n.variable,operator:n.operator,value:n.value});
+    }else if(n.kind==="chance"){
+      if(!pExact(n,["id","kind","percent"])||!pInt(n.percent,0,100))return null;
+      nodes.push({id,kind:n.kind,percent:n.percent});
+    }else if(n.kind==="stop"){
+      if(!pExact(n,["id","kind"]))return null;
+      nodes.push({id,kind:n.kind});
+    }else if(n.kind==="action"){
+      if(++actions>8||!pExact(n,["id","kind","action"])||!pExact(n.action,["kind","text"])||n.action.kind!=="chat.reply")return null;
+      const raw=n.action.text;
+      if(typeof raw!=="string"||raw.length>1000||[...raw].length>500||/[{}]/u.test(raw.replaceAll("{{user.display_name}}",""))||!pTemplate(raw,PORTABLE_FLOW_REPLY,16))return null;
+      // Preserve source text exactly, including intentional whitespace. The
+      // managed planner applies its own canonical Twitch text rules at release.
+      nodes.push({id,kind:n.kind,action:{kind:"chat.reply",text:raw}});
+    }else return null;
+  }
+  if(!actions||!ids.has(v.entry))return null;
+  const dependencies={nodes:nodes.map(n=>n.id),external:[]};
+  if(!source&&(!pExact(v.dependencies,["nodes","external"])||!Array.isArray(v.dependencies.nodes)||v.dependencies.nodes.length!==dependencies.nodes.length||!v.dependencies.nodes.every((n,i)=>n===dependencies.nodes[i])||!Array.isArray(v.dependencies.external)||v.dependencies.external.length!==0))return null;
+  const entry=ids.get(v.entry),byId=new Map(nodes.map(n=>[n.id,n])),labels=new Set();
+  for(const e of v.edges){
+    if(!pExact(e,["from","to","when"])||!ids.has(e.from)||!ids.has(e.to)||!["true","false"].includes(e.when))return null;
+    const from=ids.get(e.from),to=ids.get(e.to),fromNode=byId.get(from),label=from+":"+e.when;
+    if(!["condition","chance"].includes(fromNode.kind)||labels.has(label))return null;
+    labels.add(label);outgoing.get(from).push(to);edges.push({from,to,when:e.when});
+  }
+  // Match the compiler's total branch budget and reject cycles, unreachable
+  // nodes, dangling references and ambiguous transition labels. Never prune
+  // an unsupported branch or reinterpret a partial graph as a literal FAQ.
+  if(1+[...outgoing.values()].reduce((sum,list)=>sum+Math.max(0,list.length-1),0)>8)return null;
+  const visiting=new Set(),visited=new Set();
+  function visit(id){
+    if(visiting.has(id))return false;
+    if(visited.has(id))return true;
+    visiting.add(id);
+    for(const to of outgoing.get(id))if(!visit(to))return false;
+    visiting.delete(id);visited.add(id);return true;
+  }
+  if(!visit(entry)||visited.size!==nodes.length)return null;
+  return {trigger:{kind:"chat.keyword",reference:keyword},dependencies,entry,nodes,edges};
+}
 function pRule(v,source){
   if(!record(v)||!own(PORTABLE_RULE_FIELDS,v.kind))return null;
   const fields=PORTABLE_RULE_FIELDS[v.kind],keys=["kind","exemptRoles",...Object.keys(fields)];
@@ -457,20 +526,39 @@ function pCommands(input,prefix,source,occupied,rows,version){
 export function chatbotPortableExportVersion(draft){
   // Remain interoperable with old V1 consumers when no typed contract exists.
   // Never downgrade a typed (including malformed) source record by choosing V1.
+  if(Array.isArray(draft?.flows)&&draft.flows.some(f=>!pFaq(f,true)&&pFlow(f,true)))return 3;
   return Array.isArray(draft?.commands)&&draft.commands.some(c=>record(c)&&own(c,"argumentPolicy"))?2:1;
 }
 export function createChatbotPortableBundle(draft,options={version:1}){
-  if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).length!==1||!own(options,"version")||!PORTABLE_VERSIONS.includes(options.version))return failure("INVALID_PORTABLE_VERSION","Csak az 1-es és 2-es csomagverzió támogatott.");
+  if(!options||typeof options!=="object"||Array.isArray(options)||Object.keys(options).length!==1||!own(options,"version")||!PORTABLE_VERSIONS.includes(options.version))return failure("INVALID_PORTABLE_VERSION","Csak az 1-es, 2-es és 3-as csomagverzió támogatott.");
   const version=options.version;
   if(!portableDraftShape(draft))return failure("INVALID_DRAFT","A helyi piszkozat szerkezete nem ellenőrizhető.");
   const rows=[],commands=pCommands(draft.commands,draft.prefix,true,new Set(),rows,version),byId=new Map(commands.map(c=>[c.sourceId,c.row]));
-  const timers=[],faqs=[],rules=[];
+  const timers=[],faqs=[],flows=[],rules=[];
   draft.timers.forEach((v,i)=>{const row=pTimer(v,byId,true);rows.push(pRow("timers",i,!!row,row?"Átvihető; az intervallum új kezdőpontot kap.":PORTABLE_DEPENDENCY));if(row)timers.push(row);});
-  const faqRows=draft.flows.map(v=>pFaq(v,true)),keywordCount=new Map();
-  for(const f of draft.flows){const k=f?.trigger?.kind==="chat.keyword"?pKeyword(f.trigger.reference):null;if(k)keywordCount.set(k,(keywordCount.get(k)??0)+1);}
-  faqRows.forEach((v,i)=>{const valid=v&&keywordCount.get(v.keyword)===1;rows.push(pRow("faqs",i,!!valid,valid?"Átvihető":v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));if(valid)faqs.push(v);});
+  const keywordCount=new Map(),sourceFlowIds=new Map();
+  for(const f of draft.flows){
+    const k=f?.trigger?.kind==="chat.keyword"?pKeyword(f.trigger.reference):null;
+    if(k)keywordCount.set(k,(keywordCount.get(k)??0)+1);
+    if(record(f)&&typeof f.id==="string")sourceFlowIds.set(f.id,(sourceFlowIds.get(f.id)??0)+1);
+  }
+  if(version===3){
+    // V3 keeps literal and conditional keywords in ONE ordered sequence:
+    // separating the two would silently reorder first-match precedence.
+    draft.flows.forEach((f,i)=>{
+      const row=pFlow(f,true),k=row?.trigger.reference,valid=row&&keywordCount.get(k)===1&&sourceFlowIds.get(f.id)===1;
+      rows.push(pRow("flows",i,!!valid,valid?"Átvihető, teljes helyi gráf; új azonosítókkal.":row?PORTABLE_COLLISION:PORTABLE_SKIP,k??""));
+      if(valid)flows.push(row);
+    });
+  }else{
+    draft.flows.map(v=>pFaq(v,true)).forEach((v,i)=>{
+      const valid=v&&keywordCount.get(v.keyword)===1;
+      rows.push(pRow("faqs",i,!!valid,valid?"Átvihető":v?PORTABLE_COLLISION:pFlow(draft.flows[i],true)?"Nem hordozható V1/V2-ben: a teljes gráfhoz V3 szükséges.":PORTABLE_SKIP,v?.keyword??""));
+      if(valid)faqs.push(v);
+    });
+  }
   draft.moderation.rules.forEach((v,i)=>{const row=pRule(v,true);rows.push(pRow("rules",i,!!row,row?"Átvihető; kizárólag figyelmeztető szabály.":PORTABLE_SKIP,row?.kind??""));if(row)rules.push(row);});
-  const bundle={format:PORTABLE_FORMAT,version,prefix:draft.prefix,commands:commands.map(c=>c.row),timers,faqs,rules};
+  const bundle={format:PORTABLE_FORMAT,version,prefix:draft.prefix,commands:commands.map(c=>c.row),timers,...(version===3?{flows}:{faqs}),rules};
   const text=JSON.stringify(bundle);if(new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","A hordozható csomag meghaladja a 64 KiB-os korlátot.");
   return {ok:true,version,bundle,text,rows,counts:portableResult(rows)};
 }
@@ -481,7 +569,8 @@ function pId(base,ids){let id=base,n=2;while(ids.has(id))id=base+"-"+n++;ids.add
 export function previewChatbotPortableImport(text,draft,now=Date.now()){
   if(typeof text!=="string"||text.length>MAX_CHATBOT_IMPORT_BYTES||new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","Legfeljebb 64 KiB méretű JSON-csomag használható.");
   let bundle;try{bundle=JSON.parse(text.replace(/^\uFEFF/u,""));}catch{return failure("INVALID_JSON","Érvénytelen JSON-csomag.");}
-  if(!pExact(bundle,["format","version","prefix","commands","timers","faqs","rules"])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(PORTABLE_LIMITS).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es és 2-es verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
+  const v3=record(bundle)&&bundle.version===3,limits=v3?{commands:200,timers:30,flows:20,rules:32}:PORTABLE_LIMITS;
+  if(!pExact(bundle,["format","version","prefix",...Object.keys(limits)])||bundle.format!==PORTABLE_FORMAT||!PORTABLE_VERSIONS.includes(bundle.version)||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(limits).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es, 2-es és 3-as verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
   if(!portableDraftShape(draft)||!pTime(now))return failure("INVALID_DRAFT","A célpiszkozat szerkezete vagy ideje nem ellenőrizhető.");
   if(bundle.prefix!==draft.prefix)return failure("PREFIX_MISMATCH","A csomag és a célpiszkozat parancselőtagja eltér. Nem módosítjuk automatikusan.");
   const occupied=new Set(),commandIds=new Set(),timerIds=new Set(),flowIds=new Set(),ruleIds=new Set();
@@ -521,14 +610,33 @@ export function previewChatbotPortableImport(text,draft,now=Date.now()){
     append("timers",timer);timerSignatures.add(signature);rows.push(pRow("timers",i,true,"Átvehető, letiltva; csak csomagbeli parancsra hivatkozhat."));
   });
   for(const f of draft.flows){if(f?.trigger?.kind==="chat.keyword"){const k=pKeyword(f.trigger.reference);if(k)targetKeywords.add(k);}}
-  const fq=bundle.faqs.map(v=>pFaq(v,false)),counts=new Map();
-  for(const v of bundle.faqs){const k=pKeyword(v?.keyword);if(k)counts.set(k,(counts.get(k)??0)+1);}
-  fq.forEach((v,i)=>{
-    if(!v||targetKeywords.has(v.keyword)||counts.get(v.keyword)!==1){rows.push(pRow("faqs",i,false,v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));return;}
-    const id=pId("portable-faq-"+(i+1),flowIds),entry="entry",flow={schemaVersion:1,id,enabled:false,trigger:{kind:"chat.keyword",reference:v.keyword},entry,nodes:[{id:entry,kind:"action",action:{kind:"chat.reply",text:v.message}}],edges:[]};
-    if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("faqs",i,false,REASONS.capacity,v.keyword));return;}
-    append("flows",flow);targetKeywords.add(v.keyword);rows.push(pRow("faqs",i,true,"Átvihető, letiltva.",v.keyword));
-  });
+  if(v3){
+    const counts=new Map();
+    for(const v of bundle.flows){
+      const k=v?.trigger?.kind==="chat.keyword"?pKeyword(v.trigger.reference):null;
+      if(k)counts.set(k,(counts.get(k)??0)+1);
+    }
+    bundle.flows.forEach((v,i)=>{
+      const row=pFlow(v,false),k=row?.trigger.reference;
+      if(!row||counts.get(k)!==1||targetKeywords.has(k)){
+        rows.push(pRow("flows",i,false,row?PORTABLE_COLLISION:PORTABLE_SKIP,k??""));return;
+      }
+      const {dependencies:_dependencies,...graph}=row;
+      const flow={schemaVersion:1,id:pId("portable-flow-"+(i+1),flowIds),enabled:false,...graph};
+      if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("flows",i,false,REASONS.capacity,k));return;}
+      append("flows",flow);targetKeywords.add(k);
+      rows.push(pRow("flows",i,true,"Átvihető, letiltva; teljes gráf, minden hivatkozás helyi.",k));
+    });
+  }else{
+    const fq=bundle.faqs.map(v=>pFaq(v,false)),counts=new Map();
+    for(const v of bundle.faqs){const k=pKeyword(v?.keyword);if(k)counts.set(k,(counts.get(k)??0)+1);}
+    fq.forEach((v,i)=>{
+      if(!v||targetKeywords.has(v.keyword)||counts.get(v.keyword)!==1){rows.push(pRow("faqs",i,false,v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));return;}
+      const id=pId("portable-faq-"+(i+1),flowIds),entry="entry",flow={schemaVersion:1,id,enabled:false,trigger:{kind:"chat.keyword",reference:v.keyword},entry,nodes:[{id:entry,kind:"action",action:{kind:"chat.reply",text:v.message}}],edges:[]};
+      if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("faqs",i,false,REASONS.capacity,v.keyword));return;}
+      append("flows",flow);targetKeywords.add(v.keyword);rows.push(pRow("faqs",i,true,"Átvihető, letiltva.",v.keyword));
+    });
+  }
   const signatures=new Set(draft.moderation.rules.flatMap(r=>{const row=pRule(r,true);return row?[JSON.stringify(row)]:[];}));
   bundle.rules.forEach((v,i)=>{
     const row=pRule(v,false),signature=row&&JSON.stringify(row);

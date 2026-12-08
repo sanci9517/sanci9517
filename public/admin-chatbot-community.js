@@ -30,7 +30,7 @@ function projection(v){
  const target=v.target;return {code:v.code,runtimeFlags:{position:v.runtimeFlags.position,join:v.runtimeFlags.join,leave:v.runtimeFlags.leave},target:target?{channelId:target.channelId,roundId:target.roundId,title:target.title,openedAtMs:target.openedAtMs,deadlineAtMs:target.deadlineAtMs,capacity:target.capacity,requiredRole:target.requiredRole,bindingVersion:target.bindingVersion}:null};
 }
 const messages={disabled:'A közösségi célok tárolt ellenőrzése nincs engedélyezve.',no_owned_open_target:'Nincs igazolt saját, nyitott éles játékforduló a jelenlegi csatornaengedéllyel.',unavailable:'A tárolt cél nem ellenőrizhető.'};
-export function mountCommunityQueueAuthoring(doc,{context,readTargets,apply,notify}){
+export function mountCommunityQueueAuthoring(doc,{context,readTargets,apply,notify,readLifecycle,writeLifecycle}){
  const anchor=doc.getElementById('twitch-starter-panel');if(!anchor)return {sync(){},invalidate(){}};
  const node=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=(label)=>{const b=node('button',label);b.type='button';return b;};
@@ -66,5 +66,42 @@ export function mountCommunityQueueAuthoring(doc,{context,readTargets,apply,noti
    const draft=JSON.parse(current.snapshot),p=previewCommunityQueue(draft,fresh.target);if(!p.ok)throw Error('draft');const additions=p.rows.filter(r=>r.ready&&chosen.includes(r.operation)).map(r=>r.command);if(additions.length!==chosen.length)throw Error('selection');draft.commands.push(...additions);invalidate();apply(draft);summary.textContent=additions.length+' letiltott sorparancs hozzáadva. A mentett és éles kiadás változatlan.';notify?.('Sorparancsok a helyi piszkozatban. Külön mentés és aktiválás szükséges.');
   }catch{if(generation===epoch)invalidate('A hozzáadás nem ellenőrizhető.');}finally{if(generation===epoch)loading=false;sync();}
  });
- clear.addEventListener('click',()=>{invalidate();sync();});invalidate();sync();return {sync,invalidate};
+ clear.addEventListener('click',()=>{invalidate();sync();});invalidate();sync();
+ const lifecycle=typeof readLifecycle==='function'&&typeof writeLifecycle==='function'?mountCommunityQueueLifecycle(doc,panel,{context,readLifecycle,writeLifecycle,onMutation:()=>{invalidate('A játékforduló megváltozott. Kérd le újból a célját.');sync();}}):null;
+ return {sync(){sync();lifecycle?.sync();},invalidate(message){invalidate(message);lifecycle?.invalidate(message);}};
+}
+
+const lifecycleActions={next:'Következő játékos behívása',pause:'Jelentkezések lezárása (a résztvevők megmaradnak)',resume:'Újranyitás 6 órára (a résztvevők megmaradnak)'};
+function lifecycleProjection(value){
+ if(!value||value.source!=='stored_community_lifecycle'||value.providerVerified!==false||!['disabled','unavailable','no_owned_round','round_found'].includes(value.code))return null;
+ const t=value.target;if(value.code!=='round_found')return t===null?{code:value.code,target:null}:null;
+ if(!targetOkay(t)||!['open','expired','closed'].includes(t.state)||!Number.isSafeInteger(t.waitingCount)||t.waitingCount<0||!Number.isSafeInteger(t.calledCount)||t.calledCount<0||!Number.isSafeInteger(t.totalCount)||t.totalCount<t.waitingCount+t.calledCount||t.totalCount>500||!t.actions||!Object.keys(lifecycleActions).every(a=>typeof t.actions[a]==='boolean')||t.actions.next&&(t.state!=='open'||t.waitingCount===0)||t.actions.pause!==(t.state!=='closed')||t.actions.resume&&t.state!=='closed'||(t.waitingCount===0?t.nextLogin!==null:typeof t.nextLogin!=='string'||!/^[A-Za-z0-9_]{1,25}$/.test(t.nextLogin)))return null;
+ return {code:value.code,target:{...t,actions:{next:t.actions.next,pause:t.actions.pause,resume:t.actions.resume}}};
+}
+export function mountCommunityQueueLifecycle(doc,anchor,{context,readLifecycle,writeLifecycle,onMutation}){
+ const node=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
+ const button=label=>{const b=node('button',label);b.type='button';return b;};
+ const panel=node('details');panel.id='community-lifecycle-panel';panel.className='beginner-details tenant-simulation';
+ const text=node('p','Csak a saját tárolt éles játékfordulód kezelhető. A lezárás és újranyitás nem törli a résztvevőket vagy a behívott játékosokat. Az újranyitás új, hatórás jelentkezési időszakot indít. Nincs Twitch-művelet vagy botaktiválás.');text.className='note';
+ const read=button('Saját forduló állapotának lekérése'),apply=button('Megerősített helyi művelet'),clear=button('Kijelölés elvetése');
+ const summary=node('p');summary.id='community-lifecycle-status';summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
+ const round=node('p');round.id='community-lifecycle-round';const info=node('p');info.id='community-lifecycle-counts';
+ const action=node('select');action.id='community-lifecycle-action';const actionLabel=node('label','Művelet');actionLabel.append(action);
+ const confirm=node('input');confirm.type='checkbox';confirm.id='community-lifecycle-confirm';const confirmLabel=node('label');confirmLabel.className='bot-check';const confirmText=node('span','Elolvastam a pontos műveletet, és jóváhagyom.');confirmLabel.append(confirm,confirmText);
+ const buttons=node('div');buttons.className='bot-actions';buttons.append(read,apply,clear);panel.append(node('summary','Közösségi játékforduló · helyi kezelés'),text,round,info,actionLabel,confirmLabel,buttons,summary);anchor.parentNode.insertBefore(panel,anchor.nextSibling);
+ let epoch=0,loading=false,observation=null;
+ const same=(a,b)=>a&&b&&a.revision===b.revision&&a.snapshot===b.snapshot;
+ function invalidate(message='Kérd le a saját játékforduló állapotát.'){epoch++;loading=false;observation=null;round.textContent='';info.textContent='';summary.textContent=message;action.replaceChildren();action.value='';confirm.checked=false;confirmText.textContent='Elolvastam a pontos műveletet, és jóváhagyom.';sync();}
+ function sync(){const current=context();if(observation&&!same(current,observation.context)){invalidate('A munkaterület megváltozott.');return;}const selected=observation?.target?.actions?.[action.value]===true;read.disabled=!current||loading;action.disabled=!current||loading||!observation;confirm.disabled=!current||loading||!selected;apply.disabled=!current||loading||!selected||!confirm.checked;clear.disabled=loading||!observation;}
+ read.addEventListener('click',async()=>{const current=context();if(!current||loading)return;invalidate('Saját játékforduló ellenőrzése…');const generation=epoch;loading=true;sync();try{
+  const p=lifecycleProjection(await readLifecycle());if(generation!==epoch)return;if(!same(context(),current)){invalidate('A munkaterület megváltozott.');return;}if(!p)throw Error('projection');if(!p.target){summary.textContent={disabled:'A fordulókezelés külön üzemeltetői engedélyezésre vár.',unavailable:'A forduló tárolt állapota nem igazolható.',no_owned_round:'Nincs kezelhető saját éles játékforduló a jelenlegi csatornaengedéllyel.'}[p.code];return;}
+  observation={target:p.target,context:current};const t=p.target;round.textContent=t.title+' · csatorna '+t.channelId+' · '+({open:'jelentkezés nyitva',expired:'lejárt',closed:'lezárva'}[t.state]);info.textContent='Várakozó: '+t.waitingCount+' · behívott: '+t.calledCount+' · összes: '+t.totalCount+' · férőhely: '+t.capacity+' · következő: '+(t.nextLogin??'nincs')+'.';const none=node('option','Válassz pontos műveletet');none.value='';action.append(none);for(const [key,label] of Object.entries(lifecycleActions))if(t.actions[key]){const opt=node('option',label);opt.value=key;action.append(opt);}action.value='';summary.textContent='Külön válaszd ki és erősítsd meg a műveletet. A művelet előtt a szerver ismét ellenőrzi a pontos állapotot.';
+ }catch{if(generation===epoch)invalidate('A forduló nem igazolható.');}finally{if(generation===epoch)loading=false;sync();}});
+ action.addEventListener('change',()=>{confirm.checked=false;const key=action.value;confirmText.textContent=observation?.target.actions[key]?lifecycleActions[key]+(key==='next'?' · '+observation.target.nextLogin:'')+' — jóváhagyom.':'Elolvastam a pontos műveletet, és jóváhagyom.';sync();});confirm.addEventListener('change',sync);
+ apply.addEventListener('click',async()=>{const selected=observation,key=action.value,current=context();if(loading)return;if(!selected||!same(current,selected.context)||selected.target.actions[key]!==true||!confirm.checked){invalidate('A kijelölés megváltozott.');return;}const generation=epoch;loading=true;sync();summary.textContent='A pontos, megerősített művelet ellenőrzése…';try{
+  const result=await writeLifecycle({action:key,confirmed:true,channelId:selected.target.channelId,roundId:selected.target.roundId,bindingVersion:selected.target.bindingVersion});
+  if(generation!==epoch)return;if(!same(context(),current)||observation!==selected){invalidate('A munkaterület megváltozott. Kérd le ismét az állapotot.');return;}if(result?.action!==key)throw Error('result');
+  invalidate(({next:'A következő játékos behívva.',pause:'A jelentkezések lezárva, a résztvevők megmaradtak.',resume:'A forduló hat órára újranyitva, a résztvevők megmaradtak.'}[key])+' Kérd le az új állapotot.');onMutation?.();
+ }catch{if(generation===epoch)invalidate('A művelet eredménye nem igazolható, vagy a forduló megváltozott. Nincs automatikus ismétlés; kérd le újra az állapotot.');}finally{if(generation===epoch)loading=false;sync();}});
+ clear.addEventListener('click',()=>invalidate());invalidate();return {sync,invalidate};
 }

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208191327-b66d9192",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T19:13:27.098Z",
+  "finished_at": "2026-12-08T19:26:53.832Z",
+  "wall_seconds": 807,
+  "paused_seconds": 0,
+  "measured_seconds": 807,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Six parallel INT-011 slices implemented and local regressions passed; hosted CI and external release require explicit Cloudflare source-upload authorization.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-flow-lifecycle-recovery.md"
+  ],
+  "checks": "Helix 435, chatbot 766, web013 151, Editor 665, DOM 46, Workerd local 17, typecheck, canonical plan and migration gate; external release blocked",
+  "started_revision": "c57ddc33bb3c427fb9284e36f1d08f14abd79934",
+  "finished_revision": "c57ddc33bb3c427fb9284e36f1d08f14abd79934",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

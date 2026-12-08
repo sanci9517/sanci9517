@@ -90,7 +90,7 @@
     $('tenant-import-clear').disabled=!loaded||busy||workspaceSuspended||!hasFile&&!importPending&&!importReading;
   }
   function showPortable(r,kind){
-    const container=$('tenant-import-results'),names={commands:'Parancs',timers:'Időzítő',faqs:'GYIK',rules:'Szabály'};
+    const container=$('tenant-import-results'),names={commands:'Parancs',timers:'Időzítő',faqs:'GYIK',rules:'Szabály',flows:'Folyamat'};
     importNotice('V'+r.version+' · '+r.counts.ready+' átvihető · '+r.counts.skipped+' kihagyva · '+(kind==='export'?'export előnézet':'import előnézet; minden új elem letiltva'));
     const list=element('ul');
     for(const row of r.rows)list.append(element('li',(names[row.kind]??'Elem')+' #'+(row.index+1)+(row.label?' · '+row.label:'')+' · '+row.reason));
@@ -103,7 +103,7 @@
     const epoch=importEpoch,selected={kind:'export',source:$('tenant-import-source').value,file:$('tenant-import-file').files?.[0],draft:editor.value,revision};
     importReading=true;syncImport();importNotice('Helyi export előnézete…');
     try{
-      const module=await import('/admin-chatbot-import.js?v=4');
+      const module=await import('/admin-chatbot-import.js?v=5');
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott.');syncImport();return;}
       const local=readDraft();const r=module.createChatbotPortableBundle(local,{version:module.chatbotPortableExportVersion(local)});if(!r.ok){importNotice(r.message,true);return;}
@@ -144,7 +144,7 @@
     importReading=true;syncImport();importNotice('Helyi előnézet készítése…');
     try{
       if(file.size>65536)throw Error('Legfeljebb 64 KiB méretű JSON-fájl használható.');
-      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=4')]);
+      const [text,module]=await Promise.all([file.text(),import('/admin-chatbot-import.js?v=5')]);
       if(epoch!==importEpoch)return;
       if(busy||!sameImportContext(selected)){clearImport('A munkaterület vagy piszkozat megváltozott. Készíts új előnézetet.');syncImport();return;}
       const d=readDraft();
@@ -1080,6 +1080,6 @@
   document.addEventListener('managed-command-state',e=>{const d=e.detail;commandCompatibility=loaded&&d?.available===true&&Number.isSafeInteger(d.draftRevision)?{draftRevision:d.draftRevision,queueBlocked:d.eligibilityCode==='unsupported_draft'&&Array.isArray(d.issues)&&d.issues.slice(0,350).some(i=>i?.kind==='command'&&Array.isArray(i.reasons)&&i.reasons.includes('community_queue_not_ready'))}:null;sync();});
   import('/admin-chatbot-arguments.js?v=1').then(m=>{if(typeof m.mountCommandArgumentEditor==='function'){commandArgumentUi=m;if(loaded){render();sync();}}}).catch(()=>{});
   import('/admin-chatbot-presets.js?v=1').then(m=>{starterUi=m.mountTwitchStarter(document,{context:()=>loaded&&!busy&&!workspaceSuspended&&commandEditable?{revision,snapshot:editor.value}:null,apply:updateDraft,notify:notice});starterUi.sync();}).catch(()=>{$('twitch-starter-status').textContent='Az alapcsomag nem érhető el.';});
-  import('/admin-chatbot-community.js?v=1').then(m=>{communityQueueUi=m.mountCommunityQueueAuthoring(document,{context:()=>loaded&&!busy&&!workspaceSuspended&&commandEditable?{revision,snapshot:editor.value}:null,readTargets:()=>api('community-queue-targets'),apply:updateDraft,notify:notice});communityQueueUi.sync();}).catch(()=>{});
+  import('/admin-chatbot-community.js?v=2').then(m=>{communityQueueUi=m.mountCommunityQueueAuthoring(document,{context:()=>loaded&&!busy&&!workspaceSuspended&&commandEditable?{revision,snapshot:editor.value}:null,readTargets:()=>api('community-queue-targets'),readLifecycle:()=>api('community-queue-lifecycle'),writeLifecycle:body=>api('community-queue-lifecycle',body),apply:updateDraft,notify:notice});communityQueueUi.sync();}).catch(()=>{});
   configureModForm();sync();void load();
 })();

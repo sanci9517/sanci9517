@@ -60,7 +60,7 @@ function fixture(s){
  };
  // Browser-relative dynamic module path mapped only in the VM harness. Native
  // fixture resolves the literal same-origin URL through its real module loader.
- const approvedImport="import('/admin-chatbot-import.js?v=4')";assert.ok(source.includes(approvedImport));
+ const approvedImport="import('/admin-chatbot-import.js?v=5')";assert.ok(source.includes(approvedImport));
  const approvedArguments="import('/admin-chatbot-arguments.js?v=1')";assert.ok(source.includes(approvedArguments));
  const approvedPresets="import('/admin-chatbot-presets.js?v=1')";assert.ok(source.includes(approvedPresets));
  runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()').replaceAll(approvedPresets,'fixturePresets()').replaceAll(approvedArguments,'fixtureArguments()'),{fixtureImporter:async()=>actualImporter,fixturePresets:async()=>actualPresets,fixtureArguments:async()=>actualArguments,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
@@ -243,6 +243,8 @@ test('tenant portable bundle DOM contract: approved parser, separate local expor
  {
   const a=fixture(stateFor('tenant-portable-a')),b=fixture(stateFor('tenant-portable-b'));await new Promise(setImmediate);
   const a0=a.read(),b0=b.read(),source=structuredClone(a0);
+  // V1 scenario deliberately contains only nonportable advanced flows.
+  source.flows[0].nodes[0].variable='points.balance';source.flows[0].nodes[0].value=720;
   source.commands.push({id:'SECRET_SOURCE_OBJECT_ID',trigger:'portablehello',template:'Portable A',enabled:true});
   source.moderation.allowUserIds=['123456789'];source.moderation.regularUserIds=['987654321'];
   source.timers.push({id:'SECRET_TIMER_ID',enabled:true,timezone:'UTC',schedule:{kind:'interval',intervalSeconds:1800,anchorAt:Date.UTC(2030,0,1)},rotation:{mode:'sequential',items:[{id:'secretitem',kind:'command',value:'SECRET_SOURCE_OBJECT_ID'}]}});
@@ -341,7 +343,7 @@ test('tenant typed command DOM contract: actual host draft and revision fence, i
 test('tenant portable v2 DOM contract: exact typed policy survives transfer, two drafts and stale/denied evidence',async()=>{
  const source=stateFor('typed-source'),target=stateFor('typed-target'),policy={fields:[{kind:'integer',required:true,min:1,max:4},{kind:'choice',required:false,values:['red','blue']}]};
  for(const [s,cmd] of [[source,{id:'same-id',trigger:'typed',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}],[target,{id:'same-id',trigger:'other',template:'Target only',enabled:false}]]){
-  const c=compileDraft({...s.draft,commands:[cmd]},syntheticIdentity(s.siteId),1);assert.ok(c.ok);s.draft=c.draft;
+  const c=compileDraft({...s.draft,commands:[cmd],flows:[]},syntheticIdentity(s.siteId),1);assert.ok(c.ok);s.draft=c.draft;
  }
  const a=fixture(source),b=fixture(target);await new Promise(setImmediate);const beforeA=a.read(),beforeB=b.read();
  await a.$('tenant-portable-export').fire('click');
@@ -361,12 +363,13 @@ test('tenant portable v2 DOM contract: exact typed policy survives transfer, two
  await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
 });
 
-test('native portable v2 mobile Chromium: first export second import, same ID and exact persisted policy, no activate',async t=>{
+for(const version of [2,3])test(version===2?'native portable v2 mobile Chromium: first export second import, same ID and exact persisted policy, no activate':'native portable v3 mobile Chromium: first export second import, same ID and exact persisted policy/graph, no activate',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  const policy={fields:[{kind:'integer',required:true,min:1,max:5},{kind:'choice',required:false,values:['piros','kék']}]};
  async function mount(siteId,primary){
   const s=stateFor(siteId),origin='https://'+siteId+'.test',page=await browser.newPage({viewport:{width:375,height:900},acceptDownloads:true}),errors=[];
-  const cfg=compileDraft({...s.draft,commands:[primary?{id:'same-private-command',trigger:'typedportable',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}:{id:'same-private-command',trigger:'other',template:'Target only',enabled:false}]},syntheticIdentity(siteId),1);
+  const flow=structuredClone(s.draft.flows[0]);flow.id=primary?'native-source-flow':'portable-flow-1';flow.trigger.reference=primary?'portable graph':'other keyword';flow.nodes[1].action.text=primary?'Only portable reply {{user.display_name}}':'Target own reply';
+  const cfg=compileDraft({...s.draft,flows:version===3?[flow]:[],commands:[primary?{id:'same-private-command',trigger:'typedportable',template:'Value {{args[0]}}',argumentPolicy:policy,enabled:true}:{id:'same-private-command',trigger:'other',template:'Target only',enabled:false}]},syntheticIdentity(siteId),1);
   assert.ok(cfg.ok,JSON.stringify(cfg));s.draft=cfg.draft;page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url());assert.equal(u.origin,origin);const action=u.pathname.split('/').at(-1);
@@ -383,17 +386,48 @@ test('native portable v2 mobile Chromium: first export second import, same ID an
   if(primary)await page.locator('#portable-panel > summary').click();else await page.locator('#tenant-import-source').evaluate(el=>{el.closest('details').open=true;});
   return {s,page,errors,read:async()=>JSON.parse(await page.locator('#draft').inputValue())};
  }
- const a=await mount('portable-v2-primary',true),b=await mount('portable-v2-secondary',false),beforeA=await a.read(),beforeB=await b.read();
+ const a=await mount('portable-v'+version+'-primary',true),b=await mount('portable-v'+version+'-secondary',false),beforeA=await a.read(),beforeB=await b.read();
  await a.page.locator('#export').click();await a.page.waitForFunction(()=>!document.getElementById('portable-download').disabled);
- assert.match(await a.page.locator('#portable-summary').textContent(),/V2.*1 átvihető/);
- const promise=a.page.waitForEvent('download');await a.page.locator('#portable-download').click();const dl=await promise;assert.equal(dl.suggestedFilename(),'sanci-chatbot-portable-v2.json');
- const bytes=await readFile(await dl.path()),bundle=JSON.parse(bytes);assert.equal(bundle.version,2);assert.deepEqual(bundle.commands[0].argumentPolicy,policy);assert.doesNotMatch(bytes.toString(),/same-private-command|portable-v2-primary|Target only/);
+ assert.match(await a.page.locator('#portable-summary').textContent(),new RegExp('V'+version+'.*'+(version===3?2:1)+' átvihető'));
+ const promise=a.page.waitForEvent('download');await a.page.locator('#portable-download').click();const dl=await promise;assert.equal(dl.suggestedFilename(),'sanci-chatbot-portable-v'+version+'.json');
+ const bytes=await readFile(await dl.path()),bundle=JSON.parse(bytes);assert.equal(bundle.version,version);assert.deepEqual(bundle.commands[0].argumentPolicy,policy);assert.doesNotMatch(bytes.toString(),/same-private-command|portable-v[23]-primary|Target only|native-source-flow/);
+ if(version===3){assert.equal(bundle.flows[0].trigger.reference,'portable graph');assert.deepEqual(bundle.flows[0].dependencies,{nodes:['node-1','node-2','node-3'],external:[]});}
  await b.page.locator('#tenant-import-source').selectOption('portable');
  await b.page.locator('#tenant-import-file').setInputFiles({name:'portable.json',mimeType:'application/json',buffer:bytes});await b.page.locator('#tenant-import-preview').click();await b.page.waitForFunction(()=>!document.getElementById('tenant-import-apply').disabled);
- assert.match(await b.page.locator('#tenant-import-summary').textContent(),/V2.*1 átvihető/);assert.deepEqual(await a.read(),beforeA);assert.deepEqual(await b.read(),beforeB);
+ assert.match(await b.page.locator('#tenant-import-summary').textContent(),new RegExp('V'+version+'.*'+(version===3?2:1)+' átvihető'));assert.deepEqual(await a.read(),beforeA);assert.deepEqual(await b.read(),beforeB);
  await b.page.locator('#tenant-import-apply').click();const local=await b.read();assert.deepEqual(local.commands[1].argumentPolicy,policy);assert.equal(local.commands[1].enabled,false);assert.deepEqual(local.commands[0],beforeB.commands[0]);assert.deepEqual(b.s.requests,['status']);
+ if(version===3){const {dependencies,...graph}=bundle.flows[0];assert.deepEqual(local.flows[0],beforeB.flows[0]);assert.deepEqual(local.flows[1],{schemaVersion:1,id:'portable-flow-1-2',enabled:false,...graph});}
  await b.page.locator('#save').click();await b.page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 2')||document.getElementById('draft-indicator').dataset.dirty==='false');
  assert.equal(b.s.revision,2);assert.deepEqual(b.s.draft.commands[1].argumentPolicy,policy);assert.deepEqual(a.s.draft,beforeA);assert.equal(a.s.revision,1);
+ if(version===3){assert.equal(b.s.draft.flows[1].enabled,false);assert.deepEqual(b.s.draft.flows[1].nodes,bundle.flows[0].nodes);assert.deepEqual(b.s.draft.flows[1].edges,bundle.flows[0].edges);}
  for(const x of [a,b]){await x.page.setViewportSize({width:320,height:900});assert.equal(await x.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(x.errors,[]);}
  assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status','save']);
+});
+
+test('tenant portable v3 DOM contract: exact graph closure, disabled append with local IDs, stale preview and revocation',async()=>{
+ const source=stateFor('graph-source'),target=stateFor('graph-target'),graph=structuredClone(source.draft.flows[0]);
+ graph.id='private-source-id';graph.nodes[1].action.text='Portable graph answer {{user.display_name}}';graph.trigger.reference='portable graph';
+ source.draft.flows=[graph];target.draft.flows[0].id='portable-flow-1';
+ const a=fixture(source),b=fixture(target);await new Promise(setImmediate);const beforeA=a.read(),beforeB=b.read();
+ await a.$('tenant-portable-export').fire('click');
+ assert.match(a.$('tenant-import-summary').textContent,/V3.*1 átvihető.*0 kihagyva/);assert.match(a.$('tenant-import-results').textContent,/Folyamat #1/);
+ const exported=JSON.parse(a.$('tenant-import-results').children.at(-1).children.at(-1).textContent),row=exported.flows[0];
+ assert.equal(exported.version,3);assert.deepEqual(row.dependencies,{nodes:['node-1','node-2','node-3'],external:[]});assert.doesNotMatch(JSON.stringify(exported),/private-source-id|graph-source|graph-target|revision|enabled/);
+ assert.equal(a.$('tenant-portable-download').disabled,false);assert.deepEqual(a.read(),beforeA);assert.deepEqual(b.read(),beforeB);
+ await b.set('tenant-import-source','portable','change');const file=b.$('tenant-import-file'),raw=JSON.stringify(exported);file.files=[{size:raw.length,text:async()=>raw}];file.value='graph-v3.json';await file.fire('change');await b.$('tenant-import-preview').fire('click');
+ assert.match(b.$('tenant-import-summary').textContent,/V3.*1 átvihető.*0 kihagyva/);assert.equal(b.$('tenant-import-apply').disabled,false);
+ const {dependencies,...projection}=row,expected={schemaVersion:1,id:'portable-flow-1-2',enabled:false,...projection};
+ const approved=JSON.parse(b.$('tenant-import-results').children.at(-1).children.at(-1).textContent);
+ assert.deepEqual(approved.flows,[expected]);assert.deepEqual(b.read(),beforeB);
+ const changed={...beforeB,flows:beforeB.flows.map((f,i)=>i===0?{...f,trigger:{kind:'chat.keyword',reference:'portable graph'}}:f)};
+ // Silent local replacement, not only an input notification, invalidates the
+ // exact preview. A fresh preview reports the target-keyword collision.
+ await b.set('draft',JSON.stringify(changed));await b.$('tenant-import-apply').fire('click');
+ assert.deepEqual(b.read(),changed);assert.match(b.$('tenant-import-summary').textContent,/változott/);await b.$('tenant-import-preview').fire('click');
+ assert.match(b.$('tenant-import-summary').textContent,/0 átvihető.*1 kihagyva/);assert.equal(b.$('tenant-import-apply').disabled,true);
+ await b.set('draft',JSON.stringify(beforeB),'input');await b.$('tenant-import-preview').fire('click');await b.$('tenant-import-apply').fire('click');
+ assert.deepEqual(b.read().flows,[...beforeB.flows,expected]);assert.deepEqual(b.s.requests,['status']);assert.deepEqual(a.s.requests,['status']);
+ await b.$('save').fire('click');assert.equal(b.s.revision,2);assert.equal(a.s.revision,1);assert.deepEqual(a.s.draft,beforeA);
+ assert.equal(b.s.draft.flows.at(-1).enabled,false);assert.deepEqual(b.s.draft.flows.at(-1).nodes,row.nodes);assert.deepEqual(b.s.draft.flows.at(-1).edges,row.edges);
+ await b.$('tenant-portable-export').fire('click');b.s.denied=true;await b.$('reload').fire('click');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-portable-download').disabled,true);
 });

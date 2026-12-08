@@ -332,6 +332,8 @@ EXACT_SOURCES['INT-011'] += ['src/core/chatbot-private-activity-timeline.ts','sr
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/chatbot-command-arguments.test.js','tests/browser/chatbot-command-arguments.test.js']
 EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-community-authoring.ts','public/admin-chatbot-community.js']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-community-authoring.test.mjs','tests/browser/chatbot-community-authoring.test.js','tests/twitch-native-eventsub-correlation-worker.test.mjs','tests/twitch-tenant-suspicious-status.test.mjs']
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-community-lifecycle.ts','src/core/twitch-managed-bot-moderation-delete.ts','src/core/twitch-managed-bot-moderation-delete-policy.ts']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-community-lifecycle.test.mjs','tests/twitch-tenant-account-catalog.test.mjs','tests/twitch-managed-bot-moderation-delete.test.mjs','tests/twitch-managed-bot-moderation-delete-worker.test.mjs']
 
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.

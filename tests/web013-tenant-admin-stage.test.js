@@ -1179,3 +1179,64 @@ test('community draft target discovery and suspicious status exact tenant stage 
  assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,'POST',false,q),false);
  for(const method of ['PUT','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(tw,'site-a',sus,method,false,q),false,method);
 });
+
+test('expanded catalog, account mutation and staged community lifecycle exact Worker admission',()=>{
+ const botFlags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY','TWITCH_MANAGED_BOT_SCHEMA_READY'];
+ const bot=Object.fromEntries(botFlags.map(f=>[f,'enabled'])),life='/api/admin/chatbot/community-queue-lifecycle';
+ for(const method of ['GET','POST']){assert.equal(tenantAdministrationAllowed(bot,'site-a',life,method),true);for(const f of botFlags)assert.equal(tenantAdministrationAllowed({...bot,[f]:'disabled'},'site-a',life,method),false);}
+ for(const method of ['PUT','DELETE','PATCH','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(bot,'site-a',life,method),false);
+ assert.equal(tenantAdministrationAllowed(bot,'site-a',life,'GET',false,new URLSearchParams('siteId=site-b')),false);
+ const flags=[...botFlags.slice(0,3),'TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY'];
+ const env=Object.fromEntries(flags.map(f=>[f,'enabled'])),base='/api/integrations/twitch/',allowed=(route,method,q='',config=env)=>tenantAdministrationAllowed(config,'site-a',base+route,method,false,new URLSearchParams(q));
+ const valid=['kind=chat-color','kind=channel-teams','kind=own-profile','kind=top-games','kind=top-games&after=cursor','kind=emote-sets&query=123_abc','kind=games&query=12','kind=team&query=42','kind=check-subscription&query=42','kind=search-channels&query=hello','kind=search-channels&query=hello&after=page'];
+ for(const q of valid){assert.equal(allowed('catalog-read','GET',q),true,q);assert.equal(allowed('catalog-read','POST',q),false,q);assert.equal(allowed('catalog-read','GET',q,{...env,TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'disabled'}),false,q);}
+ for(const q of ['kind=chat-color&query=42','kind=channel-teams&after=cursor','kind=games','kind=games&query=game','kind=games&query=42&siteId=site-b','kind=games&query=42&query=41','kind=check-subscription&query=42&after=x','kind=emote-sets&query=a%20b','kind=top-games&after=','kind=search-channels&query=%20hello','kind=search-channels&query=a','kind=search-channels&query=abc&after=x&after=y','kind=own-profile&broadcaster_id=502'])assert.equal(allowed('catalog-read','GET',q),false,q);
+ assert.equal(allowed('account-update','POST'),true);
+ for(const f of flags)assert.equal(allowed('account-update','POST','',{...env,[f]:'disabled'}),false,f);
+ for(const method of ['GET','PATCH','PUT','DELETE','HEAD','OPTIONS'])assert.equal(allowed('account-update',method),false);
+ assert.equal(allowed('account-update','POST','siteId=site-b'),false);
+});
+
+test('suspicious status reaches exact full Worker dispatcher on two tenants and never authorizes foreign role or target',async t=>{
+ const {env,fetch,db}=await fixture(t),path='/api/integrations/twitch/suspicious-status',read=path+'?kind=target&query=friend';
+ const flags=['TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY','TWITCH_TENANT_MANAGEMENT_WRITE_READY','TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY'];
+ for(const f of flags)env[f]='enabled';
+ db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
+ Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
+ const now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString(),scope='moderator:manage:suspicious_users';
+ for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502']]){
+  const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
+  db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify([scope]),expiry,now);
+ }
+ const original=globalThis.fetch,effects=[],calls=[];let revoke=false;
+ globalThis.fetch=async (target,init={})=>{
+  const u=new URL(String(target)),id=init.headers.Authorization.slice('Bearer token-'.length),method=init.method;assert.ok(['501','502'].includes(id));assert.equal(u.origin,'https://api.twitch.tv');assert.equal(init.redirect,'manual');calls.push([id,u.pathname,method]);
+  if(u.pathname==='/helix/users'){assert.equal(method,'GET');assert.deepEqual(Object.fromEntries(u.searchParams),{login:'friend'});if(revoke)db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");return Response.json({data:[{id:'900',login:'friend',display_name:'Friend seen by '+id,broadcaster_type:'affiliate',created_at:now,profile_image_url:'https://static-cdn.jtvnw.net/jtv_user_pictures/friend.png',email:'PRIVATE-EMAIL'}]});}
+  if(u.pathname==='/helix/shared_chat/session'){assert.equal(method,'GET');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});return Response.json({data:[]});}
+  assert.equal(u.pathname,'/helix/moderation/suspicious_users');assert.equal(method,'POST');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id});assert.deepEqual(JSON.parse(init.body),{user_id:'900',status:'ACTIVE_MONITORING'});effects.push(id);
+  return Response.json({data:[{broadcaster_id:id,moderator_id:id,user_id:'900',status:'ACTIVE_MONITORING',types:['PRIVATE-SUSPICION']}]});
+ };t.after(()=>globalThis.fetch=original);
+ const payload=id=>({confirmed:true,expectedBroadcasterId:id,action:'suspicious-status',targetLogin:'friend',targetUserId:'900',status:'ACTIVE_MONITORING'});
+ for(const [host,user,id] of [[a,'alice','501'],[b,'bob','502']]){
+  assert.deepEqual(await data(await fetch(host,read,user)),{id:'900',login:'friend',name:'Friend seen by '+id});
+  assert.deepEqual(await data(await fetch(host,path,user,'POST',payload(id))),{status:'ACTIVE_MONITORING'});
+ }
+ assert.deepEqual(effects,['501','502']);const n=calls.length;
+ assert.equal((await fetch(a,path,'alice','POST',payload('502'))).status,409);
+ assert.equal((await fetch(a,read,'bob')).status,401);assert.equal((await fetch(a,read,'reader')).status,403);
+ assert.equal((await fetch(a,read+'&siteId=site-b','alice')).status,403);assert.equal(calls.length,n);
+ revoke=true;assert.equal((await fetch(a,path,'alice','POST',payload('501'))).status,403);assert.deepEqual(effects,['501','502']);
+ assert.equal(db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,2);
+});
+
+test('community lifecycle disabled is a neutral exact scoped read and cannot mutate through the Worker',async t=>{
+ const {env,fetch,db}=await fixture(t),route='/api/admin/chatbot/community-queue-lifecycle';
+ env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='enabled';env.TWITCH_MANAGED_BOT_SCHEMA_READY='enabled';
+ for(const [host,user] of [[a,'alice'],[b,'bob']]){
+  const projection=await data(await fetch(host,route,user));assert.equal(projection.code,'disabled');assert.equal(projection.target,null);
+  const r=await fetch(host,route,user,'POST',{action:'next',confirmed:true,channelId:'100',roundId:'same',bindingVersion:'a'.repeat(64)});assert.equal(r.status,409,await r.text());
+ }
+ assert.equal((await fetch(a,route,'bob')).status,401);assert.equal((await fetch(a,route,'reader')).status,403);
+ assert.equal((await fetch(a,route+'?siteId=site-b','alice')).status,403);assert.equal((await fetch(a,route,'alice','POST',{},{Origin:b})).status,403);
+ assert.equal(db.prepare('SELECT count(*) n FROM audit_log').get().n,0);
+});

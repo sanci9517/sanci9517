@@ -289,3 +289,21 @@ test('INT-011 mutation activation separately blocked with only read queue flag e
  assert.ok(result.issues.some(x=>x.id==='queue-leave'&&x.reasons.includes('community_queue_not_ready')));
  assert.deepEqual(sends,[]);assert.deepEqual(unexpected,[]);
 });
+
+test('INT-011 own administrative community lifecycle exact bundled Worker + D1, confirmed local transitions preserve other participants and tenant',{skip:!bundle,timeout:60000},async t=>{
+ const outbound=[];const mf=worker(async request=>{outbound.push([request.method,new URL(request.url).pathname]);return new Response('No provider access permitted',{status:500});},{TWITCH_MANAGED_BOT_COMMUNITY_LIFECYCLE_READY:'enabled'});t.after(()=>mf.dispose());
+ const db=await mf.getD1Database('DB');await seed(db);const [a,b]=tenants;
+ // Twitch login format; two tenants intentionally have the same head login and
+ // same participant ID, but only the exact site + round may be modified.
+ await db.prepare("UPDATE community_entries SET login='same_login' WHERE participant_id='300'").run();await db.prepare("UPDATE community_entries SET login='next_a' WHERE participant_id='301'").run();
+ const read=async tenant=>(await responseJson(await mf.dispatchFetch(tenant.origin+'/api/admin/chatbot/community-queue-lifecycle',{headers:{Cookie:'sanci9517_session='+tenant.token},redirect:'manual'}))).data;
+ const body=(target,action)=>({action,confirmed:true,channelId:target.channelId,roundId:target.roundId,bindingVersion:target.bindingVersion});
+ const mutate=(tenant,target,action,options)=>admin(mf,tenant,'community-queue-lifecycle',body(target,action),options);
+ const a0=(await read(a)).target,b0=(await read(b)).target;assert.equal(a0.roundId,'round-a');assert.equal(b0.roundId,'round-b');assert.notEqual(a0.bindingVersion,b0.bindingVersion);assert.equal(a0.nextLogin,'next_a');assert.equal(b0.nextLogin,'same_login');assert.equal(a0.waitingCount,2);
+ const beforeB=await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b' ORDER BY participant_id");
+ await responseJson(await mutate(a,b0,'next'),409);await responseJson(await mutate(a,a0,'next',{headerOrigin:b.origin}),400);await responseJson(await mutate(a,a0,'next'),200);await responseJson(await mutate(a,a0,'next'),409);
+ const a1=(await read(a)).target;assert.equal(a1.nextLogin,'same_login');assert.equal(a1.calledCount,1);assert.equal(a1.waitingCount,1);await responseJson(await mutate(a,a1,'pause'));const closed=(await read(a)).target;assert.equal(closed.state,'closed');assert.ok(closed.actions.resume);
+ const aEntries=await rows(db,"SELECT * FROM community_entries WHERE round_id='round-a' ORDER BY participant_id");await responseJson(await mutate(a,closed,'resume'));assert.deepEqual(await rows(db,"SELECT * FROM community_entries WHERE round_id='round-a' ORDER BY participant_id"),aEntries);assert.deepEqual(await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b' ORDER BY participant_id"),beforeB);
+ const b1=(await read(b)).target;await db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext='changed' WHERE site_id=?").bind(b.site).run();await responseJson(await mutate(b,b1,'next'),409);assert.deepEqual(await rows(db,"SELECT * FROM community_entries WHERE round_id='round-b' ORDER BY participant_id"),beforeB);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-b'").bind(b.site).run();assert.ok([401,403].includes((await mutate(b,b1,'next')).status));assert.deepEqual(outbound,[]);
+});

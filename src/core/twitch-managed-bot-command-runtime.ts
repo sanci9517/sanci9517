@@ -13,6 +13,7 @@ import {listChatbotPublicRewards} from "./chatbot-rewards";
 import {managedViewerRewardsReady,managedViewerRewardFlag,MANAGED_VIEWER_REWARD_COMMANDS,MANAGED_VIEWER_REWARD_GLOBAL_COOLDOWN,MANAGED_VIEWER_REWARD_USER_COOLDOWN} from "./twitch-managed-bot-viewer-rewards-capability";
 import {reserveManagedViewerReward} from "./twitch-managed-bot-viewer-rewards";
 import {observeManagedModeration} from "./twitch-managed-bot-moderation-observer";
+import {prepareManagedModerationDelete} from "./twitch-managed-bot-moderation-delete";
 import {recordManagedTimerActivity} from "./twitch-managed-bot-timer-store.ts";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import type { Env } from "../types/env.ts";
@@ -87,6 +88,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const config=compiled.config;
   if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
   if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
+  // The explicitly opted-in reviewed delete release matches before any other
+  // event-side writes or rewards. A reserved occurrence returns the same
+  // post-ACK waitUntil shape as a managed chat command; never dispatch inline.
+  if(active.moderation?.mode==="enforce"){
+    try{const moderated=await prepareManagedModerationDelete(env,active,event,deliveryId,actualNow);if(moderated)return moderated;}catch{return blocked("storage_unavailable");}
+  }
   if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled"){
     try{await recordManagedTimerActivity(env,active,event,deliveryId,actualNow());}catch{/* Activity observation must never block command handling. */}
   }

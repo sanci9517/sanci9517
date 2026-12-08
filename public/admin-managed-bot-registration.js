@@ -468,6 +468,15 @@
   actions.append(refresh,activate,pause,command);
   const info=make("p","A mentett szöveges időzítők külön engedélyezhetők: mindig, csak élő adásban vagy csak offline, illetve kiválasztott Twitch-kategóriában. Az aktuális játék ({{stream.game}}) és az adáshossz ({{stream.uptime}}, {{stream.uptime_human}}) friss, ellenőrzött élő adatból tölthető ki. Bizonytalan adatnál az adott időpont kimarad, utólag nem kerül sorra. Offline állapothoz friss, aláírt Twitch-esemény is szükséges. A rotáció parancshivatkozásként is használhat engedélyezett, mindenkinek elérhető, pont- és várakozási idő nélküli, normál chatválaszt adó parancsot, ha annak adásfeltétele is teljesül. Csak a fenti adásváltozók használhatók. A chataktivitási feltételhez külön szolgáltatási kapu szükséges; a közös bot az adott site hitelesített, korlátozott mintájából UTC-naponta legfeljebb 2000 megfigyelt üzenetet számol, így mindkét küszöb legfeljebb 2000 lehet. Ez nem teljes Twitch-forgalom vagy nézési idő. Egyéb változók és műveletek még nem támogatottak. A közös bot parancsmódjának szüneteltetése vagy új kiadása leállítja a korábbi időzítőkiadást is. Az időzítők szüneteltetése nem állítja le a parancsokat. Az elküldés alatt álló üzenet már nem vonható vissza.","note");
   panel.append(heading,info,status,snapshot,note,actions,list);host.prepend(panel);
+  // This health shortcut shares the timer panel's single local state and
+  // confirmed action. It never polls, activates, or pauses the parent command.
+  const emergency=make("section","","bot-panel");emergency.id="managed-timer-emergency-control";emergency.setAttribute("aria-labelledby","managed-timer-emergency-title");
+  const emergencyHeading=make("h2","Közös bot · csak időzítők vészszünete");emergencyHeading.id="managed-timer-emergency-title";
+  const emergencyStatus=make("p");emergencyStatus.id="managed-timer-emergency-status";emergencyStatus.setAttribute("role","status");emergencyStatus.setAttribute("aria-live","polite");
+  const emergencyActions=make("div","","bot-actions"),emergencyRefresh=make("button","Időzítőállapot helyi lekérése"),emergencyPause=make("button","Csak az időzítők szüneteltetése","danger");
+  emergencyRefresh.type=emergencyPause.type="button";emergencyRefresh.id="managed-timer-emergency-refresh";emergencyPause.id="managed-timer-emergency-pause";
+  emergencyActions.append(emergencyRefresh,emergencyPause);emergency.append(emergencyHeading,make("p","Kizárólag az aktuális munkaterület közös időzítőkiadását állítja le; a parancsok és más munkaterületek nem változnak. A már elküldés alatt álló kérés nem vonható vissza.","note"),emergencyStatus,emergencyActions);
+  document.getElementById("bot-health-panel")?.append(emergency);
   const overview=document.getElementById("managed-command-runtime-panel");
   if(overview){const a=make("a","Közös bot időzítők","action");a.href="#managed-timer-runtime-panel";a.addEventListener("click",()=>document.getElementById("bot-timers-tab")?.click());overview.append(a);}
   const messages={
@@ -498,8 +507,8 @@
     const dirty=document.getElementById("draft-indicator")?.dataset.dirty==="true",saving=document.getElementById("save")?.disabled===true;
     const mismatch=current&&localRevision!==current.draftRevision;
     activate.disabled=busy||recoveryBusy||recoveryRequired||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
-    pause.disabled=busy||!current||current.paused!==false||!integer(current.timerActivationVersion,1);
-    refresh.disabled=busy;
+    pause.disabled=busy||!current||current.paused!==false||!integer(current.timerActivationVersion,1)||!integer(current.activeRevision,1);
+    refresh.disabled=busy;emergencyPause.disabled=pause.disabled;emergencyRefresh.disabled=refresh.disabled;emergencyStatus.textContent=status.textContent;
     note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":dirty?"Mentetlen helyi változtatások vannak. Aktiválás előtt mentsd a piszkozatot.":stale||mismatch?"A kiadás változott. Ellenőrizd újra az időzítőállapotot.":current&&!current.canActivate&&Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"";
   }
   function render(data){
@@ -512,12 +521,17 @@
       if(!item||typeof item.id!=="string"||! /^[A-Za-z0-9_.:-]{1,64}$/.test(item.id))continue;
       const card=make("div","","bot-card");card.append(make("strong",item.id),make("p","Következő tervezett időpont: "+format(item.nextDueAt)),make("p","Utolsó feldolgozás: "+format(item.lastProcessedAt)),make("p","Utolsó visszaigazolt küldés: "+format(item.lastSuccessAt)),make("p","Eredmény: "+(Object.hasOwn(results,item.lastResult)?results[item.lastResult]:"—")));const activityReasons={"activity-unavailable":"A chataktivitási minta nem elérhető.","insufficient-messages":"Kevés megfigyelt chatüzenet az aktivitási ablakban.","insufficient-contributors":"Kevés külön résztvevő a megfigyelt aktivitási ablakban."};if(Object.hasOwn(activityReasons,item.lastReason))card.append(make("p",activityReasons[item.lastReason],"note"));list.append(card);
     }
-    snapshot.textContent="Mentett kiadás: "+(data.draftRevision||"nincs")+" · Parancsmód verzió: "+(data.commandActivationVersion||"nincs")+" · Időzítőkiadás: "+(data.activeRevision??"nincs")+" · Időzítők: "+data.timerCount+" · "+(data.paused?"szünetel":data.active?"helyileg engedélyezve":"küldés blokkolva");
-    status.textContent=Object.hasOwn(messages,data.code)?messages[data.code]:data.active?messages.active:data.paused?messages.paused:"Az időzítőkiadás jelenleg nem elérhető.";
+    const unknown=data.code==="storage_unavailable"||data.eligibilityCode==="storage_unavailable";
+    snapshot.textContent="Mentett kiadás: "+(data.draftRevision||(unknown?"nem igazolt":"nincs"))+" · Parancsmód verzió: "+(data.commandActivationVersion||(unknown?"nem igazolt":"nincs"))+" · Időzítőkiadás: "+(data.activeRevision??(unknown?"nem igazolt":"nincs"))+" · Időzítők: "+(unknown?"nem igazolt":data.timerCount)+" · "+(data.paused?(integer(data.timerActivationVersion,1)?"szünetel":unknown?"helyi állapot nem igazolt":"szünetel"):data.active?"helyileg engedélyezve":"küldés blokkolva");
+    status.textContent=data.code==="storage_unavailable"&&data.paused===false&&integer(data.timerActivationVersion,1)&&integer(data.activeRevision,1)
+      ?"Az időzítők teljes készültsége nem igazolható. A tárolt helyi kiadás verziója ellenőrizhető; a vészszünet elérhető."
+      :unknown&&data.paused===true&&integer(data.timerActivationVersion,1)&&integer(data.activeRevision,1)
+      ?"Az időzítők szünetelnek. Az új aktiválás feltételei nem igazolhatók; frissítsd az állapotot."
+      :Object.hasOwn(messages,data.code)?messages[data.code]:data.active?messages.active:data.paused?messages.paused:"Az időzítőkiadás jelenleg nem elérhető.";
     update();
   }
   async function load(){
-    if(busy)return;busy=true;const observed=epoch;update();
+    if(busy)return;busy=true;const observed=epoch;status.textContent="Helyi időzítőállapot lekérése…";update();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
       if(!response.ok){current=null;list.replaceChildren();snapshot.textContent="";status.textContent=response.status===404?"A közös időzítők éles futtatása még nincs engedélyezve.":messages.storage_unavailable;return;}
@@ -527,12 +541,13 @@
   }
   async function post(action){
     if(busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
-    if(!window.confirm(action==="activate"?"Engedélyezed a mentett időzítők éles küldését a közös bot számára?":"Szünetelteted a közös bot időzítőit? A parancsok működése nem változik."))return;
+    if(!window.confirm(action==="activate"?"Engedélyezed a mentett időzítők éles küldését a közös bot számára?":"Szünetelteted az aktuális munkaterület közös botjának időzítőit? A parancsok működése nem változik. A már elküldés alatt álló kérés nem vonható vissza."))return;
     const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedCommandActivationVersion:current.commandActivationVersion,expectedTimerActivationVersion:current.timerActivationVersion}:{confirm:true,action,expectedTimerActivationVersion:current.timerActivationVersion};
-    busy=true;const observed=epoch;update();status.textContent="Az állapot biztonságos módosítása…";
+    busy=true;const observed=epoch;status.textContent="Az állapot biztonságos módosítása…";update();
     try{
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      render(await response.json());if(observed!==epoch)stale=true;
+      const data=await response.json();if(!response.ok&&["active","activated","paused"].includes(data?.code))throw Error("invalid");
+      render(data);if(observed!==epoch)stale=true;
     }catch{current=null;list.replaceChildren();snapshot.textContent="";status.textContent="A művelet eredménye nem igazolt. Ellenőrizd az állapotot, ne ismételd meg automatikusan.";}
     finally{busy=false;update();}
   }
@@ -550,5 +565,5 @@
   if(typeof revision!=="undefined"&&typeof loaded!=="undefined"&&loaded&&integer(revision))localRevision=revision;
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});
-  refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));command.addEventListener("click",()=>document.getElementById("bot-overview-tab")?.click());update();
+  refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));command.addEventListener("click",()=>document.getElementById("bot-overview-tab")?.click());emergencyPause.addEventListener("click",()=>post("pause"));emergencyRefresh.addEventListener("click",load);update();
 })();

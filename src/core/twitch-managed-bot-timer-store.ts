@@ -56,6 +56,18 @@ async function adminStillAllowed(env:TimerEnv,siteId:string,actor:ManagedTimerAc
 const activeSite=(db:DB,siteId:string)=>db.prepare("SELECT id FROM sites WHERE id=? AND status='active'").bind(siteId).first<{id:string}>();
 const draftRead=(db:DB,siteId:string)=>db.prepare("SELECT draft_revision AS draftRevision,draft_json AS draftJson FROM chatbot_configs WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=chatbot_configs.site_id AND status='active')").bind(siteId).first<DraftRow>();
 const rawRead=(db:DB,siteId:string)=>db.prepare("SELECT "+COLS+" FROM twitch_managed_chatbot_timer_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=twitch_managed_chatbot_timer_activations.site_id AND status='active')").bind(siteId).first<TimerRow>();
+// Local emergency control does not depend on timer text/config, the parent
+// command proof, receipt diagnostics, or Twitch. Validate the minimal tuple
+// from the active site before exposing a version capable of being paused.
+type TimerControlRow=Pick<TimerRow,"siteId"|"commandActivationVersion"|"timerActivationVersion"|"draftRevision"|"paused"|"updatedAtMs">;
+async function rawControlRead(db:DB,siteId:string):Promise<TimerControlRow|null>{
+ const row=await db.prepare("SELECT site_id AS siteId,command_activation_version AS commandActivationVersion,timer_activation_version AS timerActivationVersion,draft_revision AS draftRevision,paused,updated_at_ms AS updatedAtMs FROM twitch_managed_chatbot_timer_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=twitch_managed_chatbot_timer_activations.site_id AND status='active')").bind(siteId).first<TimerControlRow>();
+ if(row&&(row.siteId!==siteId||!version(row.commandActivationVersion)||!version(row.timerActivationVersion)||!version(row.draftRevision)||(row.paused!==0&&row.paused!==1)||!clock(row.updatedAtMs)))throw Error("INVALID_MANAGED_TIMER_CONTROL_ROW");
+ return row;
+}
+function sameControl(a:TimerControlRow|null,b:TimerControlRow|null):boolean{
+ return a===null||b===null?a===b:a.siteId===b.siteId&&a.commandActivationVersion===b.commandActivationVersion&&a.timerActivationVersion===b.timerActivationVersion&&a.draftRevision===b.draftRevision&&a.paused===b.paused&&a.updatedAtMs===b.updatedAtMs;
+}
 const matchesEnv=(env:TimerEnv,a:ManagedCommandActivation)=>a.registration.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&a.registration.clientId===env.TWITCH_CLIENT_ID&&a.registration.botUserId===env.TWITCH_MANAGED_BOT_USER_ID;
 const bound=(t:TimerRow,a:ManagedCommandActivation,now:number)=>t.paused===0&&t.siteId===a.registration.siteId&&t.attemptId===a.registration.attemptId&&t.channelUserId===a.registration.channelUserId&&t.commandActivationVersion===a.activationVersion&&t.draftRevision===a.draftRevision&&t.activatedAtMs>=a.activatedAtMs&&t.activatedAtMs<=now&&t.activatedAtMs===t.updatedAtMs&&version(t.timerActivationVersion);
 function decode(t:TimerRow,config:ChatbotConfig,env:TimerEnv):ChatbotTimer[]|null{
@@ -92,15 +104,21 @@ async function states(db:DB,t:TimerRow,projection:"base"|"diagnostics"|"fairness
 }
 export type ManagedTimerStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;timerActivationVersion:number;commandActivationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string;timerCount:number;
  timers:readonly Readonly<{id:string;nextDueAt:number|null;lastProcessedAt:number|null;lastSuccessAt:number|null;lastResult:string|null;lastReason:string|null}>[]}>;
-const status=(code:string,d:DraftRow|null=null,t:TimerRow|null=null,commandVersion=0,active=false,canActivate=false,eligibilityCode=code,timerCount=0,timers:ManagedTimerStatus["timers"]=[]):ManagedTimerStatus=>freeze({code,status:active?"active":t?.paused===1?"paused":"unavailable",active,paused:t?.paused!==0,timerActivationVersion:t?.timerActivationVersion??0,commandActivationVersion:commandVersion,draftRevision:d?.draftRevision??0,activeRevision:t?.draftRevision??null,canActivate,eligibilityCode,timerCount,timers});
+const status=(code:string,d:DraftRow|null=null,t:TimerControlRow|null=null,commandVersion=0,active=false,canActivate=false,eligibilityCode=code,timerCount=0,timers:ManagedTimerStatus["timers"]=[]):ManagedTimerStatus=>freeze({code,status:active?"active":t?.paused===1?"paused":"unavailable",active,paused:t?.paused!==0,timerActivationVersion:t?.timerActivationVersion??0,commandActivationVersion:commandVersion,draftRevision:d?.draftRevision??0,activeRevision:t?.draftRevision??null,canActivate,eligibilityCode,timerCount,timers});
 export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date.now()):Promise<ManagedTimerStatus>{
  if(!managedTenantRuntimeAllowed(env,siteId)||!clock(now))return status("invalid");
+ let d:DraftRow|null=null,control:TimerControlRow|null=null;
  try{
   if(!await activeSite(env.DB,siteId))return status("invalid");
-  const d=await draftRead(env.DB,siteId);
+  if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled")control=await rawControlRead(env.DB,siteId);
+  d=await draftRead(env.DB,siteId);
   if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY!=="enabled")return status("disabled",d);
-  const t=await rawRead(env.DB,siteId),ready=gate(env);
-  if(ready!=="ready")return status(ready,d,t);
+  const ready=gate(env);
+  if(ready!=="ready")return status(ready,d,control);
+  const t=await rawRead(env.DB,siteId);
+  // The detailed row must belong to the same exact local control tuple.
+  // A concurrent release change can be refreshed, never called active here.
+  if(!sameControl(control,t))return status("revision_conflict",d);
   const a=await readManagedCommandActivation(env.DB,siteId,now);
   const valid=a&&matchesEnv(env,a)?a:null,c=candidate(d,valid,env);
   const timers=t&&valid?decode(t,valid.config,env):null;
@@ -112,7 +130,9 @@ export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date
   }):[];
   const code=active?"active":t?.paused===1?(eligible?"paused":c.code):t?"connection_changed":eligible?"not_activated":c.code;
   return status(code,d,t,a?.activationVersion??0,active,canActivate,active&&!canActivate?"already_active":c.code,active?timers!.length:c.timers.length,items);
- }catch{return status("storage_unavailable");}
+ // Correlation/config/receipt diagnostics are optional for durable control.
+ // Do not turn known unpaused storage into a fake paused/no-version status.
+ }catch{return status("storage_unavailable",d,control);}
 }
 export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedDraftRevision:number,expectedCommandActivationVersion:number,expectedTimerActivationVersion:number,now=Date.now(),actor?:ManagedTimerActor):Promise<ManagedTimerStatus>{
  if(!managedTenantRuntimeAllowed(env,siteId)||!clock(now)||!version(expectedDraftRevision)||!version(expectedCommandActivationVersion)||!version(expectedTimerActivationVersion,0))return status("invalid");
@@ -161,18 +181,26 @@ export async function pauseManagedTimers(env:TimerEnv,siteId:string,expectedTime
  try{
   if(!await activeSite(env.DB,siteId))return status("invalid");
   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
-  const d=await draftRead(env.DB,siteId),t=await rawRead(env.DB,siteId);
-  if(!t||t.timerActivationVersion!==expectedTimerActivationVersion||now<t.updatedAtMs)return status("revision_conflict",d,t);
-  if(t.paused===1){
-   const read=await readManagedTimerStatus(env,siteId,actualNow());
-   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
-   return read.paused&&read.timerActivationVersion===expectedTimerActivationVersion?freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
+  const t=await rawControlRead(env.DB,siteId);
+  if(!t||t.timerActivationVersion!==expectedTimerActivationVersion||now<t.updatedAtMs)return status("revision_conflict",null,t);
+  const pausedVersion=t.paused===1?expectedTimerActivationVersion:expectedTimerActivationVersion+1;
+  if(t.paused===0){
+   const authorization=adminFence(env,siteId,actor,actualNow());
+   const result=await env.DB.prepare(`UPDATE twitch_managed_chatbot_timer_activations SET paused=1,timer_activation_version=timer_activation_version+1,updated_at_ms=? WHERE site_id=? AND timer_activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_timer_activations.site_id AND status='active') AND ${authorization.sql}`).bind(now,siteId,expectedTimerActivationVersion,t.updatedAtMs,...authorization.values).run();
+   // D1 changes can include the activation trigger's timer-state cleanup.
+   // The primary-key CAS and exact post-read, not total changes, prove the row.
+   if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",null,await rawControlRead(env.DB,siteId)):status("authorization_changed");
   }
-  const authorization=adminFence(env,siteId,actor,actualNow());
-  const result=await env.DB.prepare(`UPDATE twitch_managed_chatbot_timer_activations SET paused=1,timer_activation_version=timer_activation_version+1,updated_at_ms=? WHERE site_id=? AND timer_activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_timer_activations.site_id AND status='active') AND ${authorization.sql}`).bind(now,siteId,expectedTimerActivationVersion,t.updatedAtMs,...authorization.values).run();
-  if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
-  const read=await readManagedTimerStatus(env,siteId,now);
-  return read.paused&&read.timerActivationVersion===expectedTimerActivationVersion+1?freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
+  // Optional detailed projection must not undo an exact durable pause.
+  // Re-read that control tuple and the initiating actor after projection;
+  // an idempotent request must never claim a concurrently newer release.
+  const read=await readManagedTimerStatus(env,siteId,actualNow());
+  const persisted=await rawControlRead(env.DB,siteId);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
+  if(!sameControl({...t,paused:1,timerActivationVersion:pausedVersion,updatedAtMs:t.paused===1?t.updatedAtMs:now},persisted))return status("revision_conflict",null,persisted);
+  return read.paused&&read.timerActivationVersion===pausedVersion&&read.activeRevision===t.draftRevision
+   ?freeze({...read,code:"paused",status:"paused",active:false,paused:true})
+   :status("paused",null,persisted,0,false,false,"storage_unavailable");
  }catch{return status("storage_unavailable");}
 }
 

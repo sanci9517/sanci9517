@@ -4,6 +4,8 @@
  */
 import { encryptTwitchToken, decryptTwitchToken } from "./twitch-crypto.ts";
 import { verifyManagedBotProfileCredential,isManagedBotGrantProfile,managedBotGrantProfileScopes,type ManagedBotGrantProfile } from "./twitch-managed-bot-credentials.ts";
+import {verifyChatbotModeratorRole,dispatchVerifiedChatbotModeration,type ChatbotModerationProviderOutcome} from "./chatbot-moderation-dispatch";
+import {readTwitchSharedChatSession} from "./twitch-chat-actions";
 import type { ManagedBotCredentialBindings, ManagedBotCredentialCode } from "./twitch-managed-bot-credentials.ts";
 
 export type ManagedBotRenewalEnv = Omit<ManagedBotCredentialBindings,"TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN"> & {
@@ -171,6 +173,43 @@ export async function verifyStoredManagedBotGrant(env:ManagedBotRenewalEnv,store
   const stillCurrent=await checkCurrent();
   if(stillCurrent!=="current")return storedReport(stillCurrent==="unavailable"?"storage_unavailable":"grant_changed",true);
   return storedReport("verified",true,checkCurrent,Object.freeze({generation:String(row.generation),clientId:row.clientId,botUserId:row.botUserId,validatedAtMs:now,expiresAtMs:Math.min(row.expiresAt,row.nextValidationDueAt,live.expiresAt),botScopes:Object.freeze([...managedBotGrantProfileScopes(tokens.profile)])}));
+}
+/** No shared user token escapes this module. Only the exact single-message
+ * DELETE action is available to an independently authorized, reserved runtime
+ * occurrence. The caller must atomically CAS its receipt, release and actor
+ * with this exact sealed-row fence immediately before the sole request. */
+export async function dispatchStoredManagedBotSingleDelete(env:ManagedBotRenewalEnv,store:ReadOnlyGrantStore,input:Readonly<{
+ generation:string;clientId:string;botId:string;channelId:string;targetUserId:string;messageId:string;
+ beforeRead:(proof:Readonly<{sql:string;values:readonly unknown[]}>)=>Promise<boolean>;
+ claim:(proof:Readonly<{sql:string;values:readonly unknown[]}>)=>Promise<boolean>;
+ after:(proof:Readonly<{sql:string;values:readonly unknown[]}>,outcome:ChatbotModerationProviderOutcome)=>Promise<boolean>;
+ now:()=>number;
+}>):Promise<ChatbotModerationProviderOutcome|"dispatch_cancelled"|"dispatch_grant_unverified"|"role_missing"|"shared_chat_blocked">{
+ let dispatched=false;
+ try{
+  const c=config(env),now=input.now();if(!c||!clock(now)||input.clientId!==c.clientId||input.botId!==c.botId||!ID.test(input.channelId)||!ID.test(input.targetUserId)||input.channelId===input.botId||input.targetUserId===input.channelId||input.targetUserId===input.botId||!/^[A-Za-z0-9_-]{1,128}$/u.test(input.messageId))return "dispatch_cancelled";
+  const read=await readStored(c,store,now);if(read.code!=="verification_required")return "dispatch_grant_unverified";
+  const {row,tokens}=read.credential;if(tokens.profile!=="moderation"||String(row.generation)!==input.generation)return "dispatch_grant_unverified";
+  const proof=Object.freeze({sql:`EXISTS(SELECT 1 FROM twitch_managed_bot_operator_grant WHERE id=1 AND generation=? AND revision=? AND status='ready' AND client_id=? AND bot_user_id=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?)`,values:Object.freeze([row.generation,row.revision,row.clientId,row.botUserId,row.verifiedAt,row.expiresAt,row.nextValidationDueAt,row.ciphertext,row.iv])});
+  const stillFresh=()=>clock(input.now())&&input.now()>=now&&input.now()-now<=15_000&&freshStoredRow(row,input.now())&&env.TWITCH_CLIENT_ID===c.clientId&&env.TWITCH_MANAGED_BOT_USER_ID===c.botId&&env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY===c.key;
+  const allowed=async()=>stillFresh()&&await input.beforeRead(proof)&&stillFresh();
+  if(!await allowed())return "dispatch_cancelled";
+  const live=await verifyManagedBotProfileCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},"moderation",fetch,now);
+  if(live.code!=="verified"||live.expiresAt===null||live.expiresAt<=input.now()+60000)return "dispatch_grant_unverified";
+  const context={clientId:c.clientId,accessToken:tokens.accessToken,botId:c.botId,channelId:input.channelId};
+  const role=await verifyChatbotModeratorRole(context,allowed);
+  if(role!=="verified")return role==="role_missing"?"role_missing":"dispatch_grant_unverified";
+  if(!await allowed())return "dispatch_cancelled";
+  const shared=await readTwitchSharedChatSession({...context,broadcasterId:input.channelId,beforeProviderRead:async()=>{if(!await allowed())throw Error("FENCE_CHANGED");}});
+  if(shared)return "shared_chat_blocked";
+  if(!stillFresh()||!await input.claim(proof)||!stillFresh())return "dispatch_cancelled";
+  // Deliberately no OAuth refresh/retry, WARN, timeout, ban or empty message
+  // ID. The provider adapter issues only one exact DELETE and returns fixed
+  // outcomes. A lost persistence or authority proof is uncertain.
+  dispatched=true;
+  const outcome=await dispatchVerifiedChatbotModeration({...context,messageId:input.messageId,targetUserId:input.targetUserId,action:{kind:"delete"}});
+  return stillFresh()&&await input.after(proof,outcome)?outcome:"provider_uncertain";
+ }catch{return dispatched?"provider_uncertain":"dispatch_cancelled";}
 }
 // Durable ready-row candidates must come from this module's independent
 // validation/seal path, not caller-fabricated ciphertext. Legacy revision

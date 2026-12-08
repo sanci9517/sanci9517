@@ -53,8 +53,8 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
   // Authorization failures from the core carry only a neutral status. Other
   // results may contain revisions, timer IDs or draft issues; never disclose
   // them if the initiating session or tenant role changed during the action.
-  if(result.code!=="authorization_changed"&&!await managedLifecycleReadAllowed(env,siteId,proof))return Response.json({code:"authorization_changed"},{status:403,headers});
+  if(result.code==="authorization_changed"||!await managedLifecycleReadAllowed(env,siteId,proof))return Response.json({code:"authorization_changed"},{status:403,headers});
   const success=action.action==="activate"?result.active:result.code==="paused";
-  return Response.json(result,{status:success?200:result.code==="authorization_changed"?403:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
+  return Response.json(result,{status:success?200:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
  }catch{return reject(503);}
 }

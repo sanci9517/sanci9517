@@ -46,6 +46,7 @@ import { validateDueTwitchChannelConnections } from "./core/twitch-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,chatbotProviderEventsWebhook,purgeChatbotProviderEventReceipts} from "./core/chatbot-provider-events";
 import {adminTwitchAutoModReviewRoute,twitchAutoModReviewWebhookRoute,purgeTwitchAutoModReview} from "./routes/integrations/twitch-automod-review";
+import {TWITCH_EXTRA_ROUTES} from "./routes/integrations/twitch-extra";
 import { adminChatbotRoute } from "./routes/admin/chatbot";
 import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-sync";
 import { adminCommunityRoute, communityAdminAccess, communityEnabled, publicCommunityRoute } from "./routes/admin/community-participation";
@@ -217,8 +218,11 @@ export default {
     }
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env, siteId);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env, siteId);
-    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|disconnect-reconcile|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub|chat-actions|chat-delete|pinned-chat-actions|shoutout|raid|moderation-extra|automod-check|discovery|account-tools|account-read|catalog-read|moderated-channels|guest-star|channel-policy|channel-policy-update|user-extras|audience|content-library|community-insights|developer-analytics)$/);
-    if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2],siteId);
+    // Keep the extra-action inventory single-source: route additions still
+    // require exact tenant admission and action-specific auth in socialProviderRoute.
+    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/([a-z-]+)$/);
+    if (integrationRoute && (/^(?:connect|callback|connection|validation|disconnect|disconnect-reconcile|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub)$/.test(integrationRoute[2]) ||
+        (TWITCH_EXTRA_ROUTES as readonly string[]).includes(integrationRoute[2]))) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2],siteId);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
     if (pathname === "/admin/login") {

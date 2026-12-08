@@ -357,29 +357,50 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   return { items, nextCursor };
 }
 
-/** Exact, read-only tenant catalog (no caller-supplied user, channel or locale).
- * The broad discovery dispatcher and public target search remain separate. */
+/** Exact, read-only tenant catalog. Actor identity and locale are fixed;
+ * only one explicit public lookup target or search term is accepted per read. */
 export const TWITCH_TENANT_CATALOG_SCOPES=Object.freeze({
   "content-labels":null,
   cheermotes:null,
   "global-emotes":null,
   "global-badges":null,
+  "chat-color":null,
+  "emote-sets":null,
+  "games":null,
+  "top-games":null,
+  "search-channels":null,
+  "channel-teams":null,
+  "team":null,
+  "check-subscription":"user:read:subscriptions",
+  "own-profile":null,
   "followed-channels":"user:read:follows",
   "followed-streams":"user:read:follows"
 } as const);
 export type TwitchTenantCatalogKind=keyof typeof TWITCH_TENANT_CATALOG_SCOPES;
-export function normalizeTwitchTenantCatalogQuery(kind:unknown,after:unknown):{kind:TwitchTenantCatalogKind;cursor?:string}|null{
+export function normalizeTwitchTenantCatalogQuery(kind:unknown,after:unknown,query?:unknown):{kind:TwitchTenantCatalogKind;cursor?:string;query?:string}|null{
   if(typeof kind!=="string"||!Object.hasOwn(TWITCH_TENANT_CATALOG_SCOPES,kind))return null;
-  if(after!==undefined&&(!["followed-channels","followed-streams"].includes(kind)||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
-  return {kind:kind as TwitchTenantCatalogKind,...(typeof after==="string"?{cursor:after}:{})};
+  if(after!==undefined&&(!["followed-channels","followed-streams","top-games","search-channels"].includes(kind)||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
+  if(kind==="emote-sets"){if(typeof query!=="string"||!OPAQUE_ID.test(query))return null;}
+  else if(["games","team","check-subscription"].includes(kind)){if(typeof query!=="string"||!ID.test(query))return null;}
+  else if(kind==="search-channels"){if(typeof query!=="string"||CONTROL.test(query)||query!==query.trim()||query.length<2||query.length>80)return null;}
+  else if(query!==undefined)return null;
+  return {kind:kind as TwitchTenantCatalogKind,...(typeof after==="string"?{cursor:after}:{}),...(typeof query==="string"?{query}:{})};
 }
-export async function readTwitchTenantCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;kind:TwitchTenantCatalogKind;cursor?:string}):Promise<TwitchDiscoveryResult>{
-  const selected=normalizeTwitchTenantCatalogQuery(input.kind,input.cursor);
+export async function readTwitchTenantCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;kind:TwitchTenantCatalogKind;cursor?:string;query?:string}):Promise<TwitchDiscoveryResult>{
+  const selected=normalizeTwitchTenantCatalogQuery(input.kind,input.cursor,input.query);
   if(!selected)return invalidRequest();
-  const result=await readTwitchDiscovery({clientId:input.clientId,accessToken:input.accessToken,broadcasterId:input.broadcasterId,beforeProviderRead:input.beforeProviderRead,...selected});
+  if(selected.kind==="own-profile")return {items:[await readTwitchOwnProfile(input)],nextCursor:null};
+  if(selected.kind==="emote-sets"){
+    const result=await readTwitchChatCatalog({...input,filters:{resource:"emote-sets",ids:selected.query}});
+    return {nextCursor:null,items:result.items.map(row=>({id:row.id,name:row.name,formats:row.formats,emoteSetId:row.emoteSetId}))};
+  }
+  const result=await readTwitchDiscovery({clientId:input.clientId,accessToken:input.accessToken,broadcasterId:input.broadcasterId,beforeProviderRead:input.beforeProviderRead,...selected,kind:selected.kind});
   if(result.nextCursor!==null&&result.nextCursor===selected.cursor)return invalidResponse();
   const unique=new Set<string>();
   const check=(key:string)=>{if(unique.has(key))return invalidResponse();unique.add(key);};
+  if(selected.kind==="games"||selected.kind==="top-games"||selected.kind==="team"||selected.kind==="channel-teams")return {nextCursor:result.nextCursor,items:result.items.map(row=>{
+    check("id:"+String(row.id));return selected.kind==="games"||selected.kind==="top-games"?{id:row.id,name:row.name,igdbId:row.igdbId}:{id:row.id,name:row.name,displayName:row.displayName,createdAt:row.createdAt};
+  })};
   // Global chat assets are a text-only reference, not a way to trigger remote
   // image/link loads or infer the user's chat permissions. Limit cumulative
   // badge versions as well as sets to bound this unpaginated catalog.
@@ -425,6 +446,21 @@ export async function readTwitchTenantCatalog(input:{clientId:string;accessToken
     if(selected.kind==="followed-streams")check("user:"+String(row.userId));
   }
   return result;
+}
+
+/** Public profile description for exactly the linked account. Never expose
+ * email, account type, other private fields or remote image/HTML URLs. */
+export async function readTwitchOwnProfile(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>}):Promise<Record<string,unknown>>{
+  if(typeof input.broadcasterId!=="string"||!ID.test(input.broadcasterId))return invalidRequest();
+  const url=new URL(HELIX+"/users");url.searchParams.set("id",input.broadcasterId);
+  await input.beforeProviderRead?.();
+  let response:Response;
+  try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}catch{throw Error("TWITCH_DISCOVERY_UNAVAILABLE");}
+  if(!response.ok)throw Error(errorCode(response.status));
+  const body=record(await boundedBody(response)),rows=array(body.data,1);if(rows.length!==1||body.pagination!==undefined&&cursor(record(body.pagination).cursor)!==null)return invalidResponse();
+  const row=record(rows[0]);own(row.id,input.broadcasterId);
+  if(typeof row.description!=="string"||row.description.length>1200||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(row.description))return invalidResponse();
+  return {id:row.id,name:str(row.display_name,100),description:row.description};
 }
 
 /** Narrow owner-channel insight surface for secondary creators. The broad

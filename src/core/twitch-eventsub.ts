@@ -320,9 +320,14 @@ export async function createTwitchEventSubSubscription(input: EventSubCredential
 
 /** Resolve deletion with the documented exact subscription_id GET filter.
  * Never delete merely because a broad app-token list contains the same ID. */
-export async function readOwnedTwitchEventSubSubscription(input: EventSubCredentials & {
+type ExactSubscriptionRead = EventSubCredentials & {
   broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeRead?:OwnershipFence;
-}): Promise<TwitchEventSubSubscription> {
+};
+/** Only a successful, complete, explicitly empty exact-ID response proves
+ * absence for this Twitch app. A nonempty foreign/malformed response,
+ * provider error or cursor is not absence. The caller must separately prove
+ * the local current grant and signed subscription provenance. */
+export async function readExactTwitchEventSubSubscription(input: ExactSubscriptionRead): Promise<TwitchEventSubSubscription|null> {
   const {clientId, clientSecret} = eventSubCredentials(input);
   const callbackUrl = normalizeTwitchEventSubCallbackUrl(input.callbackUrl);
   if (!USER_ID.test(input.broadcasterId) || !SUBSCRIPTION_ID.test(input.subscriptionId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
@@ -330,10 +335,16 @@ export async function readOwnedTwitchEventSubSubscription(input: EventSubCredent
   url.searchParams.set("subscription_id", input.subscriptionId);
   const {data,cursor} = await readSubscriptionPage(clientId, clientSecret, url,undefined,input.beforeRead);
   if (data.length > 1 || (cursor !== undefined && cursor !== null && cursor !== "")) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  if (data.length === 0) return null;
   const target = normalizeSubscription(data[0], input.broadcasterId, callbackUrl);
   // Missing, unrelated callback, foreign channel and non-managed subscription
   // are intentionally indistinguishable to the administrator.
   if (!target || target.id !== input.subscriptionId || !target.managedByThisSite) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  return target;
+}
+export async function readOwnedTwitchEventSubSubscription(input: ExactSubscriptionRead): Promise<TwitchEventSubSubscription> {
+  const target=await readExactTwitchEventSubSubscription(input);
+  if(!target)throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
   return target;
 }
 

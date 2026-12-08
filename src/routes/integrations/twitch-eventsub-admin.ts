@@ -5,9 +5,9 @@ import { twitchTenantManagementReadAllowed } from "../../core/tenant-admin-bound
 import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, normalizeTwitchEventSubCallbackUrl,
-  readTwitchEventSubSubscriptions, readOwnedTwitchEventSubSubscription, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
+  readTwitchEventSubSubscriptions, readOwnedTwitchEventSubSubscription, readExactTwitchEventSubSubscription, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS,
   type TwitchEventSubSubscription } from "../../core/twitch-eventsub.ts";
-import {nativeEventSubCorrelationReady,deriveNativeEventSubSecret,markNativeEventSubTerminal,observeNativeEventSubProof,readNativeEventSubAttempt,reserveNativeEventSubAttempt,type NativeEventSubAttempt,type SqlFence} from "../../core/twitch-native-eventsub-correlation.ts";
+import {nativeEventSubCorrelationReady,deriveNativeEventSubSecret,markNativeEventSubTerminal,observeNativeEventSubProof,readNativeEventSubAttempt,readyNativeEventSubAttempt,reserveNativeEventSubAttempt,type NativeEventSubAttempt,type SqlFence} from "../../core/twitch-native-eventsub-correlation.ts";
 import type { Env } from "../../types/env.ts";
 
 type Access={siteId:string;user:{id:string}};
@@ -45,6 +45,7 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
   let input:Record<string,unknown>|null=null;
   let expectedBroadcasterId:string|undefined;
   let recoverySubscriptionId:string|undefined;
+  let reconcileDeletion=false;
   const secondary=siteId!==DEFAULT_SITE_ID,secondaryRead=secondary&&method==="GET";
   // This increment opens only Worker-dispatched GET status for secondary
   // tenants. The separate Worker method allowlist still blocks mutation.
@@ -57,14 +58,16 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     if(!parsed.ok)return error(parsed.status===413?"REQUEST_TOO_LARGE":"INVALID_JSON",parsed.status);
     input=parsed.value&&typeof parsed.value==="object"&&!Array.isArray(parsed.value)?parsed.value as Record<string,unknown>:null;
     if(input?.confirmed!==true)return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED",400);
-    const recovery=method==="POST"&&(Object.hasOwn(input,"recoverCorrelation")||Object.hasOwn(input,"expectedSubscriptionId"));
-    const allowed=["confirmed","expectedBroadcasterId",method==="POST"?"type":"id",...(recovery?["recoverCorrelation","expectedSubscriptionId"]:[])];
+    const recovery=method==="POST"&&(Object.hasOwn(input,"recoverCorrelation")||Object.hasOwn(input,"reconcileDeletion")||Object.hasOwn(input,"expectedSubscriptionId"));
+    const allowed=["confirmed","expectedBroadcasterId",method==="POST"?"type":"id",...(recovery?["recoverCorrelation","reconcileDeletion","expectedSubscriptionId"]:[])];
     if(!Object.keys(input).every(key=>allowed.includes(key)))return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
     if(recovery){
       // A separate explicit first-site recovery action. It never falls
       // through to the ordinary create path, even if its evidence is stale.
       if(secondary)return error("SITE_FEATURE_UNAVAILABLE",403);
-      if(input.recoverCorrelation!==true||typeof input.expectedSubscriptionId!=="string"||!/^[A-Za-z0-9-]{1,80}$/u.test(input.expectedSubscriptionId)||
+      reconcileDeletion=input.reconcileDeletion===true;
+      const validRecovery=reconcileDeletion?!Object.hasOwn(input,"recoverCorrelation"):input.recoverCorrelation===true&&!Object.hasOwn(input,"reconcileDeletion");
+      if(!validRecovery||typeof input.expectedSubscriptionId!=="string"||!/^[A-Za-z0-9-]{1,80}$/u.test(input.expectedSubscriptionId)||
         url.protocol!=="https:"||url.pathname!=="/api/integrations/twitch/eventsub"||url.search||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))
         return error("TWITCH_EVENTSUB_INVALID_REQUEST",400);
       recoverySubscriptionId=input.expectedSubscriptionId;
@@ -143,6 +146,14 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
           AND (?=0 OR EXISTS(SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=s.id AND d.status='verified' AND d.verified_at IS NOT NULL)))`,
         values:[...grant.values,siteId,initial.id,initial.broadcasterId,initial.scopesJson,initial.accessCiphertext,initial.accessIv,initial.refreshCiphertext,initial.refreshIv,initial.expiresAt,new Date(now).toISOString(),host.requiresVerifiedDomain?1:0,host.hostname]};
     };
+    const belongsToCurrentGrant=(attempt:NativeEventSubAttempt):boolean=>
+      attempt.siteId===siteId&&attempt.connectionId===initial.id&&attempt.broadcasterId===initial.broadcasterId&&
+      attempt.callbackUrl===callbackUrl&&attempt.clientId===app.TWITCH_CLIENT_ID;
+    const exactProofFence=(attempt:NativeEventSubAttempt,id:string,state:NativeEventSubAttempt["state"]):SqlFence=>{
+      const fence=correlationFence();
+      return {sql:fence.sql+" AND state=? AND create_subscription_id=? AND challenge_subscription_id=? AND challenge_delivery_id=?",
+        values:[...fence.values,state,id,id,attempt.challengeDeliveryId]};
+    };
     const credentials={TWITCH_CLIENT_ID:app.TWITCH_CLIENT_ID,TWITCH_CLIENT_SECRET:app.TWITCH_CLIENT_SECRET,broadcasterId:initial.broadcasterId,
       beforeRead:assertCurrent};
     const auditWrite=async(action:string,metadata:Record<string,unknown>)=>{
@@ -163,13 +174,29 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
         if(!app.correlation)return error("TWITCH_EVENTSUB_NOT_CONFIGURED",503);
         const attempt=await readNativeEventSubAttempt(env,siteId,type);
         await assertCurrent();
+        if(!attempt||!belongsToCurrentGrant(attempt))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+        if(reconcileDeletion){
+          // An unresolved DELETE can only be closed from the exact current
+          // signed/create ID in delete_pending. Provider GET must prove
+          // absence; an existing or inaccessible row never licenses a retry.
+          if(attempt.state!=="delete_pending"||attempt.createSubscriptionId!==recoverySubscriptionId||
+            attempt.challengeSubscriptionId!==recoverySubscriptionId||!attempt.challengeDeliveryId)
+            throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+          await deriveNativeEventSubSecret(app.secret,attempt);
+          const stillPresent=await readExactTwitchEventSubSubscription({...credentials,subscriptionId:recoverySubscriptionId,callbackUrl});
+          await assertCurrent();
+          if(stillPresent!==null)throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+          await auditWrite("integration.twitch.eventsub.subscription_delete_reconciliation_requested",{type});
+          if(!await markNativeEventSubTerminal(env,attempt,"deleted",recoverySubscriptionId,exactProofFence(attempt,recoverySubscriptionId,"delete_pending")))
+            throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+          await afterWrite();
+          return ok({reconciled:true,subscriptionId:recoverySubscriptionId,providerWrite:false});
+        }
         // A provider listing alone, even an exact one, cannot attest a
         // legacy subscription. Only our already stored, separately signed
         // challenge for this current epoch can identify the recoverable ID.
-        if(!attempt||attempt.state!=="submitted"||attempt.connectionId!==initial.id||attempt.broadcasterId!==initial.broadcasterId||
-          attempt.callbackUrl!==callbackUrl||attempt.clientId!==app.TWITCH_CLIENT_ID||
-          attempt.challengeSubscriptionId!==recoverySubscriptionId||!attempt.challengeDeliveryId||
-          (attempt.createSubscriptionId!==null&&attempt.createSubscriptionId!==recoverySubscriptionId))
+        if(attempt.state!=="submitted"||attempt.challengeSubscriptionId!==recoverySubscriptionId||!attempt.challengeDeliveryId||
+          attempt.createSubscriptionId!==null)
           throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
         // Validate that the staged key can still be derived. Never recover
         // with a malformed root secret or fall back to a legacy key.
@@ -184,8 +211,8 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
         await auditWrite("integration.twitch.eventsub.subscription_recovery_requested",{type});
         const fence=correlationFence();
         if(!await observeNativeEventSubProof(env,attempt,"create",recoverySubscriptionId,null,{
-          sql:fence.sql+" AND challenge_subscription_id=? AND challenge_delivery_id=? AND (create_subscription_id IS NULL OR create_subscription_id=?)",
-          values:[...fence.values,recoverySubscriptionId,attempt.challengeDeliveryId,recoverySubscriptionId]
+          sql:fence.sql+" AND challenge_subscription_id=? AND challenge_delivery_id=? AND create_subscription_id IS NULL",
+          values:[...fence.values,recoverySubscriptionId,attempt.challengeDeliveryId]
         }))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
         await afterWrite();
         return ok({recovered:true,subscription,providerWrite:false});
@@ -234,6 +261,7 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     }
     if(method==="DELETE"){
       let deleting:NativeEventSubAttempt|null=null;
+      if(app.correlation&&(app.delivery!=="enabled"||!app.secret))return error("TWITCH_EVENTSUB_NOT_CONFIGURED",503);
       const id=input!.id as string;
       await deleteTwitchEventSubSubscription({...credentials,subscriptionId:id,callbackUrl,
         beforeWrite:async target=>{
@@ -241,11 +269,13 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
           if(app.correlation){
             const type=normalizeTwitchEventSubType(target.type)!;
             const candidate=await readNativeEventSubAttempt(env,siteId,type);
-            if(candidate&&(candidate.createSubscriptionId===id||candidate.challengeSubscriptionId===id)){
-              if(candidate.callbackUrl!==callbackUrl||candidate.broadcasterId!==initial.broadcasterId||candidate.clientId!==app.TWITCH_CLIENT_ID||
-                !await markNativeEventSubTerminal(env,candidate,"delete_pending",id,correlationFence()))throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
-              deleting=candidate;
-            }
+            // The staged correlated path deliberately does not adopt
+            // legacy or stale-epoch inventory, nor replay a pending DELETE.
+            if(!readyNativeEventSubAttempt(candidate)||!belongsToCurrentGrant(candidate)||
+              candidate.createSubscriptionId!==id||target.version!==TWITCH_EVENTSUB_VERSIONS[type]||
+              !await markNativeEventSubTerminal(env,candidate,"delete_pending",id,exactProofFence(candidate,id,"submitted")))
+              throw new Error("TWITCH_EVENTSUB_CORRELATION_BLOCKED");
+            deleting=candidate;
             await assertCurrent();
           }
         }});
@@ -277,7 +307,35 @@ export async function twitchEventSubAdminRoute(request:Request,env:Env,access:Ac
     const subscriptions=result.subscriptions.filter(item=>item.managedByThisSite);
     const blockedByOtherCallbackTypes=TWITCH_EVENTSUB_TYPES.filter(type=>result.subscriptions.some(item=>item.type===type&&currentType(item)&&!item.managedByThisSite)&&
       !subscriptions.some(item=>item.type===type&&currentType(item)));
+    // Per-type first-site action projection is advisory. Only the exact
+    // current D1 provenance can suggest a recovery or delete, never an
+    // arbitrary provider ID or a peer's attempt. Re-fence all actor/grant
+    // disclosure after the bounded reads; mutations always recheck in SQL.
+    const correlationActions=app.correlation&&!secondary&&app.delivery==="enabled"&&app.secret?await Promise.all(TWITCH_EVENTSUB_TYPES.map(async type=>{
+      const attempt=await readNativeEventSubAttempt(env,siteId,type);
+      const candidates=result.subscriptions.filter(item=>item.type===type&&currentType(item));
+      if(!attempt)return {type,action:candidates.length?"blocked":"create"};
+      if(!belongsToCurrentGrant(attempt)){
+        // A different connection can reserve a new attempt only after
+        // a known (not uncertain) prior registration and empty inventory.
+        const newGrant=attempt.connectionId!==initial.id&&
+          (["revoked","deleted"].includes(attempt.state)||readyNativeEventSubAttempt(attempt));
+        return {type,action:newGrant&&!candidates.length?"create":"blocked"};
+      }
+      const id=attempt.challengeSubscriptionId;
+      if(id&&attempt.challengeDeliveryId){
+        if(attempt.state==="submitted"&&attempt.createSubscriptionId===null)return {type,action:"recover_create",subscriptionId:id};
+        if(attempt.createSubscriptionId===id){
+          if(attempt.state==="delete_pending")return {type,action:"reconcile_delete",subscriptionId:id};
+          if(attempt.state==="submitted"&&candidates.length===1&&candidates[0].managedByThisSite&&candidates[0].id===id)
+            return {type,action:"delete",subscriptionId:id};
+        }
+      }
+      return {type,action:"blocked"};
+    })):undefined;
+    await assertCurrent();
     return ok({...result,subscriptions,total:subscriptions.length,totalCost:subscriptions.reduce((sum,item)=>sum+item.cost,0),
+      ...(correlationActions?{correlationActions}:{}),
       blockedByOtherCallbackTypes,supportedTypes:[...TWITCH_EVENTSUB_TYPES],webhookConfigured:app.delivery==="enabled"&&Boolean(app.secret),
       // Legacy 0042 history carries no subscription proof. Staged 0074 history
       // is filtered to the exact current stored attempt, not live provider readiness.
