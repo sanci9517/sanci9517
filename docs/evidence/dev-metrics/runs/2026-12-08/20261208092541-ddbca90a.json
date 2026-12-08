@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208092541-ddbca90a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T09:25:41.195Z",
+  "finished_at": "2026-12-08T09:40:38.206Z",
+  "wall_seconds": 897,
+  "paused_seconds": 0,
+  "measured_seconds": 897,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: 0070 production schema and opt-in UI, five tenant community insights, review-only 0071 escrow; verified runtime and Twitch CI, full acceptance open",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-fifth-production.md"
+  ],
+  "checks": "1039 backend; 130 WEB013; 24 DOM; hosted 90 browser; real Worker/D1; 396 source mappings; production 200",
+  "started_revision": "bd48031a6e9869bb4227af9d0468fbceb7b426d2",
+  "finished_revision": "b5788067eaf9b32f5013956a071e1f99842e1a2a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
