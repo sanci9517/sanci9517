@@ -45,11 +45,12 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       if(body.action!=='create'){
         const item=savedTemplates.get(body.id);if(!item)return json({ok:false,error:{code:'TEMPLATE_NOT_FOUND'}},404);
         if(item.revision!==body.expectedRevision)return json({ok:false,error:{code:'TEMPLATE_REVISION_CONFLICT',message:'stale'}},409);
-        if(body.action==='duplicate'){
-          const id='c82d64c6-595f-4d7b-b1b3-5fc08a7b0ce7',now=new Date().toISOString();
-          const copy={...item,id,visibilityScope:'user',name:body.name,templateVersion:1,revision:1,createdAt:now,updatedAt:now,archivedAt:null};
+        if(body.action==='duplicate'||body.action==='share'){
+          if(body.action==='share'&&item.visibilityScope!=='user')return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_PRIVATE'}},409);
+          const id=body.action==='share'?'fe4dbfa2-31cc-485a-a012-4db52a22a450':'c82d64c6-595f-4d7b-b1b3-5fc08a7b0ce7',now=new Date().toISOString();
+          const copy={...item,id,visibilityScope:body.action==='share'?'site':'user',name:body.name,templateVersion:1,revision:1,createdAt:now,updatedAt:now,archivedAt:null};
           savedTemplates.set(id,copy);savedTemplateDocuments.set(id,structuredClone(savedTemplateDocuments.get(item.id)));
-          const response={ok:true,data:{id,sourceId:item.id,siteId:copy.siteId,visibilityScope:copy.visibilityScope,name:copy.name,templateVersion:1,revision:1,schemaVersion:copy.schemaVersion,createdAt:now,updatedAt:now,archivedAt:null}};templateResponses.push(response.data);return json(response);
+          const response={ok:true,data:{id,sourceId:item.id,siteId:copy.siteId,visibilityScope:copy.visibilityScope,name:copy.name,description:copy.description,category:copy.category,templateVersion:1,revision:1,schemaVersion:copy.schemaVersion,createdAt:now,updatedAt:now,archivedAt:null}};templateResponses.push(response.data);return json(response);
         }
         item.revision++;
         if(body.action==='rename')item.name=body.name;
@@ -361,6 +362,26 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('#newPageTemplateSearch').fill('');
   await editor.locator('#newPageTemplateCategory').selectOption('custom');
   assert.equal(editorWrites.length,0,'metadata edits do not save or publish the page');
+  // Keep a valid page-start selected: a library action must not bubble to
+  // the containing form and accidentally create a page.
+  await savedCard.click();
+  const createsBeforeShare=pageCreates.length, privateBytesBefore=JSON.stringify(privateCopy);
+  const ownRow=editor.locator('#editorTemplateManagementList li').filter({hasText:'Az én creator kezdőlapom'});
+  assert.equal(await managedTemplate.getByRole('button',{name:'Creator indulósablon megosztott másolat készítése'}).count(),0);
+  await ownRow.getByRole('button',{name:'Az én creator kezdőlapom megosztott másolat készítése'}).click();
+  assert.match(await ownRow.locator('.editor-template-rename-form').innerText(),/Nem lesz nyilvános/);
+  await ownRow.getByRole('button',{name:'Mégse'}).click();
+  assert.equal(templateWrites.length,5,'cancel never shares');
+  await ownRow.getByRole('button',{name:'Az én creator kezdőlapom megosztott másolat készítése'}).click();
+  await ownRow.locator('.editor-template-rename-form input').fill('Csapat creator kezdőlap');
+  await ownRow.locator('.editor-template-rename-form input').press('Enter');
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('Megosztott webhelyi sablonmásolat készült'));
+  assert.deepEqual(templateWrites[5],{action:'share',id:'c82d64c6-595f-4d7b-b1b3-5fc08a7b0ce7',expectedRevision:1,name:'Csapat creator kezdőlap',expectedOwnerId:'alice',expectedSiteId:'site-default'});
+  assert.equal(savedTemplates.get('fe4dbfa2-31cc-485a-a012-4db52a22a450').visibilityScope,'site');
+  assert.equal(JSON.stringify(privateCopy),privateBytesBefore);
+  assert.equal(pageCreates.length,createsBeforeShare,'template share with a selected starter does not submit page creation');
+  assert.equal(editorWrites.length,0);
+  assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes);
   editor.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept()});
   await managedTemplate.getByRole('button',{name:'Creator indulósablon archiválása'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('archívumba került'));

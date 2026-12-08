@@ -132,6 +132,106 @@ test("site-shared templates duplicate into a private, version-one snapshot for t
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-b'").get().n,0,"cross-site IDs cannot copy or expose the source template");
 });
 
+test("sharing a private template creates an explicit detached site copy visible only to that site's members",async t=>{
+ const {request,db}=await fixture(t);
+ const own=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Eredeti privát",description:"Saját bemutatkozás",category:"creator"}}));
+ await data(await request({method:"POST",body:{action:"update",id:own.id,expectedRevision:1,sourcePageId:uuidA}}));
+ const before=await data(await request({query:{id:own.id}}));
+ const pageBefore=db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json;
+ const rowBefore=db.prepare("SELECT * FROM editor_templates WHERE id=?").get(own.id);
+ const share={action:"share",id:own.id,expectedRevision:2,name:" Eredeti privát "};
+ await reject(await request({user:"charlie",method:"POST",body:share}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({user:"bob",siteId:"site-b",method:"POST",body:share}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({method:"POST",body:{...share,expectedRevision:1}}),409,"TEMPLATE_REVISION_CONFLICT");
+ await reject(await request({method:"POST",body:{...share,expectedOwnerId:"charlie"}}),409,"TEMPLATE_OWNER_CHANGED");
+ await reject(await request({method:"POST",body:{...share,expectedSiteId:"site-b"}}),409,"TEMPLATE_SITE_CHANGED");
+ await reject(await request({method:"POST",body:share,headers:{Origin:"https://other.test"}}),403,"INVALID_ORIGIN");
+ await reject(await request({method:"POST",body:{...share,visibilityScope:"public"}}),400,"INVALID_TEMPLATE_ACTION");
+ await reject(await request({method:"POST",body:{...share,name:" "}}),400,"INVALID_TEMPLATE_NAME");
+ await reject(await request({method:"POST",body:{...share,name:"X".repeat(161)}}),400,"INVALID_TEMPLATE_NAME");
+ assert.deepEqual((await data(await request({user:"charlie"}))).items,[]);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,2);
+
+ // A template with the same logical name in a different site's shared
+ // library must not block this site, or become visible here.
+ const insert=db.prepare(`INSERT INTO editor_templates (id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at)
+ SELECT ?,'site-b','bob','site',name,description,category,1,1,schema_version,json_set(template_json,'$.siteId','site-b','$.document.siteId','site-b','$.templateVersion',1),'bob','bob',created_at,updated_at FROM editor_templates WHERE id=?`);
+ const foreignId=crypto.randomUUID();insert.run(foreignId,own.id);
+ const shared=await data(await request({method:"POST",body:share}));
+ assert.notEqual(shared.id,own.id);
+ assert.deepEqual({sourceId:shared.sourceId,siteId:shared.siteId,visibilityScope:shared.visibilityScope,name:shared.name,description:shared.description,category:shared.category,templateVersion:shared.templateVersion,revision:shared.revision,archivedAt:shared.archivedAt},{sourceId:own.id,siteId:"site-a",visibilityScope:"site",name:"Eredeti privát",description:"Saját bemutatkozás",category:"creator",templateVersion:1,revision:1,archivedAt:null});
+ assert.equal("ownerUserId" in shared,false);assert.equal("document" in shared,false);
+ assert.deepEqual((await data(await request({user:"charlie"}))).items.map(item=>item.id),[shared.id]);
+ assert.deepEqual((await data(await request({user:"bob",siteId:"site-b"}))).items.map(item=>item.id),[foreignId]);
+ assert.deepEqual((await data(await request({user:"charlie",query:{id:shared.id}}))).document,before.document);
+ await reject(await request({user:"charlie",query:{id:own.id}}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({user:"bob",siteId:"site-b",query:{id:shared.id}}),404,"TEMPLATE_NOT_FOUND");
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_NAME_EXISTS");
+ await reject(await request({method:"POST",body:{...share,id:shared.id,expectedRevision:1,name:"Új megosztás"}}),409,"TEMPLATE_SOURCE_NOT_PRIVATE");
+ await reject(await request({user:"charlie",method:"POST",body:{...share,id:shared.id,expectedRevision:1,name:"Új megosztás"}}),409,"TEMPLATE_SOURCE_NOT_PRIVATE");
+ assert.deepEqual(await data(await request({query:{id:own.id}})),before);
+ assert.deepEqual(db.prepare("SELECT * FROM editor_templates WHERE id=?").get(own.id),rowBefore,"sharing preserves every column of the private source");
+ assert.equal(db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json,pageBefore,"sharing does not save or publish pages");
+ assert.deepEqual({...db.prepare("SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get()},{user_id:"alice",action:"editor-template.share",entity_id:shared.id,metadata_json:JSON.stringify({siteId:"site-a",revision:1})});
+});
+
+test("private-to-site copy rechecks source revision and ownership, membership, and both site library limits",async t=>{
+ const {request,db,interleaveBeforeNextBatch}=await fixture(t);
+ const own=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Privát forrás"}}));
+ const share={action:"share",id:own.id,expectedRevision:1,name:"Webhelymásolat"};
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE editor_templates SET revision=2 WHERE id=?").run(own.id));
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_REVISION_CONFLICT");
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE editor_templates SET owner_user_id='charlie' WHERE id=?").run(own.id));
+ await reject(await request({method:"POST",body:{...share,expectedRevision:2}}),404,"TEMPLATE_NOT_FOUND");
+ db.prepare("UPDATE editor_templates SET owner_user_id='alice' WHERE id=?").run(own.id);
+ interleaveBeforeNextBatch(()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run());
+ await reject(await request({method:"POST",body:{...share,expectedRevision:2}}),403,"SITE_ACCESS_DENIED");
+ db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates").get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
+ const seed=db.prepare(`INSERT INTO editor_templates (id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at,archived_at)
+ SELECT ?,site_id,'charlie','site',?,'','page',1,1,schema_version,template_json,'charlie','charlie',created_at,updated_at,? FROM editor_templates WHERE id=?`);
+ for(let i=0;i<99;i++)seed.run(crypto.randomUUID(),`Közös ${i}`,null,own.id);
+ const firstCopy=await data(await request({method:"POST",body:{...share,expectedRevision:2}}));
+ await reject(await request({method:"POST",body:{...share,expectedRevision:2,name:"Túl sok aktív"}}),409,"TEMPLATE_LIBRARY_LIMIT");
+ await data(await request({method:"POST",body:{action:"archive",id:firstCopy.id,expectedRevision:1}}));
+ for(let i=0;i<100;i++)seed.run(crypto.randomUUID(),`Archivált ${i}`,"2026-01-01T00:00:00Z",own.id);
+ await reject(await request({method:"POST",body:{...share,expectedRevision:2,name:"Túl sok összesen"}}),409,"TEMPLATE_LIBRARY_LIMIT");
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-a' AND visibility_scope='site'").get().n,200);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates WHERE site_id='site-a' AND visibility_scope='site' AND archived_at IS NULL").get().n,99);
+ assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row=>row.action),["editor-template.create","editor-template.share","editor-template.archive"]);
+});
+
+test("sharing revalidates the saved template's media and visible form dependencies against the active site",async t=>{
+ const {request,db,document}=await fixture(t);
+ const mediaId=crypto.randomUUID(),formId=crypto.randomUUID();
+ db.prepare("INSERT INTO media VALUES(?,'site-a','image/png',NULL)").run(mediaId);
+ db.prepare("INSERT INTO forms VALUES(?,'site-a','published',1)").run(formId);
+ const page=document.pages[uuidA];
+ const image=createNode("image",{parentId:page.rootId,props:{assetId:mediaId}});
+ const form=createNode("form",{parentId:page.rootId,props:{formId,formBindingVersion:1}});
+ page.nodes[image.id]=image;page.nodes[form.id]=form;page.nodes[page.rootId].children.push(image.id,form.id);
+ db.prepare("UPDATE pages SET content_json=? WHERE id=?").run(JSON.stringify(document),uuidA);
+ const own=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Forrás függőségekkel"}}));
+ const share={action:"share",id:own.id,expectedRevision:1,name:"Webhelymásolat"};
+ db.prepare("UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=?").run(mediaId);
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_DEPENDENCY_UNAVAILABLE");
+ db.prepare("UPDATE media SET archived_at=NULL,site_id='site-b' WHERE id=?").run(mediaId);
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_DEPENDENCY_UNAVAILABLE");
+ db.prepare("UPDATE media SET site_id='site-a' WHERE id=?").run(mediaId);
+ db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formId);
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_DEPENDENCY_UNAVAILABLE");
+ db.prepare("UPDATE forms SET status='published',site_id='site-b' WHERE id=?").run(formId);
+ await reject(await request({method:"POST",body:share}),409,"TEMPLATE_DEPENDENCY_UNAVAILABLE");
+ db.prepare("UPDATE forms SET site_id='site-a' WHERE id=?").run(formId);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates").get().n,1);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
+ const shared=await data(await request({method:"POST",body:share}));
+ const copied=await data(await request({user:"charlie",query:{id:shared.id}}));
+ assert.equal(copied.document.pages[uuidA].nodes[image.id].props.assetId,mediaId);
+ assert.equal(copied.document.pages[uuidA].nodes[form.id].props.formId,formId);
+});
+
 test("template metadata editing is revisioned, tenant scoped and never mutates the saved Page Model",async t=>{
  const {request,db}=await fixture(t);
  const own=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Saját sablon",description:"Első leírás",category:"page"}}));
@@ -228,5 +328,11 @@ test("template routes never bypass the first creator membership fence in legacy 
  revokeBeforeNextBatch();
  await reject(await request({siteId:"site-default",method:"POST",body:{action:"metadata",id:created.id,expectedRevision:1,name:"Denied",description:"Denied",category:"campaign"}}),403,"SITE_ACCESS_DENIED");
  assert.deepEqual(db.prepare("SELECT * FROM editor_templates WHERE id=?").get(created.id),before);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
+ db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-default','alice','admin','active') ON CONFLICT(site_id,user_id) DO UPDATE SET role=excluded.role,status=excluded.status").run();
+ revokeBeforeNextBatch();
+ await reject(await request({siteId:"site-default",method:"POST",body:{action:"share",id:created.id,expectedRevision:1,name:"Denied shared copy"}}),403,"SITE_ACCESS_DENIED");
+ assert.deepEqual(db.prepare("SELECT * FROM editor_templates WHERE id=?").get(created.id),before);
+ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates").get().n,1);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
 });

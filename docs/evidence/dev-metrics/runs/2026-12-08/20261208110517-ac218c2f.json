@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208110517-ac218c2f",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T11:05:17.881Z",
+  "finished_at": "2026-12-08T11:07:36.915Z",
+  "wall_seconds": 139,
+  "paused_seconds": 0,
+  "measured_seconds": 139,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Share private template as detached site-only copy, safe keyboard form routing; route/editor/typecheck/dry-run PASS and hosted browser pending.",
+  "evidence": [
+    "docs/evidence/editor-private-to-site-share-2026-12-08.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5e6e57d8168c63921e004e05a1390cd030c83f00",
+  "finished_revision": "5e6e57d8168c63921e004e05a1390cd030c83f00",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

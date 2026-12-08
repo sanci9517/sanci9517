@@ -157,7 +157,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       }
       return ok({ id, siteId, visibilityScope, name, description, category, templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
     }
-    if (["archive", "restore", "rename", "metadata", "update", "duplicate"].includes(String(action))) {
+    if (["archive", "restore", "rename", "metadata", "update", "duplicate", "share"].includes(String(action))) {
       const allowedKeys = ["action", "expectedOwnerId", "expectedSiteId", "id", "expectedRevision", ...(action === "metadata" ? ["name", "description", "category"] : ["name", "sourcePageId"])];
       if (Object.keys(body).some(key => !allowedKeys.includes(key))) return error("INVALID_TEMPLATE_ACTION", 400);
       if (typeof body.id !== "string" || !UUID.test(body.id)) return error("INVALID_TEMPLATE_ID", 400);
@@ -166,10 +166,14 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       const current = await templateRow(env, siteId, body.id, grant.user.id, archived);
       if (!current) return notFound();
       if (current.revision !== body.expectedRevision) return conflict();
-      if (action === "duplicate") {
+      if (action === "duplicate" || action === "share") {
+        const sharing = action === "share", targetScope = sharing ? "site" : "user";
+        const privateSource = (row: TemplateRow) => row.visibilityScope === "user" && row.ownerUserId === grant.user.id;
+        const notPrivate = () => error("TEMPLATE_SOURCE_NOT_PRIVATE",409,"Csak a saját privát sablonodból készíthetsz webhelyi másolatot.");
         if (Object.keys(body).some(key => !["action", "expectedOwnerId", "expectedSiteId", "id", "expectedRevision", "name"].includes(key))) return error("INVALID_TEMPLATE_ACTION", 400);
         if (!isName(body.name)) return error("INVALID_TEMPLATE_NAME", 400);
-        if (current.templateVersion < 1 || new TextEncoder().encode(current.templateJson).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return unavailable();
+        if (sharing && !privateSource(current)) return notPrivate();
+        if (!safeMetadata(current) || !isDescription(current.description) || new TextEncoder().encode(current.templateJson).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return unavailable();
         let snapshot: unknown;
         try { snapshot = JSON.parse(current.templateJson); } catch { return unavailable(); }
         if (!isRecord(snapshot) || snapshot.siteId !== siteId || snapshot.schemaVersion !== current.schemaVersion || snapshot.templateVersion !== current.templateVersion || !isRecord(snapshot.document)) return unavailable();
@@ -194,20 +198,25 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (await validatePublicationForms(env.DB, siteId, document, sourcePageId)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon archivált vagy másik webhelyhez tartozó űrlapot használ.");
         const id = crypto.randomUUID(), now = new Date().toISOString(), fence = tenantMutationFence(siteId,grant.user.id,"editor",true);
         const newSnapshot = JSON.stringify({ siteId, templateVersion: 1, schemaVersion: document.schemaVersion, document });
+        if (new TextEncoder().encode(newSnapshot).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez a sablon túl nagy egy másolathoz.");
+        // A share is a detached copy, never a change of the source's visibility.
+        // Recheck the exact private owner/source revision and destination quota in
+        // the atomic insert, not just against the previously loaded source row.
+        const sourceScopeSql = sharing ? "visibility_scope='user' AND owner_user_id=?" : "(visibility_scope='site' OR owner_user_id=?)";
         let result;
         try {
           result = await env.DB.batch([
             env.DB.prepare(`INSERT INTO editor_templates(id,site_id,owner_user_id,visibility_scope,name,description,category,template_version,revision,schema_version,template_json,created_by,updated_by,created_at,updated_at)
-              SELECT ?,?,?,'user',?,?,?,1,1,?,?,?,?,?,?
+              SELECT ?,?,?,?,?,?,?,1,1,?,?,?,?,?,?
               WHERE ${fence.sql}
-                AND EXISTS(SELECT 1 FROM editor_templates WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND (visibility_scope='site' OR owner_user_id=?))
-                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=? AND archived_at IS NULL)<?
-                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope='user' AND owner_user_id=?)<?`)
-              .bind(id,siteId,grant.user.id,String(body.name).trim(),current.description,current.category,document.schemaVersion,newSnapshot,grant.user.id,grant.user.id,now,now,...fence.args,current.id,siteId,current.revision,grant.user.id,siteId,grant.user.id,MAX_ACTIVE,siteId,grant.user.id,MAX_TOTAL),
-            audit(env,grant.user.id,"duplicate",id,siteId,1)
+                AND EXISTS(SELECT 1 FROM editor_templates WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${sourceScopeSql})
+                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?) AND archived_at IS NULL)<?
+                AND (SELECT COUNT(*) FROM editor_templates WHERE site_id=? AND visibility_scope=? AND (visibility_scope='site' OR owner_user_id=?))<?`)
+              .bind(id,siteId,grant.user.id,targetScope,String(body.name).trim(),current.description,current.category,document.schemaVersion,newSnapshot,grant.user.id,grant.user.id,now,now,...fence.args,current.id,siteId,current.revision,grant.user.id,siteId,targetScope,grant.user.id,MAX_ACTIVE,siteId,targetScope,grant.user.id,MAX_TOTAL),
+            audit(env,grant.user.id,action,id,siteId,1)
           ]);
         } catch (cause) {
-          if (String(cause).includes("idx_editor_templates_") && String(cause).includes("name")) return error("TEMPLATE_NAME_EXISTS", 409, "A saját sablonjaid között már van aktív sablon ilyen névvel.");
+          if (String(cause).includes("idx_editor_templates_") && String(cause).includes("name")) return error("TEMPLATE_NAME_EXISTS", 409, sharing ? "A webhelyi sablonok között már van aktív sablon ilyen névvel." : "A saját sablonjaid között már van aktív sablon ilyen névvel.");
           throw cause;
         }
         if (Number(result[0]?.meta?.changes || 0) !== 1) {
@@ -215,9 +224,10 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
           const latest = await templateRow(env,siteId,current.id,grant.user.id);
           if (!latest) return notFound();
           if (latest.revision !== current.revision) return conflict();
-          return error("TEMPLATE_LIBRARY_LIMIT",409,"A saját sablonkönyvtár elérte a korlátját.");
+          if (sharing && !privateSource(latest)) return notPrivate();
+          return error("TEMPLATE_LIBRARY_LIMIT",409,sharing ? "A webhelyi sablonkönyvtár elérte a korlátját." : "A saját sablonkönyvtár elérte a korlátját.");
         }
-        return ok({ id, sourceId: current.id, siteId, visibilityScope: "user", name: String(body.name).trim(), templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
+        return ok({ id, sourceId: current.id, siteId, visibilityScope: targetScope, name: String(body.name).trim(), description: current.description, category: current.category, templateVersion: 1, revision: 1, schemaVersion: document.schemaVersion, createdAt: now, updatedAt: now, archivedAt: null });
       }
       if (current.revision >= 2_147_483_647) return error("TEMPLATE_REVISION_LIMIT", 409, "A sablon elérte a verziókorlátot. Mentsd új sablonként.");
       const revision = current.revision + 1, now = new Date().toISOString();
