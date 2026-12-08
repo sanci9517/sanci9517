@@ -57,3 +57,15 @@ test('base match includes parent CAS and ignores revision counters for server ac
  assert.equal(localDraftContentKey(f.document),localDraftContentKey(other));
  other.pages[scope.pageId].name='different';assert.notEqual(localDraftContentKey(f.document),localDraftContentKey(other));
 });
+
+test('a same-revision archive/restore epoch forbids stale local draft recovery, including old no-epoch journals',()=>{
+ const s=storage(),epoch='89d11904-80af-43d2-8b64-5229be301847',f=fixture();
+ const old=writeLocalDraft(s,f,{now,recordId:()=> 'legacy'}),fresh=writeLocalDraft(s,{...f,baseLifecycleToken:'initial'},{now,recordId:()=> 'current'});
+ const oldRecord=readLocalDraft(s,scope,old.key,{now}).record,record=readLocalDraft(s,scope,fresh.key,{now}).record;
+ const server={version:1,baseParentPageId:null,baseLifecycleToken:'initial'};
+ assert.equal(localDraftMatchesBase(oldRecord,server),false);
+ assert.equal(localDraftMatchesBase(record,server),true);
+ assert.equal(localDraftMatchesBase(record,{...server,baseLifecycleToken:epoch}),false);
+ assert.equal(writeLocalDraft(s,{...f,baseLifecycleToken:'forged'},{now}).code,'SCOPE');
+ assert.equal(listLocalDrafts(s,scope,{now}).records.length,2,'stale journals remain exportable');
+});

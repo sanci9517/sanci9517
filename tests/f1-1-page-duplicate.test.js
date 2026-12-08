@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observedLifecycleRequest,fixturePageEpoch,fixtureListEpoch} from './helpers/page-lifecycle-epoch-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +10,7 @@ async function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT NOT NULL UNIQUE,name TEXT NOT NULL);
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
@@ -75,7 +77,7 @@ async function fixture(t) {
       }
     }
   };
-  const duplicate = body => adminPagesRoute(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
+  const duplicate = body => adminPagesRoute(observedLifecycleRequest(db,'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
     method: 'POST',
     headers: { Cookie: 'sanci9517_session=editor-token', 'Content-Type': 'application/json' },
     body: JSON.stringify(body)

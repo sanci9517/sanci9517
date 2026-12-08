@@ -110,3 +110,75 @@ test("0034 foreign-key, bounded revision and activation constraints fail closed"
     assert.equal(badIndex.prepare("SELECT COUNT(*) AS n FROM d1_migrations WHERE name=?").get(MIGRATION_NAME).n,0);
   }finally{badIndex.close();}
 });
+
+const historyMigrationName='0073_editor_component_revision_history.sql';
+const historyMigrationPath=`scripts/pending/${historyMigrationName}`;
+const historyMigration=readFileSync(new URL(`../${historyMigrationPath}`,import.meta.url), 'utf8');
+const historyMigrationHash='1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7';
+function historyFixture(){
+ const db=fixture();
+ for(const step of plan.steps)guardedStep(db,step);
+ db.exec(plan.activation);
+ return db;
+}
+const historySnapshot=(name,site='site-a',padding='')=>JSON.stringify({format:'sanci-editor-detached-block',version:1,name,clipboard:{siteId:site},padding});
+
+test('0073 is exact and additive, idempotent and inert before activation, preserving every legacy and scoped row',()=>{
+ assert.equal(createHash('sha256').update(historyMigration).digest('hex'),historyMigrationHash);
+ assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).includes(historyMigrationName),false);
+ const candidate=JSON.parse(readFileSync(new URL('../scripts/d1/review-only-candidates.json',import.meta.url),'utf8'));
+ const manual=JSON.parse(readFileSync(new URL('../scripts/d1/manual-migrations.json',import.meta.url),'utf8'));
+ assert.deepEqual([...candidate,...manual].filter(entry=>entry.name===historyMigrationName),[{name:historyMigrationName,path:historyMigrationPath,sha256:historyMigrationHash}]);
+ const db=historyFixture();
+ try{
+  const put=db.prepare('INSERT INTO editor_components(id,name,component_json,site_id,revision) VALUES(?,?,?,?,?)');
+  put.run('scoped-a','A',historySnapshot('A'),'site-a',4);put.run('scoped-b','B',historySnapshot('B','site-b'),'site-b',7);
+  const fullRows=()=>db.prepare('SELECT * FROM editor_components ORDER BY id').all().map(row=>({...row}));
+  const before=fullRows();
+  db.exec(historyMigration);db.exec(historyMigration);
+  assert.deepEqual(fullRows(),before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_component_revisions').get().n,0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='trigger' AND name LIKE 'editor_component_history_%'").get().n,8);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='index' AND name LIKE 'idx_editor_component_revisions_%'").get().n,2);
+  const rename=db.prepare('UPDATE editor_components SET name=?,component_json=?,revision=revision+1 WHERE id=?');
+  rename.run('A2',historySnapshot('A2'),'scoped-a');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_component_revisions').get().n,0);
+  const preMarkerRows=fullRows();
+  db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(historyMigrationName);
+  assert.deepEqual(fullRows(),preMarkerRows);
+  rename.run('A3',historySnapshot('A3'),'scoped-a');
+  assert.deepEqual(db.prepare('SELECT site_id,component_id,revision,name,capture_kind FROM editor_component_revisions ORDER BY revision').all().map(row=>({...row})),[
+   {site_id:'site-a',component_id:'scoped-a',revision:5,name:'A2',capture_kind:'baseline'},
+   {site_id:'site-a',component_id:'scoped-a',revision:6,name:'A3',capture_kind:'change'},
+  ]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_component_revisions WHERE snapshot_bytes<>length(CAST(snapshot_json AS BLOB))').get().n,0);
+  db.exec(historyMigration);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_component_revisions').get().n,2);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');
+ }finally{db.close();}
+});
+
+test('0073 site byte growth cap rejects a whole master mutation, without eviction or another tenant denial',()=>{
+ const db=historyFixture();
+ try{
+  db.exec(historyMigration);db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(historyMigrationName);
+  const put=db.prepare('INSERT INTO editor_components(id,name,component_json,site_id,revision) VALUES(?,?,?,?,1)');
+  const revise=db.prepare('UPDATE editor_components SET revision=revision+1 WHERE id=?');
+  const payload=historySnapshot('A','site-a','x'.repeat(159000));
+  const bytes=Buffer.byteLength(payload);assert.ok(bytes<160000);
+  const maxRows=Math.floor(50000000/bytes);
+  const siteBytes=()=>db.prepare("SELECT COUNT(*) AS n,SUM(snapshot_bytes) AS bytes FROM editor_component_revisions WHERE site_id='site-a'").get();
+  for(let n=0;n<maxRows;n++){
+   const id=`component-${Math.floor(n/80)}`;
+   if(n%80===0)put.run(id,'A',payload,'site-a');else revise.run(id);
+  }
+  assert.deepEqual({...siteBytes()},{n:maxRows,bytes:maxRows*bytes});
+  const lastId=`component-${Math.floor((maxRows-1)/80)}`;
+  const before=db.prepare('SELECT revision,component_json FROM editor_components WHERE id=?').get(lastId);
+  assert.throws(()=>revise.run(lastId),/COMPONENT_HISTORY_LIMIT/);
+  assert.deepEqual(db.prepare('SELECT revision,component_json FROM editor_components WHERE id=?').get(lastId),before);
+  assert.deepEqual({...siteBytes()},{n:maxRows,bytes:maxRows*bytes});
+  put.run('other-tenant','B',historySnapshot('B','site-b'),'site-b');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_component_revisions WHERE site_id='site-b'").get().n,1);
+ }finally{db.close();}
+});

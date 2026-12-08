@@ -73,3 +73,17 @@ test('manual component checkpoint is strict same-site data; preview reports cont
  const malicious=structuredClone(point);malicious.snapshot.clipboard.nodes[malicious.snapshot.clipboard.rootIds[0]].props.password='secret';assert.throws(()=>validateComponentCheckpoint(malicious,site));
  const oversized=structuredClone(point);oversized.snapshot.name='x'.repeat(COMPONENT_CHECKPOINT_MAX_BYTES);assert.throws(()=>validateComponentCheckpoint(oversized,site),/nagy/);
 });
+
+import {COMPONENT_HISTORY_VERSION_LIMIT,validateComponentHistoryList} from '../core/component-instances.js';
+test('immutable history list is scoped, metadata-only, contiguous and bounded; no unrecorded past can appear',()=>{
+ const siteId='site-history',componentId='00000000-0000-4000-8000-000000000001',currentRevision=6;
+ const ctx={siteId,componentId,currentRevision};
+ const row=(revision,captureKind)=>({revision,name:`Version ${revision}`,updatedAt:'2026-12-08T10:00:00Z',archivedAt:null,captureKind,recordedAt:'2026-12-08T10:00:01Z'});
+ const history={id:componentId,siteId,currentRevision,items:[row(6,'change'),row(5,'restore'),row(4,'baseline')],historyStart:4,remainingVersions:COMPONENT_HISTORY_VERSION_LIMIT-3};
+ assert.deepEqual(validateComponentHistoryList(history,ctx),history);assert.notEqual(validateComponentHistoryList(history,ctx).items,history.items);
+ const uncaptured={...history,items:[],historyStart:null,remainingVersions:COMPONENT_HISTORY_VERSION_LIMIT-1};
+ assert.deepEqual(validateComponentHistoryList(uncaptured,ctx),uncaptured);
+ assert.throws(()=>validateComponentHistoryList(history,{...ctx,siteId:'foreign'}));
+ assert.throws(()=>validateComponentHistoryList(history,{...ctx,currentRevision:7}));
+ for(const damaged of [{...history,items:[row(6,'change'),row(4,'baseline')]},{...history,items:[row(6,'change'),row(5,'baseline'),row(4,'baseline')]},{...history,items:[row(6,'change'),row(5,'restore'),row(4,'create')]},{...history,items:history.items.toReversed()},{...history,items:[{...row(6,'change'),snapshot:{secret:true}},...history.items.slice(1)]},{...history,historyStart:3},{...history,remainingVersions:100},{...history,actorId:'private'}])assert.throws(()=>validateComponentHistoryList(damaged,ctx));
+});

@@ -417,6 +417,22 @@ add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
 add_editor_scope(['EDT-027','EDT-028','EDT-029','EDT-030','EDT-032','EDT-033','WEB-013'],
     ['src/core/auth/page-lifecycle-access.ts','src/routes/admin/editor.ts','src/routes/admin/pages.ts','src/routes/public/pages.ts'],
     ['tests/admin-pages-sort.test.js','tests/f0-3-route-integration.test.js','tests/f1-1-page-archive.test.js','tests/f1-1-page-duplicate.test.js','tests/f1-1-page-navigation-usage.test.js','tests/web013-tenant-pages-editor.test.js','tests/web013-tenant-preview.test.js'])
+# D completion: precise authored workflow and multi-tenant lifecycle regressions.
+add_editor_scope(['EDT-040'],
+    ['public/editor-v2/core/shared-motion-timeline.js','public/editor-v2/ui/shared-motion-timeline.js','public/editor-v2/motion-keyframes.css'],
+    ['public/editor-v2/tests/shared-motion-timeline.test.js','tests/browser/editor-motion-keyframes.test.js'])
+add_editor_scope(['EDT-043'],
+    ['public/editor-v2/core/richtext-table-operations.js','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/richtext-tables.test.js','tests/browser/editor-richtext-table-operations.test.js'])
+add_editor_scope(['EDT-018','RES-009','RES-015'],
+    ['public/editor-v2/core/media-reference-replacement.js','public/editor-v2/ui/media-reference-replacement.js','public/editor-v2/core/commands.js'],
+    ['public/editor-v2/tests/media-reference-replacement.test.js','tests/browser/editor-media-picker-pagination.test.js'])
+add_editor_scope(['EDT-027','EDT-028','EDT-029','EDT-030','EDT-031','EDT-032','EDT-033','WEB-013'],
+    ['src/core/page-lifecycle-epoch.ts','src/routes/admin/pages.ts','src/routes/admin/editor.ts','public/editor-v2/core/page-lifecycle-token.js','public/editor-v2/core/local-draft-recovery.js','public/editor-v2/app.js'],
+    ['public/editor-v2/tests/page-lifecycle-token.test.js','public/editor-v2/tests/local-draft-recovery.test.js','tests/web013-tenant-pages-editor.test.js','tests/browser/editor-save-recovery.test.js'])
+add_editor_scope(['EDT-041','DSN-010','DSN-011','DSN-015'],
+    ['scripts/pending/0073_editor_component_revision_history.sql','src/routes/admin/editor-components.ts','public/editor-v2/core/component-instances.js','public/editor-v2/ui/component-library.js'],
+    ['tests/editor-components-routes.test.js','tests/editor-components-migration.test.js','tests/browser/editor-component-library.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

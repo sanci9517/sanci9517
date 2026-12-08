@@ -1,0 +1,130 @@
+// EDT-040: a finite editor-only multi-node timeline. No model or persistence
+// writes; existing validated responsive keyframes and native WAAPI are reused.
+import {MOTION_KEYFRAME_LIMITS,MOTION_KEYFRAME_TRACKS,resolveMotionKeyframes,validateMotionTimeline,playMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
+
+export const SHARED_MOTION_ZOOMS=Object.freeze([1,2,4,8]);
+const MAX_TOTAL=MOTION_KEYFRAME_LIMITS.maxDelay+MOTION_KEYFRAME_LIMITS.maxDuration;
+const ownNode=(page,id)=>typeof id==='string'&&Object.hasOwn(page?.nodes||{},id)&&page.nodes[id]?.id===id?page.nodes[id]:null;
+function ancestry(page,node){
+  const indices=[],seen=new Set();
+  while(node.id!==page.rootId){
+    if(seen.has(node.id)||seen.size>=128)return null;
+    seen.add(node.id);
+    const parent=ownNode(page,node.parentId),children=parent?.children;
+    if(!Array.isArray(children))return null;
+    const index=children.indexOf(node.id);
+    if(index<0||children.lastIndexOf(node.id)!==index)return null;
+    indices.unshift(index);node=parent;
+  }
+  return node.type==='root'?indices:null;
+}
+function comparePaths(a,b){
+  for(let i=0;i<Math.min(a.length,b.length);i++)if(a[i]!==b[i])return a[i]-b[i];
+  return a.length-b.length;
+}
+export function deriveSharedMotionTimeline({page,selection,device,isVisible=()=>true}={}){
+  const fail=reason=>({pageId:page?.id??null,device,rows:[],duration:0,reason});
+  const ids=selection?.ids;
+  if(!page||!['desktop','tablet','mobile'].includes(device)||!Array.isArray(ids)||ids.length<2||ids.length>MOTION_KEYFRAME_LIMITS.maxNodes||new Set(ids).size!==ids.length)return fail('Válassz 2–64 érvényes elemet a közös idővonalhoz.');
+  const rows=[];
+  for(const id of ids){
+    const node=ownNode(page,id),path=node&&id!==page.rootId?ancestry(page,node):null;
+    if(!path)return fail('A kijelölés vagy a réteghierarchia már nem érvényes.');
+    if(!isVisible(id))return fail('A közös előnézethez minden kijelölt elemnek láthatónak kell lennie az aktuális nézetben.');
+    const {timeline,source,inherited}=resolveMotionKeyframes(node,device);
+    if(!timeline)return fail('Minden kijelölt elemhez szükséges egy alkalmazott, érvényes egyéni idővonal.');
+    const copied=structuredClone(timeline),activeTracks=MOTION_KEYFRAME_TRACKS.filter(track=>copied.frames.some(frame=>frame[track.key]!==track.neutral)).map(track=>track.label);
+    rows.push({id,label:typeof node.name==='string'&&node.name.trim()?node.name:id,path,timeline:copied,source,inherited,activeTracks,
+      start:copied.delay,end:copied.delay+copied.duration,
+      markers:copied.frames.map(frame=>({offset:frame.offset,time:copied.delay+copied.duration*frame.offset/100}))});
+  }
+  rows.sort((a,b)=>comparePaths(a.path,b.path));
+  return {pageId:page.id,device,rows,duration:Math.max(...rows.map(row=>row.end)),reason:''};
+}
+const clampTime=(value,duration)=>Number.isFinite(value)?Math.max(0,Math.min(duration,value)):0;
+function validModel(model){
+  try{
+    if(!model||model.reason||!Array.isArray(model.rows)||model.rows.length<2||model.rows.length>MOTION_KEYFRAME_LIMITS.maxNodes||new Set(model.rows.map(row=>row.id)).size!==model.rows.length)return false;
+    for(const row of model.rows)validateMotionTimeline(row.timeline);
+    return Number.isInteger(model.duration)&&model.duration===Math.max(...model.rows.map(row=>row.timeline.delay+row.timeline.duration))&&model.duration<=MAX_TOTAL;
+  }catch{return false;}
+}
+const hasEffect=timeline=>MOTION_KEYFRAME_TRACKS.some(track=>timeline.frames.some(frame=>frame[track.key]!==track.neutral));
+
+/** One shared clock drives paused native animations, so every node observes
+ * the exact same absolute currentTime. Each native effect keeps its own
+ * delay, duration, easing and fill:none; outside its interval authored styles
+ * stay visible. A clock frame never reads computed styles or writes a model.
+ */
+export function createSharedMotionPreview({requestFrame=cb=>requestAnimationFrame(cb),cancelFrame=id=>cancelAnimationFrame(id),now=()=>performance.now(),
+    playTrack=playMotionKeyframes,canRun=()=>true,isCurrent=()=>true,onChange=()=>{}}={}){
+  let active=null,frameId=null,state={mode:'idle',time:0,duration:0,message:''};
+  const notify=(mode,time,duration,message='')=>{state={mode,time,duration,message};onChange({...state});};
+  function clear(){
+    if(frameId!==null){cancelFrame(frameId);frameId=null;}
+    const session=active;active=null;
+    if(session)for(const {animation} of session.entries)try{animation?.cancel();}catch{}
+  }
+  function stop(message=''){
+    const duration=active?.model.duration??state.duration;clear();notify('idle',0,duration,message);
+  }
+  function fail(message){clear();notify('error',0,state.duration,message);return false;}
+  const ready=session=>session&&canRun()&&isCurrent(session.model,session.entries)&&session.entries.every(entry=>entry.element?.isConnected);
+  function seekEntries(session,time){
+    if(!ready(session))return fail('A kijelölés, nézet vagy mozgásbeállítás megváltozott; az előnézet leállt.');
+    try{
+      session.time=clampTime(time,session.model.duration);
+      for(const {animation} of session.entries)if(animation)animation.currentTime=session.time;
+      return true;
+    }catch{return fail('Az idővonal pozíciója nem állítható be. A statikus tartalom megmarad.');}
+  }
+  function tick(session){
+    frameId=null;if(active!==session||!session.playing)return;
+    const time=clampTime(now()-session.startedAt,session.model.duration);
+    if(!seekEntries(session,time))return;
+    if(time>=session.model.duration){const duration=session.model.duration;clear();notify('ended',duration,duration);return;}
+    notify('playing',time,session.model.duration);frameId=requestFrame(()=>tick(session));
+  }
+  function start(model,getElement,{time=0,play=true}={}){
+    clear();state={mode:'idle',time:0,duration:model?.duration||0,message:''};
+    if(!validModel(model)||!canRun())return fail('A közös előnézet most nem indítható.');
+    const entries=[];
+    // Validate all live targets before starting a single effect.
+    for(const row of model.rows){
+      const element=getElement(row.id);
+      if(!element?.isConnected||entries.some(entry=>entry.element===element))return fail('A kijelölt vászonelemek már nem érhetők el.');
+      entries.push({id:row.id,element,animation:null});
+    }
+    const session={model,entries,time:0,playing:false,startedAt:0};
+    active=session;
+    if(!ready(session))return fail('A kijelölés vagy a nézet megváltozott.');
+    try{
+      for(let index=0;index<entries.length;index++){
+        const timeline=model.rows[index].timeline;
+        if(!hasEffect(timeline))continue;
+        const animation=playTrack(entries[index].element,timeline);
+        if(!animation)return fail('Egy kijelölt elem előnézete nem játszható le. A statikus tartalom megmarad.');
+        entries[index].animation=animation;animation.finished?.catch(()=>{});animation.pause();animation.currentTime=0;
+      }
+    }catch{return fail('A böngésző nem tudja lejátszani a közös idővonalat. A statikus tartalom megmarad.');}
+    if(!seekEntries(session,time))return false;
+    if(play&&session.time<model.duration){session.playing=true;session.startedAt=now()-session.time;notify('playing',session.time,model.duration);frameId=requestFrame(()=>tick(session));}
+    else notify('paused',session.time,model.duration);
+    return true;
+  }
+  function seek(time){
+    const session=active;if(!session)return false;
+    if(frameId!==null){cancelFrame(frameId);frameId=null;}
+    session.playing=false;
+    if(!seekEntries(session,time))return false;
+    notify('paused',session.time,session.model.duration);return true;
+  }
+  function togglePause(){
+    const session=active;if(!session)return false;
+    if(session.playing)return seek(now()-session.startedAt);
+    if(!ready(session))return fail('A kijelölés vagy a nézet megváltozott.');
+    if(session.time>=session.model.duration&&!seekEntries(session,0))return false;
+    session.playing=true;session.startedAt=now()-session.time;notify('playing',session.time,session.model.duration);frameId=requestFrame(()=>tick(session));return true;
+  }
+  return {start,seek,togglePause,stop,dispose:clear,snapshot:()=>({...state}),get active(){return Boolean(active)}};
+}

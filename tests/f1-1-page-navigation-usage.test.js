@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observedLifecycleRequest,fixturePageEpoch,fixtureListEpoch} from './helpers/page-lifecycle-epoch-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,6 +14,7 @@ async function fixture(t) {
   t.after(() => db.close());
   db.exec(`
     PRAGMA foreign_keys=ON;
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT NOT NULL UNIQUE,name TEXT NOT NULL);
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
@@ -62,7 +64,7 @@ async function fixture(t) {
       }
     }
   };
-  const remove = id => adminPagesRoute(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
+  const remove = id => adminPagesRoute(observedLifecycleRequest(db,'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
     method: 'DELETE',
     headers: { Cookie: 'sanci9517_session=editor-token', 'Content-Type': 'application/json' },
     body: JSON.stringify({ id,expectedVersion:0 })
@@ -99,7 +101,7 @@ test('page deletion still works when neither navigation snapshot references it',
     .run('{"schemaVersion":1,"items":[]}', '{"schemaVersion":1,"items":[]}', 'site-default');
   const response = await f.remove('youtube');
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json().then(body => body.data), { id: 'youtube', deleted: true });
+  const payload=(await response.json()).data;assert.equal(payload.id,'youtube');assert.equal(payload.deleted,true);assert.match(payload.lifecycleToken,/^[0-9a-f-]{36}$/);assert.match(payload.listLifecycleToken,/^[0-9a-f-]{36}$/);
   assert.equal(f.db.prepare('SELECT id FROM pages WHERE id=?').get('youtube'), undefined);
   assert.equal(f.db.prepare('SELECT sort_order FROM pages WHERE id=?').get('unused').sort_order, 1);
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='page.delete'").get().n, 1);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observedLifecycleRequest,fixturePageEpoch,fixtureListEpoch} from './helpers/page-lifecycle-epoch-fixture.mjs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { hashSessionToken } from '../src/core/auth/session.ts';
@@ -11,6 +12,7 @@ import {MEDIA_ASSET_ID,backgroundImageValue} from '../public/editor-v2/core/back
 async function fixture(t, enabled=true) {
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   db.exec(`
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
@@ -50,9 +52,9 @@ async function fixture(t, enabled=true) {
     prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...values){params=values;return this;},async first(){return stmt.get(...params)??null;},async all(){const results=stmt.all(...params);if(afterAll)afterAll(sql,results);return {results};},run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},
     async batch(statements){const hook=beforeBatch;beforeBatch=null;if(hook)hook();db.exec('BEGIN');try{const result=statements.map(s=>s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
   }};
-  const call=(route,user,site,method='GET',body,query='')=>route(new Request(`https://${site==='site-default'?'default':'trusted'}.example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
+  const call=(route,user,site,method='GET',body,query='')=>route(observedLifecycleRequest(db,`https://${site==='site-default'?'default':'trusted'}.example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
     method,headers:user?{Cookie:`sanci9517_session=${user}`}:{},...(body!==undefined?{body:JSON.stringify(body)}:{})
-  }),env,site);
+  },site),env,site);
   return {db,env,document,setBeforeBatch(hook){beforeBatch=hook;},setAfterAll(hook){afterAll=hook;},pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
 }
 
@@ -813,4 +815,78 @@ test('duplication cannot commit a stale or re-owned source; archived/foreign in-
  f.db.prepare("UPDATE pages SET content_json=? WHERE id='b'").run(original);
  f.setAfterAll(sql=>{if(sql.includes('FROM editor_revisions er'))f.db.exec("UPDATE pages SET site_id='site-default' WHERE id='b'");});
  const read=await f.editor('editor','other');assert.equal(read.status,404);assert.equal((await read.json()).data,undefined);
+});
+
+// Unlike historic fixture adapters, these requests send the actually
+// captured UI token (or deliberately omit/forge it), never rehydrate it.
+const rawLifecycle=(f,route,site,method='GET',body,query='')=>route(new Request(`https://${site==='site-default'?'default':'trusted'}.example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query}`,{method,headers:{Cookie:`sanci9517_session=${site==='site-default'?'admin':'editor'}`},...(body!==undefined?{body:JSON.stringify(body)}:{})}),f.env,site);
+const lifecycleBody=async response=>{assert.equal(response.status,200,await response.clone().text());return (await response.json()).data;};
+const rawPage=(f,site,method,body,query='')=>rawLifecycle(f,adminPagesRoute,site,method,body,query);
+const rawEditor=(f,site,method,body,query='')=>rawLifecycle(f,adminEditorRoute,site,method,body,query);
+const pageSnapshot=(f)=>({pages:f.db.prepare('SELECT * FROM pages ORDER BY id').all(),revisions:f.db.prepare('SELECT * FROM editor_revisions ORDER BY id').all(),audit:f.db.prepare('SELECT * FROM audit_log ORDER BY id').all(),settings:f.db.prepare('SELECT * FROM site_settings ORDER BY key').all()});
+
+test('captured page epoch rejects archive→restore ABA for stale destructive and Editor operations without revision inflation',async t=>{
+ const f=await fixture(t);await lifecycleBody(await rawPage(f,'other','POST',{id:'epoch-second',slug:'epoch-second',title:'Second',document:f.document('epoch-second')}));
+ const loaded=await lifecycleBody(await rawEditor(f,'other','GET',undefined,'?pageId=b'));assert.equal(loaded.page.lifecycleToken,'initial');
+ const listing=await (await rawPage(f,'other','GET')).json(),token=listing.data.find(p=>p.id==='b').lifecycleToken,listToken=listing.listLifecycleToken;
+ assert.equal(token,loaded.page.lifecycleToken);assert.equal(listToken,listing.data[0].listLifecycleToken);
+ const archive={id:'b',action:'archive',expectedVersion:1,expectedLifecycleToken:token};
+ const a=await lifecycleBody(await rawPage(f,'other','PATCH',archive));assert.notEqual(a.lifecycleToken,token);assert.notEqual(a.listLifecycleToken,listToken);
+ const archived=await (await rawPage(f,'other','GET',undefined,'?archived=1&meta=1')).json();assert.equal(archived.data[0].lifecycleToken,a.lifecycleToken);assert.equal(archived.listLifecycleToken,a.listLifecycleToken);
+ const r=await lifecycleBody(await rawPage(f,'other','PATCH',{id:'b',action:'restore',expectedVersion:1,expectedLifecycleToken:a.lifecycleToken}));assert.notEqual(r.lifecycleToken,a.lifecycleToken);assert.notEqual(r.lifecycleToken,token);
+ const restored=await lifecycleBody(await rawEditor(f,'other','GET',undefined,'?pageId=b'));assert.equal(restored.page.version,1);assert.equal(restored.page.lifecycleToken,r.lifecycleToken);assert.equal(restored.page.isPublished,false);
+ const snapshot=pageSnapshot(f);const common={pageId:'b',expectedVersion:1,expectedLifecycleToken:token};
+ for(const call of [()=>rawPage(f,'other','PATCH',archive),()=>rawPage(f,'other','DELETE',{id:'b',expectedVersion:1,expectedLifecycleToken:token}),()=>rawPage(f,'other','PATCH',{id:'b',title:'Stale',expectedVersion:1,expectedLifecycleToken:token}),()=>rawEditor(f,'other','POST',{...common,document:f.document('b'),publish:false}),()=>rawEditor(f,'other','POST',{...common,document:f.document('b'),publish:true}),()=>rawEditor(f,'other','POST',{...common,action:'unpublish'}),()=>rawEditor(f,'other','PUT',{...common,version:1})]){
+  const denied=await call();assert.equal(denied.status,409,await denied.clone().text());assert.equal((await denied.json()).error.code,'REVISION_CONFLICT');assert.deepEqual(pageSnapshot(f),snapshot);
+ }
+ const saved=await lifecycleBody(await rawEditor(f,'other','POST',{...common,expectedLifecycleToken:r.lifecycleToken,document:f.document('b','New draft'),publish:false}));assert.equal(saved.version,2);assert.equal(saved.lifecycleToken,r.lifecycleToken);assert.equal(f.db.prepare("SELECT is_published FROM pages WHERE id='b'").get().is_published,0);
+ const deleted=await lifecycleBody(await rawPage(f,'other','DELETE',{id:'b',expectedVersion:2,expectedLifecycleToken:r.lifecycleToken}));assert.notEqual(deleted.lifecycleToken,r.lifecycleToken);
+ // The durable tombstone prevents a replayed create from resurrecting an old page ID.
+ const recreated=await rawPage(f,'other','POST',{id:'b',slug:'recreated',title:'Recreated',document:f.document('b')});assert.equal(recreated.status,409);
+ assert.equal(f.db.prepare("SELECT id FROM pages WHERE id='b'").get(),undefined);
+});
+
+test('list epoch rejects stale pre-ingress and ABA ordering/parent/duplicate intents; unrelated list changes do not invalidate a content Save',async t=>{
+ const f=await fixture(t);const first=await lifecycleBody(await rawPage(f,'other','POST',{id:'epoch-c',slug:'epoch-c',title:'C',document:f.document('epoch-c')}));
+ const list1=(await (await rawPage(f,'other','GET')).json()),epoch=first.lifecycleToken,initialPage=list1.data.find(p=>p.id==='b');
+ const move={id:'epoch-c',sortOrder:0,expectedLifecycleToken:epoch,expectedListLifecycleToken:list1.listLifecycleToken};
+ const moved=await lifecycleBody(await rawPage(f,'other','PATCH',move));assert.equal(moved.lifecycleToken,epoch);assert.notEqual(moved.listLifecycleToken,list1.listLifecycleToken);
+ const back=await lifecycleBody(await rawPage(f,'other','PATCH',{...move,sortOrder:1,expectedListLifecycleToken:moved.listLifecycleToken}));assert.notEqual(back.listLifecycleToken,list1.listLifecycleToken);
+ const unchanged=pageSnapshot(f);for(const request of [move,{id:'epoch-c',action:'setParent',parentPageId:'b',expectedParentPageId:null,expectedLifecycleToken:epoch,expectedListLifecycleToken:list1.listLifecycleToken},{sourcePageId:'epoch-c',title:'Copy',slug:'copy',expectedVersion:1,expectedLifecycleToken:epoch,expectedListLifecycleToken:list1.listLifecycleToken}]){
+  assert.equal((await rawPage(f,'other',request.sourcePageId?'POST':'PATCH',request)).status,409);assert.deepEqual(pageSnapshot(f),unchanged);
+ }
+ const saved=await lifecycleBody(await rawEditor(f,'other','POST',{pageId:'b',expectedVersion:1,expectedLifecycleToken:initialPage.lifecycleToken,document:f.document('b','Independent'),publish:false}));assert.equal(saved.version,2);assert.equal(saved.lifecycleToken,initialPage.lifecycleToken);
+ // An already-loaded current list is also invalid after a concurrent winning structural operation.
+ const list2=await (await rawPage(f,'other','GET')).json();f.setBeforeBatch(()=>f.db.prepare('UPDATE site_settings SET value_json=? WHERE key=?').run(JSON.stringify(crypto.randomUUID()),'editor-page-list-epoch:v1:other'));
+ assert.equal((await rawPage(f,'other','PATCH',{...move,expectedListLifecycleToken:list2.listLifecycleToken})).status,409);
+ assert.equal(f.db.prepare("SELECT sort_order FROM pages WHERE id='epoch-c'").get().sort_order,1);
+});
+
+test('missing/malformed/foreign epoch credentials fail closed, empty lists expose current list epoch, settings cannot expose or overwrite control records',async t=>{
+ const f=await fixture(t);const foreign=await lifecycleBody(await rawPage(f,'site-default','POST',{id:'epoch-foreign',slug:'epoch-foreign',title:'Foreign',document:f.document('epoch-foreign')}));
+ const other=await lifecycleBody(await rawPage(f,'other','POST',{id:'epoch-local',slug:'epoch-local',title:'Local',document:f.document('epoch-local')}));assert.notEqual(foreign.lifecycleToken,other.lifecycleToken);
+ const archived=await (await rawPage(f,'other','GET',undefined,'?archived=1')).json();assert.deepEqual(archived.data,[]);assert.equal(archived.listLifecycleToken,other.listLifecycleToken);
+ const before=pageSnapshot(f);
+ const operations=[['pages','PATCH',{id:'epoch-local',action:'archive',expectedVersion:1}],['pages','DELETE',{id:'epoch-local',expectedVersion:1}],['pages','PATCH',{id:'epoch-local',title:'Denied',expectedVersion:1}],['pages','PATCH',{id:'epoch-local',sortOrder:0,expectedListLifecycleToken:other.listLifecycleToken}],['pages','POST',{sourcePageId:'epoch-local',slug:'copy-denied',title:'Denied',expectedVersion:1,expectedListLifecycleToken:other.listLifecycleToken}],['editor','POST',{pageId:'epoch-local',document:f.document('epoch-local'),expectedVersion:1,publish:false}],['editor','PUT',{pageId:'epoch-local',expectedVersion:1,version:1}]];
+ for(const [kind,method,body] of operations)for(const [token,status] of [[undefined,428],['wrong',400],[foreign.lifecycleToken,409]]){
+  const call=kind==='pages'?rawPage:rawEditor,response=await call(f,'other',method,{...body,...(token!==undefined?{expectedLifecycleToken:token}:{})});assert.equal(response.status,status,kind+' '+method+' '+token);assert.deepEqual(pageSnapshot(f),before);
+ }
+ assert.equal((await rawPage(f,'other','PATCH',{id:'epoch-local',sortOrder:0,expectedLifecycleToken:other.lifecycleToken})).status,428);
+ const {publicSiteSettingsRoute}=await import('../src/routes/public/site-settings.ts'),{adminSettingsRoute}=await import('../src/routes/admin/settings.ts');
+ const settingsBefore=f.db.prepare("SELECT * FROM site_settings WHERE key LIKE 'editor-page-%' ORDER BY key").all();
+ const publicSettings=await publicSiteSettingsRoute(f.env,'site-default');assert.doesNotMatch(await publicSettings.text(),new RegExp(foreign.lifecycleToken));
+ const request=(method='GET',body)=>new Request('https://default.example.test/api/admin/settings',{method,headers:{Cookie:'sanci9517_session=admin'},...(body?{body:JSON.stringify(body)}:{})});
+ const settings=await adminSettingsRoute(request(),f.env,'site-default');assert.equal(settings.status,200);assert.doesNotMatch(await settings.text(),new RegExp(foreign.lifecycleToken));
+ assert.equal((await adminSettingsRoute(request('PUT',{siteName:'New own name',tagline:'',key:'editor-page-epoch:v1:site-default:epoch-foreign',value_json:'initial'}),f.env,'site-default')).status,200);
+ assert.deepEqual(f.db.prepare("SELECT * FROM site_settings WHERE key LIKE 'editor-page-%' ORDER BY key").all(),settingsBefore);
+ f.db.prepare('UPDATE site_settings SET value_json=? WHERE key=?').run('"initial"','editor-page-epoch:v1:other:epoch-local');
+ assert.equal((await rawPage(f,'other','GET')).status,503);assert.equal((await rawEditor(f,'other','GET',undefined,'?pageId=epoch-local')).status,503);assert.equal((await rawEditor(f,'other','POST',{pageId:'epoch-local',document:f.document('epoch-local'),expectedVersion:1,expectedLifecycleToken:'initial'})).status,503);
+});
+
+test('unpublish changes only page epoch, never content revision; stale publish at unchanged draft version cannot re-enable public page',async t=>{
+ const f=await fixture(t),list=await (await rawPage(f,'other','GET')).json();const old=list.data[0].lifecycleToken;
+ const result=await lifecycleBody(await rawEditor(f,'other','POST',{pageId:'b',action:'unpublish',expectedVersion:1,expectedLifecycleToken:old}));assert.notEqual(result.lifecycleToken,old);assert.equal(result.version,1);
+ const current=await (await rawPage(f,'other','GET')).json();assert.equal(current.listLifecycleToken,list.listLifecycleToken);assert.equal(current.data[0].lifecycleToken,result.lifecycleToken);
+ const before=pageSnapshot(f);assert.equal((await rawEditor(f,'other','POST',{pageId:'b',document:f.document('b'),publish:true,expectedVersion:1,expectedLifecycleToken:old})).status,409);assert.deepEqual(pageSnapshot(f),before);
+ const restored=await lifecycleBody(await rawEditor(f,'other','POST',{pageId:'b',document:f.document('b'),publish:true,expectedVersion:1,expectedLifecycleToken:result.lifecycleToken}));assert.equal(restored.version,2);assert.equal(restored.lifecycleToken,result.lifecycleToken);
 });

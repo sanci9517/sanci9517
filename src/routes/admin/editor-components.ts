@@ -11,6 +11,12 @@ const MAX_COMPONENT_REQUEST_BYTES = 164_000;
 const MAX_COMPONENT_ACTIVE_PER_SITE = 100;
 const MAX_COMPONENT_TOTAL_PER_SITE = 200;
 const MAX_COMPONENT_REVISION = 2_147_483_647;
+const COMPONENT_HISTORY_MIGRATION='0073_editor_component_revision_history.sql';
+const COMPONENT_HISTORY_LIMIT=100;
+const HISTORY_TRIGGERS=['editor_component_history_insert_guard','editor_component_history_no_update','editor_component_history_no_delete','editor_component_history_master_insert_guard','editor_component_history_capture_create','editor_component_history_capture_baseline','editor_component_history_capture_change','editor_component_history_master_no_delete'];
+const HISTORY_MARKER_SQL=`EXISTS(SELECT 1 FROM d1_migrations WHERE name='${COMPONENT_HISTORY_MIGRATION}')`;
+const HISTORY_TRIGGER_SQL=`(SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND ((tbl_name='editor_component_revisions' AND name IN (${HISTORY_TRIGGERS.slice(0,3).map(name=>`'${name}'`).join(',')})) OR (tbl_name='editor_components' AND name IN (${HISTORY_TRIGGERS.slice(3).map(name=>`'${name}'`).join(',')}))))=${HISTORY_TRIGGERS.length}`;
+const HISTORY_SHAPE_SQL=`(SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_component_revisions') ORDER BY cid))='site_id,component_id,revision,name,snapshot_json,snapshot_bytes,updated_at,archived_at,capture_kind,recorded_at' AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_component_revisions') WHERE pk>0 ORDER BY pk))='site_id,component_id,revision' AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_component_revisions_component' AND tbl_name='editor_component_revisions') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_component_revisions_site_bytes' AND tbl_name='editor_component_revisions') AND ${HISTORY_TRIGGER_SQL}`;
 const COMPONENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FORM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[]) => Object.keys(value).every(key => allowed.includes(key));
@@ -20,11 +26,37 @@ const unavailable = () => error("COMPONENT_LIBRARY_UNAVAILABLE", 503, "A webhely
 const conflict = () => error("COMPONENT_REVISION_CONFLICT", 409, "A komponens időközben megváltozott. Töltsd be újra a könyvtárat.");
 const notFound = () => error("COMPONENT_NOT_FOUND", 404, "A komponens nem található ezen a webhelyen.");
 const invalidSnapshot = () => error("INVALID_COMPONENT_SNAPSHOT", 400, "A komponens nem támogatott vagy érvénytelen szerkesztői adatot tartalmaz.");
+const historyUnavailable=()=>error('COMPONENT_HISTORY_UNAVAILABLE',503,'A komponens automatikus verzióelőzménye még nem érhető el vagy a séma ellenőrzése sikertelen.');
+const historyLimit=()=>error('COMPONENT_HISTORY_LIMIT',409,'A komponens verzióelőzménye elérte a tárolási korlátot. A meglévő verziók nem törlődtek; készíts külön JSON-mentést.');
+const historyNotFound=()=>error('COMPONENT_HISTORY_NOT_FOUND',404,'Ez a korábbi rögzített verzió nem található a komponens előzményeiben.');
 const invalidDependency = () => error("COMPONENT_DEPENDENCY_UNAVAILABLE", 409, "A komponens egyik média- vagy űrlapfüggősége nem érhető el ezen a webhelyen.");
 
 type ComponentMetadata = { id: string; name: string; revision: number; updatedAt: string; archivedAt: string | null };
 type ComponentRow = ComponentMetadata & { componentJson: string };
 type LibrarySnapshot = ReturnType<typeof validateLibrarySnapshot>;
+type HistoryState='disabled'|'ready'|'invalid';
+type HistoryRow=ComponentRow&{captureKind:string,recordedAt:string};
+type HistoryMetadata=Omit<HistoryRow,'componentJson'>;
+async function componentHistoryState(env:Env):Promise<HistoryState>{
+  try{
+    const marker=await env.DB.prepare(`SELECT ${HISTORY_MARKER_SQL} AS marked`).first<{marked:number}>();
+    if(marker?.marked!==1){
+      if(marker?.marked!==0)return 'invalid';
+      // A wholly absent/unmarked candidate is compatible with the legacy API.
+      // If recorded history already exists, removal of its marker is not a
+      // license to resume unrecorded mutations.
+      const table=await env.DB.prepare("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_component_revisions') AS present").first<{present:number}>();
+      if(table?.present===1){const data=await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM editor_component_revisions LIMIT 1) AS recorded').first<{recorded:number}>();if(data?.recorded!==0)return 'invalid';}
+      return table?.present===0||table?.present===1?'disabled':'invalid';
+    }
+    const shape=await env.DB.prepare(`SELECT (${HISTORY_SHAPE_SQL}) AS ready`).first<{ready:number}>();
+    return shape?.ready===1?'ready':'invalid';
+  }catch{return 'invalid';}
+}
+const historyWriteGuard=(state:HistoryState)=>state==='ready'?` AND ${HISTORY_MARKER_SQL} AND (${HISTORY_SHAPE_SQL})`:'';
+const historyAvailability=(state:HistoryState)=>({historyAvailable:state==='ready'});
+async function historyFenceFailure(env:Env,state:HistoryState){return state==='ready'&&await componentHistoryState(env)!=='ready'?historyUnavailable():null;}
+
 
 /** A partially applied manual migration must never turn legacy global rows into a site library. */
 async function componentSchemaReady(env: Env): Promise<boolean> {
@@ -187,14 +219,34 @@ async function checkpointDependencies(request:Request,env:Env,siteId:string,snap
   if(aliases.size){sql.push(`NOT EXISTS(SELECT 1 FROM json_each(?) required WHERE NOT EXISTS(SELECT 1 FROM site_domains d WHERE d.hostname=required.value AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL))`);args.push(JSON.stringify([...aliases]),siteId);}
   return {sql:sql.length?' AND '+sql.join(' AND '):'',args,mediaCount:media.length,formCount:formIds.length};
 }
-async function checkpointPreviewToken(owner:string,siteId:string,row:ComponentRow,point:ComponentCheckpoint,fence:EditorLibrarySessionFence){
+async function checkpointPreviewToken(owner:string,siteId:string,row:ComponentRow,point:ComponentCheckpoint,fence:EditorLibrarySessionFence,kind="file"){
   // Content/revision binding, not an authorization credential or proof of
   // historical provenance. The actual mutation independently checks the grant.
-  const bytes=new TextEncoder().encode(JSON.stringify([owner,siteId,row.id,row.revision,row.componentJson,point,fence.args]));
+  const bytes=new TextEncoder().encode(JSON.stringify([owner,siteId,row.id,row.revision,row.componentJson,point,fence.args,kind]));
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
   FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} LIMIT 1`).bind(siteId, id, ...fence.args).first<ComponentRow>();
+
+const historySelect=`SELECT component_id AS id,revision,name,updated_at AS updatedAt,archived_at AS archivedAt,capture_kind AS captureKind,recorded_at AS recordedAt FROM editor_component_revisions`;
+function validHistoryMetadata(row:HistoryMetadata):boolean{
+  return validMetadata(row,row.archivedAt!==null)&&['baseline','create','change','archive','restore'].includes(row.captureKind)&&typeof row.recordedAt==='string'&&Number.isFinite(Date.parse(row.recordedAt));
+}
+async function listComponentHistory(env:Env,siteId:string,current:ComponentRow,fence:EditorLibrarySessionFence){
+  const result=await env.DB.prepare(`${historySelect} WHERE site_id=? AND component_id=? AND ${fence.sql} ORDER BY revision DESC LIMIT ?`).bind(siteId,current.id,...fence.args,COMPONENT_HISTORY_LIMIT+1).all<HistoryMetadata>();
+  const denied=await fence.denial();if(denied)return denied;
+  const items=result.results;
+  if(items.length>COMPONENT_HISTORY_LIMIT||items.some((item,index)=>!validHistoryMetadata(item)||item.id!==current.id||item.revision!==current.revision-index))return historyUnavailable();
+  if(items.length){
+    const first=items[items.length-1];if(!['baseline','create'].includes(first.captureKind)||(first.captureKind==='create'&&first.revision!==1)||items.slice(0,-1).some(item=>['baseline','create'].includes(item.captureKind)))return historyUnavailable();
+    const exact=await env.DB.prepare(`SELECT 1 AS matched FROM editor_component_revisions WHERE site_id=? AND component_id=? AND revision=? AND name=? AND snapshot_json=? AND updated_at=? AND archived_at IS ? AND ${fence.sql}`).bind(siteId,current.id,current.revision,current.name,current.componentJson,current.updatedAt,current.archivedAt,...fence.args).first<{matched:number}>();
+    const exactDenied=await fence.denial();if(exactDenied)return exactDenied;if(exact?.matched!==1)return historyUnavailable();
+  }
+  return items;
+}
+function historyRow(env:Env,siteId:string,id:string,revision:number,fence:EditorLibrarySessionFence){
+  return env.DB.prepare(`${historySelect.replace(' FROM editor_component_revisions',',snapshot_json AS componentJson FROM editor_component_revisions')} WHERE site_id=? AND component_id=? AND revision=? AND ${fence.sql} LIMIT 1`).bind(siteId,id,revision,...fence.args).first<HistoryRow>();
+}
 
 /** Site grant and expected context are independent: client IDs only constrain a trusted server grant. */
 export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
@@ -208,14 +260,15 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived", "checkpoint", "history"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
       const archiveQuery = url.searchParams.get("archived");
       if (archiveQuery !== null && archiveQuery !== "1") return error("INVALID_COMPONENT_QUERY", 400);
       const archived = archiveQuery === "1";
-      const id = url.searchParams.get("id"),checkpoint=url.searchParams.get("checkpoint");
+      const id = url.searchParams.get("id"),checkpoint=url.searchParams.get("checkpoint"),history=url.searchParams.get("history");
+      if(history!==null&&(history!=="1"||id===null||checkpoint!==null))return error("INVALID_COMPONENT_QUERY",400);
       if(checkpoint!==null&&(checkpoint!=="1"||id===null))return error("INVALID_COMPONENT_QUERY",400);
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
@@ -224,6 +277,16 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         if (!row) return notFound();
         const snapshot = storedSnapshot(row, siteId, archived);
         if(snapshot instanceof Response)return snapshot;
+        const historyState=await componentHistoryState(env);const historyDenied=await fence.denial();if(historyDenied)return historyDenied;
+        if(history==='1'){
+          if(historyState!=='ready')return historyUnavailable();
+          const items=await listComponentHistory(env,siteId,row,fence);if(items instanceof Response)return items;
+          const latest=await componentRow(env,siteId,id,fence,archived);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
+          if(!latest||latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
+          if(await componentHistoryState(env)!=='ready')return historyUnavailable();
+          const finalDenied=await fence.denial();if(finalDenied)return finalDenied;
+          return ok({id,siteId,currentRevision:row.revision,items:items.map(item=>({revision:item.revision,name:item.name,updatedAt:item.updatedAt,archivedAt:item.archivedAt,captureKind:item.captureKind,recordedAt:item.recordedAt})),historyStart:items.at(-1)?.revision??null,remainingVersions:Math.max(0,COMPONENT_HISTORY_LIMIT-items.length-(items.length?0:1))});
+        }
         if(checkpoint==='1'){
           let point:ComponentCheckpoint;try{point=createComponentCheckpoint({...metadata(row),snapshot},siteId);}catch{return invalidCheckpoint();}
           const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
@@ -233,7 +296,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           if(!latest)return notFound();if(latest.revision!==row.revision||latest.componentJson!==row.componentJson)return conflict();
           return ok({id,revision:row.revision,checkpoint:point});
         }
-        return ok({ ...metadata(row), snapshot });
+        return ok({ ...metadata(row), snapshot, ...historyAvailability(historyState) });
       }
       const rows = await env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt
         FROM editor_components WHERE site_id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, ...fence.args, archived ? MAX_COMPONENT_TOTAL_PER_SITE : MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
@@ -252,6 +315,9 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (!await componentSchemaReady(env)) return unavailable();
     const context = ["action", "expectedOwnerId", "expectedSiteId"];
     const action = body.action;
+    const historyState=await componentHistoryState(env);
+    const historyEnabled=historyState==='ready',historyGuard=historyWriteGuard(historyState);
+    if(historyState==='invalid'&&action!=='checkpoint-preview')return historyUnavailable();
     if (action === "create") {
       if (!hasOnlyKeys(body, [...context, "snapshot"])) return error("INVALID_COMPONENT_ACTION", 400);
       const snapshot = normalizedSnapshot(body.snapshot, siteId);
@@ -263,49 +329,63 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       const updatedAt = new Date().toISOString();
       const result = await env.DB.batch([
         env.DB.prepare(`INSERT INTO editor_components(id,name,component_json,created_by,updated_at,site_id,revision)
-          SELECT ?,?,?,?,?,?,1 WHERE ${fence.sql} AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?
+          SELECT ?,?,?,?,?,?,1 WHERE ${fence.sql}${historyGuard} AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?
           AND (SELECT COUNT(*) FROM editor_components WHERE site_id=?)<?`).bind(id, name, JSON.stringify(snapshot), grant.user.id, updatedAt, siteId, ...fence.args, siteId, MAX_COMPONENT_ACTIVE_PER_SITE, siteId, MAX_COMPONENT_TOTAL_PER_SITE),
         auditAfterChange(env, grant.user.id, "create", id, siteId, 1)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
         const denied = await fence.denial(); if (denied) return denied;
+        const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
         return error("COMPONENT_LIBRARY_LIMIT", 409, "A webhely komponenskönyvtára elérte a méretkorlátot (100 aktív, 200 összesen).");
       }
-      return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot });
+      return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
     }
-    if(action==='checkpoint-preview'||action==='checkpoint-restore'){
-      const restoring=action==='checkpoint-restore';
-      if(!hasOnlyKeys(body,[...context,'id','expectedRevision','checkpoint',...(restoring?['previewToken']:[])]))return error('INVALID_COMPONENT_ACTION',400);
+    if(['checkpoint-preview','checkpoint-restore','history-preview','history-restore'].includes(String(action))){
+      const fromHistory=action==='history-preview'||action==='history-restore',restoring=action==='checkpoint-restore'||action==='history-restore';
+      if(fromHistory&&!historyEnabled)return historyUnavailable();
+      if(!hasOnlyKeys(body,[...context,'id','expectedRevision',fromHistory?'sourceRevision':'checkpoint',...(restoring?['previewToken']:[])]))return error('INVALID_COMPONENT_ACTION',400);
       if(typeof body.id!=='string'||!COMPONENT_ID.test(body.id))return error('INVALID_COMPONENT_ID',400);
       if(typeof body.expectedRevision!=='number'||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<1||body.expectedRevision>=MAX_COMPONENT_REVISION)return error('COMPONENT_REVISION_REQUIRED',428);
       const id=body.id,revision=body.expectedRevision;
       const current=await componentRow(env,siteId,id,fence);const currentDenied=await fence.denial();if(currentDenied)return currentDenied;
       if(!current)return notFound();if(current.revision!==revision)return conflict();
       const stored=storedSnapshot(current,siteId);if(stored instanceof Response)return stored;
-      let point:ComponentCheckpoint,comparison:ReturnType<typeof compareComponentCheckpoint>;
-      try{point=validateComponentCheckpoint(body.checkpoint,siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
+      let point:ComponentCheckpoint,comparison:ReturnType<typeof compareComponentCheckpoint>,source:HistoryRow|null=null;
+      if(fromHistory){
+        if(typeof body.sourceRevision!=='number'||!Number.isSafeInteger(body.sourceRevision)||body.sourceRevision<1||body.sourceRevision>=revision)return error('INVALID_COMPONENT_HISTORY_REVISION',400);
+        const list=await listComponentHistory(env,siteId,current,fence);if(list instanceof Response)return list;
+        source=await historyRow(env,siteId,id,body.sourceRevision,fence);const sourceDenied=await fence.denial();if(sourceDenied)return sourceDenied;
+        if(!source)return historyNotFound();if(!validHistoryMetadata(source))return historyUnavailable();
+        const saved=storedSnapshot(source,siteId,source.archivedAt!==null);if(saved instanceof Response)return historyUnavailable();
+        try{point=createComponentCheckpoint({id,revision:source.revision,snapshot:saved},siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
+      }else try{point=validateComponentCheckpoint(body.checkpoint,siteId);comparison=compareComponentCheckpoint({...metadata(current),snapshot:stored},point,siteId);}catch{return invalidCheckpoint();}
       const deps=await checkpointDependencies(request,env,siteId,point.snapshot);
       const depsDenied=await fence.denial();if(depsDenied)return depsDenied;if(deps instanceof Response)return deps;
-      const previewToken=await checkpointPreviewToken(grant.user.id,siteId,current,point,fence);
+      const previewToken=await checkpointPreviewToken(grant.user.id,siteId,current,point,fence,fromHistory?"history":"file");
       if(!restoring){
         const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
         if(!latest)return notFound();if(latest.revision!==revision||latest.componentJson!==current.componentJson)return conflict();
-        return ok({id,siteId,currentRevision:revision,sourceRevision:point.sourceRevision,comparison,dependencyCounts:{media:deps.mediaCount,forms:deps.formCount},previewToken,automaticPageChanges:0});
+        if(fromHistory&&await componentHistoryState(env)!=='ready')return historyUnavailable();
+        const finalDenied=await fence.denial();if(finalDenied)return finalDenied;
+        return ok({id,siteId,currentRevision:revision,sourceRevision:point.sourceRevision,sourceName:point.snapshot.name,comparison,dependencyCounts:{media:deps.mediaCount,forms:deps.formCount},previewToken,automaticPageChanges:0});
       }
       if(body.previewToken!==previewToken)return previewRequired();
       const updatedAt=new Date().toISOString(),nextRevision=revision+1;
+      const sourceGuard=source?' AND EXISTS(SELECT 1 FROM editor_component_revisions h WHERE h.site_id=? AND h.component_id=? AND h.revision=? AND h.snapshot_json=?)':'';
+      const sourceArgs=source?[siteId,id,source.revision,source.componentJson]:[];
       const result=await env.DB.batch([
-        env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND component_json=? AND ${fence.sql}${deps.sql}`).bind(point.snapshot.name,JSON.stringify(point.snapshot),updatedAt,nextRevision,id,siteId,revision,current.componentJson,...fence.args,...deps.args),
-        auditAfterChange(env,grant.user.id,'checkpoint-restore',id,siteId,nextRevision,point.sourceRevision)
+        env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND component_json=? AND ${fence.sql}${historyGuard}${deps.sql}${sourceGuard}`).bind(point.snapshot.name,JSON.stringify(point.snapshot),updatedAt,nextRevision,id,siteId,revision,current.componentJson,...fence.args,...deps.args,...sourceArgs),
+        auditAfterChange(env,grant.user.id,fromHistory?'history-restore':'checkpoint-restore',id,siteId,nextRevision,point.sourceRevision)
       ]);
       if(Number(result[0]?.meta?.changes||0)!==1){
         const denied=await fence.denial();if(denied)return denied;
+        const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
         const latest=await componentRow(env,siteId,id,fence);const latestDenied=await fence.denial();if(latestDenied)return latestDenied;
         if(!latest||latest.revision!==revision||latest.componentJson!==current.componentJson)return conflict();
         const latestDeps=await checkpointDependencies(request,env,siteId,point.snapshot);if(latestDeps instanceof Response)return latestDeps;
         return previewRequired();
       }
-      return ok({id,name:point.snapshot.name,revision:nextRevision,updatedAt,archivedAt:null,snapshot:point.snapshot,restoredFromRevision:point.sourceRevision});
+      return ok({id,name:point.snapshot.name,revision:nextRevision,updatedAt,archivedAt:null,snapshot:point.snapshot,restoredFromRevision:point.sourceRevision,...historyAvailability(historyState)});
     }
     if (action !== "update" && action !== "rename" && action !== "archive" && action !== "restore") return error("INVALID_COMPONENT_ACTION", 400);
     const fields = action === "update" ? ["snapshot"] : action === "rename" ? ["name"] : [];
@@ -332,12 +412,13 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if (dependencyError) return dependencyError;
       const result = await env.DB.batch([
         env.DB.prepare(`UPDATE editor_components SET archived_at=NULL,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NOT NULL AND revision=?
-          AND ${fence.sql} AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?`)
+          AND ${fence.sql}${historyGuard} AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?`)
           .bind(updatedAt, revision, id, siteId, expectedRevision, ...fence.args, siteId, MAX_COMPONENT_ACTIVE_PER_SITE),
         auditAfterChange(env, grant.user.id, "restore", id, siteId, revision)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
         const denied = await fence.denial(); if (denied) return denied;
+        const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
         const latest = await componentRow(env, siteId, id, fence, true);
         const latestDenied = await fence.denial(); if (latestDenied) return latestDenied;
         if (!latest || latest.revision !== expectedRevision) return conflict();
@@ -346,15 +427,15 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         if (Number(capacity?.count) >= MAX_COMPONENT_ACTIVE_PER_SITE) return error("COMPONENT_LIBRARY_LIMIT", 409, "A visszaállításhoz először szabadíts fel egy aktív komponenshelyet (100 aktív komponens).");
         return conflict();
       }
-      return ok({ id, name: current.name, revision, updatedAt, archivedAt: null, snapshot });
+      return ok({ id, name: current.name, revision, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
     }
     if (action === "archive") {
       const result = await env.DB.batch([
-        env.DB.prepare(`UPDATE editor_components SET archived_at=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${fence.sql}`)
+        env.DB.prepare(`UPDATE editor_components SET archived_at=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${fence.sql}${historyGuard}`)
           .bind(updatedAt, updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
         auditAfterChange(env, grant.user.id, "archive", id, siteId, revision)
       ]);
-      if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? conflict();
+      if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
       return ok({ id, name: current.name, revision, updatedAt, archivedAt: updatedAt });
     }
     let snapshot: LibrarySnapshot | Response;
@@ -370,13 +451,15 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if (dependencyError) return dependencyError;
     }
     const result = await env.DB.batch([
-      env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${fence.sql}`)
+      env.DB.prepare(`UPDATE editor_components SET name=?,component_json=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=? AND ${fence.sql}${historyGuard}`)
         .bind(snapshot.name, JSON.stringify(snapshot), updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
       auditAfterChange(env, grant.user.id, action, id, siteId, revision)
     ]);
-    if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? conflict();
-    return ok({ id, name: snapshot.name, revision, updatedAt, archivedAt: null, snapshot });
-  } catch {
+    if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? (await historyFenceFailure(env,historyState)) ?? conflict();
+    return ok({ id, name: snapshot.name, revision, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
+  } catch (cause) {
+    if(String(cause).includes('COMPONENT_HISTORY_LIMIT'))return historyLimit();
+    if(String(cause).includes('COMPONENT_HISTORY_INVALID')||String(cause).includes('COMPONENT_HISTORY_IMMUTABLE'))return historyUnavailable();
     // Missing schema, interrupted migration, malformed legacy data and transient D1 errors fail closed.
     return unavailable();
   }

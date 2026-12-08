@@ -84,3 +84,7 @@ export interface ComponentCheckpointComparison {currentRevision:number;sourceRev
 export function validateComponentCheckpoint(checkpoint:unknown,siteId:string):ComponentCheckpoint;
 export function createComponentCheckpoint(entry:LibraryEntry,siteId:string):ComponentCheckpoint;
 export function compareComponentCheckpoint(current:LibraryEntry,checkpoint:unknown,siteId:string):ComponentCheckpointComparison;
+export const COMPONENT_HISTORY_VERSION_LIMIT:number;
+export interface ComponentHistoryItem {revision:number;name:string;updatedAt:string;archivedAt:string|null;captureKind:'baseline'|'create'|'change'|'archive'|'restore';recordedAt:string}
+export interface ComponentHistoryList {id:string;siteId:string;currentRevision:number;items:ComponentHistoryItem[];historyStart:number|null;remainingVersions:number}
+export function validateComponentHistoryList(value:unknown,context:{siteId:string;componentId:string;currentRevision:number}):ComponentHistoryList;

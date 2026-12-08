@@ -1,7 +1,8 @@
 /* Native Rich Text table editing. Operations address physical cells, while
  * geometry uses logical slot coordinates. Every operation is an immutable,
  * validated single-document transaction for the existing Undo/Redo command. */
-import {normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
+import {normalizeRichText} from './schema.js?v=20261208-editor-d-completion-v1';
+import {textOffsetWithin,locateRichTextOffset} from './richtext-selection-offset.js';
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const emptyCell=(header=false,align)=>({header,...(align?{align}:{}),children:[{type:'text',text:'',marks:[]}]});
@@ -9,6 +10,65 @@ const hasText=children=>children.some(run=>run.text.length>0);
 const physicalTarget=(blockIndex,origin)=>({blockIndex,rowIndex:origin.row,cellIndex:origin.index});
 
 const modelBlocks=surface=>Array.from(surface.childNodes).filter(node=>node.nodeType===1||(node.nodeType===3&&node.nodeValue?.trim()));
+const CELL_FORMAT_ALIGNMENTS=Object.freeze({
+  'cell-align-default':undefined,
+  'cell-align-left':'left',
+  'cell-align-center':'center',
+  'cell-align-right':'right',
+  'cell-align-justify':'justify'
+});
+const validCellAddress=target=>Boolean(target&&[target.blockIndex,target.rowIndex,target.cellIndex].every(value=>Number.isSafeInteger(value)&&value>=0));
+const cellAt=(surface,target)=>{
+  if(!surface||!validCellAddress(target))return null;
+  const block=modelBlocks(surface)[target.blockIndex];
+  return block?.tagName==='TABLE'?block.rows?.[target.rowIndex]?.cells?.[target.cellIndex]??null:null;
+};
+const cellForNode=node=>(node?.nodeType===1?node:node?.parentElement)?.closest('td,th')??null;
+
+/** Read native cell metadata without conflating logical span slots and
+ * physical cells. Missing/stale targets expose no cell-format action. */
+export function richTextTableCellFormat(documentModel,target){
+  if(!validCellAddress(target))return null;
+  try{
+    const table=documentModel?.blocks?.[target.blockIndex];
+    if(table?.type!=='table')return null;
+    const {origins}=richTextTableGrid(table.rows);
+    const origin=origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+    if(!origin)return null;
+    return {header:origin.cell.header===true,align:['left','center','right','justify'].includes(origin.cell.align)?origin.cell.align:'default'};
+  }catch{return null}
+}
+
+/**
+ * A history restore may swap the document object for an earlier cell-only
+ * semantic/alignment revision. Retain the local bookmark only if the
+ * entire structure and inline data are identical, ignoring header/align
+ * on table cells. Never reuse physical indices after a structural edit.
+ */
+export function richTextTableCellBookmarkCompatible(previous,current,bookmark){
+  const target=bookmark?.target,{from,to}=bookmark??{};
+  if(!validCellAddress(target)||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from)return false;
+  try{
+    if(previous?.schemaVersion!==current?.schemaVersion||previous?.type!==current?.type||
+       !Array.isArray(previous?.blocks)||!Array.isArray(current?.blocks)||previous.blocks.length!==current.blocks.length)return false;
+    const selected=current.blocks[target.blockIndex];
+    if(selected?.type!=='table')return false;
+    const origin=richTextTableGrid(selected.rows).origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
+    if(!origin||!Array.isArray(origin.cell.children)||to>origin.cell.children.reduce((sum,run)=>sum+String(run.text??'').length,0))return false;
+    return previous.blocks.every((block,i)=>{
+      const next=current.blocks[i];
+      if(!block||block.type!==next?.type)return false;
+      if(block.type!=='table')return JSON.stringify(block)===JSON.stringify(next);
+      const a=richTextTableGrid(block.rows),b=richTextTableGrid(next.rows);
+      return a.width===b.width&&a.height===b.height&&a.origins.length===b.origins.length&&a.origins.every((cell,j)=>{
+        const other=b.origins[j];
+        return cell.row===other.row&&cell.column===other.column&&cell.index===other.index&&
+          cell.rowSpan===other.rowSpan&&cell.colSpan===other.colSpan&&
+          JSON.stringify(cell.cell.children)===JSON.stringify(other.cell.children);
+      });
+    });
+  }catch{return false}
+}
 
 /** A valid insertion location is a single active canonical block. */
 export function getRichTextTableInsertionTarget(surface){
@@ -24,13 +84,74 @@ export function getRichTextTableInsertionTarget(surface){
 export function getRichTextTableCellTarget(surface){
   const selection=surface?.ownerDocument?.getSelection();
   if(!selection?.rangeCount||!surface.contains(selection.anchorNode)||!surface.contains(selection.focusNode))return null;
-  const find=node=>(node.nodeType===1?node:node.parentElement)?.closest('td,th');
-  const cell=find(selection.anchorNode);
-  if(!cell||cell!==find(selection.focusNode))return null;
+  const cell=cellForNode(selection.anchorNode);
+  if(!cell||cell!==cellForNode(selection.focusNode))return null;
   const table=cell.closest('table');
   if(table?.parentElement!==surface)return null;
   const blockIndex=modelBlocks(surface).indexOf(table);
   return {blockIndex,rowIndex:cell.parentElement.rowIndex,cellIndex:cell.cellIndex};
+}
+
+/**
+ * A selection within a single physical cell has local UTF-16 offsets, not
+ * a table-wide flattened offset. In particular offset 0 in cell B is not
+ * the end of cell A, and the empty cell retains its own stable identity.
+ */
+export function getRichTextTableCellSelection(surface){
+  const target=getRichTextTableCellTarget(surface);
+  const cell=cellAt(surface,target),selection=surface?.ownerDocument?.getSelection();
+  if(!cell||!selection?.rangeCount)return null;
+  const range=selection.getRangeAt(0);
+  const from=textOffsetWithin(cell,range.startContainer,range.startOffset);
+  const to=textOffsetWithin(cell,range.endContainer,range.endOffset);
+  if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from)return null;
+  const backward=!selection.isCollapsed&&selection.anchorNode===range.endContainer&&selection.anchorOffset===range.endOffset;
+  return {target,from,to,...(backward?{backward:true}:{})};
+}
+
+export function restoreRichTextTableCellSelection(surface,bookmark){
+  const cell=cellAt(surface,bookmark?.target);
+  const {from,to,backward}=bookmark??{};
+  if(!cell||!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0||to<from)return false;
+  const max=textOffsetWithin(cell,cell,cell.childNodes.length);
+  if(!Number.isSafeInteger(max)||to>max)return false;
+  let start=locateRichTextOffset(cell,from),end=locateRichTextOffset(cell,to);
+  // Empty cells can contain no Text node or merely a placeholder BR.
+  if(max===0&&from===0&&to===0)start=end={node:cell,offset:0};
+  if(!start||!end)return false;
+  const doc=surface.ownerDocument,range=doc.createRange(),selection=doc.getSelection();
+  if(!selection)return false;
+  try{
+    range.setStart(start.node,start.offset);range.setEnd(end.node,end.offset);
+    surface.focus({preventScroll:true});
+    selection.removeAllRanges();selection.addRange(range);
+    if(backward&&!range.collapsed){
+      if(typeof selection.setBaseAndExtent==='function')selection.setBaseAndExtent(end.node,end.offset,start.node,start.offset);
+      else if(typeof selection.extend==='function'){selection.collapse(end.node,end.offset);selection.extend(start.node,start.offset)}
+    }
+    return true;
+  }catch{return false}
+}
+
+/**
+ * Tab traverses physical table cells exactly once, including merged cells.
+ * At either table edge return false so native focus navigation can escape.
+ * No document mutation, implicit row insertion or keyboard trap.
+ */
+export function navigateRichTextTableCell(surface,direction){
+  if(direction!==1&&direction!==-1)return false;
+  if(surface?.isContentEditable!==true)return false;
+  const target=getRichTextTableCellTarget(surface),cell=cellAt(surface,target);
+  if(!cell)return false;
+  const table=cell.closest('table');
+  if(table?.parentElement!==surface)return false;
+  const cells=Array.from(table.rows).flatMap(row=>Array.from(row.cells));
+  const index=cells.indexOf(cell),next=cells[index+direction];
+  if(index<0||!next)return false;
+  const nextTarget={blockIndex:target.blockIndex,rowIndex:next.parentElement.rowIndex,cellIndex:next.cellIndex};
+  if(!restoreRichTextTableCellTarget(surface,nextTarget))return false;
+  next.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  return true;
 }
 
 /** Native typing/deletion cannot replace multiple table cells or a table
@@ -45,9 +166,8 @@ export function crossesRichTextTableBoundary(surface){
 
 export function restoreRichTextTableCellTarget(surface,target){
   if(!surface)return false;
-  const blocks=modelBlocks(surface);
-  const block=blocks[target?.blockIndex],cell=block?.rows?.[target?.rowIndex]?.cells?.[target?.cellIndex];
-  if(!cell||block.tagName!=='TABLE')return false;
+  const cell=cellAt(surface,target);
+  if(!cell)return false;
   const doc=surface.ownerDocument,range=doc.createRange(),selection=doc.getSelection();
   if(!selection)return false;
   surface.focus({preventScroll:true});range.selectNodeContents(cell);range.collapse(true);
@@ -57,10 +177,24 @@ export function restoreRichTextTableCellTarget(surface,target){
 export function editRichTextTable(documentModel,target,action){
   const document=normalizeRichText(documentModel),blockIndex=target?.blockIndex;
   const table=document.blocks[blockIndex];
-  if(!Number.isSafeInteger(blockIndex)||table?.type!=='table'||!Number.isSafeInteger(target.rowIndex)||!Number.isSafeInteger(target.cellIndex))throw new Error('Előbb helyezd a kurzort egy táblázatcellába.');
+  if(!validCellAddress(target)||table?.type!=='table')throw new Error('Előbb helyezd a kurzort egy táblázatcellába.');
   const layout=richTextTableGrid(table.rows);
   const selected=layout.origins.find(o=>o.row===target.rowIndex&&o.index===target.cellIndex);
   if(!selected)throw new Error('A kiválasztott táblázatcella már nem létezik.');
+  if(action==='cell-header'||action==='cell-data'||Object.hasOwn(CELL_FORMAT_ALIGNMENTS,action)){
+    const cell=selected.cell;
+    let changed=false;
+    if(action==='cell-header'||action==='cell-data'){
+      const header=action==='cell-header';
+      changed=cell.header!==header;cell.header=header;
+    }else{
+      const align=CELL_FORMAT_ALIGNMENTS[action];
+      changed=cell.align!==align;
+      if(align===undefined)delete cell.align;else cell.align=align;
+    }
+    // A semantic/visual cell-only edit changes no geometry or content.
+    return {document:normalizeRichText(document),target:physicalTarget(blockIndex,selected),preserveSelection:true,changed};
+  }
   if(action==='delete-table'){
     document.blocks.splice(blockIndex,1);
     if(!document.blocks.length)document.blocks.push({type:'paragraph',children:[{type:'text',text:'',marks:[]}]});
@@ -144,7 +278,10 @@ export function richTextTableActionState(documentModel,target){
       'delete-row':height>1,'delete-column':width>1,'delete-table':true,
       'merge-right':Boolean(right&&right.rowSpan===current.rowSpan&&right.cell.header===current.cell.header),
       'merge-down':Boolean(down&&down.colSpan===current.colSpan&&down.cell.header===current.cell.header),
-      'split-cell':current.rowSpan>1||current.colSpan>1
+      'split-cell':current.rowSpan>1||current.colSpan>1,
+      'cell-header':current.cell.header!==true,
+      'cell-data':current.cell.header===true,
+      ...Object.fromEntries(Object.entries(CELL_FORMAT_ALIGNMENTS).map(([action,align])=>[action,current.cell.align!==align]))
     };
   }catch{return result}
 }

@@ -10,6 +10,8 @@ import { validateLibrarySnapshot } from "../public/editor-v2/core/component-inst
 import { MIGRATION_NAME } from "./review/prepare-0034-release.mjs";
 
 const migration = readFileSync(new URL(`../scripts/pending/${MIGRATION_NAME}`,import.meta.url),"utf8");
+const historyName="0073_editor_component_revision_history.sql";
+const historyMigration=readFileSync(new URL(`../scripts/pending/${historyName}`,import.meta.url),"utf8");
 const legacyDDL = readFileSync(new URL("../migrations/0002_editor_platform.sql",import.meta.url),"utf8").match(/CREATE TABLE IF NOT EXISTS editor_components \([\s\S]*?\n\);/)[0];
 const memberships = readFileSync(new URL("../scripts/pending/0026_site_memberships.sql",import.meta.url),"utf8");
 const legacyId = "99999999-9999-4999-8999-999999999999";
@@ -25,7 +27,7 @@ const snapshot = (siteId="site-a", {name="Reusable creator block",type="text",pr
 };
 const rootNode = value=>value.clipboard.nodes[value.clipboard.rootIds[0]];
 
-async function fixture(t,{stage="ready"}={}) {
+async function fixture(t,{stage="ready",historyStage="disabled"}={}) {
   const db=new DatabaseSync(":memory:");t.after(()=>db.close());
   db.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL,name TEXT NOT NULL);
@@ -50,6 +52,9 @@ async function fixture(t,{stage="ready"}={}) {
   if(stage==="partial")db.exec("ALTER TABLE editor_components ADD COLUMN site_id TEXT REFERENCES sites(id) ON DELETE RESTRICT");
   if(stage==="ready"||stage==="unmarked")db.exec(migration);
   if(stage==="ready")db.prepare("INSERT INTO d1_migrations(name) VALUES(?)").run(MIGRATION_NAME);
+  if(historyStage==='marked'||historyStage==='unmarked')db.exec(historyMigration);
+  if(historyStage==='partial-marked')db.exec(historyMigration.split('CREATE TRIGGER IF NOT EXISTS editor_component_history_capture_change')[0]);
+  if(historyStage==='marked'||historyStage==='partial-marked')db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(historyName);
   const binding={
     beforeBatch:null,afterRead:null,
     prepare(sql){
@@ -464,4 +469,89 @@ test('checkpoint dependency and initiating session changes fail closed at actual
  const formBody={action:'checkpoint-preview',id:form.id,expectedRevision:2,checkpoint:formPoint};const formPreview=await data(await request({body:formBody}));assert.deepEqual(formPreview.dependencyCounts,{media:0,forms:1});
  binding.beforeBatch=()=>db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formA);await rejects(await request({body:{...formBody,action:'checkpoint-restore',previewToken:formPreview.previewToken}}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
  assert.equal(db.prepare('SELECT revision FROM editor_components WHERE id=?').get(form.id).revision,2);
+});
+
+test('history candidate remains optional until marked; partial marked schema blocks every registry mutation, not checkpoint reads',async t=>{
+ for(const historyStage of ['disabled','unmarked','partial-marked'])await t.test(historyStage,async t=>{
+   const {request,db}=await fixture(t,{historyStage});
+   if(historyStage==='partial-marked'){
+    await rejects(await request({body:{action:'create',snapshot:snapshot()}}),503,'COMPONENT_HISTORY_UNAVAILABLE');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_components WHERE site_id IS NOT NULL').get().n,0);return;
+   }
+   const a=await data(await request({body:{action:'create',snapshot:snapshot()}}));assert.equal(a.historyAvailable,false);
+   await data(await request({body:{action:'rename',id:a.id,expectedRevision:1,name:'Preactivation'}}));
+   await rejects(await request({query:{id:a.id,history:1}}),503,'COMPONENT_HISTORY_UNAVAILABLE');
+   const file=await data(await request({query:{id:a.id,checkpoint:1}}));assert.equal(file.checkpoint.sourceRevision,2);
+   if(historyStage==='unmarked'){
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_component_revisions').get().n,0);
+    // No backfill when the ready marker is finally applied. On next mutation,
+    // preserve the actual current version and then the new one atomically.
+    db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(historyName);
+    const empty=await data(await request({query:{id:a.id,history:1}}));assert.deepEqual(empty.items,[]);assert.equal(empty.historyStart,null);
+    await data(await request({body:{action:'rename',id:a.id,expectedRevision:2,name:'After activation'}}));
+    const list=await data(await request({query:{id:a.id,history:1}}));assert.deepEqual(list.items.map(v=>[v.revision,v.captureKind,v.name]),[[3,'change','After activation'],[2,'baseline','Preactivation']]);assert.equal(list.historyStart,2);
+    await rejects(await request({body:{action:'history-preview',id:a.id,expectedRevision:3,sourceRevision:1}}),404,'COMPONENT_HISTORY_NOT_FOUND');
+   }
+ });
+});
+
+test('automatic component history captures each mutation, isolated same-name tenants, and restores server history as a new immutable version',async t=>{
+ const {request,db,binding}=await fixture(t,{historyStage:'marked'});
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Közös',props:{text:'Első'}})}}));
+ const b=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b',{name:'Közös',props:{text:'Másik'}})}}));
+ assert.equal(a.historyAvailable,true);db.exec("INSERT INTO pages VALUES('a','site-a','local'),('b','site-b','local')");
+ const pages=db.prepare('SELECT * FROM pages ORDER BY id').all(),otherBefore=db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=?').all('site-b');
+ const first=await data(await request({query:{id:a.id,history:1}}));assert.deepEqual(first.items.map(v=>[v.revision,v.captureKind,v.name]),[[1,'create','Közös']]);assert.equal(first.historyStart,1);assert.equal(first.remainingVersions,99);assert.equal(Object.hasOwn(first.items[0],'snapshot'),false);
+ await rejects(await request({siteId:'site-b',user:'bob',query:{id:a.id,history:1}}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({query:{id:a.id,history:1,checkpoint:1}}),400,'INVALID_COMPONENT_QUERY');
+ await data(await request({body:{action:'rename',id:a.id,expectedRevision:1,name:'Második'}}));
+ await data(await request({body:{action:'update',id:a.id,expectedRevision:2,snapshot:snapshot('site-a',{name:'Harmadik',props:{text:'Új'}})}}));
+ await data(await request({body:{action:'archive',id:a.id,expectedRevision:3}}));
+ await rejects(await request({query:{id:a.id,history:1}}),404,'COMPONENT_NOT_FOUND');
+ const archived=await data(await request({query:{id:a.id,archived:1,history:1}}));assert.equal(archived.items[0].captureKind,'archive');
+ await data(await request({body:{action:'restore',id:a.id,expectedRevision:4}}));
+ const list=await data(await request({query:{id:a.id,history:1}}));assert.deepEqual(list.items.map(v=>[v.revision,v.captureKind]),[[5,'restore'],[4,'archive'],[3,'change'],[2,'change'],[1,'create']]);
+ const before=db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=? ORDER BY revision').all('site-a'),auditCount=db.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
+ const body={action:'history-preview',id:a.id,expectedRevision:5,sourceRevision:1};
+ await rejects(await request({siteId:'site-b',user:'bob',body:{...body,id:b.id,expectedRevision:1}}),400,'INVALID_COMPONENT_HISTORY_REVISION');
+ await rejects(await request({siteId:'site-b',user:'both',body}),404,'COMPONENT_NOT_FOUND');
+ await rejects(await request({body:{...body,expectedRevision:4}}),409,'COMPONENT_REVISION_CONFLICT');
+ const preview=await data(await request({body}));assert.equal(preview.sourceName,'Közös');assert.equal(preview.comparison.contentChanged,true);assert.equal(preview.automaticPageChanges,0);assert.equal(preview.sourceRevision,1);
+ assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=? ORDER BY revision').all('site-a'),before);assert.equal(db.prepare('SELECT COUNT(*) n FROM audit_log').get().n,auditCount);
+ const restore={...body,action:'history-restore',previewToken:preview.previewToken};
+ await rejects(await request({body:{...restore,sourceRevision:2}}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED');
+ await rejects(await request({user:'both',body:restore}),409,'COMPONENT_CHECKPOINT_PREVIEW_REQUIRED');
+ binding.beforeBatch=()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run();await rejects(await request({body:restore}),403,'SITE_ACCESS_DENIED');
+ db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+ binding.beforeBatch=()=>db.prepare("DELETE FROM d1_migrations WHERE name=?").run(historyName);await rejects(await request({body:restore}),503,'COMPONENT_HISTORY_UNAVAILABLE');
+ db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(historyName);
+ assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=? ORDER BY revision').all('site-a'),before);assert.equal(db.prepare('SELECT COUNT(*) n FROM audit_log').get().n,auditCount);
+ const restored=await data(await request({body:restore}));assert.equal(restored.id,a.id);assert.equal(restored.revision,6);assert.deepEqual(restored.snapshot,a.snapshot);assert.equal(restored.restoredFromRevision,1);
+ const after=db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=? ORDER BY revision').all('site-a');assert.deepEqual(after.slice(0,5),before);assert.equal(after[5].revision,6);assert.equal(after[5].snapshot_json,before[0].snapshot_json);
+ assert.deepEqual(db.prepare('SELECT * FROM pages ORDER BY id').all(),pages);assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions WHERE site_id=?').all('site-b'),otherBefore);
+ assert.equal(db.prepare('SELECT action FROM audit_log ORDER BY rowid DESC LIMIT 1').get().action,'editor-component.history-restore');
+ await rejects(await request({body:restore}),409,'COMPONENT_REVISION_CONFLICT');
+});
+
+test('history snapshot immutability, exact row provenance, quota and dependency races hold in the same SQL transaction',async t=>{
+ const {request,db,binding}=await fixture(t,{historyStage:'marked'});
+ const a=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{name:'Media',type:'image',props:{assetId:mediaA,alt:'Kép'}})}}));
+ const old=db.prepare('SELECT * FROM editor_component_revisions WHERE component_id=?').get(a.id);
+ assert.throws(()=>db.prepare('UPDATE editor_component_revisions SET name=? WHERE component_id=?').run('forged',a.id),/COMPONENT_HISTORY_IMMUTABLE/);
+ assert.throws(()=>db.prepare('DELETE FROM editor_component_revisions WHERE component_id=?').run(a.id),/COMPONENT_HISTORY_IMMUTABLE/);
+ assert.throws(()=>db.prepare('INSERT OR REPLACE INTO editor_component_revisions SELECT * FROM editor_component_revisions WHERE component_id=?').run(a.id),/COMPONENT_HISTORY_INVALID/);
+ assert.throws(()=>db.prepare('DELETE FROM editor_components WHERE id=?').run(a.id),/COMPONENT_HISTORY_IMMUTABLE/);
+ assert.throws(()=>db.prepare("UPDATE editor_components SET site_id='site-b',revision=2 WHERE id=?").run(a.id),/COMPONENT_HISTORY_INVALID/);
+ assert.throws(()=>db.prepare('UPDATE editor_components SET revision=3 WHERE id=?').run(a.id),/COMPONENT_HISTORY_INVALID/);
+ await data(await request({body:{action:'update',id:a.id,expectedRevision:1,snapshot:snapshot()}}));
+ const body={action:'history-preview',id:a.id,expectedRevision:2,sourceRevision:1};const preview=await data(await request({body}));assert.equal(preview.dependencyCounts.media,1);
+ const restore={...body,action:'history-restore',previewToken:preview.previewToken};
+ binding.beforeBatch=()=>db.prepare("UPDATE media SET archived_at='2026-12-08' WHERE id=?").run(mediaA);await rejects(await request({body:restore}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+ db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaA);
+ const session=await hashSessionToken('alice');binding.beforeBatch=()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(session);await rejects(await request({body:restore}),401,'UNAUTHORIZED');db.prepare("UPDATE sessions SET expires_at='2999-01-01' WHERE token_hash=?").run(session);
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?').get(a.id).n,2);
+ const fill=db.prepare('UPDATE editor_components SET revision=revision+1,updated_at=? WHERE id=?');for(let i=3;i<=100;i++)fill.run('2026-12-08T10:00:00Z',a.id);
+ const state=db.prepare('SELECT * FROM editor_components WHERE id=?').get(a.id),audit=db.prepare('SELECT COUNT(*) n FROM audit_log').get().n;
+ await rejects(await request({body:{action:'rename',id:a.id,expectedRevision:100,name:'Limit'}}),409,'COMPONENT_HISTORY_LIMIT');
+ assert.deepEqual(db.prepare('SELECT * FROM editor_components WHERE id=?').get(a.id),state);assert.equal(db.prepare('SELECT COUNT(*) n FROM editor_component_revisions WHERE component_id=?').get(a.id).n,100);assert.equal(db.prepare('SELECT COUNT(*) n FROM audit_log').get().n,audit);assert.deepEqual(db.prepare('SELECT * FROM editor_component_revisions WHERE component_id=? AND revision=1').get(a.id),old);
 });

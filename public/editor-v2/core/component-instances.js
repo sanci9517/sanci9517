@@ -4,14 +4,14 @@
  * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
-import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-lifecycle-next-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-lifecycle-next-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-lifecycle-next-v1';
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261208-editor-d-completion-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-completion-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-completion-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-completion-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-lifecycle-next-v1';
-import {listProperties} from './property-registry.js?v=20261208-editor-d-lifecycle-next-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-lifecycle-next-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-completion-v1';
+import {listProperties} from './property-registry.js?v=20261208-editor-d-completion-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-completion-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -19,10 +19,10 @@ import {normalizeCardContent} from './card-content.js?v=20261203-editor-componen
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
-import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261208-editor-d-completion-v1';
 import {validateMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-parallel-v2';
-import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-lifecycle-next-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-lifecycle-next-v1';
+import {STATE_IDS} from './state-styles.js?v=20261208-editor-d-completion-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261208-editor-d-completion-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
@@ -639,4 +639,21 @@ export function compareLibraryInstanceAlternative(document,nodeId,entry){
     libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,
     targetLibraryId:latest.id,targetRevision:latest.revision};
   return {...compareInstanceSnapshot(document,nodeId,status,latest),targetLibraryId:latest.id,canSwitch:status.canRefresh,expectation};
+}
+
+/** Validate metadata-only automatic history responses before rendering them. */
+export const COMPONENT_HISTORY_VERSION_LIMIT=100;
+export function validateComponentHistoryList(value,{siteId,componentId,currentRevision}={}){
+  assertPlainJson(value,160_000);
+  keys(value,['id','siteId','currentRevision','items','historyStart','remainingVersions'],'component history',['id','siteId','currentRevision','items','historyStart','remainingVersions']);
+  if(value.id!==componentId||value.siteId!==siteId||value.currentRevision!==currentRevision||typeof componentId!=='string'||!CHECKPOINT_ID.test(componentId)||typeof siteId!=='string'||!siteId||!Number.isSafeInteger(currentRevision)||currentRevision<1||!Array.isArray(value.items)||value.items.length>COMPONENT_HISTORY_VERSION_LIMIT)fail('Érvénytelen vagy elavult komponens verzióelőzmény.');
+  const validDate=date=>typeof date==='string'&&Number.isFinite(Date.parse(date));
+  for(const [index,item] of value.items.entries()){
+    keys(item,['revision','name','updatedAt','archivedAt','captureKind','recordedAt'],'history item',['revision','name','updatedAt','archivedAt','captureKind','recordedAt']);
+    if(item.revision!==currentRevision-index||!validName(item.name)||!validDate(item.updatedAt)||!validDate(item.recordedAt)||!(item.archivedAt===null||validDate(item.archivedAt))||!['baseline','create','change','archive','restore'].includes(item.captureKind))fail('Érvénytelen komponens verzióelőzmény.');
+    if(index===value.items.length-1){if(!['baseline','create'].includes(item.captureKind)||item.captureKind==='create'&&item.revision!==1)fail('Érvénytelen verzióelőzmény-kezdőpont.');}
+    else if(['baseline','create'].includes(item.captureKind))fail('A komponens verzióelőzménye nem folytonos.');
+  }
+  if(value.historyStart!==(value.items.at(-1)?.revision??null)||value.remainingVersions!==Math.max(0,COMPONENT_HISTORY_VERSION_LIMIT-value.items.length-(value.items.length?0:1)))fail('Érvénytelen verzióelőzmény-korlát.');
+  return structuredClone(value);
 }

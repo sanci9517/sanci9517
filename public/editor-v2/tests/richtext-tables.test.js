@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {normalizeRichText} from '../core/schema.js';
 import {richTextTableGrid} from '../core/richtext-table-grid.js';
-import {editRichTextTable,insertRichTextTable,richTextTableActionState} from '../core/richtext-table-operations.js';
+import {editRichTextTable,insertRichTextTable,richTextTableActionState,richTextTableCellFormat,richTextTableCellBookmarkCompatible} from '../core/richtext-table-operations.js';
 import {richTextToPlainText} from '../core/richtext-engine.js';
 import {createEditorState} from '../core/state.js';
 import {execute} from '../core/commands.js';
@@ -103,4 +103,79 @@ test('Whole table removal keeps neighboring blocks and leaves an editable paragr
   const result=editRichTextTable(source,{blockIndex:1,rowIndex:0,cellIndex:0},'delete-table');
   assert.deepEqual(result.document.blocks,[source.blocks[0],source.blocks[2]]);assert.equal(result.target,null);assert.equal(result.blockIndex,1);
   assert.deepEqual(editRichTextTable(legacy,target(0,0),'delete-table').document,doc({type:'paragraph',children:[run('')]}));
+});
+
+test('Cell semantic role and text alignment authoring preserve native span geometry, runs and unaffected cells',()=>{
+  const rich=[{type:'text',text:'Merged',marks:['bold'],styles:{color:'#12345680'},link:{href:'/p/doc',target:'_self'}}];
+  const source=doc(table([cell('',{colSpan:2,children:rich}),cell('B',{rowSpan:2})],[cell('C'),cell('D')]));
+  const snapshot=structuredClone(source),address=target(0,0);
+  assert.deepEqual(richTextTableCellFormat(source,address),{header:false,align:'default'});
+  const header=editRichTextTable(source,address,'cell-header');
+  assert.equal(header.changed,true);assert.equal(header.preserveSelection,true);assert.deepEqual(header.target,address);
+  assert.deepEqual(richTextTableCellFormat(header.document,address),{header:true,align:'default'});
+  assert.equal(header.document.blocks[0].rows[0].cells[0].colSpan,2);
+  assert.deepEqual(header.document.blocks[0].rows[0].cells[0].children,rich);
+  assert.deepEqual(logicalMatrix(header.document.blocks[0]),logicalMatrix(source.blocks[0]));
+  assert.deepEqual(header.document.blocks[0].rows[0].cells[1],source.blocks[0].rows[0].cells[1]);
+  assert.deepEqual(header.document.blocks[0].rows[1],source.blocks[0].rows[1]);
+  for(const align of ['left','center','right','justify']){
+    const action='cell-align-'+align,aligned=editRichTextTable(header.document,address,action);
+    assert.deepEqual(richTextTableCellFormat(aligned.document,address),{header:true,align});
+    assert.equal(aligned.preserveSelection,true);assert.deepEqual(aligned.target,address);
+    assert.deepEqual(aligned.document.blocks[0].rows[0].cells[0].children,rich);
+    assert.deepEqual(logicalMatrix(aligned.document.blocks[0]),logicalMatrix(source.blocks[0]));
+    assert.equal(richTextTableActionState(aligned.document,address)[action],false);
+    assert.equal(richTextTableActionState(aligned.document,address)['cell-align-default'],true);
+    assert.equal(editRichTextTable(aligned.document,address,action).changed,false);
+    const reset=editRichTextTable(aligned.document,address,'cell-align-default');
+    assert.deepEqual(reset.document,header.document);
+    assert.equal(Object.hasOwn(reset.document.blocks[0].rows[0].cells[0],'align'),false);
+  }
+  assert.equal(richTextTableActionState(header.document,address)['cell-header'],false);
+  assert.equal(richTextTableActionState(header.document,address)['cell-data'],true);
+  assert.equal(richTextTableActionState(header.document,address)['cell-align-default'],false);
+  assert.equal(editRichTextTable(header.document,address,'cell-header').changed,false);
+  assert.equal(editRichTextTable(header.document,address,'cell-align-default').changed,false);
+  assert.deepEqual(editRichTextTable(header.document,address,'cell-data').document,source);
+  assert.deepEqual(source,snapshot);
+  for(const bad of [null,target(-1,0),target(2,0),target(0,99),{...address,blockIndex:1}]){
+    assert.equal(richTextTableCellFormat(source,bad),null);
+    assert.deepEqual(richTextTableActionState(source,bad),{});
+    assert.throws(()=>editRichTextTable(source,bad,'cell-header'));
+  }
+  for(const bad of ['cell-align-center;position:fixed','__proto__','cell-align-foo'])assert.throws(()=>editRichTextTable(source,address,bad),/Ismeretlen/);
+  assert.deepEqual(source,snapshot);
+});
+
+test('Cell role and alignment are distinct Undo/Redo transactions on the existing Rich Text command',()=>{
+  const state=createEditorState();execute(state,{type:'element.add',payload:{type:'richtext'}});
+  const nodeId=state.selection.primaryId,address=target(0,1);
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:legacy}});
+  const header=editRichTextTable(legacy,address,'cell-header').document;
+  const aligned=editRichTextTable(header,address,'cell-align-right').document;
+  for(const document of [header,aligned])execute(state,{type:'richtext.content.set',payload:{nodeId,document}});
+  const current=()=>state.document.pages[state.document.activePageId].nodes[nodeId].props.richText;
+  assert.deepEqual(current(),aligned);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),header);
+  execute(state,{type:'history.undo'});assert.deepEqual(current(),legacy);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),header);
+  execute(state,{type:'history.redo'});assert.deepEqual(current(),aligned);
+});
+
+test('Cell-local bookmark survives semantic metadata history but never changed structure or inline data',()=>{
+  const address=target(0,0),bookmark={target:address,from:0,to:1,backward:true};
+  const header=editRichTextTable(merged,address,'cell-header').document;
+  const aligned=editRichTextTable(header,address,'cell-align-justify').document;
+  for(const [a,b] of [[merged,header],[header,aligned],[aligned,header],[aligned,merged]])
+    assert.equal(richTextTableCellBookmarkCompatible(a,b,bookmark),true);
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,aligned,{...bookmark,to:100}),false);
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,merged,{...bookmark,target:target(1,99)}),false);
+  const structural=editRichTextTable(aligned,address,'split-cell').document;
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,structural,bookmark),false);
+  const different=structuredClone(aligned);different.blocks[0].rows[0].cells[0].children[0].text='Different';
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,different,bookmark),false);
+  const linkChanged=structuredClone(aligned);linkChanged.blocks[0].rows[0].cells[0].children[0].link={href:'/p/different'};
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,linkChanged,bookmark),false);
+  assert.equal(richTextTableCellBookmarkCompatible(aligned,doc(...aligned.blocks,{type:'paragraph',children:[run('New')]}),bookmark),false);
+  assert.equal(richTextTableCellBookmarkCompatible(null,aligned,bookmark),false);
 });

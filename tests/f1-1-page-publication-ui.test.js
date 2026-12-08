@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
+import {readPageLifecycleToken,verifyPageLifecycleAck} from '../public/editor-v2/core/page-lifecycle-token.js';
 import {verifySaveResponse,failedWriteKind} from '../public/editor-v2/core/persistence-recovery.js';
 import {sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG} from '../public/editor-v2/core/sanci-brand-routes.js';
 import {validatePublicSanciShell} from '../public/editor-v2/core/sanci-site-shell.js';
+const ACTIVE='initial',LIST='33333333-3333-4333-8333-333333333333',NEXT_LIST='44444444-4444-4444-8444-444444444444';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
+const lifecycleHelpers=app.slice(app.indexOf('const expectedPageLifecycle='),app.indexOf('const setStatus='));
 function action(start,end,context){runInNewContext(app.slice(app.indexOf(start),app.indexOf(end))+';this.act='+start.match(/function (\w+)/)[1],context);return context.act}
 function editor(){
- const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false,lastSavedRevision:1,expectedParentPageId:null}};
- const context={state,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,validatePublicSanciShell,loadedEditorScopes:new WeakMap(),localCrashSaveAcknowledged:()=>{},verifySaveResponse,failedWriteKind,persistenceBlocked:()=>Boolean(state.persistence.conflict||state.persistence.recovery),persistenceStatus:()=>state.persistence.dirty?'Nem mentett módosítás':'Mentve',pendingEditorInput:()=>false,beginPersistence:(s,op)=>{s.persistence.saving=true;s.persistence.operation=op},finishPersistence:s=>{s.persistence.saving=false;s.persistence.operation=null},clearPersistenceRecovery:()=>{state.persistence.recovery=null;state.persistence.conflict=null},showWriteRecovery:(e)=>{state.persistence.recovery={kind:failedWriteKind(e)}},renderRevisionPanel:()=>{},syncPublishControls:()=>{},pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async(_url,options)=>({data:{pageId:'p',version:JSON.parse(options.body).expectedVersion+1,revisionId:'r'+(JSON.parse(options.body).expectedVersion+1)}})};
+ const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1,lifecycleToken:ACTIVE,listLifecycleToken:LIST};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false,lastSavedRevision:1,expectedParentPageId:null,expectedLifecycleToken:ACTIVE}};
+ const context={state,readPageLifecycleToken,verifyPageLifecycleAck,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,validatePublicSanciShell,loadedEditorScopes:new WeakMap(),localCrashSaveAcknowledged:()=>{},verifySaveResponse,failedWriteKind,persistenceBlocked:()=>Boolean(state.persistence.conflict||state.persistence.recovery),persistenceStatus:()=>state.persistence.dirty?'Nem mentett módosítás':'Mentve',pendingEditorInput:()=>false,beginPersistence:(s,op)=>{s.persistence.saving=true;s.persistence.operation=op},finishPersistence:s=>{s.persistence.saving=false;s.persistence.operation=null},clearPersistenceRecovery:()=>{state.persistence.recovery=null;state.persistence.conflict=null},showWriteRecovery:(e)=>{state.persistence.recovery={kind:failedWriteKind(e)}},renderRevisionPanel:()=>{},syncPublishControls:()=>{},pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async(_url,options)=>({data:{pageId:'p',version:JSON.parse(options.body).expectedVersion+1,revisionId:'r'+(JSON.parse(options.body).expectedVersion+1),lifecycleToken:ACTIVE}})};
+ runInNewContext(lifecycleHelpers,context);
  return {context,statuses,alerts};
 }
 test('successful publish immediately marks a previously draft page LIVE; subsequent save keeps LIVE with pending draft',async()=>{
@@ -22,7 +26,7 @@ test('successful publish immediately marks a previously draft page LIVE; subsequ
 test('save and publish reject a previously blurred invalid property without any API request',async()=>{
  const f=editor();let requests=0;
  f.context.inspectorValidationError=()=>({textContent:'Hibás CSS-érték',getClientRects:()=>[]});
- f.context.api=async()=>{requests++;return {data:{pageId:'p',version:2,revisionId:'r2'}}};
+ f.context.api=async()=>{requests++;return {data:{pageId:'p',version:2,revisionId:'r2',lifecycleToken:ACTIVE}}};
  const save=action('async function save(publish=false)','async function unpublishPage()',f.context);
  await save(false);await save(true);
  assert.equal(requests,0,'invalid Inspector value blocks draft and publish HTTP requests');
@@ -38,7 +42,7 @@ test('draft Save and Publish stop when the active layer rename cannot be committ
  for(const publish of [false,true]){
   const f=editor();let flushCalls=0,requests=0;
   f.context.flushLayerRename=()=>{flushCalls++;return false};
-  f.context.api=async()=>{requests++;return {data:{pageId:'p',version:2,revisionId:'r2'}}};
+  f.context.api=async()=>{requests++;return {data:{pageId:'p',version:2,revisionId:'r2',lifecycleToken:ACTIVE}}};
   await action('async function save(publish=false)','async function unpublishPage()',f.context)(publish);
   assert.equal(flushCalls,1,'Save and Publish must flush the pending rename first');
   assert.equal(requests,0,'a rejected rename cannot be silently lost from the submitted document');
@@ -54,7 +58,7 @@ test('failed publication preserves list publication state and local dirty docume
 test('save submits flushed Rich Text and refuses a failed DOM-to-model sync',async()=>{
  const f=editor(),requests=[];
  f.context.flushRichTextDraft=()=>{f.context.state.document.pages.p.text='Latest focused text';return true};
- f.context.api=async(_path,options)=>{requests.push(JSON.parse(options.body));return {data:{pageId:'p',version:2,revisionId:'r2'}}};
+ f.context.api=async(_path,options)=>{requests.push(JSON.parse(options.body));return {data:{pageId:'p',version:2,revisionId:'r2',lifecycleToken:ACTIVE}}};
  await action('async function save(publish=false)','async function unpublishPage()',f.context)(false);
  assert.equal(requests[0].document.pages.p.text,'Latest focused text');
  const blocked=editor();blocked.context.flushRichTextDraft=()=>false;
@@ -90,11 +94,11 @@ test('draft parent change enables explicit republish even when content revision 
 });
 test('parent action excludes descendants and submits a draft-only parent change',async()=>{
  const f=editor();const calls=[];let promptText='';
- f.context.pages=[{id:'p',title:'Page',parentPageId:null},{id:'child',title:'Child',parentPageId:'p'},{id:'other',title:'Other',parentPageId:null}];
+ f.context.pages=[{id:'p',title:'Page',parentPageId:null,lifecycleToken:ACTIVE,listLifecycleToken:LIST},{id:'child',title:'Child',parentPageId:'p',lifecycleToken:ACTIVE,listLifecycleToken:LIST},{id:'other',title:'Other',parentPageId:null,lifecycleToken:ACTIVE,listLifecycleToken:LIST}];
  f.context.prompt=text=>{promptText=text;return '1'};
- f.context.api=async(path,options)=>{calls.push([path,JSON.parse(options.body)]);return {data:{id:'p',parentPageId:'other'}}};
+ f.context.api=async(path,options)=>{calls.push([path,JSON.parse(options.body)]);return {data:{id:'p',parentPageId:'other',lifecycleToken:ACTIVE,listLifecycleToken:NEXT_LIST}}};
  f.context.loadPages=async()=>{};
  await action('async function editPageParent(id)','async function changePageArchive(id,archive)',f.context)('p');
  assert.doesNotMatch(promptText,/Child/);assert.match(promptText,/Other/);
- assert.deepEqual(calls,[['/api/admin/pages',{action:'setParent',id:'p',parentPageId:'other',expectedParentPageId:null}]]);
+ assert.deepEqual(calls,[['/api/admin/pages',{action:'setParent',id:'p',parentPageId:'other',expectedParentPageId:null,expectedLifecycleToken:ACTIVE,expectedListLifecycleToken:LIST}]]);
 });

@@ -10,7 +10,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 import { defaultMotionKeyframes, patchMotionKeyframes } from '../../public/editor-v2/core/motion-keyframes.js';
 
 const launch = () => chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (process.env.CI ? undefined : '/usr/bin/chromium'), args: ['--no-sandbox'] });
-async function fixture(t, {multi = false} = {}) {
+async function fixture(t, {multi = false,shared=false} = {}) {
   const state = createEditorState(createDocument());
   const pageId = state.document.activePageId;
   execute(state, { type: 'element.add', payload: { type: 'heading', parentId: activePage(state).rootId, name: 'Keyframe heading' } });
@@ -20,15 +20,16 @@ async function fixture(t, {multi = false} = {}) {
   Object.assign(heading.responsive.desktop, { opacity: '0.5', scale: '1.05', rotate: '4deg', animationName: 'sanci-entry-left' });
   let targetId=null;
   if(multi){
-    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;
+    const timeline=defaultMotionKeyframes();timeline.frames[0].x=16;timeline.delay=150;if(shared)timeline.duration=1800;
     execute(state,{type:'motion.keyframes.set',payload:{nodeId:headingId,device:'desktop',value:timeline}});
     execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId,name:'Timeline target'}});
     targetId=state.selection.primaryId;
     execute(state,{type:'content.properties.set',payload:{nodeId:targetId,patch:{text:'Target content'}}});
+    if(shared){const target=defaultMotionKeyframes();target.duration=2000;target.delay=0;target.easing='linear';target.frames[0].x=-18;execute(state,{type:'motion.keyframes.set',payload:{nodeId:targetId,device:'desktop',value:target}});}
   }
   const draft = structuredClone(state.document);
   let published = structuredClone(activePage(state));
-  let revision = 1;
+  let revision = 1;const writes=[];
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -36,7 +37,7 @@ async function fixture(t, {multi = false} = {}) {
     if (url.pathname === '/api/admin/editor') {
       if (req.method === 'GET') return json({ ok: true, data: { page: { id: pageId, document: draft, publishedRevisionId: 'published' }, revisions: [{ id: `revision-${revision}`, version: revision }] } });
       let body = ''; for await (const chunk of req) body += chunk;
-      Object.assign(draft, JSON.parse(body).document);
+      const command=JSON.parse(body);writes.push(command);Object.assign(draft,command.document);
       revision++; return json({ ok: true, data: { pageId, version: revision, revisionId: `revision-${revision}` } });
     }
     if (url.pathname === '/api/admin/pages') return json({ ok: true, data: [{ id: pageId, slug: 'keyframes', title: 'Keyframes', revision, isPublished: true }] });
@@ -54,7 +55,7 @@ async function fixture(t, {multi = false} = {}) {
   t.after(async () => { server.closeAllConnections(); if (browser) await browser.close(); await new Promise(done => server.close(done)); });
   browser = await launch();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return { browser, origin, draft, pageId, headingId, targetId, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
+  return { browser, origin, draft, pageId, headingId, targetId,writes, get published() { return published; }, publishFixture() { published = structuredClone(draft.pages[pageId]); } };
 }
 const selector = action => `[data-motion-keyframes-action="${action}"]`;
 const field = key => `[data-motion-keyframe-field="${key}"]`;
@@ -301,4 +302,44 @@ test('EDT-040 custom timeline group fills selected nodes in layer order, one Und
   await publicNode.waitFor({state:'attached'});
   assert.equal(await publicNode.getAttribute('data-motion-keyframes'),'1');
   assert.equal((await baseline(publicNode)).count,0,'reduced-motion leaves the published copied timeline static');
+});
+
+test('EDT-040 shared visual timeline seeks on one native clock across selected rows and restores static content on switches',async t=>{
+  const f=await fixture(t,{multi:true,shared:true});
+  const editor=await f.browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});editor.setDefaultTimeout(10000);
+  const errors=[];editor.on('pageerror',error=>errors.push(error.message));await editor.goto(f.origin+'/editor-v2/index.html');
+  const sourceRow=editor.locator('#layersTree .layer-row[data-node-id="'+f.headingId+'"]'),targetRow=editor.locator('#layersTree .layer-row[data-node-id="'+f.targetId+'"]');
+  const heading=editor.locator('.node[data-node-id="'+f.headingId+'"]'),target=editor.locator('.node[data-node-id="'+f.targetId+'"]');
+  const selectBoth=async()=>{await targetRow.click();await sourceRow.click({modifiers:['Control']});if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();};
+  await targetRow.waitFor({state:'visible'});await selectBoth();
+  const panel=editor.locator('[data-shared-motion-timeline]');await panel.waitFor({state:'visible'});
+  const play=panel.locator('[data-shared-motion-action="play"]'),pause=panel.locator('[data-shared-motion-action="pause"]'),stop=panel.locator('[data-shared-motion-action="stop"]'),seek=panel.locator('[data-shared-motion-seek]'),zoom=panel.locator('[data-shared-motion-zoom]');
+  await play.waitFor({state:'visible'});assert.equal(await play.isDisabled(),false);
+  assert.deepEqual(await panel.locator('[data-shared-motion-track]').evaluateAll(rows=>rows.map(row=>row.dataset.sharedMotionTrack)),[f.headingId,f.targetId],'layer order, not click or primary order');
+  assert.equal(await seek.getAttribute('max'),'2000');
+  assert.equal(await panel.locator('.shared-motion-marker').count(),4);await zoom.selectOption('4');
+  assert.equal(await panel.locator('[data-shared-motion-tracks]').evaluate(el=>el.style.width),'400%');
+  assert.equal(await panel.locator('.shared-motion-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
+  const setTime=value=>seek.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+  const activeTime=el=>el.evaluate(node=>node.getAnimations().find(a=>a.constructor.name==='Animation')?.currentTime??null);
+  const before=structuredClone(f.draft),saveStatus=await editor.locator('#saveStatus').textContent();
+  // During the delayed first row, its authored baseline remains visible.
+  await setTime(50);assert.equal((await baseline(heading)).opacity,'0.5');assert.equal(await activeTime(target),50);
+  await setTime(300);assert.equal(await activeTime(heading),300);assert.equal(await activeTime(target),300);
+  assert.equal(await heading.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').playState),'paused');
+  assert.equal(await target.evaluate(el=>el.getAnimations().find(a=>a.constructor.name==='Animation').playState),'paused');
+  await pause.click();await editor.waitForFunction(()=>Number(document.querySelector('[data-shared-motion-seek]')?.value)>300);await pause.click();
+  const pausedTime=Number(await seek.inputValue());assert.ok(pausedTime>300);
+  await setTime(1960);assert.equal((await baseline(heading)).opacity,'0.5');assert.equal(await activeTime(target),1960);
+  await seek.focus();await seek.press('End');assert.equal(await seek.inputValue(),'2000');assert.equal((await baseline(heading)).opacity,'0.5');assert.equal((await baseline(target)).opacity,'1');
+  await stop.click();assert.equal(await seek.inputValue(),'0');assert.equal((await baseline(heading)).count,0);assert.equal((await baseline(target)).count,0);
+  // Marker selection is accessible, sorted by absolute time, and seeks.
+  const markers=panel.locator('[data-shared-motion-marker]');await markers.selectOption({label:'1. Keyframe heading · 0% · 150 ms'});assert.equal(await seek.inputValue(),'150');
+  await editor.emulateMedia({reducedMotion:'reduce'});await editor.waitForFunction(()=>document.querySelector('[data-shared-motion-action="play"]')?.disabled&&[...document.querySelectorAll('.node[data-motion-keyframes]')].every(el=>el.getAnimations().length===0));
+  assert.equal(await seek.isDisabled(),true);
+  await editor.emulateMedia({reducedMotion:'no-preference'});await editor.waitForFunction(()=>document.querySelector('[data-shared-motion-action="play"]')?.disabled===false);await setTime(300);
+  await editor.locator('.canvas-devices [data-device="mobile"]').click();await editor.waitForFunction(()=>[...document.querySelectorAll('.node[data-motion-keyframes]')].every(el=>el.getAnimations().length===0));
+  await panel.waitFor({state:'visible'});assert.equal(await seek.inputValue(),'0');await setTime(300);
+  await sourceRow.click();await panel.waitFor({state:'detached'});assert.equal((await baseline(heading)).count,0);assert.equal((await baseline(target)).count,0);
+  assert.deepEqual(f.draft,before);assert.deepEqual(f.writes,[],'shared play/pause/seek/zoom never saves or publishes');assert.equal(await editor.locator('#saveStatus').textContent(),saveStatus);assert.deepEqual(errors,[]);
 });

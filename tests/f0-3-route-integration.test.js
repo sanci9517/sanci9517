@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observedLifecycleRequest,fixturePageEpoch,fixtureListEpoch} from './helpers/page-lifecycle-epoch-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
@@ -18,6 +19,7 @@ async function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT,name TEXT,status TEXT NOT NULL DEFAULT 'active');
     INSERT INTO sites(id,slug,name) VALUES('site-default','sanci9517','Sanci9517'),('other-site','other','Other');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -70,10 +72,10 @@ async function fixture(t) {
       catch (error) { db.exec('ROLLBACK'); throw error; }
     }
   } };
-  const edit = (body, method = 'POST', role = 'editor') => adminEditorRoute(new Request('https://example.test/api/admin/editor', {
+  const edit = (body, method = 'POST', role = 'editor') => adminEditorRoute(observedLifecycleRequest(db,'https://example.test/api/admin/editor', {
     method, headers: role ? { Cookie: `sanci9517_session=${role}` } : {}, body: JSON.stringify(body)
   }), env);
-  const read = (query = '?slug=p', role = '') => publicPagesRoute(new Request(`https://example.test/api/public/pages${query}`, {
+  const read = (query = '?slug=p', role = '') => publicPagesRoute(observedLifecycleRequest(db,`https://example.test/api/public/pages${query}`, {
     headers: role ? { Cookie: `sanci9517_session=${role}` } : {}
   }), env);
   const publish = text => ({ pageId: 'p', expectedVersion: 1, document: document(text), publish: true });
@@ -98,7 +100,7 @@ test('anonymous/viewer preview and write attempts are denied without mutations',
 
 test('Editor route owns the persisted site scope and rejects forged cross-site documents before writes',async t=>{
  const f=await fixture(t);
- const response=await adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const response=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  assert.equal(response.status,200);
  const payload=(await response.json()).data;
  assert.equal(payload.ownerUserId,'editor','recovery identity is the authenticated user, not page-supplied data');
@@ -144,16 +146,16 @@ test('oversized Editor pages are rejected before saves, publishes, rollback, or 
  assert.equal(Object.keys(nodes).length,1001);
  f.db.prepare("UPDATE pages SET content_json=? WHERE id='p'").run(JSON.stringify(document));
  const readBefore=f.state();
- const editorRead=await adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const editorRead=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  assert.equal(editorRead.status,413);
  assert.equal((await editorRead.json()).error.code,'EDITOR_NODE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'Editor boot refuses oversized persisted input before normalization');
- const pageList=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const pageList=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  const oversizedRow=(await pageList.json()).data.find(row=>row.id==='p');
  assert.equal(oversizedRow.editorNodeLimitExceeded,true);
  assert.equal(Object.hasOwn(oversizedRow,'content'),false,'list responses must not ship an oversized Page Model');
  assert.deepEqual(f.state(),readBefore,'oversized list handling is read-only');
- const metadataPatch=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Changed title',expectedVersion:1})}),f.env);
+ const metadataPatch=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Changed title',expectedVersion:1})}),f.env);
  assert.equal(metadataPatch.status,413);
  assert.equal((await metadataPatch.json()).error.code,'EDITOR_NODE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'metadata writes must not reserialize oversized Page Models');
@@ -165,7 +167,7 @@ test('oversized Editor pages are rejected before saves, publishes, rollback, or 
  }
  const oversizedCreate=f.document('large','oversized-next');
  for(let index=0;index<1000;index++)oversizedCreate.pages['oversized-next'].nodes[`excess-${index}`]={id:`excess-${index}`,type:'section',parentId:'root',children:[]};
- const createRejected=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'oversized-next',title:'Oversized next',slug:'oversized-next',description:'',document:oversizedCreate})}),f.env);
+ const createRejected=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'oversized-next',title:'Oversized next',slug:'oversized-next',description:'',document:oversizedCreate})}),f.env);
  assert.equal(createRejected.status,413);
  assert.equal((await createRejected.json()).error.code,'EDITOR_NODE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'page creation must reject oversized content before inserting its page or revision');
@@ -181,7 +183,7 @@ test('oversized Editor pages are rejected before saves, publishes, rollback, or 
  for(let index=0;index<1000;index++)oversizedSource.pages.p.nodes[`excess-${index}`]={id:`excess-${index}`,type:'section',parentId:'root',children:[]};
  f.db.prepare("UPDATE pages SET content_json=? WHERE id='p'").run(JSON.stringify(oversizedSource));
  const duplicateBefore=f.state();
- const duplicate=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Duplicate oversized',slug:'duplicate-oversized'})}),f.env);
+ const duplicate=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Duplicate oversized',slug:'duplicate-oversized'})}),f.env);
  assert.equal(duplicate.status,413);
  assert.equal((await duplicate.json()).error.code,'EDITOR_NODE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),duplicateBefore,'oversized source duplication must stop before allocating a cloned node map or writing rows');
@@ -193,16 +195,16 @@ test('oversized persisted child-reference lists fail closed across Editor read, 
  f.db.prepare("UPDATE pages SET content_json=? WHERE id='p'").run(JSON.stringify(document));
  f.db.prepare("UPDATE editor_revisions SET document_json=? WHERE page_id='p' AND version=1").run(JSON.stringify(document));
  const readBefore=f.state();
- const editorRead=await adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const editorRead=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  assert.equal(editorRead.status,413);
  assert.equal((await editorRead.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'Editor boot refuses pathological child arrays before normalization or writes');
- const pageList=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const pageList=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  const malformed=(await pageList.json()).data.find(row=>row.id==='p');
  assert.equal(malformed.editorChildReferenceLimitExceeded,true);
  assert.equal(Object.hasOwn(malformed,'content'),false,'page lists do not return pathological Page Models');
  assert.deepEqual(f.state(),readBefore,'list redaction is read-only');
- const metadata=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Changed title',expectedVersion:1})}),f.env);
+ const metadata=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Changed title',expectedVersion:1})}),f.env);
  assert.equal(metadata.status,413);
  assert.equal((await metadata.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'metadata writes cannot reserialize oversized child arrays');
@@ -212,16 +214,16 @@ test('oversized persisted child-reference lists fail closed across Editor read, 
   assert.equal((await response.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
   assert.deepEqual(f.state(),readBefore,'save and publish reject before page, revision, publication or audit writes');
  }
- const restore=await adminEditorRoute(new Request('https://example.test/api/admin/editor',{method:'PUT',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({pageId:'p',version:1,expectedVersion:1})}),f.env);
+ const restore=await adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor',{method:'PUT',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({pageId:'p',version:1,expectedVersion:1})}),f.env);
  assert.equal(restore.status,413);
  assert.equal((await restore.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'rollback cannot normalize and rewrite an oversized revision');
- const duplicate=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
+ const duplicate=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
  assert.equal(duplicate.status,413);
  assert.equal((await duplicate.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'duplicate cannot copy malformed child arrays into a new page');
  const create=f.document('new','new-page');create.pages['new-page'].nodes.root.children=Array.from({length:100_000},()=> 'root');
- const createRejected=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',title:'New page',slug:'new-page',description:'',document:create})}),f.env);
+ const createRejected=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',title:'New page',slug:'new-page',description:'',document:create})}),f.env);
  assert.equal(createRejected.status,413);
  assert.equal((await createRejected.json()).error.code,'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED');
  assert.deepEqual(f.state(),readBefore,'page creation cannot insert oversized child arrays or an initial revision');
@@ -500,7 +502,7 @@ test('missing/stale revision and invalid publish hierarchy leave all persisted s
 
 test('page metadata PATCH requires expectedVersion and atomically rejects a concurrent stale writer',async t=>{
  const f=await fixture(t);
- const patch=body=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',...body})}),f.env);
+ const patch=body=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',...body})}),f.env);
  const before=f.state();
  const missing=await patch({title:'Missing version'});
  assert.equal(missing.status,428);assert.equal((await missing.json()).error.code,'EXPECTED_VERSION_REQUIRED');assert.deepEqual(f.state(),before);
@@ -530,14 +532,14 @@ test('page metadata PATCH requires expectedVersion and atomically rejects a conc
 test('page list distinguishes saved drafts from LIVE snapshots through save, metadata change, publish, rollback and unpublish',async t=>{
  const f=await fixture(t);
  const list=async(meta=false)=>{
-  const response=await adminPagesRoute(new Request('https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+  const response=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
   assert.equal(response.status,200);
   return (await response.json()).data;
  };
  let rows=await list();assert.equal(rows.length,1);assert.equal(rows[0].hasUnpublishedChanges,false);
  assert.equal((await f.edit({...f.publish('pending'),publish:false})).status,200);
  rows=await list(true);assert.equal(rows[0].hasUnpublishedChanges,true);assert.equal(rows[0].isPublished,true);assert.equal('content' in rows[0],false);
- const changed=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',title:'Renamed',slug:'new-slug',expectedVersion:2})}),f.env);
+ const changed=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',title:'Renamed',slug:'new-slug',expectedVersion:2})}),f.env);
  assert.equal(changed.status,200);const metadata=(await changed.json()).data;assert.equal(metadata.hasUnpublishedChanges,true);
  assert.equal((await f.read('?slug=p')).status,200);assert.equal((await f.read('?slug=new-slug')).status,404);
  assert.equal((await f.edit({pageId:'p',expectedVersion:3,document:metadata.content,publish:true})).status,200);
@@ -548,8 +550,8 @@ test('page list distinguishes saved drafts from LIVE snapshots through save, met
 
 function urlFixture(f){
  f.env.ASSETS={fetch:async()=>new Response('<!doctype html><title>Public page</title>',{headers:{'Content-Type':'text/html'}})};
- const patch=body=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',...body})}),f.env);
- const visit=(slug,query='')=>worker.fetch(new Request(`https://example.test/p/${slug}${query}`),f.env,{});
+ const patch=body=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',...body})}),f.env);
+ const visit=(slug,query='')=>worker.fetch(observedLifecycleRequest(f.db,`https://example.test/p/${slug}${query}`),f.env,{});
  const publish=(version,text)=>f.edit({pageId:'p',expectedVersion:version,document:f.document(text),publish:true});
  return {patch,visit,publish};
 }
@@ -590,7 +592,7 @@ test('WEB-013 reservations reject shadowing and cross-site ownership while prese
  f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Q','',json);
  assert.equal((await u.patch({slug:'renamed',expectedVersion:1})).status,200);
  assert.equal((await u.publish(2,'renamed')).status,200);
- const qPatch=slug=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'q',slug,expectedVersion:0})}),f.env);
+ const qPatch=slug=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'q',slug,expectedVersion:0})}),f.env);
  for(const slug of ['p','renamed']){
   const response=await qPatch(slug);assert.equal(response.status,409,slug);assert.equal((await response.json()).error.code,'SLUG_RESERVED');
  }
@@ -598,7 +600,7 @@ test('WEB-013 reservations reject shadowing and cross-site ownership while prese
  assert.throws(()=>f.db.prepare('INSERT INTO page_slug_redirects(site_id,from_slug,page_id) VALUES(?,?,?)').run('site-default','outside','foreign'),/REDIRECT_SITE_MISMATCH/);
  f.db.prepare('INSERT INTO page_slug_redirects(site_id,from_slug,page_id) VALUES(?,?,?)').run('other-site','p','foreign');
  assert.equal((await u.visit('p')).headers.get('Location'),'/p/renamed','foreign-site alias must not leak');
- assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',expectedVersion:3})}),f.env)).status,409,'history owner cannot be permanently deleted');
+ assert.equal((await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',expectedVersion:3})}),f.env)).status,409,'history owner cannot be permanently deleted');
 });
 
 test('WEB-013 failed redirect write rolls back revision, published URL and history atomically',async t=>{
@@ -630,7 +632,7 @@ test('WEB-013 archived alias stays reserved but returns 404 until explicit repub
  f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Q','',json);
  assert.equal((await u.patch({slug:'renamed',expectedVersion:1})).status,200);
  assert.equal((await u.publish(2,'renamed')).status,200);
- const action=action=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',action,expectedVersion:3})}),f.env);
+ const action=action=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor','Content-Type':'application/json'},body:JSON.stringify({id:'p',action,expectedVersion:3})}),f.env);
  assert.equal((await action('archive')).status,200);
  assert.equal((await u.visit('p')).status,404);
  assert.equal(f.db.prepare('SELECT COUNT(*) n FROM page_slug_redirects WHERE from_slug=?').get('p').n,1);
@@ -698,7 +700,7 @@ test('GET draft revision token and history never advance beyond the returned doc
   f.env.DB.afterFirst=null;
   assert.equal((await f.edit({...f.publish('concurrent winner'),publish:false})).status,200);
  };
- const get=()=>adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const get=()=>adminEditorRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/editor?pageId=p',{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  const response=await get();assert.equal(response.status,200);const payload=(await response.json()).data;
  assert.equal(payload.page.version,1);assert.equal(payload.page.document.revision,1);
  assert.equal(payload.page.document.pages.p.revision,1);
@@ -718,7 +720,7 @@ test('metadata PATCH compares the content and revision read together before appl
   f.env.DB.afterFirst=null;
   assert.equal((await f.edit({...f.publish('winner content'),publish:false})).status,200);
  };
- const result=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Cannot overwrite',expectedVersion:2})}),f.env);
+ const result=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Cannot overwrite',expectedVersion:2})}),f.env);
  assert.equal(result.status,409,'an ahead token is not accepted against an earlier content snapshot');
  const row=f.db.prepare("SELECT title,content_json FROM pages WHERE id='p'").get();
  assert.equal(row.title,'Original');assert.match(row.content_json,/winner content/);
@@ -727,7 +729,7 @@ test('metadata PATCH compares the content and revision read together before appl
 
 test('revision preconditions reject missing, coercible, fractional and stale tokens before every content/publication mutation',async t=>{
  const f=await fixture(t),before=f.state();
- const patch=body=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',...body})}),f.env);
+ const patch=body=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',...body})}),f.env);
  for(const value of [undefined,null,true,false,'1',1.5,-1,Number.MAX_SAFE_INTEGER+1,0]){
   const expectedVersion=value,expectedStatus=value===undefined?428:value===0?409:400;
   for(const [method,body] of [['POST',{pageId:'p',document:f.document('candidate'),expectedVersion}],['POST',{pageId:'p',document:f.document('candidate'),publish:true,expectedVersion}],['PUT',{pageId:'p',version:1,expectedVersion}],['POST',{pageId:'p',action:'unpublish',expectedVersion}]]){
@@ -738,7 +740,7 @@ test('revision preconditions reject missing, coercible, fractional and stale tok
  }
  assert.equal((await f.edit({pageId:'p',version:'1',expectedVersion:1},'PUT')).status,400);
  assert.equal((await f.edit(null)).status,400);
- assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:'null'}),f.env)).status,400);
+ assert.equal((await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:'null'}),f.env)).status,400);
  assert.deepEqual(f.state(),before);
 });
 
@@ -758,7 +760,7 @@ test('draft Save and Create reject structurally invalid hierarchy and additional
   assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1})).status,400);
   assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1,publish:true})).status,409);
   const document=f.document('bad','new-page');mutate(document);
-  const create=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document})}),f.env);
+  const create=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document})}),f.env);
   assert.equal(create.status,400);
   assert.deepEqual(f.state(),before);
  }
@@ -774,7 +776,7 @@ test('Save, Create and Rollback enforce the actual UTF-8 byte limit while preser
  assert.ok(JSON.stringify(document).length<180000);assert.ok(Buffer.byteLength(JSON.stringify(document))>180000);
  assert.equal((await f.edit({pageId:'p',expectedVersion:1,document,publish:false})).status,400);
  const newDoc=f.document(large,'new-page');
- assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document:newDoc})}),f.env)).status,400);
+ assert.equal((await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document:newDoc})}),f.env)).status,400);
  assert.deepEqual(f.state(),before);
  f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').run('large-revision','p',2,JSON.stringify(document));
  const beforeRollback=f.state();assert.equal((await f.edit({pageId:'p',version:2,expectedVersion:2},'PUT')).status,400);
@@ -785,7 +787,7 @@ test('initial publication and Editor publication share form binding, site scope,
  const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
  const formId='33333333-3333-4333-8333-333333333333';
  const doc=(id)=>{const d=f.document('with form',id),nodes=d.pages[id].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
- const create=(document,isPublished=true)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title:'New page',slug:document.activePageId,document,isPublished})}),f.env);
+ const create=(document,isPublished=true)=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title:'New page',slug:document.activePageId,document,isPublished})}),f.env);
  const before=f.state(),forged=doc('new-page');forged.siteId='other-site';
  assert.equal((await create(forged,false)).status,403);assert.deepEqual(f.state(),before);
  for(const [site,status,version] of [['site-default','draft',null],['other-site','published',1],['site-default','archived',1]]){
@@ -805,7 +807,7 @@ test('concurrent form archival at the publication transaction boundary blocks in
  const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
  const id='33333333-3333-4333-8333-333333333333';
  const model=pageId=>{const d=f.document('race fixture',pageId),nodes=d.pages[pageId].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId:id,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
- const create=()=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-form-page',title:'New form page',slug:'new-form-page',document:model('new-form-page'),isPublished:true})}),f.env);
+ const create=()=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-form-page',title:'New form page',slug:'new-form-page',document:model('new-form-page'),isPublished:true})}),f.env);
  const publish=()=>f.edit({pageId:'p',expectedVersion:1,document:model('p'),publish:true});
  const baseline=f.state();
  for(const request of [create,publish]){
@@ -838,8 +840,8 @@ test('loaded account binding rejects an authenticated account switch without sav
 
 test('all current creator templates and styled, responsive, visible, rich-text fields survive a DB-backed create/save/reload/rollback round-trip', async t => {
  const f=await fixture(t);
- const create=(document,title,slug)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title,slug,document})}),f.env);
- const get=async id=>{const response=await adminEditorRoute(new Request(`https://example.test/api/admin/editor?pageId=${encodeURIComponent(id)}`,{headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(response.status,200);return (await response.json()).data;};
+ const create=(document,title,slug)=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title,slug,document})}),f.env);
+ const get=async id=>{const response=await adminEditorRoute(observedLifecycleRequest(f.db,`https://example.test/api/admin/editor?pageId=${encodeURIComponent(id)}`,{headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(response.status,200);return (await response.json()).data;};
  const persisted=(document,version)=>{const copy=structuredClone(document);copy.siteId='site-default';copy.revision=version;copy.pages[copy.activePageId].revision=version;return copy};
  const templates=listEditorTemplates();assert.ok(templates.length>=9);
  for(const template of templates){
@@ -874,7 +876,7 @@ test('page duplication remaps internal page-action targets and permits repairabl
  nodes.incomplete={id:'incomplete',type:'heading',parentId:'root',children:[],metadata:{contentVersion:1},props:{text:''}};
  const save=await f.edit({pageId:'p',expectedVersion:1,document:candidate,publish:false});assert.equal(save.status,200);
  const before=f.db.prepare("SELECT content_json,published_content_json FROM pages WHERE id='p'").get();
- const duplicate=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
+ const duplicate=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
  assert.equal(duplicate.status,200);const payload=(await duplicate.json()).data;
  const page=payload.content.pages[payload.id],copied=Object.values(page.nodes),button=copied.find(n=>n.type==='button'),section=copied.find(n=>n.type==='section');
  assert.notEqual(button.id,'source');assert.notEqual(section.id,'target');assert.equal(button.interactions[0].targetId,section.id);assert.equal(copied.find(n=>n.type==='heading').props.text,'');
@@ -887,7 +889,7 @@ test('archive cannot clear a page when a concurrent draft save wins the observed
  const f=await fixture(t);
  const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
  f.env.DB.beforeBatch=async()=>assert.equal((await f.edit({...f.publish('concurrent draft'),publish:false})).status,200);
- const archive=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',action:'archive',expectedVersion:1})}),f.env);
+ const archive=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',action:'archive',expectedVersion:1})}),f.env);
  assert.equal(archive.status,409);
  const row=f.db.prepare("SELECT archived_at,is_published,content_json FROM pages WHERE id='p'").get();
  assert.equal(row.archived_at,null);assert.equal(row.is_published,1);assert.match(row.content_json,/concurrent draft/);
@@ -897,7 +899,7 @@ test('archive cannot clear a page when a concurrent draft save wins the observed
 test('concurrent permanent deletes cannot remove the last active page or create false audit and sort changes', async t => {
  const f=await fixture(t);
  const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
- const del=(id)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id,expectedVersion:id==='p'?1:0})}),f.env);
+ const del=(id)=>adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id,expectedVersion:id==='p'?1:0})}),f.env);
  f.env.DB.beforeBatch=async()=>assert.equal((await del('q')).status,200);
  const stale=await del('p');assert.equal(stale.status,409);assert.equal((await stale.json()).error.code,'LAST_PAGE');
  const active=f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='site-default' AND archived_at IS NULL").all();assert.deepEqual(active.map(row=>({...row})),[{id:'p',sort_order:0}]);
@@ -909,9 +911,9 @@ test('bound SANCI pages and shared shell round-trip through real draft and publi
  const headers={Cookie:'sanci9517_session=editor','Content-Type':'application/json'};
  const realShell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
  f.env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname==='/visual-page.html'?realShell:'STATIC ORIGINAL',{headers:{'Content-Type':'text/html'}})};
- const visit=path=>worker.fetch(new Request('https://example.test'+path),f.env,{});
- const list=async(meta=false)=>{const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers}),f.env);assert.equal(r.status,200);return (await r.json()).data;};
- const create=async(templateId,slug,id)=>{const document=instantiateEditorTemplate(templateId,{id,title:'Public test',slug,siteId:'site-default',bindPublicRoute:true});const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers,body:JSON.stringify({id,title:'Public test',slug,document})}),f.env);assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
+ const visit=path=>worker.fetch(observedLifecycleRequest(f.db,'https://example.test'+path),f.env,{});
+ const list=async(meta=false)=>{const r=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers}),f.env);assert.equal(r.status,200);return (await r.json()).data;};
+ const create=async(templateId,slug,id)=>{const document=instantiateEditorTemplate(templateId,{id,title:'Public test',slug,siteId:'site-default',bindPublicRoute:true});const r=await adminPagesRoute(observedLifecycleRequest(f.db,'https://example.test/api/admin/pages',{method:'POST',headers,body:JSON.stringify({id,title:'Public test',slug,document})}),f.env);assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
  const route=await create('sanci-native-about','sanci-route-about','bound-about');
  const shell=await create('sanci-native-site-shell','sanci-site-shell','bound-shell');
  assert.equal(route.isPublished,false);assert.equal(shell.isPublished,false);

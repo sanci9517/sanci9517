@@ -1,6 +1,7 @@
 import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
-import { error, ok } from "../../core/response";
+import { error, ok, json } from "../../core/response";
 import { pageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
+import {pageEpochKey,listEpochKey,pageEpochSelect,listEpochSelect,parsePageEpoch,newPageEpoch,validatePageEpochInput,observeEpoch,epochFence,rotateEpoch,readEpoch,epochConflict,epochUnavailable} from "../../core/page-lifecycle-epoch";
 import { normalizeEditorDocument } from "../../core/page-model";
 import type { Env } from "../../types/env";
 import { auditStatement } from "../../core/audit";
@@ -11,8 +12,9 @@ import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, val
 import { mediaUrlOrigins } from "./media";
 import { isLinkedComponentInstance } from "../../../public/editor-v2/core/component-instances.js";
 
-type PageRow={site_id?:string;archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
-type PageBody={action?:unknown;id?:unknown;parentPageId?:unknown;expectedParentPageId?:unknown;sourcePageId?:unknown;slug?:unknown;title?:unknown;description?:unknown;document?:unknown;isPublished?:unknown;sortOrder?:unknown;expectedVersion?:unknown};
+type EpochRow={lifecycleRaw:string|null;listLifecycleRaw:string|null};
+type PageRow=EpochRow&{site_id?:string;archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
+type PageBody={action?:unknown;id?:unknown;parentPageId?:unknown;expectedParentPageId?:unknown;sourcePageId?:unknown;slug?:unknown;title?:unknown;description?:unknown;document?:unknown;isPublished?:unknown;sortOrder?:unknown;expectedVersion?:unknown;expectedLifecycleToken?:unknown;expectedListLifecycleToken?:unknown};
 function parse(value:string):any{try{return JSON.parse(value)}catch{return {}}}
 function canonical(value:unknown,id:string):boolean{const d:any=value;const p=d?.pages?.[id];return Boolean(d&&d.type==='sanci-page-document'&&d.schemaVersion===1&&d.activePageId===id&&p&&p.id===id&&p.rootId&&p.nodes&&typeof p.nodes==='object'&&!Array.isArray(p.nodes))}
 function brandPublicationMeta(row:PageRow,document:any){
@@ -28,7 +30,7 @@ function brandPublicationMeta(row:PageRow,document:any){
   draftSiteShell:current?.slug===row.slug&&isSanciSiteShell(current,row.site_id),
   publishedPublicRoute:liveRoute?.path??null,publishedSiteShell:published?.slug===row.published_slug&&isSanciSiteShell(published,row.site_id)};
 }
-function serialize(row:PageRow,includeContent=true){const raw=includeContent?parse(row.content_json):null;const nodes=raw?.pages?.[row.id]?.nodes;const nodeLimitExceeded=Boolean(includeContent&&hasExcessPageNodes(nodes));const childReferenceLimitExceeded=Boolean(includeContent&&!nodeLimitExceeded&&hasExcessPageChildReferences(nodes));const document=includeContent&&!nodeLimitExceeded&&!childReferenceLimitExceeded?normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description):null;const revision=Number(row.revision??document?.revision??document?.pages?.[row.id]?.revision??0);return{id:row.id,slug:row.slug,title:row.title,description:row.description,sortOrder:row.sort_order,revision,...brandPublicationMeta(row,document),...(includeContent?nodeLimitExceeded?{editorNodeLimitExceeded:true}:childReferenceLimitExceeded?{editorChildReferenceLimitExceeded:true}:{content:document||raw}:{}),isPublished:Boolean(row.is_published),hasUnpublishedChanges:Boolean(row.is_published)&&((row.publishedRevisionVersion==null?row.content_json!==row.published_content_json:revision!==row.publishedRevisionVersion)||row.parent_page_id!==row.published_parent_page_id),parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,publishedSlug:row.published_slug??null,archivedAt:row.archived_at??null,publishedRevisionId:row.published_revision_id??null,publishedRevisionVersion:row.publishedRevisionVersion??null,createdAt:row.created_at,updatedAt:row.updated_at}}
+function serialize(row:PageRow,includeContent=true){const raw=includeContent?parse(row.content_json):null;const nodes=raw?.pages?.[row.id]?.nodes;const nodeLimitExceeded=Boolean(includeContent&&hasExcessPageNodes(nodes));const childReferenceLimitExceeded=Boolean(includeContent&&!nodeLimitExceeded&&hasExcessPageChildReferences(nodes));const document=includeContent&&!nodeLimitExceeded&&!childReferenceLimitExceeded?normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description):null;const revision=Number(row.revision??document?.revision??document?.pages?.[row.id]?.revision??0);return{id:row.id,lifecycleToken:parsePageEpoch(row.lifecycleRaw),listLifecycleToken:parsePageEpoch(row.listLifecycleRaw),slug:row.slug,title:row.title,description:row.description,sortOrder:row.sort_order,revision,...brandPublicationMeta(row,document),...(includeContent?nodeLimitExceeded?{editorNodeLimitExceeded:true}:childReferenceLimitExceeded?{editorChildReferenceLimitExceeded:true}:{content:document||raw}:{}),isPublished:Boolean(row.is_published),hasUnpublishedChanges:Boolean(row.is_published)&&((row.publishedRevisionVersion==null?row.content_json!==row.published_content_json:revision!==row.publishedRevisionVersion)||row.parent_page_id!==row.published_parent_page_id),parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,publishedSlug:row.published_slug??null,archivedAt:row.archived_at??null,publishedRevisionId:row.published_revision_id??null,publishedRevisionVersion:row.publishedRevisionVersion??null,createdAt:row.created_at,updatedAt:row.updated_at}}
 function validSlug(value:string){return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)}
 function duplicateDocument(source:PageRow,id:string,title:string,slug:string,description:string,siteId:string){
  const raw=parse(source.content_json);
@@ -57,8 +59,32 @@ function duplicateDocument(source:PageRow,id:string,title:string,slug:string,des
 async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promise<Response>{
  const access=await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return access;
  const {user,fence:writeFence,denial:membershipDeniedAfterRace}=access;
- if(request.method==='GET'){const metaOnly=new URL(request.url).searchParams.get('meta')==='1';const rows=await env.DB.prepare(`SELECT p.*,COALESCE((SELECT MAX(er.version) FROM editor_revisions er WHERE er.page_id=p.id),0) AS revision,(SELECT er.version FROM editor_revisions er WHERE er.id=p.published_revision_id AND er.page_id=p.id) AS publishedRevisionVersion FROM pages p WHERE p.site_id=? AND ${new URL(request.url).searchParams.get('archived')==='1'?'p.archived_at IS NOT NULL':'p.archived_at IS NULL'} AND ${writeFence.sql} ORDER BY p.sort_order ASC`).bind(siteId,...writeFence.args).all<PageRow>();const denied=await membershipDeniedAfterRace();if(denied)return denied;return ok(rows.results.map(r=>serialize(r,!metaOnly)))}
+ const listKey=listEpochKey(siteId),pageKey=(id:string)=>pageEpochKey(siteId,id);
+ const epochColumns=(alias='pages')=>`${pageEpochSelect(alias)} AS lifecycleRaw,${listEpochSelect(`${alias}.site_id`)} AS listLifecycleRaw`;
+ if(request.method==='GET'){
+  const url=new URL(request.url),metaOnly=url.searchParams.get('meta')==='1',archived=url.searchParams.get('archived')==='1';
+  // LEFT JOIN retains one token-only sentinel row even for an empty list,
+  // and both epoch values are from the same SQL snapshot as the rows.
+  const rows=await env.DB.prepare(`SELECT p.*,${pageEpochSelect('p')} AS lifecycleRaw,${listEpochSelect('s.id')} AS listLifecycleRaw,COALESCE((SELECT MAX(er.version) FROM editor_revisions er WHERE er.page_id=p.id),0) AS revision,(SELECT er.version FROM editor_revisions er WHERE er.id=p.published_revision_id AND er.page_id=p.id) AS publishedRevisionVersion FROM sites s LEFT JOIN pages p ON p.site_id=s.id AND p.archived_at IS ${archived?'NOT ':''}NULL WHERE s.id=? AND ${writeFence.sql} ORDER BY p.sort_order ASC,p.id ASC`).bind(siteId,...writeFence.args).all<PageRow>();
+  const denied=await membershipDeniedAfterRace();if(denied)return denied;
+  if(!rows.results.length)return epochConflict();const listLifecycleToken=parsePageEpoch(rows.results[0].listLifecycleRaw);
+  if(listLifecycleToken===null||rows.results.some(r=>r.id!==null&&parsePageEpoch(r.lifecycleRaw)===null))return epochUnavailable();
+  return json({ok:true,data:rows.results.filter(r=>r.id!==null).map(r=>serialize(r,!metaOnly)),listLifecycleToken});
+ }
  let body:PageBody;try{body=await request.json() as PageBody}catch{return error('INVALID_JSON',400)}if(!body||typeof body!=='object'||Array.isArray(body))return error('INVALID_JSON',400);
+ const checkEpochs=(row:EpochRow,requireList=false):Response|null=>{
+  const pageError=observeEpoch(row.lifecycleRaw,body.expectedLifecycleToken);if(pageError)return pageError;
+  if(parsePageEpoch(row.listLifecycleRaw)===null)return epochUnavailable();
+  return requireList?observeEpoch(row.listLifecycleRaw,body.expectedListLifecycleToken):body.expectedListLifecycleToken!==undefined?observeEpoch(row.listLifecycleRaw,body.expectedListLifecycleToken):null;
+ };
+ const observedGuards=(id:string,row:EpochRow,includeList=true)=>{
+  const page=epochFence(pageKey(id),parsePageEpoch(row.lifecycleRaw)!);if(!includeList)return page;
+  const list=epochFence(listKey,parsePageEpoch(row.listLifecycleRaw)!);return {sql:`${page.sql} AND ${list.sql}`,args:[...page.args,...list.args]};
+ };
+ const verifyNoop=async(id:string,row:EpochRow,version?:number,includeList=true):Promise<Response|null>=>{
+  const guard=observedGuards(id,row,includeList),current=await env.DB.prepare(`SELECT 1 AS current FROM pages WHERE id=? AND site_id=? AND ${guard.sql} AND ${writeFence.sql}${version===undefined?'':' AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=pages.id)=?'} LIMIT 1`).bind(id,siteId,...guard.args,...writeFence.args,...(version===undefined?[]:[version])).first<{current:number}>();
+  if(current?.current===1)return null;return (await membershipDeniedAfterRace())??epochConflict();
+ };
  if(request.method==='PATCH'&&body.action!==undefined){
   const id=typeof body.id==='string'?body.id:'';
   if(!id)return error('INVALID_PAGE_ID',400);
@@ -66,25 +92,34 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
    if(!('parentPageId' in body)||!('expectedParentPageId' in body)||!(body.parentPageId===null||typeof body.parentPageId==='string')||!(body.expectedParentPageId===null||typeof body.expectedParentPageId==='string'))return error('INVALID_PAGE_PARENT',400);
    const parentPageId=body.parentPageId,expectedParentPageId=body.expectedParentPageId;
    if(typeof parentPageId==='string'&&!parentPageId.trim())return error('INVALID_PAGE_PARENT',400);
+   const observed=await env.DB.prepare(`SELECT parent_page_id,${epochColumns()} FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL`).bind(id,siteId).first<EpochRow&{parent_page_id:string|null}>();if(!observed)return error('PAGE_NOT_FOUND',404);
+   const epochError=checkEpochs(observed,true);if(epochError)return epochError;
+   if(observed.parent_page_id!==expectedParentPageId)return epochConflict();
+   const lifecycleToken=parsePageEpoch(observed.lifecycleRaw)!,oldList=parsePageEpoch(observed.listLifecycleRaw)!;
+   if(observed.parent_page_id===parentPageId){const denied=await verifyNoop(id,observed);if(denied)return denied;return ok({id,parentPageId,changed:false,lifecycleToken,listLifecycleToken:oldList});}
+   const guard=observedGuards(id,observed),listLifecycleToken=newPageEpoch();
    const result=await env.DB.batch([
-    env.DB.prepare(`UPDATE pages SET parent_page_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS NULL AND parent_page_id IS ? AND parent_page_id IS NOT ? AND ${writeFence.sql}`).bind(parentPageId,id,siteId,expectedParentPageId,parentPageId,...writeFence.args),
-    env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.parent.update','page',id,JSON.stringify({parentPageId,previousParentPageId:expectedParentPageId}))
+    env.DB.prepare(`UPDATE pages SET parent_page_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS NULL AND parent_page_id IS ? AND parent_page_id IS NOT ? AND ${guard.sql} AND ${writeFence.sql}`).bind(parentPageId,id,siteId,expectedParentPageId,parentPageId,...guard.args,...writeFence.args),
+    env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.parent.update','page',id,JSON.stringify({parentPageId,previousParentPageId:expectedParentPageId})),
+    rotateEpoch(env,listKey,listLifecycleToken)
    ]);
-   if(Number(result[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;const current=await env.DB.prepare('SELECT parent_page_id FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL').bind(id,siteId).first<{parent_page_id:string|null}>();if(!current)return error('PAGE_NOT_FOUND',404);if(current.parent_page_id===parentPageId)return ok({id,parentPageId,changed:false});return error('REVISION_CONFLICT',409,'Az oldal szülője időközben módosult. Töltsd újra az oldallistát.');}
-   return ok({id,parentPageId,changed:true});
+   if(Number(result[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return epochConflict();}
+   return ok({id,parentPageId,changed:true,lifecycleToken,listLifecycleToken});
   }
   if(body.action!=='archive'&&body.action!=='restore')return error('INVALID_PAGE_ACTION',400);
-  const row=await env.DB.prepare('SELECT id,archived_at,is_published,published_revision_id,COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? LIMIT 1').bind(id,siteId).first<{id:string;archived_at:string|null;is_published:number;published_revision_id:string|null;version:number}>();
+  const row=await env.DB.prepare(`SELECT id,archived_at,is_published,published_revision_id,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? LIMIT 1`).bind(id,siteId).first<EpochRow&{id:string;archived_at:string|null;is_published:number;published_revision_id:string|null;version:number}>();
   if(!row)return error('PAGE_NOT_FOUND',404);
   if(body.expectedVersion===undefined)return error('EXPECTED_VERSION_REQUIRED',428);
   if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return error('INVALID_EXPECTED_VERSION',400);
   if(body.expectedVersion!==row.version)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');
-  const archive=body.action==='archive';
-  if(archive===Boolean(row.archived_at)){const denied=await membershipDeniedAfterRace();if(denied)return denied;return ok({id,archivedAt:row.archived_at,isPublished:Boolean(row.is_published),changed:false});}
+  const epochError=checkEpochs(row);if(epochError)return epochError;const guard=observedGuards(id,row);
+  const archive=body.action==='archive';const lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
+  if(archive===Boolean(row.archived_at)){const denied=await verifyNoop(id,row,row.version);if(denied)return denied;return ok({id,archivedAt:row.archived_at,isPublished:Boolean(row.is_published),changed:false,lifecycleToken:parsePageEpoch(row.lifecycleRaw),listLifecycleToken:parsePageEpoch(row.listLifecycleRaw)});}
   try{
    const result=await env.DB.batch([
-    env.DB.prepare(`UPDATE pages SET archived_at=${archive?'CURRENT_TIMESTAMP':'NULL'},sort_order=${archive?'sort_order':'(SELECT COALESCE(MAX(p.sort_order),-1)+1 FROM pages p WHERE p.site_id=pages.site_id AND p.archived_at IS NULL)'},is_published=0,published_content_json=NULL,published_revision_id=NULL,published_parent_page_id=NULL,published_slug=NULL,published_title=NULL,published_description=NULL,published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS ? AND is_published=? AND published_revision_id IS ? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND ${writeFence.sql}`).bind(id,siteId,row.archived_at,row.is_published,row.published_revision_id,id,row.version,...writeFence.args),
+    env.DB.prepare(`UPDATE pages SET archived_at=${archive?'CURRENT_TIMESTAMP':'NULL'},sort_order=${archive?'sort_order':'(SELECT COALESCE(MAX(p.sort_order),-1)+1 FROM pages p WHERE p.site_id=pages.site_id AND p.archived_at IS NULL)'},is_published=0,published_content_json=NULL,published_revision_id=NULL,published_parent_page_id=NULL,published_slug=NULL,published_title=NULL,published_description=NULL,published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS ? AND is_published=? AND published_revision_id IS ? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND ${guard.sql} AND ${writeFence.sql}`).bind(id,siteId,row.archived_at,row.is_published,row.published_revision_id,id,row.version,...guard.args,...writeFence.args),
     env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,archive?'page.archive':'page.restore','page',id,'{}'),
+    rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken),
     ...(archive?[env.DB.prepare('UPDATE pages SET sort_order=sort_order-1 WHERE site_id=? AND archived_at IS NULL AND changes()=1 AND sort_order>(SELECT sort_order FROM pages WHERE id=?)').bind(siteId,id)]:[])
    ]);
    if(Number(result[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('REVISION_CONFLICT',409,'Az oldal állapota időközben módosult. Töltsd újra az oldallistát.');}
@@ -94,36 +129,40 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
    if(String(e).includes('LAST_ACTIVE_PAGE'))return error('LAST_PAGE',409,'Az utolsó aktív oldal nem archiválható.');
    throw e;
   }
-  const updated=await env.DB.prepare('SELECT archived_at FROM pages WHERE id=? AND site_id=?').bind(id,siteId).first<{archived_at:string|null}>();
-  return ok({id,archivedAt:updated?.archived_at??null,isPublished:false,changed:true});
+  const committed=epochFence(pageKey(id),lifecycleToken);const updated=await env.DB.prepare(`SELECT archived_at FROM pages WHERE id=? AND site_id=? AND ${committed.sql} AND ${writeFence.sql}`).bind(id,siteId,...committed.args,...writeFence.args).first<{archived_at:string|null}>();if(!updated){const denied=await membershipDeniedAfterRace();return denied??epochConflict();}
+  return ok({id,archivedAt:updated.archived_at,isPublished:false,changed:true,lifecycleToken,listLifecycleToken});
  }
  if(request.method==='DELETE'){
   const id=typeof body.id==='string'?body.id:'';if(!id)return error('INVALID_PAGE_ID',400);
-  const existing=await env.DB.prepare('SELECT sort_order,COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1').bind(id,siteId).first<{sort_order:number;version:number}>();
+  const existing=await env.DB.prepare(`SELECT sort_order,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS version FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(id,siteId).first<EpochRow&{sort_order:number;version:number}>();
   if(!existing)return error('PAGE_NOT_FOUND',404);
   if(body.expectedVersion===undefined)return error('EXPECTED_VERSION_REQUIRED',428);
   if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return error('INVALID_EXPECTED_VERSION',400);
   if(body.expectedVersion!==existing.version)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');
+  const epochError=checkEpochs(existing);if(epochError)return epochError;const guard=observedGuards(id,existing),lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
   const count=async()=>Number((await env.DB.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=? AND archived_at IS NULL').bind(siteId).first<{count:number}>())?.count||0);
   if(await count()<=1)return error('LAST_PAGE',409,'Az utolsó oldal nem törölhető.');
   // Recheck the active page count and observed revision/order at write time.
   // The audit and compaction run only when this delete wins; a concurrent
   // archive/delete/save must not create accidental secondary writes.
   const statements=[
-   env.DB.prepare(`DELETE FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND sort_order=? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND (SELECT COUNT(*) FROM pages WHERE site_id=? AND archived_at IS NULL)>1 AND ${writeFence.sql}`).bind(id,siteId,existing.sort_order,id,existing.version,siteId,...writeFence.args),
+   env.DB.prepare(`DELETE FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND sort_order=? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND (SELECT COUNT(*) FROM pages WHERE site_id=? AND archived_at IS NULL)>1 AND ${guard.sql} AND ${writeFence.sql}`).bind(id,siteId,existing.sort_order,id,existing.version,siteId,...guard.args,...writeFence.args),
    env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.delete','page',id,'{}'),
+   rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken),
    env.DB.prepare('UPDATE pages SET sort_order=sort_order-1 WHERE site_id=? AND archived_at IS NULL AND changes()=1 AND sort_order>?').bind(siteId,existing.sort_order)
   ];
   try{
    const results=await env.DB.batch(statements);
    if(Number(results[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;if(await count()<=1)return error('LAST_PAGE',409,'Az utolsó oldal nem törölhető.');return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');}
   }catch(e){if(String(e).includes('PAGE_HAS_REDIRECTS'))return error('PAGE_HAS_REDIRECTS',409,'Az oldalnak korábbi publikus URL-je van. A hivatkozások megőrzése miatt véglegesen nem törölhető.');if(String(e).includes('PAGE_HAS_CHILDREN'))return error('PAGE_HAS_CHILDREN',409,'Az oldalhoz gyermekoldal tartozik. Előbb helyezd át a gyermekeket.');if(String(e).includes('PAGE_IN_USE_BY_NAVIGATION'))return error('PAGE_IN_USE',409,'Az oldal a mentett vagy publikált navigációban szerepel. Távolítsd el a menüből, publikáld a menü módosítását, majd próbáld újra.');throw e}
-  return ok({id,deleted:true});
+  return ok({id,deleted:true,lifecycleToken,listLifecycleToken});
  }
  if(request.method==='PATCH'){
   const id=typeof body.id==='string'?body.id:'';const requestedOrder=typeof body.sortOrder==='number'?Math.floor(body.sortOrder):null;const title=typeof body.title==='string'?body.title.trim():'';const requestedSlug=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';const requestedDescription=typeof body.description==='string'?body.description.trim():null;
   if(!id)return error('INVALID_PAGE_ID',400);if(requestedOrder!==null&&requestedOrder<0)return error('INVALID_PAGE_ORDER',400);if(title&&title.length>160)return error('INVALID_PAGE_TITLE',400);if(requestedSlug&&(!validSlug(requestedSlug)||requestedSlug.length>80))return error('INVALID_PAGE_SLUG',400,'A slug csak kisbetűs betűket, számokat és kötőjeleket tartalmazhat.');if(requestedDescription!==null&&requestedDescription.length>500)return error('INVALID_PAGE_DESCRIPTION',400);if(!title&&!requestedSlug&&requestedDescription===null&&requestedOrder===null)return error('INVALID_PAGE_UPDATE',400);
-  const existing=await env.DB.prepare('SELECT id,slug,title,description,content_json,published_content_json,parent_page_id,published_parent_page_id,published_slug,is_published,published_revision_id,sort_order,created_at,updated_at,COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS revision,(SELECT version FROM editor_revisions WHERE id=pages.published_revision_id AND page_id=pages.id) AS publishedRevisionVersion FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1').bind(id,siteId).first<PageRow>();if(!existing)return error('PAGE_NOT_FOUND',404);
+  const existing=await env.DB.prepare(`SELECT id,site_id,slug,title,description,content_json,published_content_json,parent_page_id,published_parent_page_id,published_slug,is_published,published_revision_id,sort_order,created_at,updated_at,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS revision,(SELECT version FROM editor_revisions WHERE id=pages.published_revision_id AND page_id=pages.id) AS publishedRevisionVersion FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(id,siteId).first<PageRow>();if(!existing)return error('PAGE_NOT_FOUND',404);
+  const epochError=checkEpochs(existing,requestedOrder!==null);if(epochError)return epochError;
+  const guard=observedGuards(id,existing,requestedOrder!==null),listLifecycleToken=requestedOrder!==null?newPageEpoch():parsePageEpoch(existing.listLifecycleRaw)!;
   if(hasExcessPageNodes(parse(existing.content_json)?.pages?.[id]?.nodes))return error('EDITOR_NODE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_NODE_COUNT} szerkeszthető elem lehet.`);if(hasExcessPageChildReferences(parse(existing.content_json)?.pages?.[id]?.nodes))return error('EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_CHILD_REFERENCE_COUNT} gyermekhivatkozás lehet.`);
   const orderedPages=requestedOrder===null?null:(await env.DB.prepare('SELECT id,sort_order FROM pages WHERE site_id=? AND archived_at IS NULL ORDER BY sort_order ASC,id ASC').bind(siteId).all<{id:string;sort_order:number}>()).results;
   if(requestedOrder!==null&&requestedOrder>=orderedPages!.length)return error('INVALID_PAGE_ORDER',400);
@@ -134,8 +173,8 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
   const document=normalizeEditorDocument(parse(existing.content_json),id,existing.title,existing.slug,existing.description);if(!document)return error('PAGE_NOT_CANONICAL',409,'Az oldal dokumentuma nem canonical Editor v2 Page Model.');
   const page=document.pages[id];page.name=nextTitle;page.slug=nextSlug;page.metadata=Object.assign({},(page.metadata&&typeof page.metadata==='object')?page.metadata:{}, {title:nextTitle,description:nextDescription});
   const contentChanged=nextTitle!==existing.title||nextSlug!==existing.slug||nextDescription!==existing.description;if(metadataRequested&&expectedVersion===null)return error('EXPECTED_VERSION_REQUIRED',428,'A módosításhoz szükséges a betöltött oldal verziója. Töltsd újra az oldalt.');if(metadataRequested&&expectedVersion!==currentVersion)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldalt a legfrissebb verzióval.');const revisionId=contentChanged?crypto.randomUUID():null;const nextVersion=contentChanged?currentVersion+1:currentVersion;const persistedDocument=contentChanged?{...document,siteId,activePageId:id,revision:nextVersion,pages:{[id]:{...document.pages[id],revision:nextVersion}}}:document;if(contentChanged&&validateDraftStructure(persistedDocument,id))return error('PAGE_NOT_CANONICAL',409,'Az oldal dokumentumhierarchiája hibás.');const contentJson=contentChanged?JSON.stringify(persistedDocument):existing.content_json;if(new TextEncoder().encode(contentJson).length>180000)return error('PAGE_TOO_LARGE',400);
-  if(!contentChanged&&requestedOrder===null){const denied=await membershipDeniedAfterRace();if(denied)return denied;return ok(serialize(existing,true));}
-  if(!contentChanged&&requestedOrder===existing.sort_order&&orderedPages!.every((page,index)=>page.sort_order===index)){const denied=await membershipDeniedAfterRace();if(denied)return denied;return ok(serialize(existing,true));}
+  if(!contentChanged&&requestedOrder===null){const denied=await verifyNoop(id,existing,currentVersion,false);if(denied)return denied;return ok(serialize(existing,true));}
+  if(!contentChanged&&requestedOrder===existing.sort_order&&orderedPages!.every((page,index)=>page.sort_order===index)){const denied=await verifyNoop(id,existing,currentVersion);if(denied)return denied;return ok(serialize(existing,true));}
   try{
    const statements:D1PreparedStatement[]=[];
    // Reordering a full list must be one compare-and-swap, not individual
@@ -144,8 +183,8 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
    // unique revision/audit ID inserted only by that successful guard.
    const orderGuard=orderedPages?{sql:` AND (SELECT json_group_array(json_array(id,sort_order)) FROM (SELECT id,sort_order FROM pages WHERE site_id=? AND archived_at IS NULL ORDER BY sort_order ASC,id ASC))=?`,args:[siteId,JSON.stringify(orderedPages.map(row=>[row.id,row.sort_order]))]}:{sql:'',args:[]};
    const auditId=crypto.randomUUID(),auditMeta=JSON.stringify({oldTitle:existing.title,title:nextTitle,oldSlug:existing.slug,slug:nextSlug,oldDescription:existing.description,description:nextDescription,oldSortOrder:existing.sort_order,sortOrder:nextOrder,version:contentChanged?nextVersion:null,revisionId});
-   if(contentChanged)statements.push(env.DB.prepare(`INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) SELECT ?,?,?,?,?,? WHERE (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND EXISTS (SELECT 1 FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL) AND ${writeFence.sql}${orderGuard.sql}`).bind(revisionId,id,nextVersion,contentJson,user.id,'Oldal metaadat módosítás',id,expectedVersion,id,siteId,...writeFence.args,...orderGuard.args));
-   else statements.push(env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE ${writeFence.sql}${orderGuard.sql}`).bind(auditId,user.id,'page.update','page',id,auditMeta,...writeFence.args,...orderGuard.args));
+   if(contentChanged)statements.push(env.DB.prepare(`INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) SELECT ?,?,?,?,?,? WHERE (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND EXISTS (SELECT 1 FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL) AND ${guard.sql} AND ${writeFence.sql}${orderGuard.sql}`).bind(revisionId,id,nextVersion,contentJson,user.id,'Oldal metaadat módosítás',id,expectedVersion,id,siteId,...guard.args,...writeFence.args,...orderGuard.args));
+   else statements.push(env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE ${guard.sql} AND ${writeFence.sql}${orderGuard.sql}`).bind(auditId,user.id,'page.update','page',id,auditMeta,...guard.args,...writeFence.args,...orderGuard.args));
    if(orderedPages){const currentIndex=orderedPages.findIndex(page=>page.id===id);if(currentIndex<0)return error('PAGE_NOT_FOUND',404);const [movingPage]=orderedPages.splice(currentIndex,1);orderedPages.splice(requestedOrder!,0,movingPage);orderedPages.forEach((page,index)=>{if(page.sort_order!==index)statements.push(env.DB.prepare(`UPDATE pages SET sort_order=? WHERE id=? AND site_id=? AND archived_at IS NULL AND EXISTS (SELECT 1 FROM ${contentChanged?'editor_revisions':'audit_log'} WHERE id=?)`).bind(index,page.id,siteId,contentChanged?revisionId:auditId))})}
    if(contentChanged){
     statements.push(env.DB.prepare(`UPDATE pages SET title=?,slug=?,description=?,content_json=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS NULL AND EXISTS (SELECT 1 FROM editor_revisions WHERE id=?)`).bind(nextTitle,nextSlug,nextDescription,contentJson,id,siteId,revisionId));
@@ -153,10 +192,11 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
     // gated by the same committed revision rather than a mutable changes().
     statements.push(env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM editor_revisions WHERE id=?)').bind(auditId,user.id,'page.update','page',id,auditMeta,revisionId));
    }
+   if(orderedPages)statements.push(rotateEpoch(env,listKey,listLifecycleToken,{sql:`EXISTS (SELECT 1 FROM ${contentChanged?'editor_revisions':'audit_log'} WHERE id=?)`,args:[(contentChanged?revisionId:auditId)!]}));
    const results=await env.DB.batch(statements);
    if(Number(results[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('REVISION_CONFLICT',409,'Az oldal vagy az oldalsorrend időközben módosult. Töltsd újra az oldallistát.');}
   }catch(e){if(String(e).toLowerCase().includes('unique')){if(String(e).includes('editor_revisions'))return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldalt a legfrissebb verzióval.');return error('SLUG_EXISTS',409,'Slug already exists')}throw e}
-  return ok(serialize({...existing,title:nextTitle,slug:nextSlug,description:nextDescription,sort_order:nextOrder,revision:nextVersion,content_json:contentJson,published_content_json:existing.published_content_json, published_revision_id:existing.published_revision_id},true))
+  return ok(serialize({...existing,listLifecycleRaw:listLifecycleToken==='initial'?null:JSON.stringify(listLifecycleToken),title:nextTitle,slug:nextSlug,description:nextDescription,sort_order:nextOrder,revision:nextVersion,content_json:contentJson,published_content_json:existing.published_content_json, published_revision_id:existing.published_revision_id},true))
  }
  if(request.method!=='POST')return error('METHOD_NOT_ALLOWED',405);
  const sourcePageId=typeof body.sourcePageId==='string'?body.sourcePageId.trim():'';
@@ -164,8 +204,10 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
   const title=typeof body.title==='string'?body.title.trim():'';
   const slug=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';
   if(!title||title.length>160||!validSlug(slug)||slug.length>80)return error('INVALID_PAGE',400);
-  const source=await env.DB.prepare('SELECT id,slug,title,description,content_json,published_content_json,parent_page_id,published_parent_page_id,published_slug,is_published,published_revision_id,sort_order,created_at,updated_at FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1').bind(sourcePageId,siteId).first<PageRow>();
+  const source=await env.DB.prepare(`SELECT id,slug,title,description,content_json,published_content_json,parent_page_id,published_parent_page_id,published_slug,is_published,published_revision_id,sort_order,created_at,updated_at,${epochColumns()},COALESCE((SELECT MAX(version) FROM editor_revisions WHERE page_id=pages.id),0) AS revision FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1`).bind(sourcePageId,siteId).first<PageRow>();
   if(!source)return error('PAGE_NOT_FOUND',404);
+  if(body.expectedVersion===undefined)return error('EXPECTED_VERSION_REQUIRED',428);if(!Number.isSafeInteger(body.expectedVersion)||Number(body.expectedVersion)<0)return error('INVALID_EXPECTED_VERSION',400);if(body.expectedVersion!==source.revision)return epochConflict();
+  const epochError=checkEpochs(source,true);if(epochError)return epochError;const guard=observedGuards(sourcePageId,source),listLifecycleToken=newPageEpoch(),lifecycleToken=newPageEpoch();
   if(hasExcessPageNodes(parse(source.content_json)?.pages?.[source.id]?.nodes))return error('EDITOR_NODE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_NODE_COUNT} szerkeszthető elem lehet.`);if(hasExcessPageChildReferences(parse(source.content_json)?.pages?.[source.id]?.nodes))return error('EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED',413,`Egy oldalon legfeljebb ${MAX_PAGE_CHILD_REFERENCE_COUNT} gyermekhivatkozás lehet.`);
   const id=crypto.randomUUID();
   const description=typeof body.description==='string'?body.description.trim():source.description;
@@ -178,13 +220,14 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
   const sortOrder=Number(order?.next??0),revisionId=crypto.randomUUID();
   try{
    const result=await env.DB.batch([
-    env.DB.prepare(`INSERT INTO pages (id,site_id,slug,title,description,content_json,published_content_json,published_revision_id,is_published,sort_order,published_slug,published_title,published_description,published_at,updated_at) SELECT ?,?,?,?,?,?,NULL,NULL,0,?,NULL,NULL,NULL,NULL,CURRENT_TIMESTAMP WHERE ${writeFence.sql} AND EXISTS (SELECT 1 FROM pages source WHERE source.id=? AND source.site_id=? AND source.archived_at IS NULL AND source.slug=? AND source.title=? AND source.description=? AND source.content_json=?)`).bind(id,siteId,slug,title,description,contentJson,sortOrder,...writeFence.args,source.id,siteId,source.slug,source.title,source.description,source.content_json),
+    env.DB.prepare(`INSERT INTO pages (id,site_id,slug,title,description,content_json,published_content_json,published_revision_id,is_published,sort_order,published_slug,published_title,published_description,published_at,updated_at) SELECT ?,?,?,?,?,?,NULL,NULL,0,?,NULL,NULL,NULL,NULL,CURRENT_TIMESTAMP WHERE ${guard.sql} AND ${writeFence.sql} AND EXISTS (SELECT 1 FROM pages source WHERE source.id=? AND source.site_id=? AND source.archived_at IS NULL AND source.slug=? AND source.title=? AND source.description=? AND source.content_json=? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=source.id)=?)`).bind(id,siteId,slug,title,description,contentJson,sortOrder,...guard.args,...writeFence.args,source.id,siteId,source.slug,source.title,source.description,source.content_json,body.expectedVersion),
     env.DB.prepare('INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(revisionId,id,1,contentJson,user.id,`Oldal másolata: ${source.id}`),
-    env.DB.prepare('INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.duplicate','page',id,JSON.stringify({sourcePageId:source.id,slug,title,revisionId}))
+    env.DB.prepare('INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.duplicate','page',id,JSON.stringify({sourcePageId:source.id,slug,title,revisionId})),
+    rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken)
    ]);
    if(Number(result[0]?.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('REVISION_CONFLICT',409,'A másolt oldal vagy webhely időközben módosult. Töltsd újra az oldallistát.');}
   }catch(e){if(String(e).toLowerCase().includes('unique'))return error('SLUG_EXISTS',409,'Slug already exists');throw e}
-  return ok({id,slug,title,description,content:document,isPublished:false,version:1,revisionId,sourcePageId:source.id,sortOrder});
+  return ok({id,slug,title,description,content:document,isPublished:false,version:1,revisionId,sourcePageId:source.id,sortOrder,lifecycleToken,listLifecycleToken});
  }
  const title=typeof body.title==='string'?body.title.trim():'';
  const slug=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';
@@ -204,22 +247,23 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
  let publishedInitialJson=initialJson;
  if(isPublished){const validationError=validatePublishDocument(initialDocument,id);if(validationError)return error(validationError,409,'Az új oldal dokumentuma publikálás előtt nem felel meg az Editor v2 Page Model ellenőrzésnek.');const formError=await validatePublicationForms(env.DB,siteId,initialDocument,id);if(formError)return error(formError,409,'A publikált oldal minden látható űrlapjához válassz publikált, ezen webhelyhez tartozó űrlapot.');const allowedMediaOrigins=hasAbsoluteMediaLibraryUrl(initialDocument)?await mediaUrlOrigins(env,siteId,new URL(request.url).origin):new Set<string>();if(!allowedMediaOrigins)return error('MEDIA_NOT_FOUND',409,'A webhely média-domainjei nem ellenőrizhetők.');if(await validatePublicationAssets(env.DB,siteId,initialDocument,allowedMediaOrigins))return error('MEDIA_NOT_FOUND',409,'A publikált oldal valamelyik kiválasztott médiafájlja nem érhető el ehhez a webhelyhez.');publishedInitialJson=JSON.stringify(canonicalizePublicationMediaReferences(initialDocument,allowedMediaOrigins))}
  const revisionId=crypto.randomUUID();
+ const oldList=await readEpoch(env,listKey),oldPage=await readEpoch(env,pageKey(id));if(oldList===null||oldPage===null)return epochUnavailable();if(oldPage!=='initial')return epochConflict();const badList=validatePageEpochInput(body.expectedListLifecycleToken,false);if(badList)return badList;if(body.expectedListLifecycleToken!==undefined&&body.expectedListLifecycleToken!==oldList)return epochConflict();const listGuard=epochFence(listKey,oldList),pageGuard=epochFence(pageKey(id),'initial'),lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
  const nextOrderRow=await env.DB.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM pages WHERE site_id=? AND archived_at IS NULL').bind(siteId).first<{next:number}>();
  const nextOrder=Number(nextOrderRow?.next??0);
  try{
   const publicationGuard=isPublished?publicationFormCommitGuard(initialDocument,id,siteId):{sql:'',params:[]};
-  const guard={sql:` AND ${writeFence.sql}${publicationGuard.sql}`,params:[...writeFence.args,...publicationGuard.params]};
+  const guard={sql:` AND ${listGuard.sql} AND ${pageGuard.sql} AND ${writeFence.sql}${publicationGuard.sql}`,params:[...listGuard.args,...pageGuard.args,...writeFence.args,...publicationGuard.params]};
   const pageValues='?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END,CURRENT_TIMESTAMP';
   const pageInsert=env.DB.prepare(`INSERT INTO pages (id,site_id,slug,title,description,content_json,published_content_json,published_revision_id,is_published,sort_order,published_slug,published_title,published_description,published_at,updated_at) SELECT ${pageValues} WHERE 1=1${guard.sql}`).bind(id,siteId,slug,title,description,initialJson,isPublished?publishedInitialJson:null,isPublished?revisionId:null,isPublished?1:0,nextOrder,isPublished?slug:null,isPublished?title:null,isPublished?description:null,isPublished?1:0,...guard.params);
   const revisionInsert=env.DB.prepare('INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(revisionId,id,1,initialJson,user.id,'Oldal létrehozva az Editor v2-ben');
   const audit=env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.create','page',id,JSON.stringify({slug,title,revisionId}));
-  const result=await env.DB.batch([pageInsert,revisionInsert,audit]);
-  if(Number(result[0]?.meta?.changes||0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;if(publicationGuard.sql)return error('FORM_NOT_PUBLISHED',409,'A kiválasztott űrlap időközben már nem publikált vagy nem érhető el ezen a webhelyen.');return error('PAGE_CREATE_CONFLICT',409,'A webhely jogosultsága vagy állapota időközben megváltozott.');}
+  const result=await env.DB.batch([pageInsert,revisionInsert,audit,rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken)]);
+  if(Number(result[0]?.meta?.changes||0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;if(await readEpoch(env,listKey)!==oldList||await readEpoch(env,pageKey(id))!==oldPage)return epochConflict();if(publicationGuard.sql)return error('FORM_NOT_PUBLISHED',409,'A kiválasztott űrlap időközben már nem publikált vagy nem érhető el ezen a webhelyen.');return error('PAGE_CREATE_CONFLICT',409,'A webhely jogosultsága vagy állapota időközben megváltozott.');}
  }catch(e){
   if(String(e).toLowerCase().includes('unique'))return error('SLUG_EXISTS',409,'Slug already exists');
   throw e;
  }
- return ok({id,slug,title,description,content:initialDocument,isPublished,version:1,revisionId});
+ return ok({id,slug,title,description,content:initialDocument,isPublished,version:1,revisionId,lifecycleToken,listLifecycleToken});
 }
 
 export async function adminPagesRoute(request:Request,env:Env,siteId:string=DEFAULT_SITE_ID):Promise<Response>{

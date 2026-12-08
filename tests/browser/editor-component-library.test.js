@@ -33,7 +33,9 @@ test('persistent component library multi-entry management, search, import/export
  const first=addSection('Eredeti blokk','Első tartalom'),second=addSection('Második blokk','Frissített tartalom');
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
- let revisionConflict=false,restoreConflict=false;
+ let revisionConflict=false,restoreConflict=false,historyEnabled=false;
+ const historyRows=new Map();
+ const remember=(entry,captureKind)=>{const rows=historyRows.get(entry.id)||[];rows.unshift({...structuredClone(entry),captureKind,recordedAt:entry.updatedAt});historyRows.set(entry.id,rows)};
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');const ok=data=>json(res,{ok:true,data});const fail=(code,status)=>json(res,{ok:false,error:{code}},status);
   if(url.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:ownerId,role:'admin'}});
@@ -47,7 +49,9 @@ test('persistent component library multi-entry management, search, import/export
    if(req.method==='GET'){
     const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
-    if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1')return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});return ok(entry)}
+    if(requestId){const entry=entries.get(requestId);if(!entry||Boolean(entry.archivedAt)!==archived)return fail('COMPONENT_NOT_FOUND',404);if(url.searchParams.get('checkpoint')==='1')return ok({id:entry.id,revision:entry.revision,checkpoint:createComponentCheckpoint(entry,siteId)});
+     if(url.searchParams.get('history')==='1'){const rows=historyRows.get(requestId)||[];return ok({id:entry.id,siteId,currentRevision:entry.revision,historyStart:rows.at(-1)?.revision??null,remainingVersions:100-rows.length-(rows.length?0:1),items:rows.map(({revision,name,updatedAt,archivedAt,captureKind,recordedAt})=>({revision,name,updatedAt,archivedAt,captureKind,recordedAt}))})}
+     return ok(historyEnabled?{...entry,historyAvailable:true}:entry)}
     return ok({items:[...entries.values()].filter(e=>Boolean(e.archivedAt)===archived).map(({snapshot,...meta})=>meta)});
    }
    const body=await readJson(req);libraryWrites.push(body);
@@ -65,8 +69,16 @@ test('persistent component library multi-entry management, search, import/export
     if(body.previewToken!==previewToken)return fail('COMPONENT_CHECKPOINT_PREVIEW_REQUIRED',409);
     entry.revision++;entry.name=point.snapshot.name;entry.snapshot=point.snapshot;return ok({...entry,restoredFromRevision:point.sourceRevision});
    }
+   if(historyEnabled&&(body.action==='history-preview'||body.action==='history-restore')){
+    const source=(historyRows.get(entry.id)||[]).find(row=>row.revision===body.sourceRevision);if(!source)return fail('COMPONENT_HISTORY_NOT_FOUND',404);
+    const point=createComponentCheckpoint(source,siteId),comparison=compareComponentCheckpoint(entry,point,siteId),previewToken='b'.repeat(64);
+    if(body.action==='history-preview')return ok({id:entry.id,siteId,currentRevision:entry.revision,sourceRevision:point.sourceRevision,sourceName:point.snapshot.name,comparison,dependencyCounts:{media:0,forms:0},previewToken,automaticPageChanges:0});
+    if(body.previewToken!==previewToken)return fail('COMPONENT_CHECKPOINT_PREVIEW_REQUIRED',409);
+    entry.revision++;entry.name=point.snapshot.name;entry.snapshot=point.snapshot;remember(entry,'change');return ok({...entry,historyAvailable:true,restoredFromRevision:point.sourceRevision});
+   }
+   if(historyEnabled&&!historyRows.has(entry.id))remember(entry,'baseline');
    entry.revision++;
-   if(body.action==='rename'){entry.name=body.name;entry.snapshot.name=body.name;return ok(entry)}
+   if(body.action==='rename'){entry.name=body.name;entry.snapshot.name=body.name;if(historyEnabled)remember(entry,'change');return ok(historyEnabled?{...entry,historyAvailable:true}:entry)}
    if(body.action==='update'){entry.snapshot=validateLibrarySnapshot(body.snapshot,siteId);entry.name=entry.snapshot.name;return ok(entry)}
    if(body.action==='archive'){entry.archivedAt='2026-12-02T18:30:00Z';const {snapshot,...meta}=entry;return ok(meta)}
    if(body.action==='restore'){entry.archivedAt=null;return ok(entry)}
@@ -209,6 +221,25 @@ test('persistent component library multi-entry management, search, import/export
  assert.equal(libraryWrites.at(-1).action,'checkpoint-restore');assert.equal(libraryWrites.at(-1).expectedRevision,beforeRollback.revision);assert.equal(entries.get(master).revision,beforeRollback.revision+1);assert.deepEqual(entries.get(master).snapshot,originalEntry.snapshot);
  assert.equal(JSON.stringify(published),beforeRollbackPublished);assert.equal(JSON.stringify(draft),beforeRollbackDraft);assert.equal(pageWrites.length,0);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await choose(other);await action('archive').click();await action('cancel').click();assert.equal(entries.get(other).archivedAt,null);await action('archive').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${other}"]`).waitFor({state:'detached'});assert.ok(entries.get(other).archivedAt);assert.equal(await entryList.count(),3);
+ // Automatic history is unavailable before the marker, then starts with a
+ // baseline on the next change, never inventing earlier revisions. A preview
+ // cannot automatically modify a page, a detached copy or a pinned instance.
+ await choose(master);assert.equal(await action('history-load').isDisabled(),true);
+ historyEnabled=true;await choose(alternative);await choose(master);
+ const baseline=structuredClone(entries.get(master)),beforeHistoryDraft=JSON.stringify(draft),beforeHistoryPublished=JSON.stringify(published);
+ await action('history-load').click();await ui.locator('#componentLibraryHistoryHint').filter({hasText:/aktiválás előtti/}).waitFor();
+ assert.equal(await action('history-restore').isDisabled(),true);
+ await ui.getByLabel('Komponens átnevezése',{exact:true}).fill('Automatikus verzióelőzmény');await action('rename').click();await waitRevision(baseline.revision+1);
+ await action('history-load').click();await ui.locator('#componentLibraryHistoryHint').filter({hasText:/Rögzített verziók:/}).waitFor();
+ await ui.getByLabel('Korábbi rögzített verzió',{exact:true}).selectOption(String(baseline.revision));assert.equal(await action('history-restore').isDisabled(),true);
+ await action('history-preview').click();await ui.locator('#componentLibraryHistorySummary').filter({hasText:/Automatikusan módosított oldal vagy rögzített példány: 0/}).waitFor();
+ assert.equal(libraryWrites.at(-1).action,'history-preview');assert.equal(entries.get(master).revision,baseline.revision+1);
+ await action('history-restore').click();await action('cancel').click();assert.equal(entries.get(master).revision,baseline.revision+1);
+ await action('history-restore').click();await choose(alternative);assert.equal(await ui.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await action('history-restore').isDisabled(),true);
+ await choose(master);await action('history-load').click();await ui.getByLabel('Korábbi rögzített verzió',{exact:true}).selectOption(String(baseline.revision));await action('history-preview').click();await action('history-restore').click();await action('confirm').click();await waitRevision(baseline.revision+2);
+ assert.equal(libraryWrites.at(-1).action,'history-restore');assert.equal(libraryWrites.at(-1).sourceRevision,baseline.revision);assert.equal(libraryWrites.at(-1).expectedRevision,baseline.revision+1);
+ assert.deepEqual(entries.get(master).snapshot,baseline.snapshot);assert.equal(historyRows.get(master).length,3);assert.equal(JSON.stringify(draft),beforeHistoryDraft);assert.equal(JSON.stringify(published),beforeHistoryPublished);
+ assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
  assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));

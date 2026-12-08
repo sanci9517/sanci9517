@@ -375,3 +375,61 @@ test('shared Media Picker combines site taxonomy filters with search MIME and fr
   }
   assert.ok(methods.every(method=>method==='GET'),'taxonomy discovery and filtering use only authenticated read requests');
 });
+
+test('page media replacement uses the real picker, explicit confirmation, active HEAD fence and one draft-only Undo',async t=>{
+  const old='00000000-0000-4000-8000-000000000101',replacement='00000000-0000-4000-8000-000000000202';
+  const requests=[];let pendingHead=null,headMode='delay';
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    if(url.pathname==='/'){res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><html><body><main id="fixture"></main></body></html>');return;}
+    if(url.pathname==='/api/admin/media'){
+      requests.push({method:req.method,id:url.searchParams.get('id'),mime:url.searchParams.get('mime')});
+      if(req.method==='HEAD'){
+        const finish=()=>{res.writeHead(headMode==='missing'?404:200,{'Content-Type':'image/png','Cache-Control':'private, no-store'});res.end();};
+        if(headMode==='delay'){pendingHead=finish;return;}finish();return;
+      }
+      if(url.searchParams.has('id')){res.writeHead(200,{'Content-Type':'image/png'});res.end(png);return;}
+      res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,data:{assets:[{id:replacement,name:'Eredeti helyett.png',mimeType:'image/png',archivedAt:null,previewUrl:'/api/admin/media?id='+replacement}],nextCursor:null}}));return;
+    }
+    const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/')){res.writeHead(403);res.end();return;}
+    try{const content=await readFile(file);res.writeHead(200,{'Content-Type':extname(file)==='.js'?'text/javascript':'application/octet-stream'});res.end(content);}
+    catch{res.writeHead(404);res.end();}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  let browser;t.after(async()=>{if(pendingHead)pendingHead();await browser?.close();await new Promise(done=>server.close(done));});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async({old})=>{
+    const {createDocument,createNode}=await import('/editor-v2/core/schema.js');const {createEditorState}=await import('/editor-v2/core/state.js');const {execute}=await import('/editor-v2/core/commands.js');
+    const {renderMediaReferenceReplacement}=await import('/editor-v2/ui/media-reference-replacement.js');
+    const documentModel=createDocument();documentModel.siteId='site-a';const model=documentModel.pages[documentModel.activePageId];
+    for(const text of ['Első kép','Második kép']){const node=createNode('image',{name:text,parentId:model.rootId,metadata:{contentVersion:1},props:{assetId:old,alt:text,src:''}});model.nodes[node.id]=node;model.nodes[model.rootId].children.push(node.id);}
+    window.__mediaState=createEditorState(documentModel);window.__account='account-a';window.__applyCount=0;
+    window.__mediaController=renderMediaReferenceReplacement({getDocument:()=>window.__mediaState.document,getAccountScope:()=>window.__account,onApply:payload=>{window.__applyCount++;execute(window.__mediaState,{type:'media.references.replace',payload});window.__mediaController.refresh();return true;}});
+    window.__getMedia=()=>Object.values(window.__mediaState.document.pages[window.__mediaState.document.activePageId].nodes).filter(node=>node.type==='image').map(node=>({id:node.props.assetId,alt:node.props.alt}));
+    window.__undoMedia=()=>{execute(window.__mediaState,{type:'history.undo'});window.__mediaController.refresh();};
+    document.getElementById('fixture').append(window.__mediaController.element);
+  },{old});
+  const panel=page.locator('.page-media-reference-replacement'),status=panel.locator('[data-media-replacement-status]'),source=panel.getByRole('combobox',{name:'Cserélendő médiaazonosító'}),apply=panel.getByRole('button',{name:'Hivatkozások cseréje a piszkozatban'}),confirm=panel.getByRole('checkbox');
+  await panel.getByText('Média-hivatkozások cseréje',{exact:true}).click();
+  assert.equal(requests.length,0,'opening the impact report does not call the registry');
+  const choose=async()=>{await source.selectOption(old);assert.equal(await panel.locator('[aria-label="Érintett média-hivatkozások"] li').count(),2);await panel.getByRole('button',{name:'Médiatár megnyitása'}).click();await panel.getByRole('button',{name:'Eredeti helyett.png kiválasztása'}).click();assert.equal(await apply.isDisabled(),true);await confirm.check();};
+  await choose();assert.equal(requests.filter(r=>r.method==='HEAD').length,0,'choosing a file is not a mutation or a verification write');
+  await apply.click();await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement').getAttribute('aria-busy')==='true');
+  for(let i=0;i<50&&!pendingHead;i++)await new Promise(done=>setTimeout(done,10));assert.ok(pendingHead);
+  await page.evaluate(()=>{window.__account='account-b';window.__mediaController.refresh();});
+  headMode='present';pendingHead();pendingHead=null;
+  await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement').getAttribute('aria-busy')==='false');
+  assert.equal(await page.evaluate(()=>window.__applyCount),0,'an account switch during HEAD prevents the stale apply');
+  assert.equal(await source.inputValue(),'');assert.deepEqual(await page.evaluate(()=>window.__getMedia()),[{id:old,alt:'Első kép'},{id:old,alt:'Második kép'}]);
+  await page.evaluate(()=>{window.__account='account-a';window.__mediaController.refresh();});
+  headMode='missing';await choose();await apply.click();await status.getByText(/nem ellenőrizhető ezen a webhelyen/).waitFor();
+  assert.equal(await page.evaluate(()=>window.__applyCount),0);assert.equal(await confirm.isChecked(),false);assert.equal(await source.inputValue(),old,'failed verification keeps the current draft choice');
+  headMode='present';await confirm.check();await apply.click();await status.getByText(/cserélve a piszkozatban/).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.__getMedia()),[{id:replacement,alt:'Első kép'},{id:replacement,alt:'Második kép'}]);assert.equal(await page.evaluate(()=>window.__applyCount),1);
+  await page.evaluate(()=>window.__undoMedia());assert.deepEqual(await page.evaluate(()=>window.__getMedia()),[{id:old,alt:'Első kép'},{id:old,alt:'Második kép'}]);
+  assert.ok(requests.every(request=>['GET','HEAD'].includes(request.method)),'replacement never saves, publishes, uploads or alters registry records');
+  assert.deepEqual(errors,[]);
+});

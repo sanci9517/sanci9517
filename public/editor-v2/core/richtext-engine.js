@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — structured Rich Text DOM bridge. */
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-lifecycle-next-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-completion-v1';
 import { textOffsetWithin, isRichTextHardBreak } from './richtext-selection-offset.js';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-lifecycle-next-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261208-editor-d-completion-v1';
 import { richTextTableGrid, readRichTextTableRows, MAX_RICH_TEXT_TABLE_CELLS } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 export function plainTextToRichText(text=''){

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {observedLifecycleRequest,fixturePageEpoch,fixtureListEpoch} from './helpers/page-lifecycle-epoch-fixture.mjs';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { adminPagesRoute } from '../src/routes/admin/pages.ts';
@@ -8,6 +9,7 @@ async function fixture(t) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(`
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
     INSERT INTO sites VALUES('site-default','active');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
@@ -47,7 +49,7 @@ async function fixture(t) {
       catch (error) { db.exec('ROLLBACK'); throw error; }
     }
   } };
-  const patch = (body) => adminPagesRoute(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
+  const patch = (body) => adminPagesRoute(observedLifecycleRequest(db,'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/admin/pages', {
     method: 'PATCH', headers: { Cookie: 'sanci9517_session=editor-token', 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   }), env);
   const ordered = () => db.prepare('SELECT id,sort_order AS sortOrder FROM pages WHERE site_id=? ORDER BY sort_order,id').all('site-default').map(row => ({ ...row }));

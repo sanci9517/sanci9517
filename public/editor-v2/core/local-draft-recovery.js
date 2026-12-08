@@ -2,7 +2,8 @@
  * separates storage from the project model; its LocalStorage adapter was
  * reviewed as a lifecycle reference, not copied. This journal adds exact
  * authenticated scope, immutable per-write keys, strict validation and TTL. */
-import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-lifecycle-next-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-completion-v1';
+import {validPageLifecycleToken} from './page-lifecycle-token.js?v=20261208-editor-d-completion-v1';
 export const LOCAL_DRAFT_PREFIX='sanci9517:editor-local-draft:v1:';
 export const LOCAL_DRAFT_TTL_MS=24*60*60*1000;
 export const LOCAL_DRAFT_MAX_BYTES=220000;
@@ -42,6 +43,7 @@ function decode(storage,key,scope,now){
   const record=JSON.parse(raw);
   if(record?.format!=='sanci9517-local-draft-v1'||!sameLocalDraftScope(record.scope,scope)||
     !version(record.baseVersion)||!(record.baseParentPageId===null||identity(record.baseParentPageId))||
+    (record.baseLifecycleToken!==undefined&&!validPageLifecycleToken(record.baseLifecycleToken))||
     !version(record.updatedAt)||record.updatedAt>now||record.expiresAt!==expiry(key)||record.expiresAt!==record.updatedAt+LOCAL_DRAFT_TTL_MS||
     typeof record.writerId!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(record.writerId)||
     !key.startsWith(scopeKey(scope)+record.writerId+':'))return null;
@@ -64,11 +66,11 @@ export function listLocalDrafts(storage,scope,{now=Date.now()}={}){
 export function readLocalDraft(storage,scope,key,{now=Date.now()}={}){
  try{keys(storage,now);const record=decode(storage,key,scope,now);return record?{ok:true,record}:fail('MISSING')}catch{return fail('STORAGE')}
 }
-export function writeLocalDraft(storage,{scope,writerId,baseVersion,baseParentPageId,document,previousKey=null},{now=Date.now(),recordId=()=>crypto.randomUUID()}={}){
- if(!validScope(scope)||typeof writerId!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(writerId)||!version(baseVersion)||!(baseParentPageId===null||identity(baseParentPageId))||!version(now))return fail('SCOPE');
+export function writeLocalDraft(storage,{scope,writerId,baseVersion,baseParentPageId,baseLifecycleToken,document,previousKey=null},{now=Date.now(),recordId=()=>crypto.randomUUID()}={}){
+ if(!validScope(scope)||typeof writerId!=='string'||!/^[-a-zA-Z0-9]{1,80}$/.test(writerId)||!version(baseVersion)||!(baseParentPageId===null||identity(baseParentPageId))||(baseLifecycleToken!==undefined&&!validPageLifecycleToken(baseLifecycleToken))||!version(now))return fail('SCOPE');
  try{validateDocument(document,scope)}catch{return fail('INVALID')}
  let raw;
- try{raw=JSON.stringify({format:'sanci9517-local-draft-v1',scope,writerId,baseVersion,baseParentPageId,updatedAt:now,expiresAt:now+LOCAL_DRAFT_TTL_MS,document});if(bytes(raw)>LOCAL_DRAFT_MAX_BYTES)return fail('SIZE')}catch{return fail('INVALID')}
+ try{raw=JSON.stringify({format:'sanci9517-local-draft-v1',scope,writerId,baseVersion,baseParentPageId,baseLifecycleToken,updatedAt:now,expiresAt:now+LOCAL_DRAFT_TTL_MS,document});if(bytes(raw)>LOCAL_DRAFT_MAX_BYTES)return fail('SIZE')}catch{return fail('INVALID')}
  try{
   const live=keys(storage,now),ownPrefix=scopeKey(scope)+writerId+':',replace=typeof previousKey==='string'&&previousKey.startsWith(ownPrefix)&&live.includes(previousKey);
   if(live.length-(replace?1:0)>=LOCAL_DRAFT_MAX_RECORDS)return fail('CAPACITY');
@@ -87,6 +89,6 @@ export function removeLocalDraft(storage,scope,key,{now=Date.now(),expectedConte
  if(expectedContent!==null&&localDraftContentKey(result.record.document)!==expectedContent)return fail('MISMATCH');
  try{storage.removeItem(key);return {ok:true}}catch{return fail('STORAGE')}
 }
-export function localDraftMatchesBase(record,{version,baseParentPageId}){
- return Boolean(record&&record.baseVersion===version&&record.baseParentPageId===baseParentPageId);
+export function localDraftMatchesBase(record,{version,baseParentPageId,baseLifecycleToken}){
+ return Boolean(record&&record.baseVersion===version&&record.baseParentPageId===baseParentPageId&&record.baseLifecycleToken===baseLifecycleToken);
 }

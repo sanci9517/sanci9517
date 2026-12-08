@@ -38,8 +38,9 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  let browser;
+  t.after(async()=>{await browser?.close();await new Promise(done=>server.close(done))});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   const base='http://127.0.0.1:'+server.address().port;
   for(const width of [390,1366]){
     draft=structuredClone(fixture);published=null;version=1;posts.length=0;
@@ -51,12 +52,13 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     const action=name=>page.locator(`[data-richtext-table-action="${name}"]`);
     const caret=async(selector,surface=editor)=>surface.evaluate((el,selector)=>{const target=el.querySelector(selector);el.focus();const range=document.createRange();range.selectNodeContents(target);range.collapse(true);const selection=getSelection();selection.removeAllRanges();selection.addRange(range);el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}))},selector);
     const click=async name=>{await page.waitForFunction(name=>!document.querySelector(`[data-richtext-table-action="${name}"]`)?.disabled,name);await action(name).click()};
-    const matrix=async locator=>locator.evaluate(el=>Array.from(el.rows,row=>Array.from(row.cells,cell=>({text:cell.textContent,rows:cell.rowSpan,columns:cell.colSpan,tag:cell.tagName}))));
+    const matrix=async locator=>locator.evaluate(el=>Array.from(el.rows,row=>Array.from(row.cells,cell=>({text:cell.textContent,rows:cell.rowSpan,columns:cell.colSpan,tag:cell.tagName,align:cell.style.textAlign}))));
     const physicalText=async locator=>(await matrix(locator)).map(row=>row.map(cell=>cell.text));
     const table=()=>editor.locator('table').last(),canvasTable=()=>canvas.locator('table').last();
     await caret('p:first-child');
     await page.getByRole('tab',{name:'Bekezdés'}).click();
     assert.equal(await action('merge-right').isDisabled(),true,'table tools are inactive outside a cell');
+    for(const name of ['cell-header','cell-data','cell-align-center'])assert.equal(await action(name).isDisabled(),true);
     await click('insert-table');
     assert.equal(await editor.locator('table').count(),2);
     assert.deepEqual(await physicalText(editor.locator('table').first()),[['',''],['','']]);
@@ -74,6 +76,7 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     await page.keyboard.press('Backspace');assert.deepEqual(await matrix(table()),beforeCross,'native cross-cell deletion must not damage the table');
     assert.match(await page.locator('.richtext-format-feedback').textContent(),/Több táblázatcellát/);
     assert.equal(await action('merge-right').isDisabled(),true,'cross-cell range is not an exact active cell');
+    for(const name of ['cell-header','cell-data','cell-align-center'])assert.equal(await action(name).isDisabled(),true);
     await caret('table:last-of-type tr:first-child th:first-child');
     await click('merge-right');
     assert.deepEqual(await physicalText(table()),[['A\nB'],['C','D']]);
@@ -98,18 +101,120 @@ test('Native Rich Text table controls insert, resize, merge, split, undo and pub
     assert.deepEqual(await physicalText(table()),[['A\nB'],['C','D']]);
     await caret('table:last-of-type tr:nth-child(2) td:first-child');await click('insert-row-after');
     await caret('table:last-of-type tr:nth-child(2) td:first-child');await click('merge-down');
+    // Physical-cell keyboard traversal must skip spans, avoid changing the
+    // model, and leave the normal browser Tab action at both table edges.
+    const bookmark=async(surface=editor)=>surface.evaluate(async el=>{
+      const {getRichTextTableCellSelection}=await import('/editor-v2/core/richtext-table-operations.js?v=20261208-editor-d-completion-v1');
+      return getRichTextTableCellSelection(el);
+    });
+    const checkPosition=async(rowIndex,cellIndex,blockIndex=2)=>{
+      assert.deepEqual(await bookmark(),{target:{blockIndex,rowIndex,cellIndex},from:0,to:0});
+    };
+    const beforeNavigation=await matrix(table());
+    await caret('table:last-of-type tr:first-child th:first-child');
+    await checkPosition(0,0);
+    await page.keyboard.press('Tab');await checkPosition(1,0);
+    await page.keyboard.press('Tab');await checkPosition(1,1);
+    await page.keyboard.press('Tab');await checkPosition(2,0);
+    await page.keyboard.press('Shift+Tab');await checkPosition(1,1);
+    await page.keyboard.press('Tab');await checkPosition(2,0);
+    const observeEdge=()=>editor.evaluate(el=>{
+      el.addEventListener('keydown',event=>{window.lastTableTabPrevented=event.defaultPrevented},{once:true});
+    });
+    await observeEdge();await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>window.lastTableTabPrevented),false,'last-cell Tab is not prevented');
+    assert.equal(await editor.evaluate(el=>document.activeElement===el),false,'last-cell Tab does not trap browser focus');
+    await caret('table:last-of-type tr:first-child th:first-child');
+    await observeEdge();await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(()=>window.lastTableTabPrevented),false,'first-cell Shift+Tab is not prevented');
+    assert.equal(await editor.evaluate(el=>document.activeElement===el),false,'first-cell reverse Tab escapes');
+    assert.deepEqual(await matrix(table()),beforeNavigation,'keyboard traversal never mutates cells');
+
+    // Empty cells need exact physical identity too. Their flattened text
+    // offset is the same as other empty cells and nearby text boundaries.
+    await caret('table:first-of-type tr:first-child th:nth-child(2)');
+    await click('cell-align-center');
+    await checkPosition(0,1,1);
+    assert.equal(await editor.locator('table').first().locator('th').nth(1).evaluate(cell=>cell.style.textAlign),'center');
+    await click('cell-align-default');await checkPosition(0,1,1);
+    assert.equal(await editor.locator('table').first().locator('th').nth(1).evaluate(cell=>cell.style.textAlign),'');
+
+    // Select the whole text of a merged data cell backward. Local offset
+    // zero belongs to this cell, not to the previous merged header's end.
+    await editor.evaluate(el=>{
+      const cell=el.querySelector('table:last-of-type tr:nth-child(2) td:first-child');
+      const text=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT).nextNode();
+      el.focus();getSelection().setBaseAndExtent(text,text.nodeValue.length,text,0);
+      el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
+    });
+    const selectedBookmark={target:{blockIndex:2,rowIndex:1,cellIndex:0},from:0,to:1,backward:true};
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    assert.equal(await action('cell-data').getAttribute('aria-pressed'),'true');
+    assert.equal(await action('cell-data').isDisabled(),true,'already-active data role avoids a no-op history operation');
+    await click('cell-header');
+    const changedCell=()=>table().locator('tr').nth(1).locator('th').first();
+    assert.equal(await changedCell().textContent(),'C');
+    assert.equal(await changedCell().getAttribute('rowspan'),'2');
+    assert.equal(await action('cell-header').getAttribute('aria-pressed'),'true');
+    assert.equal(await action('cell-header').isDisabled(),true);
+    assert.deepEqual(await bookmark(),selectedBookmark,'role conversion preserves exact backward selection');
+    await click('cell-data');
+    assert.equal(await table().locator('tr').nth(1).locator('td').first().textContent(),'C');
+    assert.deepEqual(await bookmark(),selectedBookmark,'restoring data-cell semantics keeps the same range');
+    await click('cell-header');
+    await action('cell-align-center').focus();await action('cell-align-center').press('Enter');
+    assert.equal(await changedCell().evaluate(cell=>cell.style.textAlign),'center');
+    assert.equal(await action('cell-align-center').getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await bookmark(),selectedBookmark,'keyboard formatting retains selection in the same cell');
+    await click('cell-align-default');
+    assert.equal(await changedCell().evaluate(cell=>cell.style.textAlign),'');
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    await click('cell-align-right');
+    assert.equal(await changedCell().evaluate(cell=>cell.style.textAlign),'right');
+    assert.deepEqual(await bookmark(),selectedBookmark);
+    await page.locator('#undo').evaluate(b=>b.click());
+    await page.waitForFunction(()=>document.querySelector('.richtext-editor-surface table:last-of-type tr:nth-child(2) th')?.style.textAlign==='');
+    assert.equal(await changedCell().getAttribute('rowspan'),'2');
+    const waitForRestoredCell=()=>page.waitForFunction(()=>{
+      const select=getSelection(),cell=document.querySelector('.richtext-editor-surface table:last-of-type tr:nth-child(2) th');
+      return Boolean(cell&&select?.toString()==='C'&&cell.contains(select.anchorNode)&&cell.contains(select.focusNode));
+    });
+    await waitForRestoredCell();
+    assert.deepEqual(await bookmark(),selectedBookmark,'Undo preserves the exact backward range for metadata-only history');
+    await page.locator('#redo').evaluate(b=>b.click());
+    await page.waitForFunction(()=>document.querySelector('.richtext-editor-surface table:last-of-type tr:nth-child(2) th')?.style.textAlign==='right');
+    await waitForRestoredCell();
+    assert.deepEqual(await bookmark(),selectedBookmark);
     const expected=await matrix(table());assert.deepEqual(await matrix(canvasTable()),expected);assert.equal(posts.length,0);
     await page.locator('#save').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
     assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(published,null,'Save never publishes');
     const saved=draft.pages[pageId].nodes[nodeId].props.richText;
     assert.equal(saved.blocks[2].rows[0].cells[0].colSpan,2);assert.equal(saved.blocks[2].rows[1].cells[0].rowSpan,2);
+    assert.equal(saved.blocks[2].rows[1].cells[0].header,true);
+    assert.equal(saved.blocks[2].rows[1].cells[0].align,'right');
+    assert.deepEqual(saved.blocks[2].rows[1].cells[0].children,[{type:'text',text:'C',marks:[]}]);
     await page.reload();await openEditor();assert.deepEqual(await matrix(table()),expected);
     await page.locator('#publish').evaluate(b=>b.click());await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
     assert.equal(posts.at(-1).publish,true);
     const live=await browser.newPage({viewport:{width,height:870}});await live.goto(base+'/p/table-controls');
     const output=live.locator('.visual-richtext');await output.waitFor();assert.deepEqual(await matrix(output.locator('table').last()),expected);
     assert.equal(await output.locator('p').first().textContent(),'Unchanged introduction');assert.equal(await output.locator('p').last().textContent(),'Unchanged outro');
-    assert.equal(await output.locator('table').count(),2);assert.deepEqual(errors,[]);
+    assert.equal(await output.locator('table').count(),2);
+    // Desktop canvas inline editing uses the exact same physical traversal;
+    // keyboard-only navigation after publication must not write a revision.
+    if(width===1366){
+      const writes=posts.length;
+      await page.locator(`.node[data-node-id="${nodeId}"] .canvas-edit-richtext:not(.canvas-format-richtext)`).evaluate(button=>button.click());
+      const direct=page.locator(`.node[data-node-id="${nodeId}"] .richtext-inline-surface`);await direct.waitFor();
+      await caret('table:last-of-type tr:first-child th:first-child',direct);
+      await page.keyboard.press('Tab');
+      assert.deepEqual(await bookmark(direct),{target:{blockIndex:2,rowIndex:1,cellIndex:0},from:0,to:0});
+      await page.keyboard.press('Shift+Tab');
+      assert.deepEqual(await bookmark(direct),{target:{blockIndex:2,rowIndex:0,cellIndex:0},from:0,to:0});
+      assert.deepEqual(await matrix(direct.locator('table').last()),expected);
+      assert.equal(posts.length,writes);
+    }
+    assert.deepEqual(errors,[]);
     await live.close();await page.close();
   }
 });
