@@ -5,10 +5,11 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createDocument,getPage,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {DEFAULT_SCHEDULE_CONFIG} from '../../public/editor-v2/core/schedule-schema.js';
 import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
+import {resolveLayerDrop,resolveLayerMove} from '../../public/editor-v2/core/layer-drop.js';
 
 async function clickWithTargetDiagnostics(page,locator,{selector,text}){
   try{
@@ -542,6 +543,29 @@ test('layer visibility control follows the responsive command and keeps Save sep
   assert.deepEqual(errors,[]);
 });
 
+test('locked-anchor positional fixture must cross the actual undo-restored sibling order; repeating it is a true no-op',()=>{
+ const state=createEditorState(createDocument()),p=()=>getPage(state.document),root=p().rootId;
+ execute(state,{type:'element.add',payload:{type:'section',parentId:root}});const section=state.selection.primaryId;
+ execute(state,{type:'element.add',payload:{type:'text',parentId:root}});const text=state.selection.primaryId;
+ execute(state,resolveLayerMove(p(),text,'up'));
+ assert.deepEqual(p().nodes[root].children,[text,section]);
+ execute(state,resolveLayerDrop(p(),text,section,'inside'));
+ execute(state,resolveLayerDrop(p(),text,section,'before'));
+ execute(state,{type:'history.undo'});assert.equal(p().nodes[text].parentId,section);
+ execute(state,{type:'history.undo'});assert.deepEqual(p().nodes[root].children,[text,section]);
+ execute(state,resolveLayerMove(p(),text,'down'));
+ assert.deepEqual(p().nodes[root].children,[section,text]);
+ execute(state,{type:'element.lock.set',payload:{nodeId:section,locked:true}});
+ assert.equal(resolveLayerDrop(p(),text,section,'inside'),null);
+ const crossing=resolveLayerDrop(p(),text,section,'before');
+ assert.deepEqual(crossing,{type:'hierarchy.reorder',payload:{nodeId:text,index:0}});
+ execute(state,crossing);
+ assert.equal(resolveLayerDrop(p(),text,section,'before'),null);
+ assert.equal(p().nodes[section].locked,true);
+ execute(state,{type:'history.undo'});assert.deepEqual(p().nodes[root].children,[section,text]);
+ execute(state,{type:'history.undo'});assert.equal(p().nodes[section].locked,false);
+});
+
 test('Layers hierarchy reparent works with desktop drag and touch long-press, with history parity',async t=>{
   const seed=createEditorState(createDocument()),pageId=seed.document.activePageId,rootId=seed.document.pages[pageId].rootId;
   execute(seed,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:rootId}});const sectionId=seed.selection.primaryId;
@@ -672,6 +696,12 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await tab.locator('#undo').click();assert.equal(await nestedText().count(),1,'positional drop is undone in one step');
 
   await tab.locator('#undo').click();
+  // The earlier keyboard Save/Publish established [text, section]. Undoing
+  // both drag operations restores exactly that order, so dropping text before
+  // section would be a no-op, not a test of moving across a locked anchor.
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId],'undo restores the previously published sibling order');
+  await source.click();await tab.locator('#moveLayerDown').click();
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[sectionId,textId],'establish a genuine crossing move before locking the anchor');
   // Positional placement relative to a locked sibling must match the keyboard
   // reorder policy: moving before/after is safe; nesting into it is not.
   const lock=tab.locator(`.layer-lock-toggle[data-node-id="${sectionId}"]`);
@@ -680,6 +710,7 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   assert.deepEqual(await positionalDrop(textId,sectionId,.5),{preview:null,remaining:0},'the lock prevents insertion into the container');
   assert.deepEqual(await positionalDrop(textId,sectionId,.1),{preview:'before',remaining:0},'the locked row can still anchor a sibling reorder');
   assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId]);
+  assert.deepEqual(await positionalDrop(textId,sectionId,.1),{preview:null,remaining:0},'the same locked-anchor drop is now a no-op with no preview or history entry');
   assert.equal(await target.evaluate(row=>row.draggable),false,'the positional move never changes the lock');
   assert.deepEqual(writes.map(r=>r.publish),[false,true],'locked-anchor reorder also stays in the draft');
   await tab.locator('#undo').click();
