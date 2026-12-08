@@ -445,6 +445,8 @@ test("managed viewer fixed shortcuts list only local public catalog and caller b
  const a=await deliver(f,{text:"!jutalmak",messageId:"catalog",deliveryId:"catalog",when:now+1000});assert.equal(a.code,"reserved");await a.dispatch();
  const msg=postCalls(calls)[0].body.message;assert.match(msg,/gift.*10 pont/);assert.doesNotMatch(msg,/Private fulfillment notes|Foreign|foreign/);
  const tooFast=await deliver(f,{text:"!pont",messageId:"fast",deliveryId:"fast",when:now+3000});assert.notEqual(tooFast.code,"reserved");
- const b=await deliver(f,{text:"!pont",messageId:"balance",deliveryId:"balance",when:now+16000});assert.equal(b.code,"reserved");await b.dispatch();
+ // The production cooldown uses real elapsed dispatch time in addition to the signed timestamp.
+ // Keep the accepted fixture strictly beyond 15 s, not at a millisecond-sensitive boundary.
+ const b=await deliver(f,{text:"!pont",messageId:"balance",deliveryId:"balance",when:now+17000});assert.equal(b.code,"reserved");await b.dispatch();
  assert.match(postCalls(calls)[1].body.message,/25\./);assert.equal(rewardRows(f).length,0);
 });
