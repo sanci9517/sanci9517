@@ -1146,6 +1146,377 @@ A `scripts/pending/0028_media_archive.sql` új, nullable `media.archived_at` mez
 **Elfogadás feladatonként.** (1) Új alkotó eljut az első próbaválaszig, majd külön aktivál; a forráscsatornát végig látja. (2) Moderátor megkeresi egy kihagyott időzítő okát vagy szüneteltet egy engedélyezett funkciót anélkül, hogy kapcsolatot bontana; amit nem kezelhet, nem tudja másik útvonalról megkerülni. (3) Csatornaváltáskor azonos parancsnév nem keveri össze a vázlatot, kiadást vagy naplót. (4) Közös játék és sorsolás, illetve hangpróba elérhető a saját menüjében, ugyanarra a feladatra nincs második szerkesztő. (5) Külső engedély visszavonásakor a felület nem mutat működőnek egy már nem ellenőrzött funkciót. (6) Egy nem streamelő webhely az alapadminban elboldogul a chatbot vagy Twitch bekapcsolása nélkül. Próbák: asztal, keskeny mobil, eltérő szerepkörök, két külön tesztwebhely; a valódi Twitch-elfogadás külön marad.
 
 
+##### 49.7.A — INT-011: folyamatos Twitch API és Chatbot Studio forrás- és elfogadási checklist (2026-12-08)
+
+**Állapot: OPEN / NOT CERTIFIED.** A korábbi 49.7.A IA-, onboarding-, versenytársi és kiadási döntések hatályosak. Ez az INT-011 alatti végrehajtási checklist, nem új fázis, nem új feature-ID és nem második roadmap. A globális Editor-kurzor 77.44 / WEB-011 → 77.44.7.D változatlan. Az INT-011 a már külön végzett párhuzamos fejlesztési munkában a lent megadott függőségi sorrendet és következő nyitott szeletet követi. A `v2/foundation` az egyetlen ág; SANCI az első tenant, nem kivételes felhasználó.
+
+**Jelölés:** [x] = pontos megvalósítási forrás vagy célzott képességrész megtalálható (nem teljes teszt-, release- vagy éles acceptance); [ ] = még nyitott/forrás nem igazolt. T = a további tenantok számára is van kifejezetten megengedett, saját erőforrásra szűkített route/runtime; az aktuális scope/role/feature flag kötelező. F = első webhelyi útvonal vagy saját-bot implementáció, a további tenantokra még ki kell terjeszteni; K = külön jogosult fejlesztői/operator funkció, nincs igazolt implementáció, nem normál streamer gomb. Minden sor végső elfogadása **[ ]**, amíg a szükséges szolgáltatói és két külön tenantos teszt nem igazolja. A forráslista nem jelenti azt, hogy minden paraméter-, entitlement- vagy állapotvariáns kész.
+
+**Forrásbázis:** Git `37e477deba2180174bd7bd078e7b9784fa11268b` (2026-12-08); aktuális code tree, `src/core/tenant-admin-boundary.ts` method/kind allowlist, `src/routes/integrations/social.ts`, `src/routes/integrations/twitch-extra.ts`, `src/index.ts`, `wrangler.jsonc` nem-titkos capability flagjei, első és további tenant UI és tesztek. [Legutóbbi igazolt kiadási evidence](../evidence/2026-12-08-twitch-chatbot-functional-tenant-seventh-production.md) szerint a runtime `81dea7c1bc135d5dfcb0e9383b3fefb1f96dd5f7` buildje és health/smoke sikeres, Twitch Integration 48042520948 PASS, ugyanakkor egy élő tenant volt, 0071/0072 review-only, a pontköltséges parancs funkciókapui hiányoztak; ez történeti bizonyíték, itt nem új production ellenőrzés. A jelen audit nem telepít, nem módosít D1-et, R2-t, Twitch-grantet és nem hoz létre bot- vagy felhasználói fiókot.
+
+###### A. Chatbot Studio — elvégzett forrásrészek és valódi hiányok
+
+| Részfunkció (INT-011 alatt) | Forrásállapot / bizonyíték | Következő elfogadandó rész |
+|---|---|---|
+| Kapcsolat, beüzemelés | [x] központi bot grant, csak explicit mod grant, challenge/registráció, recovery, renewal, generációkerítés; `twitch-managed-bot-registration-service.ts`, `twitch-managed-bot-renewal.ts`, `twitch-managed-bot-moderator.ts`, `admin-tenant-chatbot.html` | [ ] saját bot és identity-váltás minden tenantnak; valódi első válasz/két csatorna, reconnect és revoke, tiltott bot teszt; egy képernyőn konkrét hiba + helyreállítás; nincs automatikus jogkör-visszaadás. |
+| Parancsok, alias, szöveg és változók | [x] szerep-any/all/none, cooldown, élő/offline, args, uptime, schedule, points, dice/choice; `chatbot-commands.ts`, `twitch-managed-bot-command-activation.ts`, `twitch-managed-bot-command-runtime.ts` | [ ] kódmentes típusos argumentum- és subcommand builder, jogosultság szerinti változók/példák, kategóriák és per-game profil, public opt-in !commands oldal csak látható/engedélyezett parancsokkal, aliasütközés; aktív célon kipróbált válasz. |
+| Mentés, kiadás és visszaállítás | [x] revision CAS, saved–active diff és restore, sim, explicit pause/activate; `chatbot-history.ts`, `twitch-managed-bot-command-activation.ts`, `admin-tenant-chatbot.js` | [ ] funkciónkénti szünet/gyors kapcsoló, hatásdiff minden timer/flow/rule/reward függőségre, visszaállítás nem aktivál, atomi szerep-visszavonás teszt; teljes tenant admin UX egységesítés. |
+| Parancs-import/migráció | [x] első site Nightbot és dokumentált helyi SE-kompatibilis JSON, csak disabled draft; `admin-chatbot-import.js`, `chatbot-command-import.test.js` | [ ] secondary tenant import/export, portable dependency manifest (parancs+timer+flow+widget+counter), verzió/ütközés/unsupported riport, jogosult rollback; régi bot kézi kikapcsolása után egyetlen próba. Titok/nézői adatok nem migrálhatók automatikusan. |
+| Időzítők | [x] managed interval/naptár/rotáció, játék/live, aktivitás (min message + contributor), saját tenant cron, külön engedély és futási nyugta; `twitch-managed-bot-timer-capability.ts`, `twitch-managed-bot-timer-runtime.ts`, `twitch-managed-bot-tenant-cron.ts` | [ ] közös ütemezési előnézet és garantált csoportközi minimum szünet, cím/tag feltétel, ütközés/fairness és 10 időzítő egybeesésének tesztje; DST, restart, kihagyott futás (nincs spam catch-up), kis csatorna preset; mobil hibamagyarázat. |
+| GYIK és kulcsszó | [x] managed statikus + korlátos V2 role/chance/stop/chat.reply gráf; `twitch-managed-bot-keyword-flow.ts` (16 node, 16 edge, 8 action), `admin-tenant-chatbot.html` | [ ] egyszerű/haladó builder megőrzött szerkezettel; ütközés/prioritás, ékezetes teszt, konfigurálható biztonságos kifejezés/érzékeny szó (nem tetszőleges regex/eval), first-message/egyéb trigger, no self/shared chat loop. |
+| Moderáció és regulars | [x] dry-run rules, explicit numerikus regular lista, allowlist, flood/duplicate kivétel, natív moderáció és AutoMod első site; `twitch-managed-bot-moderation-observer.ts`, `chatbot-moderation-runtime.ts` | [ ] managed enforce blokkolt (activation reasons: moderation_enforce). P0: szabályteszt és jelzett false-positive, operator scope, célzott native warn/delete/timeout/ban, külön explicit opt-in, escalation limit, local/foreign Shared Chat külön; per-rule safe bypass, appeal/link a natív ügyhöz. Nincs valódi szankció a dry-run alapján. |
+| Közösségi játéktér és sorsolás | [x] saját-bot bridge és overlay projection, közösségi szabályok; `chatbot-community.ts`, `community-twitch-bridge.ts`, `community-participation.ts` | [ ] managed runtime paritás minden tenantnál (special_action tiltva az általános managed parancsban); queue join/leave/position/next, szünet/újraindítás a jelentkezők megtartásával, sorsolás jogosultság, egyedi nyertesek opció és külön újrahúzás, auditált nevezőlista/eredmény; publikus oldal, chat és overlay azonos igazságforrás. |
+| Hűségpont és jutalom | [x] signed chat-aktivitás alapú ledger (0065), managed viewer rewards (0070, külön opt-in), admin korrekció, egyenleg/ranglista; `twitch-managed-bot-loyalty.ts`, `twitch-managed-bot-viewer-rewards.ts`, `chatbot-rewards.ts` | [ ] hűségszabály szerkesztési paritás, minőségi jogosultság/inaktivitás cap, opt-out, néző saját történet/export/törlés; teljesítés és visszavonás dupla írás nélkül, badge/level/check-in; chat jelenlét nem watchtime; SANCI pont ≠ Twitch Channel Points ≠ pénz. |
+| Pontköltséges parancs | [x] escrow- és review-forrás, 0071/0072 additív jelölt, capability ellenőrzés; `twitch-managed-bot-cost-command-capability.ts`, `twitch-managed-bot-cost-hold-review.ts`, `twitch-managed-bot-command-runtime.ts` | [ ] **BLOCKED/RUNTIME OFF:** 0071/0072 nincs telepítve a hivatkozott release evidence szerint; teljes signed Worker+D1 unknown/review/recovered epoch, private self-balance spendable korrekció, schema/hash/pre/postflight/approval, utána külön flag és creator aktiválás; nincs automatikus újraküldés/kettős debit. |
+| Automatizáció / események | [x] privát bot 11 provider-trigger, 2 AutoMod review + chat és stream állapot; flow graph, chat + overlay; managed korlátos keyword-only; `chatbot-provider-events.ts`, `chatbot-flow-runtime.ts` | [ ] managed target-bound event flow és általános action registry, delay/cancel/queue, op-id és capability ellenőrzött native shoutout, announcement, counter, reward, admin notice, OBS esemény; provider event coverage B/C; no script execution és no arbitrary URL fetch. |
+| Overlay/OBS, hang és TTS | [x] első-site browser-source, short alert/preview és hang/TTS beállítás; `chatbot-overlay.ts`, `public/chatbot-overlay.js` | [ ] tenant külön scoped lejáró preview/live URL és rotation/revoke, theme/Brand Kit, custom alert variants, választható hang, hangerő, mute, hangpróba, overlay- és caption-jelzés; OBS tényleges eszközpróba; nincs eredeti média automatikus lejátszása. |
+| Engagement és standard parancscsomag | [x] alap command template, dice/choice változó, schedule, API információ, counter action modell (`chatbot-flows.ts`) | [ ] használható idézet/adás-session számláló (!quote, !death, !reset), typed state (global/user/session, tenant bound), !lurk/!back, !uptime/!social/!schedule, !so, !followage ahol megbízható consent igazolt, opt-in első chat/welcome, játékfüggő presetek; egyetlen forrás, no false watchtime; pont nélküli/jutalom nélküli minijátékok. |
+| Médiakérés / nézői effekt | [ ] nincs igazolt teljes moderated media-request queue | [ ] engedélyezett forrás, submit/approve/reject/skip/stop, per-user cap, preview, cooldown, sorhely visszajelzés, lejátszhatatlan kihagyása és explicit magyarázat; jogtiszta média/OBS; nincs automatikus letöltés/fizetős szolgáltatás. |
+| Diagnosztika / üzemeltetés | [x] managed health, runtime receipts, timer diag, command/moderation diag, quota + tenant cron; `chatbot-health.ts`, `twitch-managed-bot-command-diagnostics.ts`, `twitch-managed-bot-moderation-diagnostics.ts` | [ ] egységes csatornánkénti redaktált activity timeline, explicit reason + célzott hibaelhárítás, veszélyhelyzeti pause, per-target health, backlog age/last provider success és elérhetőség, safe retry read-only; két tenant load+fairness/revoke/cache/event izoláció, monitoring és opt-in outage notification. |
+| Platformcélok és kezelőfelület | [x] target schema/model és first/secondary admin felületek; `chatbot-target-model.ts`, `tenant-admin-boundary.ts`, `admin-tenant-chatbot.html`, `admin-tenant-twitch.html` | [ ] egységes navigáció és minden feladat elérhető funkciók szerint, egyszerű/haladó nézet, mobil/keyboard/screen-reader, locale HU/EN/DE/UKR, saját csatorna selector+unsaved warning, választott platformok és botidentitás; Twitch első, további provider külön INT szerződés. Nem automatikus platformközi chat továbbítás. |
+
+
+###### B. A teljes hivatalos Twitch Helix műveletkatalógus — tételes forráscheckbox
+
+A [hivatalos Helix reference](https://dev.twitch.tv/docs/api/reference/) 2026-12-08-án 147 külön műveletet sorol fel (az iCalendar külső specifikáció linkje nem endpoint). **127/147 [x]** szűkített implementációs forrás: **75** T (másodlagos tenant számára célzott route/rész), **52** F (első-site vagy még nem továbbvitt útvonal), **20** K (nem talált igazolt hívás, operator/fejlesztői titok/jogosultság kapu). Ez forrásleltár, nem 127 teljesen működő vagy elfogadott endpoint. A T sem jelenti minden query és write variáns támogatását. Adapterfájlok: src/core/<név>.ts; admin route src/routes/integrations/social.ts vagy twitch-extra.ts, EventSub külön route; eligibility a tenant-admin-boundary.ts. A konkrét method/path/scope/role/limit/response szerződést képességenként kell rögzíteni a capability registryben és a tesztben.
+
+| API-csoport / művelet | Forrás [x]/[ ] | Secondary | Forrás / határ |
+|---|---|---|---|
+| **Ads** | | | |
+| Get Ad Schedule | [x] | T | `twitch-ads.ts` |
+| Snooze Next Ad | [x] | T | `twitch-ads.ts` |
+| Start Commercial | [x] | T | `twitch-commercial.ts` |
+| **Analytics** | | | |
+| Get Extension Analytics | [x] | F | `twitch-developer-analytics.ts`; jogosult Extension/game riport |
+| Get Game Analytics | [x] | F | `twitch-developer-analytics.ts`; jogosult Extension/game riport |
+| **Bits** | | | |
+| Get Cheermotes | [x] | F | `twitch-discovery.ts` |
+| Get Custom Power-up | [x] | T | `twitch-discovery.ts`; saját community-insights változat |
+| Get Bits Leaderboard | [x] | T | `twitch-discovery.ts`; saját community-insights változat |
+| Get Extension Transactions | [ ] | K | Nincs igazolt forrás; Extension tranzakciók |
+| **CCL** | | | |
+| Get Content Classification Labels | [x] | F | `twitch-discovery.ts` |
+| **Channel Points** | | | |
+| Get Custom Reward | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| Create Custom Rewards | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| Update Custom Reward | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| Delete Custom Reward | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| Get Custom Reward Redemption | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| Update Redemption Status | [x] | T | `twitch-channel-points.ts`; Affiliate/Partner és app-managed reward |
+| **Channels** | | | |
+| Get Channel Information | [x] | T | `twitch-broadcast.ts`; saját csatorna; kiegészítés twitch-channel-policy |
+| Modify Channel Information | [x] | T | `twitch-broadcast.ts`; saját csatorna; kiegészítés twitch-channel-policy |
+| Get Channel Editors | [x] | T | `twitch-discovery.ts` |
+| Get Followed Channels | [x] | F | `twitch-discovery.ts` |
+| Get Channel Followers | [x] | T | `twitch-audience.ts` |
+| **Charity** | | | |
+| Get Charity Campaign | [x] | T | `twitch-discovery.ts`; saját charity kampány |
+| Get Charity Campaign Donations | [x] | T | `twitch-discovery.ts`; saját charity kampány |
+| **Chat** | | | |
+| Send Chat Announcement | [x] | T | `twitch-chat-announcement.ts` |
+| Get Channel Chat Badges | [x] | T | `twitch-discovery.ts`; own-channel / own-user; más katalóguslekérdezések külön |
+| Get Global Chat Badges | [x] | F | `twitch-discovery.ts` |
+| Get Chatters | [x] | T | `twitch-chatters.ts` |
+| Get User Chat Color | [x] | F | `twitch-discovery.ts` |
+| Update User Chat Color | [x] | F | `twitch-account-tools.ts` |
+| Get Channel Emotes | [x] | T | `twitch-discovery.ts`; own-channel / own-user; más katalóguslekérdezések külön |
+| Get Global Emotes | [x] | F | `twitch-discovery.ts` |
+| Get Emote Sets | [x] | F | `twitch-discovery.ts` |
+| Get User Emotes | [x] | T | `twitch-discovery.ts`; own-channel / own-user; más katalóguslekérdezések külön |
+| Send Chat Message | [x] | T | `twitch-chat-message.ts`; bot send: twitch-chatbot-sender |
+| Get Pinned Chat Message | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| Pin Chat Message | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| Update Pinned Chat Message | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| Unpin Chat Message | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| Get Chat Settings | [x] | T | `twitch-chat-settings.ts` |
+| Update Chat Settings | [x] | T | `twitch-chat-settings.ts` |
+| Send a Shoutout | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| Get Shared Chat Session | [x] | T | `twitch-chat-actions.ts`; saját channel; pin külön flag, shoutout exact target |
+| **Clips** | | | |
+| Get Clips | [x] | T | `twitch-content-library.ts`; saját klip; publikus keresés külön |
+| Create Clip | [x] | T | `twitch-clips.ts` |
+| Get Clips Download | [x] | F | `twitch-account-tools.ts`; saját clip letöltési link |
+| Create Clip From VOD | [x] | T | `twitch-clips.ts` |
+| **Conduits** | | | |
+| Get Conduits | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| Create Conduits | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| Update Conduits | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| Delete Conduit | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| Get Conduit Shards | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| Update Conduit Shards | [ ] | K | Nincs igazolt forrás; app-szintű Conduit/shard, operator-only |
+| **Drops / Entitlements** | | | |
+| Get Drops Entitlements | [ ] | K | Nincs igazolt forrás; Drops organizáció/game entitlement |
+| Update Drops Entitlements | [ ] | K | Nincs igazolt forrás; Drops organizáció/game entitlement |
+| **EventSub REST** | | | |
+| Get EventSub Subscriptions | [x] | F | `twitch-eventsub.ts`; általános admin route; managed chat regisztráció más tenantnál szűk T külön |
+| Create EventSub Subscription | [x] | F | `twitch-eventsub.ts`; általános admin route; managed chat regisztráció más tenantnál szűk T külön |
+| Delete EventSub Subscription | [x] | F | `twitch-eventsub.ts`; általános admin route; managed chat regisztráció más tenantnál szűk T külön |
+| **Extensions** | | | |
+| Get Extension Bits Products | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Update Extension Bits Product | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Get Extensions | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Send Extension Chat Message | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Get Extension Configuration Segment | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Set Extension Configuration Segment | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Get Extension Secrets | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Create Extension Secret | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Get Extension Live Channels | [x] | F | `twitch-discovery.ts`; release/live lookup nem Get Extensions |
+| Send Extension PubSub Message | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| Get Released Extensions | [x] | F | `twitch-discovery.ts`; release/live lookup nem Get Extensions |
+| Set Extension Required Configuration | [ ] | K | Nincs igazolt forrás; Extension tulajdonos/JWT, secrets és write külön biztonsági terv |
+| **Games** | | | |
+| Get Games | [x] | F | `twitch-discovery.ts` |
+| Get Top Games | [x] | F | `twitch-discovery.ts` |
+| **Goals** | | | |
+| Get Creator Goals | [x] | T | `twitch-insights.ts`; saját goals snapshot |
+| **Guest Star / Stream Together** | | | |
+| Get Channel Guest Star Settings | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Update Channel Guest Star Settings | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Get Guest Star Invites | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Send Guest Star Invite | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Delete Guest Star Invite | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Get Guest Star Session | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Create Guest Star Session | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| End Guest Star Session | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Assign Guest Star Slot | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Update Guest Star Slot | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Delete Guest Star Slot | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| Update Guest Star Slot Settings | [x] | F | `twitch-guest-star.ts`; béta/role/session eligibility |
+| **Hype Train** | | | |
+| Get Hype Train Status | [x] | T | `twitch-discovery.ts` |
+| **Moderation** | | | |
+| Get VIPs | [x] | T | `twitch-channel-roles.ts` |
+| Add Channel VIP | [x] | T | `twitch-channel-roles.ts` |
+| Remove Channel VIP | [x] | T | `twitch-channel-roles.ts` |
+| Manage Held AutoMod Messages | [x] | F | `twitch-moderation-extra.ts`; signed AutoMod v2 review kapu twitch-automod-review |
+| Get AutoMod Settings | [x] | T | `twitch-moderation-controls.ts` |
+| Update AutoMod Settings | [x] | T | `twitch-moderation-controls.ts` |
+| Get Banned Users | [x] | T | `twitch-moderation.ts` |
+| Ban User | [x] | T | `twitch-moderation.ts` |
+| Unban User | [x] | T | `twitch-moderation.ts` |
+| Get Blocked Terms | [x] | T | `twitch-moderation-blocked-terms.ts` |
+| Add Blocked Term | [x] | T | `twitch-moderation-blocked-terms.ts` |
+| Remove Blocked Term | [x] | T | `twitch-moderation-blocked-terms.ts` |
+| Get Moderated Channels | [x] | F | `twitch-moderation-extra.ts` |
+| Delete Chat Messages | [x] | F | `twitch-chat-actions.ts`; explicit megerősítés |
+| Check AutoMod Status | [x] | T | `twitch-moderation-extra.ts`; szimuláció |
+| Get Moderators | [x] | T | `twitch-channel-roles.ts` |
+| Add Channel Moderator | [x] | T | `twitch-channel-roles.ts` |
+| Remove Channel Moderator | [x] | T | `twitch-channel-roles.ts` |
+| Get Shield Mode Status | [x] | T | `twitch-moderation-controls.ts` |
+| Update Shield Mode Status | [x] | T | `twitch-moderation-controls.ts` |
+| Add Suspicious Status to Chat User | [x] | F | `twitch-moderation-extra.ts` |
+| Remove Suspicious Status From Chat User | [x] | F | `twitch-moderation-extra.ts` |
+| Get Unban Requests | [x] | T | `twitch-unban-requests.ts` |
+| Resolve Unban Requests | [x] | T | `twitch-unban-requests.ts` |
+| Warn Chat User | [x] | T | `twitch-moderation-controls.ts` |
+| **Polls** | | | |
+| Get Polls | [x] | T | `twitch-polls.ts` |
+| Create Poll | [x] | T | `twitch-polls.ts` |
+| End Poll | [x] | T | `twitch-polls.ts` |
+| **Predictions** | | | |
+| Get Predictions | [x] | T | `twitch-predictions.ts` |
+| Create Prediction | [x] | T | `twitch-predictions.ts` |
+| End Prediction | [x] | T | `twitch-predictions.ts` |
+| **Raids** | | | |
+| Start a raid | [x] | T | `twitch-account-tools.ts`; exact target, pending/cancel |
+| Cancel a raid | [x] | T | `twitch-account-tools.ts`; exact target, pending/cancel |
+| **Schedule** | | | |
+| Get Channel Stream Schedule | [x] | T | `twitch-channel-schedule.ts` |
+| Get Channel iCalendar | [x] | F | `twitch-account-tools.ts` |
+| Create Channel Stream Schedule Segment | [x] | T | `twitch-channel-schedule.ts` |
+| Update Channel Stream Schedule Segment | [x] | T | `twitch-channel-schedule.ts` |
+| Delete Channel Stream Schedule Segment | [x] | T | `twitch-channel-schedule.ts` |
+| Update Channel Stream Schedule | [x] | T | `twitch-channel-schedule.ts` |
+| **Search** | | | |
+| Search Categories | [x] | T | `twitch-broadcast.ts` |
+| Search Channels | [x] | F | `twitch-discovery.ts` |
+| **Streams** | | | |
+| Get Streams | [x] | T | `twitch-insights.ts`; saját stream snapshot; teljes directory F |
+| Get Followed Streams | [x] | F | `twitch-discovery.ts` |
+| Get Stream Key | [ ] | K | Nincs igazolt forrás; stream key: csak explicit szükség esetén, secret |
+| Get Stream Markers | [x] | F | `twitch-account-tools.ts` |
+| Create Stream Marker | [x] | T | `twitch-broadcast.ts` |
+| **Subscriptions** | | | |
+| Get Broadcaster Subscriptions | [x] | T | `twitch-audience.ts`; saját csatorna |
+| Check User Subscription | [x] | F | `twitch-discovery.ts` |
+| **Teams** | | | |
+| Get Teams | [x] | F | `twitch-discovery.ts` |
+| Get Channel Teams | [x] | F | `twitch-discovery.ts` |
+| **Users** | | | |
+| Get Authorization By User | [x] | F | `twitch-user-extras.ts`; saját authorizáció |
+| Get Users | [x] | T | `twitch-discovery.ts`; célzott raid/shoutout lookup; teljes batch keresés F |
+| Update User | [x] | F | `twitch-account-tools.ts` |
+| Get User Block List | [x] | F | `twitch-account-tools.ts` |
+| Block User | [x] | F | `twitch-account-tools.ts` |
+| Unblock User | [x] | F | `twitch-account-tools.ts` |
+| Get User Active Extensions | [x] | F | `twitch-user-extras.ts` |
+| Update User Extensions | [x] | F | `twitch-user-extras.ts` |
+| Get User Extensions | [x] | F | `twitch-user-extras.ts` |
+| **Videos** | | | |
+| Get Videos | [x] | T | `twitch-content-library.ts`; saját VOD; globális lista F |
+| Delete Videos | [x] | F | `twitch-account-tools.ts`; saját VOD törlés |
+| **Whispers** | | | |
+| Send Whisper | [x] | F | `twitch-user-extras.ts` |
+
+**Továbbviteli szabály minden Helix sorhoz:** [ ] exact-scope/role/capability registry, [ ] paraméter- és pagination/limit matrix, [ ] célzott UI (vagy operator-only gate indoka), [ ] server-side site/actor/host/connection epoch + role revoke before/after, [ ] happy + forbidden + stale/revoked + timeout/429/unknown teszt, [ ] mock és valódi Worker ingress/D1, [ ] exact-source release smoke, [ ] valódi jogosult Twitch provider acceptance. Ha a Twitch API nem ad hozzáférést vagy a fiók nem eligible, külön BLOCKED/UNSUPPORTED, nem hamis PASS. K csak product-értelmes jogosult fejlesztői munkafelületre kerül; streamkulcs, Extension secret/JWT és app-szintű művelet normál creator UI-ban tiltott. A 20 K művelethez külön implementációs/biztonsági terv (vagy dokumentált, elfogadott non-applicable döntés) szükséges, az összes API-célból nem törölhetők hallgatólagosan.
+
+###### C. A teljes hivatalos EventSub katalogizálása — külön az API REST-től
+
+A [hivatalos EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/) 83 dokumentációs eseménybejegyzést sorol fel, a külön V2 bejegyzésekkel együtt; nem 83 külön REST endpoint. **15/83 [x]** konkrét event fogadás/adapter forrása bizonyított; ebből 11 CHATBOT_PROVIDER_EVENT_TYPES (privát bot), 3 natív channel/stream típus (kettő átfed), 2 AutoMod v2 és 1 chat message v1 → 15 külön bejegyzés. **68/83 [ ]** további vagy régebbi verzióbejegyzés; szükség esetén dokumentált superseded verzió (V1 helyett V2) elfogadható, nem kell elavult duplikált előfizetést létrehozni. A Hype Train reference egy-egy bejegyzésében v2 a forrás; minden eventhez a tényleges Twitch version újraellenőrzendő. A jelenlegi managed bot signed channel.chat.message ingress nem jelent automatikus managed provider-event parityt. Webhook revocation message handling nem egyenértékű a user.authorization.revoke külön subscriptionnel.
+
+| Esemény / dokumentált változat | Forrás | Verzió / secondary | Adapter vagy nyitott cél |
+|---|---|---|---|
+| **AutoMod** | | | |
+| AutoMod Message Hold | [ ] | OPEN | Verzióaudit: újabb változat preferált, régi csak indokolt kompatibilitáshoz |
+| AutoMod Message Hold V2 | [x] | v2 / F | `twitch-automod-review-eventsub.ts`; natív signed review |
+| AutoMod Message Update | [ ] | OPEN | Verzióaudit: újabb változat preferált, régi csak indokolt kompatibilitáshoz |
+| AutoMod Message Update V2 | [x] | v2 / F | `twitch-automod-review-eventsub.ts`; natív signed review |
+| AutoMod Settings Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| AutoMod Terms Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Channel** | | | |
+| Channel Ad Break Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Bits Use | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Cheer | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Channel Custom Power-ups Redemption Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Follow | [x] | v2 / F | `chatbot-provider-events.ts`; scoped moderator grant |
+| Channel Raid | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Shoutout Create | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Shoutout Received | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Subscribe | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Channel Subscription End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Subscription Gift | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Channel Subscription Message | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Channel Update | [x] | v2 / F | `twitch-eventsub.ts`; csatornastátusz |
+| Channel VIP Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel VIP Remove | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Channel Moderation** | | | |
+| Channel Ban | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Moderate | [ ] | OPEN | Verzióaudit: újabb változat preferált, régi csak indokolt kompatibilitáshoz |
+| Channel Moderate V2 | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Moderator Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Moderator Remove | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Shield Mode Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Shield Mode End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Suspicious User Message | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Suspicious User Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Unban | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Unban Request Create | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Unban Request Resolve | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Warning Acknowledgement | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Warning Send | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Channel Points** | | | |
+| Channel Points Automatic Reward Redemption Add | [ ] | OPEN | Verzióaudit: újabb változat preferált, régi csak indokolt kompatibilitáshoz |
+| Channel Points Automatic Reward Redemption Add V2 | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Points Custom Reward Redemption Add | [x] | v1 / F | `chatbot-provider-events.ts`; saját-bot flow; managed paritás OPEN |
+| Channel Points Custom Reward Redemption Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Points Custom Reward Add | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Points Custom Reward Remove | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Points Custom Reward Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Charity** | | | |
+| Charity Donation | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Charity Campaign Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Charity Campaign Start | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Charity Campaign Stop | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Chat / Shared Chat** | | | |
+| Channel Chat Settings Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat Clear | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat Clear User Messages | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat Message | [x] | v1 / T | `twitch-chatbot-eventsub.ts`; managed signed ingress/regisztráció |
+| Channel Chat Message Delete | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat Notification | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat User Message Hold | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Chat User Message Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Shared Chat Session Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Shared Chat Session End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Shared Chat Session Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Conduit** | | | |
+| Conduit Shard Disabled | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
+| **Drops** | | | |
+| Drop Entitlement Grant | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
+| **Extension** | | | |
+| Extension Bits Transaction Create | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
+| **Goal** | | | |
+| Goal Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Goal End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Goal Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Guest Star** | | | |
+| Channel Guest Star Guest Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Guest Star Session Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Guest Star Session End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Guest Star Settings Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Hype Train** | | | |
+| Hype Train Begin | [x] | v2 / F | `chatbot-provider-events.ts`; aggregate flow |
+| Hype Train End | [x] | v2 / F | `chatbot-provider-events.ts`; aggregate flow |
+| Hype Train Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Poll** | | | |
+| Channel Poll Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Poll End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Poll Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Prediction** | | | |
+| Channel Prediction Begin | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Prediction End | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Prediction Lock | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Channel Prediction Progress | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| **Stream** | | | |
+| Stream Offline | [x] | v1 / F | `twitch-eventsub.ts`; státusz + chatbot-provider-events; tenant regisztráció külön |
+| Stream Online | [x] | v1 / F | `twitch-eventsub.ts`; státusz + chatbot-provider-events; tenant regisztráció külön |
+| **User** | | | |
+| User Authorization Grant | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
+| User Authorization Revoke | [ ] | OPEN | Külön opt-in: app/developer jogosultság |
+| User Update | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+| Whisper Received | [ ] | OPEN | OPEN: exact subscription + handler + UI/flow mapping |
+
+**EventSub elfogadás:** subscription type+version/condition exact, webhook aláírás raw bytes, secret rotáció, challenge/revoke és timestamp/replay, delivery + business dedup, idempotens event→action, bounded queue/retention/payload, host/site/broadcaster/bot/actor/current grant fence, Shared Chat origin, grant revocation és reconnect. A v2 és előd verziókat nem számoljuk kétszer implementációs győzelemnek. Webhook az első mód; külön WebSocket transport reconnect/keepalive és app-operator Conduit/shard health, terhelési/failover teszt, ingyenes kapacitás; sosem kerül user token vagy callback secret admin logba. A Twitch hivatalos [chat](https://dev.twitch.tv/docs/chat/) és [scope](https://dev.twitch.tv/docs/authentication/scopes/) előírása szerint szükséges minimumot kérünk, a bot-verifikáció és a monetizációs/béta jogosultság a provider döntése.
+
+
+###### D. Versenytársak és új felhasználói bizonyíték — követelmény, nem marketingállítás
+
+A december 6-i auditot bővíti; a hivatalos termékdokumentáció előnyöket és funkciómintákat igazol, a közösségi beszélgetések egyedi, önbevallásos beszámolók. Nem reprezentatív minta, nem piaci részesedés vagy az adott szolgáltató hibaaránya. A SANCI akkor lesz bizonyíthatóan jobb, ha az alábbi feladatok ugyanazzal a tesztforgatókönyvvel mérhetően egyszerűbbek, megbízhatóbbak és biztonságosak. Nem másolunk konkurens UI-t, brandet vagy kódot; az eltérő desktop architektúra miatt Firebot/Mix It Up funkcionális referencia, nem automatikus függőség.
+
+| Referencia (2026-12-08) | Funkcionális erősség / tanulság | SANCI követelmény és mérhető hiány |
+|---|---|---|
+| [Nightbot setup](https://docs.nightbot.tv/setup), [timerek](https://docs.nightbot.tv/control-panel/timers), [regulars](https://docs.nightbot.tv/control-panel/regulars), [giveaway](https://docs.nightbot.tv/control-panel/giveaways) | Kevés lépésű felhőbot, testreszabható parancs, kivételek, timing és sorsolás | P0 egy végigvezetett setup és pontos diagnosztika; P1 szerepkörös chatből admin (add/edit/disable, csak verified actor + revision CAS + audit; jóváhagyott csoport); közérthető public command list; unique-winner policy. |
+| [StreamElements](https://docs.streamelements.com/getting-started), [chatbot modulok](https://docs.streamelements.com/chatbot/modules), [loyalty](https://docs.streamelements.com/loyalty), [migráció](https://docs.streamelements.com/getting-started/importing) | Parancs/timer, modulok, hűség, store, queue, alert, overlay összefügg | P1 meglévő közösség/loyalty/overlay egy adatforráson, központi bot parity; admin+chat+public+overlay összehangolt nyugta; import/export, saját brand, mini-game csak veszteség nélküli, nem fogadási funkció. |
+| [Streamer.bot](https://docs.streamer.bot/guide/core), [actions](https://docs.streamer.bot/guide/core/actions) | Események, változók, queue és összetett akció | P1/P2 típusos event→feltétel→action, nyugtázott sor és megszakítás; per-event variable picker, advanced editor magyarázza a nem elérhető változót. Webes Workerben bounded action, desktop/OBS külön adapter. |
+| [Firebot parancs](https://docs.firebot.app/v5/core/commands), [effects](https://docs.firebot.app/v5/core/effects), [setups](https://docs.firebot.app/v5/core/setups), [restrictions](https://docs.firebot.app/v5/core/restrictions) | Egyszerű/haladó szerkesztés, alparancs, feltételes effektek és csomagolt beállítások | P1 veszteségmentes simple/advanced nézetváltás (unsupported elemet nem töröl); függőségmanifest és preview; későbbi role/scoped reusable macro, typed variable és action trace. |
+| [Mix It Up parancsok](https://dev.site.mixitupapp.com/docs/features/commands/chat-commands), [várakozó action](https://dev.site.mixitupapp.com/docs/features/actions/wait-action), [widgets](https://dev.site.mixitupapp.com/docs/features/overlays/overlay-widgets), [közösségi minták](https://dev.site.mixitupapp.com/community/commands) | Haladó streamvezérlés, soros hatások, quote/counter, check-in, widgetek | P1 gyors session preset, számláló és idézettár; P2 késleltetés, stream-event/action queue, opt-in TTS és widget preview; biztonságos kész csomagok és később moderált közösségi katalógus. |
+| [Fossabot](https://docs.fossabot.com/), [ping](https://docs.fossabot.com/commands/default/ping/), [parancskezelés](https://docs.fossabot.com/commands/default/delcmd/), [settitle](https://docs.fossabot.com/commands/default/settitle/) | Gyors mod feladatok és célzott parancsok | P1 szűkített !ping (tényleges round-trip csak igazolt nyugtával), !title/!game asszisztált szerkesztés, moderátori műveletek exact role/capability fence; külső URL-fetch és kódfuttatás nem alapfunkció. |
+
+**Új, konkrét felhasználói tapasztalatokból levezetett elfogadási pontok:**
+
+- [Nightbot időzítők ütközése, 2024-03](https://community.nightdev.com/t/timers-not-working/1534652690028691496): kis chataktivitás és azonos időablakba eső timerek félreérthetők. Követelmény: együttes következő 60 perces timeline, szükséges/tényleges chataktivitás ablak és várható ütközés; 10 azonos esedékességű timer nem küld egyszerre és mindegyikhez konkrét kihagyás/halasztás ok. Alap kisstreamer preset, spamterhelés nem nő.
+- [Nightbot giveaway fairness, 2026-11-13](https://community.nightdev.com/t/giveaway-fairness-concerns/1570765672466743416): ismétlődő nyertesek miatt bizalmatlanság; a szolgáltatói válasz szerint független húzásnál ez normális és az entry-reset törli az előző winner állapotot. Követelmény: nyertesek kizárása explicit szabály, külön „újrahúzás megtartott nevezőkkel” és „új esemény”, lezárt nyerteslista/algoritmus és nevezőszám igazolása személyes adatszivárgás nélkül; azonos dupla delivery nem húz újra. Nem állítjuk, hogy a versenytárs véletlengenerátora hibás.
+- [Visszatérő Nightbot alkotó, 2026-10-26](https://community.nightdev.com/t/new-twitch-name-and-nightbot-commands-are-gone/1564297313218994266): hosszú inaktivitás után elveszett parancsokat keresett, közösségi válasz inaktív account tisztítást említ. Követelmény: változó login/display name nem új site vagy új owner (stable Twitch ID); konfiguráció megőrzése reconnect alatt, átlátható adatretention/törlés előzetes jelzéssel és titokmentes export; 2 tenant azonos login-szerű névvel sem keveredik. Nem ígérünk korlátlan ingyenes tárolást.
+- [Shared Chat moderáció, 2025-10](https://community.nightdev.com/t/bot-is-banning-other-bots-while-using-shared-chat/1534657106756505742): bejelentett idegen csatornás moderátori/bot link timeout, a válasz a source-chat filter kikapcsolása. Követelmény: local source default, külön engedélyezett shared target, a peer csatorna moderátorát nem tekintjük saját moderátornak, idegen üzenetre nincs automatikus szankció/loyalty; két peer/shard és botloop regresszió.
+- [Discord eredetdiagnosztikai panasz, 2026-12](https://community.nightdev.com/t/false-reports-of-accounts-not-connected-to-server/1578197508675338381): a bejelentő nem tudta azonosítani a spamjelzés eredetét; ez nem igazolt szolgáltatói hiba. A jövőbeli Discord adapterre is alkalmazandó: csatorna/site/event/rule/revision és pontos forrásazonosítás redaktálva, nem nyers chat archiválása, téves riasztás javítása és auditálható szabályszünet. Twitch P0 diagnosztika ugyanezt a modellt használja.
+- [r/Twitch botválasztási beszélgetés, 2024-09](https://www.reddit.com/r/Twitch/comments/1fn1cme): eltérő preferenciák az egyszerű webbot és kifinomult helyi eszközök között, anti-spam és nézői interakció hasznos. Termékdöntés: kezdő setup mért idejét és mod feladat sikerességét javítani, haladó funkció opt-in. Helyi OBS adapter csak később és explicit permission; felhő és Twitch kiesés külön jelzés, export/restore, nincs uptime-garancia.
+- [SE hibakeresés](https://docs.streamelements.com/chatbot/troubleshooting), [Nightbot hibakeresés](https://docs.nightbot.tv/troubleshooting): dokumentált csatorna-/mod-/ban-/cooldown-/timerfüggőség. Követelmény: a „nem válaszol” problémára egy feladatspecifikus javítási út, reason code, legutóbbi igazolt időpont és újraellenőrzés; nem a teljes OAuth kapcsolat újrakötése az egyetlen megoldás. A felhasználó (SANCI első tenant) ténylegesen is tapasztalt visszatérő auth hibát, ezért P0.
+
+###### E. Függőségi sorrend és folyamatos végrehajtási állapot (INT-011)
+
+Az alábbiak a régi OPEN sorok összevont, egymásra épülő munkacsomagjai. Nem új globális kurzor, nem új feature-ID. Az első nyitott, nem blokkolt szelettel kell haladni, nem a legizgalmasabb új funkcióval. Egy független natív Twitch vagy UI rész párhuzamosan vihető, nem ütköző fájlkörrel. Minden work batch előtt friss HEAD, konkrét érintett checklist-sorok és tárolt source/test/production evidence; egy integráló sorrend, normal fast-forward. A már igazolt forrást nem implementáljuk újra; a következő hiányzó oszlopot javítjuk. A kipipált [x] forrás mellett a production acceptance külön [ ] marad.
+
+| Sorrend | Nyitott blokk | Exit gate |
+|---|---|---|
+| P0.1 **KÖVETKEZŐ dependency-ready szelet** | [ ] Egységes managed bot állapot/reason és valódi beüzemelési szimuláció; célzott reconnect / pause, tenant-safe health. Párhuzamosan, ha az izolált tesztek készen állnak: az F → T read-only Helix szelet (public catalog, saját/followed, marker és clip download/iCalendar) egyenként pontos allowlist és UI. | Két külön teszt-tenant ugyanazon parancsazonosítóval, role/host/grant revocation, expired token, reconnect, broken webhook, blocked capability, egyik tenant pause nem érinti a másikat; keskeny mobil és hibát megmagyarázó UI. Az első tényleges provider próba majd külön. |
+| P0.2 | [ ] Native moderation tenant parity (held AutoMod, single delete/clear, suspicious, moderated channels), managed moderation enforce külön opt-in; Shared Chat event és szabályfence. | A dry-run csak diagnosztika; valódi sanction explicit mode/capability, bounded/escalation, provider current exact user/channel, no peer/global ban, mock+signed ingress és negatív tesztek; log ok és feloldás. |
+| P0.3 | [ ] EventSub lifecycle tenant parity — először native stream/channel/revoke és chat settings/delete/notification/shared-chat, utána moderate/role/warning és vitális reward/poll/prediction esemény; a C sorok szerint. | A változás megjelenik az érintett adminban/flow-ban; duplicate/late/foreign/replayed esemény nem ismétel write-ot; disconnect leállítja a célt, nem az összes botot. |
+| P1.1 | [ ] Managed community join/queue/giveaway + opt-in public/overlay, meglévő loyalty és viewer reward közös domain; quotes/counters/regulars, safe mini engagement. | Néző visszajelzést kap, nyertes/queue hely egy hiteles forrás; no duplicate redeem, winner reset expliciten eltér, privacy/retention. Két site, 0 közös id ütközés. |
+| P1.2 | [ ] Timer/parancs/FAQ erősítés, import/export és release diff/restore minden tenantnak, moderator chat CRUD, preset és változópaletta; ütemezési ütközés és aktivitásérték. | 10 timer timeline, DST/restart, hibás változó, alias collision, safe portable import only draft, actor/capability/lease; nincs automatikus aktiváció. |
+| P1.3 | [ ] Natív Helix F → T további, írható capability tranche (account/profile/content, roles/permissions, Guest Star, extensions install, authorized whispers); API-scope és monetizációs/béta availability. | Minden B-sorhoz scope/role + minimal site-bound target, exact UI, write-confirm, uncertain no retry, read/modify más tenant NEM. Béta és developer művelet külön gated. |
+| P1.4 | [ ] Managed provider flow/action queue; P0-ban bevezetett event handlerből explicit trigger/action, közös OBS/pub widget és saját natív reward/event. | Typed event variables, dependency manifest, bounded retries csak safe read, action dedup, queue fairness, pause/cancel, per-target result, OBS sound test. |
+| P1.5 **külön feltételes kapu** | [ ] 0071/0072 teljes Worker+D1 rehearsal, private self-balance hold fix és review-only migration acceptance; nem állítjuk be automatikusan. | Külön migration proof, review/ambiguous/recovered epoch és ledger megőrzés, explicit approval/flag/tenant opt-in, no real debit before gate. Nem akadályozza a nullaköltséges botot és más nyitott munkát. |
+| P2.1 | [ ] Haladó engagement, media-request, state/counter/quote, event-action csomagok, stream session presets és többplatformos/OBS/hotkey adapter; elérhető B/C capability-k. | Kódmentes simple/advanced, preview, export, biztonságos újraelőállítás, no arbitrary code/URL, no real-money betting, plugin/licenc review, free quota. |
+| P2.2 | [ ] Operator/developer K-műveletek: Conduit és transport, Drops és Extension, analytics report és Stream Key biztonsági terv; fennmaradó C esemény és verzió. | Jogosult fejlesztői app/owner resource, explicit policy és provider review, quota/cost, credentials kizárólag server-side; dokumentált, elfogadott non-applicable ha nincs jogosultság/értelmes termékhasználat. Nem automatikus operator művelet tenant kérésre. |
+| P3 | [ ] Végső ellenőrzés: teljes API/Events katalogizált sorok acceptance vagy igazolt account-ineligible/non-applicable állapot, két valódi Twitch-fiók és csatorna külön, moderátori szerepek, visszavonás, hosszú adás/reconnect, valódi OBS, mobil/desktop, három kezdő béta alkotó. | Minden releváns pozitív/negatív teszt, exact-SHA CI és Worker smoke és költségkapu. Az előző 49.7.A használhatósági cél: legalább 2/3 kezdő 10 percen belül önálló próba (külső consent várakozás külön), átlagos kezelési kattintások/hibák és összehasonlított Nightbot/SE feladat; csak mért adat után nevezhető jobbnak. |
+
+**Kötelező folyamatos pipálás:** minden további INT-011 fejlesztés a fenti táblákban frissíti a konkrét sor forrásjelét, szükség esetén F→T, és a következő nyitott munkaszeletet; a forrás, automatizált PASS (tesztfájl/parancs/SHA/eredmény), runtime flag + pontos release, és élő acceptance külön állapot. Amennyiben egy tétel ténylegesen teljesül, a nyitott acceptance mellé [x] csak releváns bizonyítékkal kerülhet. A sorban rögzíteni kell a bizonyítékfájl vagy pontos commit linkjét; a már lezárt tesztet nem futtatjuk redundánsan változatlan inputon. A B/C listát hivatalos Twitch changelog és API-reference változásakor frissítjük: új, deprecated, removed, version change, scope change; ne számoljuk kétszer a már lecserélt endpointot. A teljes INT-011 a részpipák ellenére OPEN, míg a kanonikus acceptance lezárása nincs. Minden futás a releváns INT-011 munkacsomag alapján halad, a költség 0 Ft, sem fizetős upgrade, sem véletlen provider/tenant mutation nem megengedett. A meglévő automatikus fejlesztési ütemek ebből az egy kanonikus checklistből válasszanak, ne hozzanak létre eltérő roadmapet.
+
+**2026-12-08 audit ellenőrzése:** a pontos source HEAD-ről 24 célzott Node regressziós tesztfájl, 314/314 PASS (az első kísérlet hiányzó entities dependency miatt 192 PASS/1 betöltési FAIL; npm ci --no-audit --no-fund --ignore-scripts utáni teljes ismétlés PASS). Ez nem provider acceptance, nem friss hosted CI vagy production deployment.
+
+A közben érkezett `28937d257de5196608363a4821f8b682e96e9a79` Editor-kommitot normál fast-forwarddal megőriztük; az INT-011 adapter/tenant/bot/UI forrás nem változott, a 314 teszt az audit bemeneti SHA-ján futott. Újraellenőrizve a 13-fájlos kanonikus terv, 396 mapping, 17/17 plan-contract, traceability és aktívpont-audit PASS; az oversized master változatlan blob `a700bfcc36261f08c361942398b7723b605921b4` (2 245 483 byte).
+
 ### 49.8. Tartalomstúdió
 **Tulajdonosi határ:** A Tartalomstúdió a creator médiaprodukciós munkafolyamatainak, szerkesztési projektjeinek, tartalomnaptárának, csatornavariánsainak és közzétételi feladatainak gazdája. A bináris asset-regiszter a 49.4, a weboldal oldal-/navigációmodellje a 49.2, a provider-credential a 49.7 modulban marad. A 49.2-ben szereplő webes CMS-kollekciók strukturált webtartalmi modellje a WEB/DYN szerződéshez tartozik; a 49.8-ból kapcsolódó tartalom csak referenciával jelenhet meg az oldalon.
 - **Tartalomkönyvtár:** videó, VOD, clip, Short/Reel, kép, hang, podcast, stream replay, szöveg és kampányanyag.

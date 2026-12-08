@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208105555-8e1780ad",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T10:55:55.004Z",
+  "finished_at": "2026-12-08T11:03:58.054Z",
+  "wall_seconds": 483,
+  "paused_seconds": 0,
+  "measured_seconds": 483,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "INT-011 forrásaudit, 147 Helix művelet és 83 EventSub bejegyzés, chatbot checklist, versenytársi és felhasználói hiányok",
+  "evidence": [
+    "docs/creator-master/part-02-of-12.md"
+  ],
+  "checks": "314/314 focused Node; canonical 13/396; plan contract 17/17; traceability; active point audit; git diff --check",
+  "started_revision": "37e477deba2180174bd7bd078e7b9784fa11268b",
+  "finished_revision": "37e477deba2180174bd7bd078e7b9784fa11268b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
