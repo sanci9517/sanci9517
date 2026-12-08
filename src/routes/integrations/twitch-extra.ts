@@ -2,7 +2,7 @@ import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary, normalize
 import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
-import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
+import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, readTwitchCurrentGuestStarInvites, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
 import { readTwitchChannelPolicy, normalizeTwitchChannelPolicySnapshot, sameTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
 import { managedLifecycleActor, managedLifecycleActorFence } from '../../core/twitch-managed-bot-admin-authorization.ts';
 import { DEFAULT_SITE_ID } from '../../core/site-context.ts';
@@ -20,7 +20,7 @@ import { twitchTenantManagementMediaWriteAllowed, twitchTenantManagementChatWrit
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'catalog-read', 'moderated-channels', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'chat-delete', 'pinned-chat-actions', 'shoutout', 'raid', 'automod-check', 'suspicious-status', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'account-read', 'account-update', 'catalog-read', 'moderated-channels', 'guest-star', 'guest-star-read', 'extension-read', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -151,6 +151,9 @@ export async function fencedTwitchRead(
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
   const method = request.method;
+  const stagedOwnRead = route === 'guest-star-read' || route === 'extension-read';
+  const requireOwnReadStage = () => {if(stagedOwnRead&&!twitchTenantManagementExtraReadAllowed(env,access.siteId))throw new ExtraWriteDenied(error('SITE_FEATURE_UNAVAILABLE',403));};
+  if (stagedOwnRead && method !== 'GET') return error('METHOD_NOT_ALLOWED',405);
   if (method !== 'GET' && method !== 'POST') return error('METHOD_NOT_ALLOWED', 405);
   if (method === 'POST' && (request.headers.get('origin') !== new URL(request.url).origin ||
       ![null,'same-origin','none'].includes(request.headers.get('Sec-Fetch-Site')))) return error('CSRF_ORIGIN_INVALID', 403);
@@ -544,6 +547,29 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       scopes = TWITCH_CHANNEL_POLICY_WRITE_SCOPES; intent = `channel_policy.${action.action}`;
       invoke = ctx => executeTwitchChannelPolicyAction({...ctx,action});
     }
+  } else if (route === 'guest-star-read' || route === 'extension-read') {
+    // Secondary creators may read only their own connected account. Keep
+    // broad legacy read/write handlers entirely outside this exact allowlist.
+    if (!twitchTenantManagementExtraReadAllowed(env,access.siteId)) return error('SITE_FEATURE_UNAVAILABLE',403);
+    if (url.searchParams.size!==1 || url.searchParams.getAll('kind').length!==1) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    let read: (ctx:Context)=>Promise<unknown>;
+    if(route==='extension-read'){
+      if(kind==='installed'){scopes=TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS;read=readTwitchInstalledExtensions;}
+      else if(kind==='active')read=readTwitchActiveExtensions;
+      else return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    }else{
+      scopes=[TWITCH_GUEST_STAR_READ_SCOPE,TWITCH_GUEST_STAR_MANAGE_SCOPE];
+      if(kind==='settings')read=ctx=>executeTwitchGuestStarAction({...ctx,action:{action:'get-settings'}});
+      else if(kind==='session')read=ctx=>executeTwitchGuestStarAction({...ctx,action:{action:'get-session'}});
+      else if(kind==='invites')read=readTwitchCurrentGuestStarInvites;
+      else return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    }
+    invoke=async ctx=>{
+      const output=await read({...ctx,beforeProviderRead:async()=>{
+        requireOwnReadStage();await ctx.beforeProviderRead?.();requireOwnReadStage();
+      }});
+      requireOwnReadStage();return output;
+    };
   } else if (route === 'guest-star') {
     if (method === 'GET') {
       if (cursor !== undefined || (kind !== 'get-invites' && query !== undefined)) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
@@ -595,10 +621,15 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const clientId=env.TWITCH_CLIENT_ID??'',clientSecret=env.TWITCH_CLIENT_SECRET??'';
+    requireOwnReadStage();
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
+    requireOwnReadStage();
     if((env.TWITCH_CLIENT_ID??'')!==clientId||(env.TWITCH_CLIENT_SECRET??'')!==clientSecret)return error('TWITCH_CONNECTION_CHANGED',409);
     const context={clientId,clientSecret,accessToken,broadcasterId:connection.broadcasterId,siteScopes:strictScopes(connection.scopesJson)??[]};
-    if(!intent)return await fencedTwitchRead(request,env,access,connection,accessToken,beforeProviderRead=>invoke({...context,beforeProviderRead}),undefined,scopes);
+    if(!intent){
+      const response=await fencedTwitchRead(request,env,access,connection,accessToken,beforeProviderRead=>invoke({...context,beforeProviderRead}),undefined,scopes);
+      requireOwnReadStage();return response;
+    }
     // Capture the exact post-validation grant. Provider helpers must request
     // this capability at their final mutation boundary (after any pre-read),
     // not merely once at HTTP route entry.
@@ -636,6 +667,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     return ok(result);
   } catch (cause) {
     if(cause instanceof ExtraWriteDenied)return cause.response;
+    if(stagedOwnRead&&!twitchTenantManagementExtraReadAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
     const code = cause instanceof Error ? cause.message : '';
     if(code==='TWITCH_CHANNEL_POLICY_PRECONDITION_FAILED')return error(code,409);
     if(code==='TWITCH_ACCOUNT_UPDATE_PRECONDITION_FAILED')return error(code,409);

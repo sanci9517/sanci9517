@@ -508,7 +508,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
  assert.equal(tenantAdministrationAllowed(env,'site-a',eventsub,'GET',false,new URLSearchParams('broadcaster_id=502')),false);
  for(const method of ['POST','PATCH','DELETE','HEAD','OPTIONS'])assert.equal(tenantAdministrationAllowed(env,'site-a',eventsub,method),false);
  for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,eventsub,who)).status,status);
- const reads=[['chat-actions','pinned',false],['chat-actions','shared-session',false],['audience','followers',true],['audience','subscribers',true],['content-library','videos',true],['content-library','clips',true],['discovery','channel-editors',false],['discovery','channel-emotes',false],['discovery','channel-badges',false],['discovery','user-emotes',true],['channel-policy','settings',false],['community-insights','bits-leaderboard',false],['community-insights','custom-power-ups',false],['community-insights','charity',false],['community-insights','charity-donations',true],['community-insights','hype-train',false],['account-read','markers',true],['account-read','blocked-users',true],['catalog-read','content-labels',false],['catalog-read','cheermotes',false],['catalog-read','followed-channels',true],['catalog-read','followed-streams',true],['moderated-channels','directory',true]];
+ const reads=[['chat-actions','pinned',false],['chat-actions','shared-session',false],['audience','followers',true],['audience','subscribers',true],['content-library','videos',true],['content-library','clips',true],['discovery','channel-editors',false],['discovery','channel-emotes',false],['discovery','channel-badges',false],['discovery','user-emotes',true],['channel-policy','settings',false],['community-insights','bits-leaderboard',false],['community-insights','custom-power-ups',false],['community-insights','charity',false],['community-insights','charity-donations',true],['community-insights','hype-train',false],['account-read','markers',true],['account-read','blocked-users',true],['catalog-read','content-labels',false],['catalog-read','cheermotes',false],['catalog-read','followed-channels',true],['catalog-read','followed-streams',true],['moderated-channels','directory',true],['extension-read','installed',false],['extension-read','active',false],['guest-star-read','settings',false],['guest-star-read','session',false],['guest-star-read','invites',false]];
  const check=(route,kind,method='GET',suffix='',override={},preview=false)=>tenantAdministrationAllowed({...env,...override},'site-a',prefix+route,method,preview,new URLSearchParams('kind='+kind+suffix));
  assert.match(await(await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-extra-read-ready="disabled"/);
  for(const [route,kind] of reads)assert.equal(check(route,kind),false);
@@ -526,7 +526,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   assert.equal((await fetch(a,path+'&broadcaster_id=502','alice')).status,403);
   assert.equal((await fetch(a,path,'alice','POST',{})).status,403);
  }
- for(const [route,kind] of [['discovery','live-directory'],['discovery','public-media'],['moderation-extra','moderated-channels'],['account-tools','blocked-users'],['account-tools','markers'],['account-read','clip-download'],['catalog-read','public-catalog'],['discovery','followed-streams'],['guest-star','get-session'],['developer-analytics','games'],['chat-actions','delete-message']]){
+ for(const [route,kind] of [['discovery','live-directory'],['discovery','public-media'],['moderation-extra','moderated-channels'],['account-tools','blocked-users'],['account-tools','markers'],['account-read','clip-download'],['catalog-read','public-catalog'],['discovery','followed-streams'],['guest-star','get-session'],['user-extras','installed-extensions'],['developer-analytics','games'],['chat-actions','delete-message']]){
   assert.equal(check(route,kind),false);assert.equal((await fetch(a,prefix+route+'?kind='+kind,'alice')).status,403);
  }
  for(const [route,kind,suffix] of [['account-read','icalendar',''],['account-read','clip-download','&query=ExactClip-1'],['catalog-read','global-emotes',''],['catalog-read','global-badges','']]){
@@ -537,18 +537,18 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   for(const [who,status] of [['reader',403],['editor',403],['bob',401],['first',401]])assert.equal((await fetch(a,prefix+route+'?kind='+kind+suffix,who)).status,status);
  }
  for(const invalid of ['','&query=','&query=%2F','&query='+('a'.repeat(121)),'&query=a&query=b'])assert.equal(check('account-read','clip-download','GET',invalid),false);
- for(const scope of ['moderator:read:chat_messages','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train','user:read:broadcast','user:read:blocked_users','user:read:follows','user:read:moderated_channels']){
+ for(const scope of ['moderator:read:chat_messages','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train','user:read:broadcast','user:read:blocked_users','user:read:follows','user:read:moderated_channels','channel:read:guest_star']){
   assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),false);
   const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',[scope],true),true);
   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-b',[scope,'moderator:read:followers'],true),true);
   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',[scope],false),false);
   for(const flag of flags)assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[flag]:'disabled'},'site-a',[scope],true),false,flag);
-  for(const denied of ['user:write:chat','channel:manage:videos','channel:manage:guest_star','analytics:read:games','moderator:manage:chat_messages','user:manage:blocked_users'])assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',[scope,denied],true),false,denied);
+  for(const denied of ['user:write:chat','channel:manage:videos','channel:manage:guest_star','channel:manage:extensions','analytics:read:games','moderator:manage:chat_messages','user:manage:blocked_users'])assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',[scope,denied],true),false,denied);
  }
  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
  Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
- const scopes=['moderator:read:chat_messages','moderator:read:followers','channel:read:subscriptions','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train','user:read:broadcast','user:read:blocked_users','user:read:follows','user:read:moderated_channels'];
+ const scopes=['moderator:read:chat_messages','moderator:read:followers','channel:read:subscriptions','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train','user:read:broadcast','user:read:blocked_users','user:read:follows','user:read:moderated_channels','channel:read:guest_star'];
  const now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString();
  for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502'],['site-default','first','500']]){
   const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
@@ -564,6 +564,18 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   if(url.searchParams.has('moderator_id'))assert.equal(url.searchParams.get('moderator_id'),id);
   if(url.searchParams.has('user_id'))assert.equal(url.searchParams.get('user_id'),id);
   if(revoke)db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+  if(url.pathname==='/helix/users/extensions/list'||url.pathname==='/helix/users/extensions'){
+   assert.equal(url.searchParams.size,0);
+   const extension={id:'collision-extension',version:'1.0.0',name:'Extension '+id,private_token:'PRIVATE-EXTENSION'};
+   return url.pathname.endsWith('/list')?Response.json({data:[{...extension,can_activate:true,type:['panel']}]}):Response.json({data:{panel:{'1':{...extension,active:true},'2':{active:false,private_token:'PRIVATE-EXTENSION'}}}});
+  }
+  if(url.pathname.startsWith('/helix/guest_star/')){
+   const sessionId='collision-session',media={is_available:true,is_host_enabled:false,is_guest_enabled:true,private_token:'PRIVATE-GUEST'};
+   assert.equal(url.searchParams.get('broadcaster_id'),id);assert.equal(url.searchParams.get('moderator_id'),id);
+   if(url.pathname.endsWith('/channel_settings'))return Response.json({data:[{is_moderator_send_live_enabled:false,slot_count:id==='501'?3:4,is_browser_source_audio_enabled:true,group_layout:'TILED',browser_source_token:'PRIVATE-GUEST'}]});
+   if(url.pathname.endsWith('/session'))return Response.json({data:[{id:sessionId,guests:[{slot_id:'0',user_id:id,is_live:id==='501',volume:100,assigned_at:providerAt,audio:media,video:media,private_join_url:'PRIVATE-GUEST'}]}]});
+   if(url.pathname.endsWith('/invites')){assert.equal(url.searchParams.get('session_id'),sessionId);return Response.json({data:[{user_id:'900',invited_at:providerAt,status:'INVITED',is_audio_enabled:id==='501',is_video_enabled:true,is_audio_available:true,is_video_available:false,private_token:'PRIVATE-GUEST'}]});}
+  }
   if(url.pathname==='/helix/analytics/games')return Response.json({data:[{game_id:'123',URL:'https://twitch-piper-reports.s3-us-west-2.amazonaws.com/games/report.csv?signature=first-private',type:'overview_v2',date_range:{started_at:'2026-01-01T00:00:00Z',ended_at:'2026-01-31T00:00:00Z'}}]});
   if(url.pathname==='/helix/channels')return Response.json({data:[{broadcaster_id:id,broadcaster_language:id==='501'?'hu':'en',delay:0,content_classification_labels:[],is_branded_content:id==='502'}]});
   if(url.pathname==='/helix/chat/pins'||url.pathname==='/helix/shared_chat/session')return Response.json({data:[]});
@@ -609,7 +621,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
    const path=prefix+route+'?kind='+kind,before=calls.length;
    const A=await data(await fetch(a,path,'alice','GET',undefined,{'X-Site-ID':'site-b'}));
    const B=await data(await fetch(b,path,'bob'));
-   const hops=kind==='charity-donations'?3:kind==='markers'?2:1;assert.equal(calls.length,before+hops*2);assert.ok(calls.slice(before,before+hops).every(x=>x.token==='Bearer token-501'));assert.ok(calls.slice(before+hops).every(x=>x.token==='Bearer token-502'));
+   const hops=kind==='charity-donations'||route==='guest-star-read'&&kind==='invites'?3:kind==='markers'?2:1;assert.equal(calls.length,before+hops*2);assert.ok(calls.slice(before,before+hops).every(x=>x.token==='Bearer token-501'));assert.ok(calls.slice(before+hops).every(x=>x.token==='Bearer token-502'));
    assert.doesNotMatch(JSON.stringify(A),/token-|refresh-|502/);assert.doesNotMatch(JSON.stringify(B),/token-|refresh-|501/);
    if(route==='community-insights'){
      assert.doesNotMatch(JSON.stringify([A,B]),/PRIVATE-|private_login|same-donation|same-power|static-cdn/);
@@ -618,6 +630,16 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
      if(kind==='charity'){assert.equal(A.items[0].currentAmount.value,125);assert.equal(B.items[0].currentAmount.value,250);}
      if(kind==='charity-donations'){assert.deepEqual(A.items,[{amount:{value:125,decimalPlaces:2,currency:'USD'}}]);assert.equal(B.items[0].amount.value,250);}
      if(kind==='hype-train'){assert.equal(A.items[0].allTimeHigh.total,125);assert.equal(B.items[0].allTimeHigh.total,250);}
+   }
+   if(route==='extension-read'){
+    assert.doesNotMatch(JSON.stringify([A,B]),/PRIVATE-/);
+    const list=kind==='installed'?'items':'slots';assert.equal(A[list][0].name,'Extension 501');assert.equal(B[list][0].name,'Extension 502');assert.equal(A[list][0].id,B[list][0].id);
+   }
+   if(route==='guest-star-read'){
+    assert.doesNotMatch(JSON.stringify([A,B]),/PRIVATE-|browser_source_token|private_join_url/);
+    if(kind==='settings'){assert.equal(A.settings.slotCount,3);assert.equal(B.settings.slotCount,4);}
+    if(kind==='session'){assert.equal(A.session.id,B.session.id);assert.equal(A.session.guests[0].userId,'501');assert.equal(B.session.guests[0].userId,'502');}
+    if(kind==='invites'){assert.equal(A.sessionId,B.sessionId);assert.equal(A.invites[0].isAudioEnabled,true);assert.equal(B.invites[0].isAudioEnabled,false);}
    }
    if(route==='moderated-channels'){assert.deepEqual(A.items,[{id:'900',login:'friend',name:'Moderated 501'}]);assert.deepEqual(B.items,[{id:'900',login:'friend',name:'Moderated 502'}]);assert.equal(A.nextCursor,'opaque-501');assert.equal(B.nextCursor,'opaque-502');}
    if(route==='catalog-read'){
@@ -630,6 +652,13 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
    if(route==='account-read'){assert.doesNotMatch(JSON.stringify([A,B]),/PRIVATE-|example.test/);if(kind==='markers'){assert.equal(A.items[0].description,'Marker 501');assert.equal(B.items[0].description,'Marker 502');assert.equal(A.items[0].id,B.items[0].id);assert.deepEqual(Object.keys(A.items[0]).sort(),['createdAt','description','id','positionSeconds','videoId']);}else{assert.deepEqual(A.items,[{id:'900',name:'Block 501',login:'blocked_viewer'}]);assert.deepEqual(B.items,[{id:'900',name:'Block 502',login:'blocked_viewer'}]);}}
    if(route==='channel-policy'){assert.equal(A.language,'hu');assert.equal(B.language,'en');assert.equal(A.brandedContent,false);assert.equal(B.brandedContent,true);}
   }
+  const guestInvites=prefix+'guest-star-read?kind=invites';
+  const restrictedBefore=calls.length;db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes.filter(s=>!['channel:read:guest_star','user:read:broadcast'].includes(s))));
+  for(const path of [guestInvites,prefix+'guest-star-read?kind=settings',prefix+'guest-star-read?kind=session',prefix+'extension-read?kind=installed'])assert.equal((await fetch(a,path,'alice')).status,403);
+  assert.equal(calls.length,restrictedBefore);assert.equal((await fetch(a,prefix+'extension-read?kind=active','alice')).status,200);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes));
+  revoke=true;const inviteBefore=calls.length;const revokedInvites=await fetch(a,guestInvites,'alice');assert.equal(revokedInvites.status,403);assert.equal(calls.length,inviteBefore+1);assert.doesNotMatch(await revokedInvites.text(),/collision-session|PRIVATE-/);revoke=false;
+  db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
   const moderatedPath=prefix+'moderated-channels?kind=directory';
   assert.equal((await data(await fetch(a,moderatedPath+'&after=opaque-501','alice'))).nextCursor,null);
   for(const [mode,status] of [['429',429],['timeout',502],['duplicate',502],['self',502],['loop',502],['revoke',403]]){

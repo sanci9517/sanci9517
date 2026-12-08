@@ -42,6 +42,8 @@ const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boole
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
  ["/api/integrations/twitch/account-read",new Map([["markers",true],["blocked-users",true],["icalendar",false]])],
+ ["/api/integrations/twitch/extension-read",new Map([["installed",false],["active",false]])],
+ ["/api/integrations/twitch/guest-star-read",new Map([["settings",false],["session",false],["invites",false]])],
  ["/api/integrations/twitch/moderated-channels",new Map([["directory",true]])],
  ["/api/integrations/twitch/catalog-read",new Map([["content-labels",false],["cheermotes",false],["followed-channels",true],["followed-streams",true],["global-emotes",false],["global-badges",false],["chat-color",false],["channel-teams",false],["own-profile",false],["top-games",true]])],
  ["/api/integrations/twitch/community-insights",new Map([["bits-leaderboard",false],["custom-power-ups",false],["charity",false],["charity-donations",true],["hype-train",false]])],

@@ -35,8 +35,8 @@ async function fixture(t){
   if(channel){const at=await encryptTwitchToken(KEY,'token-'+channel),rt=await encryptTwitchToken(KEY,'refresh-'+channel);
    db.prepare(`INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`).run('link-'+channel,site,actor,channel,'creator_'+channel,at.ciphertext,at.iv,rt.ciphertext,rt.iv,JSON.stringify(SCOPES),new Date(Date.now()+3600000).toISOString(),new Date().toISOString());}
  }
- const calls=[],colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,mode='ok',expectedChannel='101';
- const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...v){params=v;return this;},async first(){return stmt.get(...params)??null;},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(statements){if(mode==='audit-fail')throw Error('private db failure');const r=await Promise.all(statements.map(s=>s.run()));const h=auditHook;auditHook=null;h?.();return r;}};
+ const calls=[],colors={'100':'#0000FF','101':'#008000'},descriptions={'100':'A <img src=x>','101':'B description'};let readHook,writeHook,auditHook,epochHook,mode='ok',expectedChannel='101',sessionCounter=0;
+ const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...v){params=v;return this;},async first(){const row=stmt.get(...params)??null;if(sql.includes(' AS sessionValid')){const h=epochHook;epochHook=null;h?.();}return row;},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(statements){if(mode==='audit-fail')throw Error('private db failure');const r=await Promise.all(statements.map(s=>s.run()));const h=auditHook;auditHook=null;h?.();return r;}};
  const env={...enabled,DB,SITE_HOST_BINDINGS:JSON.stringify({'creator.test':A,'other.test':B}),TWITCH_CLIENT_ID:CLIENT,TWITCH_CLIENT_SECRET:SECRET,TWITCH_TOKEN_ENCRYPTION_KEY:KEY};
  mockFetch=async(input,init={})=>{
   const u=new URL(String(input)),method=init.method??'GET',ch=expectedChannel,title='Name '+ch+' <img src=x>',q=Object.fromEntries(u.searchParams);
@@ -59,6 +59,21 @@ async function fixture(t){
    case '/helix/teams/channel':assert.deepEqual(q,{broadcaster_id:ch});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':ch,id:'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML'}]});
    case '/helix/teams':assert.deepEqual(q,{id:'30'});return Response.json({data:[{id:mode==='foreign'?'99':'30',team_name:'team',team_display_name:title,created_at:null,thumbnail_url:'https://evil.test/team',info:'PRIVATE_HTML',users:[]}]});
    case '/helix/subscriptions/user':assert.deepEqual(q,{broadcaster_id:TARGET,user_id:ch});if(mode==='no-sub')return Response.json({message:'private'}, {status:404});if(mode==='no-access')return Response.json({message:'private'}, {status:403});return Response.json({data:[{broadcaster_id:mode==='foreign'?'999':TARGET,broadcaster_login:'friend',broadcaster_name:title,tier:ch==='100'?'1000':'3000',is_gift:ch==='100'}]});
+   case '/helix/users/extensions/list':{
+    assert.deepEqual(q,{});const ext={id:'same-extension',version:'1.0',name:title,can_activate:ch==='100',type:['panel'],private:'PRIVATE_EXTENSION'};
+    if(mode==='malformed')return Response.json({data:[ext,ext]});if(mode==='provider-denied')return Response.json({message:'PRIVATE_EXTENSION'},{status:403});
+    return Response.json({data:[ext]});
+   }
+   case '/helix/users/extensions':{
+    assert.deepEqual(q,{});return Response.json({data:{panel:{'1':{id:'same-extension',version:'1.0',name:title,active:true,private:'PRIVATE_EXTENSION'},'2':{active:false,id:'foreign-hidden'}}}});
+   }
+   case '/helix/guest_star/channel_settings':assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch});return Response.json({data:[{is_moderator_send_live_enabled:ch==='100',slot_count:4,is_browser_source_audio_enabled:ch==='101',group_layout:'TILED',browser_source_token:'PRIVATE_BROWSER_SOURCE'}]});
+   case '/helix/guest_star/session':{
+    assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch});sessionCounter++;const media={is_host_enabled:true,is_guest_enabled:ch==='100',is_available:true};
+    if(mode==='no-session')return Response.json({data:[]});
+    return Response.json({data:[{id:mode==='session-drift'&&sessionCounter===2?'changed-session':'same-session',guests:[{slot_id:'0',user_id:mode==='foreign-host'?'999':ch,is_live:ch==='100',volume:100,assigned_at:'2026-01-01T10:00:00Z',audio:media,video:media,private_join_url:'PRIVATE_JOIN_URL'}],private_token:'PRIVATE_SESSION_TOKEN'}]});
+   }
+   case '/helix/guest_star/invites':assert.deepEqual(q,{broadcaster_id:ch,moderator_id:ch,session_id:'same-session'});return Response.json({data:[{user_id:'9001',invited_at:'2026-01-01T10:00:00Z',status:'INVITED',is_audio_enabled:ch==='100',is_video_enabled:true,is_audio_available:true,is_video_available:false,private_token:'PRIVATE_INVITE_TOKEN'}]});
    default:throw Error('Unexpected mocked provider request '+u.pathname);
   }
  };
@@ -68,7 +83,7 @@ async function fixture(t){
   return socialProviderRoute(req,env,'twitch',path.split('?')[0],site);
  };
  const write=(action,body,opts={})=>route('account-update',{...opts,method:'POST',body:{confirmed:true,expectedBroadcasterId:opts.site===A?'100':'101',action,...body}});
- return{db,env,calls,route,write,colors,descriptions,mode(v){mode=v;},readHook(f){readHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
+ return{db,env,calls,route,write,colors,descriptions,mode(v){mode=v;sessionCounter=0;},readHook(f){readHook=f;},epochHook(f){epochHook=f;},writeHook(f){writeHook=f;},auditHook(f){auditHook=f;},audit:()=>db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid').all(),effects:()=>calls.filter(c=>c.method!=='GET')};
 }
 const result=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get('Cache-Control'),'no-store');return body;};
 const reads=['chat-color','own-profile','emote-sets&query=set-opaque%3A1','games&query=20','top-games','search-channels&query=friend%20query','channel-teams','team&query=30','check-subscription&query='+TARGET];
@@ -118,4 +133,55 @@ test('new subscription and account scopes require exact staged management consen
  assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'disabled'},B,['user:read:subscriptions'],true),true);
  for(const scope of SCOPES.slice(1))assert.equal(tenantTwitchOAuthScopesAllowed({...env,TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY:'disabled'},B,[scope],true),false);
  assert.equal(tenantTwitchOAuthScopesAllowed(env,B,['user:read:email'],true),false);
+});
+
+const ownNativeReads=['extension-read?kind=installed','extension-read?kind=active','guest-star-read?kind=settings','guest-star-read?kind=session','guest-star-read?kind=invites'];
+const ownReadScopes=['user:read:broadcast','channel:read:guest_star'];
+function setOwnReadScopes(f,scopes,site=B){f.db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE site_id=?').run(JSON.stringify(scopes),site);}
+
+test('native extension and Guest Star exact read-only boundaries isolate colliding provider IDs across two tenants',async t=>{
+ const f=await fixture(t);
+ const ingress=(p,method='GET',env=f.env)=>{const u=new URL(OB+'/api/integrations/twitch/'+p);return tenantAdministrationAllowed(env,B,u.pathname,method,false,u.searchParams);};
+ for(const p of ownNativeReads){assert.equal(ingress(p),true);for(const method of ['POST','PATCH','HEAD','PUT','DELETE'])assert.equal(ingress(p,method),false);assert.equal(ingress(p+'&query=foreign'),false);assert.equal(ingress(p+'&kind=installed'),false);assert.equal(ingress(p+'&after=opaque'),false);assert.equal(ingress(p,'GET',{...f.env,TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY:'disabled'}),false);}
+ for(const p of ['guest-star?kind=get-settings','guest-star?kind=get-invites&query=same-session','user-extras?kind=active-extensions','user-extras?kind=authorization'])assert.equal(ingress(p),false);
+ for(const [site,ch] of [[A,'100'],[B,'101']]){
+  // The IDs intentionally collide. Identity and grant come only from the
+  // server-side site binding, never from that ID or any query parameter.
+  setOwnReadScopes(f,site===A?ownReadScopes:['user:edit:broadcast','channel:manage:guest_star'],site);
+  const [installed,active,settings,session,invites]=await (async()=>{const out=[];for(const p of ownNativeReads)out.push((await result(await f.route(p,{site}),200)).data);return out;})();
+  assert.deepEqual(installed,{items:[{id:'same-extension',version:'1.0',name:'Name '+ch+' <img src=x>',canActivate:ch==='100',types:['panel']}]});
+  assert.deepEqual(active,{slots:[{kind:'panel',slot:1,active:true,id:'same-extension',version:'1.0',name:'Name '+ch+' <img src=x>'},{kind:'panel',slot:2,active:false}]});
+  assert.deepEqual(settings,{settings:{isModeratorSendLiveEnabled:ch==='100',slotCount:4,isBrowserSourceAudioEnabled:ch==='101',groupLayout:'TILED'}});
+  assert.equal(session.session.id,'same-session');assert.equal(session.session.guests[0].userId,ch);assert.equal(session.session.guests[0].isLive,ch==='100');
+  assert.equal(invites.sessionId,'same-session');assert.equal(invites.invites[0].userId,'9001');assert.equal(invites.invites[0].isAudioEnabled,ch==='100');
+  assert.doesNotMatch(JSON.stringify([installed,active,settings,session,invites]),/PRIVATE_|foreign-hidden/);
+ }
+ assert.deepEqual(f.calls.map(c=>[c.ch,c.path]),['100','101'].flatMap(ch=>['/helix/users/extensions/list','/helix/users/extensions','/helix/guest_star/channel_settings','/helix/guest_star/session','/helix/guest_star/session','/helix/guest_star/invites','/helix/guest_star/session'].map(path=>[ch,path])));
+ let n=f.calls.length;for(const p of ownNativeReads){await result(await f.route(p,{actor:'a'}),401);await result(await f.route(p,{actor:'viewer'}),403);await result(await f.route(p,{origin:OA}),401);await result(await f.route(p,{method:'POST',body:{action:'create-session',confirmed:true}}),405);await result(await f.route(p+'&query=same-session'),400);await result(await f.route(p+'&kind=installed'),400);await result(await f.route(p+'&broadcaster_id=100'),400);}
+ assert.equal(f.calls.length,n);
+ for(const p of ownNativeReads){f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='disabled';await result(await f.route(p),403,'SITE_FEATURE_UNAVAILABLE');f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';}
+ assert.equal(f.calls.length,n);
+ setOwnReadScopes(f,['user:read:subscriptions']);for(const p of ownNativeReads.filter(p=>!p.includes('kind=active')))await result(await f.route(p),403,'TWITCH_EXTRA_SCOPE_REQUIRED');assert.equal(f.calls.length,n);
+ // Active extensions need any valid connected user grant, no additional scope.
+ assert.equal((await result(await f.route(ownNativeReads[1]),200)).data.slots.length,2);
+ setOwnReadScopes(f,['channel:manage:extensions']);assert.equal((await result(await f.route(ownNativeReads[0]),200)).data.items.length,1);
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
+});
+
+test('native reads reject stale auth and invite sessions between provider hops; no write/retry/raw errors',async t=>{
+ const f=await fixture(t);setOwnReadScopes(f,ownReadScopes);
+ for(const p of ownNativeReads){
+  let n=f.calls.length;f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));await result(await f.route(p),403);assert.equal(f.calls.length,n+1);f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
+  n=f.calls.length;f.readHook(()=>{f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='disabled';});await result(await f.route(p),403,'SITE_FEATURE_UNAVAILABLE');assert.equal(f.calls.length,n+1);f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';
+ }
+ // An active, valid OAuth grant that changed while the provider was awaited
+ // must not return old data (even the no-extra-scope active extensions read).
+ for(const p of ownNativeReads){let n=f.calls.length;f.readHook(()=>setOwnReadScopes(f,['user:read:subscriptions']));await result(await f.route(p),p.includes('kind=active')?409:403);assert.equal(f.calls.length,n+1);setOwnReadScopes(f,ownReadScopes);}
+ f.readHook(()=>f.epochHook(()=>{f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='disabled';}));await result(await f.route(ownNativeReads[0]),403,'SITE_FEATURE_UNAVAILABLE');f.env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY='enabled';
+ f.mode('no-session');let n=f.calls.length;assert.deepEqual((await result(await f.route(ownNativeReads[4]),200)).data,{sessionId:null,invites:[]});assert.equal(f.calls.length,n+1);
+ f.mode('session-drift');n=f.calls.length;await result(await f.route(ownNativeReads[4]),409,'TWITCH_EXTRA_CONFLICT');assert.equal(f.calls.length,n+3);
+ f.mode('foreign-host');await result(await f.route(ownNativeReads[3]),502,'TWITCH_EXTRA_INVALID_RESPONSE');
+ f.mode('malformed');await result(await f.route(ownNativeReads[0]),502,'TWITCH_EXTRA_INVALID_RESPONSE');
+ f.mode('provider-denied');assert.doesNotMatch(JSON.stringify(await result(await f.route(ownNativeReads[0]),403,'TWITCH_EXTRA_FORBIDDEN')),/PRIVATE_/);
+ assert.equal(f.effects().length,0);assert.equal(f.audit().length,0);
 });

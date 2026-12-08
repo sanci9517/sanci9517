@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208224918-4cdae91c",
+  "task": "INT-011-P1.3",
+  "trigger": "manual",
+  "started_at": "2026-12-08T22:49:18.762Z",
+  "finished_at": "2026-12-08T22:55:15.519Z",
+  "wall_seconds": 357,
+  "paused_seconds": 0,
+  "measured_seconds": 357,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Five exact tenant-safe native Twitch reads, optional read-only consent, UI lifecycle fences, plan/source evidence",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-tenant-extensions-guest-star-reads.md"
+  ],
+  "checks": "68 focused; 900 broad; 16 isolated Worker/D1; 29 DOM; typecheck; migration gate; bundle dry run; plan contract; hosted real mobile pending",
+  "started_revision": "ba0915d1fb3095ff0af3b5615aefd0139576a724",
+  "finished_revision": "ba0915d1fb3095ff0af3b5615aefd0139576a724",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

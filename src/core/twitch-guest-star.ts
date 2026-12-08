@@ -314,3 +314,18 @@ export async function executeTwitchGuestStarAction(input: GuestStarContext & { a
   }
   return { ok: true };
 }
+
+// Only the broadcaster's current session can supply the invite lookup ID.
+// A second exact-session read rejects results that no longer belong to the
+// current session. Each request independently crosses the caller's guard.
+export async function readTwitchCurrentGuestStarInvites(input: GuestStarContext): Promise<{sessionId:string|null;invites:TwitchGuestStarInvite[]}> {
+  const current = await executeTwitchGuestStarAction({...input,action:{action:"get-session"}});
+  if (!("session" in current)) throw invalidResponse();
+  if (!current.session) return {sessionId:null,invites:[]};
+  const id = current.session.id;
+  const invites = await executeTwitchGuestStarAction({...input,action:{action:"get-invites",sessionId:id}});
+  if (!("invites" in invites)) throw invalidResponse();
+  const latest = await executeTwitchGuestStarAction({...input,action:{action:"get-session"}});
+  if (!("session" in latest) || latest.session?.id !== id) throw new Error("TWITCH_GUEST_STAR_CONFLICT");
+  return {sessionId:id,invites:invites.invites};
+}
