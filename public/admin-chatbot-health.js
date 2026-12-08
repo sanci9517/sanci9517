@@ -206,12 +206,15 @@
   if(d.providerEvents?.supported){const rows=[["Telemetria elérhető",yes(d.providerEvents.available)]];for(const e of d.providerEvents.subscriptions??[]){if(!Object.hasOwn(eventNames,e.type))continue;rows.push([eventNames[e.type],`${state(e.state)} · rögzített scope: ${yes(e.scopeRecorded)}`]);}cards.push(card("Twitch-események",rows,["Az eseménykapcsolat korábbi engedélyezése nem igazolja a folyamat jelenlegi éles futását."]));}
   summary.replaceChildren(...cards);
  }
- let healthEpoch=0;
- const invalidateHealth=()=>{if(!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika új lekérést igényel.";refresh.disabled=false;content.removeAttribute("aria-busy");};
- refresh.addEventListener("click",async()=>{if(refresh.disabled)return;const epoch=++healthEpoch;disposeActivity();summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
-  try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});const result=await response.json();if(!response.ok||!result.ok||!result.data||result.data.source!=="stored_site_telemetry")throw Error("unavailable");if(epoch!==healthEpoch)return;render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
-  catch{if(epoch!==healthEpoch)return;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
-  finally{if(epoch===healthEpoch){refresh.disabled=false;content.removeAttribute("aria-busy");}}
+ // Hard access/lifecycle invalidation is latched for this document. A late
+ // chatbot-status event is not new authorization; reload the protected page.
+ let healthEpoch=0,workspaceInvalidated=false;
+ const accessMessage="A munkaterület jogosultsága nem igazolt. A diagnosztika új lekérést igényel az oldal újbóli betöltése után.";
+ const invalidateHealth=()=>{if(!workspaceInvalidated&&!refresh.disabled&&!summary.childElementCount)return;healthEpoch++;disposeActivity();summary.replaceChildren();status.textContent=workspaceInvalidated?accessMessage:"A diagnosztika új lekérést igényel.";refresh.disabled=workspaceInvalidated;content.removeAttribute("aria-busy");};
+ refresh.addEventListener("click",async()=>{if(workspaceInvalidated||refresh.disabled)return;const epoch=++healthEpoch;disposeActivity();summary.replaceChildren();refresh.disabled=true;content.setAttribute("aria-busy","true");status.textContent="Diagnosztika lekérése…";
+  try{const response=await fetch("/api/admin/chatbot/health",{credentials:"same-origin",cache:"no-store"});if(epoch!==healthEpoch||workspaceInvalidated)return;if(accessDenied(response))return;if(!response.ok)throw Error("unavailable");const result=await response.json();if(epoch!==healthEpoch||workspaceInvalidated)return;if(!result?.ok||result.data?.source!=="stored_site_telemetry")throw Error("unavailable");render(result.data);status.textContent=`Helyi pillanatkép: ${ts(result.data.sampledAtMs)}. Frissítés csak a gomb megnyomásával.`;}
+  catch{if(epoch!==healthEpoch||workspaceInvalidated)return;disposeActivity();summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  finally{if(epoch===healthEpoch&&!workspaceInvalidated){refresh.disabled=false;content.removeAttribute("aria-busy");}}
  });
 
  // The central bot has a separate, provenance-tagged stored sample. A quota
@@ -269,18 +272,26 @@
  }
  let moderationEpoch=0;
  const invalidateModeration=()=>{
-  if(!managedRefresh.disabled&&!managedResults.childElementCount)return;
-  moderationEpoch++;managedResults.replaceChildren();managedStatus.textContent="A moderációs minta új lekérést igényel.";managedRefresh.disabled=false;managedResults.removeAttribute("aria-busy");
+  if(!workspaceInvalidated&&!managedRefresh.disabled&&!managedResults.childElementCount)return;
+  moderationEpoch++;managedResults.replaceChildren();managedStatus.textContent=workspaceInvalidated?accessMessage:"A moderációs minta új lekérést igényel.";managedRefresh.disabled=workspaceInvalidated;managedResults.removeAttribute("aria-busy");
  };
- // Share the existing handlers so both reports are invalidated together, even
- // when JSON decoding finishes after a workspace or access change.
+ // Soft same-workspace changes allow another explicitly requested report.
+ // Hard invalidation clears both reports and disables their detached handlers,
+ // including a response whose JSON is still being decoded. Never reauthorize
+ // from a delayed status event, never automatically retry a read.
  const invalidateReports=()=>{invalidateHealth();invalidateModeration();};
- window.addEventListener("pagehide",invalidateReports);
- for(const type of ["managed-command-state-changed","chatbot-status","chatbot-workspace-invalidated"])document.addEventListener(type,invalidateReports);
+ const lockReports=()=>{if(workspaceInvalidated)return;workspaceInvalidated=true;invalidateReports();};
+ function accessDenied(response){
+  if(![401,403].includes(response.status))return false;
+  lockReports();document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return true;
+ }
+ window.addEventListener("pagehide",lockReports);
+ document.addEventListener("chatbot-workspace-invalidated",lockReports);
+ for(const type of ["managed-command-state-changed","chatbot-status","managed-registration-recovery-started","managed-registration-recovery-finished"])document.addEventListener(type,()=>{if(!workspaceInvalidated)invalidateReports();});
  managedRefresh.onclick=async()=>{
-  if(managedRefresh.disabled)return;const epoch=++moderationEpoch;managedRefresh.disabled=true;managedResults.replaceChildren();managedResults.setAttribute("aria-busy","true");managedStatus.textContent="Központi próbaminta lekérése…";
-  try{const response=await fetch("/api/admin/chatbot/managed-moderation-diagnostics",{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw Error("unavailable");const data=await response.json();if(epoch!==moderationEpoch)return;renderManaged(data);}
-  catch{if(epoch!==moderationEpoch)return;managedResults.replaceChildren();managedStatus.textContent="A központi moderációs minta most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
-  finally{if(epoch===moderationEpoch){managedRefresh.disabled=false;managedResults.removeAttribute("aria-busy");}}
+  if(workspaceInvalidated||managedRefresh.disabled)return;const epoch=++moderationEpoch;managedRefresh.disabled=true;managedResults.replaceChildren();managedResults.setAttribute("aria-busy","true");managedStatus.textContent="Központi próbaminta lekérése…";
+  try{const response=await fetch("/api/admin/chatbot/managed-moderation-diagnostics",{credentials:"same-origin",cache:"no-store"});if(epoch!==moderationEpoch||workspaceInvalidated)return;if(accessDenied(response))return;if(!response.ok)throw Error("unavailable");const data=await response.json();if(epoch!==moderationEpoch||workspaceInvalidated)return;renderManaged(data);}
+  catch{if(epoch!==moderationEpoch||workspaceInvalidated)return;managedResults.replaceChildren();managedStatus.textContent="A központi moderációs minta most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  finally{if(epoch===moderationEpoch&&!workspaceInvalidated){managedRefresh.disabled=false;managedResults.removeAttribute("aria-busy");}}
  };
 })();

@@ -330,6 +330,7 @@ EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-cost-holds-ui.test.mjs
 # 2026-12-08 shared synthetic rehearsal and stale-response fencing.
 EXACT_SOURCES['INT-011'] += ['public/admin-chatbot-simulator.js']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-onboarding-simulator.test.js']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-managed-workspace-lifecycle.test.js']
 # 2026-12-08 activity timeline, held AutoMod and staged native EventSub/queue/argument capability.
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-private-activity-timeline.ts','src/core/twitch-native-eventsub-correlation.ts','scripts/pending/0074_twitch_native_eventsub_correlation.sql','src/core/twitch-managed-bot-community-capability.ts','public/admin-chatbot-arguments.js']
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-private-activity-timeline.test.js','tests/twitch-managed-bot-community-worker.test.mjs','tests/chatbot-command-arguments.test.js','tests/browser/chatbot-command-arguments.test.js']

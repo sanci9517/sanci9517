@@ -67,7 +67,7 @@
   const roleHint=make("p","","note");roleHint.id="managed-moderator-next-step";
   rolePanel.append(roleHeading,make("p","A Twitch moderátorai mentesülnek a követő- és feliratkozói chatkorlátozás alól. Egyéni botfiók vagy kézi /mod parancs nem szükséges. Ha nem szeretnél moderátori jogot adni, a csatornaengedélyes módot is választhatod. A szerepkör megadása nem kapcsolja be az üzenetküldést.","note"),roleStatus,roleConfirmRow,roleHint,roleActions);
   parent.insertBefore(rolePanel,panel);
-  let busy=false,current=null,recoveryNeedsRefresh=false,roleVerified=false,roleUncertain=false,roleCanGrant=null,roleCode=null,roleAvailable=false;
+  let busy=false,current=null,recoveryNeedsRefresh=false,roleVerified=false,roleUncertain=false,roleCanGrant=null,roleCode=null,roleAvailable=false,revoked=false;
   // Share only the coarse, validated UI state. No provider IDs, tokens, or arbitrary payloads.
   function emitRegistration(){
     document.dispatchEvent(new CustomEvent("managed-registration-state",{detail:{phase:current?.phase??null,code:current?.code??null,available:!!current&&!panel.hidden}}));
@@ -91,7 +91,13 @@
     roleVerified=false;roleCode=null;roleAvailable=true;emitRole();
     try{
       const response=await fetch(roleEndpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:roleAction})});
-      const data=await response.json();
+      const data=await response.json().catch(()=>null);
+      if(revoked)return false;
+      // A missing moderator scope is a recoverable provider eligibility result,
+      // not a revoked workspace session. Other forbidden results fail closed.
+      if(response.status===401||response.status===403&&data?.code!=="moderator_scope_required"){
+        document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return false;
+      }
       if(!data||typeof data.canGrant!=="boolean"||!Object.hasOwn(roleMessages,data.code))throw Error("invalid");
       // A positive role result must be accompanied by successful HTTP status.
       const definitive=["moderator_verified","moderator_missing"].includes(data.code);
@@ -108,27 +114,28 @@
       roleStatus.className=roleVerified?"good":definitive?"":"warn";
       emitRole();return roleVerified;
     }catch{
+      if(revoked)return false;
       roleVerified=false;roleUncertain=true;roleAvailable=false;roleCode=null;
       roleStatus.textContent="A Twitch-állapot nem igazolt. Ellenőrizd a szerepkört, mielőtt újra megadnád.";roleStatus.className="warn";emitRole();return false;
     }
   }
   function next(){
-    if(!current||recoveryNeedsRefresh)return null;
+    if(revoked||!current||recoveryNeedsRefresh)return null;
     if(current.code==="recovery_required")return current.phase==="verified"?"recover":null;
     if(["not_registered","cancelled"].includes(current.code)&&["none","cancelled"].includes(current.phase))return "register";
     if(["reserved","submitted","pending_verification","uncertain","verified"].includes(current.phase)&&
       !["storage_unavailable","storage_conflict","connection_changed","channel_conflict","channel_disconnected","configuration_invalid","operator_grant_invalid","channel_grant_invalid","operator_recovery_required"].includes(current.code))return "reconcile";
     return null;
   }
-  const grantAllowed=()=>!!current&&!recoveryNeedsRefresh&&!roleVerified&&!roleUncertain&&roleCanGrant!==false&&
+  const grantAllowed=()=>!revoked&&!!current&&!recoveryNeedsRefresh&&!roleVerified&&!roleUncertain&&roleCanGrant!==false&&
     !["storage_unavailable","storage_conflict","connection_changed","channel_conflict","channel_disconnected","configuration_invalid","operator_grant_invalid","channel_grant_invalid","operator_recovery_required","provider_unavailable","recovery_required"].includes(current.code);
   function update(){
     const mode=next(),withRole=mode==="register"&&roleConfirm.checked;
     action.hidden=confirmRow.hidden=!mode;action.disabled=busy||!mode||!confirm.checked||withRole&&!grantAllowed();
-    refresh.disabled=busy;confirm.disabled=busy||!mode;
+    refresh.disabled=revoked||busy;confirm.disabled=revoked||busy||!mode;
     action.textContent=mode==="register"?(withRole||roleVerified?"Csatlakoztatás moderátorként":"Csatornakapcsolat létrehozása"):mode==="recover"?"Meglévő kapcsolat helyreállítása":"Twitch-állapot ellenőrzése";
     rolePanel.hidden=panel.hidden||!current;
-    roleCheck.disabled=busy||!current;
+    roleCheck.disabled=revoked||busy||!current;
     roleConfirmRow.hidden=roleVerified;
     roleConfirm.disabled=busy||!grantAllowed();
     // In a fresh setup there is one primary combined action, not two competing
@@ -176,23 +183,36 @@
     current=null;confirm.checked=false;clearRoleProof();panel.hidden=hide;phase.hidden=true;phase.textContent="";
     status.textContent=message;status.className="warn";update();emitRegistration();emitRole();
   }
+  // Authorization invalidation is terminal for this protected document. A
+  // later generic status event can itself be stale; reload for a new session.
+  function revoke(){
+    if(revoked)return;revoked=true;busy=false;recoveryNeedsRefresh=true;
+    roleUncertain=true;roleCanGrant=null;roleAvailable=false;
+    invalidate("A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.",panel.hidden);
+    roleAvailable=false;
+  }
+  document.addEventListener("chatbot-workspace-invalidated",revoke);
+  window.addEventListener("pagehide",revoke);
   async function load(){
-    if(busy)return;
+    if(revoked||busy)return;
     busy=true;confirm.checked=false;clearRoleProof();update();emitRole();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
-      if(!response.ok){invalidate("Az állapot nem frissíthető. Művelet nem indítható.",panel.hidden||[401,403,404].includes(response.status));return;}
-      render(await response.json());
+      if(revoked)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
+      if(!response.ok){invalidate("Az állapot nem frissíthető. Művelet nem indítható.",panel.hidden||response.status===404);return;}
+      const data=await response.json();if(revoked)return;
+      render(data);
       roleAvailable=true;emitRole();
-    }catch{invalidate("Az állapot nem frissíthető. Művelet nem indítható.",panel.hidden);}
-    finally{busy=false;update();}
+    }catch{if(!revoked)invalidate("Az állapot nem frissíthető. Művelet nem indítható.",panel.hidden);}
+    finally{if(!revoked){busy=false;update();}}
   }
   refresh.addEventListener("click",load);confirm.addEventListener("change",update);
   roleConfirm.addEventListener("change",()=>{confirm.checked=false;update();});
   for(const [button,mode] of [[roleGrant,"grant"],[roleCheck,"check"]])button.addEventListener("click",async()=>{
-    if(busy||!current||button.disabled||button.hidden)return;
+    if(revoked||busy||!current||button.disabled||button.hidden)return;
     // The chosen role/registration plan has changed. Require fresh consent.
-    confirm.checked=false;busy=true;update();try{await performRole(mode);}finally{busy=false;roleConfirm.checked=false;update();}
+    confirm.checked=false;busy=true;update();try{await performRole(mode);}finally{if(!revoked){busy=false;roleConfirm.checked=false;update();}}
   });
   action.addEventListener("click",async()=>{
     const mode=next();if(busy||!mode||!confirm.checked||action.disabled)return;
@@ -207,7 +227,11 @@
       // and fences the original channel/credential across both steps.
       const requestMode=withModerator?"connect":mode;
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:requestMode})});
-      const data=await response.json();
+      const data=await response.json().catch(()=>null);
+      if(revoked)return;
+      if(response.status===401||response.status===403&&data?.code!=="moderator_scope_required"){
+        document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;
+      }
       if(withModerator){
         if(typeof data?.moderatorVerified!=="boolean"||data.active!==false||!Object.hasOwn(messages,data.code)||!Object.hasOwn(phases,data.phase))throw Error("invalid");
         roleVerified=response.ok&&data.moderatorVerified===true;
@@ -219,10 +243,11 @@
       }
       render(data,{provider:true,httpOK:response.ok,mode});
     }catch{
+      if(revoked)return;
       if(withModerator)roleUncertain=true;
       invalidate("A művelet eredménye nem igazolt. Frissítsd a rögzített állapotot. Ne ismételd meg automatikusan.");
     }
-    finally{busy=false;confirm.checked=false;roleConfirm.checked=false;update();if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-finished"));}
+    finally{if(!revoked){busy=false;confirm.checked=false;roleConfirm.checked=false;update();if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-finished"));}}
   });
   update();void load();
 })();
@@ -243,7 +268,7 @@
   for(const [b,id] of [[activate,"managed-command-activate"],[pause,"managed-command-pause"],[refresh,"managed-command-refresh"],[edit,"managed-command-edit"]]){b.type="button";b.id=id;}
   actions.append(activate,pause,refresh,edit);panel.append(heading,details,snapshot,status,note,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;
-  parent.append(panel);let current=null,busy=false,localRevision=null,refreshPending=false,recoveryBusy=false,recoveryRequired=false;
+  parent.append(panel);let current=null,busy=false,localRevision=null,refreshPending=false,recoveryBusy=false,recoveryRequired=false,revoked=false;
   // Same in-memory control and confirmation as the overview action. This
   // shortcut never performs its own activation, poll, or second write.
   const emergency=make("section","","bot-panel");emergency.id="managed-command-emergency-control";emergency.hidden=true;
@@ -289,12 +314,12 @@
     // locally modified draft. Pausing must not depend on editor state.
     const mismatch=localRevision!==null&&current&&localRevision!==current.draftRevision;
     const eligible=current&&current.canActivate===true&&integer(current.draftRevision,1);
-    activate.disabled=busy||recoveryBusy||recoveryRequired||!eligible||localDirty()||localBusy()||mismatch||localRevision===null;
-    pause.disabled=busy||!current||current.paused!==false||!integer(current.activationVersion,1)||!integer(current.activeRevision,1);
-    refresh.disabled=busy;edit.disabled=busy;
+    activate.disabled=revoked||busy||recoveryBusy||recoveryRequired||!eligible||localDirty()||localBusy()||mismatch||localRevision===null;
+    pause.disabled=revoked||busy||!current||current.paused!==false||!integer(current.activationVersion,1)||!integer(current.activeRevision,1);
+    refresh.disabled=revoked||busy;edit.disabled=revoked||busy;
     emergency.hidden=panel.hidden;emergencyPause.disabled=pause.disabled;emergencyRefresh.disabled=refresh.disabled;
     emergencyStatus.textContent=status.textContent;
-    note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":localDirty()?"Mentetlen helyi változtatások vannak. Mentsd vagy exportáld a piszkozatot az aktiválás előtt.":mismatch?"A mentett kiadás változott. Frissítsd a parancsmód állapotát.":current&&current.active&&current.draftRevision!==current.activeRevision&&!current.canActivate?"Az új mentett kiadás nem aktiválható. "+(Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"Ellenőrizd a támogatott funkciókat."):"";
+    note.textContent=revoked?"":recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":localDirty()?"Mentetlen helyi változtatások vannak. Mentsd vagy exportáld a piszkozatot az aktiválás előtt.":mismatch?"A mentett kiadás változott. Frissítsd a parancsmód állapotát.":current&&current.active&&current.draftRevision!==current.activeRevision&&!current.canActivate?"Az új mentett kiadás nem aktiválható. "+(Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"Ellenőrizd a támogatott funkciókat."):"";
   }
   function emitCommand(){
     const available=!!current&&!panel.hidden;
@@ -330,31 +355,42 @@
       :Object.hasOwn(messages,data.code)?messages[data.code]:(data.active?messages.active:data.paused?messages.paused:"A parancsmód jelenleg nem elérhető. Frissítsd az állapotot.");
     update();
   }
+  function revoke(){
+    if(revoked)return;revoked=true;busy=false;localRevision=null;refreshPending=false;recoveryBusy=false;recoveryRequired=false;
+    invalidate("A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.",panel.hidden);update();
+  }
+  document.addEventListener("chatbot-workspace-invalidated",revoke);
+  window.addEventListener("pagehide",revoke);
   async function load(){
-    if(busy)return;busy=true;update();
+    if(revoked||busy)return;busy=true;update();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
-      if(!response.ok){invalidate(messages.storage_unavailable,panel.hidden||[401,403,404].includes(response.status));return;}
-      render(await response.json());
-    }catch{invalidate(messages.storage_unavailable,panel.hidden);}
-    finally{busy=false;update();if(refreshPending){refreshPending=false;void load();}}
+      if(revoked)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
+      if(!response.ok){invalidate(messages.storage_unavailable,panel.hidden||response.status===404);return;}
+      const data=await response.json();if(revoked||refreshPending)return;
+      render(data);
+    }catch{if(!revoked&&!refreshPending)invalidate(messages.storage_unavailable,panel.hidden);}
+    finally{if(!revoked){busy=false;update();if(refreshPending){refreshPending=false;void load();}}}
   }
   async function post(action){
-    if(busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
+    if(revoked||busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
     if(!window.confirm(action==="activate"?"Engedélyezed a mentett parancsok éles használatát a közös bot számára? A többi modul nem indul el.":"Azonnal szünetelteted az aktuális munkaterület közös botjának parancsmódját és időzítőit? A már elküldés alatt álló kérés nem vonható vissza."))return;
     const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedActivationVersion:current.activationVersion}:{confirm:true,action,expectedActivationVersion:current.activationVersion};
     busy=true;status.textContent=action==="activate"?"A pontos Twitch-engedélyek ellenőrzése…":"Szüneteltetés…";update();
     try{
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const data=await response.json();
+      if(revoked)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
+      const data=await response.json();if(revoked||refreshPending)return;
       if(!response.ok&&["activated","paused"].includes(data?.code))throw Error("invalid");
       render(data);
-    }catch{invalidate("A művelet eredménye nem igazolt. Frissítsd az állapotot, ne ismételd meg automatikusan.");}
-    finally{busy=false;update();document.dispatchEvent(new CustomEvent("managed-command-state-changed"));if(refreshPending){refreshPending=false;void load();}}
+    }catch{if(!revoked&&!refreshPending)invalidate("A művelet eredménye nem igazolt. Frissítsd az állapotot, ne ismételd meg automatikusan.");}
+    finally{if(!revoked){busy=false;update();document.dispatchEvent(new CustomEvent("managed-command-state-changed"));if(refreshPending){refreshPending=false;void load();}}}
   }
   // Existing studio state is authoritative for local unsaved edits.
   document.addEventListener("chatbot-status",event=>{
-    const previous=localRevision;if(integer(event.detail?.draftRevision))localRevision=event.detail.draftRevision;
+    if(revoked)return;const previous=localRevision;if(integer(event.detail?.draftRevision))localRevision=event.detail.draftRevision;
     update();
     // Saving a new draft only refreshes the local eligibility projection. It
     // must not activate it or automatically query Twitch.
@@ -366,13 +402,13 @@
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});
   document.addEventListener("managed-registration-state",event=>{
-    const d=event.detail;
+    if(revoked)return;const d=event.detail;
     if(d?.available&&d.code==="recovery_required"){recoveryRequired=true;update();emitCommand();}
     else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;update();}
   });
-  document.addEventListener("managed-registration-recovery-started",()=>{recoveryBusy=true;recoveryRequired=true;update();emitCommand();});
+  document.addEventListener("managed-registration-recovery-started",()=>{if(revoked)return;recoveryBusy=true;recoveryRequired=true;update();emitCommand();});
   document.addEventListener("managed-registration-recovery-finished",()=>{
-    recoveryBusy=false;update();
+    if(revoked)return;recoveryBusy=false;update();
     // Only re-read the local command eligibility after the explicitly approved
     // registration write. This never performs a second write or Twitch call.
     if(busy)refreshPending=true;else void load();
@@ -406,7 +442,7 @@
   const num=n=>Number.isSafeInteger(n)&&n>=0;
   const counts=v=>v&&Object.keys(labels).every(k=>num(v[k]));
   const qty=v=>v&&num(v.used)&&num(v.limit)&&v.limit>0&&(v.remaining===null||num(v.remaining));
-  let data=null,busy=false;
+  let data=null,busy=false,revoked=false,epoch=0;
   function show(){
     result.replaceChildren();result.hidden=true;if(!data)return;
     const key=windowSelect.value,c=data.windows[key];if(!counts(c))return;
@@ -435,19 +471,32 @@
       Object.keys(limitLabels).every(k=>qty(v.quotas?.[k]))&&(v.quotas?.rateLimitedLastMinute===null||typeof v.quotas?.rateLimitedLastMinute==="boolean")&&num(v.futureRows)&&typeof v.retentionBacklog==="boolean"&&Array.isArray(v.revisions)&&v.revisions.length<=20&&
       v.revisions.every(r=>num(r?.draftRevision)&&counts(r.last24h)&&counts(r.last48h))&&num(v.omittedRevisions);
   }
+  function revoke(){
+    if(revoked)return;revoked=true;epoch++;busy=false;data=null;show();
+    refresh.disabled=windowSelect.disabled=true;status.textContent="A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.";
+  }
+  document.addEventListener("chatbot-workspace-invalidated",revoke);
+  window.addEventListener("pagehide",revoke);
+  function invalidateReport(){
+    if(revoked||!busy&&!data)return;
+    epoch++;busy=false;data=null;show();refresh.disabled=false;status.textContent="A helyi összesítés új lekérést igényel.";
+  }
+  for(const event of ["chatbot-status","managed-command-state-changed","managed-registration-recovery-started","managed-registration-recovery-finished"])document.addEventListener(event,invalidateReport);
   refresh.addEventListener("click",async()=>{
-    if(busy)return;busy=true;refresh.disabled=true;data=null;show();status.textContent="Helyi összesítés betöltése…";
+    if(revoked||busy)return;const observed=++epoch;busy=true;refresh.disabled=true;data=null;show();status.textContent="Helyi összesítés betöltése…";
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
+      if(revoked||observed!==epoch)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
       if(!response.ok){status.textContent=response.status===404?"A közös bot diagnosztikája még nincs engedélyezve.":"A helyi összesítés nem elérhető. Próbáld később.";return;}
-      const v=await response.json();
+      const v=await response.json();if(revoked||observed!==epoch)return;
       if(v?.code==="disabled"){status.textContent="Az üzemeltető még nem engedélyezte a közös bot adattárolóját.";return;}
       if(!validate(v)){status.textContent="Nem érkezett ellenőrizhető helyi összesítés.";return;}
       data=v;
       status.textContent=(v.complete?"Helyi összesítés lekérve.":"Részleges összesítés; a pontos értékek nem igazolhatók.")+" "+(v.runtimeGate==="ready"?"A futtatási kapu konfigurálva (nem valós Twitch-állapot).":v.runtimeGate==="disabled"?"A futtatási kapu kikapcsolva.":"A futtatási beállítás hiányos.")+" · Lekérés: "+new Intl.DateTimeFormat("hu-HU",{timeZone:"Europe/Budapest",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(new Date());
       show();
-    }catch{status.textContent="A helyi összesítés nem frissíthető.";}
-    finally{busy=false;refresh.disabled=false;}
+    }catch{if(!revoked&&observed===epoch)status.textContent="A helyi összesítés nem frissíthető.";}
+    finally{if(!revoked&&observed===epoch){busy=false;refresh.disabled=false;}}
   });
 })();
 
@@ -502,14 +551,14 @@
     connection_changed:"A csatorna vagy a bot engedélye megváltozott."
   };
   const integer=(n,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=2147483647;
-  let current=null,busy=false,localRevision=null,stale=false,epoch=0,recoveryBusy=false,recoveryRequired=false;
+  let current=null,busy=false,localRevision=null,stale=false,epoch=0,recoveryBusy=false,recoveryRequired=false,revoked=false;
   function update(){
     const dirty=document.getElementById("draft-indicator")?.dataset.dirty==="true",saving=document.getElementById("save")?.disabled===true;
     const mismatch=current&&localRevision!==current.draftRevision;
-    activate.disabled=busy||recoveryBusy||recoveryRequired||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
-    pause.disabled=busy||!current||current.paused!==false||!integer(current.timerActivationVersion,1)||!integer(current.activeRevision,1);
-    refresh.disabled=busy;emergencyPause.disabled=pause.disabled;emergencyRefresh.disabled=refresh.disabled;emergencyStatus.textContent=status.textContent;
-    note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":dirty?"Mentetlen helyi változtatások vannak. Aktiválás előtt mentsd a piszkozatot.":stale||mismatch?"A kiadás változott. Ellenőrizd újra az időzítőállapotot.":current&&!current.canActivate&&Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"";
+    activate.disabled=revoked||busy||recoveryBusy||recoveryRequired||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
+    pause.disabled=revoked||busy||!current||current.paused!==false||!integer(current.timerActivationVersion,1)||!integer(current.activeRevision,1);
+    refresh.disabled=revoked||busy;command.disabled=revoked;emergencyPause.disabled=pause.disabled;emergencyRefresh.disabled=refresh.disabled;emergencyStatus.textContent=status.textContent;
+    note.textContent=revoked?"":recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":dirty?"Mentetlen helyi változtatások vannak. Aktiválás előtt mentsd a piszkozatot.":stale||mismatch?"A kiadás változott. Ellenőrizd újra az időzítőállapotot.":current&&!current.canActivate&&Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"";
   }
   function render(data){
     if(!data||!["active","paused","unavailable"].includes(data.status)||typeof data.active!=="boolean"||typeof data.paused!=="boolean"||typeof data.canActivate!=="boolean"||!integer(data.timerActivationVersion)||!integer(data.commandActivationVersion)||!integer(data.draftRevision)||!(data.activeRevision===null||integer(data.activeRevision,1))||!integer(data.timerCount)||typeof data.code!=="string"||typeof data.eligibilityCode!=="string")throw Error("invalid");
@@ -530,38 +579,51 @@
       :Object.hasOwn(messages,data.code)?messages[data.code]:data.active?messages.active:data.paused?messages.paused:"Az időzítőkiadás jelenleg nem elérhető.";
     update();
   }
+  function revoke(){
+    if(revoked)return;revoked=true;busy=false;localRevision=null;current=null;stale=true;epoch++;recoveryBusy=false;recoveryRequired=false;
+    list.replaceChildren();snapshot.textContent="";status.textContent="A munkaterület jogosultsága nem igazolható. Töltsd újra az oldalt.";update();
+  }
+  document.addEventListener("chatbot-workspace-invalidated",revoke);
+  window.addEventListener("pagehide",revoke);
   async function load(){
-    if(busy)return;busy=true;const observed=epoch;status.textContent="Helyi időzítőállapot lekérése…";update();
+    if(revoked||busy)return;busy=true;const observed=epoch;status.textContent="Helyi időzítőállapot lekérése…";update();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
+      if(revoked)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
       if(!response.ok){current=null;list.replaceChildren();snapshot.textContent="";status.textContent=response.status===404?"A közös időzítők éles futtatása még nincs engedélyezve.":messages.storage_unavailable;return;}
-      render(await response.json());if(observed!==epoch)stale=true;
-    }catch{current=null;list.replaceChildren();snapshot.textContent="";status.textContent=messages.storage_unavailable;}
-    finally{busy=false;update();}
+      const data=await response.json();if(revoked)return;
+      render(data);if(observed!==epoch)invalidateStale();
+    }catch{if(!revoked){current=null;list.replaceChildren();snapshot.textContent="";status.textContent=messages.storage_unavailable;}}
+    finally{if(!revoked){busy=false;update();}}
   }
   async function post(action){
-    if(busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
+    if(revoked||busy||!current||(action==="activate"?activate.disabled:pause.disabled))return;
     if(!window.confirm(action==="activate"?"Engedélyezed a mentett időzítők éles küldését a közös bot számára?":"Szünetelteted az aktuális munkaterület közös botjának időzítőit? A parancsok működése nem változik. A már elküldés alatt álló kérés nem vonható vissza."))return;
     const body=action==="activate"?{confirm:true,action,expectedDraftRevision:current.draftRevision,expectedCommandActivationVersion:current.commandActivationVersion,expectedTimerActivationVersion:current.timerActivationVersion}:{confirm:true,action,expectedTimerActivationVersion:current.timerActivationVersion};
     busy=true;const observed=epoch;status.textContent="Az állapot biztonságos módosítása…";update();
     try{
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-      const data=await response.json();if(!response.ok&&["active","activated","paused"].includes(data?.code))throw Error("invalid");
-      render(data);if(observed!==epoch)stale=true;
-    }catch{current=null;list.replaceChildren();snapshot.textContent="";status.textContent="A művelet eredménye nem igazolt. Ellenőrizd az állapotot, ne ismételd meg automatikusan.";}
-    finally{busy=false;update();}
+      if(revoked)return;
+      if([401,403].includes(response.status)){document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated"));return;}
+      const data=await response.json();if(revoked)return;
+      if(!response.ok&&["active","activated","paused"].includes(data?.code))throw Error("invalid");
+      render(data);if(observed!==epoch)invalidateStale();
+    }catch{if(!revoked){current=null;list.replaceChildren();snapshot.textContent="";status.textContent="A művelet eredménye nem igazolt. Ellenőrizd az állapotot, ne ismételd meg automatikusan.";}}
+    finally{if(!revoked){busy=false;update();}}
   }
-  document.addEventListener("chatbot-status",event=>{if(integer(event.detail?.draftRevision))localRevision=event.detail.draftRevision;update();});
-  document.addEventListener("managed-command-state",event=>{if(current&&(current.commandActivationVersion!==event.detail?.activationVersion||!event.detail?.active)){epoch++;stale=true;list.replaceChildren();status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}});
-  document.addEventListener("managed-command-state-changed",()=>{epoch++;if(current){stale=true;list.replaceChildren();status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}});
+  document.addEventListener("chatbot-status",event=>{if(revoked)return;if(integer(event.detail?.draftRevision)){if(localRevision!==null&&localRevision!==event.detail.draftRevision){epoch++;invalidateStale();}localRevision=event.detail.draftRevision;}update();});
+  function invalidateStale(){stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}
+  document.addEventListener("managed-command-state",event=>{if(revoked)return;if(current&&(current.commandActivationVersion!==event.detail?.activationVersion||!event.detail?.active)||busy&&!current){epoch++;invalidateStale();}});
+  document.addEventListener("managed-command-state-changed",()=>{if(revoked)return;epoch++;if(current||busy)invalidateStale();});
   document.addEventListener("managed-registration-state",event=>{
-    const d=event.detail;
+    if(revoked)return;const d=event.detail;
     if(d?.available&&d.code==="recovery_required"){recoveryRequired=true;update();}
     else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;update();}
   });
   const invalidateRecovery=()=>{epoch++;stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A csatornakapcsolat helyreállítási művelete után ellenőrizd újra az időzítők állapotát.";update();};
-  document.addEventListener("managed-registration-recovery-started",()=>{recoveryBusy=true;recoveryRequired=true;invalidateRecovery();});
-  document.addEventListener("managed-registration-recovery-finished",()=>{recoveryBusy=false;invalidateRecovery();});
+  document.addEventListener("managed-registration-recovery-started",()=>{if(revoked)return;recoveryBusy=true;recoveryRequired=true;invalidateRecovery();});
+  document.addEventListener("managed-registration-recovery-finished",()=>{if(revoked)return;recoveryBusy=false;invalidateRecovery();});
   if(typeof revision!=="undefined"&&typeof loaded!=="undefined"&&loaded&&integer(revision))localRevision=revision;
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});

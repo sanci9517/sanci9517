@@ -69,7 +69,7 @@ test("timer health shortcut DOM contract is manual, exact, shared and clears unc
   const document=Object.assign(new EventTarget(),{createElement:tag=>new Node(tag),getElementById:id=>find(roots,id)});
   const customEvent=class extends Event{constructor(type,init){super(type);this.detail=init?.detail;}};
   let response=initial,confirm=false,fail=false,reads=0;const posts=[],confirmations=[];
-  vm.runInNewContext(part,{document,window:{confirm:text=>{confirmations.push(text);return confirm;}},CustomEvent:customEvent,MutationObserver:class{observe(){}},
+  vm.runInNewContext(part,{document,window:Object.assign(new EventTarget(),{confirm:text=>{confirmations.push(text);return confirm;}}),CustomEvent:customEvent,MutationObserver:class{observe(){}},
    fetch:async(url,input)=>{assert.equal(url,endpoint);assert.equal(input.credentials,"same-origin");if(input.method==="POST"){posts.push(JSON.parse(input.body));response={...response,status:"paused",code:"paused",paused:true,active:false,timerActivationVersion:2};}else reads++;return {ok:!fail,status:fail?503:200,json:async()=>response};}
   });
   return {node:document.getElementById,posts,confirmations,get reads(){return reads;},allow:()=>{confirm=true;},setResponse:r=>{response=r;},fail:()=>{fail=true;},event:(type,detail)=>document.dispatchEvent(new customEvent(type,{detail}))};

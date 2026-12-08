@@ -72,7 +72,7 @@ test("emergency pause DOM contract shares the exact consent and revision without
   const document=Object.assign(new EventTarget(),{createElement:tag=>new Node(tag),getElementById:id=>find(roots,id),querySelector:()=>null});
   const customEvent=class extends Event{constructor(type,init){super(type);this.detail=init?.detail;}};
   let response=initial,confirm=false;const posts=[],confirmations=[];let reads=0;
-  vm.runInNewContext(match[0],{document,window:{confirm:text=>{confirmations.push(text);return confirm;}},CustomEvent:customEvent,MutationObserver:class{observe(){}},
+  vm.runInNewContext(match[0],{document,window:Object.assign(new EventTarget(),{confirm:text=>{confirmations.push(text);return confirm;}}),CustomEvent:customEvent,MutationObserver:class{observe(){}},
    fetch:async(url,input)=>{assert.equal(url,endpoint);assert.equal(input.credentials,"same-origin");if(input.method==="POST"){posts.push(JSON.parse(input.body));response={...response,status:"paused",code:"paused",paused:true,active:false,activationVersion:2};}else reads++;return {ok:true,json:async()=>response};}
   });
   return {node:document.getElementById,posts,confirmations,get reads(){return reads;},allow:()=>{confirm=true;},setResponse:r=>{response=r;},event:(type,detail)=>document.dispatchEvent(new customEvent(type,{detail}))};

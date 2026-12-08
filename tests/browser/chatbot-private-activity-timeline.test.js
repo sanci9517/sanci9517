@@ -6,25 +6,26 @@ const source=await readFile(new URL("../../public/admin-chatbot-health.js",impor
 const sampleAt=Date.UTC(2026,11,8),day=86400000;
 function mount(managedOnly){
  class Node{
-  constructor(tag){this.tag=tag;this.text="";this.children=[];this.handlers=new Map();this.classList={add(){}};this.disabled=false;this.hidden=false;}
+  constructor(tag){this.tag=tag;this.text="";this.children=[];this.handlers=new Map();this.attributes=new Map();this.classList={add(){}};this.disabled=false;this.hidden=false;}
   set textContent(v){this.text=String(v);this.children=[]}
   get textContent(){return this.text+this.children.map(n=>n.textContent).join(" ")}
   get childElementCount(){return this.children.length}
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.text="";this.children=nodes}
-  setAttribute(){} removeAttribute(){} after(){}
+  setAttribute(name,value){this.attributes.set(name,value)} removeAttribute(name){this.attributes.delete(name)} after(n){this.next=n}
   addEventListener(name,fn){this.handlers.set(name,fn)}
-  fire(name){return this.handlers.get(name)?.()}
+  fire(name){return (this.handlers.get(name)??this["on"+name])?.()}
  }
  const host=new Node("section");host.hidden=managedOnly;
  const events=new Map(),lifecycle=new Map(),calls=[];
  const snapshot={source:"stored_site_telemetry",sampledAtMs:sampleAt,
   privateTimeline:{source:"stored_private_activity_timeline",liveProviderCheck:false,historyCorrelated:false,windowMs:day,limit:20,code:"partial",available:["send","provider"],limited:true,events:[{kind:"send",code:"uncertain",atMs:sampleAt-1,finalizedAtMs:null,revision:1,detail:null},{kind:"provider",code:"received",atMs:sampleAt-2,finalizedAtMs:null,revision:5,detail:"channel.follow"}],raw:"DO_NOT_RENDER_SECRET"}};
- let hold=null,denied=false;
- const document={getElementById:id=>id==="chatbot-health"?host:null,createElement:tag=>new Node(tag),createTextNode:v=>{const n=new Node("text");n.textContent=v;return n},addEventListener:(name,fn)=>events.set(name,fn)};
- const fetch=async(path,opt)=>{calls.push(path);assert.equal(opt.credentials,"same-origin");assert.equal(opt.cache,"no-store");if(hold)await hold;return {ok:!denied,json:async()=>({ok:!denied,data:structuredClone(snapshot)})}};
- runInNewContext(source,{document,fetch,window:{addEventListener:(name,fn)=>lifecycle.set(name,fn)},Date});
- return {host,snapshot,calls,events,lifecycle,refresh:host.children.find(n=>n.tag==="button"),hold:p=>{hold=p},deny:()=>{denied=true}};
+ let hold=null,denied=false;const overrides=new Map(),dispatched=[];
+ const moderation={source:"stored_managed_moderation_sample",code:"disabled",runtimeGate:"disabled",enforcement:{available:false,code:"managed_dry_run_only",automaticBanAvailable:false}};
+ const document={getElementById:id=>id==="chatbot-health"?host:null,createElement:tag=>new Node(tag),createTextNode:v=>{const n=new Node("text");n.textContent=v;return n},addEventListener:(name,fn)=>events.set(name,fn),dispatchEvent:e=>{dispatched.push(e.type);events.get(e.type)?.(e);}};
+ const fetch=async(path,opt)=>{calls.push(path);assert.equal(opt.credentials,"same-origin");assert.equal(opt.cache,"no-store");assert.equal(opt.method??"GET","GET");const override=overrides.get(path);if(override){overrides.delete(path);return await override();}if(hold)await hold;return {ok:!denied,status:denied?503:200,json:async()=>path.endsWith("/health")?{ok:!denied,data:structuredClone(snapshot)}:structuredClone(moderation)}};
+ runInNewContext(source,{document,fetch,window:{addEventListener:(name,fn)=>lifecycle.set(name,fn)},CustomEvent:class{constructor(type){this.type=type;}},Date});
+ return {host,snapshot,calls,events,lifecycle,dispatched,managed:host.next,moderation,refresh:host.children.find(n=>n.tag==="button"),managedRefresh:find(host.next,"managed-moderation-diagnostics-refresh"),hold:p=>{hold=p},deny:()=>{denied=true},allow:()=>{denied=false},next:(path,fn)=>overrides.set("/api/admin/chatbot/"+path,fn)};
 }
 test("private activity DOM contract: bounded and redacted first-site display, no peer projection, malformed/stale/denied clear",async()=>{
  const a=mount(false),b=mount(true);assert.deepEqual(a.calls,[]);assert.deepEqual(b.calls,[]);
@@ -36,8 +37,8 @@ test("private activity DOM contract: bounded and redacted first-site display, no
  a.snapshot.privateTimeline.events[1].detail="channel.follow";
  let release; a.hold(new Promise(r=>{release=r;}));const pending=a.refresh.fire("click");a.events.get("chatbot-workspace-invalidated")();release();await pending;
  assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);assert.match(a.host.textContent,/új lekérést igényel/);
- a.deny();await a.refresh.fire("click");assert.match(a.host.textContent,/diagnosztika most nem érhető el/);assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);
- assert.deepEqual(a.calls,Array(4).fill("/api/admin/chatbot/health"));assert.deepEqual(b.calls,["/api/admin/chatbot/health"]);
+ a.events.get("chatbot-status")();await a.refresh.fire("click");assert.equal(a.refresh.disabled,true);assert.match(a.host.textContent,/oldal újbóli betöltése/);assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);
+ assert.deepEqual(a.calls,Array(3).fill("/api/admin/chatbot/health"));assert.deepEqual(b.calls,["/api/admin/chatbot/health"]);
 });
 
 const hour=3600000;
@@ -97,10 +98,64 @@ test("unified sample is bounded, validates independently, and clears local state
  // Cross-source status changes may not leave detached handlers with readable data.
  const search=control("search"),results=control("results");value(search,"bizonytalan","input");a.events.get("chatbot-status")();assert.equal(results.textContent,"");value(search,"","input");assert.equal(results.textContent,"");assert.equal(control("search"),null);
  assert.match(find(b.host,"chatbot-activity-results").textContent,/bizonytalan kimenetel/);
- await a.refresh.fire("click");const nextResults=control("results");a.lifecycle.get("pagehide")();assert.equal(nextResults.textContent,"");assert.equal(control("search"),null);assert.match(a.host.textContent,/új lekérést igényel/);
- // Re-request then access denial removes any previously rendered private receipts.
- await a.refresh.fire("click");a.deny();await a.refresh.fire("click");assert.equal(control("results"),null);assert.match(a.host.textContent,/diagnosztika most nem érhető el/);assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);
+ // An ordinary service failure removes the prior sample but can be refreshed.
+ await a.refresh.fire("click");a.deny();await a.refresh.fire("click");assert.equal(control("results"),null);assert.match(a.host.textContent,/diagnosztika most nem érhető el/);assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);assert.equal(a.refresh.disabled,false);
+ a.allow();await a.refresh.fire("click");const nextResults=control("results");a.lifecycle.get("pagehide")();assert.equal(nextResults.textContent,"");assert.equal(control("search"),null);assert.match(a.host.textContent,/új lekérést igényel/);
+ const calls=a.calls.length;a.events.get("chatbot-status")();await a.refresh.fire("click");assert.equal(a.refresh.disabled,true);assert.equal(a.calls.length,calls);
  assert.equal(b.calls.length,1);
+});
+
+const pending=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
+const tick=()=>new Promise(setImmediate);
+const healthResponse=mount=>({ok:true,status:200,json:async()=>({ok:true,data:structuredClone(mount.snapshot)})});
+const modResponse=mount=>({ok:true,status:200,json:async()=>structuredClone(mount.moderation)});
+const modResults=mount=>find(mount.managed,"managed-moderation-diagnostics-results");
+const modStatus=mount=>find(mount.managed,"managed-moderation-diagnostics-status");
+
+test("same-workspace diagnostics replacement ignores older success, malformed/rejected JSON and finalizers",async()=>{
+ const a=mount(false);const earlier=pending(),decoding=pending();
+ a.next("health",()=>earlier.promise);a.next("managed-moderation-diagnostics",()=>({ok:true,status:200,json:()=>decoding.promise}));
+ const oldHealth=a.refresh.fire("click"),oldModeration=a.managedRefresh.fire("click");await tick();
+ a.events.get("managed-registration-recovery-started")();assert.equal(a.refresh.disabled,false);assert.equal(a.managedRefresh.disabled,false);
+ assert.match(a.host.textContent,/új lekérést igényel/);assert.match(modStatus(a).textContent,/új lekérést igényel/);
+ const newHealth=pending(),newModeration=pending();a.next("health",()=>newHealth.promise);a.next("managed-moderation-diagnostics",()=>newModeration.promise);
+ const newestHealth=a.refresh.fire("click"),newestModeration=a.managedRefresh.fire("click");await tick();
+ earlier.resolve({ok:true,status:200,json:()=>assert.fail("superseded response JSON must not be decoded")});decoding.reject(Error("old malformed JSON"));await Promise.all([oldHealth,oldModeration]);
+ assert.equal(a.refresh.disabled,true);assert.equal(a.managedRefresh.disabled,true);assert.match(a.host.textContent,/Diagnosztika lekérése…/);assert.match(modStatus(a).textContent,/Központi próbaminta lekérése…/);
+ newHealth.resolve(healthResponse(a));newModeration.resolve(modResponse(a));await Promise.all([newestHealth,newestModeration]);
+ assert.match(a.host.textContent,/Küldési nyugta · Bizonytalan/);assert.match(modResults(a).textContent,/Közös moderáció elérhetősége/);assert.deepEqual(a.dispatched,[]);
+ assert.equal(a.refresh.disabled,false);assert.equal(a.managedRefresh.disabled,false);assert.equal(a.calls.length,4);
+ a.events.get("managed-registration-recovery-finished")();assert.equal(find(a.host,"chatbot-activity-results"),null);assert.equal(modResults(a).childElementCount,0);assert.equal(a.calls.length,4);
+});
+
+test("access lifecycle locks both reports, late JSON/rejections and stale status cannot revive them; peer remains isolated",async()=>{
+ for(const lifecycle of ["chatbot-workspace-invalidated","pagehide"]){
+  const a=mount(false),b=mount(true);await a.refresh.fire("click");await a.managedRefresh.fire("click");await b.refresh.fire("click");
+  const oldResults=find(a.host,"chatbot-activity-results"),oldSearch=find(a.host,"chatbot-activity-search");value(oldSearch,"bizonytalan","input");
+  const healthJSON=pending(),moderationJSON=pending();a.next("health",()=>({ok:true,status:200,json:()=>healthJSON.promise}));a.next("managed-moderation-diagnostics",()=>({ok:true,status:200,json:()=>moderationJSON.promise}));
+  const reading=a.refresh.fire("click"),moderating=a.managedRefresh.fire("click");await tick();
+  (lifecycle==="pagehide"?a.lifecycle:a.events).get(lifecycle)();
+  for(const type of ["chatbot-status","managed-command-state-changed","managed-registration-recovery-finished"])a.events.get(type)();
+  assert.equal(oldResults.textContent,"");assert.equal(oldSearch.value,"");assert.equal(oldSearch.disabled,true);value(oldSearch,"a","input");assert.equal(oldResults.textContent,"");
+  assert.equal(a.refresh.disabled,true);assert.equal(a.managedRefresh.disabled,true);assert.equal(find(a.host,"chatbot-activity-results"),null);assert.equal(modResults(a).childElementCount,0);
+  assert.match(a.host.textContent,/oldal újbóli betöltése/);assert.match(modStatus(a).textContent,/oldal újbóli betöltése/);
+  healthJSON.resolve({ok:true,data:structuredClone(a.snapshot)});moderationJSON.reject(Error("late rejection"));await Promise.all([reading,moderating]);
+  await a.refresh.fire("click");await a.managedRefresh.fire("click");assert.equal(a.calls.length,4);assert.equal(a.refresh.disabled,true);assert.equal(a.managedRefresh.disabled,true);assert.equal(modResults(a).childElementCount,0);assert.doesNotMatch(a.host.textContent,/Küldési nyugta · Bizonytalan/);
+  assert.equal(b.refresh.disabled,false);assert.equal(b.managedRefresh.disabled,false);assert.equal(b.calls.length,1);
+ }
+});
+
+test("current 401/403 from either diagnostic revokes both reports without reading denied body or retrying",async()=>{
+ for(const [path,status] of [["health",401],["managed-moderation-diagnostics",403]]){
+  const a=mount(false),b=mount(true);await a.refresh.fire("click");await a.managedRefresh.fire("click");await b.refresh.fire("click");
+  const active=path==="health"?a.refresh:a.managedRefresh,other=path==="health"?a.managedRefresh:a.refresh;
+  const otherJSON=pending();a.next(path==="health"?"managed-moderation-diagnostics":"health",()=>({ok:true,status:200,json:()=>otherJSON.promise}));const concurrent=other.fire("click");await tick();
+  a.next(path,()=>({ok:false,status,json:()=>assert.fail("must not parse authorization rejection body")}));await active.fire("click");
+  assert.deepEqual(a.dispatched,["chatbot-workspace-invalidated"]);assert.equal(a.refresh.disabled,true);assert.equal(a.managedRefresh.disabled,true);assert.match(a.host.textContent,/oldal újbóli betöltése/);
+  otherJSON.resolve(path==="health"?structuredClone(a.moderation):{ok:true,data:structuredClone(a.snapshot)});await concurrent;
+  a.events.get("chatbot-status")();await active.fire("click");await other.fire("click");assert.equal(a.calls.length,4);assert.equal(find(a.host,"chatbot-activity-results"),null);assert.equal(modResults(a).childElementCount,0);
+  assert.equal(b.refresh.disabled,false);assert.equal(b.calls.length,1);
+ }
 });
 
 test("unified activity native mobile Chromium: labeled controls, local combined facets and two isolated shell projections",async t=>{
@@ -130,4 +185,7 @@ test("unified activity native mobile Chromium: labeled controls, local combined 
  assert.doesNotMatch(await pages[1].locator("#chatbot-activity-timeline").textContent(),/Saját bot · aktivitási idővonal|Követés|SECRET_PEER/);
  await pages[0].evaluate(()=>document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated")));
  assert.equal(await pages[0].locator("#chatbot-activity-results").count(),0);assert.equal(await pages[1].locator("#chatbot-activity-results").count(),1);
+ await pages[0].evaluate(()=>{document.dispatchEvent(new CustomEvent("chatbot-status"));document.querySelector("#chatbot-health button").dispatchEvent(new Event("click"));document.getElementById("managed-moderation-diagnostics-refresh").dispatchEvent(new Event("click"));});
+ assert.equal(await pages[0].getByRole("button",{name:"Diagnosztika lekérése",exact:true}).isDisabled(),true);assert.equal(await pages[0].locator("#managed-moderation-diagnostics-refresh").isDisabled(),true);
+ assert.deepEqual(await pages[0].evaluate(()=>window.healthCalls),[["/api/admin/chatbot/health","same-origin","no-store"]]);assert.equal(await pages[1].getByRole("button",{name:"Diagnosztika lekérése",exact:true}).isDisabled(),false);
 });

@@ -189,3 +189,36 @@ test("stale verified registration can be recovered only with explicit consent an
  current=recovery;await refresh.click();await action.waitFor({state:"visible"});outcome={status:503,data:{code:"recovered",phase:"verified",active:false}};await confirm.check();await action.click();await page.waitForFunction(()=>document.querySelector("#managed-registration-status").textContent.includes("eredménye nem igazolt"));assert.ok(await action.isHidden());assert.ok(await activate.isDisabled());assert.equal(requests.length,3);assert.deepEqual(await page.evaluate(()=>window.registrationStates.at(-1)),{phase:null,code:null,available:false});
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
 });
+
+test("late approved recovery cannot restore a revoked workspace in Chromium (both admin shells)",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const source=await readFile(new URL("admin-managed-bot-registration.js",base),"utf8");
+ for(const tenant of [false,true]){
+  const page=await browser.newPage({viewport:{width:375,height:900}});
+  await page.setContent('<main id="bot-overview-panel"></main><section id="bot-health-panel"></section><section id="bot-timers-panel"></section><div id="draft-indicator"></div><button id="save"></button>');
+  await page.evaluate(tenant=>{
+   document.body.dataset.tenantManagedChatbot=String(tenant);
+   window.calls=[];window.events=[];window.recoveryReply=null;
+   for(const name of ["managed-registration-state","managed-moderator-state","managed-command-state","managed-registration-recovery-finished"])document.addEventListener(name,e=>window.events.push([name,e.detail]));
+   window.fetch=async (url,options)=>{
+    window.calls.push([url,options.method||"GET"]);
+    if(url.endsWith("/managed-registration")){
+     if(options.method==="POST")return new Promise(resolve=>{window.recoveryReply=()=>resolve(new Response(JSON.stringify({code:"recovered",phase:"verified",active:false}),{status:200}));});
+     return new Response(JSON.stringify({code:"recovery_required",phase:"verified",active:false}),{status:200});
+    }
+    if(url.endsWith("/managed-command-runtime"))return new Response(JSON.stringify({status:"active",code:"active",eligibilityCode:"ready",active:true,paused:false,canActivate:true,activationVersion:5,draftRevision:3,activeRevision:3}),{status:200});
+    return new Response(null,{status:404});
+   };
+  },tenant);
+  await page.addScriptTag({content:source});await page.locator("#managed-registration-panel").waitFor({state:"visible"});
+  await page.locator("#managed-registration-confirm").check();await page.locator("#managed-registration-action").click();
+  await page.waitForFunction(()=>typeof window.recoveryReply==="function");
+  await page.evaluate(()=>document.dispatchEvent(new CustomEvent("chatbot-workspace-invalidated")));
+  const before=await page.evaluate(()=>({calls:window.calls.length,events:window.events.length}));
+  await page.evaluate(async()=>{window.recoveryReply();await new Promise(r=>setTimeout(r,0));document.dispatchEvent(new CustomEvent("chatbot-status",{detail:{draftRevision:3}}));});
+  for(const id of ["managed-registration-refresh","managed-registration-action","managed-moderator-check","managed-command-activate","managed-command-pause","managed-timer-refresh","managed-command-diagnostics-refresh"])assert.ok(await page.locator("#"+id).isDisabled(),id);
+  assert.equal(await page.locator("#managed-registration-phase").textContent(),"");assert.equal(await page.locator("#managed-command-runtime-revisions").textContent(),"");
+  assert.deepEqual(await page.evaluate(()=>({calls:window.calls.length,events:window.events.length})),before);
+  await page.close();
+ }
+});

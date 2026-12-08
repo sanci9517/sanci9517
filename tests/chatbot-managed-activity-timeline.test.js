@@ -218,7 +218,7 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
  a.moderation.deleteReview.stage=false;a.moderation.deleteReview.releaseCurrentActor=false;
  await a.modRefresh();assert.match(a.modResults().textContent,/Helyi külön kapu: Zárt/);
  a.moderation.deleteReview.windows.last24h.executed=2;await a.modRefresh();assert.equal(a.modResults().textContent,"");
- const release={};b.delay(new Promise(resolve=>release.resolve=resolve));const late=b.modRefresh();b.listeners["chatbot-workspace-invalidated"]();release.resolve();await late;assert.equal(b.modResults().textContent,"");
+ const release={};b.delay(new Promise(resolve=>release.resolve=resolve));const late=b.modRefresh();b.listeners["managed-command-state-changed"]();release.resolve();await late;assert.equal(b.modResults().textContent,"");
  b.delay(null);await b.refresh();
  assert.doesNotMatch(a.host.textContent,/Saját bot · Kapcsolati készültség/);
  assert.match(b.host.textContent,/Saját bot · Kapcsolati készültség/);
@@ -226,6 +226,6 @@ test("shared health DOM renders the bounded timeline only after manual GET, and 
  a.data.managedTimeline.events[0].reason=prefix;await a.refresh();
  assert.match(a.host.textContent,/Nem állapítható meg/);assert.doesNotMatch(a.host.textContent,/Chataktivitási feltétel|Próbajavaslat \(nem szankció\)|PRIVATE_FIXTURE_SECRET/);
  const unblock={};b.delay(new Promise(resolve=>unblock.resolve=resolve));const pending=b.refresh();b.listeners["chatbot-workspace-invalidated"]();unblock.resolve();await pending;
- assert.doesNotMatch(b.host.textContent,/Közös bot · aktivitási idővonal · 24 óra|Megszakadt küldésre utal/);assert.match(b.host.textContent,/új lekérést igényel/);
+ assert.doesNotMatch(b.host.textContent,/Közös bot · aktivitási idővonal · 24 óra|Megszakadt küldésre utal/);assert.match(b.host.textContent,/új lekérést igényel/);const count=b.count;b.listeners["chatbot-status"]();await b.refresh();assert.equal(b.count,count);assert.doesNotMatch(b.host.textContent,/Saját bot · Kapcsolati készültség/);
  a.deny();await a.refresh();assert.doesNotMatch(a.host.textContent,/aktivitási idővonal/);assert.match(a.host.textContent,/diagnosztika most nem érhető el/);
 });

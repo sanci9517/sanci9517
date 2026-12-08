@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208214721-0febfc0f",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T21:47:21.791Z",
+  "finished_at": "2026-12-08T21:55:25.190Z",
+  "wall_seconds": 483,
+  "paused_seconds": 0,
+  "measured_seconds": 483,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011 P0.1 shared managed lifecycle fence, separate health report review, exact persisted pause, local code and regression gates pass; hosted release and real-provider acceptance pending.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-recovery-workspace-lifecycle.md"
+  ],
+  "checks": "797/797 broad+Workerd, 15 targeted new and existing DOM, typecheck, migration gate, dry-run, canonical, traceability PASS; hosted Chromium pending",
+  "started_revision": "8115454722d3650d860fc53e2da3d505001fc4ab",
+  "finished_revision": "8115454722d3650d860fc53e2da3d505001fc4ab",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
