@@ -76,7 +76,7 @@
     "branch": "v2/foundation",
     "base_commit": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
     "runtime_commit": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
-    "exact_sha_github_ci": "IN_PROGRESS at current descendant d361befb50c44da5b2138a1aca3aea4a8c426f5c (Editor Core Test run 48038646788 and Twitch Integration Check run 48038646853); canonical plan run 48038646922 PASS, F0 baseline run 48038646832 PASS. This descendant also contains concurrent Twitch work, so it is not described as test-only. Initial runtime SHA Editor Core failure 48037472415 was the stale-token assertion; the assertion is now version-pattern based and its local contract test passes.",
+    "exact_sha_github_ci": "PASS on descendant d361befb50c44da5b2138a1aca3aea4a8c426f5c: Editor Core Test 48038646788 SUCCESS (all required steps PASS; failure-only screenshot upload skipped), Twitch Integration Check 48038646853 SUCCESS, Canonical Plan 48038646922 SUCCESS, F0 baseline 48038646832 SUCCESS. Initial runtime-SHA Editor Core attempt 48037472415 failed only its stale cache-token assertion; d361 uses a version-agnostic module-token assertion. The newer D lifecycle runtime SHA f41b3f73b3e4b8b0fe91b38b86342ae84e00980e has a separate Editor Core run 48061671326 still IN_PROGRESS at the Editor browser-layout step; it is not part of EDT-041 private-copy release acceptance.",
     "worker_build": {
       "id": "38fbbf00-4654-4986-9464-456fe2b4998f",
       "source_sha": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
@@ -124,7 +124,7 @@
     "new_cost_huf": 0
   },
   "acceptance": {
-    "edt_041_private_copy_slice": "IMPLEMENTED AND DEPLOYED; exact-SHA production source smoke PASS; cache-token contract stabilized on descendant d361bef; full Editor Core exact-SHA CI is currently IN_PROGRESS.",
+    "edt_041_private_copy_slice": "IMPLEMENTED AND DEPLOYED; exact-SHA production source smoke PASS; descendant exact-SHA GitHub suite PASS including Editor Core after the cache-contract correction. The newer f41 D lifecycle release has a separate Editor Core browser-layout run still IN_PROGRESS.",
     "multi_user_template_acceptance": "PARTIAL; automated two-member same-site/private-copy and cross-site rejection covered, full two-account platform acceptance remains open",
     "d06": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
