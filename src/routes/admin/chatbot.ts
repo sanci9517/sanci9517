@@ -20,6 +20,26 @@ import {chatbotTimerStateStatements} from "../../core/chatbot-timer-runtime";
 import {readChatbotPoints,readChatbotPointsHistory,readChatbotPointsLeaderboard,adjustChatbotPoints} from "../../core/chatbot-loyalty";
 import {listChatbotRewards,saveChatbotReward,reserveChatbotReward,resolveChatbotReward,listChatbotRedemptions,readChatbotRewardHistory,readChatbotLoyaltyLevel,type RewardDecision} from "../../core/chatbot-rewards";
 import type {Env} from "../../types/env";
+import {managedViewerRewardsReady} from "../../core/twitch-managed-bot-viewer-rewards-capability";
+import {managedCommandRuntimeAvailability} from "../../core/twitch-managed-bot-command-activation";
+import {decodeManagedCommandConfig} from "../../core/twitch-managed-bot-keyword-replies";
+/** Read-only, redacted projection. A stored release is not proof of live chat
+ * delivery or current provider grants; malformed storage is unknown, not off. */
+export async function readManagedViewerRewardsPolicy(env:Env,siteId:string){
+ const ready=managedTenantRuntimeAllowed(env,siteId)&&managedCommandRuntimeAvailability(env)==="ready"&&await managedViewerRewardsReady(env);
+ const unknown={ready,releaseKnown:false,storedActivation:null};
+ if(!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return unknown;
+ try{
+  const row=await env.DB.prepare(`SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused,
+   compiled_commands_json AS json,channel_user_id AS channel,bot_user_id AS bot
+   FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_command_activations.site_id AND status='active')`).bind(siteId).first<{activationVersion:number;draftRevision:number;paused:number;json:string;channel:string;bot:string}>();
+  if(!row)return {ready,releaseKnown:true,storedActivation:null};
+  if(!Number.isSafeInteger(row.activationVersion)||row.activationVersion<1||!Number.isSafeInteger(row.draftRevision)||row.draftRevision<1||(row.paused!==0&&row.paused!==1)||typeof row.json!=="string"||row.json.length>65536)return unknown;
+  const decoded=decodeManagedCommandConfig(JSON.parse(row.json));
+  if(!decoded||decoded.config.siteId!==siteId||decoded.config.revision!==row.draftRevision||decoded.config.channelId!==row.channel||decoded.config.botUserId!==row.bot||!decoded.config.enabled)return unknown;
+  return {ready,releaseKnown:true,storedActivation:{activationVersion:row.activationVersion,draftRevision:row.draftRevision,paused:row.paused===1,enabled:decoded.viewerRewards}};
+ }catch{return unknown;}
+}
 export async function readChatbotBody(request:Request):Promise<Record<string,unknown>|null>{
  if(request.headers.get("origin")!==new URL(request.url).origin||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??"")||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||!request.body)return null;
  const reader=request.body.getReader(),decoder=new TextDecoder();let size=0,body="";
@@ -173,7 +193,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),draftRevision:row?.draft_revision??0,draft:row?JSON.parse(row.draft_json):emptyDraft,
      broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,
      tenantOAuthRedirectConfigured:managedTenantOAuthRedirectConfigured(env,request),tenantOAuthRedirect:new URL("/api/integrations/twitch/callback",request.url).toString(),
-     managedPointsReadAvailable:managedPointsReadAvailable(env,siteId),tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
+     managedPointsReadAvailable:managedPointsReadAvailable(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
    }
    const bot=await env.DB.prepare("SELECT bot_user_id,bot_login,channel_id,status,last_validated_at,scopes_json FROM bot_connections WHERE site_id=?").bind(siteId).first<{bot_user_id:string;bot_login:string;channel_id:string;status:string;last_validated_at:string|null;scopes_json:string}>();
    const botScopes:unknown=JSON.parse(bot?.scopes_json??"[]");
@@ -188,7 +208,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const timerStates=await env.DB.prepare("SELECT s.timer_id,s.revision,s.next_due_at,s.last_processed_at,s.last_success_at,s.priority,(SELECT r.reason FROM chatbot_timer_runs r WHERE r.site_id=s.site_id AND r.timer_id=s.timer_id AND r.revision=s.revision ORDER BY r.created_at DESC LIMIT 1) AS last_reason FROM chatbot_timer_state s WHERE s.site_id=? ORDER BY s.timer_id").bind(siteId).all();
    const metrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_outbox WHERE site_id=? AND created_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
    const moderationMetrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_moderation_events WHERE site_id=? AND received_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
-   return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
+   return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),managedViewerRewards:await readManagedViewerRewardsPolicy(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
   }
   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
   const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);

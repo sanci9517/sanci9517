@@ -204,3 +204,32 @@ test("loyalty policy validates bounds and fixed reward commands, previews preset
  await page.locator("#loyaltyEnabled").uncheck();assert.equal((await get()).viewerRewards.enabled,false);assert.ok(await page.locator("#viewerRewardEnabled").isDisabled());assert.match(await page.locator("#loyaltyCapability").textContent(),/points.balance.*nem támogatott/);assert.deepEqual(calls,[["status","GET"]]);assert.deepEqual(errors,[]);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
 });
+
+test("first-site managed viewer reward opt-in respects server readiness, confirmation and independent stored release",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>approve?d.accept():d.dismiss());
+ let revision=1,ready=false,revoked=false,draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}};
+ const storedActivation={activationVersion:9,draftRevision:1,paused:false,enabled:false};
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.startsWith("/api/admin/chatbot/")){
+   const action=path.split("/").at(-1);calls.push(action);
+   if(action==="status"){if(revoked)return route.fulfill({status:403,json:{ok:false,error:{code:"SITE_ACCESS_DENIED"}}});return route.fulfill({status:200,json:{ok:true,data:{draftRevision:revision,draft,activeRevision:null,paused:true,privateModeBlocked:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],managedViewerRewards:{ready,releaseKnown:true,storedActivation}}}});}
+   if(action==="save"){const body=route.request().postDataJSON();assert.equal(body.revision,revision);draft=body.draft;revision++;return route.fulfill({status:200,json:{ok:true,data:{revision,draft}}});}
+   throw Error("Unexpected action "+action);
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);if(!allowed.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("loyaltyPolicyFields").disabled);await page.locator("#bot-points-tab").click();
+ const toggle=page.locator("#viewerRewardEnabled"),info=page.locator("#loyaltyCapability"),local=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ assert.equal(await toggle.isDisabled(),true);assert.match(await info.textContent(),/9\. kiadás, 1\. piszkozat.*letiltva/);
+ ready=true;await page.locator("#reload").click();await page.waitForFunction(()=>!document.getElementById("viewerRewardEnabled").disabled);
+ await toggle.click();assert.equal((await local()).viewerRewards.enabled,false);assert.equal(draft.viewerRewards.enabled,false);
+ approve=true;await toggle.click();assert.equal((await local()).viewerRewards.enabled,true);assert.equal(draft.viewerRewards.enabled,false);assert.deepEqual(calls,["status","status"]);
+ await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 2"));
+ assert.match(await info.textContent(),/Mentett 2\. piszkozat: engedélyezve/);assert.match(await info.textContent(),/9\. kiadás, 1\. piszkozat.*letiltva/);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(calls.includes("activate"),false);
+ revoked=true;await page.locator("#reload").click();await page.waitForFunction(()=>document.getElementById("viewerRewardEnabled").disabled);assert.doesNotMatch(await info.textContent(),/9\. kiadás/);assert.deepEqual(errors,[]);
+});

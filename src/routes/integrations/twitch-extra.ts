@@ -14,13 +14,13 @@ import { getTwitchConnection, getValidTwitchAccessToken } from '../../core/twitc
 import { decryptTwitchToken } from '../../core/twitch-crypto.ts';
 import { twitchChatTimestamp, executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
-import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
+import { readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES, readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
 import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
 import { twitchTenantManagementExtraReadAllowed, twitchTenantManagementNativeSettingsWriteAllowed, twitchTenantManagementPinnedWriteAllowed } from '../../core/tenant-admin-boundary.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'automod-check', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'pinned-chat-actions', 'automod-check', 'moderation-extra', 'discovery', 'community-insights', 'account-tools', 'guest-star', 'channel-policy', 'channel-policy-update', 'user-extras', 'audience', 'developer-analytics', 'content-library'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -262,6 +262,14 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       scopes = [TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE]; intent = 'moderation.suspicious_status';
       invoke = ctx => setTwitchSuspiciousStatus({...ctx,moderatorId:ctx.broadcasterId,userId:body!.userId,status:body!.status});
     } else return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
+  } else if (route === 'community-insights') {
+    if(!twitchTenantManagementExtraReadAllowed(env,access.siteId))return error('SITE_FEATURE_UNAVAILABLE',403);
+    if(method!=='GET')return error('METHOD_NOT_ALLOWED',405);
+    if(query!==undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    const selected=normalizeTwitchCommunityInsightQuery(kind,cursor);
+    if(!selected)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+    scopes=[TWITCH_COMMUNITY_INSIGHTS_SCOPES[selected.kind]];
+    invoke=ctx=>readTwitchCommunityInsight({...ctx,...selected});
   } else if (route === 'discovery') {
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
     if (kind === 'public-media') {

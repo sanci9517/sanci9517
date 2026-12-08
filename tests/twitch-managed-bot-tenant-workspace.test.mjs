@@ -3,8 +3,8 @@ import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {adminChatbotRoute} from '../src/routes/admin/chatbot.ts';
-import {emptyDraft,readWorkspace,saveDraft} from '../src/core/chatbot-workspace.ts';
-import {managedKeywordReplyFromFlow,selectManagedKeywordReply} from '../src/core/twitch-managed-bot-keyword-replies.ts';
+import {emptyDraft,readWorkspace,saveDraft,compileDraft,syntheticIdentity} from '../src/core/chatbot-workspace.ts';
+import {managedKeywordReplyFromFlow,selectManagedKeywordReply,serializeManagedCommandConfig} from '../src/core/twitch-managed-bot-keyword-replies.ts';
 import {normalizeManagedLoyaltyPolicy} from '../src/core/twitch-managed-bot-loyalty-capability.ts';
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration} from '../src/core/chatbot-moderation.ts';
 import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from '../src/core/auth/session.ts';
@@ -187,4 +187,38 @@ test('current verified domain and deployment host mapping fence status and draft
  env.DB.afterRead=[sql=>sql.includes('FROM chatbot_configs WHERE site_id=?'),()=>{env.SITE_HOST_BINDINGS=JSON.stringify({'a.example.test':site.b,'b.example.test':site.b});}];
  await denied(await request('a','alice','status'));assert.equal(env.DB.afterRead,null);env.SITE_HOST_BINDINGS=oldBindings;
  assert.equal((await request('a','alice','status')).status,200);assert.deepEqual(await readWorkspace(env,site.b),beforeB);
+});
+
+test('managed viewer rewards status projects actual local capability and independently scoped stored activation, redacting revoked reads',async t=>{
+ const {db,env,request}=await fixture(t);
+ assert.deepEqual((await data(await request('a','alice','status'))).managedViewerRewards,{ready:false,releaseKnown:false,storedActivation:null});
+ Object.assign(env,{TWITCH_MANAGED_BOT_ENABLED:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:'d1',TWITCH_MANAGED_BOT_REGISTRATION_READY:'enabled',TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:'https://example.test/api/integrations/twitch/chatbot/webhook',TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:'s'.repeat(48)});
+ // Deliberately minimal D1 probe fixture; the full migration/guards are
+ // independently exercised in twitch-managed-bot-loyalty.test.mjs.
+ db.exec(`CREATE TABLE twitch_managed_chatbot_command_activations(site_id TEXT PRIMARY KEY,activation_version INTEGER,draft_revision INTEGER,paused INTEGER,compiled_commands_json TEXT,channel_user_id TEXT,bot_user_id TEXT);
+ CREATE TABLE twitch_managed_chatbot_reward_claims(id TEXT);
+ CREATE VIEW twitch_managed_reward_eligible AS SELECT id FROM twitch_managed_chatbot_reward_claims;
+ CREATE TRIGGER chatbot_reward_reservation_guard_v2 BEFORE INSERT ON twitch_managed_chatbot_reward_claims BEGIN SELECT id FROM twitch_managed_reward_eligible; END;`);
+ const loyalty={enabled:true,award:1,dailyCap:50,minIntervalSeconds:60};
+ for(const [host,actor,siteId,version,enabled,paused] of [['a','alice','site-a',9,false,0],['b','bob','site-b',3,true,1]]){
+  const draft={...createDraft(siteId+' confidential'),loyalty,viewerRewards:{enabled:false}};
+  await data(await request(host,actor,'save',{revision:0,draft}));
+  const c=compileDraft(draft,syntheticIdentity(siteId),1);assert.ok(c.ok);
+  db.prepare("INSERT INTO twitch_managed_chatbot_command_activations VALUES(?,?,?,?,?,?,?)").run(siteId,version,1,paused,serializeManagedCommandConfig(c.commands,[],null,loyalty,enabled),'100','101');
+ }
+ assert.equal((await data(await request('a','alice','status'))).managedViewerRewards.ready,false);
+ db.exec("DROP TRIGGER IF EXISTS chatbot_reward_reservation_guard; CREATE TRIGGER twitch_managed_reward_claim_apply AFTER INSERT ON twitch_managed_chatbot_reward_claims BEGIN SELECT 1; END;");
+ const {managedViewerRewardsReady}=await import('../src/core/twitch-managed-bot-viewer-rewards-capability.ts');
+ const {managedCommandRuntimeAvailability}=await import('../src/core/twitch-managed-bot-command-activation.ts');
+ assert.equal(managedCommandRuntimeAvailability(env),'ready');assert.equal(await managedViewerRewardsReady(env),true);
+ const a=await data(await request('a','alice','status')),b=await data(await request('b','bob','status'));
+ assert.deepEqual(a.managedViewerRewards,{ready:true,releaseKnown:true,storedActivation:{activationVersion:9,draftRevision:1,paused:false,enabled:false}});
+ assert.deepEqual(b.managedViewerRewards,{ready:true,releaseKnown:true,storedActivation:{activationVersion:3,draftRevision:1,paused:true,enabled:true}});
+ assert.equal(b.draft.viewerRewards.enabled,false);assert.doesNotMatch(JSON.stringify(a.managedViewerRewards),/confidential|site-b|channel|botUserId/);
+ env.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY='disabled';assert.equal((await data(await request('a','alice','status'))).managedViewerRewards.ready,false);assert.equal((await data(await request('b','bob','status'))).managedViewerRewards.storedActivation.enabled,true);
+ db.exec("UPDATE twitch_managed_chatbot_command_activations SET compiled_commands_json='{}' WHERE site_id='site-a'");
+ assert.equal((await data(await request('a','alice','status'))).managedViewerRewards.releaseKnown,false);
+ env.DB.afterRead=[sql=>sql.includes('FROM twitch_managed_chatbot_command_activations'),()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-b' AND user_id='bob'")];
+ const revoked=await request('b','bob','status');assert.equal(revoked.status,403);assert.doesNotMatch(await revoked.text(),/storedActivation|confidential/);
+ assert.equal((await request('a','bob','status')).status,401);
 });

@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=5">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=12"></script>
+  <script defer src="/assets/admin-tenant-chatbot.js?v=13"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=13"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
@@ -137,7 +137,7 @@
       <label for="tenant-loyalty-interval">Minimum várakozás nézőnként, másodpercben (30–86400)</label><input id="tenant-loyalty-interval" type="number" min="30" max="86400" step="1" required disabled>
       <button type="submit" id="tenant-loyalty-apply" disabled>Alkalmazás a piszkozatban</button><p id="tenant-loyalty-summary" role="status" aria-live="polite">A piszkozat betöltése…</p>
     </form>
-    <p class="note">A helyi SANCI közösségi pontok nem Twitch Channel Points és nem nézésidő. Ez a kezelői nézet a saját munkaterületed tárolt pontnaplóját mutatja, beleértve a korábbi saját bot egyenlegét is. Nem igazolja az élő pontszerzés működését. A naplózott pontkorrekció csak a saját munkaterületen, külön megerősítéssel végezhető; a saját jutalomkatalógust és a korábbi beváltásokat alább kezelheted. Új közös bot-beváltás még nincs.</p>
+    <p class="note">A helyi SANCI közösségi pontok nem Twitch Channel Points és nem nézésidő. Ez a kezelői nézet a saját munkaterületed tárolt pontnaplóját mutatja, beleértve a korábbi saját bot egyenlegét is. Nem igazolja az élő pontszerzés működését. A naplózott pontkorrekció csak a saját munkaterületen, külön megerősítéssel végezhető; a saját jutalomkatalógust és a korábbi beváltásokat alább kezelheted.</p>
     <form id="tenant-points-form" class="tenant-edit-form" hidden>
       <label for="tenant-points-user">Pontos Twitch-felhasználóazonosító (nem felhasználónév)</label><input id="tenant-points-user" type="text" inputmode="numeric" maxlength="32" pattern="[1-9][0-9]{0,31}" autocomplete="off" required disabled>
       <div class="bot-actions"><button type="submit" id="tenant-points-read" disabled>Egyenleg és utolsó pontmozgások lekérése</button><button type="button" id="tenant-points-clear" disabled>Adatok törlése a nézetből</button></div>
@@ -149,6 +149,17 @@
     </form>
     <p id="tenant-points-summary" role="status" aria-live="polite">A pontnapló elérhetőségének ellenőrzése…</p>
     <div id="tenant-points-results" class="bot-cards"></div>
+    <section class="tenant-edit-form" aria-labelledby="tenant-viewer-reward-title">
+      <h3 id="tenant-viewer-reward-title">Nézői SANCI jutalomparancsok</h3>
+      <p class="note">Rögzített parancsok: <code>!pont</code>, <code>!jutalmak</code>, <code>!bevált jutalomazonosító</code> (vagy <code>!bevalt</code>). A néző csak saját virtuális pontjaival válthat be. A sikeres beváltás pontot von le és igényt rögzít; a jutalmat a kezelő teljesíti kézzel, majd az alábbi kezelőben lezárja vagy visszatéríti. Nem Twitch Channel Points és nem automatikus teljesítés.</p>
+      <p id="tenant-viewer-reward-ready" role="status">A szerver elérhetőségének ellenőrzése…</p>
+      <p id="tenant-viewer-reward-draft"></p>
+      <p id="tenant-viewer-reward-saved"></p>
+      <p id="tenant-viewer-reward-active" aria-live="polite"></p>
+      <p id="tenant-viewer-reward-block" class="note" aria-live="polite"></p>
+      <button id="tenant-viewer-reward-toggle" type="button" disabled>Engedélyezés a piszkozatban</button>
+      <p class="note">A kapcsoló csak a helyi piszkozatot változtatja. Külön mentés és jóváhagyott közös bot-kiadás kell; a tárolt kiadás nem élő Twitch-állapotjelentés.</p>
+    </section>
     <section id="tenant-reward-management" aria-label="SANCI jutalomkezelés" data-available="false" data-revision=""></section>
   </section>
   <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>

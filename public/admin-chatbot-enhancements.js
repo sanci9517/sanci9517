@@ -2,17 +2,19 @@
 (() => {
  "use strict";
  const byId=id=>document.getElementById(id);
- let ready=false,overlayReady=false,loadedSettings=false;
+ let ready=false,overlayReady=false,loadedSettings=false,suspended=false;
  const defaultPolicy={enabled:false,award:1,dailyCap:50,minIntervalSeconds:60};
  const statusText=text=>{byId("loyaltyPolicyStatus").textContent=text;};
  const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
  function validPolicy(l){return l&&typeof l.enabled==="boolean"&&int(l.award,1,100)&&int(l.dailyCap,l.award,1000)&&int(l.minIntervalSeconds,30,86400);}
  const draft=()=>{const d=JSON.parse(byId("draft").value);if(!d||!Array.isArray(d.commands))throw Error("Érvénytelen piszkozat.");return d;};
  const reserved=new Set(["pont","jutalmak","bevalt","bevált"]);
+ const managedIds=new Set(["builtin-viewer-reward-pont","builtin-viewer-reward-catalog","builtin-viewer-reward-redeem"]);
+ const managedMode=()=>privateState?.privateModeBlocked===true||!!privateState?.managedViewerRewards&&privateState?.connectionAvailable===false;
  function rewardCollision(d){
-  if(d.prefix!=="!")return [];
+  if(d.prefix!=="!")return managedMode()?d.commands.filter(c=>managedIds.has(c?.id)):[];
   const normalize=v=>typeof v==="string"?v.trim().replace(/^!/,"").toLowerCase():"";
-  return d.commands.filter(c=>[c?.trigger,...(Array.isArray(c?.aliases)?c.aliases:[])].some(v=>reserved.has(normalize(v))));
+  return d.commands.filter(c=>managedMode()&&managedIds.has(c?.id)||[c?.trigger,...(Array.isArray(c?.aliases)?c.aliases:[])].some(v=>reserved.has(normalize(v))));
  }
  const presetPolicies=[["steady","Visszafogott · 1 pont / 2 perc",1,30,120],["community","Közösségi · 2 pont / perc",2,100,60],["occasional","Ritkább · 5 pont / 5 perc",5,100,300]];
  let pendingPreset=null,managedState=null,privateState=null;
@@ -26,14 +28,23 @@
   let msg="A mentett kiadást a közös bot kiadási ellenőrzése vizsgálja; kérj friss állapotot az áttekintésen.";
   if(m?.available&&!isDirty&&m.draftRevision===rev){
    if(issue.includes("loyalty_not_ready")||issue.includes("loyalty_enabled"))msg="A mentett pontszerzési szabály központi bothoz még nem használható: a szolgáltatási kapu zárva.";
-   else if(issue.includes("viewer_rewards_enabled"))msg="A mentett nézői jutalomparancs központi botnál nem támogatott; a kiadás aktiválása blokkolva.";
+   else if(issue.includes("viewer_rewards_enabled"))msg="A mentett nézői jutalomparancs nem aktiválható: ellenőrizd a sémakaput és a lefoglalt parancsazonosítókat.";
    else if(m.eligibilityCode==="ready"||m.eligibilityCode==="already_active")msg="A teljes mentett kiadást a szerver helyileg támogatottnak jelölte. Az aktiválás és a valódi Twitch-esemény külön feltétel.";
    else if(m.eligibilityCode==="unsupported_draft")msg="A teljes mentett kiadás más vagy további beállítása nem támogatott. Nézd meg a kiadási ellenőrzést.";
   }else if(isDirty)msg="Mentetlen helyi piszkozat: nincs hozzá igazolt központi kompatibilitási állapot.";
   localRows.push(["Közös bot",msg]);
   for(const [title,detail] of localRows){const row=make("div","","bot-card");row.append(make("strong",title),make("p",detail,"note"));box.append(row);}
-  box.append(make("p","Közös bot: a pontszerzés és a {{points.balance}} (a hitelesített küldő saját egyenlege) külön szolgáltatási kapuhoz és aktív kiadáshoz kötött. A közös botnál site-onként UTC-naponta legfeljebb 500 pontszerzési kísérlet nyugtázható (az elutasítottak is számíthatnak); ez nem garantált díjazás. Pontköltés és !pont / !jutalmak / !bevált / !bevalt nézői jutalomparancs közös botnál nem támogatott. A saját bot nézői parancsai nyilvános válaszban jelenhetnek meg.","note"));
-  const collision=rewardCollision(d);if(d.viewerRewards?.enabled===true&&collision.length)box.append(make("p","Ütköző, rögzített !pont / !jutalmak / !bevalt / !bevált parancs vagy alias. A nézői parancs nem menthető így.","warn"));
+  box.append(make("p","Közös bot: a pontszerzés és a {{points.balance}} (a hitelesített küldő saját egyenlege) külön szolgáltatási kapuhoz és aktív kiadáshoz kötött. A közös botnál site-onként UTC-naponta legfeljebb 500 pontszerzési kísérlet nyugtázható (az elutasítottak is számíthatnak); ez nem garantált díjazás. Általános költséges parancs közös botnál nem támogatott. A rögzített !pont / !jutalmak / !bevált / !bevalt külön engedélyezett nézői funkció; az igényeket a kezelő kézzel teljesíti vagy visszatéríti. A válasz nyilvános lehet.","note"));
+  const p=privateState?.managedViewerRewards,a=p?.storedActivation,flag=v=>v===true?"engedélyezve":"letiltva";
+  if(p){
+   const row=make("div","","bot-card");row.append(make("strong","Közös bot · nézői jutalomparancsok"),
+    make("p",p.ready===true?"A szerver jutalmi sémája és futtatási kapuja kész; nem élő Twitch-állapotjelentés.":"A szerver jutalmi funkciója még nem elérhető.","note"),
+    make("p","Helyi piszkozat: "+flag(d.viewerRewards?.enabled===true)+"."),
+    make("p",int(rev,1,2147483647)?"Mentett "+rev+". piszkozat: "+flag(privateState.draft?.viewerRewards?.enabled===true)+".":"Még nincs mentett piszkozat."),
+    make("p",p.releaseKnown===true&&a===null?"Nincs tárolt közös bot-kiadás.":p.releaseKnown===true&&a&&int(a.activationVersion,1,2147483647)&&int(a.draftRevision,1,2147483647)&&typeof a.enabled==="boolean"&&typeof a.paused==="boolean"?"Tárolt "+a.activationVersion+". kiadás, "+a.draftRevision+". piszkozat · "+flag(a.enabled)+(a.paused?" · szüneteltetve.":"."):"A tárolt kiadás nem ellenőrizhető; töltsd újra az állapotot."))
+   ;box.append(row);
+  }
+  const collision=rewardCollision(d);if(d.viewerRewards?.enabled===true&&collision.length)box.append(make("p","Ütköző, rögzített !pont / !jutalmak / !bevalt / !bevált parancs, alias vagy belső azonosító. A nézői parancs nem menthető így.","warn"));
  }
  function renderSample(){
   const output=byId("loyaltySampleResult");if(!output)return;
@@ -58,7 +69,7 @@
    if(!validPolicy(l))throw Error("A haladó JSON pontszabálya érvénytelen; javítsd a szerkesztőben.");
    byId("loyaltyPolicyFields").disabled=!ready;
    byId("loyaltyEnabled").checked=l.enabled===true;byId("loyaltyAward").value=l.award;byId("loyaltyCap").value=l.dailyCap;byId("loyaltyInterval").value=l.minIntervalSeconds;
-   byId("viewerRewardEnabled").checked=d.viewerRewards?.enabled===true;byId("viewerRewardEnabled").disabled=!l.enabled;
+   byId("viewerRewardEnabled").checked=d.viewerRewards?.enabled===true;byId("viewerRewardEnabled").disabled=!l.enabled||managedMode()&&d.viewerRewards?.enabled!==true&&privateState?.managedViewerRewards?.ready!==true;
    capability(d);renderSample();
   }catch(e){byId("loyaltyPolicyFields").disabled=true;byId("loyaltyCapability").replaceChildren();statusText(e.message);}
  }
@@ -71,7 +82,9 @@
  function changeLoyalty(){
   if(!ready||byId("save").disabled){renderLoyalty();return;}
   try{const d=draft(),l=readControls(),rewards=l.enabled&&byId("viewerRewardEnabled").checked;
+   if(rewards&&d.viewerRewards?.enabled!==true&&managedMode()&&privateState?.managedViewerRewards?.ready!==true)throw Error("A közös bot nézői jutalmi funkciója még nem elérhető.");
    if(rewards&&rewardCollision(d).length)throw Error("Ütközés: a !pont, !jutalmak, !bevalt és !bevált rögzített parancsok nem írhatók felül. A piszkozat változatlan.");
+   if(managedMode()&&rewards!==(d.viewerRewards?.enabled===true)&&!confirm(rewards?"Engedélyezed a nézői jutalomparancsokat a helyi piszkozatban? Későbbi aktiválás után valódi virtuális pontigények keletkezhetnek.":"Letiltod a nézői jutalomparancsokat a helyi piszkozatban? A tárolt kiadás változatlan.")){renderLoyalty();return;}
    d.loyalty=l;d.viewerRewards={enabled:rewards};
    setDraft(d);statusText("A pontszabály módosítva a piszkozatban.");notice("Pontszabály módosítva a piszkozatban. Mentés és külön aktiválás szükséges.");
   }catch(e){renderLoyalty();statusText(e.message);notice(e.message);}
@@ -100,6 +113,12 @@
   run("overlay-test",{confirm:true,kind:byId("overlayTestKind").value,...(text?{text}:{}),...(amount!==""?{amount:Number(amount)}:{})},()=>notice("Tesztjelzés létrejött; OBS visszajelzése külön ellenőrzendő."));};
  for(const id of ["loyaltyEnabled","loyaltyAward","loyaltyCap","loyaltyInterval","viewerRewardEnabled"])byId(id).addEventListener("change",changeLoyalty);
  byId("draft").addEventListener("change",()=>{invalidatePreset();renderLoyalty();});byId("draft").addEventListener("chatbot-draft-changed",()=>{invalidatePreset();renderLoyalty();});byId("draft").addEventListener("input",()=>{invalidatePreset();try{capability(draft());}catch{};});
- document.addEventListener("managed-command-state",e=>{managedState=e.detail;try{capability(draft());}catch{}});
- document.addEventListener("chatbot-status",e=>{ready=true;privateState=e.detail;overlayReady=Boolean(e.detail.overlay?.enabled&&e.detail.overlay.expires_at_ms>Date.now());byId("overlaySettingsLoad").disabled=false;byId("overlaySettingsFields").disabled=!overlayReady||!loadedSettings;byId("overlayDetailFields").disabled=!overlayReady;byId("loyaltyPolicyFields").disabled=false;renderLoyalty();});
+ const clearRelease=()=>{if(privateState?.managedViewerRewards)privateState.managedViewerRewards={...privateState.managedViewerRewards,releaseKnown:false,storedActivation:null};};
+ document.addEventListener("managed-command-state-changed",()=>{clearRelease();if(ready)renderLoyalty();});
+ document.addEventListener("managed-command-state",e=>{managedState=e.detail;const a=privateState?.managedViewerRewards?.storedActivation;if(a&&(a.activationVersion!==managedState?.activationVersion||a.draftRevision!==managedState?.activeRevision||a.paused!==managedState?.paused))clearRelease();if(ready)try{capability(draft());}catch{}});
+ const revoke=()=>{ready=false;privateState=null;managedState=null;overlayReady=false;loadedSettings=false;byId("loyaltyPolicyFields").disabled=true;byId("viewerRewardEnabled").checked=false;byId("viewerRewardEnabled").disabled=true;byId("loyaltyCapability").replaceChildren();};
+ document.addEventListener("chatbot-workspace-invalidated",revoke);
+ window.addEventListener("pagehide",()=>{suspended=true;revoke();});
+ window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+ document.addEventListener("chatbot-status",e=>{if(suspended)return;ready=true;privateState=e.detail;overlayReady=Boolean(e.detail.overlay?.enabled&&e.detail.overlay.expires_at_ms>Date.now());byId("overlaySettingsLoad").disabled=false;byId("overlaySettingsFields").disabled=!overlayReady||!loadedSettings;byId("overlayDetailFields").disabled=!overlayReady;byId("loyaltyPolicyFields").disabled=false;renderLoyalty();});
 })();

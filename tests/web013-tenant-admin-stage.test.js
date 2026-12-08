@@ -493,7 +493,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
  const {env,fetch,db}=await fixture(t),prefix='/api/integrations/twitch/';
  const flags=['SITE_TENANT_ADMIN_ENABLED','SITE_MEMBERSHIP_ENFORCEMENT','SITE_SCOPED_SETTINGS_ENABLED','TWITCH_TENANT_MANAGEMENT_READ_READY','TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY'];
  env.TWITCH_TENANT_MANAGEMENT_READ_READY='enabled';
- const reads=[['chat-actions','pinned',false],['chat-actions','shared-session',false],['audience','followers',true],['audience','subscribers',true],['content-library','videos',true],['content-library','clips',true],['discovery','channel-editors',false],['discovery','channel-emotes',false],['discovery','channel-badges',false],['discovery','user-emotes',true],['channel-policy','settings',false]];
+ const reads=[['chat-actions','pinned',false],['chat-actions','shared-session',false],['audience','followers',true],['audience','subscribers',true],['content-library','videos',true],['content-library','clips',true],['discovery','channel-editors',false],['discovery','channel-emotes',false],['discovery','channel-badges',false],['discovery','user-emotes',true],['channel-policy','settings',false],['community-insights','bits-leaderboard',false],['community-insights','custom-power-ups',false],['community-insights','charity',false],['community-insights','charity-donations',true],['community-insights','hype-train',false]];
  const check=(route,kind,method='GET',suffix='',override={},preview=false)=>tenantAdministrationAllowed({...env,...override},'site-a',prefix+route,method,preview,new URLSearchParams('kind='+kind+suffix));
  assert.match(await(await fetch(a,'/admin/twitch','alice')).text(),/data-twitch-extra-read-ready="disabled"/);
  for(const [route,kind] of reads)assert.equal(check(route,kind),false);
@@ -514,7 +514,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
  for(const [route,kind] of [['discovery','live-directory'],['discovery','public-media'],['moderation-extra','moderated-channels'],['account-tools','blocked-users'],['guest-star','get-session'],['developer-analytics','games'],['chat-actions','delete-message']]){
   assert.equal(check(route,kind),false);assert.equal((await fetch(a,prefix+route+'?kind='+kind,'alice')).status,403);
  }
- for(const scope of ['moderator:read:chat_messages','channel:read:editors','user:read:emotes']){
+ for(const scope of ['moderator:read:chat_messages','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train']){
   assert.equal(tenantTwitchOAuthScopesAllowed(env,'site-a',[scope],true),false);
   const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,'site-a',[scope],true),true);
@@ -525,13 +525,13 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
  }
  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);`);
  Object.assign(env,{TWITCH_CLIENT_ID:'fixture-client',TWITCH_CLIENT_SECRET:'fixture-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-encryption-key'});
- const scopes=['moderator:read:chat_messages','moderator:read:followers','channel:read:subscriptions','channel:read:editors','user:read:emotes'];
+ const scopes=['moderator:read:chat_messages','moderator:read:followers','channel:read:subscriptions','channel:read:editors','user:read:emotes','bits:read','channel:read:charity','channel:read:hype_train'];
  const now=new Date().toISOString(),expiry=new Date(Date.now()+3600_000).toISOString();
  for(const [site,user,id] of [['site-a','alice','501'],['site-b','bob','502'],['site-default','first','500']]){
   const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
   db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(site==='site-default'?[...scopes,'analytics:read:games']:scopes),expiry,now);
  }
- const original=globalThis.fetch;let calls=[],revoke=false;
+ const original=globalThis.fetch;let calls=[],revoke=false,communityMode="ready",campaignReads=0;
  globalThis.fetch=async (target,init={})=>{
   const url=new URL(String(target)),token=init.headers.Authorization,id=token.slice('Bearer token-'.length);assert.ok(['500','501','502'].includes(id));calls.push({url,token,method:init.method});
   assert.equal(url.origin,'https://api.twitch.tv');assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(token,'Bearer token-'+id);
@@ -549,6 +549,13 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   if(url.pathname==='/helix/channels/editors')return Response.json({data:[{user_id:'900',user_name:'Editor '+id,created_at:now}]});
   if(url.pathname==='/helix/chat/emotes'||url.pathname==='/helix/chat/emotes/user')return Response.json({data:[{id:'sameemote',name:'Emote'+id,format:['static'],theme_mode:['dark'],scale:['1.0'],emote_type:'subscriptions',emote_set_id:'100',owner_id:id}]});
   if(url.pathname==='/helix/chat/badges')return Response.json({data:[{set_id:'samebadge',versions:[{id:'1',title:'Badge '+id,image_url_2x:'https://static-cdn.jtvnw.net/badges/v1/sample/2'}]}]});
+  const amount={value:id==='501'?125:250,decimal_places:2,currency:'USD'};
+  if(url.pathname==='/helix/bits/leaderboard'){assert.deepEqual(Object.fromEntries(url.searchParams),{count:'20',period:'all'});return Response.json({data:[{user_id:'900',user_name:'Viewer '+id,user_login:'private_login',rank:1,score:amount.value}],date_range:{started_at:'',ended_at:''},total:1});}
+  if(url.pathname==='/helix/bits/custom_power_ups'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});if(communityMode==='provider403')return new Response('PRIVATE-PROVIDER-TOKEN',{status:403});return Response.json({data:[{broadcaster_id:id,id:'same-power',title:'Power '+id,prompt:'PRIVATE-PROMPT',bits:amount.value,image:null,default_image:{url_2x:'https://static-cdn.jtvnw.net/badges/v1/sample/2'},background_color:'#9146ff',is_enabled:true,is_user_input_required:true,max_per_stream_setting:{is_enabled:true,max_per_stream:8},max_per_user_per_stream_setting:{is_enabled:false,max_per_user_per_stream:0},global_cooldown_setting:{is_enabled:true,global_cooldown_seconds:120},is_paused:false,is_in_stock:true,redemptions_redeemed_current_stream:null,cooldown_expires_at:null}]});}
+  if(url.pathname==='/helix/charity/campaigns'){campaignReads++;assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});if(communityMode==='empty')return Response.json({data:[]});if(communityMode==='revoke')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+   return Response.json({data:[{id:communityMode==='drift'&&campaignReads>1?'changed-campaign':'same-campaign',broadcaster_id:communityMode==='foreign'?'999':id,charity_name:'Charity '+id,current_amount:amount,target_amount:{...amount,value:1000}}]});}
+  if(url.pathname==='/helix/charity/donations'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id,first:'20',...(url.searchParams.has('after')?{after:'opaque-'+id}:{})});return Response.json({data:[{id:'same-donation',campaign_id:communityMode==='foreignDonation'?'foreign-campaign':'same-campaign',user_id:'900',user_name:'PRIVATE-DONOR-'+id,user_login:'private_login',amount}],pagination:url.searchParams.has('after')?{}:{cursor:'opaque-'+id}});}
+  if(url.pathname==='/helix/hypetrain/status'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});return Response.json({data:[{current:{id:'same-train',broadcaster_user_id:id,level:2,total:500,progress:100,goal:200,started_at:now,expires_at:now,type:'regular',is_shared_train:false,top_contributions:[{user_id:'900',user_name:'PRIVATE-DONOR-'+id}]},all_time_high:{level:3,total:amount.value,achieved_at:now},shared_all_time_high:null}]});}
   throw Error('Unexpected mocked provider call '+url.pathname);
  };
  try{
@@ -556,10 +563,27 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
    const path=prefix+route+'?kind='+kind,before=calls.length;
    const A=await data(await fetch(a,path,'alice','GET',undefined,{'X-Site-ID':'site-b'}));
    const B=await data(await fetch(b,path,'bob'));
-   assert.equal(calls.length,before+2);assert.equal(calls[before].token,'Bearer token-501');assert.equal(calls[before+1].token,'Bearer token-502');
+   const hops=kind==='charity-donations'?3:1;assert.equal(calls.length,before+hops*2);assert.ok(calls.slice(before,before+hops).every(x=>x.token==='Bearer token-501'));assert.ok(calls.slice(before+hops).every(x=>x.token==='Bearer token-502'));
    assert.doesNotMatch(JSON.stringify(A),/token-|refresh-|502/);assert.doesNotMatch(JSON.stringify(B),/token-|refresh-|501/);
+   if(route==='community-insights'){
+     assert.doesNotMatch(JSON.stringify([A,B]),/PRIVATE-|private_login|same-donation|same-power|static-cdn/);
+     if(kind==='bits-leaderboard'){assert.equal(A.items[0].score,125);assert.equal(B.items[0].score,250);}
+     if(kind==='custom-power-ups'){assert.equal(A.items[0].bits,125);assert.equal(B.items[0].bits,250);}
+     if(kind==='charity'){assert.equal(A.items[0].currentAmount.value,125);assert.equal(B.items[0].currentAmount.value,250);}
+     if(kind==='charity-donations'){assert.deepEqual(A.items,[{amount:{value:125,decimalPlaces:2,currency:'USD'}}]);assert.equal(B.items[0].amount.value,250);}
+     if(kind==='hype-train'){assert.equal(A.items[0].allTimeHigh.total,125);assert.equal(B.items[0].allTimeHigh.total,250);}
+   }
    if(route==='channel-policy'){assert.equal(A.language,'hu');assert.equal(B.language,'en');assert.equal(A.brandedContent,false);assert.equal(B.brandedContent,true);}
   }
+  const donationPath=prefix+'community-insights?kind=charity-donations';
+  const page=await data(await fetch(a,donationPath+'&after=opaque-501','alice'));assert.equal(page.nextCursor,null);assert.equal(page.campaignId,'same-campaign');
+  for(const mode of ['foreign','foreignDonation','drift']){communityMode=mode;campaignReads=0;const r=await fetch(a,donationPath,'alice');assert.equal(r.status,502,mode);assert.doesNotMatch(await r.text(),/PRIVATE-|foreign-campaign|changed-campaign/);}
+  communityMode='empty';const emptyBefore=calls.length;assert.deepEqual(await data(await fetch(a,donationPath,'alice')),{items:[],nextCursor:null,campaignId:null});assert.equal(calls.length,emptyBefore+1);
+  communityMode='provider403';const rejected=await fetch(a,prefix+'community-insights?kind=custom-power-ups','alice');assert.equal(rejected.status,403);assert.doesNotMatch(await rejected.text(),/PRIVATE-PROVIDER/);
+  communityMode='ready';db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes.filter(s=>s!=='channel:read:charity')));const scopedBefore=calls.length;assert.equal((await fetch(a,donationPath,'alice')).status,403);assert.equal(calls.length,scopedBefore);
+  db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes));
+  communityMode='revoke';const revokeBefore=calls.length;assert.equal((await fetch(a,donationPath,'alice')).status,403);assert.equal(calls.length,revokeBefore+1);communityMode='ready';
+  db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
   const cursorPath=prefix+'audience?kind=followers&after=opaque-501';
   const before=calls.length;await data(await fetch(a,cursorPath,'alice'));assert.equal(calls.length,before+1);assert.equal(calls.at(-1).url.searchParams.get('after'),'opaque-501');
   db.prepare("UPDATE site_twitch_connections SET scopes_json=? WHERE site_id='site-a'").run(JSON.stringify(scopes.filter(s=>s!=='moderator:read:chat_messages')));

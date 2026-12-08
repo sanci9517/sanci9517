@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
+import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind, readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES } from "../src/core/twitch-discovery.ts";
 
 const originalFetch = globalThis.fetch;
 const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
@@ -491,4 +491,25 @@ test("public user batch mixes exact logins and IDs, excludes private fields and 
   await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"users",ids:"99,100"}}),/INVALID_RESPONSE/);
   globalThis.fetch=async()=>Response.json({data:[row,row]});
   await assert.rejects(readTwitchPublicCatalog({...input,filters:{resource:"users",ids:"71",logins:"example"}}),/INVALID_RESPONSE/);
+});
+
+
+test("secondary community insight exact scoped read and donation campaign continuity, with per-hop fence", async t=>{
+  assert.deepEqual(TWITCH_COMMUNITY_INSIGHTS_SCOPES,{"bits-leaderboard":"bits:read","custom-power-ups":"bits:read",charity:"channel:read:charity","charity-donations":"channel:read:charity","hype-train":"channel:read:hype_train"});
+  for(const kind of Object.keys(TWITCH_COMMUNITY_INSIGHTS_SCOPES)){assert.deepEqual(normalizeTwitchCommunityInsightQuery(kind,undefined),{kind});assert.equal(!!normalizeTwitchCommunityInsightQuery(kind,"after +/="),kind==="charity-donations");}
+  for(const bad of ["__proto__","constructor","streams","charity-donations "])assert.equal(normalizeTwitchCommunityInsightQuery(bad,undefined),null);
+  for(const bad of ["","\x00","x".repeat(4097),null])assert.equal(normalizeTwitchCommunityInsightQuery("charity-donations",bad),null);
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  let calls=[],fences=0,mode="ready",campaigns=0;
+  globalThis.fetch=async (target,options)=>{
+    const u=new URL(String(target));calls.push(u.pathname);assert.equal(options.method,"GET");assert.equal(options.headers.Authorization,"Bearer private-token");assert.equal(fences,calls.length);
+    assert.equal(u.searchParams.get("broadcaster_id"),"12345");
+    if(u.pathname.endsWith("/campaigns")){campaigns++;return Response.json({data:mode==="empty"?[]:[{id:mode==="changed"&&campaigns===2?"new-c":"c-1",broadcaster_id:"12345",charity_name:"Charity",current_amount:money,target_amount:money}]});}
+    assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:"12345",first:"20",after:"old +/="});const d={id:"d-1",campaign_id:mode==="foreign"?"c-2":"c-1",user_id:"999",user_name:"DONOR_PRIVATE",amount:money};return Response.json({data:mode==="duplicate"?[d,d]:[d],pagination:{cursor:mode==="repeated"?"old +/=":"new +/="}});
+  };
+  const get=()=>readTwitchCommunityInsight({...input,kind:"charity-donations",cursor:"old +/=",beforeProviderRead:async()=>{fences++;}});
+  assert.deepEqual(await get(),{items:[{amount:mappedMoney}],nextCursor:"new +/=",campaignId:"c-1"});
+  assert.deepEqual(calls,["/helix/charity/campaigns","/helix/charity/donations","/helix/charity/campaigns"]);
+  for(const selected of ["changed","foreign","duplicate","repeated"]){mode=selected;calls=[];fences=0;campaigns=0;await assert.rejects(get(),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});}
+  mode="empty";calls=[];fences=0;campaigns=0;assert.deepEqual(await get(),{items:[],nextCursor:null,campaignId:null});assert.deepEqual(calls,["/helix/charity/campaigns"]);
 });

@@ -6,7 +6,7 @@
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=6">
-  <script defer src="/assets/admin-tenant-twitch.js?v=11"></script>
+  <script defer src="/assets/admin-tenant-twitch.js?v=12"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
@@ -160,6 +160,12 @@
     <div class="tool-panel"><div class="tool-head"><h3>Csatorna emote-jai</h3><button type="button" id="channel-emotes-refresh">Lekérés</button></div><p class="note">A saját csatorna emote-jainak neve és típusa.</p><p id="channel-emotes-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="channel-emotes-items" class="item-list"></div></div>
     <div class="tool-panel"><div class="tool-head"><h3>Csatorna jelvényei</h3><button type="button" id="channel-badges-refresh">Lekérés</button></div><p class="note">A saját csatorna jelvényeinek elérhető változatai.</p><p id="channel-badges-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="channel-badges-items" class="item-list"></div></div>
     <div class="tool-panel"><div class="tool-head"><h3>Saját fiók elérhető emote-jai</h3><button type="button" id="user-emotes-refresh">Lekérés</button></div><p class="note">A csatlakoztatott Twitch-fiók elérhető emote-jai.</p><p id="user-emotes-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="user-emotes-items" class="item-list"></div><button type="button" id="user-emotes-next" disabled>Következő oldal</button></div>
+    <h3>Közösségi támogatások és Twitch-események</h3><p class="note">A saját csatorna Twitch-adatainak egyszeri lekérése, nem pénzügyi elszámolás. Az elérhetőség a csatorna jogosultságától és az aktív kampánytól függ. Nem indít adományt, Bits-vásárlást vagy más műveletet.</p>
+    <div class="tool-panel"><div class="tool-head"><h3>Bits ranglista</h3><button type="button" id="bits-leaderboard-refresh">Lekérés</button></div><p class="note">Legfeljebb 20 helyezett, összesített időszak; nem bevételi kimutatás.</p><p id="bits-leaderboard-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="bits-leaderboard-items" class="item-list"></div></div>
+    <div class="tool-panel"><div class="tool-head"><h3>Egyéni Power-upok</h3><button type="button" id="custom-power-ups-refresh">Lekérés</button></div><p class="note">A saját Twitch Partner/Affiliate csatorna Bits-alapú Power-up beállításai és állapota.</p><p id="custom-power-ups-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="custom-power-ups-items" class="item-list"></div></div>
+    <div class="tool-panel"><div class="tool-head"><h3>Aktív jótékonysági kampány</h3><button type="button" id="charity-refresh">Lekérés</button></div><p class="note">Csak a Twitch Charity eszközben jelenleg futó kampány adatai, befejezés után a Twitch nem ad vissza adatot.</p><p id="charity-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="charity-items" class="item-list"></div></div>
+    <div class="tool-panel"><div class="tool-head"><h3>Jótékonysági adományok</h3><button type="button" id="charity-donations-refresh">Lekérés</button></div><p class="note">Az aktív saját kampány adományösszegei, személyes név és adományozói azonosító nélkül; oldalanként 20 elem.</p><p id="charity-donations-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="charity-donations-items" class="item-list"></div><button type="button" id="charity-donations-next" disabled>Következő oldal</button></div>
+    <div class="tool-panel"><div class="tool-head"><h3>Hype Train állapot</h3><button type="button" id="hype-train-refresh">Lekérés</button></div><p class="note">Az aktuális szint és előrehaladás, valamint a Twitch összesített rekordjai; nincs név szerinti hozzájárulási lista.</p><p id="hype-train-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="hype-train-items" class="item-list"></div></div>
   </section>
   <noscript>A Twitch-adatok lekéréséhez JavaScript szükséges.</noscript>
 </main>

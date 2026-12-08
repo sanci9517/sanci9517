@@ -24,7 +24,7 @@ const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["use
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
 const policy={enabled:true,award:5,dailyCap:10,minIntervalSeconds:30};
-async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={},second=false,flows=[],viewerRewards=false,viewerSchema=false,viewerGate=false}={}){
+async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={},second=false,flows=[],viewerRewards=false,viewerSchema=false,viewerGate=false,costCandidate=false,costMarker=false}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -51,7 +51,9 @@ async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command
   sqlite.prepare("INSERT INTO site_domains VALUES(?,?,?,?)").run("other.test","site-other","verified",new Date(baseTime).toISOString());
   env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-default","other.test":"site-other"});
   for(const sql of migrations.slice(0,schema?migrations.length:-1))sqlite.exec(sql);
-  if(viewerSchema){for(const name of ["0059_twitch_managed_chatbot_timers","0068_twitch_managed_global_send_budget","0069_twitch_managed_operator_same_epoch_refresh","0070_twitch_managed_viewer_rewards"])sqlite.exec(migration(name));}
+  if(viewerSchema||costCandidate){for(const name of ["0059_twitch_managed_chatbot_timers","0068_twitch_managed_global_send_budget","0069_twitch_managed_operator_same_epoch_refresh","0070_twitch_managed_viewer_rewards"])sqlite.exec(migration(name));}
+  if(costCandidate)sqlite.exec(migration("0071_twitch_managed_cost_command_escrow"));
+  const serialize=(...args)=>{const json=serializeManagedCommandConfig(...args);return costMarker?JSON.stringify({...JSON.parse(json),managedCostCommandsV1:{enabled:true}}):json;};
   const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),baseTime);
   assert.equal(initial.code,"prepared");const r=initial.row;
   sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
@@ -64,7 +66,7 @@ async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command
   const compiled=compileDraft({...emptyDraft,loyalty,flows,viewerRewards:{enabled:viewerRewards},commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-default",channelId:"100",botUserId:"200"},1);
   assert.equal(compiled.ok,true);
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-default",JSON.stringify(compiled.draft),baseTime);
-  if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,compiled.draft.flows.map(flow=>{const graph=compileManagedKeywordGraph(flow,{...compiled.commands,loyaltyEnabled:compiled.draft.loyalty.enabled});assert.ok(graph);return graph;}),null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null,viewerRewards),activatedAt,activatedAt);
+  if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,serialize(compiled.commands,compiled.draft.flows.map(flow=>{const graph=compileManagedKeywordGraph(flow,{...compiled.commands,loyaltyEnabled:compiled.draft.loyalty.enabled});assert.ok(graph);return graph;}),null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null,viewerRewards),activatedAt,activatedAt);
   const registration=(await readCurrentManagedRegistration(DB,"site-default")).record;
   if(second){
    Object.assign(env,{SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
@@ -80,7 +82,7 @@ async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command
   const compiled=compileDraft({...emptyDraft,loyalty:{...policy,award:7,dailyCap:14},flows,viewerRewards:{enabled:viewerRewards},commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-other",channelId:"101",botUserId:"200"},1);
   assert.equal(compiled.ok,true);
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-other",JSON.stringify(compiled.draft),baseTime);
-  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-other",otherAttempt,"sub-2","connection-b","101",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,compiled.draft.flows.map(flow=>{const graph=compileManagedKeywordGraph(flow,{...compiled.commands,loyaltyEnabled:compiled.draft.loyalty.enabled});assert.ok(graph);return graph;}),null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null,viewerRewards),activatedAt,activatedAt);
+  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-other",otherAttempt,"sub-2","connection-b","101",generation,"1","200","client",callback,serialize(compiled.commands,compiled.draft.flows.map(flow=>{const graph=compileManagedKeywordGraph(flow,{...compiled.commands,loyaltyEnabled:compiled.draft.loyalty.enabled});assert.ok(graph);return graph;}),null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null,viewerRewards),activatedAt,activatedAt);
   }
   return {sqlite,env,registration,reads,writes};
 }
@@ -449,4 +451,93 @@ test("managed viewer fixed shortcuts list only local public catalog and caller b
  // Keep the accepted fixture strictly beyond 15 s, not at a millisecond-sensitive boundary.
  const b=await deliver(f,{text:"!pont",messageId:"balance",deliveryId:"balance",when:now+17000});assert.equal(b.code,"reserved");await b.dispatch();
  assert.match(postCalls(calls)[1].body.message,/25\./);assert.equal(rewardRows(f).length,0);
+});
+
+// REVIEW ONLY: the candidate has no runtime admission flag. Manually seed an
+// exact hypothetical future activation to test the SQL primitive in isolation.
+const costHoldRows=f=>f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_cost_holds ORDER BY site_id,receipt_nonce").all();
+function costAdjust(f,site,user,delta,key,at=now){
+ const balance=f.sqlite.prepare("SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=?").get(site,user)?.balance??0;
+ f.sqlite.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch',?,?,'adjust',?,?,?,'test-admin','fixture')").run(site,user,key,delta,balance+delta,at);
+}
+function costReceipt(f,site,n,user="300",at=now){
+ const a=f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(site),nonce=(site===SITE?"a":"b")+n.toString(16).padStart(63,"0");
+ f.sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_receipts(site_id,channel_user_id,message_id,delivery_id,attempt_id,activation_version,draft_revision,nonce,user_id,command_id,state,occurred_at_ms,reserved_at_ms,lease_until_ms,expires_at_ms,finalized_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,'reserved',?,?,?,?,NULL)")
+  .run(site,a.channel_user_id,"cost-message-"+n,"cost-delivery-"+n,a.attempt_id,a.activation_version,a.draft_revision,nonce,user,"greet",at,at,at+30000,at+172800000);
+ return nonce;
+}
+const claimCost=(f,site,nonce)=>f.sqlite.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE site_id=? AND nonce=? AND state='reserved'").run(site,nonce);
+const finishCost=(f,site,nonce,state,at=now+1000)=>f.sqlite.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state=?,finalized_at_ms=? WHERE site_id=? AND nonce=? AND state='sending'").run(state,at,site,nonce);
+const costBalance=(f,site,user="300")=>f.sqlite.prepare("SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=?").get(site,user)?.balance??0;
+
+test("0071 cost escrow candidate holds at exact sending claim; confirmed sent settles once; colliding tenant/viewer IDs stay isolated",async t=>{
+ const f=await setup(t,{command:{pointsCost:30},second:true,costCandidate:true,costMarker:true});
+ costAdjust(f,SITE,"300",60,"initial-a");costAdjust(f,"site-other","300",50,"initial-b");
+ const a=costReceipt(f,SITE,1),b=costReceipt(f,"site-other",1);
+ assert.equal(claimCost(f,SITE,a).changes,1);assert.equal(claimCost(f,"site-other",b).changes,1);
+ assert.deepEqual(costHoldRows(f).map(x=>[x.site_id,x.user_id,x.cost,x.state]),[[SITE,"300",30,"held"],["site-other","300",30,"held"]]);
+ assert.equal(costBalance(f,SITE),60);assert.equal(costBalance(f,"site-other"),50);
+ assert.throws(()=>costAdjust(f,SITE,"300",-31,"overspend-a"),/managed_cost_unavailable/);
+ assert.throws(()=>costAdjust(f,"site-other","300",-21,"overspend-b"),/managed_cost_unavailable/);
+ costAdjust(f,"site-other","300",-20,"available-b");
+ assert.equal(finishCost(f,SITE,a,"sent").changes,1);
+ assert.equal(finishCost(f,SITE,a,"sent").changes,0);
+ assert.equal(costBalance(f,SITE),30);assert.equal(costBalance(f,"site-other"),30);
+ assert.equal(finishCost(f,"site-other",b,"dropped").changes,1);assert.equal(costBalance(f,"site-other"),30);
+ assert.equal(ledger(f).filter(x=>x.kind==="spend").length,1);
+ assert.deepEqual(costHoldRows(f).map(x=>x.state),["settled","released"]);
+ assert.throws(()=>f.sqlite.prepare("UPDATE twitch_managed_chatbot_cost_holds SET state='released' WHERE site_id=?").run(SITE),/managed_cost_hold_transition_invalid/);
+ assert.throws(()=>f.sqlite.prepare("DELETE FROM twitch_managed_chatbot_cost_holds WHERE site_id=?").run(SITE),/managed_cost_hold_immutable/);
+ assert.throws(()=>f.sqlite.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms) VALUES(?,'twitch','300','spend:managedcmd:fake','spend',-1,29,?)").run(SITE,now+1000),/managed_cost_settlement_invalid/);
+ assert.throws(()=>f.sqlite.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,reversal_of) VALUES(?,'twitch','300','refund:fake','refund',30,60,?,?)").run(SITE,now+1001,"spend:managedcmd:"+a),/managed_cost_settlement_invalid/);
+ // Unrelated private message source beginning with the same word is untouched.
+ f.sqlite.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms) VALUES(?,'twitch','300','spend:managedcmd-private','spend',-1,29,?)").run(SITE,now+1001);
+});
+
+test("0071 cost escrow candidate preserves cap headroom, releases only definite no-send, and retains uncertainty/crash across receipt expiry",async t=>{
+ const f=await setup(t,{command:{pointsCost:10},costCandidate:true,costMarker:true});costAdjust(f,SITE,"300",999990,"initial");
+ const a=costReceipt(f,SITE,1);assert.equal(claimCost(f,SITE,a).changes,1);
+ costAdjust(f,SITE,"300",10,"earn-to-cap");
+ assert.equal(finishCost(f,SITE,a,"rate_limited").changes,1);assert.equal(costBalance(f,SITE),1000000);
+ // 429 global throttle must expire before another claim.
+ const b=costReceipt(f,SITE,2,"300",now+62000),c=costReceipt(f,SITE,3,"300",now+62000);
+ assert.equal(claimCost(f,SITE,b).changes,1);assert.equal(claimCost(f,SITE,c).changes,1);
+ assert.equal(finishCost(f,SITE,b,"uncertain",now+63000).changes,1);
+ assert.equal(f.sqlite.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=?").run(SITE,now+172862000).changes,3);
+ assert.deepEqual(costHoldRows(f).map(x=>x.state),["released","review_required","review_required"]);
+ assert.equal(costBalance(f,SITE),1000000);assert.equal(ledger(f).filter(x=>x.kind==="spend"||x.kind==="refund").length,0);
+ assert.throws(()=>costAdjust(f,SITE,"300",-999981,"spend-held"),/managed_cost_unavailable/);
+ costAdjust(f,SITE,"300",-999980,"spend-available");
+ assert.equal(costBalance(f,SITE),20);
+});
+
+test("0071 cost escrow candidate fails closed without opt-in, with insufficient funds and revoked tenant connection; signed paid commands remain blocked",async t=>{
+ const f=await setup(t,{command:{pointsCost:10},costCandidate:true,second:true});noProvider(t);
+ costAdjust(f,SITE,"300",100,"initial-a");costAdjust(f,"site-other","300",5,"initial-b");
+ const a=costReceipt(f,SITE,1);
+ assert.throws(()=>claimCost(f,SITE,a),/managed_cost_receipt_invalid/);assert.equal(costHoldRows(f).length,0);
+ const paid=await deliver(f,{text:"!hello PRIVATE_VIEWER_ARGUMENT",messageId:"signed-paid",deliveryId:"signed-delivery"});
+ assert.notEqual(paid.code,"reserved");assert.equal(costBalance(f,SITE)>=100,true);
+ // Test fixture only: add the future marker while preserving original lineage.
+ f.sqlite.prepare("UPDATE twitch_managed_chatbot_command_activations SET activation_version=activation_version+1,compiled_commands_json=json_set(compiled_commands_json,'$.managedCostCommandsV1.enabled',json('true')),activated_at_ms=?,updated_at_ms=?").run(now,now);
+ const b=costReceipt(f,"site-other",2,"300",now+1000);
+ assert.throws(()=>claimCost(f,"site-other",b),/managed_cost_hold_invalid/);
+ const c=costReceipt(f,SITE,3,"300",now+1000);
+ f.sqlite.prepare("UPDATE site_twitch_connections SET status='revoked' WHERE site_id=?").run(SITE);
+ assert.throws(()=>claimCost(f,SITE,c),/managed_cost_receipt_invalid/);
+ assert.equal(costHoldRows(f).length,0);assert.equal(ledger(f).filter(x=>x.kind==="spend").length,0);
+ assert.doesNotMatch(JSON.stringify(ledger(f)),/PRIVATE_VIEWER_ARGUMENT|operator_access|tenant_access/);
+});
+
+test("0071 cost escrow candidate bounds unresolved per-viewer holds separately in each tenant; cancel releases a slot",async t=>{
+ const f=await setup(t,{command:{pointsCost:1},costCandidate:true,costMarker:true,second:true});
+ costAdjust(f,SITE,"300",100,"initial-a");costAdjust(f,"site-other","300",100,"initial-b");
+ const ids=[];
+ for(let n=1;n<=4;n++){const a=costReceipt(f,SITE,n);ids.push(a);assert.equal(claimCost(f,SITE,a).changes,1);}
+ const fifth=costReceipt(f,SITE,5);
+ assert.throws(()=>claimCost(f,SITE,fifth),/managed_cost_hold_invalid/);
+ const independent=costReceipt(f,"site-other",1);assert.equal(claimCost(f,"site-other",independent).changes,1);
+ assert.equal(finishCost(f,SITE,ids[0],"cancelled").changes,1);assert.equal(claimCost(f,SITE,fifth).changes,1);
+ assert.equal(costHoldRows(f).filter(x=>x.site_id===SITE&&x.state==="held").length,4);
+ assert.equal(costBalance(f,SITE),100);assert.equal(costBalance(f,"site-other"),100);
 });

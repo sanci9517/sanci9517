@@ -36,6 +36,7 @@ const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boole
  ["/api/integrations/twitch/channel-policy",new Map([["settings",false]])],
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
+ ["/api/integrations/twitch/community-insights",new Map([["bits-leaderboard",false],["custom-power-ups",false],["charity",false],["charity-donations",true],["hype-train",false]])],
  ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
 ]);
 function twitchExtraReadQueryAllowed(path:string,query:URLSearchParams|undefined):boolean{

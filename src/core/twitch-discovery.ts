@@ -357,6 +357,52 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   return { items, nextCursor };
 }
 
+/** Narrow owner-channel insight surface for secondary creators. The broad
+ * legacy discovery dispatcher remains separate; no target or filter override. */
+export const TWITCH_COMMUNITY_INSIGHTS_SCOPES=Object.freeze({
+  "bits-leaderboard":"bits:read",
+  "custom-power-ups":"bits:read",
+  charity:"channel:read:charity",
+  "charity-donations":"channel:read:charity",
+  "hype-train":"channel:read:hype_train"
+} as const);
+export type TwitchCommunityInsightKind=keyof typeof TWITCH_COMMUNITY_INSIGHTS_SCOPES;
+export function normalizeTwitchCommunityInsightQuery(kind:unknown,after:unknown):{kind:TwitchCommunityInsightKind;cursor?:string}|null{
+  if(typeof kind!=="string"||!Object.hasOwn(TWITCH_COMMUNITY_INSIGHTS_SCOPES,kind))return null;
+  if(after!==undefined&&(kind!=="charity-donations"||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
+  return {kind:kind as TwitchCommunityInsightKind,...(typeof after==="string"?{cursor:after}:{})};
+}
+export async function readTwitchCommunityInsight(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;kind:TwitchCommunityInsightKind;cursor?:string}):Promise<TwitchDiscoveryResult&{campaignId?:string|null}>{
+  const selected=normalizeTwitchCommunityInsightQuery(input.kind,input.cursor);
+  if(!selected)return invalidRequest();
+  const context={clientId:input.clientId,accessToken:input.accessToken,broadcasterId:input.broadcasterId,beforeProviderRead:input.beforeProviderRead};
+  if(selected.kind==="charity-donations"){
+    // Donation rows have no broadcaster_id. Bind the page to the independently
+    // verified own active campaign, and never project donor identity or ID.
+    const campaign=await readTwitchDiscovery({...context,kind:"charity"});
+    if(!campaign.items.length)return {items:[],nextCursor:null,campaignId:null};
+    const campaignId=id(campaign.items[0].id,OPAQUE_ID);
+    const donations=await readTwitchDiscovery({...context,kind:selected.kind,cursor:selected.cursor});
+    if(donations.items.some(row=>row.campaignId!==campaignId)||new Set(donations.items.map(row=>row.id)).size!==donations.items.length||
+      donations.nextCursor!==null&&donations.nextCursor===selected.cursor)return invalidResponse();
+    // A changed active campaign during the donation read is not a continuous
+    // page. Re-read only the own campaign before releasing any amounts.
+    const finalCampaign=await readTwitchDiscovery({...context,kind:"charity"});
+    if(finalCampaign.items.length!==1||finalCampaign.items[0].id!==campaignId)return invalidResponse();
+    return {items:donations.items.map(({amount})=>({amount})),nextCursor:donations.nextCursor,campaignId};
+  }
+  if(selected.kind==="bits-leaderboard"){
+    const rows=await readTwitchDiscovery({...context,kind:selected.kind,leaderboard:{period:"all",count:"20"}});
+    return {...rows,items:rows.items.map(({rank,score,name})=>({rank,score,name}))};
+  }
+  const result=await readTwitchDiscovery({...context,kind:selected.kind});
+  if(selected.kind==="charity")return {...result,items:result.items.map(({name,currentAmount,targetAmount})=>({name,currentAmount,targetAmount}))};
+  if(selected.kind==="custom-power-ups")return {...result,items:result.items.map(({title,bits,enabled,paused,inStock,userInputRequired,maxPerStream,maxPerUserPerStream,cooldownSeconds,redeemedCurrentStream,cooldownExpiresAt})=>({title,bits,enabled,paused,inStock,userInputRequired,maxPerStream,maxPerUserPerStream,cooldownSeconds,redeemedCurrentStream,cooldownExpiresAt}))};
+  // Existing Hype Train adapter verifies own broadcaster during active status
+  // and projects no shared-participant or contributor identities.
+  return result;
+}
+
 // Advanced public Get Streams discovery. Existing exact target and own-stream
 // reads above intentionally retain their narrower contracts.
 export type TwitchLiveDirectoryFilters = {

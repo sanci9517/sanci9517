@@ -303,6 +303,11 @@ EXACT_TESTS['INT-011'] += ['tests/chatbot-managed-rewards.test.js','tests/browse
 EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-tenant-automation-ui.test.mjs']
 EXACT_SOURCES['INT-011'] += ['scripts/pending/0070_twitch_managed_viewer_rewards.sql','src/core/twitch-managed-bot-viewer-rewards-capability.ts','src/core/twitch-managed-bot-viewer-rewards.ts']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-loyalty.test.mjs']
+# 2026-12-08 fifth tranche: verified 0070 manually applied, 0071 escrow primitive
+# strictly review-only, explicit viewer opt-in and own community insight reads.
+EXACT_SOURCES['INT-011'] += ['scripts/pending/0071_twitch_managed_cost_command_escrow.sql','scripts/d1/manual-migrations.json','scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs','wrangler.jsonc']
+EXACT_TESTS['INT-011'] += ['tests/browser/chatbot-managed-tenant-viewer-rewards-ui.test.mjs','tests/web013-live-activation-contract.test.js']
+
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
