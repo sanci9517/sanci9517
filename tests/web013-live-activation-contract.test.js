@@ -45,7 +45,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0070");
+  assert.equal(latestManualMigration, "0073");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_READ_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY,"enabled");
@@ -63,8 +63,13 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.equal(config.vars.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY,"enabled");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY,"enabled");
   const viewerName="0070_twitch_managed_viewer_rewards.sql",viewerPath="scripts/pending/"+viewerName;
-  assert.deepEqual(manual.at(-1),{name:viewerName,path:viewerPath,sha256:createHash("sha256").update(read("../"+viewerPath)).digest("hex")});
+  assert.deepEqual(manual.find(e=>e.name===viewerName),{name:viewerName,path:viewerPath,sha256:createHash("sha256").update(read("../"+viewerPath)).digest("hex")});
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(viewerName));
+  const historyName="0073_editor_component_revision_history.sql",historyPath="scripts/pending/"+historyName;
+  assert.deepEqual(manual.at(-1),{name:historyName,path:historyPath,sha256:createHash("sha256").update(read("../"+historyPath)).digest("hex")});
+  assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===historyName));
+  assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(historyName));
+
   const costName="0071_twitch_managed_cost_command_escrow.sql",costPath="scripts/pending/"+costName;
   assert.deepEqual(JSON.parse(read("../scripts/d1/review-only-candidates.json")).find(e=>e.name===costName),{name:costName,path:costPath,sha256:createHash("sha256").update(read("../"+costPath)).digest("hex")});
   assert.ok(!manual.some(e=>e.name===costName));

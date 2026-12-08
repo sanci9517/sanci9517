@@ -1,0 +1,751 @@
+{
+  "commit": "dbb6ff636f660cb954ecec1c25947b960b7ea476",
+  "total_sources": 100,
+  "matched": 100,
+  "failed": [],
+  "guarded": [
+    {
+      "path": "public/admin-media.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-chatbot.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-home.html",
+      "status": 410
+    },
+    {
+      "path": "public/admin-tenant-twitch.html",
+      "status": 410
+    }
+  ],
+  "shell_status": 200,
+  "shell_keys": true,
+  "health": 200,
+  "anonymous": [
+    [
+      "/api/admin/media",
+      401
+    ],
+    [
+      "/api/admin/editor/preferences",
+      401
+    ],
+    [
+      "/api/admin/editor/components",
+      401
+    ],
+    [
+      "/api/admin/editor/templates",
+      401
+    ],
+    [
+      "/api/admin/pages",
+      401
+    ]
+  ],
+  "sources": [
+    {
+      "path": "public/assets/admin-forms.js",
+      "status": 200,
+      "expected": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+      "actual": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-media-integrity.js",
+      "status": 200,
+      "expected": "c2033b8ff7b51ba8c114a098635ccfc5f12edfb8413867408f60974598dce8c4",
+      "actual": "c2033b8ff7b51ba8c114a098635ccfc5f12edfb8413867408f60974598dce8c4",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-media.js",
+      "status": 200,
+      "expected": "da740caf7e3fe7aaa1c7baa96250d9fd14f2c13733c852ff12d1f2b2daa52e2d",
+      "actual": "da740caf7e3fe7aaa1c7baa96250d9fd14f2c13733c852ff12d1f2b2daa52e2d",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-tenant-chatbot.css",
+      "status": 200,
+      "expected": "5e5222dc4019d861e0b11e84749325c8229c1227072538469bfac2f8b26114f3",
+      "actual": "5e5222dc4019d861e0b11e84749325c8229c1227072538469bfac2f8b26114f3",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-tenant-chatbot.js",
+      "status": 200,
+      "expected": "5b20047a9ee52a5ab57b8c0ee88d270f14810125f076c259acbed30777ff2796",
+      "actual": "5b20047a9ee52a5ab57b8c0ee88d270f14810125f076c259acbed30777ff2796",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-tenant-home.js",
+      "status": 200,
+      "expected": "00b4e1ce49e690caaf5703633d627bd84a76d4d3840194a295b2d7505178c500",
+      "actual": "00b4e1ce49e690caaf5703633d627bd84a76d4d3840194a295b2d7505178c500",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-tenant-twitch.css",
+      "status": 200,
+      "expected": "fbb21d51f1b94c98904da1a4600d8cb4d9910a9b65a4a3db7d717af75eaca719",
+      "actual": "fbb21d51f1b94c98904da1a4600d8cb4d9910a9b65a4a3db7d717af75eaca719",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/admin-tenant-twitch.js",
+      "status": 200,
+      "expected": "a17a9a358b2520eb73e645633921fca60c63f9eac33c96448c6be5c261b2361b",
+      "actual": "a17a9a358b2520eb73e645633921fca60c63f9eac33c96448c6be5c261b2361b",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/page-renderer.js",
+      "status": 200,
+      "expected": "fbbb6bc86faad3f66f5fdc767d90509abd56e659e02eb9673fb5a3b6b2930625",
+      "actual": "fbbb6bc86faad3f66f5fdc767d90509abd56e659e02eb9673fb5a3b6b2930625",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/sanci-home-next.js",
+      "status": 200,
+      "expected": "522217a0c2416c39e72e1830bbb67ea6c762d13392c2f4cd97b6a4c8a65c98cd",
+      "actual": "522217a0c2416c39e72e1830bbb67ea6c762d13392c2f4cd97b6a4c8a65c98cd",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/sanci-native-polish.js",
+      "status": 200,
+      "expected": "c504bdb105202c145ad1f5e76ed4086cc5a1dba1b06d0cf59abbbedb37b54c32",
+      "actual": "c504bdb105202c145ad1f5e76ed4086cc5a1dba1b06d0cf59abbbedb37b54c32",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/sanci-schedule-spotlight.js",
+      "status": 200,
+      "expected": "fdf2febdf61d0daa45d4acee9f2c29e4bb56e01abcd5d916b747280c7e9919fd",
+      "actual": "fdf2febdf61d0daa45d4acee9f2c29e4bb56e01abcd5d916b747280c7e9919fd",
+      "pass_": true
+    },
+    {
+      "path": "public/assets/sanci-watch.js",
+      "status": 200,
+      "expected": "291f6a1802e3633aa8b37f230a2a4e80f9bed9decd9d19ec4cc6813c83bc8151",
+      "actual": "291f6a1802e3633aa8b37f230a2a4e80f9bed9decd9d19ec4cc6813c83bc8151",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/app.js",
+      "status": 200,
+      "expected": "9cca9f77dcd95529d6f81d2b94ce7cfdc5c46f5ec2e03ebcdf5b8e8db6ca3ba9",
+      "actual": "9cca9f77dcd95529d6f81d2b94ce7cfdc5c46f5ec2e03ebcdf5b8e8db6ca3ba9",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/command-palette.css",
+      "status": 200,
+      "expected": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+      "actual": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/authored-content.js",
+      "status": 200,
+      "expected": "8726051c0140d0e716b9677bbcb3de1502a59116b947edb770bb82ae509e348e",
+      "actual": "8726051c0140d0e716b9677bbcb3de1502a59116b947edb770bb82ae509e348e",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/authored-live-content.js",
+      "status": 200,
+      "expected": "5d56410e15113cfa6cf28dabef72f77a6ef28c31169b4f09787a58cd38cb08f2",
+      "actual": "5d56410e15113cfa6cf28dabef72f77a6ef28c31169b4f09787a58cd38cb08f2",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/background-asset.js",
+      "status": 200,
+      "expected": "1d212cb6b6c9042af50af94a921e7e2e9ccdabb8ee17668bb32e5bbabfdeec8f",
+      "actual": "1d212cb6b6c9042af50af94a921e7e2e9ccdabb8ee17668bb32e5bbabfdeec8f",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/canvas-alignment-account.js",
+      "status": 200,
+      "expected": "433c1041da2d050dc0464b7a8dfe3b510a58a3f12cc26f28b4badb76b172f595",
+      "actual": "433c1041da2d050dc0464b7a8dfe3b510a58a3f12cc26f28b4badb76b172f595",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/canvas-engine.js",
+      "status": 200,
+      "expected": "72bd32ae0252fc0cb71626d90d45ca91ead0c44a6e52fdbb6a56166b8062400f",
+      "actual": "72bd32ae0252fc0cb71626d90d45ca91ead0c44a6e52fdbb6a56166b8062400f",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/capability-matrix.js",
+      "status": 200,
+      "expected": "7bda784ce76023fcd6809a5946842e3b970a043303e4322c51cf13f4abf3cfea",
+      "actual": "7bda784ce76023fcd6809a5946842e3b970a043303e4322c51cf13f4abf3cfea",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/commands.js",
+      "status": 200,
+      "expected": "ab4864676068153c336a70d1d0a356357cabecbaf2a4ddad03edbfee4fe77711",
+      "actual": "ab4864676068153c336a70d1d0a356357cabecbaf2a4ddad03edbfee4fe77711",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.d.ts",
+      "status": 200,
+      "expected": "4b4cedec8a259ac57a85ef84960921c2ab6e740c71c67abdc59531b274fd0af8",
+      "actual": "4b4cedec8a259ac57a85ef84960921c2ab6e740c71c67abdc59531b274fd0af8",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/component-instances.js",
+      "status": 200,
+      "expected": "e8a90acacaed3deee0c47374ae12e0adb9c1d3f4af13c880901d832ae9761aea",
+      "actual": "e8a90acacaed3deee0c47374ae12e0adb9c1d3f4af13c880901d832ae9761aea",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/content-profiles.js",
+      "status": 200,
+      "expected": "c4bd87ace6bb945f1aad4a12140a35345664d916260134db2c7827e7eaf9ceae",
+      "actual": "c4bd87ace6bb945f1aad4a12140a35345664d916260134db2c7827e7eaf9ceae",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/design-audit.js",
+      "status": 200,
+      "expected": "e7a89b6b12428ec4aae81674ad9db36fafc3b5797ae0838021cde575ac0d30c0",
+      "actual": "e7a89b6b12428ec4aae81674ad9db36fafc3b5797ae0838021cde575ac0d30c0",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/design-system/block-catalog.js",
+      "status": 200,
+      "expected": "32cf79d836d10c0bc4c09ea3f5a018eaf7edb7907ddc5c663474a45283eff6a1",
+      "actual": "32cf79d836d10c0bc4c09ea3f5a018eaf7edb7907ddc5c663474a45283eff6a1",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/design-system/template-catalog.js",
+      "status": 200,
+      "expected": "1c64135d37cc8a6b4adcd978fa828abaa43fbaf44829637ced5654b2020d1311",
+      "actual": "1c64135d37cc8a6b4adcd978fa828abaa43fbaf44829637ced5654b2020d1311",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/editor-blocks.js",
+      "status": 200,
+      "expected": "fff82e1f35c273fa1af5d2c5883e173fc1832c0a76d24d0fee27ef773c603bc9",
+      "actual": "fff82e1f35c273fa1af5d2c5883e173fc1832c0a76d24d0fee27ef773c603bc9",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/editor-templates.js",
+      "status": 200,
+      "expected": "242000e531a2dc9724262dc0e7578bccad9215846fd98c0dc9c86d99bf5da95f",
+      "actual": "242000e531a2dc9724262dc0e7578bccad9215846fd98c0dc9c86d99bf5da95f",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/element-content.js",
+      "status": 200,
+      "expected": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+      "actual": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/element-insertion.js",
+      "status": 200,
+      "expected": "0a66f2e29bd459c388cfc237a3e067f0542dce1b4bed5d2079d4e2be34ec4728",
+      "actual": "0a66f2e29bd459c388cfc237a3e067f0542dce1b4bed5d2079d4e2be34ec4728",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/inspector-style-contract.js",
+      "status": 200,
+      "expected": "9571cdc157292d72b2e4250aa3e8e68a8806a443d68d70eb8182f99cded8e4bd",
+      "actual": "9571cdc157292d72b2e4250aa3e8e68a8806a443d68d70eb8182f99cded8e4bd",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/layer-drop.js",
+      "status": 200,
+      "expected": "621438397a8ab7784d38ca6f22c6a4aaa60ea3090b8669cfbe76a2f2861434eb",
+      "actual": "621438397a8ab7784d38ca6f22c6a4aaa60ea3090b8669cfbe76a2f2861434eb",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/layer-selection.js",
+      "status": 200,
+      "expected": "2b97ee8c5d74a6d0e4d20725994d8eff4004f690496984ebc5b1e134510669e2",
+      "actual": "2b97ee8c5d74a6d0e4d20725994d8eff4004f690496984ebc5b1e134510669e2",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/layout-presets.js",
+      "status": 200,
+      "expected": "78a85712ea3a13330ad00ef6c08fdd63b598ac0f67e0933bfff7730d2dceaf16",
+      "actual": "78a85712ea3a13330ad00ef6c08fdd63b598ac0f67e0933bfff7730d2dceaf16",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/legacy-media-source.js",
+      "status": 200,
+      "expected": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+      "actual": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/local-draft-recovery.js",
+      "status": 200,
+      "expected": "7e9cc5130a8e1e14d730a6c5bc34c60b0de9d4b6b6a75ea0a4a0a0c0cd6dd09d",
+      "actual": "7e9cc5130a8e1e14d730a6c5bc34c60b0de9d4b6b6a75ea0a4a0a0c0cd6dd09d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/media-reference-replacement.js",
+      "status": 200,
+      "expected": "a320f326181834cd5c9b1c6f56da304026f71167dbc92d474fd430d3dcee19b8",
+      "actual": "a320f326181834cd5c9b1c6f56da304026f71167dbc92d474fd430d3dcee19b8",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-batch.js",
+      "status": 200,
+      "expected": "ce13cbd8012c66bc8534632a429373ac62f5b505539dad78dfbeb87f2c183393",
+      "actual": "ce13cbd8012c66bc8534632a429373ac62f5b505539dad78dfbeb87f2c183393",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/motion-style.js",
+      "status": 200,
+      "expected": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+      "actual": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/node-clipboard.js",
+      "status": 200,
+      "expected": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+      "actual": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/page-interactions.js",
+      "status": 200,
+      "expected": "ab949ec82de237eaeebe1ad958b439e4c46cbb9019c710c774ce10e136bd9689",
+      "actual": "ab949ec82de237eaeebe1ad958b439e4c46cbb9019c710c774ce10e136bd9689",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/page-lifecycle-token.js",
+      "status": 200,
+      "expected": "957b0a7168bf1c62e5e489ac47122ed4eda21686e34252ddd93cc49487b5f44e",
+      "actual": "957b0a7168bf1c62e5e489ac47122ed4eda21686e34252ddd93cc49487b5f44e",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/page-text-replace.js",
+      "status": 200,
+      "expected": "80fe55fd05c6edeaf4f3d606a53f790912b613422a32ad813166c808002cbc9d",
+      "actual": "80fe55fd05c6edeaf4f3d606a53f790912b613422a32ad813166c808002cbc9d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/property-registry.js",
+      "status": 200,
+      "expected": "2412775a02a388d54d5a877ee237cf274154894d5d9f19fe8a8cd0fa235fc416",
+      "actual": "2412775a02a388d54d5a877ee237cf274154894d5d9f19fe8a8cd0fa235fc416",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/property-values.js",
+      "status": 200,
+      "expected": "f353e70c4a7609db2b18d845cb59634af5757a9ab4f48f3b409a2e54123986af",
+      "actual": "f353e70c4a7609db2b18d845cb59634af5757a9ab4f48f3b409a2e54123986af",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/publication-recovery.js",
+      "status": 200,
+      "expected": "34c0f68076d8e2b149be2e8267815cc9226493a1fd7bb4a00ce93ff8c5572f4d",
+      "actual": "34c0f68076d8e2b149be2e8267815cc9226493a1fd7bb4a00ce93ff8c5572f4d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-engine.js",
+      "status": 200,
+      "expected": "bc5ad4d6c7e96484589729c83532b353941ff820d8fdb74fb98c54c7bb973919",
+      "actual": "bc5ad4d6c7e96484589729c83532b353941ff820d8fdb74fb98c54c7bb973919",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-import.js",
+      "status": 200,
+      "expected": "1d35962b1438ff12bbe98271ffae040ac4b1ee4c959beda7f2fc2585bbad6fa9",
+      "actual": "1d35962b1438ff12bbe98271ffae040ac4b1ee4c959beda7f2fc2585bbad6fa9",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-links.js",
+      "status": 200,
+      "expected": "57272592c880642e04019cda1be1ca4bb8a30859b96d3bc6ae663b4b33dfe397",
+      "actual": "57272592c880642e04019cda1be1ca4bb8a30859b96d3bc6ae663b4b33dfe397",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-paste.js",
+      "status": 200,
+      "expected": "81e6ed0b523dca55bba2bc04991cc768972809e1089535144a5c68f4a6c669b1",
+      "actual": "81e6ed0b523dca55bba2bc04991cc768972809e1089535144a5c68f4a6c669b1",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/richtext-table-operations.js",
+      "status": 200,
+      "expected": "b9c527185d752b03c46a37345b313ab02ba1698fe9693683a277b8b3bed88f8c",
+      "actual": "b9c527185d752b03c46a37345b313ab02ba1698fe9693683a277b8b3bed88f8c",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/sanci-native-templates.js",
+      "status": 200,
+      "expected": "e0681cc6aa382dec50b4d62513eac4b08082c92939101424e58f08409cfbfc39",
+      "actual": "e0681cc6aa382dec50b4d62513eac4b08082c92939101424e58f08409cfbfc39",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/sanci-site-shell.js",
+      "status": 200,
+      "expected": "d21af8c209704d54139ab733d5e8a9ab9e1f7051bc6dea56e191196050b7fb82",
+      "actual": "d21af8c209704d54139ab733d5e8a9ab9e1f7051bc6dea56e191196050b7fb82",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/schedule-preview.js",
+      "status": 200,
+      "expected": "4b232c93bb8f877368f672ed104eefded164adfe457657ae9652e10a1762ca4d",
+      "actual": "4b232c93bb8f877368f672ed104eefded164adfe457657ae9652e10a1762ca4d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/schema.js",
+      "status": 200,
+      "expected": "f18b5aff564d79591824fe6ca65be87d2f51f3fb83d7948fc8f7927a42ff35a4",
+      "actual": "f18b5aff564d79591824fe6ca65be87d2f51f3fb83d7948fc8f7927a42ff35a4",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/shared-motion-timeline.js",
+      "status": 200,
+      "expected": "cae42b78abc13d7f7fc39e57f9c518c316c7022e822ed8e16b8737176474fcd4",
+      "actual": "cae42b78abc13d7f7fc39e57f9c518c316c7022e822ed8e16b8737176474fcd4",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/state-styles.js",
+      "status": 200,
+      "expected": "6230f73e896f28fce6e9cbb01d8a89c51ec25ab85f9c088a39dcbe93c965a178",
+      "actual": "6230f73e896f28fce6e9cbb01d8a89c51ec25ab85f9c088a39dcbe93c965a178",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/state.js",
+      "status": 200,
+      "expected": "b6be67775ef32437eeb7c7a9834039ac668eea08e551dbe4d4f43064788d2f71",
+      "actual": "b6be67775ef32437eeb7c7a9834039ac668eea08e551dbe4d4f43064788d2f71",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/stretched-link.js",
+      "status": 200,
+      "expected": "d8623ddc4d4e0937681d1810d9693a4c63a813db930643d6f0a5d591fc3bfe53",
+      "actual": "d8623ddc4d4e0937681d1810d9693a4c63a813db930643d6f0a5d591fc3bfe53",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/style-snapshot.js",
+      "status": 200,
+      "expected": "65560f316ead39748c3101435c2538a34072361b1d760454d63db44de6da2a87",
+      "actual": "65560f316ead39748c3101435c2538a34072361b1d760454d63db44de6da2a87",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/validation.js",
+      "status": 200,
+      "expected": "8756720e0b94fd7c5b051a15ea69226a1a61be52e2dc13729fafed34b07e0a6f",
+      "actual": "8756720e0b94fd7c5b051a15ea69226a1a61be52e2dc13729fafed34b07e0a6f",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/core/visibility.js",
+      "status": 200,
+      "expected": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+      "actual": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/diagnostics.js",
+      "status": 200,
+      "expected": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+      "actual": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/editor-motion.css",
+      "status": 200,
+      "expected": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+      "actual": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/editor-refresh.css",
+      "status": 200,
+      "expected": "83fa8ca46a06dcf730b19b64f43da5dd24ca7ba667284e155e195b88b6c7d3f7",
+      "actual": "83fa8ca46a06dcf730b19b64f43da5dd24ca7ba667284e155e195b88b6c7d3f7",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/editor-templates.css",
+      "status": 200,
+      "expected": "4dd5c6bf3fec78d28ecfc43716ddb765aa43bd69873532c76dd7fc97fda9c16d",
+      "actual": "4dd5c6bf3fec78d28ecfc43716ddb765aa43bd69873532c76dd7fc97fda9c16d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/index.html",
+      "status": 200,
+      "expected": "7909f28d24f7d9fb20d547e05a9715c34945027070cb14688a6526c7d4d1e54c",
+      "actual": "7909f28d24f7d9fb20d547e05a9715c34945027070cb14688a6526c7d4d1e54c",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/motion-keyframes.css",
+      "status": 200,
+      "expected": "074f8e81d0a528edc0c1b7439b5bbfbc472bfd248d4aa9cc51389bc27c7c6aff",
+      "actual": "074f8e81d0a528edc0c1b7439b5bbfbc472bfd248d4aa9cc51389bc27c7c6aff",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/capability-contract.test.js",
+      "status": 200,
+      "expected": "e96bb01f2fc6aafd647bb5165a4a8865f99966a5104f9145f178eaff304b1d76",
+      "actual": "e96bb01f2fc6aafd647bb5165a4a8865f99966a5104f9145f178eaff304b1d76",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/component-library-ui.test.js",
+      "status": 200,
+      "expected": "05070b6d731e05cf03bddc58fe5f8f441132a926140cee420c73c44859854db2",
+      "actual": "05070b6d731e05cf03bddc58fe5f8f441132a926140cee420c73c44859854db2",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/core.test.js",
+      "status": 200,
+      "expected": "643597883a97cb46aab5e5b6e6f465a33092e8f3bb202019ff46720311fd0768",
+      "actual": "643597883a97cb46aab5e5b6e6f465a33092e8f3bb202019ff46720311fd0768",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/element-content.test.js",
+      "status": 200,
+      "expected": "b77337c21c4d0c62fc7d00f311f7786e9bc0e33e1e86f5d171568d8de00aeeb4",
+      "actual": "b77337c21c4d0c62fc7d00f311f7786e9bc0e33e1e86f5d171568d8de00aeeb4",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/inspector-richtext.test.js",
+      "status": 200,
+      "expected": "d8c98554047a42a36d0cfa442c5c2392d272101e22d29d1f4e5cfa080761f0b0",
+      "actual": "d8c98554047a42a36d0cfa442c5c2392d272101e22d29d1f4e5cfa080761f0b0",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/local-draft-recovery.test.js",
+      "status": 200,
+      "expected": "49cced09c04c3027a7f52365f64444cfffc046fac90da21853a173e58de29d2a",
+      "actual": "49cced09c04c3027a7f52365f64444cfffc046fac90da21853a173e58de29d2a",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/media-reference-replacement.test.js",
+      "status": 200,
+      "expected": "9b1987fcfb3ff380ca9bf92898d7ee742436fca75afda818949767120a74d181",
+      "actual": "9b1987fcfb3ff380ca9bf92898d7ee742436fca75afda818949767120a74d181",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/page-lifecycle-token.test.js",
+      "status": 200,
+      "expected": "178559d5472c5e59073a45ffe9194648129e8ce85c8eb950e7fb561cce4980f6",
+      "actual": "178559d5472c5e59073a45ffe9194648129e8ce85c8eb950e7fb561cce4980f6",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/richtext-tables.test.js",
+      "status": 200,
+      "expected": "d54c87328ff382d38c682691c6224fb15eef38687b4c6016d2f7ce591e36f378",
+      "actual": "d54c87328ff382d38c682691c6224fb15eef38687b4c6016d2f7ce591e36f378",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/tests/shared-motion-timeline.test.js",
+      "status": 200,
+      "expected": "50387c9bde04e743c748b769d4d481929c8117278a563fcf81bf08223fc7380c",
+      "actual": "50387c9bde04e743c748b769d4d481929c8117278a563fcf81bf08223fc7380c",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/accessibility-fields.js",
+      "status": 200,
+      "expected": "3f946c569e7ef78e5b932c893934c9cc46ec1766150c75d7b18eb8df55f91c71",
+      "actual": "3f946c569e7ef78e5b932c893934c9cc46ec1766150c75d7b18eb8df55f91c71",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/action-catalog.js",
+      "status": 200,
+      "expected": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+      "actual": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/action-icons.js",
+      "status": 200,
+      "expected": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+      "actual": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/canvas-pan.js",
+      "status": 200,
+      "expected": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+      "actual": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/card-content-inspector.js",
+      "status": 200,
+      "expected": "82888caffdd394ce08194498c42b1c96acad23b162ebd7574f3a787f93f21b38",
+      "actual": "82888caffdd394ce08194498c42b1c96acad23b162ebd7574f3a787f93f21b38",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/command-palette.js",
+      "status": 200,
+      "expected": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+      "actual": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/component-library.js",
+      "status": 200,
+      "expected": "839defd416d45ba0617bf6eac5d550f78f6b4aa7aae51a7e3e26f4c8330190d2",
+      "actual": "839defd416d45ba0617bf6eac5d550f78f6b4aa7aae51a7e3e26f4c8330190d2",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/design-audit.js",
+      "status": 200,
+      "expected": "489c5f926bb2bacaf5d8523fac89eab85a75522ae728d51b3a062e4081dc14b9",
+      "actual": "489c5f926bb2bacaf5d8523fac89eab85a75522ae728d51b3a062e4081dc14b9",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/element-content-controls.js",
+      "status": 200,
+      "expected": "d6cf7c18858e4bb240f6ec517741c6191a9b19a2f4f6b634851925b45a1c26c4",
+      "actual": "d6cf7c18858e4bb240f6ec517741c6191a9b19a2f4f6b634851925b45a1c26c4",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/forms-inspector.js",
+      "status": 200,
+      "expected": "9a173b167fce3b6a004a4acf85b45492aaaa2507b93aaec0d6d5f1efad311344",
+      "actual": "9a173b167fce3b6a004a4acf85b45492aaaa2507b93aaec0d6d5f1efad311344",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/geometry-presets.js",
+      "status": 200,
+      "expected": "1048615fdd96fee331755730f2f25c0fe344ed80f368fbc35e2597dab2169d08",
+      "actual": "1048615fdd96fee331755730f2f25c0fe344ed80f368fbc35e2597dab2169d08",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/legacy-media-inspector.js",
+      "status": 200,
+      "expected": "668a3b040bc3a1622f1524d4c4d89f0f1602937bc422b21e26ab2474c9704678",
+      "actual": "668a3b040bc3a1622f1524d4c4d89f0f1602937bc422b21e26ab2474c9704678",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/media-reference-replacement.js",
+      "status": 200,
+      "expected": "5cb94d4ce920031ce15a64bdf0f6f4cd7bd1afcc30cab3681419dd2cbbfc3097",
+      "actual": "5cb94d4ce920031ce15a64bdf0f6f4cd7bd1afcc30cab3681419dd2cbbfc3097",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/page-interaction-controls.js",
+      "status": 200,
+      "expected": "4bb6fb7482fce160354129a8f2b5d3a49e4b7554e2dbd97c716500f9ee05e3fe",
+      "actual": "4bb6fb7482fce160354129a8f2b5d3a49e4b7554e2dbd97c716500f9ee05e3fe",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/property-controls.js",
+      "status": 200,
+      "expected": "736a50b9eacff07c012baa2a5e3e5704527d05011f27638b265f19a022d2a35f",
+      "actual": "736a50b9eacff07c012baa2a5e3e5704527d05011f27638b265f19a022d2a35f",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/selection-breadcrumb.js",
+      "status": 200,
+      "expected": "f777b852621dae7b7f22eb402efde19ea133a51c4155a7f0f04c5c6c9d968034",
+      "actual": "f777b852621dae7b7f22eb402efde19ea133a51c4155a7f0f04c5c6c9d968034",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/shared-motion-timeline.js",
+      "status": 200,
+      "expected": "04d0a5bc0cd42b9b07f893aac07734a7b7b814ab1e6415f00bd48264dcbf90a4",
+      "actual": "04d0a5bc0cd42b9b07f893aac07734a7b7b814ab1e6415f00bd48264dcbf90a4",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/shell.js",
+      "status": 200,
+      "expected": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+      "actual": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/structured-inspector.js",
+      "status": 200,
+      "expected": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+      "actual": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+      "pass_": true
+    },
+    {
+      "path": "public/editor-v2/ui/workspace-appearance.js",
+      "status": 200,
+      "expected": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+      "actual": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+      "pass_": true
+    }
+  ]
+}

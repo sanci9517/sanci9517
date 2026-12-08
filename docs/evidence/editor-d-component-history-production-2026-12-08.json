@@ -1,0 +1,384 @@
+{
+  "runtime_commit": "dbb6ff636f660cb954ecec1c25947b960b7ea476",
+  "migration": "0073_editor_component_revision_history.sql",
+  "sha256": "1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7",
+  "preflight": [
+    {
+      "sql": "SELECT COUNT(*) AS n,MAX(id) AS max_id, SUM(CASE WHEN name='0034_editor_components_site_registry.sql' THEN 1 ELSE 0 END) AS base_marker,SUM(CASE WHEN name LIKE '0073_%' THEN 1 ELSE 0 END) AS conflicting_marker FROM d1_migrations",
+      "result": [
+        {
+          "rows": [
+            {
+              "n": 72,
+              "max_id": 72,
+              "base_marker": 1,
+              "conflicting_marker": 0
+            }
+          ],
+          "read": 72,
+          "written": 0,
+          "changes": 0,
+          "changed_db": false
+        }
+      ]
+    },
+    {
+      "sql": "SELECT COUNT(*) AS n,COUNT(site_id) AS scoped,SUM(revision) AS revisions,SUM(length(CAST(component_json AS BLOB))) AS bytes,SUM(length(name)) AS name_length,SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived FROM editor_components",
+      "result": [
+        {
+          "rows": [
+            {
+              "n": 21,
+              "scoped": 21,
+              "revisions": 21,
+              "bytes": 518147,
+              "name_length": 486,
+              "archived": 0
+            }
+          ],
+          "read": 21,
+          "written": 0,
+          "changes": 0,
+          "changed_db": false
+        }
+      ]
+    },
+    {
+      "sql": "SELECT COUNT(*) AS n FROM sqlite_master WHERE name='editor_component_revisions' OR name LIKE 'editor_component_history_%' OR name LIKE 'idx_editor_component_revisions_%'",
+      "result": [
+        {
+          "rows": [
+            {
+              "n": 0
+            }
+          ],
+          "read": 517,
+          "written": 0,
+          "changes": 0,
+          "changed_db": false
+        }
+      ]
+    },
+    {
+      "sql": "SELECT COUNT(*) AS n FROM sites",
+      "result": [
+        {
+          "rows": [
+            {
+              "n": 1
+            }
+          ],
+          "read": 1,
+          "written": 0,
+          "changes": 0,
+          "changed_db": false
+        }
+      ]
+    }
+  ],
+  "ddl": {
+    "applied": [
+      {
+        "i": 1,
+        "name": "CREATE TABLE IF NOT EXISTS editor_component_revisions (",
+        "success": true,
+        "changes": 0,
+        "rows_written": 3,
+        "rows_read": 1,
+        "changed_db": true,
+        "size": 9830400
+      },
+      {
+        "i": 2,
+        "name": "CREATE INDEX IF NOT EXISTS idx_editor_component_revisions_component",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 2,
+        "changed_db": true,
+        "size": 9834496
+      },
+      {
+        "i": 3,
+        "name": "CREATE INDEX IF NOT EXISTS idx_editor_component_revisions_site_bytes",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 2,
+        "changed_db": true,
+        "size": 9838592
+      },
+      {
+        "i": 4,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_insert_guard",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9838592
+      },
+      {
+        "i": 5,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_no_update",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9838592
+      },
+      {
+        "i": 6,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_no_delete",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9838592
+      },
+      {
+        "i": 7,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_master_insert_guard",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9838592
+      },
+      {
+        "i": 8,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_capture_create",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": true,
+        "size": 9842688
+      },
+      {
+        "i": 9,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_capture_baseline",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9842688
+      },
+      {
+        "i": 10,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_capture_change",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9842688
+      },
+      {
+        "i": 11,
+        "name": "CREATE TRIGGER IF NOT EXISTS editor_component_history_master_no_delete",
+        "success": true,
+        "changes": 0,
+        "rows_written": 1,
+        "rows_read": 0,
+        "changed_db": false,
+        "size": 9842688
+      }
+    ],
+    "markerWritten": false
+  },
+  "pre_marker": {
+    "objects": 11,
+    "exactMatches": 11,
+    "diff": [],
+    "components": {
+      "n": 21,
+      "scoped": 21,
+      "revisions": 21,
+      "bytes": 518147,
+      "name_length": 486,
+      "archived": 0
+    },
+    "ledger": {
+      "history_rows": 0,
+      "ledger_rows": 72,
+      "conflicts": 0
+    },
+    "integrity": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "allReadOnly": true
+  },
+  "marker": [
+    {
+      "results": [],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.4485
+        },
+        "duration": 0.4485,
+        "changes": 1,
+        "last_row_id": 73,
+        "changed_db": true,
+        "size_after": 9842688,
+        "rows_read": 624,
+        "rows_written": 3,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "postflight": [
+    {
+      "sql": "SELECT id,name FROM d1_migrations WHERE name='0073_editor_component_revision_history.sql'",
+      "rows": [
+        {
+          "id": 73,
+          "name": "0073_editor_component_revision_history.sql"
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1384
+        },
+        "duration": 0.1384,
+        "changes": 0,
+        "last_row_id": 73,
+        "changed_db": false,
+        "size_after": 9842688,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "sql": "SELECT COUNT(*) AS n,COUNT(site_id) AS scoped,SUM(revision) AS revisions,SUM(length(CAST(component_json AS BLOB))) AS bytes,SUM(length(name)) AS name_length,SUM(CASE WHEN archived_at IS NOT NULL THEN 1 ELSE 0 END) AS archived FROM editor_components",
+      "rows": [
+        {
+          "n": 21,
+          "scoped": 21,
+          "revisions": 21,
+          "bytes": 518147,
+          "name_length": 486,
+          "archived": 0
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.812
+        },
+        "duration": 0.812,
+        "changes": 0,
+        "last_row_id": 73,
+        "changed_db": false,
+        "size_after": 9842688,
+        "rows_read": 21,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "sql": "SELECT (SELECT COUNT(*) FROM editor_component_revisions) AS history_rows,(SELECT COUNT(*) FROM d1_migrations) AS ledger_rows,(SELECT COUNT(*) FROM sqlite_master WHERE name='editor_component_revisions' OR name LIKE 'editor_component_history_%' OR name LIKE 'idx_editor_component_revisions_%') AS objects",
+      "rows": [
+        {
+          "history_rows": 0,
+          "ledger_rows": 73,
+          "objects": 11
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.3338
+        },
+        "duration": 0.3338,
+        "changes": 0,
+        "last_row_id": 73,
+        "changed_db": false,
+        "size_after": 9842688,
+        "rows_read": 602,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "sql": "PRAGMA quick_check",
+      "rows": [
+        {
+          "quick_check": "ok"
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 16.824
+        },
+        "duration": 16.824,
+        "changes": 0,
+        "last_row_id": 73,
+        "changed_db": false,
+        "size_after": 9842688,
+        "rows_read": 2348,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "sql": "PRAGMA foreign_key_check(editor_component_revisions)",
+      "rows": [],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1041
+        },
+        "duration": 0.1041,
+        "changes": 0,
+        "last_row_id": 73,
+        "changed_db": false,
+        "size_after": 9842688,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "account_usage": {
+    "rows_read": 91497,
+    "rows_written": 1529,
+    "account_storage_bytes": 14790656,
+    "invoice_level_billing": "UNVERIFIED"
+  },
+  "release": {
+    "build": "aabcf581-f881-4861-9744-9a1e2618d911",
+    "deployment": "a9ce3964-54e0-4c1a-a83b-2a3cad903221",
+    "version": "7b0c69a4-926b-4980-a74c-9315d0172607",
+    "percentage": 100
+  }
+}

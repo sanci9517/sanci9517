@@ -193,5 +193,10 @@
     "name": "0070_twitch_managed_viewer_rewards.sql",
     "path": "scripts/pending/0070_twitch_managed_viewer_rewards.sql",
     "sha256": "629bfa3ce1e627a8d390ec171435d0bcdff601afe271749239c1db83a614f804"
+  },
+  {
+    "name": "0073_editor_component_revision_history.sql",
+    "path": "scripts/pending/0073_editor_component_revision_history.sql",
+    "sha256": "1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"
   }
 ]
