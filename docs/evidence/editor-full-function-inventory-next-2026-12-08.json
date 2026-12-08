@@ -1,0 +1,2271 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-08",
+  "kind": "source-inventory-not-functional-acceptance",
+  "canonical_cursor": "77.44.7.D",
+  "status": "OPEN / NOT CERTIFIED",
+  "base_commit": "c9d2c29d5542e6caa0e0c7cbcbbeac12714bf58b",
+  "source_hashes": {
+    "public/editor-v2/core/schema.js": "fc2953ccf1326b0ed9a9611a23712d55b424bf34db1391da301a1012e6c865ac",
+    "public/editor-v2/core/capability-matrix.js": "f2dbf2219560c39edba4e43e20eb0d076757f8a7b04449e300d998d31404e91a",
+    "public/editor-v2/core/authored-content.js": "e0da576e1331c10b6bfc3e7d660618b21c4c60dba56759cdd38de2fcd220efbd",
+    "public/editor-v2/core/property-registry.js": "e4ec2b8f782ba4b1568fea9320b7da48e21b8870729c19df0bb9a5673ffe2a08",
+    "public/editor-v2/ui/forms-inspector.js": "9a2e775b79d31a49686d63d9c0966e47c0ae4eb033a5cb5b348097a6a9e92ed7",
+    "public/editor-v2/app.js": "9715e6288f22ea02845ccf812e04ba862e475d38d3421519fe637113ebdc9150",
+    "docs/evidence/feature-traceability.json": "9420440d34efe07b149dcc743d43ac54e353d7b405005f854493016dbd655408",
+    "public/editor-v2/core/authored-live-content.js": "cf91349d1012bdbd91985ba8459f989355c09cba601217d368115d27151ce250",
+    "public/editor-v2/core/domain-source.js": "9e4081f720aac7a456bb6ecf01d4b74196886bc84036d7a22dc65c2c053f386f",
+    "src/core/twitch-public-counters.ts": "42de82e05e58b9b15b29273f4e94fd4941505c092284099a4c87b03d7699afa6",
+    "src/routes/admin/twitch-public-counters.ts": "c3b36558a039e10036e2f4b462e8c4df09bfa4bc32020e574e63850eb27faae2",
+    "public/assets/admin-twitch-public-counters.js": "dbf27c794e446d4ac0bbf1b3ce6c593a33dd012158ee92268502c4114abdd7bc",
+    "src/core/twitch-public-counter-cron.ts": "f3c951869e7c45e1fdc70fabed40389e962ab78fe009895cc3272e1e35813921",
+    "src/core/forms-contract.ts": "de0bdf45608925ab184c2714806be16637a7ffa596c1b35dda6582493cb77114",
+    "public/editor-v2/core/page-interactions.js": "ab949ec82de237eaeebe1ad958b439e4c46cbb9019c710c774ce10e136bd9689",
+    "public/editor-v2/ui/page-interaction-controls.js": "a90f789c049a19c0c2d2699346f2596046839a66339522d691330c557a355d01",
+    "public/editor-v2/core/component-instances.js": "8adf0940ef295db2894c5cca7a234a266917280ae65a0efe053005d276da4dbc",
+    "src/routes/admin/editor-templates.ts": "71ae4ff2f1f37f4ed2b0210e100028502b5b2e9aa8244c699b8a9a269742fa98",
+    "public/editor-v2/core/carousel-rotation.js": "6d631554764ebff5c8310023b85363a5d72ff08a58ad546944138c7a0c851162",
+    "public/editor-v2/core/motion-keyframes.js": "640200dc8910e9445a9449969cbf50a3b8ade1f318301c2c4b3d2f40222054b4",
+    "public/editor-v2/ui/motion-keyframes.js": "2e0be84b9a892d5f05998f31abdc48f6b9d45692bb8a2c360235be14a8c25e54",
+    "public/editor-v2/core/canvas-engine.js": "324fee1f80b4ad7d5aca97b4d5b5d55336dec22790b0917c3cfbb1a12e150a8b",
+    "public/editor-v2/core/inspector-style-contract.js": "45c9ecfd9aaa42f05ca823179a9daaa5a98854ebe6b56397676fae2f91b89c0a",
+    "public/editor-v2/core/style-snapshot.js": "44a8a8b63f1e901d9ab4dd7b4bf06a1edb8eafd2500116a3482121bdb7c6571b",
+    "public/editor-v2/core/layout-presets.js": "7103506cd495f6579958e86455e3d84ec032cbaa0156631fa0b55c3ec08327f2",
+    "public/editor-v2/core/design-audit.js": "d46fbc1fcef5170a9713708969f0077ac08a2883c7d67c3e70ea6db9295a1565",
+    "src/core/editor-validation.ts": "2d8597cd3a0a0a361965e522bf6886fb6c145e123d185a965d931380879ca74b",
+    "public/editor-v2/ui/component-library.js": "684370529c0c20d65905e552e3a257a27df236ac6594446673ed4160f1bcc7a5",
+    "src/routes/admin/editor-components.ts": "ccfbf86941b8c1bc34c087be07410ad9360a6dbf83b8ba83c9a2b9d299384640",
+    "src/routes/admin/forms.ts": "92f404790d3324e9a7859972dbda3d65b7b34a79893545eefa1d03814debb693",
+    "src/core/media-reference-sql.js": "a8d8c9eee8f635c803c4fe37b500572b66b53cd9f97492c69708d9dc27c05339",
+    "src/core/media-retention-queries.js": "2be4e4cfac9e34d5b0a84831011efa139d030f787bd6772fd18a6e30c16e9cff",
+    "src/routes/admin/media.ts": "c0fd0dc474725cac6859b655e05361f6c39114284db62222fa932034f272e456",
+    "public/assets/admin-media.js": "2c2e708fee667d46ad0b760875f91a4e8a2a7442acc36bcb7d4962889c939392",
+    "public/assets/admin-media-retention-actions.js": "249bdf9033b6b7dba6f045a5ed2abd1c41c6060379380c583505f64cf4fdbd77",
+    "public/editor-v2/core/carousel-drag.js": "e09d9d50b02a6978986dc77aeed4d1d688303f5a45ec6a7c823404260c9974dc",
+    "public/editor-v2/core/element-content.js": "602c3edf0f166e50d68dc18d59a989e0c1940cd080901e2c00fc448a51e621ea",
+    "public/editor-v2/ui/structured-inspector.js": "d3d8b4ccbe1307be27dea2289b99dc5638780c062fee6e5018d5c580d918e677",
+    "public/editor-v2/ui/component-usage.js": "a8da71ed375c6c499c2b54e3d84f7307ef61c6c01026a1c1e2d5b8ac541e7138",
+    "src/core/component-usage.ts": "42bd15549ce1566b7f6d9cacf7f97c171abdff66185d30e1ec7ae0ef44ca86cc",
+    "public/editor-v2/core/richtext-table-operations.js": "7471413f26dc7a0fd42c53d3068144f3acd88ff443751aeacd4b6b7f38b880b0",
+    "public/editor-v2/core/shared-motion-timeline.js": "72a784722a8e7a5954c57e68376bd18395ca39b6f683d4dadd7192310eb795e9",
+    "public/editor-v2/ui/shared-motion-timeline.js": "8c73dd5a6d50a433fc70e9b817e33cf5aaa99c5d7b742887a1f786e57c79bf97",
+    "public/assets/page-renderer.js": "ad353df02e5df9f883aa4a76ad2196cd6302831116bbc06bd3908037d74fb143"
+  },
+  "summary": {
+    "node_types": 82,
+    "partial_node_types": 74,
+    "planned_node_types": 8,
+    "contextual_form_actions": 8,
+    "unimplemented_standalone_node_types": [],
+    "editor_feature_ids": 44,
+    "complete_lifecycle_certified": 0,
+    "responsive_style_fields": 116
+  },
+  "limitations": [
+    "Registry status is a source contract, not functional verification. The eight Form field/submit types remain blocked as standalone nodes by design; their contextual palette actions use a versioned Form service. The dependency-order, option/default and source-lock lifecycle has new source and local checks.",
+    "Public aggregate auto-refresh has source and local SQLite tests and separate explicit admin consent UI. Runtime readiness is absent/off. Account-level quotas, native cron CPU and durable actor-epoch readiness remain unproven; there has been no production provider consent or activation.",
+    "Same-site private data-only template transfer now supports validated V1 manifests; no unsupported legacy/raw-code/cross-tenant portability, public marketplace or rollback is claimed.",
+    "Form-success disclosure-open/carousel-select actions are implemented with typed same-page and accepted-submit guards. Generic state event semantics remain undefined.",
+    "D-01–D-07, E, F, full Editor and physical acceptance remain OPEN. The inventory is a verification aid, not a second roadmap.",
+    "Six new integrated scoped workflows are implemented and source-tested: 18 native style fields, Carousel auto-rotation, motion viewport replay/custom easing, exact component checkpoints and historical export, Form revision history and local restoration, library-aware media dependency protection. End-to-end and full ID acceptance are not inferred from source.",
+    "Seven additional scoped workflows are implemented and source-tested: 19 more native responsive style controls, Carousel drag/legacy rotation, exact mapped instance field merge and site-wide saved usage, batch Forms field operations, finite segmented motion, configurable Rich Text table/range merge. Previous hosted browser run failed 15 named cases; first observed failures addressed in this runtime. New exact-SHA Chromium gate is not assumed to pass."
+  ],
+  "nodes": [
+    {
+      "type": "root",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "document-root",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 55
+    },
+    {
+      "type": "section",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "filterEnabled",
+          "type": "boolean"
+        },
+        {
+          "key": "filterCategory",
+          "type": "text"
+        },
+        {
+          "key": "filterLabel",
+          "type": "text"
+        },
+        {
+          "key": "filterAllLabel",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "container",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "row",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "columns",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "flex",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "grid",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "filterEnabled",
+          "type": "boolean"
+        },
+        {
+          "key": "filterCategory",
+          "type": "text"
+        },
+        {
+          "key": "filterLabel",
+          "type": "text"
+        },
+        {
+          "key": "filterAllLabel",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "stack",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "group",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "slot",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "heading",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        },
+        {
+          "key": "level",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 102
+    },
+    {
+      "type": "text",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 102
+    },
+    {
+      "type": "richtext",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "link",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        },
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "glyph",
+          "type": "select"
+        },
+        {
+          "key": "linkStretched",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 103
+    },
+    {
+      "type": "button",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        },
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "glyph",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 103
+    },
+    {
+      "type": "image",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "src",
+          "type": "media-url"
+        },
+        {
+          "key": "assetId",
+          "type": "asset"
+        },
+        {
+          "key": "alt",
+          "type": "text"
+        },
+        {
+          "key": "decorative",
+          "type": "boolean"
+        },
+        {
+          "key": "caption",
+          "type": "textarea"
+        },
+        {
+          "key": "fit",
+          "type": "select"
+        },
+        {
+          "key": "ratio",
+          "type": "select"
+        },
+        {
+          "key": "focalX",
+          "type": "range"
+        },
+        {
+          "key": "focalY",
+          "type": "range"
+        },
+        {
+          "key": "loading",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "video",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "src",
+          "type": "media-url"
+        },
+        {
+          "key": "assetId",
+          "type": "asset"
+        },
+        {
+          "key": "poster",
+          "type": "media-url"
+        },
+        {
+          "key": "posterAssetId",
+          "type": "asset"
+        },
+        {
+          "key": "controls",
+          "type": "boolean"
+        },
+        {
+          "key": "muted",
+          "type": "boolean"
+        },
+        {
+          "key": "loop",
+          "type": "boolean"
+        },
+        {
+          "key": "autoplay",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "audio",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "src",
+          "type": "media-url"
+        },
+        {
+          "key": "assetId",
+          "type": "asset"
+        },
+        {
+          "key": "controls",
+          "type": "boolean"
+        },
+        {
+          "key": "loop",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "icon",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "icon",
+          "type": "select"
+        },
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "divider",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "spacer",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "card",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "list",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ordered",
+          "type": "boolean"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "table",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "caption",
+          "type": "text"
+        },
+        {
+          "key": "header",
+          "type": "boolean"
+        },
+        {
+          "key": "rowHeader",
+          "type": "boolean"
+        },
+        {
+          "key": "sortable",
+          "type": "boolean"
+        },
+        {
+          "key": "rows",
+          "type": "table"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "tabs",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "appearance",
+          "type": "select"
+        },
+        {
+          "key": "showPanelTitle",
+          "type": "boolean"
+        },
+        {
+          "key": "tabActivation",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "accordion",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "appearance",
+          "type": "select"
+        },
+        {
+          "key": "singleOpen",
+          "type": "boolean"
+        },
+        {
+          "key": "openFirst",
+          "type": "boolean"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "dropdown",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "appearance",
+          "type": "select"
+        },
+        {
+          "key": "singleOpen",
+          "type": "boolean"
+        },
+        {
+          "key": "openFirst",
+          "type": "boolean"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "breadcrumb",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "pagination",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "showPreviousNext",
+          "type": "boolean"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "search",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "placeholder",
+          "type": "text"
+        },
+        {
+          "key": "buttonText",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "countdown",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "modal",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "triggerText",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "closeText",
+          "type": "text"
+        },
+        {
+          "key": "linkText",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "navbar",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "menu",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "footer",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "sidebar",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "form",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "input",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "textarea",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "checkbox",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "radio",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "select",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "slider",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "file",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "submit",
+      "status": "PLANNED",
+      "canvas": false,
+      "inspector": "PLANNED",
+      "public": "PLANNED",
+      "authoring_path": "contextual-form-service-palette",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 0
+    },
+    {
+      "type": "gallery",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "columns",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "carousel",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "ariaLabel",
+          "type": "text"
+        },
+        {
+          "key": "ratio",
+          "type": "select"
+        },
+        {
+          "key": "slidePicker",
+          "type": "boolean"
+        },
+        {
+          "key": "pickerStyle",
+          "type": "select"
+        },
+        {
+          "key": "wrapNavigation",
+          "type": "boolean"
+        },
+        {
+          "key": "autoRotate",
+          "type": "boolean"
+        },
+        {
+          "key": "rotationSeconds",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "embed",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "iframe",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "embedProvider",
+          "type": "select"
+        },
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "playerRatio",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "code",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "code",
+          "type": "textarea"
+        },
+        {
+          "key": "wrap",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "social",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "live",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "channelLogin",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "showLink",
+          "type": "boolean"
+        },
+        {
+          "key": "showStreamTitle",
+          "type": "boolean"
+        },
+        {
+          "key": "showCategory",
+          "type": "boolean"
+        },
+        {
+          "key": "showStartTime",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "twitch",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "playerRatio",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "youtube",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "playerRatio",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "tiktok",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "newWindow",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "discord",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "newWindow",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "schedule",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "streamcount",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "channelLogin",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "showLink",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "followers",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model + explicit site-admin snapshot approval",
+      "content_fields": [
+        {
+          "key": "channelLogin",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "showLink",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "subs",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model + explicit site-admin snapshot approval",
+      "content_fields": [
+        {
+          "key": "channelLogin",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "showLink",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "vod",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "playerRatio",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "twitchfeed",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "feedKind",
+          "type": "select"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "limit",
+          "type": "select"
+        },
+        {
+          "key": "showThumbnail",
+          "type": "boolean"
+        },
+        {
+          "key": "showDate",
+          "type": "boolean"
+        },
+        {
+          "key": "showDuration",
+          "type": "boolean"
+        },
+        {
+          "key": "showViews",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "communitystate",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "programKind",
+          "type": "select"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "showCount",
+          "type": "boolean"
+        },
+        {
+          "key": "showDeadline",
+          "type": "boolean"
+        },
+        {
+          "key": "showRules",
+          "type": "boolean"
+        },
+        {
+          "key": "showWinner",
+          "type": "boolean"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "twitchchat",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "channel",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "support",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "columns",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "community",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "columns",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "gamecard",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "genre",
+          "type": "text"
+        },
+        {
+          "key": "platform",
+          "type": "text"
+        },
+        {
+          "key": "imageAssetId",
+          "type": "asset"
+        },
+        {
+          "key": "alt",
+          "type": "text"
+        },
+        {
+          "key": "ctaLabel",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "gamelist",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "columns",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "component",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "custom",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "badge",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "quote",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "textarea"
+        },
+        {
+          "key": "citation",
+          "type": "text"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "panel",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "overlay",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "absolute",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "sticky",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 117
+    },
+    {
+      "type": "tooltip",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "text"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "shorts",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "source",
+          "type": "text"
+        },
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "playerRatio",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "sponsor",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "sponsorPurpose",
+          "type": "select"
+        },
+        {
+          "key": "ctaLabel",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        },
+        {
+          "key": "sponsorLayout",
+          "type": "select"
+        },
+        {
+          "key": "columns",
+          "type": "select"
+        },
+        {
+          "key": "sponsorCardWidth",
+          "type": "select"
+        },
+        {
+          "key": "sponsorMotionSpeed",
+          "type": "select"
+        },
+        {
+          "key": "sponsorMotionDirection",
+          "type": "select"
+        },
+        {
+          "key": "sponsorMotionGap",
+          "type": "select"
+        },
+        {
+          "key": "sponsorEdgeFade",
+          "type": "select"
+        },
+        {
+          "key": "items",
+          "type": "repeater"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "business",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "ctaLabel",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "about",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "title",
+          "type": "text"
+        },
+        {
+          "key": "headingLevel",
+          "type": "select"
+        },
+        {
+          "key": "description",
+          "type": "textarea"
+        },
+        {
+          "key": "imageAssetId",
+          "type": "asset"
+        },
+        {
+          "key": "alt",
+          "type": "text"
+        },
+        {
+          "key": "ctaLabel",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    },
+    {
+      "type": "sanci-button",
+      "status": "PARTIAL",
+      "canvas": true,
+      "inspector": "PARTIAL",
+      "public": "PARTIAL",
+      "authoring_path": "Page Model",
+      "content_fields": [
+        {
+          "key": "text",
+          "type": "text"
+        },
+        {
+          "key": "href",
+          "type": "url"
+        },
+        {
+          "key": "target",
+          "type": "select"
+        },
+        {
+          "key": "variant",
+          "type": "select"
+        }
+      ],
+      "acceptance": "NOT_CERTIFIED",
+      "inspector_field_count": 101
+    }
+  ],
+  "features": [
+    {
+      "id": "EDT-001",
+      "title": "Canonical Page Model schema/version.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, EDT-003",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-002",
+      "title": "Node IDs and parent/child invariants.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, EDT-003",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-003",
+      "title": "Command mutation pipeline.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, EDT-003",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-004",
+      "title": "Transaction/batch/rollback semantics.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, EDT-003",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-005",
+      "title": "Undo/redo history integrity.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, EDT-003",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-006",
+      "title": "Selection state synchronization.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-007",
+      "title": "Canvas viewport, zoom, pan and fit.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 24,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-008",
+      "title": "Canvas drag/drop.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 24,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-009",
+      "title": "Canvas resize/geometry constraints.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 24,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-010",
+      "title": "Alignment guides/snap/grid.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 8,
+      "test_candidate_count": 4
+    },
+    {
+      "id": "EDT-011",
+      "title": "Reorder/reparent/duplicate/delete.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-012",
+      "title": "Layers tree expand/collapse.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-013",
+      "title": "Layers/canvas/Inspector selection sync.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 23,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-014",
+      "title": "Layer rename/hide/lock and hierarchy.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-002, EDT-003, EDT-021",
+      "implementation_count": 22,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-015",
+      "title": "Element/Block Library and search.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 30,
+      "test_candidate_count": 204
+    },
+    {
+      "id": "EDT-016",
+      "title": "Section/Container/Stack/Row/Columns/Grid.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 15,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-017",
+      "title": "Text/Heading/Link/Button/Icon/Divider/Spacer.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 25,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-018",
+      "title": "Image/Video/Embed/List/Card/Badge.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 54,
+      "test_candidate_count": 207
+    },
+    {
+      "id": "EDT-019",
+      "title": "Table/Accordion/Tabs/Form capability.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 54,
+      "test_candidate_count": 205
+    },
+    {
+      "id": "EDT-020",
+      "title": "Dynamic Sanci block configuration.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, RES-010, WEB-031",
+      "implementation_count": 49,
+      "test_candidate_count": 206
+    },
+    {
+      "id": "EDT-021",
+      "title": "Inspector Property Registry.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 13,
+      "test_candidate_count": 10
+    },
+    {
+      "id": "EDT-022",
+      "title": "Inspector schema validation and control types.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 19,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-023",
+      "title": "Inspector resolved viewport value.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 30,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-024",
+      "title": "Responsive override/inheritance/reset.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 22,
+      "test_candidate_count": 202
+    },
+    {
+      "id": "EDT-025",
+      "title": "Responsive desktop/tablet/mobile preview.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 30,
+      "test_candidate_count": 7
+    },
+    {
+      "id": "EDT-026",
+      "title": "Responsive visibility/order/column changes.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-021, DSN-001",
+      "implementation_count": 27,
+      "test_candidate_count": 5
+    },
+    {
+      "id": "EDT-027",
+      "title": "Dirty state and explicit Save Draft.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 36,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-028",
+      "title": "Save/reload round-trip.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 31,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-029",
+      "title": "Revision conflict recovery.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 35,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-030",
+      "title": "In-flight edit preservation during save.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 35,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-031",
+      "title": "Network failure/retry/local recovery.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 33,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-032",
+      "title": "Preview without publishing.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 32,
+      "test_candidate_count": 13
+    },
+    {
+      "id": "EDT-033",
+      "title": "Explicit publish separate from save.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 36,
+      "test_candidate_count": 17
+    },
+    {
+      "id": "EDT-034",
+      "title": "Public renderer parity with Editor preview.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-004, WEB-007, EDT-029",
+      "implementation_count": 15,
+      "test_candidate_count": 10
+    },
+    {
+      "id": "EDT-035",
+      "title": "Mobile Editor action bar/safe area.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "QA-005, EDT-003",
+      "implementation_count": 7,
+      "test_candidate_count": 2
+    },
+    {
+      "id": "EDT-036",
+      "title": "Mobile Layers/Inspector panel switching.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "QA-005, EDT-003",
+      "implementation_count": 4,
+      "test_candidate_count": 2
+    },
+    {
+      "id": "EDT-037",
+      "title": "Keyboard-accessible canvas alternatives.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "QA-005, EDT-003",
+      "implementation_count": 24,
+      "test_candidate_count": 15
+    },
+    {
+      "id": "EDT-038",
+      "title": "Copy/paste and multi-select where enabled.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "QA-005, EDT-003",
+      "implementation_count": 24,
+      "test_candidate_count": 16
+    },
+    {
+      "id": "EDT-039",
+      "title": "Page-level interaction/action schema registry for Editor-configured page behavior; not the automation engine action catalog.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-032, QA-005",
+      "implementation_count": 13,
+      "test_candidate_count": 11
+    },
+    {
+      "id": "EDT-040",
+      "title": "Motion/reduced-motion behavior.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "WEB-032, QA-005",
+      "implementation_count": 24,
+      "test_candidate_count": 13
+    },
+    {
+      "id": "EDT-041",
+      "title": "Empty-project onboarding and template start.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "HELP-002, EDT-031",
+      "implementation_count": 55,
+      "test_candidate_count": 34
+    },
+    {
+      "id": "EDT-042",
+      "title": "Editor error recovery and no-data-loss guard.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "HELP-002, EDT-031",
+      "implementation_count": 19,
+      "test_candidate_count": 11
+    },
+    {
+      "id": "EDT-043",
+      "title": "Advanced Rich Text editor and structured inline/block content; planned after the 1.0 plain-text baseline, gated by schema, safe renderer, accessibility and round-trip tests.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "EDT-001, WEB-032, QA-005",
+      "implementation_count": 12,
+      "test_candidate_count": 9
+    },
+    {
+      "id": "EDT-044",
+      "title": "Per-user Editor workspace preferences (viewport, panel layout, grid and favorites) stored outside the site Page Model.",
+      "source_status": "PARTIAL_SOURCE",
+      "acceptance": "NOT_RECERTIFIED",
+      "dependencies": "ADM-007, EDT-001",
+      "implementation_count": 18,
+      "test_candidate_count": 4
+    }
+  ],
+  "integrated_workflows": [
+    "editor-d-layout-decoration-controls-2026-12-08.md",
+    "editor-d-carousel-drag-legacy-rotation-2026-12-08.md",
+    "editor-d-component-three-way-overrides-2026-12-08.md",
+    "editor-d-component-site-usage-2026-12-08.md",
+    "editor-d-form-group-editing-2026-12-08.md",
+    "editor-d-motion-segments-finite-playback-2026-12-08.md",
+    "editor-d-richtext-range-and-size-2026-12-08.md"
+  ]
+}
