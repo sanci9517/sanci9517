@@ -71,7 +71,8 @@ test('real Chromium design-check panel announces counts, filters, keyboard jumps
 test('actual Visual Editor audit opens from the action palette and jumps to a draft layer without writing',async t=>{
   const model=createPage();
   const link=createNode('link',{name:'Broken target',parentId:model.rootId,props:{text:'Target',href:'#missing'},metadata:{contentVersion:1}});
-  model.nodes[link.id]=link;model.nodes[model.rootId].children.push(link.id);
+  const overflowProbe=createNode('text',{name:'Overflow probe',parentId:model.rootId,props:{text:'Probe'}});
+  model.nodes[link.id]=link;model.nodes[overflowProbe.id]=overflowProbe;model.nodes[model.rootId].children.push(link.id,overflowProbe.id);
   const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:model.id,revision:1,pages:{[model.id]:model}};
   const writes=[];
   const server=createServer(async(req,res)=>{
@@ -92,6 +93,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
   const node=page.locator('.node[data-node-id="'+link.id+'"]');await node.waitFor({state:'attached'});
+  const overflowNode=page.locator('.node[data-node-id="'+overflowProbe.id+'"]');await overflowNode.waitFor({state:'attached'});
   await page.keyboard.press('Control+k');
   await page.locator('#commandPaletteSearch').fill('Oldalellenőrzés');
   await page.keyboard.press('Enter');
@@ -106,9 +108,15 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const xray=page.getByRole('button',{name:'Szerkezetnézet, X-ray'});
   assert.equal(await xray.getAttribute('aria-pressed'),'false');
   const writesBeforeXray=writes.length,revisionBeforeXray=await page.locator('#revision').textContent();
+  await overflowNode.evaluate(el=>{el.style.width='48px';el.style.height='80px';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';el.append(content)});
   await xray.click();
   assert.equal(await xray.getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(()=>/\d+ réteg túlcsordul/.test(document.querySelector('#structureModeStatus')?.textContent||''));
   assert.match(await page.locator('#structureModeStatus').textContent(),/csak erre a munkamenetre/);
+  const overflowMarker=page.locator('.node[data-xray-overflow]');
+  await overflowMarker.waitFor({state:'attached'});
+  assert.equal(await overflowMarker.getAttribute('data-xray-overflow'),'x','the diagnostic reports the overflowing horizontal axis');
+  assert.match(await overflowMarker.getAttribute('data-xray-label'),/Túlcsordulás X/);
   const overlay=await node.evaluate(el=>({
     mode:el.closest('#canvas').dataset.structureMode,
     label:el.dataset.xrayLabel,
@@ -120,6 +128,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   assert.match(overlay.label,/ P .* · G /);
   assert.match(overlay.pseudo,/link/,'the visual overlay exposes the diagnostic label as non-interactive CSS text');
   assert.equal(overlay.pseudoPointerEvents,'none');
+  assert.equal(await page.locator('#canvas').getAttribute('data-structure-measuring'),null,'measurement-only CSS is removed after the read');
   await xray.focus();assert.equal(await xray.evaluate(el=>document.activeElement===el),true);await xray.press('Enter');
   assert.equal(await xray.getAttribute('aria-pressed'),'false','the semantic toggle supports native Enter-key activation');
   assert.equal(await page.locator('#canvas').getAttribute('data-structure-mode'),null);

@@ -350,8 +350,8 @@ add_editor_scope(['EDT-015','EDT-018','EDT-040'],
     ['public/editor-v2/core/authored-creator-widgets.js','public/editor-v2/creator-widgets.css'],
     ['public/editor-v2/tests/creator-widgets.test.js','tests/browser/editor-creator-widgets.test.js'])
 add_editor_scope(['EDT-037','EDT-042'],
-    ['public/editor-v2/core/design-audit.js','public/editor-v2/ui/design-audit.js','public/editor-v2/design-audit.css','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/command-palette.js'],
-    ['public/editor-v2/tests/design-audit.test.js','tests/browser/editor-design-audit.test.js'])
+    ['public/editor-v2/core/design-audit.js','public/editor-v2/ui/design-audit.js','public/editor-v2/design-audit.css','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/command-palette.js','public/editor-v2/core/structure-diagnostics.js','public/editor-v2/app.js','public/editor-v2/editor-refresh.css'],
+    ['public/editor-v2/tests/design-audit.test.js','public/editor-v2/tests/structure-diagnostics.test.js','tests/browser/editor-design-audit.test.js'])
 # 2026-12-05 public-route parity starter templates and native public widgets.
 add_editor_scope(['EDT-041'],
     ['public/editor-v2/core/sanci-native-templates.js','public/editor-v2/core/sanci-native-catalog-templates.js','public/editor-v2/core/sanci-native-creator-templates.js','public/assets/sanci-v3/sanci-signature.svg'],

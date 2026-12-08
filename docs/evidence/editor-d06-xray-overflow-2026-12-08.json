@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D / D-06 / EDT-037 — session-only X-ray overflow diagnostics",
+  "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
+  "source_base": "6081fd9998c6a829f78f150657f07f82020de586",
+  "source_commit": "PENDING",
+  "implemented": [
+    "Added a dependency-free read-only helper that detects horizontal and vertical element overflow with a bounded pixel tolerance.",
+    "X-ray mode coalesces read-only measurement into animation frames, annotates affected nodes and axes, and announces the overflow-layer count in the existing live status region.",
+    "Measurement temporarily suppresses X-ray labels and editor resize handles so the diagnostic does not count its own overlay. Markers are session-only DOM/CSS and are cleared when X-ray is disabled."
+  ],
+  "scope_limits": [
+    "This closes only the X-ray overflow-diagnostics slice. D-06, D-01–D-07, the full D block and full Visual Editor acceptance remain OPEN / NOT CERTIFIED.",
+    "Grid/flex gap visualization, stacking-context diagnostics, Canvas-to-public-render parity, and complete product/tenant acceptance remain open.",
+    "Save and Publish remain separate. The X-ray diagnostics do not modify the Page Model, revision, D1, or R2."
+  ],
+  "verification": {
+    "public_editor_app_syntax": "PASS — node --check public/editor-v2/app.js",
+    "unit_overflow_diagnostics": "PASS — 2/2 test cases",
+    "editor_public_asset_cache_bust": "PASS — 18/18 test cases on the rebased remote source",
+    "chromium_editor_design_audit": "PASS — 2/2 tests; overflow axis/label/status, keyboard toggle, responsive width and no-write/revision invariants",
+    "npm_run_test_editor": "PASS — 68/68 files on remote base 6081fd9 plus implementation",
+    "npm_run_typecheck": "PASS",
+    "feature_traceability": "PASS — 396 source mappings; functional acceptance remains NOT CERTIFIED",
+    "active_plan_point_audit": "PASS — cursor 77.44.7.D remains OPEN; 396 requirements; functional acceptance NOT_CERTIFIED",
+    "canonical_plan_check": "PASS — full 13-file master and one current cursor",
+    "plan_contract": "PASS — 17/17",
+    "deploy_safe_migration_gate": "PASS — no migrations applied",
+    "git_diff_check": "PASS",
+    "wrangler_deploy_dry_run": "PASS — Wrangler 4.130.0; 526 asset files; 2948.00 KiB / 635.46 KiB gzip; no deployment performed"
+  },
+  "production_preflight": {
+    "captured_at": "2026-12-08T20:53:00Z",
+    "method": "Cloudflare D1 Query API; only SELECT and PRAGMA statements",
+    "statements": [
+      "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 5",
+      "SELECT type,COUNT(*) AS total FROM sqlite_master GROUP BY type ORDER BY type",
+      "PRAGMA foreign_key_check",
+      "PRAGMA quick_check"
+    ],
+    "latest_migration": "0073_editor_component_revision_history.sql",
+    "schema_objects": {
+      "tables": 111,
+      "indices": 291,
+      "triggers": 124,
+      "views": 3
+    },
+    "rows_read": 5152,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "quick_check": "ok",
+    "foreign_key_check": "no rows",
+    "database_size_bytes": 9859072,
+    "r2": "No operation",
+    "new_paid_services_or_spend": "None introduced; billing aggregate is not available in this environment"
+  },
+  "production_before_release": {
+    "deployment_id": "cf9bbd8a-7f79-44c3-9c65-767fb453b53e",
+    "worker_version_id": "2a37abb4-d35e-4980-8ef8-4c6a58d006b7",
+    "traffic_percent": 100,
+    "source_commit": "56ddf5db012f3208bc66f2824a15e2e6ea25c6ca",
+    "verified_by": "Cloudflare Deployments GET and Worker Version GET"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "commit": "PENDING",
+    "ci": "PENDING exact-SHA workflows",
+    "worker_version": "PENDING",
+    "production_health": "PENDING exact-SHA HTTP smoke",
+    "public_asset_hashes": "PENDING exact-source SHA-256 smoke",
+    "status": "Runtime change validated locally; normal fast-forward release is pending."
+  },
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+}
