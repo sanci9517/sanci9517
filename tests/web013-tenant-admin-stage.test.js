@@ -531,6 +531,8 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   const access=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'token-'+id),refresh=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,'refresh-'+id);
   db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(site==='site-default'?[...scopes,'analytics:read:games']:scopes),expiry,now);
  }
+ // Keep provider timestamps deterministic; 501/502 are peer identity sentinels.
+ const providerAt="2026-01-01T00:00:00.000Z";
  const original=globalThis.fetch;let calls=[],revoke=false,communityMode="ready",campaignReads=0;
  globalThis.fetch=async (target,init={})=>{
   const url=new URL(String(target)),token=init.headers.Authorization,id=token.slice('Bearer token-'.length);assert.ok(['500','501','502'].includes(id));calls.push({url,token,method:init.method});
@@ -542,11 +544,11 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   if(url.pathname==='/helix/analytics/games')return Response.json({data:[{game_id:'123',URL:'https://twitch-piper-reports.s3-us-west-2.amazonaws.com/games/report.csv?signature=first-private',type:'overview_v2',date_range:{started_at:'2026-01-01T00:00:00Z',ended_at:'2026-01-31T00:00:00Z'}}]});
   if(url.pathname==='/helix/channels')return Response.json({data:[{broadcaster_id:id,broadcaster_language:id==='501'?'hu':'en',delay:0,content_classification_labels:[],is_branded_content:id==='502'}]});
   if(url.pathname==='/helix/chat/pins'||url.pathname==='/helix/shared_chat/session')return Response.json({data:[]});
-  if(url.pathname==='/helix/channels/followers')return Response.json({data:[{user_id:'900',user_login:'viewer',user_name:'Viewer '+id,followed_at:now}],total:1,pagination:url.searchParams.has('after')?{}:{cursor:'opaque-'+id}});
+  if(url.pathname==='/helix/channels/followers')return Response.json({data:[{user_id:'900',user_login:'viewer',user_name:'Viewer '+id,followed_at:providerAt}],total:1,pagination:url.searchParams.has('after')?{}:{cursor:'opaque-'+id}});
   if(url.pathname==='/helix/subscriptions')return Response.json({data:[{broadcaster_id:id,user_id:'900',user_login:'viewer',user_name:'Subscriber '+id,tier:'1000',is_gift:false}],total:1,points:1,pagination:{}});
-  if(url.pathname==='/helix/videos')return Response.json({data:[{id:'1000',user_id:id,title:'Video '+id,view_count:1,created_at:now,thumbnail_url:'',type:'archive',duration:'1m2s'}],pagination:{}});
-  if(url.pathname==='/helix/clips')return Response.json({data:[{id:'CollisionClip',broadcaster_id:id,title:'Clip '+id,view_count:1,created_at:now,thumbnail_url:'',duration:30,is_featured:false,video_id:'',vod_offset:null}],pagination:{}});
-  if(url.pathname==='/helix/channels/editors')return Response.json({data:[{user_id:'900',user_name:'Editor '+id,created_at:now}]});
+  if(url.pathname==='/helix/videos')return Response.json({data:[{id:'1000',user_id:id,title:'Video '+id,view_count:1,created_at:providerAt,thumbnail_url:'',type:'archive',duration:'1m2s'}],pagination:{}});
+  if(url.pathname==='/helix/clips')return Response.json({data:[{id:'CollisionClip',broadcaster_id:id,title:'Clip '+id,view_count:1,created_at:providerAt,thumbnail_url:'',duration:30,is_featured:false,video_id:'',vod_offset:null}],pagination:{}});
+  if(url.pathname==='/helix/channels/editors')return Response.json({data:[{user_id:'900',user_name:'Editor '+id,created_at:providerAt}]});
   if(url.pathname==='/helix/chat/emotes'||url.pathname==='/helix/chat/emotes/user')return Response.json({data:[{id:'sameemote',name:'Emote'+id,format:['static'],theme_mode:['dark'],scale:['1.0'],emote_type:'subscriptions',emote_set_id:'100',owner_id:id}]});
   if(url.pathname==='/helix/chat/badges')return Response.json({data:[{set_id:'samebadge',versions:[{id:'1',title:'Badge '+id,image_url_2x:'https://static-cdn.jtvnw.net/badges/v1/sample/2'}]}]});
   const amount={value:id==='501'?125:250,decimal_places:2,currency:'USD'};
@@ -555,7 +557,7 @@ test('advanced Twitch read stage admits only reviewed query forms, uses independ
   if(url.pathname==='/helix/charity/campaigns'){campaignReads++;assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});if(communityMode==='empty')return Response.json({data:[]});if(communityMode==='revoke')db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
    return Response.json({data:[{id:communityMode==='drift'&&campaignReads>1?'changed-campaign':'same-campaign',broadcaster_id:communityMode==='foreign'?'999':id,charity_name:'Charity '+id,current_amount:amount,target_amount:{...amount,value:1000}}]});}
   if(url.pathname==='/helix/charity/donations'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id,first:'20',...(url.searchParams.has('after')?{after:'opaque-'+id}:{})});return Response.json({data:[{id:'same-donation',campaign_id:communityMode==='foreignDonation'?'foreign-campaign':'same-campaign',user_id:'900',user_name:'PRIVATE-DONOR-'+id,user_login:'private_login',amount}],pagination:url.searchParams.has('after')?{}:{cursor:'opaque-'+id}});}
-  if(url.pathname==='/helix/hypetrain/status'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});return Response.json({data:[{current:{id:'same-train',broadcaster_user_id:id,level:2,total:500,progress:100,goal:200,started_at:now,expires_at:now,type:'regular',is_shared_train:false,top_contributions:[{user_id:'900',user_name:'PRIVATE-DONOR-'+id}]},all_time_high:{level:3,total:amount.value,achieved_at:now},shared_all_time_high:null}]});}
+  if(url.pathname==='/helix/hypetrain/status'){assert.deepEqual(Object.fromEntries(url.searchParams),{broadcaster_id:id});return Response.json({data:[{current:{id:'same-train',broadcaster_user_id:id,level:2,total:500,progress:100,goal:200,started_at:providerAt,expires_at:providerAt,type:'regular',is_shared_train:false,top_contributions:[{user_id:'900',user_name:'PRIVATE-DONOR-'+id}]},all_time_high:{level:3,total:amount.value,achieved_at:providerAt},shared_all_time_high:null}]});}
   throw Error('Unexpected mocked provider call '+url.pathname);
  };
  try{
