@@ -393,7 +393,7 @@
     "tests/browser/editor-content-system.test.js": "d2bd64d6f506865e5b099058ddc66e3726faa49c2dbc959dcd23badb85b5a99d",
     "tests/browser/editor-diagnostics-redaction.test.js": "5faa4aa6a26e8ca46a10bf502bbd88cc602aa2280c490f951ccb6d8be8513b8c",
     "tests/browser/editor-element-insertion.test.js": "de0f9d651aa95de196469100bfaafa3228ff85fd793b8278475490ab4721c829",
-    "tests/browser/editor-form-public-page.test.js": "b70969a89a22f486afb39ce7b242711056a9b3e3c3033ea51303e517dcf697ae",
+    "tests/browser/editor-form-public-page.test.js": "b6fa12a5ff567e5bd999e66c0ed1bb40bbf5d23fc76a8c395d2833f152fe0a96",
     "tests/browser/editor-forms-inspector.test.js": "e719c1f9c5a84b0708c654d767d6e79059f16928082b7e600d6534d2d7e05803",
     "tests/browser/editor-forms-publication-flow.test.js": "c8f35ffe25bcab6cbf57cb0c8aa48ebfd23227d6970385690bf8997f68254352",
     "tests/browser/editor-forms-uploads.test.js": "2856d637b25342a2a6cf72be31b28ccda11e24d828a1d8fe5a1849b6e8299fe9",
