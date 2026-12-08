@@ -1,0 +1,7 @@
+# EDT-039 hosted Form action fixture correction (2026-12-08)
+
+Exact runtime `f41b3f73b3e4b8b0fe91b38b86342ae84e00980b`: Editor Core workflow 48065315359 / job 147473730735 failed the browser Forms step. Existing accepted-submit tab test passed; the two new disclosure/carousel fixtures timed out waiting for the form to mount. Inspection found the fixture explicitly removed mandatory Form consent; public renderer correctly expects the mandatory accepted definition from the Form service and cannot mount this impossible DTO. Production server normalizer requires consent text/version and valid privacy URL; submission requires consentAccepted true.
+
+Test-only correction retains canonical consent, checks that the visitor cannot submit until consent is checked, checks both simulated submissions carry consentAccepted true, and preserves all synthetic event, invalid-values, failure, success and actual action-state assertions. The same canonical form definition was directly admitted by normalizeFormDefinition and both constructed Page Models pass validateDocument. Focused page-interaction unit/runtime harness 15/15 PASS, test syntax and diff check PASS. No runtime source, public asset, plan, D1 or provider change; no Worker redeploy necessary. Local Chromium unavailable; corrected hosted run required. Overall Editor D OPEN / NOT CERTIFIED.
+
+[Original hosted failure](https://github.com/sanci9517/sanci9517/actions/runs/48065315359/job/147473730735).

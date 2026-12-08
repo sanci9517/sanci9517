@@ -862,7 +862,7 @@ test('EDT-039 Form actions run only after an accepted public submission', async 
 });
 
 for(const submitAction of ['open-disclosure','select-carousel-slide'])test(`EDT-039 Form success ${submitAction} runs only for an accepted response`,async t=>{
-  const f=await fixture(t,{submitAction,definitionOverride:{...formDefinition,fields:[{id:'message',type:'text',required:true,label:'Üzenet',maxLength:100}],consent:undefined}});
+  const f=await fixture(t,{submitAction,definitionOverride:{...formDefinition,fields:[{id:'message',type:'text',required:true,label:'Üzenet',maxLength:100}]}});
   await f.page.goto(f.base+'/p/forms-test');
   const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),target=f.page.locator(`[data-page-node-id="${f.resultTargetId}"]`);
   await region.locator('form').waitFor();await target.waitFor();
@@ -873,12 +873,14 @@ for(const submitAction of ['open-disclosure','select-carousel-slide'])test(`EDT-
   assert.deepEqual(await readResult(),initial,'synthetic success must not trigger the result action');
   await region.getByRole('button',{name:'Küldés'}).click();assert.equal(f.submissions.length,0);assert.deepEqual(await readResult(),initial);
   await region.getByLabel('Üzenet').fill('Ellenőrzött teszt');
+  await region.getByRole('button',{name:'Küldés'}).click();assert.equal(f.submissions.length,0,'required privacy consent cannot be bypassed');assert.deepEqual(await readResult(),initial);
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
   f.setSubmissionOutcome('failure');await region.getByRole('button',{name:'Küldés'}).click();
   await region.getByRole('status').filter({hasText:'nem tudtuk fogadni'}).waitFor();assert.deepEqual(await readResult(),initial);
   f.setSubmissionOutcome('success');await region.getByRole('button',{name:'Küldés'}).click();
   await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
   await f.page.waitForFunction(({targetId,submitAction})=>{const target=document.querySelector(`[data-page-node-id="${targetId}"]`);return submitAction==='open-disclosure'?Array.from(target.querySelectorAll('.creator-accordion > details')).map(item=>item.open).join(',')==='false,true':target.querySelector('[data-carousel-status]')?.textContent==='2 / 2'},{targetId:f.resultTargetId,submitAction});
-  assert.deepEqual(await readResult(),submitAction==='open-disclosure'?[false,true]:'2 / 2');assert.equal(f.submissions.length,2);
+  assert.deepEqual(await readResult(),submitAction==='open-disclosure'?[false,true]:'2 / 2');assert.equal(f.submissions.length,2);assert.ok(f.submissions.every(submission=>submission.consentAccepted===true));
 });
 
 test('a retry after the server accepts but its response is lost reuses the key; edits start a new submission', async t => {
