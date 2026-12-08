@@ -21,7 +21,10 @@
     provider_unavailable:"A Twitch jelenleg nem elérhető. Ne indíts párhuzamos regisztrációt.",
     cancelled:"A még nem elküldött kísérlet lezárult. Új kapcsolat csak külön megerősítéssel indítható.",
     configuration_invalid:"A szolgáltatás üzemeltetői konfigurációja hiányos.",
-    disabled:"A központi csatornakapcsolat jelenleg nincs engedélyezve."
+    disabled:"A központi csatornakapcsolat jelenleg nincs engedélyezve.",
+    moderator_scope_required:"A csatornaregisztráció még nem indult. A moderátori Twitch-engedély hiányzik.",
+    role_result_unconfirmed:"A moderátori beüzemelés nem igazolt; a csatornaregisztráció még nem indult. Először ellenőrizd a szerepkört.",
+    provider_rejected:"A Twitch elutasította a moderátori jogosultság megadását. A csatornaregisztráció még nem indult."
   };
   const phases={
     none:"Nincs regisztráció",reserved:"Előkészítve",submitted:"Elküldve",pending_verification:"Twitch-hitelesítésre vár",
@@ -162,7 +165,7 @@
     status.textContent=messages[data.code]+(recoveryNeedsRefresh?" Újabb művelet előtt frissítsd a rögzített állapotot.":"");
     if(data.phase==="verified")phase.textContent=data.code==="recovered"?"Helyreállított kapcsolat":data.code==="provider_enabled"?phases.verified
       :data.code==="reconcile_required"?"Ellenőrzött kapcsolat (rögzített állapot)":"Korábban ellenőrzött kapcsolat · új ellenőrzés szükséges";
-    if(recoveryNeedsRefresh||["connection_changed","storage_unavailable","storage_conflict","operator_recovery_required","provider_not_enabled","provider_unavailable","recovery_required","channel_grant_invalid","operator_grant_invalid","channel_disconnected","channel_conflict"].includes(data.code)){
+    if(recoveryNeedsRefresh||["connection_changed","storage_unavailable","storage_conflict","operator_recovery_required","provider_not_enabled","provider_unavailable","recovery_required","channel_grant_invalid","operator_grant_invalid","channel_disconnected","channel_conflict","moderator_scope_required","role_result_unconfirmed","provider_rejected"].includes(data.code)){
       status.className="warn";
       if(roleVerified){clearRoleProof();emitRole();}
     }else status.className="";
@@ -199,10 +202,26 @@
     update();status.textContent=mode==="register"?"Biztonságos csatornacsatlakoztatás…":mode==="recover"?"A meglévő kapcsolat biztonságos helyreállítása…":"Twitch-állapot ellenőrzése…";
     if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-started"));
     try{
-      if(withModerator&&!await performRole("grant")){status.textContent="A moderátori beüzemelés nem igazolt; a csatornaregisztráció még nem indult.";status.className="warn";return;}
-      const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:mode})});
-      render(await response.json(),{provider:true,httpOK:response.ok,mode});
-    }catch{invalidate("A művelet eredménye nem igazolt. Frissítsd a rögzített állapotot. Ne ismételd meg automatikusan.");}
+      // Submit both explicit consents as one server-side operation. The
+      // server verifies the exact moderator role before attempting EventSub,
+      // and fences the original channel/credential across both steps.
+      const requestMode=withModerator?"connect":mode;
+      const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:requestMode})});
+      const data=await response.json();
+      if(withModerator){
+        if(typeof data?.moderatorVerified!=="boolean"||data.active!==false||!Object.hasOwn(messages,data.code)||!Object.hasOwn(phases,data.phase))throw Error("invalid");
+        roleVerified=response.ok&&data.moderatorVerified===true;
+        roleCanGrant=typeof data.canGrant==="boolean"?data.canGrant:null;
+        roleCode=roleVerified?"moderator_verified":Object.hasOwn(roleMessages,data.code)?data.code:null;
+        roleUncertain=!roleVerified;roleAvailable=true;
+        roleStatus.textContent=roleVerified?roleMessages.moderator_verified:roleMessages[roleCode]||"A moderátori jogosultság nem igazolt. Ellenőrizd a szerepkört.";
+        roleStatus.className=roleVerified?"good":"warn";emitRole();
+      }
+      render(data,{provider:true,httpOK:response.ok,mode});
+    }catch{
+      if(withModerator)roleUncertain=true;
+      invalidate("A művelet eredménye nem igazolt. Frissítsd a rögzített állapotot. Ne ismételd meg automatikusan.");
+    }
     finally{busy=false;confirm.checked=false;roleConfirm.checked=false;update();if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-finished"));}
   });
   update();void load();

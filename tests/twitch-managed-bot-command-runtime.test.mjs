@@ -250,6 +250,15 @@ test("managed context drift after ACK stops send without retry",async t=>{
   await a.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
 });
 
+test("managed site link domain revocation during final receipt claim blocks the provider effect",async t=>{
+  const f=await setup({command:{template:"{{site.url}}"}}),calls=stub(t),db=f.env.DB;
+  f.env.DB={prepare(sql){
+    if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("site_domains"))f.sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='example.test'");
+    return db.prepare(sql);
+  }};
+  const a=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);
+  assert.equal(a.code,"reserved");await a.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(f.sqlite)[0].state,"cancelled");
+});
 test("managed command.count counts only prior confirmed sends, with no private outbox dependency",async t=>{
  const {env,registration,sqlite,reads}=await setup({command:{template:"Count: {{command.count}}",globalCooldownSeconds:0,userCooldownSeconds:0}});
  let outcome="sent";const calls=stub(t,{onSend:()=>outcome==="sent"?Response.json({data:[{is_sent:true,message_id:"sent-message",drop_reason:null}]}):Response.json({data:[{is_sent:false,message_id:"",drop_reason:{code:"followers_only_mode",message:"ignored"}}]})});
@@ -464,7 +473,7 @@ test("same-account OAuth reconnect fences prior dispatch, pauses release, requir
 });
 
 test("two verified tenants admit colliding logical message/delivery/command IDs, authenticate independently and send to their own channel only",async t=>{
- const f=await setup();
+ const f=await setup({command:{template:"Hello {{user.display_name}} {{args[0]}} {{site.url}}"}});
  const {sqlite,env,registration}=f,site="site-other",channel="101",attempt="b".repeat(32);
  Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
  const cipher=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
@@ -475,7 +484,7 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attempt,site,"sub-2","challenge-delivery-other",2,baseTime+2,baseTime+2);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-2',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attempt);
  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attempt);
- const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
+ const compiled=compileDraft({...emptyDraft,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Other {{user.display_name}} {{args[0]}} {{site.url}}",replyMode:"reply"}]},{siteId:site,channelId:channel,botUserId:"200"},1);
  assert.equal(compiled.ok,true);
  sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run(site,JSON.stringify(compiled.draft),baseTime);
  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run(site,attempt,"sub-2","connection-b",channel,generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],null),activatedAt,activatedAt);
@@ -487,17 +496,25 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  const b=await prepareManagedBotCommandNotification(env,site,await request(other),now);
  assert.equal(a.code,"reserved");assert.equal(b.code,"reserved");assert.equal(calls.length,0);
  await a.dispatch();await b.dispatch();
- assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world"],["101","200","Other Viewer world"]]);
+ assert.deepEqual(calls.filter(c=>c.kind==="send").map(c=>[c.body.broadcaster_id,c.body.sender_id,c.body.message]),[["100","200","Hello Viewer world https://example.test/"],["101","200","Other Viewer world https://other.test/"]]);
  assert.deepEqual(sqlite.prepare("SELECT site_id,command_id,message_id,delivery_id,state FROM twitch_managed_chatbot_command_receipts ORDER BY site_id").all().map(row=>({...row})),[
  {site_id:"site-default",command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"},
  {site_id:site,command_id:"greet",message_id:"msg-a",delivery_id:"delivery-a",state:"sent"}]);
- const next=await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"archive-msg",deliveryId:"archive-delivery",when:now+60000}),now+60000);
+ // Verify secondary link ownership independent from the common webhook host.
+ const drift=await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"domain-msg",deliveryId:"domain-delivery",when:now+60000}),now+60000);
+ assert.equal(drift.code,"reserved");
+ env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-default","other.test":"site-default"});
+ await drift.dispatch();assert.equal(sendCount(calls),2);
+ assert.equal(sqlite.prepare("SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id='domain-msg'").get(site).state,"cancelled");
+ assert.equal((await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"no-domain",deliveryId:"no-domain-delivery",when:now+120000}),now+120000)).code,"ignored");
+ env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-default","other.test":"site-other"});
+ const next=await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"archive-msg",deliveryId:"archive-delivery",when:now+120000}),now+120000);
  assert.equal(next.code,"reserved");
  sqlite.exec("UPDATE sites SET status='archived' WHERE id='site-other'");
  await next.dispatch();
  assert.equal(sendCount(calls),2);
  assert.equal(sqlite.prepare("SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id='archive-msg'").get(site).state,"cancelled");
- assert.equal((await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"new",deliveryId:"new",when:now+61000}),now+61000)).code,"inactive");
+ assert.equal((await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"new",deliveryId:"new",when:now+121000}),now+121000)).code,"inactive");
 });
 
 test("stale deployed app/bot binding rejects otherwise signed notification before a new receipt",async t=>{

@@ -36,7 +36,8 @@ export function managedLifecycleActorFence(siteId:string,actor:ManagedLifecycleA
 
 /** Exact admin request fence usable in the same statement as a protected
  * platform operation, including the documented first-site legacy session. */
-export function managedLifecycleRequestFence(env:Pick<Env,"SITE_HOST_BINDINGS"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">,siteId:string,actor:ManagedLifecycleActor,now:number){
+export type ManagedLifecycleFenceEnv=Pick<Env,"SITE_HOST_BINDINGS"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export function managedLifecycleRequestFence(env:ManagedLifecycleFenceEnv,siteId:string,actor:ManagedLifecycleActor,now:number){
  if(!managedTenantRuntimeAllowed(env,siteId))return {sql:"0=1",values:[] as string[]};
  const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
  if(!membership&&siteId!==DEFAULT_SITE_ID)return {sql:"0=1",values:[] as string[]};
@@ -55,4 +56,13 @@ export function managedLifecycleRequestFence(env:Pick<Env,"SITE_HOST_BINDINGS"|"
 export async function managedLifecycleReadAllowed(env:Env,siteId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<boolean>{
  const fence=managedLifecycleRequestFence(env,siteId,actor,now);
  return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+fence.sql).bind(...fence.values).first();
+}
+
+/** Shared store boundary: a browser proof must use the current deployment
+ * policy, not just its membership/session. Internal provider evidence has no
+ * actor and is intentionally published under its separately signed fence. */
+export function managedLifecycleStoreFence(siteId:string,actor:ManagedLifecycleActor|undefined,now:number,env?:ManagedLifecycleFenceEnv){
+ if(!actor)return {sql:"1=1",values:[] as string[]};
+ if(env)return managedLifecycleRequestFence(env,siteId,actor,now);
+ return actor.host?{sql:"0=1",values:[] as string[]}:managedLifecycleActorFence(siteId,actor,now);
 }

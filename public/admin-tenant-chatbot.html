@@ -6,9 +6,9 @@
   <title>Creator Platform — Saját chatbot</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
-  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=1">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=7"></script>
-  <script defer src="/admin-managed-bot-registration.js?v=12"></script>
+  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=2">
+  <script defer src="/assets/admin-tenant-chatbot.js?v=8"></script>
+  <script defer src="/admin-managed-bot-registration.js?v=13"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body data-tenant-managed-chatbot="true">
@@ -33,6 +33,7 @@
     <p class="draft-indicator" id="draft-indicator" data-dirty="true" role="status">Betöltés…</p>
     <div class="bot-actions"><button type="button" id="save" disabled>Piszkozat mentése</button><button type="button" id="reload">Mentett állapot újratöltése</button></div>
     <label for="tenant-prefix">Parancselőtag</label><input id="tenant-prefix" maxlength="1" placeholder="!" disabled>
+    <div class="tenant-list-tools"><div><label for="tenant-command-search">Parancsok keresése</label><input id="tenant-command-search" type="search" maxlength="160" placeholder="Név, alias, szöveg" autocomplete="off" disabled></div><div><label for="tenant-command-filter">Állapot</label><select id="tenant-command-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-command-count" class="note" role="status" aria-live="polite"></p>
     <div id="tenant-command-list" class="bot-cards" aria-live="polite"></div>
     <form id="tenant-command-form" class="tenant-edit-form">
       <h3 id="tenant-command-form-title">Új szöveges parancs</h3>
@@ -56,6 +57,7 @@
   <section class="bot-panel" id="bot-faq-panel" aria-labelledby="tenant-faq-title">
     <h2 id="tenant-faq-title">GYIK · teljes szavas kulcsszófolyamatok</h2>
     <p class="note">A közös bot egyszerű, változó nélküli szöveges válasza vagy kétágú feltétele egy teljes kulcsszóra illeszkedik, ékezet-érzékenyen, kis- és nagybetűtől függetlenül. A valódi parancselőtag elsőbbséget élvez. Több egyezésnél a mentett sorrend dönt, és a közös bot 60 másodperces várakozási időt, valamint küldési kvótát alkalmaz. Ez piszkozat: mentés és külön ellenőrzött aktiválás szükséges.</p>
+    <div class="tenant-list-tools"><div><label for="tenant-faq-search">GYIK keresése</label><input id="tenant-faq-search" type="search" maxlength="160" placeholder="Kulcsszó, válasz, azonosító" autocomplete="off" disabled></div><div><label for="tenant-faq-filter">Állapot</label><select id="tenant-faq-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-faq-count" class="note" role="status" aria-live="polite"></p>
     <div id="tenant-faq-list" class="bot-cards" aria-live="polite"></div>
     <form id="tenant-faq-form" class="tenant-edit-form">
       <h3 id="tenant-faq-form-title">Új egyszerű GYIK-folyamat</h3>
@@ -69,18 +71,19 @@
         <section class="bot-card" aria-label="Hamis ág"><label for="tenant-faq-no-kind">Hamis ág művelete</label><select id="tenant-faq-no-kind" disabled><option value="stop">Leállítás, válasz nélkül</option><option value="reply">Szöveges válasz</option></select><div id="tenant-faq-no-wrap" hidden><label for="tenant-faq-no-message">Hamis ág szövege</label><textarea id="tenant-faq-no-message" rows="3" maxlength="500" disabled></textarea></div></section>
       </div>
       <label for="tenant-faq-enabled">Állapot a piszkozatban</label><select id="tenant-faq-enabled" disabled><option value="false">Letiltva</option><option value="true">Engedélyezve</option></select>
-      <div class="bot-actions"><button type="submit" id="tenant-faq-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-faq-cancel" hidden disabled>Mégse</button></div>
+      <div class="bot-actions"><button type="submit" id="tenant-faq-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-faq-cancel" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
     </form>
   </section>
   <div id="bot-timers-panel">
     <section class="bot-panel" aria-labelledby="tenant-timers-title">
       <h2 id="tenant-timers-title">Időzítőpiszkozat</h2><p class="note">A hozzáadás nem élesít. Mentsd a piszkozatot, aktiváld a mentett parancskiadást, majd külön erősítsd meg az időzítők engedélyezését.</p>
-      <div id="tenant-timer-list" class="bot-cards" aria-live="polite"></div>
+      <div class="tenant-list-tools"><div><label for="tenant-timer-search">Időzítők keresése</label><input id="tenant-timer-search" type="search" maxlength="160" placeholder="Üzenet, azonosító, adásfeltétel" autocomplete="off" disabled></div><div><label for="tenant-timer-filter">Állapot</label><select id="tenant-timer-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-timer-count" class="note" role="status" aria-live="polite"></p>
+    <div id="tenant-timer-list" class="bot-cards" aria-live="polite"></div>
       <form id="tenant-timer-form" class="tenant-edit-form">
-        <h3>Új ismétlődő szöveges időzítő</h3>
-        <label for="tenant-timer-message">Chatüzenet</label><textarea id="tenant-timer-message" required maxlength="500" rows="3"></textarea>
+        <h3 id="tenant-timer-form-title">Új ismétlődő szöveges időzítő</h3><p class="note">Egyszerű szöveges időzítő. Adásváltozók: {{stream.game}}, {{stream.uptime}}, {{stream.uptime_human}} (csak élő adásban használhatók). Slash-parancsok nélkül. Szerkesztéskor az időzóna, az indulási idő, a csendes órák és más haladó beállítások megmaradnak. A másolat alapból letiltott.</p>
+        <label for="tenant-timer-message">Chatüzenet (egyetlen sor)</label><textarea id="tenant-timer-message" required maxlength="500" rows="3"></textarea>
         <div class="fields"><div><label for="tenant-timer-minutes">Ismétlés percekben</label><input id="tenant-timer-minutes" type="number" min="1" max="10080" step="1" value="15" required></div><div><label for="tenant-timer-live">Adásfeltétel</label><select id="tenant-timer-live"><option value="always">Mindig</option><option value="live-only">Csak élő adásban</option><option value="offline-only">Csak offline</option></select></div></div>
-        <button type="submit" id="tenant-add-timer" disabled>Időzítő a piszkozathoz</button>
+        <div class="bot-actions"><button type="submit" id="tenant-add-timer" disabled>Időzítő a piszkozathoz</button><button type="button" id="tenant-cancel-timer" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
       </form>
     </section>
   </div>

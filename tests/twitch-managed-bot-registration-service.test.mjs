@@ -398,6 +398,14 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  assert.ok(sqlite.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(alt.hash));
  assert.equal(count(calls,"create"),1);
  restoreSession(b);
+ const revokeDomain=tenant=>sqlite.prepare("UPDATE site_domains SET status='revoked' WHERE site_id=?").run(tenant.siteId);
+ const restoreDomain=tenant=>sqlite.prepare("UPDATE site_domains SET status='verified' WHERE site_id=?").run(tenant.siteId);
+ // A still-valid session is insufficient when the verified host is lost
+ // at the exact durable registration reservation.
+ endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_bot_registrations("),()=>revokeDomain(b));
+ response=await managedBotRegistrationRoute(req(b),env,b.siteId);endRace();assert.equal(response.status,403);
+ assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record,null);assert.equal(count(calls,"create"),1);
+ restoreDomain(b);
  // Now revoke the initiating session at the durable reserved -> submitted CAS.
  endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>logout(b));
  response=await managedBotRegistrationRoute(req(b),env,b.siteId);
@@ -412,6 +420,9 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  endRace();assert.equal(response.status,403);
  assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.state,"reserved");
  restoreSession(b);
+ endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>revokeDomain(b));
+ response=await managedBotRegistrationRoute(req(b,b,"POST",b.origin,"reconcile"),env,b.siteId);endRace();assert.equal(response.status,403);
+ assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.state,"reserved");restoreDomain(b);
  response=await managedBotRegistrationRoute(req(b,b,"POST",b.origin,"reconcile"),env,b.siteId);
  assert.equal(response.status,200);assert.equal((await response.json()).code,"cancelled");
  // Once the POST was issued while authorized, its provider observation MUST
@@ -436,6 +447,10 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  endRace();assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"connection_changed",phase:"none",active:false});
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs").get().n,0);
  restoreSession(a);
+ endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_registration_reconnect_recovery_proofs("),()=>revokeDomain(a),"first");
+ response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);endRace();assert.equal(response.status,403);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs").get().n,0);
+ restoreDomain(a);
  response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);
  assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).code,"recovered");
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs WHERE site_id='site-a'").get().n,1);

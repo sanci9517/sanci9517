@@ -21,6 +21,7 @@ import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registratio
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand } from "./chatbot-commands.ts";
 import { readChatbotCommandContext } from "./chatbot-runtime.ts";
+import {requestHostSiteBinding} from "./site-domain";
 import type { SubscriptionRow } from "./chatbot-runtime.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
@@ -106,7 +107,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const needsStream=managedCommandNeedsStream(command);
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
-    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,deferStream:needsStream});
+    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true,deferStream:needsStream});
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:needsStream&&command.availability!=="always"?command.availability:context.liveStatus,variables:needsStream?{...context.variables,"stream.game":"x","stream.uptime":0}:context.variables,remainingMessageBudget:1,...(context.names.has("points.balance")?{pointsBalance:0}:{})});
     if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==0)return blocked("ignored");
   }catch{return blocked("ignored");}
@@ -131,7 +132,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       // A placeholder of zero at admission only validates template structure.
       // Resolve the actual counted receipts after durable quota/cooldown
       // admission, so arbitrary chat spam cannot repeatedly scan receipts.
-      const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0}):context;
+      const verifiedContext=needsStream?await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0,managedSiteUrl:true}):context;
       if(!fresh())return;
       const variables={...verifiedContext.variables};
       // Preserve the single sample from the admission check.
@@ -160,9 +161,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       if(provider?.status!=="enabled"||!fresh())return;
       if(verifiedContext.stillValid&&!await verifiedContext.stillValid())return;
       if(needsBalance&&await readManagedLoyaltyBalance(env,active,event,actualNow())!==pointsBalance)return;
+      const needsSite=context.names.has("site.url"),siteUrl=variables["site.url"];
+      const host=needsSite&&typeof siteUrl==="string"?new URL(siteUrl).hostname:undefined;
+      const siteBindingCurrent=()=>!needsSite||!!host&&requestHostSiteBinding(new Request("https://"+host+"/"),env)?.siteId===siteId;
       // Exact activation/revision, lineage, live grants, receipt and
       // deadline fence immediately before the single provider effect.
-      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence)||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence,host)||!siteBindingCurrent()||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:registration.clientId,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});

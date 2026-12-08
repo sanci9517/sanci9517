@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208072810-e8fbd923",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T07:28:10.007Z",
+  "finished_at": "2026-12-08T07:35:55.266Z",
+  "wall_seconds": 465,
+  "paused_seconds": 0,
+  "measured_seconds": 465,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: 10 tenant Twitch reads, combined managed onboarding, timer editing/search and tenant public link; integrated regression PASS, whole requirement and live two-tenant acceptance OPEN",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-release.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5a43b617f4cb64a6754ae74f198d65a8fcd61bfe",
+  "finished_revision": "5a43b617f4cb64a6754ae74f198d65a8fcd61bfe",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

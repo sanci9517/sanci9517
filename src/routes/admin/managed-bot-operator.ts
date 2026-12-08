@@ -15,7 +15,7 @@ export async function managedBotOperatorRoute(request:Request,env:Env,siteId:str
   try{
     const actor=await requireSiteAdminAccess(request,env,siteId);
     if(actor instanceof Response||actor.id!==setup.actor)return reject();
-    const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject();
+    const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject();
     const stillAuthorized=()=>managedLifecycleReadAllowed(env,siteId,proof);
     if(!await stillAuthorized())return reject();
     if(!config)return Response.json({state:"setup_staged",botUserId:setup.botUserId,redirectUri:setup.redirectUri,oauthEnabled:false},{headers});

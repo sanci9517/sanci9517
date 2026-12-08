@@ -55,11 +55,23 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='true'&&document.getElementById('managed-command-activate').disabled);
  await pageA.locator('#tenant-timer-message').fill('Timer A');await pageA.locator('#tenant-add-timer').click();
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
+ const timerCard=pageA.locator('#tenant-timer-list article').first();
+ await timerCard.getByRole('button',{name:'Szerkesztés',exact:true}).click();await pageA.locator('#tenant-timer-minutes').fill('23');await pageA.locator('#tenant-timer-message').fill('Timer A edited');await pageA.locator('#tenant-timer-live').selectOption('live-only');await pageA.locator('#tenant-add-timer').click();
+ assert.match(await timerCard.textContent(),/23 perc.*Timer A edited.*Csak élő adásban/);
+ await timerCard.getByRole('button',{name:'Másolás letiltva',exact:true}).click();assert.equal(await pageA.locator('#tenant-timer-list article').count(),2);
+ await pageA.locator('#tenant-timer-filter').selectOption('disabled');assert.match(await pageA.locator('#tenant-timer-count').textContent(),/1 \/ 2/);assert.match(await pageA.locator('#tenant-timer-list article').textContent(),/Letiltva/);
+ await pageA.locator('#tenant-timer-search').fill('BoB');assert.equal(await pageA.locator('#tenant-timer-list article').count(),0);
+ await pageA.locator('#tenant-timer-search').fill('TIMER A EDITED');assert.equal(await pageA.locator('#tenant-timer-list article').count(),1);
+ await pageA.locator('#tenant-timer-list article').getByRole('button',{name:'Eltávolítás',exact:true}).click();await pageA.locator('#tenant-timer-filter').selectOption('all');await pageA.locator('#tenant-timer-search').fill('');
+ assert.equal(await pageA.locator('#tenant-timer-list article').count(),1);assert.equal(await pageB.locator('#tenant-timer-list article').count(),0);assert.equal(a.draft.timers.length,0);
+ await pageA.locator('#tenant-command-search').fill('!hello');assert.equal(await pageA.locator('#tenant-command-list article').count(),1);await pageA.locator('#tenant-command-search').fill('');
+ assert.equal(await pageA.locator('#draft-indicator').getAttribute('data-dirty'),'true');assert.equal(await pageA.locator('#managed-command-activate').isDisabled(),true);
  assert.match(await pageA.locator('#tenant-faq-list').textContent(),/Haladó folyamat/);assert.equal(await pageA.locator('#tenant-faq-list button').count(),0);
  await pageA.locator('#tenant-faq-keyword').fill('KE\u0301RDE\u0301S');await pageA.locator('#tenant-faq-message').fill('A private FAQ');await pageA.locator('#tenant-faq-apply').click();
  const faqCard=pageA.locator('#tenant-faq-list article').last();assert.match(await faqCard.textContent(),/kérdés.*A private FAQ.*Letiltva/);assert.equal(a.draft.flows.length,1);
  await faqCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('#tenant-faq-message').fill('A updated FAQ');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
  assert.match(await faqCard.textContent(),/A updated FAQ.*Engedélyezett/);assert.doesNotMatch(await pageB.locator('#tenant-faq-list').textContent(),/A updated FAQ/);
+ await pageA.locator('#tenant-faq-search').fill('KÉRDÉS');assert.equal(await pageA.locator('#tenant-faq-list article').count(),1);await pageA.locator('#tenant-faq-filter').selectOption('disabled');assert.equal(await pageA.locator('#tenant-faq-list article').count(),0);await pageA.locator('#tenant-faq-search').fill('');await pageA.locator('#tenant-faq-filter').selectOption('all');
  await pageA.locator('#tenant-faq-keyword').fill('kérdés');await pageA.locator('#tenant-faq-message').fill('Duplicate');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
  assert.match(await pageA.locator('#status').textContent(),/Már van engedélyezett folyamat/);assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
  await pageA.locator('#tenant-faq-keyword').fill('másik');await pageA.locator('#tenant-faq-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
@@ -197,7 +209,11 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
   for(const match of html.matchAll(/<form\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gu)){
    const form=$(match[1]),ids=[...match[2].matchAll(/\bid="([^"]+)"/gu)].map(x=>x[1]);form.reset=()=>{for(const id of ids){const n=$(id);if(['input','textarea','select'].includes(n.tag))n.value=n.defaultValue;}};
   }
-  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0};const lifecycle=new Map();let nextId=0;
+  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0};
+  const interval={id:'shared-timer-id',revision:1,enabled:true,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:Date.UTC(2025,0,1),intervalSeconds:900},startAt:Date.UTC(2025,0,1),endAt:Date.UTC(2029,0,1),livePolicy:'live-only',channelId:null,gameIds:['123'],quietHours:{startMinute:60,endMinute:420},activity:{windowSeconds:180,minMessages:4,minContributors:2},cooldownSeconds:60,maxLatenessSeconds:90,priority:17,rotation:{mode:'weighted',items:[{id:'shared-item-id',kind:'text',value:siteId+' timer',weight:7}]}};
+  const calendar={...interval,id:'advanced-timer-id',schedule:{kind:'weekly',weekdays:[1,5],minuteOfDay:1200},rotation:{mode:'sequential',items:[{id:'other-item-id',kind:'command',value:'colliding-logical-id',weight:1}]}};
+  const seed=compileDraft({...state.draft,timers:[interval,calendar]},syntheticIdentity(siteId),1);assert.ok(seed.ok);state.draft.timers=seed.draft.timers;
+const lifecycle=new Map();let nextId=0;
   const fetch=async(path,options)=>{
    assert.match(path,/^\/api\/admin\/chatbot\/(status|save)$/u);assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');state.calls.push(path.split('/').at(-1));
    const response=(status,j)=>({status,ok:status===200,json:async()=>structuredClone(j)});
@@ -234,11 +250,43 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
   await f.$('save').fire('click');assert.equal(f.state.revision,2);assert.equal(f.$('draft-indicator').dataset.dirty,'false');assert.deepEqual(f.state.draft.flows[0],{...old,revision:2});
   const flow=f.state.draft.flows[1],compiled=compileManagedKeywordGraph(flow,{siteId:f.state.siteId,channelId:'100',revision:2});assert.ok(compiled);assert.equal(compiled.flow.siteId,f.state.siteId);assert.equal(compiled.flow.edges.length,2);assert.equal(compiled.flow.nodes[1].action.text,f===a?'A private reply':'B private reply');
  }
+ // Two-tenant timer editor: the identical IDs never alias host-local state.
+ const buttonAt=(f,i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const found=walk(f.$('tenant-timer-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(found,label);return found;};
+ const timerBefore=structuredClone(a.state.draft.timers[0]),advancedTimer=structuredClone(a.state.draft.timers[1]),bTimers=structuredClone(b.state.draft.timers);
+ assert.equal(timerBefore.id,bTimers[0].id);assert.equal(timerBefore.rotation.items[0].id,bTimers[0].rotation.items[0].id);
+ assert.doesNotMatch(a.$('tenant-timer-list').textContent,/site-b timer/);assert.doesNotMatch(b.$('tenant-timer-list').textContent,/site-a timer/);
+ const localBefore=a.$('draft').value,callsBefore=a.state.calls.slice();
+ await a.set('tenant-command-search','SITE-A','input');assert.equal(a.$('tenant-command-count').textContent,'1 / 1 tétel');
+ await a.set('tenant-command-search','site-b','input');assert.equal(a.$('tenant-command-list').children.length,0);await a.set('tenant-command-search','','input');
+ await a.set('tenant-faq-search','KÉRDÉS','input');assert.equal(a.$('tenant-faq-count').textContent,'1 / 2 tétel');await a.set('tenant-faq-search','','input');
+ await a.set('tenant-timer-search','SITE-A TIMER','input');assert.equal(a.$('tenant-timer-count').textContent,'1 / 2 tétel');
+ await a.set('tenant-timer-filter','disabled','change');assert.equal(a.$('tenant-timer-count').textContent,'0 / 2 tétel');await a.set('tenant-timer-filter','all','change');await a.set('tenant-timer-search','','input');
+ assert.equal(a.$('draft').value,localBefore);assert.deepEqual(a.state.calls,callsBefore);assert.equal(a.$('draft-indicator').dataset.dirty,'false');
+ assert.doesNotMatch(a.$('tenant-timer-list').children[1].textContent,/Szerkesztés|Másolás letiltva/);
+ await buttonAt(a,0,'Szerkesztés').fire('click');assert.equal(a.$('tenant-timer-message').value,'site-a timer');
+ await a.set('tenant-timer-message','/ban someone');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);
+ await a.set('tenant-timer-message','A edited timer');await a.set('tenant-timer-live','offline-only');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);assert.match(a.$('status').textContent,/Játékkategóriához/);
+ await a.set('tenant-timer-live','live-only');await a.set('tenant-timer-message','{{user.id}}');await a.$('tenant-timer-form').fire('submit');assert.equal(a.$('draft').value,localBefore);
+ await a.set('tenant-timer-message','Játék: {{stream.game}}');await a.$('tenant-timer-form').fire('submit');assert.match(a.$('tenant-timer-list').textContent,/Játék: \{\{stream.game\}\}/);
+ await buttonAt(a,0,'Szerkesztés').fire('click');assert.equal(a.$('tenant-timer-message').value,'Játék: {{stream.game}}');await a.set('tenant-timer-message','A edited timer');
+ await a.set('tenant-timer-minutes','23');await a.$('tenant-timer-form').fire('submit');
+ const expected={...timerBefore,schedule:{...timerBefore.schedule,intervalSeconds:1380},rotation:{...timerBefore.rotation,items:[{...timerBefore.rotation.items[0],value:'A edited timer'}]}};
+ assert.deepEqual(a.read().timers[0],expected);assert.deepEqual(a.read().timers[1],advancedTimer);assert.deepEqual(a.state.draft.timers[0],timerBefore);
+ await buttonAt(a,0,'Másolás letiltva').fire('click');const duplicate=a.read().timers[2];assert.notEqual(duplicate.id,expected.id);assert.notEqual(duplicate.rotation.items[0].id,expected.rotation.items[0].id);
+ assert.deepEqual(duplicate,{...expected,id:duplicate.id,enabled:false,rotation:{...expected.rotation,items:[{...expected.rotation.items[0],id:duplicate.rotation.items[0].id}]}});
+ await a.set('tenant-timer-filter','disabled','change');assert.equal(a.$('tenant-timer-count').textContent,'1 / 3 tétel');await a.set('tenant-timer-filter','all','change');
+ await buttonAt(a,0,'Szerkesztés').fire('click');const raw=a.read();raw.timers[0].priority=38;await a.set('draft',JSON.stringify(raw,null,2),'input');assert.equal(a.$('tenant-cancel-timer').hidden,true);assert.equal(a.$('tenant-timer-message').value,'');
+ const compiledTimers=compileDraft(a.read(),syntheticIdentity('site-a'),3);assert.ok(compiledTimers.ok,JSON.stringify(compiledTimers));assert.equal(compiledTimers.draft.timers[0].priority,38);assert.equal(compiledTimers.draft.timers[0].schedule.anchorAt,timerBefore.schedule.anchorAt);assert.deepEqual(compiledTimers.draft.timers[1],{...advancedTimer,revision:3});
+ assert.deepEqual(b.read().timers,bTimers);assert.deepEqual(b.state.draft.timers,bTimers);assert.deepEqual(a.state.calls,callsBefore);
+ await a.$('save').fire('click');assert.equal(a.state.revision,3);assert.equal(a.$('draft-indicator').dataset.dirty,'false');assert.deepEqual(a.state.draft,compiledTimers.draft);assert.deepEqual(b.state.draft.timers,bTimers);assert.equal(b.state.revision,2);
+ // Preserve local timer edits through a conflict, then scrub private form/filter
+ // copies from the revoked workspace (including a currently edited timer).
+ await buttonAt(a,0,'Szerkesztés').fire('click');await a.set('tenant-timer-search','A edited timer','input');
  // Server revision conflict leaves the local draft intact but cannot overwrite
  // the later saved state. Explicit scope loss clears all private form data.
- await a.edit(1);await a.set('tenant-faq-yes-message','A stale local edit');await a.submit();const stale=a.$('draft').value;const remote=structuredClone(a.state.draft);a.state.revision=3;await a.$('save').fire('click');assert.equal(a.$('draft').value,stale);assert.deepEqual(a.state.draft,remote);assert.match(a.$('status').textContent,/időközben változott/);
- a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
- assert.deepEqual(a.state.calls,['status','save','save','status']);assert.deepEqual(b.state.calls,['status','save']);
+ await a.edit(1);await a.set('tenant-faq-yes-message','A stale local edit');await a.submit();const stale=a.$('draft').value;const remote=structuredClone(a.state.draft);a.state.revision=4;await a.$('save').fire('click');assert.equal(a.$('draft').value,stale);assert.deepEqual(a.state.draft,remote);assert.match(a.$('status').textContent,/időközben változott/);
+ a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.equal(a.$('tenant-timer-list').children.length,0);assert.equal(a.$('tenant-timer-search').value,'');assert.equal(a.$('tenant-timer-message').value,'');assert.equal(a.$('tenant-add-timer').disabled,true);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
+ assert.deepEqual(a.state.calls,['status','save','save','save','status']);assert.deepEqual(b.state.calls,['status','save']);
  // Discard an in-flight status response after navigation, even when it
  // contained a successfully authenticated prior-session draft. No retry.
  let release;b.state.holdStatus=new Promise(resolve=>{release=resolve;});const pending=b.$('reload').fire('click');

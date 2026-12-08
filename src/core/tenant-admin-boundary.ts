@@ -8,7 +8,7 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
+export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
 type Flags=TenantManagementFlags;
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
@@ -25,6 +25,28 @@ const TWITCH_MANAGEMENT_READ=new Set([
  "/api/integrations/twitch/insights",
  ...["polls","predictions","channel-points","chat-settings","chatters","ads","moderation-bans","moderation-controls","moderation-blocked-terms","unban-requests","channel-roles","categories"].map(action=>`/api/integrations/twitch/${action}`)
 ]);
+// Advanced reads are an independent stage. The path alone is insufficient:
+// these endpoints also serve other read kinds and provider mutations for
+// the existing first-site UI. Only the exact reviewed query is admitted.
+export function twitchTenantManagementExtraReadAllowed(env:Flags,siteId:string):boolean{
+ return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY==="enabled";
+}
+const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boolean>>([
+ ["/api/integrations/twitch/chat-actions",new Map([["pinned",false],["shared-session",false]])],
+ ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
+ ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
+ ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
+]);
+function twitchExtraReadQueryAllowed(path:string,query:URLSearchParams|undefined):boolean{
+ if(!query||query.getAll("kind").length!==1)return false;
+ const paginated=TWITCH_MANAGEMENT_EXTRA_READ_KINDS.get(path)?.get(query.get("kind")!);
+ if(paginated===undefined)return false;
+ // No ad hoc actor, target, ID list or query injection; only an opaque
+ // cursor returned by the permitted, own-channel/account list operation.
+ for(const name of query.keys())if(name!=="kind"&&(name!=="after"||!paginated||query.getAll(name).length!==1))return false;
+ const after=query.get("after");
+ return after===null||after.length>0&&after.length<=4096&&!/[\u0000-\u001f\u007f]/u.test(after);
+}
 export function twitchTenantManagementWriteAllowed(env:Flags,siteId:string):boolean{
  return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_WRITE_READY==="enabled";
 }
@@ -113,7 +135,7 @@ export function isTenantAdministrationSurface(pathname:string,previewSurface=fal
   pathname==="/api/integrations"||pathname.startsWith("/api/integrations/")||
   pathname.startsWith("/admin")||previewSurface;
 }
-export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:string,method:string,previewSurface=false):boolean{
+export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:string,method:string,previewSurface=false,query?:URLSearchParams):boolean{
  if(siteId===DEFAULT_SITE_ID)return true;
  if(!isTenantAdministrationSurface(pathname,previewSurface))return true;
  if(env.SITE_TENANT_ADMIN_ENABLED!=="enabled"||env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||env.SITE_SCOPED_SETTINGS_ENABLED!=="enabled")return false;
@@ -122,6 +144,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
+  twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
   twitchTenantManagementWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_INTERACTIONS_WRITE.has(pathname)||

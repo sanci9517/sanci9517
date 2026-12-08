@@ -3,7 +3,7 @@
  * provider subscription may attest a newer pair of generations for the SAME
  * channel connection, broadcaster, client and bot. Runtime fences check the
  * paired proof, current grants and original signed correlation together. */
-import {managedLifecycleActorFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
+import {managedLifecycleStoreFence,type ManagedLifecycleActor,type ManagedLifecycleFenceEnv} from "./twitch-managed-bot-admin-authorization";
 import type {Env} from "../types/env.ts";
 import {isManagedRegistrationVerified,type ManagedRegistrationRecord,type ManagedRegistrationSnapshot,type ManagedRegistrationGrant} from "./twitch-managed-bot-registration.ts";
 type DB=Env["DB"];
@@ -88,10 +88,10 @@ export async function verifyManagedRegistrationCurrentGrant(db:DB,r:ManagedRegis
  * An uncertain write is never retried automatically. Original-operator-only
  * channel drift preserves the legacy 0060 proof format; all newer operator
  * epochs require 0061's indivisible exact pair. */
-export async function attestManagedRegistrationRecovery(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now:number,actor?:ManagedLifecycleActor):Promise<"recovered"|"connection_changed"|"storage_unavailable">{
+export async function attestManagedRegistrationRecovery(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,g:ManagedRegistrationGrant,now:number,actor?:ManagedLifecycleActor,authorizationEnv?:ManagedLifecycleFenceEnv):Promise<"recovered"|"connection_changed"|"storage_unavailable">{
  if(!validClock(now)||!validManagedRecoveryGrant(r,s,g,now)||!r.subscriptionId)return "connection_changed";
  try{
-  const authorization=managedLifecycleActorFence(r.siteId,actor,now);
+  const authorization=managedLifecycleStoreFence(r.siteId,actor,now,authorizationEnv);
   const common=[r.attemptId,r.siteId,r.version,r.subscriptionId,r.channelConnectionId,s.channelGeneration];
   const proof=[g.validatedAtMs,now,g.expiresAtMs];
   const fence=[...fenceValues(r,now),s.channelConnectionId,s.channelGeneration,Number(s.operatorGeneration),now,now,now];

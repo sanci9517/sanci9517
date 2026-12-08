@@ -468,3 +468,21 @@ test('operator initial grant and quarantine CAS fence session loss, while valida
  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log').get().n,1);
  assert.equal((await f.route(f.alternate,MANAGED_OPERATOR_CONNECT,'POST',origin,f.site,body)).status,200);assert.equal((await f.store.read()).status,'uncertain');
 });
+
+test("platform operator OAuth cannot reserve, consume or persist after verified canonical-domain revocation",async t=>{
+ const f=await sessionFixture(t);let clock=now;const realNow=Date.now,realFetch=globalThis.fetch;Date.now=()=>clock;t.after(()=>{Date.now=realNow;globalThis.fetch=realFetch;});
+ const revoke=()=>f.sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='example.test'");
+ const restore=()=>f.sqlite.exec("UPDATE site_domains SET status='verified' WHERE hostname='example.test'");
+ let calls=0;globalThis.fetch=async()=>{calls++;throw Error("unexpected provider");};
+ let end=f.race(sql=>sql.startsWith("INSERT INTO twitch_managed_bot_operator_oauth"),"run",revoke);
+ let r=await f.begin(f.first);end();assert.equal(r.status,404);assert.equal(f.attempt(),undefined);assert.equal(calls,0);restore();
+ r=await f.begin(f.first);assert.equal(r.status,200);let p=new URL((await r.json()).authorizeUrl).searchParams;
+ end=f.race(sql=>sql.startsWith("UPDATE twitch_managed_bot_operator_oauth SET consumed_at="),"first",revoke);
+ r=await f.callback(f.first,p);end();assert.equal(r.status,404);assert.equal(f.attempt().consumed_at,null);assert.equal(calls,0);restore();
+ const v=provider(p);globalThis.fetch=v.fetcher;
+ end=f.race(sql=>sql.startsWith("INSERT INTO twitch_managed_bot_operator_grant("),"run",revoke);
+ r=await f.callback(f.first,p);end();assert.equal(r.status,404);assert.equal(v.calls.length,2);
+ assert.equal(await f.store.read(),null);assert.ok(f.attempt().consumed_at!==null);restore();
+ assert.equal((await f.route(f.other,MANAGED_OPERATOR_CONNECT,"GET",f.otherOrigin,f.otherSite)).status,404);
+ assert.equal((await f.route(f.alternate)).status,200);
+});

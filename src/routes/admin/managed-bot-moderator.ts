@@ -33,8 +33,8 @@ export async function managedBotModeratorRoute(request:Request,env:Env,siteId:st
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
-    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?proof:undefined;
+    const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject(403);
+    const authorization=proof;
     const stillAuthorized=()=>managedLifecycleReadAllowed(env,siteId,proof);
     if(!await stillAuthorized())return reject(403);
     const result=await manageCentralBotModerator(env,siteId,actor.id,action,stillAuthorized,authorization);

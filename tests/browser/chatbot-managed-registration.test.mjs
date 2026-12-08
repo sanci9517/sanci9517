@@ -53,7 +53,12 @@ test("moderator onboarding requires explicit consent, obtains and verifies role 
  await page.route("https://creator.test/**",async route=>{
   const pathname=new URL(route.request().url()).pathname;
   if(pathname===path){
-   if(route.request().method()==="POST"){const body=route.request().postDataJSON();posts.push(["registration",body]);current={code:"registration_pending",phase:"pending_verification",active:false};}
+   if(route.request().method()==="POST"){
+    const body=route.request().postDataJSON();posts.push(["registration",body]);
+    if(body.action==="connect"&&role.code==="role_result_unconfirmed")return route.fulfill({status:503,json:{...current,code:"role_result_unconfirmed",moderatorVerified:false,canGrant:role.canGrant}});
+    current={code:"registration_pending",phase:"pending_verification",active:false};
+    if(body.action==="connect")return route.fulfill({status:200,json:{...current,moderatorVerified:true,canGrant:true}});
+   }
    return route.fulfill({status:200,json:current});
   }
   if(pathname===rolePath){
@@ -71,7 +76,7 @@ test("moderator onboarding requires explicit consent, obtains and verifies role 
  await confirm.check();await roleConfirm.check();assert.ok(await action.isDisabled());assert.equal(await confirm.isChecked(),false);
  assert.equal(await action.textContent(),"Csatlakoztatás moderátorként");await confirm.check();await action.click();
  await page.waitForFunction(()=>document.getElementById("managed-moderator-status").textContent.includes("nem igazolt"));
- assert.deepEqual(posts,[["role",{confirm:true,action:"grant"}]]);assert.ok(await grant.isDisabled());assert.ok(await roleConfirm.isDisabled());
+ assert.deepEqual(posts,[["registration",{confirm:true,action:"connect"}]]);assert.ok(await grant.isDisabled());assert.ok(await roleConfirm.isDisabled());
  await page.locator("#managed-registration-refresh").click();await page.waitForFunction(()=>!document.querySelector("#managed-registration-refresh").disabled);
  assert.ok(await roleConfirm.isDisabled());assert.match(await roleStatus.textContent(),/helyi frissítés nem oldja fel/);assert.equal(posts.length,1);
  role={code:"moderator_missing",canGrant:false};await check.click();await page.waitForFunction(()=>document.getElementById("managed-moderator-status").textContent.includes("bővítened"));
@@ -80,7 +85,7 @@ test("moderator onboarding requires explicit consent, obtains and verifies role 
  assert.equal(posts[2][1].action,"check");assert.ok(await roleConfirm.isEnabled());
  role={code:"moderator_verified",canGrant:true};await roleConfirm.check();await confirm.check();await action.click();
  await page.waitForFunction(()=>document.getElementById("managed-registration-phase").textContent==="Twitch-hitelesítésre vár");
- assert.deepEqual(posts,[["role",{confirm:true,action:"grant"}],["role",{confirm:true,action:"check"}],["role",{confirm:true,action:"check"}],["role",{confirm:true,action:"grant"}],["registration",{confirm:true,action:"register"}]]);
+ assert.deepEqual(posts,[["registration",{confirm:true,action:"connect"}],["role",{confirm:true,action:"check"}],["role",{confirm:true,action:"check"}],["registration",{confirm:true,action:"connect"}]]);
  assert.match(await roleStatus.textContent(),/Twitch igazolta/);assert.ok(await grant.isDisabled());
 });
 

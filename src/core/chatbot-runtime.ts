@@ -8,7 +8,7 @@ import {readChatbotPoints,prepareChatbotCommandSpend,refundChatbotPoints,awardCh
 import {creatorLiveReader,type LiveReading} from "./creator-live";
 import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 import {scheduleStartEpoch} from "../../public/editor-v2/core/schedule-time.js";
-import {resolveRequestSite} from "./site-domain";
+import {requestHostSiteBinding,resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
 import {subscriptionMatchesChatEvent,readPrivateChatbotExecutionBinding,privateExecutionFence} from "./chatbot-private-execution-fence";
 export type SubscriptionRow={site_id?:string;subscription_id:string|null;broadcaster_id:string;bot_id:string;callback:string;status:string;updated_at:number};
@@ -30,6 +30,25 @@ export async function broadcasterGrant(env:Env,siteId:string,broadcasterId:strin
 }
 const COMMAND_COUNT_DAYS=7, COMMAND_COUNT_MAX=4000;
 const LOGIN_VALIDATION_MS=3600000;
+const PUBLIC_SITE_HOST=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+/** Managed webhooks use one platform ingress for every tenant. Resolve the
+ * public link independently from that ingress, against both deployed bindings
+ * and active, verified domain records. Prefer a verified same-site callback
+ * host, otherwise select the first verified deployed host in stable order. */
+async function readManagedCommandSiteUrl(env:Env,siteId:string,callback:string):Promise<string|undefined>{
+ try{
+  const callbackHost=new URL(callback).hostname;
+  const rows=await env.DB.prepare("SELECT d.hostname FROM site_domains d JOIN sites s ON s.id=d.site_id WHERE d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL AND s.status='active' ORDER BY d.hostname LIMIT 33").bind(siteId).all<{hostname:string}>();
+  if(!Array.isArray(rows.results)||rows.results.length>32)return;
+  const hosts=rows.results.map(row=>row.hostname).filter(host=>{
+   if(typeof host!=="string"||!PUBLIC_SITE_HOST.test(host))return false;
+   const binding=requestHostSiteBinding(new Request("https://"+host+"/"),env);
+   return binding?.siteId===siteId&&binding.hostname===host;
+  });
+  const host=hosts.includes(callbackHost)?callbackHost:hosts[0];
+  return host?"https://"+host+"/":undefined;
+ }catch{return;}
+}
 /** The stored subscription is not itself a public-origin proof. Revalidate it
  * against today's deployed host binding and the tenant's verified domain. */
 async function readCommandSiteUrl(env:Env,siteId:string,callback:string):Promise<string|undefined>{
@@ -86,9 +105,10 @@ async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<
 }
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
-export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>;deferStream?:boolean}={}){
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>;deferStream?:boolean;managedSiteUrl?:boolean}={}){
  const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
  const variables:ChatbotTemplateVariables={};
+ const readSiteUrl=options.managedSiteUrl?readManagedCommandSiteUrl:readCommandSiteUrl;
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
  if(!subscriptionMatchesChatEvent(evt,sub)||!command.enabled)return {variables,liveStatus,names};
  if(options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names));
@@ -103,7 +123,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
   }
  }
  if(names.has("channel.name")){const name=await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock());if(name!==undefined)variables["channel.name"]=name;}
- if(names.has("site.url")){const url=await readCommandSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
+ if(names.has("site.url")){const url=await readSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
  if(names.has("command.count")){const count=await (options.commandCount?options.commandCount():readCommandCount(env,evt.siteId,command.id,revision,clock()));if(count!==undefined)variables["command.count"]=count;}
  if(names.has("schedule.next")){const next=await readNextTwitchSchedule(env,evt.siteId,clock());if(next!==undefined)variables["schedule.next"]=next;}
  // Before sending, check live evidence again against newly arrived signed
@@ -118,7 +138,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
   }
   if(names.has("channel.name")&&await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock())!==variables["channel.name"])return false;
   if(names.has("schedule.next")&&await readNextTwitchSchedule(env,evt.siteId,clock())!==variables["schedule.next"])return false;
-  if(names.has("site.url")&&await readCommandSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
+  if(names.has("site.url")&&await readSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
   return true;
  };
  return {variables,liveStatus,names,streamEvidence:liveEvidence,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
