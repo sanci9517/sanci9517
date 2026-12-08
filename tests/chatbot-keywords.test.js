@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
-import {normalizeChatbotKeyword,chatbotKeywordWords} from "../src/core/chatbot-keywords.ts";
+import {normalizeChatbotKeyword,chatbotKeywordWords,chatbotKeywordCandidates} from "../src/core/chatbot-keywords.ts";
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {createChatbotFlowRun} from "../src/core/chatbot-flow-runtime.ts";
@@ -19,13 +19,13 @@ const hit="kulcsszó", confidential="confidential viewer private text";
 function flow(id,action={kind:"overlay.emit",overlayId:"main",event:"custom"}){
  return {schemaVersion:1,id,revision:1,enabled:true,trigger:{kind:"chat.keyword",reference:"KULCSSZÓ"},entry:"act",nodes:[{id:"act",kind:"action",action}],edges:[]};
 }
-function fixture(t,action){
+function fixture(t,action,refs=["KULCSSZÓ","KULCSSZÓ"]){
  const now=Date.now(),activation=now-120000,db=new DatabaseSync(":memory:");t.after(()=>db.close());
  db.exec("PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,status TEXT,scopes_json TEXT);INSERT INTO site_twitch_connections VALUES('channel-a','site-default','100','connected','[]');");
  for(const n of ["0043_chatbot_foundation.sql","0044_chatbot_automation.sql","0050_chatbot_chat_inbox.sql"])db.exec(readFileSync(new URL("../scripts/pending/"+n,import.meta.url),"utf8"));
- const draft=compileDraft({...emptyDraft,flows:[flow("first",action),flow("second",action)]},{siteId:site,channelId:"100",botUserId:"101"},1);
+ const draft=compileDraft({...emptyDraft,flows:[{...flow("first",action),trigger:{kind:"chat.keyword",reference:refs[0]}},{...flow("second",action),trigger:{kind:"chat.keyword",reference:refs[1]}}]},{siteId:site,channelId:"100",botUserId:"101"},1);
  assert.equal(draft.ok,true,JSON.stringify(draft));
- assert.equal(draft.draft.flows[0].trigger.reference,hit);
+ assert.equal(draft.draft.flows[0].trigger.reference,normalizeChatbotKeyword(refs[0]));
  db.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)").run(site,JSON.stringify(draft.draft),JSON.stringify(draft.draft),activation);
  db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(site,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,activation);
  db.prepare("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-a',?,'admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')").run(site);
@@ -60,11 +60,29 @@ test("literal Hungarian matching is Unicode-aware, bounded, and exact whole-word
  assert.equal(normalizeChatbotKeyword("  ÁRVÍZTŰRŐ  "),"árvíztűrő");
  assert.equal(normalizeChatbotKeyword("A\u0301"),"á");
  assert.equal(normalizeChatbotKeyword("teszt-42"),"teszt-42");
- for(const invalid of ["","hello world","a.*","\\d","^x$","-hello","hello-","_hello","hello_","x".repeat(41),"foo\u0000","foo\u202e"])assert.equal(normalizeChatbotKeyword(invalid),null,invalid);
+ for(const invalid of ["","hello .* world","a.*","\\d","^x$","-hello","hello-","_hello","hello_","x".repeat(41),"foo\u0000","foo\u202e"])assert.equal(normalizeChatbotKeyword(invalid),null,invalid);
  const words=chatbotKeywordWords("🙂 KULCSSZÓ! kulcsszo, KULCSSZO\u0301.");
  assert.deepEqual([...words],[hit,"kulcsszo"]);
  for(const text of ["xkulcsszó","kulcsszóx","kulcsszó_2","kulcsszó-2","kulcsszo","kulcsszó-","_kulcsszó","x".repeat(501)+" "+hit,hit+"\n"])assert.equal(chatbotKeywordWords(text).has(hit),false,text);
  assert.equal(chatbotKeywordWords("["+hit+"]").has(hit),true);
+});
+test("literal phrases use contiguous whole words, preserve accents, reject regex, invalid gaps and excessive bounds",()=>{
+ const phrase="árvíz tűrő",input="  A\u0301RVI\u0301Z\u00a0  TŰRŐ ";
+ assert.equal(normalizeChatbotKeyword(input),phrase);
+ assert.equal(normalizeChatbotKeyword("egy két három négy öt"),"egy két három négy öt");
+ for(const invalid of ["a b c d e f","foo .* bar","foo-bar_ baz","foo \u0000 bar","foo\u2028bar","x".repeat(39)+" y"])assert.equal(normalizeChatbotKeyword(invalid),null,invalid);
+ for(const text of ["🙂 ÁRVÍZ TŰRŐ!","így "+input+" most"])assert.equal(chatbotKeywordCandidates(text).has(phrase),true,text);
+ for(const text of ["árvíz, tűrő","árvíz 🧩 tűrő","árvíz _ tűrő","árvíz x tűrő","árvíz-tűrő","árviz tűrő","árvíz tűrők","xárvíz tűrő","árvíz\n tűrő","árvíz "+"a".repeat(41)+" tűrő"])assert.equal(chatbotKeywordCandidates(text).has(phrase),false,text);
+ const words=chatbotKeywordCandidates("a b c d e f g");assert.ok(words.has("a b c d e"));assert.equal(words.has("a b c d e f"),false);assert.ok(words.size<=35);
+ assert.equal(chatbotKeywordCandidates("x".repeat(501)).size,0);
+});
+test("signed private inbox dispatch selects the first contiguous phrase, with command prefix and punctuation barriers",async t=>{
+ const f=fixture(t,undefined,["NÉZŐI KÉRDÉS","kérdés"]),now=Date.now()-65_000;
+ assert.equal(await accept(f,now,"miss","nézői, kérdés"),true);assert.equal(f.runs()[0].flow_id,"second");
+ assert.equal(await accept(f,now+1,"prefix"," !nézői kérdés"),false);
+ assert.equal(await accept(f,now+2,"phrase","NÉZŐI\u00a0KÉRDÉS!"),true);assert.deepEqual(f.runs().map(r=>r.flow_id),["second","first"]);
+ assert.equal(await accept(f,now+3,"repeat","nézői kérdés"),false,"first match cooldown does not fall through");
+ assert.ok(!JSON.stringify([...f.runs(),...f.inbox()]).includes("NÉZŐI"));
 });
 test("only exact verified processing inbox occurrence can admit the first matching graph; no raw chat retained",async t=>{
  const f=fixture(t),now=Date.now(),id="msg-a",v=await verified(now,id,hit+"! "+confidential);

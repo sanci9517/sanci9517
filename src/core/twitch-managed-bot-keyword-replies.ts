@@ -1,6 +1,6 @@
 /** Versioned immutable managed command extension. Literal V1 snapshots stay
  * compatible; V2 can include strictly bounded, signed-event-only graphs. */
-import {normalizeChatbotKeyword,chatbotKeywordWords} from "./chatbot-keywords";
+import {normalizeChatbotKeyword,chatbotKeywordCandidates} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {compileChatbotConfig,type ChatbotConfig} from "./chatbot-commands";
 import {normalizeChatbotModerationPolicy,type ChatbotModerationPolicy} from "./chatbot-moderation";
@@ -90,6 +90,6 @@ export function decodeManagedCommandConfig(raw:unknown):{config:ChatbotConfig;ke
  * Exactly one matching flow in saved order may consume a delivery. */
 export function selectManagedKeywordReply(replies:readonly ManagedKeywordReply[],prefix:string,text:string):ManagedKeywordReply|undefined{
  if(typeof text!=="string"||text.trimStart().startsWith(prefix))return;
- const words=chatbotKeywordWords(text);
+ const words=chatbotKeywordCandidates(text);
  return replies.find(r=>words.has(r.keyword));
 }

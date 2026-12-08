@@ -1,7 +1,7 @@
 import {advanceChatbotFlowRun,createChatbotFlowRun,listDueChatbotFlowRuns,type ChatbotFlowExecutor,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
 import {parseChatbotCommand} from "./chatbot-commands";
-import {chatbotKeywordWords} from "./chatbot-keywords";
+import {chatbotKeywordCandidates} from "./chatbot-keywords";
 import {compileChatbotFlow,type FlowCapability} from "./chatbot-flows";
 import {readSubscription,broadcasterGrant,type SubscriptionRow} from "./chatbot-runtime";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken} from "./twitch-chatbot-oauth";
@@ -108,7 +108,7 @@ export async function startChatbotKeywordFlows(env:Env,event:TwitchChatbotInboun
  const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||row.active_revision!==expectedRevision||!row.active_json)return false;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:evt.channelId,botUserId:sub.bot_id},expectedRevision);
  if(!compiled.ok||compiled.commands.automationUserIds.includes(evt.userId)||typeof evt.text!=="string"||evt.text.trimStart().startsWith(compiled.commands.prefix))return false;
- const words=chatbotKeywordWords(evt.text);if(!words.size)return false;
+ const words=chatbotKeywordCandidates(evt.text);if(!words.size)return false;
  for(const raw of compiled.draft.flows){
   const r=compileChatbotFlow({...raw as object,siteId:evt.siteId,platform:"twitch",channelId:evt.channelId,revision:expectedRevision});
   if(!r.ok||!r.config.enabled||r.config.trigger.kind!=="chat.keyword"||!r.config.trigger.reference||!words.has(r.config.trigger.reference))continue;

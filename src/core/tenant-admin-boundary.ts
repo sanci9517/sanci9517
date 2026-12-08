@@ -42,6 +42,7 @@ const TWITCH_MANAGEMENT_EXTRA_READ_KINDS=new Map<string,ReadonlyMap<string,boole
  ["/api/integrations/twitch/audience",new Map([["followers",true],["subscribers",true]])],
  ["/api/integrations/twitch/content-library",new Map([["videos",true],["clips",true]])],
  ["/api/integrations/twitch/account-read",new Map([["markers",true],["blocked-users",true]])],
+ ["/api/integrations/twitch/catalog-read",new Map([["content-labels",false],["cheermotes",false],["followed-channels",true],["followed-streams",true]])],
  ["/api/integrations/twitch/community-insights",new Map([["bits-leaderboard",false],["custom-power-ups",false],["charity",false],["charity-donations",true],["hype-train",false]])],
  ["/api/integrations/twitch/discovery",new Map([["channel-editors",false],["channel-emotes",false],["channel-badges",false],["user-emotes",true]])]
 ]);
@@ -127,7 +128,7 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
 // registration, and platform operator controls remain explicitly unavailable.
 // Shared immutable presentation/code assets have no tenant data. The
 // backing HTML and operator assets are deliberately not included.
-const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js"]);
+const MANAGED_CHATBOT_ASSETS=new Set(["/admin-chatbot.css","/admin-managed-bot-registration.js","/admin-chatbot-health.js","/admin-chatbot-import.js","/assets/admin-chatbot-timer-preview.js"]);
 export const isManagedChatbotStatic=(pathname:string,method:string):boolean=>MANAGED_CHATBOT_ASSETS.has(pathname)&&["GET","HEAD"].includes(method);
 const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
  ["/admin/chatbot",["GET"]],
@@ -151,7 +152,7 @@ const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
 export function isTenantAdministrationSurface(pathname:string,previewSurface=false):boolean{
  return pathname.startsWith("/api/admin/")||pathname.startsWith("/api/auth/")||
   pathname==="/api/integrations"||pathname.startsWith("/api/integrations/")||
-  pathname.startsWith("/admin")||previewSurface;
+  pathname.startsWith("/admin")||MANAGED_CHATBOT_ASSETS.has(pathname)||previewSurface;
 }
 export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:string,method:string,previewSurface=false,query?:URLSearchParams):boolean{
  if(siteId===DEFAULT_SITE_ID)return true;

@@ -8,7 +8,7 @@ const scopes=['channel:manage:broadcast','moderator:read:followers','channel:rea
 const toolScopes=['channel:read:polls','channel:read:predictions','channel:read:redemptions','moderator:read:chat_settings','moderator:read:chatters','channel:read:ads','moderator:read:automod_settings','moderation:read','channel:read:vips','moderator:read:blocked_terms','moderator:read:unban_requests'];
 const a={host:'https://tenant-a.test',name:'A Twitch',id:'101',title:'A broadcast <img src=x onerror=alert(1)>',draftTitle:'A schedule',video:'A private VOD',scopes:[...scopes,...toolScopes]};
 const b={host:'https://tenant-b.test',name:'B Twitch',id:'202',title:'B broadcast',draftTitle:'B schedule',video:'B private VOD',scopes:[]};
-const extraScopes=['moderator:read:chat_messages','channel:read:editors','user:read:emotes','user:read:broadcast','user:read:blocked_users'];
+const extraScopes=['moderator:read:chat_messages','channel:read:editors','user:read:emotes','user:read:broadcast','user:read:blocked_users','user:read:follows'];
 const communityScopes=['bits:read','channel:read:charity','channel:read:hype_train'];
 const advancedA={...a,scopes:[...a.scopes,...extraScopes]},advancedB={...b,scopes:[...b.scopes]};
 const raidScope='channel:manage:raids';
@@ -22,7 +22,7 @@ const advancedAction=u=>{
  if(action==='audience')return kind==='followers'?'followers-directory':'subscribers-directory';
  if(action==='content-library')return kind==='videos'?'own-videos':'own-clips';
  if(action==='account-read')return kind==='markers'?'own-markers':kind==='blocked-users'?'own-blocks':null;
- if(action==='discovery'||action==='community-insights')return kind;
+ if(action==='discovery'||action==='community-insights'||action==='catalog-read')return kind;
  return null;
 };
 function fixture(state,action,connectionCount=1,mode='ready'){
@@ -40,6 +40,10 @@ function fixture(state,action,connectionCount=1,mode='ready'){
  if(action==='shared-session')return result(mode==='emptyExtra'?null:{sessionId:'same-session',hostBroadcasterId:state.id,participantBroadcasterIds:[state.id,'900'],createdAt:now,updatedAt:now});
  if(action==='followers-directory'||action==='subscribers-directory')return result({total:3,items:[{userId:'900',userName:state.name+(mode==='nextExtra'?' next page':' follower')+' <img src=x>',userLogin:'directory_viewer',followedAt:now,tier:2,isGift:true}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
  if(action==='own-videos'||action==='own-clips')return result({items:[{id:'same-content',title:state.name+(mode==='nextExtra'?' next page':' own content'),viewCount:12,createdAt:now,durationSeconds:30,type:'archive',featured:true,url:'https://evil.test/private',thumbnailUrl:'https://evil.test/image'}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
+ if(action==='content-labels')return result({items:[{id:'MatureGame',name:'Tartalmi jelölés',description:'Magyar leírás <img src=x>'}],nextCursor:null});
+ if(action==='cheermotes')return result({items:[{prefix:state.name+' cheer <img src=x>',type:'channel_custom',order:1,lastUpdated:now,isCharitable:false,tiers:[{id:'1',minBits:1,canCheer:true,showInBitsCard:true,imageUrl:'https://evil.test/private'}]}],nextCursor:null});
+ if(action==='followed-channels')return result({items:[{id:'900',login:'friend',name:state.name+(mode==='nextExtra'?' next page followed':' followed <img src=x>'),followedAt:now}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
+ if(action==='followed-streams')return result({items:[{id:'1000',userId:'900',login:'friend',name:state.name+(mode==='nextExtra'?' next page live':' live <img src=x>'),gameName:'Game',title:'Live title',viewerCount:3,startedAt:now}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
  if(action==='own-markers')return result({items:[{id:'same-marker',videoId:'1234',positionSeconds:3661,description:state.name+(mode==='nextExtra'?' next page marker':' marker <img src=x>'),createdAt:now,privateURL:'https://evil.test/private'}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
  if(action==='own-blocks')return result({items:[{id:'900',login:'blocked_user',name:state.name+(mode==='nextExtra'?' next page block':' block <img src=x>')}],nextCursor:mode==='nextExtra'?null:'opaque/'+state.id+'=='});
  if(action==='channel-editors')return result({items:[{id:'same-editor',name:state.name+' editor',createdAt:now}],nextCursor:null});
@@ -482,15 +486,15 @@ test('advanced tenant read tab: exact scopes, own page cursors, nullable chat an
  const off=await harness(advancedA),A=await harness(advancedA,{extra:true,oauth:true}),B=await harness(advancedB,{extra:true});
  assert.equal(off.get('extra-read-tab').hidden,true);assert.equal(off.get('pinned-refresh').events.has('click'),false);
  assert.equal(A.get('extra-read-tab').hidden,false);assert.equal(B.get('extra-read-tab').hidden,false);assert.deepEqual(A.calls,[]);assert.deepEqual(B.calls,[]);
- const checks={'pinned':'pinned sender','shared-session':'Aktív megosztott chat','followers-directory':'follower','subscribers-directory':'Ajándék feliratkozás','own-videos':'own content','own-clips':'own content','channel-editors':'editor','channel-emotes':'emote','channel-badges':'badge one','user-emotes':'emote','own-markers':'marker','own-blocks':'block'};
- const noScope=new Set(['shared-session','own-videos','own-clips','channel-emotes','channel-badges']);
+ const checks={'pinned':'pinned sender','shared-session':'Aktív megosztott chat','followers-directory':'follower','subscribers-directory':'Ajándék feliratkozás','own-videos':'own content','own-clips':'own content','channel-editors':'editor','channel-emotes':'emote','channel-badges':'badge one','user-emotes':'emote','own-markers':'marker','own-blocks':'block','content-labels':'Magyar leírás',cheermotes:'1 Bits','followed-channels':'followed','followed-streams':'3 néző'};
+ const noScope=new Set(['shared-session','own-videos','own-clips','channel-emotes','channel-badges','content-labels','cheermotes']);
  for(const [key,name] of Object.entries(checks)){
   await A.tool(key);assert.deepEqual(A.calls,['connection',key,'connection']);assert.match(A.get(key+'-items').textContent,new RegExp(name));assert.doesNotMatch(A.get(key+'-items').textContent,/B Twitch|evil.test/);
   await B.tool(key);if(noScope.has(key)){assert.deepEqual(B.calls,['connection',key,'connection']);assert.match(B.get(key+'-items').textContent,new RegExp(name));assert.doesNotMatch(B.get(key+'-items').textContent,/A Twitch|evil.test/);}else{assert.deepEqual(B.calls,['connection']);assert.equal(B.get(key+'-items').textContent,'');assert.match(B.get(key+'-state').textContent,/Hiányzó Twitch-engedély/);}
  }
  assert.match(A.get('pinned-items').textContent,/<img src=x onerror/);assert.match(A.get('followers-directory-items').textContent,/<img src=x>/);
- assert.match(A.get('twitch-oauth-options').textContent,/moderator:read:chat_messages/);assert.match(A.get('twitch-oauth-options').textContent,/channel:read:editors/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:emotes/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:broadcast/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:blocked_users/);
- for(const key of ['followers-directory','subscribers-directory','own-videos','own-clips','user-emotes','own-markers','own-blocks']){
+ assert.match(A.get('twitch-oauth-options').textContent,/moderator:read:chat_messages/);assert.match(A.get('twitch-oauth-options').textContent,/channel:read:editors/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:emotes/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:broadcast/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:blocked_users/);assert.match(A.get('twitch-oauth-options').textContent,/user:read:follows/);
+ for(const key of ['followers-directory','subscribers-directory','own-videos','own-clips','user-emotes','own-markers','own-blocks','followed-channels','followed-streams']){
   assert.equal(A.get(key+'-next').disabled,false);A.setMode('ready');await A.click(key+'-next');assert.deepEqual(A.calls,['connection',key,'connection']);assert.match(A.get(key+'-items').textContent,/next page/);assert.equal(A.get(key+'-next').disabled,true);
  }
  await A.tool('pinned','emptyExtra');assert.match(A.get('pinned-items').textContent,/nem jelez kitűzött/);
@@ -520,7 +524,14 @@ test('real mobile Chromium advanced tenant tab scopes, cursor, inert provider ma
  A.setMode('ready');await A.click('own-markers-next');assert.match(await A.page.locator('#own-markers-items').textContent(),/next page marker/);assert.equal(await A.page.locator('#own-markers-next').isEnabled(),false);
  await A.click('own-blocks-refresh');assert.match(await A.page.locator('#own-blocks-items').textContent(),/A Twitch block/);assert.equal(await A.page.locator('#own-blocks-items img').count(),0);
  B.setMode('ready');await B.click('own-blocks-refresh');assert.deepEqual(B.calls,['connection']);assert.match(await B.page.locator('#own-blocks-state').textContent(),/Hiányzó Twitch-engedély/);
- A.setMode('switched');await A.click('own-clips-refresh');assert.equal(await A.page.locator('#pinned-items').textContent(),'');assert.equal(await A.page.locator('#own-clips-items').textContent(),'');assert.equal(await A.page.locator('#own-markers-items').textContent(),'');assert.equal(await A.page.locator('#own-blocks-items').textContent(),'');
+ await A.click('content-labels-refresh');assert.match(await A.page.locator('#content-labels-items').textContent(),/Magyar leírás/);assert.equal(await A.page.locator('#content-labels-items img').count(),0);
+ await A.click('cheermotes-refresh');assert.match(await A.page.locator('#cheermotes-items').textContent(),/A Twitch cheer.*1 Bits/s);assert.equal(await A.page.locator('#cheermotes-items img').count(),0);
+ await A.click('followed-channels-refresh');assert.match(await A.page.locator('#followed-channels-items').textContent(),/A Twitch followed/);assert.equal(await A.page.locator('#followed-channels-next').isEnabled(),true);
+ A.setMode('ready');await A.click('followed-channels-next');assert.match(await A.page.locator('#followed-channels-items').textContent(),/next page followed/);assert.equal(await A.page.locator('#followed-channels-next').isEnabled(),false);
+ await A.click('followed-streams-refresh');assert.match(await A.page.locator('#followed-streams-items').textContent(),/A Twitch live.*3 néző/s);
+ await B.click('cheermotes-refresh');assert.match(await B.page.locator('#cheermotes-items').textContent(),/B Twitch cheer/);
+ await B.click('followed-streams-refresh');assert.deepEqual(B.calls,['connection']);assert.match(await B.page.locator('#followed-streams-state').textContent(),/Hiányzó Twitch-engedély/);
+ A.setMode('switched');await A.click('own-clips-refresh');assert.equal(await A.page.locator('#pinned-items').textContent(),'');assert.equal(await A.page.locator('#own-clips-items').textContent(),'');assert.equal(await A.page.locator('#own-markers-items').textContent(),'');assert.equal(await A.page.locator('#own-blocks-items').textContent(),'');assert.equal(await A.page.locator('#followed-streams-items').textContent(),'');
  A.setMode('ready');await A.click('pinned-refresh');A.approve();await A.click('pinned-unpin');assert.equal(A.writes.length,1);assert.equal(await A.page.locator('#pinned-unpin').isEnabled(),false);assert.match(await A.page.locator('#pinned-write-state').textContent(),/visszaigazolta/);assert.equal(B.writes.length,0);
  await A.page.locator('#moderation-tab').click();await A.click('automod-check-verify');assert.match(await A.page.locator('#automod-check-account').textContent(),/A Twitch/);await A.page.locator('#automod-check-message').fill('sample only');await A.click('automod-check-submit');assert.equal(A.simulations.length,1);assert.match(await A.page.locator('#automod-check-state').textContent(),/átmehet/);assert.equal(await A.page.locator('#automod-check-message').inputValue(),'');
  await B.page.locator('#moderation-tab').click();await B.click('automod-check-verify');assert.equal(await B.page.locator('#automod-check-submit').isEnabled(),false);assert.equal(B.simulations.length,0);assert.match(await B.page.locator('#automod-check-state').textContent(),/Hiányzó Twitch-engedély/);

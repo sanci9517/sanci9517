@@ -5,7 +5,7 @@
  * before any provider effect. No private bot runs, outbox, provider grant,
  * arbitrary message text, viewer ID template, or state mutation is added. */
 import {compileChatbotFlow,planChatbotFlow,type ChatbotFlowConfig,type FlowVariable} from "./chatbot-flows";
-import {chatbotKeywordWords} from "./chatbot-keywords";
+import {chatbotKeywordCandidates} from "./chatbot-keywords";
 import {normalizeTwitchChatMessage} from "./twitch-chat-message";
 import {CHATBOT_POINTS_BALANCE_LIMIT} from "./chatbot-loyalty";
 import type {ChatbotConfig} from "./chatbot-commands";
@@ -152,7 +152,7 @@ export function matchManagedKeywordRule(rules:readonly ManagedKeywordRule[],pref
    !Number.isSafeInteger(now)||!Number.isSafeInteger(event.occurredAtMs)||event.occurredAtMs<0||event.occurredAtMs>now||now-event.occurredAtMs>=60000||
    !Array.isArray(event.badges)||event.badges.length>64||event.badges.some(b=>typeof b!=="string"||!EVENT_ID.test(b))||
    typeof event.text!=="string"||event.text.trimStart().startsWith(prefix))return undefined;
-  const words=chatbotKeywordWords(event.text);
+  const words=chatbotKeywordCandidates(event.text);
   return rules.find(rule=>words.has(rule.keyword));
  }catch{return undefined;}
 }

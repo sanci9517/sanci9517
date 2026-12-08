@@ -7,7 +7,7 @@ import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import type {ChatbotConfig} from "./chatbot-commands";
 import {compileDraft} from "./chatbot-workspace";
-import {normalizeChatbotTimer,latestChatbotTimerOccurrence,nextChatbotTimerOccurrence,decideChatbotTimerRun,type ChatbotTimer,type ChatbotTimerRotationState} from "./chatbot-timers";
+import {CHATBOT_MANAGED_TIMER_SPACING_MS,normalizeChatbotTimer,latestChatbotTimerOccurrence,nextChatbotTimerOccurrence,decideChatbotTimerRun,type ChatbotTimer,type ChatbotTimerRotationState} from "./chatbot-timers";
 import {managedCommandRuntimeAvailability,readManagedCommandActivation,managedCommandActivationFence,type ManagedCommandActivation,type ManagedCommandEnv} from "./twitch-managed-bot-command-activation";
 import {reconcileManagedBotRegistration} from "./twitch-managed-bot-registration-service";
 import {managedTimerSupported,managedTimerFeatureReady,managedTimerActivityReady,MANAGED_TIMER_ACTIVITY_DAILY_CAP,managedTimerProvisionalPolicy,managedTimerLocalPolicy,managedTimerStreamFinalFence,renderManagedTimerText,resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
@@ -16,7 +16,7 @@ import {isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-s
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {MANAGED_TIMER_ACTIVITY_RETENTION_MS,MANAGED_TIMER_ACTIVITY_MAX_ROWS,managedActivityHashes,managedActivityScope,managedActivityStats} from "./twitch-managed-bot-timer-activity";
 
-const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=20000,MAX_TIMERS=30,SHARED_TIMER_GAP_MS=50000;
+const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=20000,MAX_TIMERS=30,SHARED_TIMER_GAP_MS=CHATBOT_MANAGED_TIMER_SPACING_MS;
 // A reservation starts the minimum spacing, but a delayed/unknown POST may
 // occur near the end of its lease. A finalized attempt fences from completion
 // (capped by the enforced send lease); an unresolved sending receipt fences

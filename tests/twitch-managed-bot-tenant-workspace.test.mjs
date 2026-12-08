@@ -103,7 +103,7 @@ test('simple FAQ and chat-activity loyalty edits use canonical draft validators,
  const originalB=await readWorkspace(env,'site-b'),originalFirst=await readWorkspace(env,'site-default'),currentA=await readWorkspace(env,'site-a');
  const badPolicy={...build('ignored',60),loyalty:{enabled:true,award:60,dailyCap:30,minIntervalSeconds:60}};
  assert.equal((await request('a','alice','save',{revision:1,draft:badPolicy})).status,400);
- const badKeyword=build('ignored',3);badKeyword.flows[1]=faq('ignored','two words');assert.equal((await request('a','alice','save',{revision:1,draft:badKeyword})).status,400);
+ const badKeyword=build('ignored',3);badKeyword.flows[1]=faq('ignored','two .* words');assert.equal((await request('a','alice','save',{revision:1,draft:badKeyword})).status,400);
  assert.deepEqual(await readWorkspace(env,'site-a'),currentA);
  const next=build('A updated FAQ',4);next.flows[1].enabled=false;
  const result=await data(await request('a','alice','save',{revision:1,draft:next}));assert.equal(result.revision,2);assert.equal(result.draft.flows[1].enabled,false);assert.equal(managedKeywordReplyFromFlow(result.draft.flows[1]),null);
@@ -262,4 +262,27 @@ test('cost hold admin route denies disabled schema, scopes exact colliding holds
  assert.equal(db.prepare("SELECT count(*) n FROM twitch_managed_chatbot_cost_reviews").get().n,1);
  env.DB.afterRead=[sql=>sql.includes('WITH account AS MATERIALIZED'),()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-b' AND user_id='bob'")];
  const revoked=await call('b','bob','availability',{userId:'111'});assert.equal(revoked.status,403);assert.doesNotMatch(await revoked.text(),/balance|available/);
+});
+
+test('explicit timer preview is read-only, own tenant/session only and leaves ordinary simulation unchanged',async t=>{
+ const {db,env,request}=await fixture(t);const oldFetch=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=oldFetch);
+ const a=createDraft('A private reply'),b=createDraft('B private reply');
+ a.timers.push({...a.timers[0],id:'only-a',rotation:{mode:'sequential',items:[{id:'only-a-item',kind:'text',value:'A private timer',weight:1}]}});
+ b.timers.push({...b.timers[0],id:'only-b',enabled:false,rotation:{mode:'sequential',items:[{id:'only-b-item',kind:'text',value:'B private timer',weight:1}]}});
+ const savedA=await data(await request('a','alice','save',{revision:0,draft:a})),savedB=await data(await request('b','bob','save',{revision:0,draft:b}));
+ const beforeA=await readWorkspace(env,site.a),beforeB=await readWorkspace(env,site.b);
+ const body=draft=>({revision:1,draft,text:'!timerschedulepreview',badges:[],liveStatus:'unknown',timerPreviewPage:0});
+ const first=await data(await request('a','alice','simulate',body(savedA.draft))),second=await data(await request('b','bob','simulate',body(savedB.draft)));
+ assert.equal(first.simulationOnly,true);assert.equal(second.simulationOnly,true);
+ const pa=first.timerSchedulePreview,pb=second.timerSchedulePreview;
+ assert.ok(pa.ok&&pb.ok);assert.deepEqual(pa.timers[0].occurrences[0].peerIds,['only-a']);assert.deepEqual(pb.timers[0].occurrences[0].peerIds,[]);
+ assert.doesNotMatch(JSON.stringify(first),/B private|only-b|channelId|A private/);assert.doesNotMatch(JSON.stringify(second),/A private|only-a|channelId|B private/);
+ const plain=await data(await request('a','alice','simulate',{revision:1,draft:savedA.draft,text:'!hello',badges:[],liveStatus:'unknown'}));
+ assert.equal(plain.command.intent.message,'A private reply');assert.equal('timerSchedulePreview' in plain,false);
+ for(const invalid of [{timerPreviewPage:-1},{timerPreviewPage:3},{timerPreviewPage:'0'},{text:'!hello'},{badges:['moderator']}])assert.equal((await request('a','alice','simulate',{...body(savedA.draft),...invalid})).status,400);
+ assert.equal((await request('a','viewer','simulate',body(savedA.draft))).status,403);
+ assert.equal((await request('b','alice','simulate',body(savedA.draft))).status,401);
+ assert.equal((await request('a','alice','simulate',body(savedA.draft),{headers:{Origin:hosts.b}})).status,400);
+ assert.deepEqual(await readWorkspace(env,site.a),beforeA);assert.deepEqual(await readWorkspace(env,site.b),beforeB);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);
 });

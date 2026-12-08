@@ -111,6 +111,18 @@ test("saved rule order and command prefix retain precedence; stopped branch neve
  assert.equal(select([omitted,fallback],v),undefined);
 });
 
+test("managed literal and graph phrase rules share bounded Unicode matching, saved priority and exact tenant binding",async()=>{
+ const phrase=compiled(graph({trigger:{kind:"chat.keyword",reference:"  NÉZŐI\u00a0 KÉRDÉS "}}));
+ const fallback=managedKeywordReplyFromFlow(staticFlow("fallback","kérdés","Tartalék"));
+ assert.equal(phrase.keyword,"nézői kérdés");assert.ok(decodeManagedKeywordGraph(JSON.parse(JSON.stringify(phrase)),config));
+ const match=await event({text:"NÉZŐI KÉRDÉS!",badges:["vip"]});
+ assert.equal(select([phrase,fallback],match).id,phrase.id);assert.equal(select([fallback,phrase],match).id,fallback.id);
+ assert.equal(select([phrase,fallback],await event({text:"Nézői, kérdés"})).id,fallback.id);
+ for(const text of ["nézői kérdések","nézői-kérdés","!nézői kérdés","nézői 🧩 kérdés","nezői kérdés"])assert.equal(select([phrase],await event({text,badges:["vip"]})),undefined,text);
+ const peer={...config,siteId:"site-peer",channelId:"101"};assert.equal(select([phrase],match,{config:peer}),undefined);
+ const peerRule=compileManagedKeywordGraph(graph({trigger:{kind:"chat.keyword",reference:"nézői kérdés"}}),peer);assert.ok(peerRule);assert.equal(peerRule.id,phrase.id);assert.equal(select([peerRule],match),undefined);
+ const literal=managedKeywordReplyFromFlow(staticFlow("literal","Nézői kérdés","Szöveg"));assert.equal(literal.keyword,"nézői kérdés");assert.equal(select([literal],match).message,"Szöveg");
+});
 test("graph output never expands raw chat/user IDs, invalid display names, unsafe slash commands or oversized rendered replies",async()=>{
  const result=compiled(graph({entry:"reply",nodes:[reply("reply","{{user.display_name}}")],edges:[]}));
  assert.equal(select([result],await event({displayName:"ValódiNéző",text:"szia private chat body",userId:"55555"})).message,"ValódiNéző");

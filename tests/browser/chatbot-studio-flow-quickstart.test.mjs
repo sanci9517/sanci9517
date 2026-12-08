@@ -29,7 +29,7 @@ async function launch(t,existing=[]){
 test("flow quick start validates literal keywords and event responses, previews draft-only, prevents overlaps and compiles server-side",async t=>{
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const quick=page.locator("#cb-flow-quick-start");
- await quick.locator("#cb-flow-quick-keyword").fill("több szó");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/teljes szó/);assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
+ await quick.locator("#cb-flow-quick-keyword").fill("több .* szó");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/teljes szó/);assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
  await quick.locator("#cb-flow-quick-keyword").fill("ÁRVÍZ");await quick.locator("#cb-flow-quick-text").fill("/ban valaki");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isDisabled());
  await quick.locator("#cb-flow-quick-text").fill("Szia {{stream.game}}");await quick.locator("#cb-flow-quick-preview").click();assert.match(await quick.locator("#cb-flow-quick-status").textContent(),/változója/);
  await quick.locator("#cb-flow-quick-text").fill("Hasznos szabály az árvízhez.");await quick.locator("#cb-flow-quick-preview").click();assert.equal((await parse()).flows.length,0);assert.match(await quick.locator(".cb-flow-quick-results").textContent(),/árvíz/);
@@ -89,6 +89,13 @@ test("FAQ inventory matches whole NFC words, shows configuration priority, prese
  assert.equal(compile(await parse()).ok,true);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("FAQ phrase preview uses exact contiguous Unicode words and preserves configured order",async t=>{
+ const {page,calls,errors}=await launch(t,[keywordFlow("phrase","nézői kérdés",true,"Pontos válasz."),keywordFlow("word","kérdés",true,"Általános válasz.")]);
+ const faq=page.locator("#cb-flow-faq"),match=faq.locator("#cb-flow-faq-match");
+ const sample=async value=>{await faq.locator("#cb-flow-faq-sample").fill(value);await faq.locator("#cb-flow-faq-test").click();return match.textContent();};
+ assert.match(await sample("NÉZŐI\u00a0KÉRDÉS!"),/Pontos válasz/);assert.match(await sample("nézői, kérdés"),/Általános válasz/);assert.match(await sample("!nézői kérdés"),/Parancsüzenet/);assert.match(await sample("nézői-kérdés"),/Nincs engedélyezett találat/);
+ const quick=page.locator("#cb-flow-quick-start");await quick.locator("#cb-flow-quick-keyword").fill("ÚJ KÉRDÉS");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isEnabled());await quick.locator("#cb-flow-quick-apply").click();const draft=JSON.parse(await page.locator("#draft").inputValue());assert.equal(draft.flows.at(-1).trigger.reference,"új kérdés");assert.equal(draft.flows.at(-1).enabled,false);assert.equal(compile(draft).ok,true);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
 test("FAQ batch preview is all-or-nothing, collision and stale checked, and creates disabled compiler-valid flows",async t=>{
  const existing=keywordFlow("existing","árvíz",false,"Meglévő válasz.");

@@ -63,11 +63,55 @@
   if(valid&&d.release){const r=d.release;rows.push(["Aktiválási verzió",fmt(r.activationVersion)],["Mentett piszkozatverzió",fmt(r.draftRevision)],["Rögzített kiadás piszkozatverziója",fmt(r.activeRevision)],["Piszkozat helyben aktiválhatónak jelölve",yes(r.canActivate)]);}
   return card("Közös bot · beállítási állapot",rows,[action,"Ez csak helyi pillanatkép: nem élő Twitch-ellenőrzés és nem engedély az aktiválásra."]);
  }
+ const timelineGate={
+  disabled:"Az aktivitási idősor futtatási kapuja zárva.",
+  configuration_invalid:"Az üzemeltető ellenőrizze a közös bot konfigurációját.",
+  site_unavailable:"Az aktív webhely nem érhető el. Ellenőrizd a hozzáférésed.",
+  grant_unavailable:"A csatorna jelenlegi tárolt kapcsolatának igazolása hiányzik. Ellenőrizd a Kapcsolat beállításait; ne hozz létre vakon új regisztrációt.",
+  storage_unavailable:"A helyi minta nem olvasható; próbáld később, vagy jelezd az üzemeltetőnek."
+ };
+ const timelineKinds={command:"Parancs",timer:"Időzítő",moderation:"Próbamoderáció"};
+ const timelineCodes={
+  ignored:"Nem indított parancsot",skipped:"Kihagyva",reserved:"Lefoglalva",sending:"Küldés alatt",
+  sent:"Küldés rögzítve",dropped:"Elvetve",rejected:"Elutasítva",rate_limited:"Korlátozva",uncertain:"Bizonytalan kimenetel",cancelled:"Megszakítva",
+  reserved_expired:"Lejárt foglalás",sending_expired:"Megszakadt küldésre utal",
+  moderation_pending:"Próbaminta feldolgozás alatt",moderation_pending_stale:"Régi függő próbaminta",moderation_allow:"Engedélyezett minta",moderation_dry_run:"Próbajavaslat (nem szankció)",moderation_cancelled:"Megszakított próbaminta"
+ };
+ const timelineReasons={schedule:"Ütemezési feltétel",stream_condition:"Adás- vagy játékfeltétel",activity_condition:"Chataktivitási feltétel",cooldown:"Várakozási idő",rate_or_budget:"Helyi keret vagy korlátozás",release_changed:"Kiadás vagy beállítás megváltozott",configuration:"Üzenet- vagy időzítőbeállítás",other:"Egyéb ok; részletek nem állapíthatók meg"};
+ const timelineHeading="Közös bot · aktivitási idővonal · 24 óra";
+ const timelineUnknown=()=>card(timelineHeading,[["Állapot","Nem állapítható meg"]],["Kérj új diagnosztikai jelentést."]);
+ function managedTimeline(d,sampledAt){
+  if(d?.source!=="stored_managed_activity_timeline"||d.liveProviderCheck!==false||d.windowMs!==86400000||d.limit!==20||typeof d.timersIncluded!=="boolean"||!Array.isArray(d.events)||d.events.length>20)return timelineUnknown();
+  if(d.code!=="ready")return Object.hasOwn(timelineGate,d.code)&&d.events.length===0&&d.limited===null?card(timelineHeading,[["Állapot","Nem elérhető"]],[timelineGate[d.code]]):timelineUnknown();
+  if(typeof d.limited!=="boolean"||!Number.isSafeInteger(sampledAt)||sampledAt<0)return timelineUnknown();
+  const rows=[],notes=["Rögzített, redaktált nyugták az aktuális csatorna-regisztrációhoz; az időpont a foglalás vagy megfigyelés ideje, nem a nézői chat teljes idővonala. A próbamoderáció csak a legutóbbi hozzárendelt kiadásból származik. Ez nem élő Twitch-állapotjelentés."];
+  let prev=sampledAt,hasUncertain=false,hasLimited=false,hasRejected=false,hasSkip=false;
+  for(const e of d.events){
+   if(!e||!Object.hasOwn(timelineKinds,e.kind)||!Object.hasOwn(timelineCodes,e.code)||!Number.isSafeInteger(e.atMs)||e.atMs<Math.max(0,sampledAt-d.windowMs)||e.atMs>prev||!Number.isSafeInteger(e.activationVersion)||e.activationVersion<1||!Number.isSafeInteger(e.draftRevision)||e.draftRevision<1)return timelineUnknown();
+   const mod=e.kind==="moderation",pending=["reserved","reserved_expired","sending","sending_expired"].includes(e.code),skip=e.code==="skipped";
+   if(mod!==e.code.startsWith("moderation_")||skip&&e.kind!=="timer"||e.code==="ignored"&&e.kind!=="command"||e.kind==="timer"&&!d.timersIncluded||((mod||pending)?e.finalizedAtMs!==null:(!Number.isSafeInteger(e.finalizedAtMs)||e.finalizedAtMs<e.atMs||e.finalizedAtMs>sampledAt))||(skip?!Object.hasOwn(timelineReasons,e.reason):e.reason!==null))return timelineUnknown();
+   prev=e.atMs;
+   const details=timelineKinds[e.kind]+" · "+timelineCodes[e.code]+(skip?" — "+timelineReasons[e.reason]:"")+" · kiadás "+fmt(e.activationVersion)+" / piszkozat "+fmt(e.draftRevision)+(e.finalizedAtMs===null?"":" · lezárva: "+ts(e.finalizedAtMs))+(pending||["moderation_pending","moderation_pending_stale"].includes(e.code)?" · rögzítés óta "+fmt(Math.floor((sampledAt-e.atMs)/1000))+" mp":"");
+   rows.push([ts(e.atMs),details]);
+   hasUncertain ||= ["uncertain","reserved_expired","sending_expired","moderation_pending_stale"].includes(e.code);
+   hasLimited ||= e.code==="rate_limited"||e.reason==="rate_or_budget";
+   hasRejected ||= e.code==="rejected";
+   hasSkip ||= skip;
+  }
+  if(!d.timersIncluded)notes.push("Az időzítőnyugták tárolási szakasza nincs engedélyezve; az idősor nem tartalmaz időzítőadatot.");
+  if(d.limited)notes.push("A forrásonkénti minta és a legfeljebb 20 megjelenített nyugta korlátozott; régebbi események kimaradhatnak.");
+  if(hasUncertain)notes.push("Lejárt vagy bizonytalan nyugta: ellenőrizd a tényleges kimenetelt. Nincs automatikus újrapróbálkozás.");
+  if(hasLimited)notes.push("Korlátozás: várd meg a helyi keret felszabadulását; ne küldd ismét az eseményt.");
+  if(hasRejected)notes.push("Elutasítás: vizsgáld meg a csatornakapcsolatot és a kiadás engedélyeit, mielőtt újra aktiválnál.");
+  if(hasSkip)notes.push("Kihagyott időzítő: ellenőrizd az ütemezést, aktivitási feltételeket és a futtatási keretet.");
+  return card(timelineHeading,rows.length?rows:[["Minta","Nincs megjeleníthető nyugta ebben az időablakban"]],notes);
+ }
  function render(d){
-  if(managedOnly){summary.replaceChildren(managedSetup(d.managed));return;}
+  const timeline=managedTimeline(d.managedTimeline,d.sampledAtMs);
+  if(managedOnly){summary.replaceChildren(managedSetup(d.managed),timeline);return;}
   const c=d.connection||{},s=d.eventSub||{},i=d.ingress||{},b=d.inbox||{},send=d.sends||{},cfg=d.configuration||{},limits=d.limits||{},flow=d.flowUncertainty||{},mod=d.moderation||{};
   const cards=[
-   managedSetup(d.managed),
+   managedSetup(d.managed),timeline,
    card("Saját bot · Kapcsolati készültség",[["Állapot",state(d.readiness)],["Szerverkonfiguráció",yes(cfg.credentialsConfigured)],["Csatornafiók",state(c.broadcasterState)],["Külön botfiók",state(c.botState)],["Fiók-összerendelés",yes(c.bindingMatches)],["Chat EventSub",state(s.state)],["EventSub összerendelés",yes(s.bindingMatches)],["EventSub utolsó állapotváltozása",ts(s.updatedAtMs)],["Piszkozatverzió",fmt(cfg.draftRevision)],["Aktív verzió",fmt(cfg.activeRevision)],["Szüneteltetve",yes(cfg.paused)]],[(Object.hasOwn(advice,d.readiness)?advice[d.readiness]:null)||"Ellenőrizd a kapcsolati állapotokat. A jelentés nem változtat beállítást."]),
    card("Rögzített engedélyek",[["Bot utolsó ellenőrzése",ts(c.botValidatedAtMs)],["Bot ellenőrzése friss",yes(c.botValidationFresh)],["Csatorna utolsó ellenőrzése",ts(c.broadcasterValidatedAtMs)],["Csatorna ellenőrzése friss",yes(c.broadcasterValidationFresh)],["Csatornajogosultság",state(c.channelGrantHint)],["Hiányzó chat scope",scopes(c.chatScopesMissing)],["Hiányzó moderációs scope",scopes(c.moderationScopesMissing)]],["A scope-ok a tárolt OAuth-adatokból származnak. A moderátori szerepkör külön feltétel."]),
    card("Beérkező események",[["Megfigyelés",state(i.state)],["Legutóbbi elfogadott hiteles chat",ts(i.lastVerifiedAcceptedAtMs)],["Legutóbbi egyéb megfigyelés",ts(i.lastObservedAtMs)],["Elfogadott hiteles chat / 24 óra",fmt(i.verifiedChatAccepted24h)],["Parancsnyugták / 24 óra",fmt(i.commandReceipts24h)],["Időzítő aktivitás / 24 óra",fmt(i.chatActivity24h)],["Provider esemény nyugta / 24 óra",fmt(i.providerAccepted24h)],["Moderációs megfigyelés / 24 óra",fmt(i.moderationObservations24h)]],["Az értékek átfedhetik egymást. Ez nem teljes nézői chatforgalom és nem kapcsolati heartbeat."]),

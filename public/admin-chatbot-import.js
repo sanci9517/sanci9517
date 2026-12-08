@@ -295,3 +295,233 @@ export function previewChatbotCommandImport(source, text, draft) {
   }
   return { ok: true, source, commands, rows, counts: { ready: commands.length, skipped: rows.length - commands.length }, warnings };
 }
+
+/** P1.2 portable projection. Versioned format, explicit allowlists and local
+ * dependency references. Never an account backup: grants, identities, viewer
+ * lists, balances, release/runtime state, privileged actions and unknown
+ * fields are not copied. All additions are disabled and require separate
+ * normal save/activation; server compiler remains authoritative. */
+const PORTABLE_FORMAT = "sanci-chatbot-portable";
+const PORTABLE_VERSION = 1;
+const PORTABLE_COMMAND_KEYS = ["trigger","aliases","category","tags","availability","roles","globalCooldownSeconds","userCooldownSeconds","replyMode","template","locale"];
+const PORTABLE_ROLES = ["viewer","owner","moderator","subscriber","vip","founder"];
+const PORTABLE_MOD_ROLES = ["broadcaster","moderator","subscriber","vip","regular"];
+const PORTABLE_VARIABLES = new Set(["user.display_name","args.text","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human","random.choice","random.dice",...Array.from({length:10},(_,i)=>"args["+i+"]")]);
+const PORTABLE_RULE_FIELDS = {
+  caps:{minLetters:[3,500],minPercent:[50,100]},repetition:{minRun:[3,500]},symbol:{minCharacters:[3,500],minPercent:[50,100]},emote:{minEmotes:[2,500]},
+  flood:{windowSeconds:[2,300],minMessages:[2,101]},duplicate:{windowSeconds:[2,300],minMessages:[2,101]},long:{maxCharacters:[1,500]}
+};
+const PORTABLE_TIMER_KEYS=["timezone","schedule","startAt","endAt","livePolicy","quietHours","activity","cooldownSeconds","maxLatenessSeconds","priority","rotation"];
+const PORTABLE_LIMITS = {commands:200,timers:30,faqs:20,rules:32};
+const PORTABLE_CONTROL = /[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+const PORTABLE_SECRET = /(?:\b(?:oauth|bearer)\s*[:= ]\s*[A-Za-z0-9._~+\/-]{8,}|(?:[?&]|\b)(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|password|token|secret)\s*[:=]\s*[^\s&]+|https?:\/\/[^\s/@]+:[^\s/@]+@)/iu;
+const pOwn = (v, keys) => record(v) && Object.keys(v).every(k => keys.includes(k));
+const pExact = (v, keys) => pOwn(v,keys) && keys.every(k=>own(v,k));
+const pInt=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+const pTime=v=>pInt(v,Date.UTC(2000,0,1),Date.UTC(2101,0,1)-1);
+const pMinute=v=>pInt(v,0,1439);
+const pText=(v,min,max)=>typeof v==="string"&&v.length<=max*2&&!PORTABLE_CONTROL.test(v)&&!PORTABLE_SECRET.test(v)&&[...v.normalize("NFC")].length>=min&&[...v.normalize("NFC")].length<=max?v.normalize("NFC"):null;
+function pRoles(v,allowed){
+  if(v===undefined)return [];
+  return Array.isArray(v)&&v.length<=allowed.length&&v.every(r=>allowed.includes(r))&&new Set(v).size===v.length?v.slice():null;
+}
+function pTemplate(value,variables,limit=24){
+  const text=pText(value,1,2000);if(!text||!text.trim()||/^[/.]/u.test(text.trim())||/\$[({]/u.test(text))return null;
+  let pos=0,staticSize=0,names=[];
+  while(pos<text.length){const start=text.indexOf("{{",pos),stray=text.indexOf("}}",pos);
+    if(stray>=0&&(start<0||stray<start))return null;
+    if(start<0){staticSize+=[...text.slice(pos)].length;break;}
+    staticSize+=[...text.slice(pos,start)].length;
+    const end=text.indexOf("}}",start+2),name=text.slice(start+2,end).trim();
+    if(end<0||!variables.has(name)||names.length>=limit)return null;
+    names.push(name);pos=end+2;
+  }
+  return staticSize<=500?{text,names}:null;
+}
+function pCommand(raw,prefix,source){
+  if(source?!pOwn(raw,[...PORTABLE_COMMAND_KEYS,"id","enabled","pointsCost","actionRef"]):!pExact(raw,PORTABLE_COMMAND_KEYS))return null;
+  if(source&&(typeof raw.id!=="string"||!SAFE_ID.test(raw.id)||raw.enabled!==undefined&&typeof raw.enabled!=="boolean"||raw.pointsCost!==undefined&&raw.pointsCost!==0||raw.actionRef!=null))return null;
+  const trigger=token(raw.trigger,prefix),aliases=raw.aliases===undefined?[]:Array.isArray(raw.aliases)&&raw.aliases.length<=10?raw.aliases.map(t=>token(t,prefix)):null;
+  if(!trigger||!aliases||aliases.some(x=>!x)||new Set([trigger,...aliases]).size!==aliases.length+1||prefix==="!"&&[trigger,...aliases].some(n=>RESERVED.has(n)))return null;
+  const category=pText(raw.category===undefined?"":raw.category,0,64)?.trim(), tags=raw.tags===undefined?[]:raw.tags;
+  if(category===undefined||!Array.isArray(tags)||tags.length>8)return null;
+  const cleanTags=tags.map(t=>pText(t,1,32)?.trim());if(cleanTags.some(t=>!t)||new Set(cleanTags.map(t=>t.toLowerCase())).size!==cleanTags.length)return null;
+  const role=raw.roles===undefined?{}:raw.roles,roleKeys=["anyOf","allOf","noneOf","ownerBypass"];
+  if((source?!pOwn(role,roleKeys):!pExact(role,roleKeys))||role.ownerBypass!==undefined&&typeof role.ownerBypass!=="boolean")return null;
+  const anyOf=pRoles(role.anyOf,PORTABLE_ROLES),allOf=pRoles(role.allOf,PORTABLE_ROLES),noneOf=pRoles(role.noneOf,PORTABLE_ROLES);
+  if(!anyOf||!allOf||!noneOf||allOf.some(r=>noneOf.includes(r))||anyOf.length&&anyOf.every(r=>noneOf.includes(r)))return null;
+  const availability=raw.availability===undefined?"always":raw.availability,replyMode=raw.replyMode===undefined?"chat":raw.replyMode,globalCooldownSeconds=raw.globalCooldownSeconds===undefined?0:raw.globalCooldownSeconds,userCooldownSeconds=raw.userCooldownSeconds===undefined?0:raw.userCooldownSeconds,locale=raw.locale===undefined?"hu":raw.locale,template=pTemplate(raw.template,PORTABLE_VARIABLES);
+  if(!["always","live","offline"].includes(availability)||!["chat","reply"].includes(replyMode)||!inRange(globalCooldownSeconds,86400)||!inRange(userCooldownSeconds,86400)||typeof locale!=="string"||! /^[a-z]{2}(?:-[A-Z]{2})?$/u.test(locale)||!template||availability==="offline"&&template.names.some(n=>n.startsWith("stream.")))return null;
+  return {trigger,aliases,category,tags:cleanTags,availability,roles:{anyOf,allOf,noneOf,ownerBypass:role.ownerBypass===true},globalCooldownSeconds,userCooldownSeconds,replyMode,template:template.text,locale};
+}
+function pSchedule(v,source){
+  if(!record(v))return null;
+  if(v.kind==="interval"&&pExact(v,source?["kind","anchorAt","intervalSeconds"]:["kind","intervalSeconds"])&&(!source||pTime(v.anchorAt))&&pInt(v.intervalSeconds,60,604800))return {kind:"interval",intervalSeconds:v.intervalSeconds};
+  if(v.kind==="weekly"&&pExact(v,["kind","weekdays","minuteOfDay"])&&Array.isArray(v.weekdays)&&v.weekdays.length>=1&&v.weekdays.length<=7&&v.weekdays.every(n=>pInt(n,0,6))&&new Set(v.weekdays).size===v.weekdays.length&&pMinute(v.minuteOfDay))return {kind:"weekly",weekdays:v.weekdays.slice().sort((a,b)=>a-b),minuteOfDay:v.minuteOfDay};
+  if(v.kind==="once"&&pExact(v,["kind","localDate","minuteOfDay"])&&typeof v.localDate==="string"&&/^\d{4}-\d{2}-\d{2}$/u.test(v.localDate)&&pMinute(v.minuteOfDay)){
+    const d=new Date(v.localDate+"T00:00:00.000Z");if(Number.isFinite(d.getTime())&&pTime(d.getTime())&&d.toISOString().slice(0,10)===v.localDate)return {kind:"once",localDate:v.localDate,minuteOfDay:v.minuteOfDay};
+  }
+  return null;
+}
+function pTimerCommand(c,live){
+  return c&&!c.roles.anyOf.length&&!c.roles.allOf.length&&!c.roles.noneOf.length&&!c.roles.ownerBypass&&c.replyMode==="chat"&&c.globalCooldownSeconds===0&&c.userCooldownSeconds===0&&
+    (c.availability==="always"||live===(c.availability==="live"?"live-only":"offline-only"))&&!!pTemplate(c.template,new Set());
+}
+function pTimer(raw,commands,source){
+  if(source?!pOwn(raw,[...PORTABLE_TIMER_KEYS,"id","revision","enabled","channelId","gameIds"]):!pExact(raw,PORTABLE_TIMER_KEYS))return null;
+  if(source&&(typeof raw.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(raw.id)||typeof raw.enabled!=="boolean"||raw.channelId!=null||raw.gameIds!==undefined&&(!Array.isArray(raw.gameIds)||raw.gameIds.length)))return null;
+  const timezone=raw.timezone;if(typeof timezone!=="string"||! /^[A-Za-z][A-Za-z0-9_+./-]{0,79}$/u.test(timezone))return null;
+  try{new Intl.DateTimeFormat("en",{timeZone:timezone});}catch{return null;}
+  const schedule=pSchedule(raw.schedule,source),startAt=raw.startAt??null,endAt=raw.endAt??null,livePolicy=raw.livePolicy===undefined?"always":raw.livePolicy;
+  if(!schedule||startAt!==null&&!pTime(startAt)||endAt!==null&&!pTime(endAt)||startAt!==null&&endAt!==null&&startAt>=endAt||!["always","live-only","offline-only"].includes(livePolicy))return null;
+  const q=raw.quietHours??null,a=raw.activity??null;
+  if(q!==null&&(!pExact(q,["startMinute","endMinute"])||!pMinute(q.startMinute)||!pMinute(q.endMinute)||q.startMinute===q.endMinute)||a!==null&&(!pExact(a,["windowSeconds","minMessages","minContributors"])||!pInt(a.windowSeconds,60,3600)||!inRange(a.minMessages,10000)||!inRange(a.minContributors,10000)))return null;
+  const cooldownSeconds=raw.cooldownSeconds===undefined?0:raw.cooldownSeconds,maxLatenessSeconds=raw.maxLatenessSeconds===undefined?180:raw.maxLatenessSeconds,priority=raw.priority===undefined?0:raw.priority,rotation=raw.rotation;
+  if(!inRange(cooldownSeconds,604800)||!inRange(maxLatenessSeconds,3600)||!inRange(priority,100)||!pExact(rotation,["mode","items"])||!["sequential","random","weighted"].includes(rotation.mode)||!Array.isArray(rotation.items)||!pInt(rotation.items.length,1,20))return null;
+  const items=[],ids=new Set();
+  for(const item of rotation.items){
+    if((source?!pOwn(item,["id","kind","value","weight"]):!pExact(item,["kind","value","weight"]))||source&&(typeof item.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(item.id)||ids.has(item.id)))return null;
+    if(source)ids.add(item.id);
+    const weight=item.weight===undefined?1:item.weight;if(!pInt(weight,1,100)||rotation.mode!=="weighted"&&weight!==1)return null;
+    if(item.kind==="text"){const text=pTemplate(item.value,new Set())?.text.trim();if(!text)return null;items.push({kind:"text",value:text,weight});}
+    else if(item.kind==="command"){const c=commands.get(item.value);if(!pTimerCommand(c,livePolicy))return null;items.push({kind:"command",value:c.trigger,weight});}
+    else return null;
+  }
+  return {timezone,schedule,startAt,endAt,livePolicy,quietHours:q===null?null:{startMinute:q.startMinute,endMinute:q.endMinute},activity:a===null||!a.minMessages&&!a.minContributors?null:{windowSeconds:a.windowSeconds,minMessages:a.minMessages,minContributors:a.minContributors},cooldownSeconds,maxLatenessSeconds,priority,rotation:{mode:rotation.mode,items}};
+}
+function pKeyword(raw){
+  const value=pText(raw,1,256);if(!value||raw.length>256)return null;
+  const keyword=value.trim().normalize("NFC").toLowerCase().normalize("NFC").replace(/\p{Zs}+/gu," ");
+  const words=keyword.split(" ");
+  return [...keyword].length<=40&&words.length<=5&&words.every(w=>/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(w)&&! /[_-]$/u.test(w))?keyword:null;
+}
+function pFaq(v,source){
+  let raw=v;
+  if(source){
+    if(!pOwn(v,["schemaVersion","id","revision","enabled","trigger","entry","nodes","edges"])||v.schemaVersion!==1||typeof v.enabled!=="boolean"||!pExact(v.trigger,["kind","reference"])||v.trigger.kind!=="chat.keyword"||!Array.isArray(v.nodes)||v.nodes.length!==1||!Array.isArray(v.edges)||v.edges.length||!pExact(v.nodes[0],["id","kind","action"])||v.nodes[0].id!==v.entry||v.nodes[0].kind!=="action"||!pExact(v.nodes[0].action,["kind","text"])||v.nodes[0].action.kind!=="chat.reply")return null;
+    raw={keyword:v.trigger.reference,message:v.nodes[0].action.text};
+  }
+  if(!pExact(raw,["keyword","message"]))return null;
+  const keyword=pKeyword(raw.keyword),message=typeof raw.message==="string"&&!/[{}]/u.test(raw.message.replaceAll("{{user.display_name}}",""))?pTemplate(raw.message,new Set(["user.display_name"]),16)?.text:null;
+  return keyword&&message&&[...message].length<=500?{keyword,message}:null;
+}
+function pRule(v,source){
+  if(!record(v)||!own(PORTABLE_RULE_FIELDS,v.kind))return null;
+  const fields=PORTABLE_RULE_FIELDS[v.kind],keys=["kind","exemptRoles",...Object.keys(fields)];
+  if(source?!pOwn(v,[...keys,"id","enabled","action","steps"]):!pExact(v,keys))return null;
+  if(source&&(typeof v.id!=="string"||!SAFE_ID.test(v.id)||typeof v.enabled!=="boolean"||!pExact(v.action,["kind"])||v.action.kind!=="warn"||v.steps!==undefined&&(!Array.isArray(v.steps)||v.steps.length)))return null;
+  const exemptRoles=pRoles(v.exemptRoles,PORTABLE_MOD_ROLES);if(!exemptRoles)return null;
+  const row={kind:v.kind,exemptRoles};
+  for(const [key,[min,max]] of Object.entries(fields)){if(!pInt(v[key],min,max))return null;row[key]=v[key];}
+  return row;
+}
+function portableDraftShape(v){
+  return record(v)&&typeof v.prefix==="string"&&PREFIX.test(v.prefix)&&Array.isArray(v.commands)&&v.commands.length<=200&&Array.isArray(v.timers)&&v.timers.length<=30&&Array.isArray(v.flows)&&v.flows.length<=20&&record(v.moderation)&&Array.isArray(v.moderation.rules)&&v.moderation.rules.length<=32;
+}
+function portableResult(rows){const ready=rows.filter(r=>r.status==="ready").length;return {ready,skipped:rows.length-ready};}
+function pRow(kind,index,good,reason,label=""){return {kind,index,status:good?"ready":"skipped",reason,label};}
+const PORTABLE_SKIP="Nem hordozható, ismeretlen vagy jogosultságfüggő konfiguráció; kézi beállítás szükséges.";
+const PORTABLE_COLLISION="Ütközés a csomagban vagy a célpiszkozatban; a rekord kimarad.";
+const PORTABLE_DEPENDENCY="A hivatkozott csomagbeli parancs nem vihető át biztonságosan; az időzítő kimarad.";
+function pCommands(input,prefix,source,occupied,rows){
+  const projected=input.map(v=>pCommand(v,prefix,source)),seen=new Map(),ids=new Map();
+  // Count tokens/IDs even in unsupported records: an invalid duplicate must
+  // not decide which of two identically named entries survives.
+  for(const v of input){
+    if(!record(v))continue;
+    for(const n of [v.trigger,...(Array.isArray(v.aliases)&&v.aliases.length<=10?v.aliases:[])]){const k=token(n,prefix);if(k)seen.set(k,(seen.get(k)??0)+1);}
+    if(source&&typeof v.id==="string")ids.set(v.id,(ids.get(v.id)??0)+1);
+  }
+  const commands=[];
+  projected.forEach((v,i)=>{
+    const label=v?v.trigger:"",collision=v&&([v.trigger,...v.aliases].some(n=>seen.get(n)!==1||occupied.has(n))||source&&ids.get(input[i].id)!==1);
+    if(!v||collision){rows.push(pRow("commands",i,false,collision?PORTABLE_COLLISION:PORTABLE_SKIP,label));return;}
+    commands.push({row:v,index:i,sourceId:source?input[i].id:v.trigger});rows.push(pRow("commands",i,true,"Átvihető",label));
+  });
+  return commands;
+}
+/** Export a local, inspectable bundle. It intentionally omits original IDs
+ * (including timer anchor/revision), allow/regular lists, mode and state. */
+export function createChatbotPortableBundle(draft){
+  if(!portableDraftShape(draft))return failure("INVALID_DRAFT","A helyi piszkozat szerkezete nem ellenőrizhető.");
+  const rows=[],commands=pCommands(draft.commands,draft.prefix,true,new Set(),rows),byId=new Map(commands.map(c=>[c.sourceId,c.row]));
+  const timers=[],faqs=[],rules=[];
+  draft.timers.forEach((v,i)=>{const row=pTimer(v,byId,true);rows.push(pRow("timers",i,!!row,row?"Átvihető; az intervallum új kezdőpontot kap.":PORTABLE_DEPENDENCY));if(row)timers.push(row);});
+  const faqRows=draft.flows.map(v=>pFaq(v,true)),keywordCount=new Map();
+  for(const f of draft.flows){const k=f?.trigger?.kind==="chat.keyword"?pKeyword(f.trigger.reference):null;if(k)keywordCount.set(k,(keywordCount.get(k)??0)+1);}
+  faqRows.forEach((v,i)=>{const valid=v&&keywordCount.get(v.keyword)===1;rows.push(pRow("faqs",i,!!valid,valid?"Átvihető":v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));if(valid)faqs.push(v);});
+  draft.moderation.rules.forEach((v,i)=>{const row=pRule(v,true);rows.push(pRow("rules",i,!!row,row?"Átvihető; kizárólag figyelmeztető szabály.":PORTABLE_SKIP,row?.kind??""));if(row)rules.push(row);});
+  const bundle={format:PORTABLE_FORMAT,version:PORTABLE_VERSION,prefix:draft.prefix,commands:commands.map(c=>c.row),timers,faqs,rules};
+  const text=JSON.stringify(bundle);if(new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","A hordozható csomag meghaladja a 64 KiB-os korlátot.");
+  return {ok:true,bundle,text,rows,counts:portableResult(rows)};
+}
+function pId(base,ids){let id=base,n=2;while(ids.has(id))id=base+"-"+n++;ids.add(id);return id;}
+/** Strict import is append-only. Every dependency resolves to a successfully
+ * imported command from this exact bundle, never an existing target command.
+ * New item/flow IDs and timer anchors are target-local, not copied state. */
+export function previewChatbotPortableImport(text,draft,now=Date.now()){
+  if(typeof text!=="string"||text.length>MAX_CHATBOT_IMPORT_BYTES||new TextEncoder().encode(text).byteLength>MAX_CHATBOT_IMPORT_BYTES)return failure("FILE_TOO_LARGE","Legfeljebb 64 KiB méretű JSON-csomag használható.");
+  let bundle;try{bundle=JSON.parse(text.replace(/^\uFEFF/u,""));}catch{return failure("INVALID_JSON","Érvénytelen JSON-csomag.");}
+  if(!pExact(bundle,["format","version","prefix","commands","timers","faqs","rules"])||bundle.format!==PORTABLE_FORMAT||bundle.version!==PORTABLE_VERSION||typeof bundle.prefix!=="string"||!PREFIX.test(bundle.prefix)||Object.entries(PORTABLE_LIMITS).some(([k,max])=>!Array.isArray(bundle[k])||bundle[k].length>max))return failure("INVALID_PORTABLE_BUNDLE","Csak az 1-es verziójú, hordozható SANCI-csomag támogatott; a régi teljes konfiguráció nem importálható automatikus cserével.");
+  if(!portableDraftShape(draft)||!pTime(now))return failure("INVALID_DRAFT","A célpiszkozat szerkezete vagy ideje nem ellenőrizhető.");
+  if(bundle.prefix!==draft.prefix)return failure("PREFIX_MISMATCH","A csomag és a célpiszkozat parancselőtagja eltér. Nem módosítjuk automatikusan.");
+  const occupied=new Set(),commandIds=new Set(),timerIds=new Set(),flowIds=new Set(),ruleIds=new Set();
+  for(const c of draft.commands){
+    if(!record(c)||typeof c.id!=="string"||!SAFE_ID.test(c.id)||commandIds.has(c.id)||c.aliases!==undefined&&(!Array.isArray(c.aliases)||c.aliases.length>10))return failure("INVALID_DRAFT","A célpiszkozat parancslistája nem ellenőrizhető.");
+    commandIds.add(c.id);
+    for(const name of [c.trigger,...(c.aliases??[])]){const n=token(name,draft.prefix);if(!n||occupied.has(n))return failure("INVALID_DRAFT","A célpiszkozat ütköző parancsot vagy aliast tartalmaz.");occupied.add(n);}
+  }
+  for(const [items,set] of [[draft.timers,timerIds],[draft.flows,flowIds],[draft.moderation.rules,ruleIds]])for(const v of items){if(!record(v)||typeof v.id!=="string"||!SAFE_ID.test(v.id)||set.has(v.id))return failure("INVALID_DRAFT","A célpiszkozat modulazonosítói nem ellenőrizhetők.");set.add(v.id);}
+  // Reserve any pre-existing dependency references, even dangling or disabled.
+  // Import may not silently satisfy them by producing an accidental matching ID.
+  for(const t of draft.timers)if(Array.isArray(t.rotation?.items))for(const item of t.rotation.items)if(item?.kind==="command"&&typeof item.value==="string")commandIds.add(item.value);
+  for(const f of draft.flows)if(f.trigger?.kind==="chat.command"&&typeof f.trigger.reference==="string")commandIds.add(f.trigger.reference);else if(f.trigger?.kind==="timer"&&typeof f.trigger.reference==="string")timerIds.add(f.trigger.reference);
+  for(const id of commandIds)if(id.startsWith("flow:"))flowIds.add(id.slice(5));
+  // Full target scope is untouched. Check every proposed addition against
+  // the existing bounded draft and server limits; capacity never overwrites.
+  const additions={commands:[],timers:[],flows:[],rules:[]},rows=[],byTrigger=new Map(),targetKeywords=new Set();
+  let projectedLength;try{projectedLength=JSON.stringify(draft).length;}catch{return failure("INVALID_DRAFT","A célpiszkozat nem érvényes JSON.");}
+  const capacity=(kind,old,limit,value)=>old.length+additions[kind].length<limit&&projectedLength+JSON.stringify(value).length+256<=MAX_PROJECTED_DRAFT_CHARS;
+  const append=(kind,v)=>{additions[kind].push(v);projectedLength+=JSON.stringify(v).length+256;};
+  for(const c of pCommands(bundle.commands,bundle.prefix,false,occupied,rows)){
+    const cmd={id:pId("portable-command-"+c.row.trigger,commandIds),...c.row,enabled:false,pointsCost:0,actionRef:null};
+    if(!capacity("commands",draft.commands,200,cmd)){const row=rows.find(r=>r.kind==="commands"&&r.index===c.index);row.status="skipped";row.reason=REASONS.capacity;continue;}
+    append("commands",cmd);byTrigger.set(c.row.trigger,{...c.row,id:cmd.id});
+  }
+  // Existing timers with portable equivalent content are not duplicated by
+  // repeated imports. Compare shapes without source IDs or interval anchor.
+  const targetCommands=new Map(draft.commands.flatMap(c=>{const row=pCommand(c,draft.prefix,true);return row?[[c.id,row]]:[];}));
+  const timerSignatures=new Set(draft.timers.flatMap(t=>{const row=pTimer(t,targetCommands,true);return row?[JSON.stringify(row)]:[];}));
+  bundle.timers.forEach((v,i)=>{
+    const row=pTimer(v,byTrigger,false);if(!row){rows.push(pRow("timers",i,false,PORTABLE_DEPENDENCY));return;}
+    const signature=JSON.stringify(row);if(timerSignatures.has(signature)){rows.push(pRow("timers",i,false,PORTABLE_COLLISION));return;}
+    const id=pId("portable-timer-"+(i+1),timerIds),schedule=row.schedule.kind==="interval"?{...row.schedule,anchorAt:now}:row.schedule;
+    const timer={id,...row,enabled:false,schedule,rotation:{mode:row.rotation.mode,items:row.rotation.items.map((item,k)=>({id:"item-"+(k+1),...item,value:item.kind==="command"?byTrigger.get(item.value).id:item.value}))}};
+    if(!capacity("timers",draft.timers,30,timer)){rows.push(pRow("timers",i,false,REASONS.capacity));return;}
+    append("timers",timer);timerSignatures.add(signature);rows.push(pRow("timers",i,true,"Átvehető, letiltva; csak csomagbeli parancsra hivatkozhat."));
+  });
+  for(const f of draft.flows){if(f?.trigger?.kind==="chat.keyword"){const k=pKeyword(f.trigger.reference);if(k)targetKeywords.add(k);}}
+  const fq=bundle.faqs.map(v=>pFaq(v,false)),counts=new Map();
+  for(const v of bundle.faqs){const k=pKeyword(v?.keyword);if(k)counts.set(k,(counts.get(k)??0)+1);}
+  fq.forEach((v,i)=>{
+    if(!v||targetKeywords.has(v.keyword)||counts.get(v.keyword)!==1){rows.push(pRow("faqs",i,false,v?PORTABLE_COLLISION:PORTABLE_SKIP,v?.keyword??""));return;}
+    const id=pId("portable-faq-"+(i+1),flowIds),entry="entry",flow={schemaVersion:1,id,enabled:false,trigger:{kind:"chat.keyword",reference:v.keyword},entry,nodes:[{id:entry,kind:"action",action:{kind:"chat.reply",text:v.message}}],edges:[]};
+    if(!capacity("flows",draft.flows,20,flow)){rows.push(pRow("faqs",i,false,REASONS.capacity,v.keyword));return;}
+    append("flows",flow);targetKeywords.add(v.keyword);rows.push(pRow("faqs",i,true,"Átvihető, letiltva.",v.keyword));
+  });
+  const signatures=new Set(draft.moderation.rules.flatMap(r=>{const row=pRule(r,true);return row?[JSON.stringify(row)]:[];}));
+  bundle.rules.forEach((v,i)=>{
+    const row=pRule(v,false),signature=row&&JSON.stringify(row);
+    if(!row||signatures.has(signature)){rows.push(pRow("rules",i,false,row?PORTABLE_COLLISION:PORTABLE_SKIP));return;}
+    const rule={id:pId("portable-rule-"+(i+1),ruleIds),...row,enabled:false,action:{kind:"warn"},steps:[]};
+    if(!capacity("rules",draft.moderation.rules,32,rule)){rows.push(pRow("rules",i,false,REASONS.capacity));return;}
+    append("rules",rule);signatures.add(signature);rows.push(pRow("rules",i,true,"Átvihető, letiltva; a moderációs mód és a kivétellisták változatlanok.",row.kind));
+  });
+  return {ok:true,additions,rows,counts:portableResult(rows)};
+}
+/** Call only after a fresh exact draft/file/revision fence in the UI. */
+export function appendChatbotPortableDraft(draft,additions){
+  if(!portableDraftShape(draft)||!pExact(additions,["commands","timers","flows","rules"])||Object.values(additions).some(rows=>!Array.isArray(rows)||rows.some(row=>!row||row.enabled!==false)))return null;
+  const next={...draft,commands:[...draft.commands,...additions.commands],timers:[...draft.timers,...additions.timers],flows:[...draft.flows,...additions.flows],moderation:{...draft.moderation,rules:[...draft.moderation.rules,...additions.rules]}};
+  return portableDraftShape(next)&&JSON.stringify(next).length<=MAX_PROJECTED_DRAFT_CHARS?next:null;
+}

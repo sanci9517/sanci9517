@@ -1,6 +1,6 @@
 import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "../../core/twitch-managed-bot-private-fence.ts";
 import {readManagedTwitchBotReadiness,verifyManagedTwitchBotReadiness} from "../../core/twitch-managed-bot.ts";
-import {validateChatbotTimerRuntimeReferences} from "../../core/chatbot-timers";
+import {validateChatbotTimerRuntimeReferences,previewChatbotTimerSchedule} from "../../core/chatbot-timers";
 import {readChatbotHealth} from "../../core/chatbot-health";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
@@ -397,6 +397,11 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!result.ok)return json(result,400);
    if(action==="simulate"){
     if(typeof body.text!=="string"||body.text.length>2000||!Array.isArray(body.badges)||body.badges.some(x=>typeof x!=="string")||!["live","offline","unknown"].includes(String(body.liveStatus)))return error("INVALID_SIMULATION",400);
+    if(body.timerPreviewPage!==undefined){
+     if(body.text!==result.draft.prefix+"timerschedulepreview"||body.badges.length!==0||typeof body.timerPreviewPage!=="number"||!Number.isInteger(body.timerPreviewPage)||body.timerPreviewPage<0||body.timerPreviewPage>2)return error("INVALID_SIMULATION",400);
+     const preview=previewChatbotTimerSchedule(result.draft.timers,Date.now(),body.liveStatus as "live"|"offline"|"unknown",body.timerPreviewPage);
+     return preview.ok?await protectedOk({ok:true,simulationOnly:true,timerSchedulePreview:preview}):error("INVALID_SIMULATION",400);
+    }
     return await protectedOk(simulateDraft(result.draft,siteId,rev+1,body.text,body.badges as string[],body.liveStatus as "live"|"offline"|"unknown"));
    }
    if(!await saveDraft(env,siteId,rev,result.draft,proof!))return !await stillAuthorized()?error("SITE_ACCESS_DENIED",403):error("REVISION_CONFLICT",409,"Reload the saved draft before editing");

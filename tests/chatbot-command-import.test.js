@@ -232,3 +232,53 @@ test('INT-011 untrusted additional fields and malformed payloads do not echo pri
   assert.ok(!JSON.stringify(result).includes('do-not-echo'));
   assert.ok(!JSON.stringify(result).includes('<script>'));
 });
+
+test('P1.2 portable v1 export/import preserves bounded rules, FAQ and command-timer dependencies without identities or state', async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const {compileDraft,syntheticIdentity,emptyDraft}=await import('../src/core/chatbot-workspace.ts');
+ const at=Date.UTC(2030,0,1),rebase=at+86400000;
+ const raw={...structuredClone(emptyDraft),commands:[
+  {id:'private-source-command',trigger:'hello',template:'Szia',aliases:['greetings'],category:'Közösség',tags:['gyors'],enabled:true,globalCooldownSeconds:0},
+  {id:'private-role-command',trigger:'roles',template:'Szia {{user.display_name}}',roles:{allOf:['subscriber'],noneOf:['vip']},replyMode:'reply'},
+  {id:'private-points',trigger:'payday',template:'Pont',pointsCost:1},
+  {id:'secret-field',trigger:'secreturl',template:'https://example.test/?access_token=secret-123456'}
+ ],timers:[
+  {id:'private-timer',enabled:true,timezone:'Europe/Budapest',schedule:{kind:'interval',anchorAt:at,intervalSeconds:1800},livePolicy:'always',quietHours:{startMinute:30,endMinute:60},activity:{windowSeconds:300,minMessages:5,minContributors:2},rotation:{mode:'weighted',items:[{id:'secret-item-id',kind:'command',value:'private-source-command',weight:2},{id:'private-item',kind:'text',value:'Szia időzítő',weight:3}]}},
+  {id:'private-weekly',enabled:false,timezone:'UTC',schedule:{kind:'weekly',weekdays:[4,0],minuteOfDay:750},rotation:{mode:'sequential',items:[{id:'private-weekly-item',kind:'text',value:'Heti'}]}},
+  {id:'private-dangling',enabled:false,timezone:'UTC',schedule:{kind:'interval',anchorAt:at,intervalSeconds:60},rotation:{mode:'sequential',items:[{id:'paid-item',kind:'command',value:'private-points'}]}},
+ ],flows:[
+  {schemaVersion:1,id:'private-flow',enabled:true,trigger:{kind:'chat.keyword',reference:'mikor adás'},entry:'private-node',nodes:[{id:'private-node',kind:'action',action:{kind:'chat.reply',text:'Szia {{user.display_name}}'}}],edges:[]},
+  {schemaVersion:1,id:'private-complex-flow',enabled:true,trigger:{kind:'chat.keyword',reference:'egyéb'},entry:'private-other-node',nodes:[{id:'private-other-node',kind:'action',action:{kind:'overlay.emit',overlayId:'secret-overlay',event:'custom',text:'Éles'}}],edges:[]}
+ ],moderation:{mode:'enforce',allowUserIds:['987654321'],regularUserIds:['876543210'],rules:[
+  {id:'private-rule',kind:'caps',enabled:true,exemptRoles:['moderator','regular'],action:{kind:'warn'},steps:[],minLetters:4,minPercent:80},
+  {id:'private-enforce-rule',kind:'long',enabled:true,exemptRoles:[],action:{kind:'timeout',durationSeconds:300},steps:[],maxCharacters:100},
+ ]}};
+ const source=compileDraft(raw,syntheticIdentity('tenant-a'),8);assert.ok(source.ok,JSON.stringify(source));const before=structuredClone(source.draft);
+ const exported=createChatbotPortableBundle(source.draft);assert.ok(exported.ok,JSON.stringify(exported));assert.deepEqual(exported.counts,{ready:6,skipped:5});assert.deepEqual(source.draft,before);
+ assert.doesNotMatch(exported.text,/private-|secret-|987654321|876543210|allowUserIds|regularUserIds|siteId|channelId|botUserId|revision|anchorAt|pointsCost|actionRef|enabled|overlayId|secreturl/);
+ assert.equal(exported.bundle.timers[0].rotation.items[0].value,'hello');assert.equal(exported.bundle.version,1);assert.deepEqual(exported.bundle.timers[1].schedule.weekdays,[0,4]);
+ const target={...structuredClone(emptyDraft),moderation:{mode:'dry-run',allowUserIds:['111111'],regularUserIds:['222222'],rules:[]},timers:[{id:'existing-timer',enabled:false,timezone:'UTC',schedule:{kind:'interval',anchorAt:at,intervalSeconds:600},rotation:{mode:'sequential',items:[{id:'existing-item',kind:'command',value:'portable-command-hello'}]}}]};
+ const targetBefore=structuredClone(target);
+ const preview=previewChatbotPortableImport(exported.text,target,rebase);assert.ok(preview.ok,JSON.stringify(preview));assert.deepEqual(preview.counts,{ready:6,skipped:0});assert.deepEqual(target,targetBefore);
+ for(const rows of Object.values(preview.additions))assert.ok(rows.every(r=>r.enabled===false));
+ assert.equal(preview.additions.commands[0].id,'portable-command-hello-2');assert.equal(preview.additions.timers[0].rotation.items[0].value,'portable-command-hello-2');assert.equal(preview.additions.timers[0].schedule.anchorAt,rebase);assert.equal(preview.additions.flows[0].trigger.reference,'mikor adás');
+ const appended=appendChatbotPortableDraft(target,preview.additions);assert.ok(appended);assert.deepEqual(appended.timers[0],targetBefore.timers[0]);assert.deepEqual(appended.moderation.allowUserIds,['111111']);assert.deepEqual(appended.moderation.regularUserIds,['222222']);assert.equal(appended.moderation.mode,'dry-run');assert.deepEqual(appended.loyalty,targetBefore.loyalty);
+ const verified=compileDraft(appended,syntheticIdentity('tenant-b'),2);assert.ok(verified.ok,JSON.stringify(verified));
+ const repeated=previewChatbotPortableImport(exported.text,verified.draft,rebase);assert.ok(repeated.ok);assert.deepEqual(repeated.counts,{ready:0,skipped:6});
+ // Portable dependency is never rebound to an unrelated existing target
+ // command with an identical name. Other independent rows still import.
+ const collision=previewChatbotPortableImport(exported.text,{...target,commands:[{id:'dest-hello',trigger:'hello',template:'wrong'}]},rebase);
+ assert.ok(collision.ok);assert.equal(collision.additions.timers.length,1);assert.match(collision.rows.find(r=>r.kind==='timers'&&r.index===0).reason,/hivatkozott/);assert.equal(collision.additions.commands.length,1);
+});
+
+test('P1.2 portable v1 rejects unknown schema, privileged rows, secret-bearing templates and collisions fail closed',async()=>{
+ const {createChatbotPortableBundle,previewChatbotPortableImport,appendChatbotPortableDraft}=await import('../public/admin-chatbot-import.js');
+ const {emptyDraft}=await import('../src/core/chatbot-workspace.ts');const d=structuredClone(emptyDraft),now=Date.UTC(2030,0,1);
+ const good=createChatbotPortableBundle({...d,commands:[{id:'safe',trigger:'safe',template:'Hello'}]});assert.ok(good.ok);const envelope=good.bundle;
+ for(const invalid of [{...envelope,version:2},{...envelope,accessToken:'secret'},{...envelope,prefix:'?'},d])assert.equal(previewChatbotPortableImport(JSON.stringify(invalid),d,now).ok,false);
+ for(const row of [{...envelope.commands[0],enabled:true},{...envelope.commands[0],pointsCost:2},{...envelope.commands[0],template:'Bearer 1234567890123456789'},{...envelope.commands[0],roles:{anyOf:['admin']}},{...envelope.commands[0],template:'$(urlfetch example.test)'},{...envelope.commands[0],template:'{{points.balance}}'}]){
+  const r=previewChatbotPortableImport(JSON.stringify({...envelope,commands:[row]}),d,now);assert.ok(r.ok);assert.equal(r.counts.ready,0);
+ }
+ const dup=previewChatbotPortableImport(JSON.stringify({...envelope,commands:[...envelope.commands,{...envelope.commands[0],trigger:'different',aliases:['safe']}]}),d,now);assert.ok(dup.ok);assert.deepEqual(dup.counts,{ready:0,skipped:2});
+ assert.equal(appendChatbotPortableDraft(d,{commands:[{enabled:true}],timers:[],flows:[],rules:[]}),null);
+});

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {register,registerHooks} from 'node:module';
-import {runInNewContext,constants} from 'node:vm';
+import {register} from 'node:module';
+import * as actualImporter from '../../public/admin-chatbot-import.js';
+import {runInNewContext} from 'node:vm';
 import {chromium} from 'playwright';
 register(new URL('../ts-extension-loader.mjs',import.meta.url));
 const {compileDraft,syntheticIdentity,emptyDraft}=await import('../../src/core/chatbot-workspace.ts');
@@ -55,7 +56,10 @@ function fixture(s){
   if(action==='save'){const r=save(s,JSON.parse(opts.body));return response(r.status,r.data);}
   throw Error('Unexpected request');
  };
- runInNewContext(source,{document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console},{importModuleDynamically:constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
+ // Browser-relative dynamic module path mapped only in the VM harness. Native
+ // fixture resolves the literal same-origin URL through its real module loader.
+ const approvedImport="import('/admin-chatbot-import.js?v=2')";assert.ok(source.includes(approvedImport));
+ runInNewContext(source.replaceAll(approvedImport,'fixtureImporter()'),{fixtureImporter:async()=>actualImporter,document,JSON,window:{confirm:()=>true,addEventListener:(t,fn)=>lifecycle.set(t,fn)},location:{origin:'https://'+s.siteId+'.test',href:'https://'+s.siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){}},history:{replaceState(){}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts?.detail;}},URL,fetch,crypto:{randomUUID:()=>`12345678-3333-4444-a123-${String(++fresh).padStart(12,'0')}`},navigator:{},console});
  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
  const cardButton=(i,label)=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk($('tenant-faq-list').children[i]).find(n=>n.tag==='button'&&n.textContent===label);assert.ok(b,label);return b;};
  return {s,$,set,cardButton,read:()=>JSON.parse($('draft').value),lifecycle,document,invalidated:()=>invalidated};
@@ -114,11 +118,8 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
 });
 
 test('tenant import DOM contract: actual parser, two tenant drafts, stale preview and delayed file read fencing',async()=>{
- // VM harness uses the actual verified same-origin importer module. The
- // narrowly scoped loader maps that one browser asset URL to its local file;
- // JSON is shared with the module realm so its plain-record check is genuine.
- const hook=registerHooks({resolve(specifier,context,nextResolve){return nextResolve(specifier==='/admin-chatbot-import.js?v=1'?new URL('admin-chatbot-import.js',base).href:specifier,context);}});
- try{
+ // VM harness uses the actual local importer module and shared JSON realm.
+ {
   const a=fixture(stateFor('tenant-import-a')),b=fixture(stateFor('tenant-import-b'));await new Promise(setImmediate);
   const a0=structuredClone(a.s.draft),b0=structuredClone(b.s.draft);
   const nb=(name,message,userLevel='everyone')=>({name:'!'+name,message,coolDown:15,userLevel});
@@ -144,7 +145,7 @@ test('tenant import DOM contract: actual parser, two tenant drafts, stale previe
   assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-import-file').value,'');assert.equal(a.$('tenant-import-results').textContent,'');assert.equal(a.$('tenant-import-apply').disabled,true);assert.equal(a.invalidated()>0,true);
   let finishB;await b.set('tenant-import-source','nightbot','change');await file(b,[nb('late','B late private text')],()=>new Promise(resolve=>{finishB=resolve;}));
   const pendingB=b.$('tenant-import-preview').fire('click');await new Promise(setImmediate);b.lifecycle.get('pagehide')();finishB(JSON.stringify([nb('late','B late private text')]));await pendingB;assert.equal(b.$('main').hidden,true);assert.equal(b.$('tenant-import-file').value,'');assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('tenant-import-apply').disabled,true);
- }finally{hook.deregister();}
+ }
 });
 test('tenant import: local preview in two independent authenticated workspaces, safe aliases/roles, explicit draft-only save and mobile layout',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
@@ -232,4 +233,30 @@ test('shared managed health DOM contract: manual tenant-local reason, distinct p
  let unblock;b.delay(new Promise(resolve=>{unblock=resolve;}));const pending=b.refresh.fire('click');b.events.get('chatbot-workspace-invalidated')();unblock();await pending;
  assert.doesNotMatch(b.host.textContent,/Rögzített aktív közös parancskiadás/);assert.match(b.host.textContent,/új lekérést igényel/);
  assert.equal(a.requests.length,2);assert.equal(b.requests.length,2);
+});
+
+test('tenant portable bundle DOM contract: approved parser, separate local export/download and disabled-only append, exact stale and denied fences',async()=>{
+ {
+  const a=fixture(stateFor('tenant-portable-a')),b=fixture(stateFor('tenant-portable-b'));await new Promise(setImmediate);
+  const a0=a.read(),b0=b.read(),source=structuredClone(a0);
+  source.commands.push({id:'SECRET_SOURCE_OBJECT_ID',trigger:'portablehello',template:'Portable A',enabled:true});
+  source.moderation.allowUserIds=['123456789'];source.moderation.regularUserIds=['987654321'];
+  source.timers.push({id:'SECRET_TIMER_ID',enabled:true,timezone:'UTC',schedule:{kind:'interval',intervalSeconds:1800,anchorAt:Date.UTC(2030,0,1)},rotation:{mode:'sequential',items:[{id:'secretitem',kind:'command',value:'SECRET_SOURCE_OBJECT_ID'}]}});
+  source.flows.push({schemaVersion:1,id:'SECRET_FLOW_ID',enabled:true,trigger:{kind:'chat.keyword',reference:'mikor adás'},entry:'entry',nodes:[{id:'entry',kind:'action',action:{kind:'chat.reply',text:'Adás hamarosan'}}],edges:[]});
+  source.moderation.rules.push({id:'SECRET_RULE_ID',kind:'caps',enabled:true,exemptRoles:[],action:{kind:'warn'},steps:[],minLetters:4,minPercent:80});
+  await a.set('draft',JSON.stringify(source),'input');await a.$('tenant-portable-export').fire('click');
+  assert.match(a.$('tenant-import-summary').textContent,/4 átvihető.*2 kihagyva/);assert.equal(a.$('tenant-portable-download').disabled,false);assert.equal(a.$('tenant-import-apply').disabled,true);
+  const result=a.$('tenant-import-results');assert.doesNotMatch(result.textContent,/SECRET_|123456789|987654321|allowUserIds|regularUserIds|tenant-portable-a/);
+  const portable=JSON.parse(result.children.at(-1).children.at(-1).textContent);assert.equal(portable.version,1);assert.equal(portable.timers[0].rotation.items[0].value,'portablehello');
+  assert.deepEqual(a.s.requests,['status']);assert.deepEqual(b.s.requests,['status']);assert.deepEqual(a.s.draft,a0);assert.deepEqual(b.s.draft,b0);
+  // Change while export preview exists; old downloaded data cannot be reused.
+  await a.set('draft',JSON.stringify(a0),'input');assert.equal(a.$('tenant-portable-download').disabled,true);assert.equal(a.$('tenant-import-results').textContent,'');
+  await b.set('tenant-import-source','portable','change');const file=b.$('tenant-import-file'),raw=JSON.stringify(portable);file.files=[{size:raw.length,text:async()=>raw}];file.value='portable.json';await file.fire('change');await b.$('tenant-import-preview').fire('click');
+  assert.match(b.$('tenant-import-summary').textContent,/4 átvihető.*0 kihagyva/);assert.equal(b.$('tenant-import-apply').disabled,false);assert.deepEqual(b.read(),b0);
+  await b.$('tenant-import-apply').fire('click');const next=b.read();assert.equal(next.commands[0].enabled,false);assert.equal(next.timers[0].enabled,false);assert.equal(next.flows.at(-1).enabled,false);assert.equal(next.moderation.rules[0].enabled,false);
+  assert.equal(next.timers[0].rotation.items[0].value,next.commands[0].id);assert.deepEqual(next.flows.slice(0,2),b0.flows);assert.deepEqual(next.moderation.allowUserIds,b0.moderation.allowUserIds);assert.deepEqual(b.s.requests,['status']);
+  await b.$('save').fire('click');assert.equal(b.s.revision,2);assert.equal(a.s.revision,1);assert.deepEqual(b.s.requests,['status','save']);assert.deepEqual(a.s.requests,['status']);
+  await b.$('tenant-portable-export').fire('click');assert.equal(b.$('tenant-portable-download').disabled,false);b.s.denied=true;await b.$('reload').fire('click');
+  assert.equal(b.$('tenant-portable-download').disabled,true);assert.equal(b.$('tenant-import-results').textContent,'');assert.equal(b.$('draft').value,'');
+ }
 });

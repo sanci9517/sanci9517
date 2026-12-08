@@ -357,6 +357,55 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   return { items, nextCursor };
 }
 
+/** Exact, read-only tenant catalog (no caller-supplied user, channel or locale).
+ * The broad discovery dispatcher and public target search remain separate. */
+export const TWITCH_TENANT_CATALOG_SCOPES=Object.freeze({
+  "content-labels":null,
+  cheermotes:null,
+  "followed-channels":"user:read:follows",
+  "followed-streams":"user:read:follows"
+} as const);
+export type TwitchTenantCatalogKind=keyof typeof TWITCH_TENANT_CATALOG_SCOPES;
+export function normalizeTwitchTenantCatalogQuery(kind:unknown,after:unknown):{kind:TwitchTenantCatalogKind;cursor?:string}|null{
+  if(typeof kind!=="string"||!Object.hasOwn(TWITCH_TENANT_CATALOG_SCOPES,kind))return null;
+  if(after!==undefined&&(!["followed-channels","followed-streams"].includes(kind)||typeof after!=="string"||!after.length||after.length>MAX_CURSOR||CONTROL.test(after)))return null;
+  return {kind:kind as TwitchTenantCatalogKind,...(typeof after==="string"?{cursor:after}:{})};
+}
+export async function readTwitchTenantCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;kind:TwitchTenantCatalogKind;cursor?:string}):Promise<TwitchDiscoveryResult>{
+  const selected=normalizeTwitchTenantCatalogQuery(input.kind,input.cursor);
+  if(!selected)return invalidRequest();
+  const result=await readTwitchDiscovery({clientId:input.clientId,accessToken:input.accessToken,broadcasterId:input.broadcasterId,beforeProviderRead:input.beforeProviderRead,...selected});
+  if(result.nextCursor!==null&&result.nextCursor===selected.cursor)return invalidResponse();
+  const unique=new Set<string>();
+  const check=(key:string)=>{if(unique.has(key))return invalidResponse();unique.add(key);};
+  if(selected.kind==="cheermotes"){
+    // Text-only creator reference. Never expose image URLs or display_only
+    // resources, and do not infer eligibility or initiate a Bits transaction.
+    if(result.items.length>100)return invalidResponse();
+    return {nextCursor:null,items:result.items.map(row=>{
+      if(!["global_first_party","global_third_party","channel_custom","sponsored"].includes(String(row.type)))return invalidResponse();
+      check(JSON.stringify([row.prefix,row.type]));
+      const seen=new Set<string>();
+      const tiers=array(row.tiers,20).map(value=>{
+        const tier=record(value),tierId=id(tier.id),minBits=number(tier.minBits);
+        if(minBits<1||seen.has(tierId))return invalidResponse();
+        seen.add(tierId);
+        return {id:tierId,minBits,canCheer:bool(tier.canCheer),showInBitsCard:bool(tier.showInBitsCard)};
+      });
+      return {prefix:row.prefix,type:row.type,order:row.order,lastUpdated:row.lastUpdated,isCharitable:row.isCharitable,tiers};
+    })};
+  }
+  if(selected.kind==="content-labels"&&result.items.length>100)return invalidResponse();
+  for(const row of result.items){
+    check("id:"+String(row.id));
+    // A followed broadcaster cannot describe two distinct current live streams
+    // inside one page. Cross-page duplicates are provider-documented, so this
+    // uniqueness check deliberately does not span subsequent pages.
+    if(selected.kind==="followed-streams")check("user:"+String(row.userId));
+  }
+  return result;
+}
+
 /** Narrow owner-channel insight surface for secondary creators. The broad
  * legacy discovery dispatcher remains separate; no target or filter override. */
 export const TWITCH_COMMUNITY_INSIGHTS_SCOPES=Object.freeze({

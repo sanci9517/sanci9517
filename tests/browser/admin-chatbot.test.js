@@ -233,3 +233,32 @@ test("first-site managed viewer reward opt-in respects server readiness, confirm
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(calls.includes("activate"),false);
  revoked=true;await page.locator("#reload").click();await page.waitForFunction(()=>document.getElementById("viewerRewardEnabled").disabled);assert.doesNotMatch(await info.textContent(),/9\. kiadás/);assert.deepEqual(errors,[]);
 });
+
+test("first-site portable chatbot v1 bundle previews and downloads only allowed config, then appends disabled draft",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:900},acceptDownloads:true});const calls=[],errors=[];
+ let revision=1,draft={prefix:"!",commands:[{id:"sensitive-source-id",trigger:"original",template:"Hi",enabled:true}],timers:[],flows:[],moderation:{mode:"dry-run",allowUserIds:["123456789"],regularUserIds:["234567890"],rules:[]},loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}},denied=false;
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname,action=path.split("/").at(-1);
+  if(path.startsWith("/api/admin/chatbot/")){
+   calls.push(action);if(denied)return route.fulfill({status:403,json:{ok:false,error:{code:"SITE_ACCESS_DENIED"}}});
+   if(action==="status")return route.fulfill({status:200,json:{ok:true,data:{draftRevision:revision,draft,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(action==="save"){const body=route.request().postDataJSON();assert.equal(body.revision,revision);draft=body.draft;return route.fulfill({status:200,json:{ok:true,data:{revision:++revision,draft}}});}
+   throw Error("Unexpected "+action);
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
+  if(!/^(?:admin-chatbot(?:-import|-flow|-controls|-enhancements|-health)?\.js|admin-chatbot\.html|admin-chatbot(?:-flow)?\.css|admin-integrations\.css|admin-stream-workspace\.css)$/u.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();await page.locator("#portable-panel > summary").click();
+ await page.locator("#export").click();await page.waitForFunction(()=>!document.getElementById("portable-download").disabled);
+ assert.doesNotMatch(await page.locator("#portable-results").textContent(),/sensitive-source-id|123456789|234567890|allowUserIds|regularUserIds/);
+ const downloadPromise=page.waitForEvent("download");await page.locator("#portable-download").click();const download=await downloadPromise;assert.equal(download.suggestedFilename(),"sanci-chatbot-portable-v1.json");const src=JSON.parse(await readFile(await download.path(),"utf8"));assert.equal(src.version,1);assert.equal(src.commands[0].trigger,"original");assert.equal(src.commands[0].id,undefined);
+ const bundle={...src,commands:[{...src.commands[0],trigger:"transferred",template:"Bundle"}]};
+ const original=structuredClone(draft);await page.locator("#import").setInputFiles({name:"portable.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(bundle))});await page.locator("#portable-preview").click();await page.waitForFunction(()=>!document.getElementById("portable-apply").disabled);
+ assert.deepEqual(draft,original);assert.deepEqual(calls,["status"]);await page.locator("#portable-apply").click();const local=JSON.parse(await page.locator("#draft").inputValue());assert.equal(local.commands.length,2);assert.equal(local.commands[1].enabled,false);assert.deepEqual(local.moderation,original.moderation);assert.deepEqual(calls,["status"]);
+ await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("draft-indicator").dataset.dirty==="false");assert.equal(revision,2);assert.equal(draft.commands[1].enabled,false);assert.deepEqual(calls,["status","save"]);
+ await page.locator("#export").click();await page.waitForFunction(()=>!document.getElementById("portable-download").disabled);denied=true;await page.locator("#reload").click();await page.waitForFunction(()=>document.getElementById("portable-download").disabled);assert.equal(await page.locator("#portable-results").textContent(),"");assert.equal(await page.locator("#export").isDisabled(),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+});

@@ -209,18 +209,23 @@ function weekday(date: LocalDate): number { return new Date(Date.UTC(date.year, 
  * Sample both sides of any nearby zone transition, then verify every candidate
  * by an exact roundtrip; no guessed offset is ever accepted.
  */
-function resolveLocal(date: LocalDate, minuteOfDay: number, fmt: Intl.DateTimeFormat): number | null {
+type LocalResolutionCache = { offsets: Map<number, number>; resolved: Map<number, number|null> };
+function resolveLocal(date: LocalDate, minuteOfDay: number, fmt: Intl.DateTimeFormat, cache?:LocalResolutionCache): number | null {
   const naive = Date.UTC(date.year, date.month - 1, date.day, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
+  if(cache?.resolved.has(naive)) return cache.resolved.get(naive)!;
   const offsets = new Set<number>();
   for (const days of [-2, -1, 0, 1, 2]) {
     const sample = naive + days * DAY_MS;
-    offsets.add(asUtc(localClock(sample, fmt)) - sample);
+    let offset=cache?.offsets.get(sample);
+    if(offset===undefined){offset=asUtc(localClock(sample, fmt))-sample;cache?.offsets.set(sample,offset);}
+    offsets.add(offset);
   }
   let earliest: number | null = null;
   for (const offset of offsets) {
     const candidate = naive - offset;
     if (timestamp(candidate) && asUtc(localClock(candidate, fmt)) === naive && (earliest === null || candidate < earliest)) earliest = candidate;
   }
+  cache?.resolved.set(naive,earliest);
   return earliest;
 }
 export function resolveChatbotLocalMinute(localDate: unknown, minuteOfDay: unknown, timezone: unknown): number | null {
@@ -317,7 +322,7 @@ function within(timer: ChatbotTimer, time: number): boolean {
   return timestamp(time) && (timer.startAt === null || timer.startAt <= time) && (timer.endAt === null || time < timer.endAt);
 }
 
-function findOccurrence(timer: ChatbotTimer, bound: number, direction: "next" | "latest"): ChatbotTimerOccurrence | null {
+function findOccurrence(timer: ChatbotTimer, bound: number, direction: "next" | "latest", cache?:LocalResolutionCache): ChatbotTimerOccurrence | null {
   const next = direction === "next";
   // Next is exclusive, latest is inclusive. A configured startAt is inclusive;
   // endAt is exclusive.
@@ -335,7 +340,7 @@ function findOccurrence(timer: ChatbotTimer, bound: number, direction: "next" | 
   }
   const fmt = formatter(timer.timezone)!;
   if (schedule.kind === "once") {
-    const t = resolveLocal(parseDate(schedule.localDate)!, schedule.minuteOfDay, fmt);
+    const t = resolveLocal(parseDate(schedule.localDate)!, schedule.minuteOfDay, fmt,cache);
     return t !== null && within(timer, t) && (next ? t >= edge : t <= edge) ? occurrence(t) : null;
   }
   // With at least one weekday selected, a valid occurrence is within 2 weeks
@@ -344,7 +349,7 @@ function findOccurrence(timer: ChatbotTimer, bound: number, direction: "next" | 
   for (let i = 0; i <= 14; i++) {
     const date = addDays(day, next ? i : -i);
     if (!schedule.weekdays.includes(weekday(date))) continue;
-    const t = resolveLocal(date, schedule.minuteOfDay, fmt);
+    const t = resolveLocal(date, schedule.minuteOfDay, fmt,cache);
     if (t !== null && within(timer, t) && (next ? t >= edge : t <= edge)) return occurrence(t);
   }
   return null;
@@ -482,4 +487,115 @@ export function decideChatbotTimerRun(timer: ChatbotTimer, ctx: ChatbotTimerRunC
   const selected = selectRotation(t, ctx.rotationState, ctx.random);
   if (!selected) return skip("invalid-rotation");
   return { ...info, occurrence: due, decision: "run", ...selected };
+}
+
+/** A bounded agenda of configured future instants, not a send schedule.
+ * Runtime uses a durable claim, per-site spacing, eligibility, cron and budget;
+ * previewing one draft must not read any of those or observe Twitch. */
+export const CHATBOT_MANAGED_TIMER_SPACING_MS = 50_000;
+const PREVIEW_DAYS = 7, PREVIEW_PER_TIMER = 4, PREVIEW_MAX_TIMERS = 30, PREVIEW_CALENDAR_PAGE_SIZE = 10;
+export type ChatbotTimerPreviewCondition = "disabled" | "quiet-hours" | "live-required" | "offline-required" |
+  "game-offline-conflict" | "game-unavailable" | "activity-unavailable";
+export type ChatbotTimerSchedulePreview = { ok: false; reason: "invalid-context" | "invalid-timers" } | {
+  ok: true; simulationOnly: true; generatedAt: number; horizonUntil: number;
+  perTimerLimit: number; spacingSeconds: number; liveSample: ChatbotTimerRunContext["liveState"];
+  calendarPage: number; calendarPageCount: number; calendarPageSize: number; calendarTotal: number; collisionComplete: boolean;
+  timers: {
+    id: string; enabled: boolean; timezone: string; scheduleKind: ChatbotTimerSchedule["kind"];
+    livePolicy: ChatbotTimer["livePolicy"]; activity: ChatbotTimer["activity"]; cooldownSeconds: number;
+    maxLatenessSeconds: number; nextOutsideHorizon: number | null; hasMore: boolean;
+    emptyReason: "dst-gap" | "no-future-occurrence" | "outside-horizon" | "calendar-page-excluded" | null;
+    occurrences: { at: number; conditions: ChatbotTimerPreviewCondition[]; sameTime: number; nearby: number; peerIds: string[] }[];
+  }[];
+};
+
+export function previewChatbotTimerSchedule(raw: readonly ChatbotTimer[], now: number,
+  liveSample: ChatbotTimerRunContext["liveState"], calendarPage=0): ChatbotTimerSchedulePreview {
+  if (!timestamp(now) || !["live", "offline", "unknown"].includes(liveSample) || !int(calendarPage,0,2)) return { ok:false, reason:"invalid-context" };
+  if (!Array.isArray(raw) || raw.length > PREVIEW_MAX_TIMERS) return { ok:false, reason:"invalid-timers" };
+  const normalized = Array.from(raw, normalizeChatbotTimer);
+  if (normalized.some(t => !t) || new Set(normalized.map(t => t?.id)).size !== normalized.length) return { ok:false, reason:"invalid-timers" };
+  const timers = normalized as ChatbotTimer[], end = Math.min(MAX_TIME, now + PREVIEW_DAYS * DAY_MS);
+  const nearEnd = Math.min(MAX_TIME, end + CHATBOT_MANAGED_TIMER_SPACING_MS);
+  // The request only resolves up to ten calendar timers to constrain Intl
+  // work on a Worker. All interval timers remain visible on every page.
+  const calendarTimers=timers.filter(t=>t.schedule.kind!=="interval");
+  const calendarPageCount=Math.max(1,Math.ceil(calendarTimers.length/PREVIEW_CALENDAR_PAGE_SIZE));
+  if(calendarPage>=calendarPageCount)return {ok:false,reason:"invalid-context"};
+  const selected=new Set(calendarTimers.slice(calendarPage*PREVIEW_CALENDAR_PAGE_SIZE,(calendarPage+1)*PREVIEW_CALENDAR_PAGE_SIZE).map(t=>t.id));
+  const inspected=timers.filter(t=>t.schedule.kind==="interval"||selected.has(t.id));
+  // Calendar modes have at most one scheduled instant per local day. Keep a
+  // bounded full calendar window for collision checks, even when only the
+  // first four slots are displayed. Interval collisions are O(1) arithmetic
+  // against the same normalized calendar; never enumerate a week's minutes.
+  const calendar = new Map<string, {slots:number[];nextAfterWindow:number|null}>();
+  const calendarsByZone=new Map<string,LocalResolutionCache>();
+  for (const t of inspected) {
+    if (t.schedule.kind === "interval") continue;
+    const slots:number[] = [];
+    let cache=calendarsByZone.get(t.timezone);
+    if(!cache){cache={offsets:new Map(),resolved:new Map()};calendarsByZone.set(t.timezone,cache);}
+    let bound = now, nextAfterWindow:number|null=null;
+    for (let i=0; i<10; i++) {
+      const next = findOccurrence(t,bound,"next",cache);
+      if (!next) break;
+      if (next.scheduledAt > nearEnd) { nextAfterWindow=next.scheduledAt;break; }
+      slots.push(next.scheduledAt);bound=next.scheduledAt;
+    }
+    calendar.set(t.id,{slots,nextAfterWindow});
+  }
+  function conditions(t:ChatbotTimer,at:number):ChatbotTimerPreviewCondition[] {
+    const reasons:ChatbotTimerPreviewCondition[]=[];
+    if (!t.enabled) reasons.push("disabled");
+    if (inQuietHours(t,at)) reasons.push("quiet-hours");
+    if (t.livePolicy==="live-only" && liveSample!=="live") reasons.push("live-required");
+    if (t.livePolicy==="offline-only" && liveSample!=="offline") reasons.push("offline-required");
+    if (t.gameIds.length) reasons.push(t.livePolicy==="offline-only"?"game-offline-conflict":"game-unavailable");
+    if (t.activity) reasons.push("activity-unavailable");
+    return reasons;
+  }
+  function collision(t:ChatbotTimer,at:number) {
+    let sameTime=0,nearby=0;const peerIds:string[]=[];
+    if(t.enabled) for(const other of inspected) {
+      if(other.id===t.id || !other.enabled) continue;
+      const gap=CHATBOT_MANAGED_TIMER_SPACING_MS,low=Math.max(now+1,at-gap),high=Math.min(MAX_TIME,at+gap);
+      let exact=false,close=false;
+      if(other.schedule.kind==="interval") {
+        const candidate=findOccurrence(other,at,"latest")?.scheduledAt;
+        exact=candidate===at;
+        const latest=findOccurrence(other,high,"latest")?.scheduledAt;
+        close=latest!==undefined && latest>=low;
+      } else {
+        const {slots}=calendar.get(other.id)!;exact=slots.includes(at);close=slots.some(x=>x>=low&&x<=high);
+      }
+      if(exact || close) {if(exact)sameTime++;else nearby++;if(peerIds.length<3)peerIds.push(other.id);}
+    }
+    return {sameTime,nearby,peerIds};
+  }
+  return {ok:true,simulationOnly:true,generatedAt:now,horizonUntil:end,perTimerLimit:PREVIEW_PER_TIMER,spacingSeconds:CHATBOT_MANAGED_TIMER_SPACING_MS/1000,liveSample,
+    calendarPage,calendarPageCount,calendarPageSize:PREVIEW_CALENDAR_PAGE_SIZE,calendarTotal:calendarTimers.length,collisionComplete:calendarPageCount===1,
+    timers:timers.map(t=>{
+      const metadata={id:t.id,enabled:t.enabled,timezone:t.timezone,scheduleKind:t.schedule.kind,livePolicy:t.livePolicy,activity:t.activity,cooldownSeconds:t.cooldownSeconds,maxLatenessSeconds:t.maxLatenessSeconds};
+      if(t.schedule.kind!=="interval"&&!selected.has(t.id))return {...metadata,nextOutsideHorizon:null,hasMore:false,emptyReason:"calendar-page-excluded",occurrences:[]};
+      const occurrences:{at:number;conditions:ChatbotTimerPreviewCondition[];sameTime:number;nearby:number;peerIds:string[]}[]=[];
+      let nextAt:number|null=null;
+      const append=(at:number)=>occurrences.push({at,conditions:conditions(t,at),...collision(t,at)});
+      const cached=calendar.get(t.id);
+      if (cached) {
+        for (const at of cached.slots) {
+          if (at>end || occurrences.length>=PREVIEW_PER_TIMER) { nextAt=at;break; }
+          append(at);
+        }
+        nextAt ??= cached.nextAfterWindow;
+      } else {
+        nextAt=findOccurrence(t,now,"next")?.scheduledAt??null;
+        while(nextAt!==null && nextAt<=end && occurrences.length<PREVIEW_PER_TIMER) {
+          append(nextAt);nextAt=findOccurrence(t,nextAt,"next")?.scheduledAt??null;
+        }
+      }
+      const nextOutsideHorizon=nextAt!==null&&nextAt>end?nextAt:null;
+      const emptyReason=occurrences.length?null:nextOutsideHorizon!==null?"outside-horizon":
+        t.schedule.kind==="once"&&resolveChatbotLocalMinute(t.schedule.localDate,t.schedule.minuteOfDay,t.timezone)===null?"dst-gap":"no-future-occurrence";
+      return {...metadata,nextOutsideHorizon,hasMore:nextAt!==null&&nextAt<=end,emptyReason,occurrences};
+    })};
 }

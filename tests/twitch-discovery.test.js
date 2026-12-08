@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind, readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES } from "../src/core/twitch-discovery.ts";
+import { readTwitchTenantCatalog, normalizeTwitchTenantCatalogQuery, TWITCH_TENANT_CATALOG_SCOPES, readTwitchDiscovery, readTwitchLiveDirectory, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind, readTwitchCommunityInsight, normalizeTwitchCommunityInsightQuery, TWITCH_COMMUNITY_INSIGHTS_SCOPES } from "../src/core/twitch-discovery.ts";
 
 const originalFetch = globalThis.fetch;
 const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
@@ -512,4 +512,35 @@ test("secondary community insight exact scoped read and donation campaign contin
   assert.deepEqual(calls,["/helix/charity/campaigns","/helix/charity/donations","/helix/charity/campaigns"]);
   for(const selected of ["changed","foreign","duplicate","repeated"]){mode=selected;calls=[];fences=0;campaigns=0;await assert.rejects(get(),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});}
   mode="empty";calls=[];fences=0;campaigns=0;assert.deepEqual(await get(),{items:[],nextCursor:null,campaignId:null});assert.deepEqual(calls,["/helix/charity/campaigns"]);
+});
+
+test("tenant catalog admits only four exact kinds, including fixed Hungarian locale and read-only follows scope",async t=>{
+  assert.deepEqual(TWITCH_TENANT_CATALOG_SCOPES,{"content-labels":null,cheermotes:null,"followed-channels":"user:read:follows","followed-streams":"user:read:follows"});
+  assert.deepEqual(normalizeTwitchTenantCatalogQuery("followed-streams","opaque/=="),{kind:"followed-streams",cursor:"opaque/=="});
+  const calls=mock(t,{data:[]});
+  for(const [kind,cursor] of [["users",undefined],["__proto__",undefined],["content-labels","next"],["cheermotes","next"],["followed-channels",""],["followed-streams",null],["followed-streams","a".repeat(4097)],["followed-streams","\u0000"]]){
+    assert.equal(normalizeTwitchTenantCatalogQuery(kind,cursor),null);
+    await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  }
+  assert.equal(calls.length,0);
+  assert.deepEqual(await readTwitchTenantCatalog({...input,kind:"content-labels"}),{items:[],nextCursor:null});
+  assertRequest(calls,"/content_classification_labels",{locale:"hu-HU"});
+});
+
+test("tenant catalog omits Cheermote assets/internal types, follows are bounded and nonadvancing cursors rejected",async t=>{
+  const calls=mock(t,{data:[cheer,{type:"display_only",internal_secret:"NEVER_EXPOSE"}]});
+  const result=await readTwitchTenantCatalog({...input,kind:"cheermotes"});
+  assertRequest(calls,"/bits/cheermotes",{broadcaster_id:"12345"});
+  assert.deepEqual(result,{nextCursor:null,items:[{prefix:cheer.prefix,type:cheer.type,order:cheer.order,lastUpdated:iso,isCharitable:cheer.is_charitable,tiers:[{id:"1",minBits:1,canCheer:true,showInBitsCard:true}]}]});
+  const followed={broadcaster_id:"15",broadcaster_login:"friend",broadcaster_name:"Friend",followed_at:date};
+  const followedStream={id:"16",user_id:"15",user_login:"friend",user_name:"Friend",game_name:"Fortnite",title:"Live",viewer_count:8,started_at:date};
+  const label={id:"MatureGame",name:"Játék",description:"Magyar leírás"};
+  for(const [kind,data] of [["cheermotes",[cheer,cheer]],["cheermotes",[{...cheer,type:"unknown"}]],["cheermotes",[{...cheer,tiers:[{...cheer.tiers[0],min_bits:0}]}]],["content-labels",[label,label]],["followed-channels",[followed,followed]],["followed-streams",[followedStream,followedStream]],["followed-streams",[followedStream,{...followedStream,id:"17"}]],["followed-channels",Array.from({length:21},(_,i)=>({...followed,broadcaster_id:String(i+100)}))]]){
+    globalThis.fetch=async()=>Response.json({data});
+    await assert.rejects(readTwitchTenantCatalog({...input,kind}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  for(const kind of ["followed-channels","followed-streams"]){
+    globalThis.fetch=async()=>Response.json({data:kind==="followed-channels"?[followed]:[followedStream],pagination:{cursor:"same"}});
+    await assert.rejects(readTwitchTenantCatalog({...input,kind,cursor:"same"}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
 });

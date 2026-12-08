@@ -1,0 +1,180 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHmac} from 'node:crypto';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {encryptTwitchToken} from '../src/core/twitch-crypto.ts';
+import {prepareInitialManagedBotGrant} from '../src/core/twitch-managed-bot-renewal.ts';
+import {readCurrentManagedRegistration} from '../src/core/twitch-managed-bot-registration-store.ts';
+import {deriveManagedTwitchEventSubSecret} from '../src/core/twitch-managed-bot-eventsub-correlation.ts';
+import {compileDraft,emptyDraft} from '../src/core/chatbot-workspace.ts';
+import {hashTenantSessionToken} from '../src/core/auth/session.ts';
+
+// Tests use the actual wrangler dry-run Worker artifact and a fresh Workerd
+// D1 binding. Outbound Twitch requests are entirely local fixture responses.
+// This does not install any production migration, use live credentials, or
+// claim that provider account eligibility/manual acceptance has been proven.
+const bundle=process.env.COST_WORKER_BUNDLE;
+const migration=name=>readFileSync(new URL('../scripts/pending/'+name+'.sql',import.meta.url),'utf8');
+const baseMigrations=['0026_site_memberships','0043_chatbot_foundation','0044_chatbot_automation','0045_chatbot_rewards','0054_twitch_managed_bot_registration','0055_twitch_managed_bot_operator_grant','0057_twitch_managed_bot_registration_correlation','0058_twitch_managed_chatbot_commands','0060_twitch_managed_registration_recovery','0061_twitch_managed_registration_paired_recovery','0067_twitch_managed_registration_reconnect_recovery','0065_twitch_managed_chatbot_loyalty','0059_twitch_managed_chatbot_timers','0068_twitch_managed_global_send_budget','0069_twitch_managed_operator_same_epoch_refresh','0070_twitch_managed_viewer_rewards'];
+const candidates=['0071_twitch_managed_cost_command_escrow','0072_twitch_managed_cost_hold_review'];
+function statements(sql){return JSON.parse(execFileSync('python3',['-c',`import sqlite3,json,sys\nb='';out=[]\nfor line in sys.stdin.read().splitlines(True):\n b+=line\n if sqlite3.complete_statement(b):out.append(b);b=''\nassert not b.strip()\nprint(json.dumps(out))`],{input:sql+'\n',encoding:'utf8'}));}
+const origin='https://cost-a.test',peerOrigin='https://cost-b.test',callback=origin+'/api/integrations/twitch/chatbot/webhook';
+const root='isolated_cost_worker_root_secret_1234567890';
+const tenants=[{site:'site-default',origin,channel:'100',suffix:'a',token:'v2.'+'A'.repeat(43)},{site:'site-other',origin:peerOrigin,channel:'101',suffix:'b',token:'v2.'+'B'.repeat(43)}];
+const operator={client_id:'client',user_id:'200',login:'managedbot',scopes:['user:read:chat','user:write:chat','user:bot'],expires_in:7200};
+function subscription(t){return {id:'sub-'+t.suffix,status:'enabled',type:'channel.chat.message',version:'1',condition:{broadcaster_user_id:t.channel,user_id:'200'},transport:{method:'webhook',callback}};}
+const bindings={SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'cost-a.test':'site-default','cost-b.test':'site-other'}),TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_ENABLED:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:'d1',TWITCH_MANAGED_BOT_REGISTRATION_READY:'enabled',TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_USER_ID:'200',TWITCH_CLIENT_ID:'client',TWITCH_CLIENT_SECRET:'fixture_client_secret',TWITCH_TOKEN_ENCRYPTION_KEY:'fixture_tenant_key',TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:'fixture_operator_key_separate_1234567890'};
+async function execute(db,sql){for(const stmt of statements(sql))await db.prepare(stmt).run();}
+async function rows(db,sql,...args){return (await db.prepare(sql).bind(...args).all()).results;}
+async function balance(db,site){return await db.prepare("SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id='300'").bind(site).first('balance');}
+async function holdRows(db){return rows(db,'SELECT site_id,receipt_nonce,cost,state,updated_at_ms FROM twitch_managed_chatbot_cost_holds ORDER BY site_id,created_at_ms,receipt_nonce');}
+async function seed(db,candidateNames=candidates){
+ const now=Date.now()-4000,expiry=new Date(now+7200000).toISOString(),stamp=new Date(now).toISOString();
+ await execute(db,`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+ CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+ CREATE TABLE sessions(user_id TEXT,token_hash TEXT PRIMARY KEY,expires_at TEXT);
+ CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
+ CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,received_at TEXT,occurred_at TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE REFERENCES sites(id),broadcaster_id TEXT,status TEXT,scopes_json TEXT,access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,access_token_expires_at TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,broadcaster_login TEXT);
+ INSERT INTO sites VALUES('site-default','Test A','active'),('site-other','Test B','active');
+ INSERT INTO users VALUES('admin-a','a@example.invalid','A','admin',1),('admin-b','b@example.invalid','B','admin',1);`);
+ for(const name of baseMigrations)await execute(db,migration(name));
+ await db.prepare("DELETE FROM site_memberships WHERE site_id='site-default' AND user_id='admin-b'").run();
+ await db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-other','admin-b','admin','active')").run();
+ for(const tenant of tenants){
+  const {site,suffix,channel,origin:tenantOrigin,token}=tenant;
+  const hash=await hashTenantSessionToken(token,site,new Request(tenantOrigin));assert.ok(hash);
+  await db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind('admin-'+suffix,hash,expiry).run();
+  await db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').bind(new URL(tenantOrigin).hostname,site,'verified',stamp).run();
+  const cipher=await encryptTwitchToken(bindings.TWITCH_TOKEN_ENCRYPTION_KEY,'tenant_access_'+suffix);
+  await db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind('connection-'+suffix,site,channel,'connected','["channel:bot"]',cipher.ciphertext,cipher.iv,'refresh-placeholder','iv-placeholder',expiry,stamp,stamp,null,'creator'+suffix).run();
+  const draft=compileDraft({...emptyDraft,loyalty:{enabled:true,award:5,dailyCap:5,minIntervalSeconds:3600},commands:[{id:'paid',trigger:'paid',template:'Paid {{args[0]}}',enabled:true,pointsCost:30,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0},{id:'balance',trigger:'balance',template:'Available {{points.balance}}',enabled:true,pointsCost:0,replyMode:'reply',globalCooldownSeconds:0,userCooldownSeconds:0}]},{siteId:site,channelId:channel,botUserId:'200'},1);
+  assert.equal(draft.ok,true);
+  await db.prepare('INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)').bind(site,JSON.stringify(draft.draft),now).run();
+  const amount=suffix==='a'?100:50;
+  await db.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch','300','adjust:initial','adjust',?,?,?,'fixture','initial')").bind(site,amount,amount,now).run();
+ }
+ const original=await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id');
+ for(const name of candidateNames)await execute(db,migration(name));
+ assert.deepEqual(await rows(db,'SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id'),original);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);
+ const initial=await prepareInitialManagedBotGrant(bindings,'operator_access','operator_refresh',async()=>Response.json(operator),now);
+ assert.equal(initial.code,'prepared');const r=initial.row;
+ await db.prepare('INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)').bind(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv).run();
+ for(const tenant of tenants){
+  const {site,suffix,channel}=tenant,attempt=suffix.repeat(32),subId='sub-'+suffix;
+  const generation=await db.prepare('SELECT generation FROM twitch_managed_channel_generations WHERE site_id=?').bind(site).first('generation');assert.ok(generation);
+  await db.prepare("INSERT INTO twitch_managed_bot_registrations(attempt_id,site_id,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,version,state,created_at_ms,expires_at_ms,updated_at_ms,subscription_id) VALUES(?,?,?,?,?,?,?,?,?,1,'reserved',?,?,?,NULL)").bind(attempt,site,'connection-'+suffix,channel,generation,'1','200','client',callback,now,now+120000,now).run();
+  await db.prepare("UPDATE twitch_managed_bot_registrations SET version=2,state='submitted',updated_at_ms=? WHERE attempt_id=?").bind(now+1,attempt).run();
+  await db.prepare('INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)').bind(attempt,site,subId,'challenge-'+suffix,2,now+2,now+2).run();
+  await db.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id=?,updated_at_ms=? WHERE attempt_id=?").bind(subId,now+3,attempt).run();
+  await db.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").bind(now+4,attempt).run();
+  const reg=await readCurrentManagedRegistration(db,site);assert.ok(reg.ok&&reg.record);tenant.registration=reg.record;
+ }
+}
+async function signed(mf,t,{id='collision',delivery=id,text='!paid sent',user='300',secret,source,requestOrigin=origin}={}){
+ const timestamp=new Date().toISOString(),raw=JSON.stringify({subscription:subscription(t),event:{broadcaster_user_id:t.channel,chatter_user_id:user,chatter_user_name:'Viewer',chatter_user_login:'viewer',message_id:id,message:{text},badges:[],...(source?{source_broadcaster_user_id:source}:{})}});
+ const signing=secret??await deriveManagedTwitchEventSubSecret(root,t.registration);
+ const sig=createHmac('sha256',signing).update(delivery+timestamp+raw).digest('hex');
+ return mf.dispatchFetch(requestOrigin+new URL(callback).pathname,{method:'POST',headers:{'Twitch-Eventsub-Message-Id':delivery,'Twitch-Eventsub-Message-Timestamp':timestamp,'Twitch-Eventsub-Message-Signature':'sha256='+sig,'Twitch-Eventsub-Message-Type':'notification','Twitch-Eventsub-Subscription-Type':'channel.chat.message','Twitch-Eventsub-Subscription-Version':'1','Content-Type':'application/json'},body:raw,redirect:'manual'});
+}
+async function admin(mf,t,action,body,options={}){
+ return mf.dispatchFetch((options.origin??t.origin)+'/api/admin/chatbot/'+action,{method:'POST',headers:{Cookie:'sanci9517_session='+(options.token??t.token),Origin:options.headerOrigin??options.origin??t.origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual'});
+}
+async function responseJson(response,status=200){const raw=await response.text();assert.equal(response.status,status,raw);return JSON.parse(raw);}
+async function terminal(db,site,id,expect){
+ const deadline=Date.now()+10000;let state;
+ while(Date.now()<deadline){state=await db.prepare('SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id=?').bind(site,id).first('state');if(state&&!['reserved','sending'].includes(state))break;await new Promise(r=>setTimeout(r,25));}
+ assert.equal(state,expect,`${site}/${id}`);
+}
+
+test('INT-011 cost stage actual signed Worker + D1 lifecycle: tenant collision, settlement, uncertainty review and recovered-epoch rejection',{skip:!bundle,timeout:60000},async t=>{
+ const sends=[],unexpected=[],holdAtPost=[];let db;
+ const outbound=async request=>{
+  const u=new URL(request.url),auth=request.headers.get('Authorization');
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/validate'&&request.method==='GET'){
+   if(auth==='OAuth operator_access')return Response.json(operator);
+   const tenant=tenants.find(t=>'OAuth tenant_access_'+t.suffix===auth);
+   if(tenant)return Response.json({client_id:'client',user_id:tenant.channel,login:'creator'+tenant.suffix,scopes:['channel:bot'],expires_in:7200});
+  }
+  if(u.origin==='https://id.twitch.tv'&&u.pathname==='/oauth2/token'&&request.method==='POST')return Response.json({access_token:'app_access',expires_in:7200,token_type:'bearer'});
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/eventsub/subscriptions'&&request.method==='GET'&&auth==='Bearer app_access'){
+   const tenant=tenants.find(t=>'sub-'+t.suffix===u.searchParams.get('subscription_id'));if(tenant)return Response.json({data:[subscription(tenant)]});
+  }
+  if(u.origin==='https://api.twitch.tv'&&u.pathname==='/helix/chat/messages'&&request.method==='POST'&&auth==='Bearer app_access'){
+   const body=await request.json();sends.push(body);
+   if(body.message.startsWith('Paid ')){const tenant=tenants.find(t=>t.channel===body.broadcaster_id);holdAtPost.push({site:tenant?.site,held:(await holdRows(db)).filter(h=>h.site_id===tenant?.site&&h.state==='held').length,balance:await balance(db,tenant?.site)});}
+   if(body.message==='Paid unknown')return new Response('fixture provider uncertainty',{status:503});
+   if(body.broadcaster_id==='101'&&body.message.startsWith('Paid '))return Response.json({data:[{is_sent:false,drop_reason:{code:'msg_rejected'}}]});
+   return Response.json({data:[{is_sent:true,message_id:'sent-msg',drop_reason:null}]});
+  }
+  unexpected.push([request.method,u.origin+u.pathname]);return new Response('Unexpected fixture request',{status:500});
+ };
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,outboundService:outbound,serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());db=await mf.getD1Database('DB');await seed(db);
+ const [a,b]=tenants;
+ for(const tenant of tenants){const result=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}));assert.equal(result.active,true,JSON.stringify(result));}
+ assert.equal((await signed(mf,a,{id:'forged',secret:'wrong-key'})).status,403);
+ assert.equal((await signed(mf,b,{id:'wrong-host',requestOrigin:b.origin})).status,403);
+ assert.equal((await signed(mf,a,{id:'shared',source:'999'})).status,204);
+ assert.equal(sends.length,0);
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant)).status,204);await terminal(db,tenant.site,'collision',tenant===a?'sent':'dropped');}
+ assert.deepEqual((await holdRows(db)).map(h=>[h.site_id,h.state]),[['site-default','settled'],['site-other','released']]);
+ assert.equal(await balance(db,a.site),75);assert.equal(await balance(db,b.site),55);
+ assert.deepEqual(holdAtPost,[{site:a.site,held:1,balance:105},{site:b.site,held:1,balance:55}]);
+ // Signed duplicate ids and deliveries cannot repeat provider POST/debit.
+ for(const tenant of tenants)assert.equal((await signed(mf,tenant)).status,204);
+ assert.equal(sends.length,2);
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{id:'unknown',text:'!paid unknown'})).status,204);await terminal(db,tenant.site,'unknown','uncertain');}
+ const unknown=(await holdRows(db)).filter(h=>h.state==='review_required');assert.equal(unknown.length,2);const hold=unknown.find(h=>h.site_id===a.site),peerHold=unknown.find(h=>h.site_id===b.site);assert.equal(hold.cost,30);assert.equal(peerHold.cost,30);
+ assert.equal(await balance(db,a.site),75);assert.equal(await balance(db,b.site),55);
+ for(const tenant of tenants)assert.equal((await signed(mf,tenant,{id:'unknown',text:'!paid unknown'})).status,204);
+ assert.equal(sends.length,4);
+ const availability=await responseJson(await admin(mf,a,'managed-cost-availability',{userId:'300'}));assert.deepEqual(availability.data,{scope:'site-managed-virtual-cost-holds',balance:75,held:30,available:45});
+ const list=await responseJson(await admin(mf,b,'managed-cost-holds',{}));assert.equal(list.data.holds.length,2);assert.ok(list.data.holds.every(h=>h.receiptNonce!==hold.receipt_nonce));
+ // The independently signed balance command reports held-adjusted values
+ // without exposing another tenant's balance and without debiting points.
+ for(const tenant of tenants){assert.equal((await signed(mf,tenant,{id:'balance',text:'!balance'})).status,204);await terminal(db,tenant.site,'balance','sent');}
+ assert.deepEqual(sends.slice(-2).map(s=>[s.broadcaster_id,s.message]),[['100','Available 45'],['101','Available 25']]);
+ const review={receiptNonce:hold.receipt_nonce,expectedUpdatedAtMs:hold.updated_at_ms,decision:'confirmed_sent',reason:'Fixture confirmed provider receipt',confirm:true};
+ assert.equal((await admin(mf,b,'managed-cost-review',review)).status,409);
+ assert.equal((await admin(mf,a,'managed-cost-review',review,{token:b.token})).status,401);
+ await db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='admin-a'").bind(a.site).run();
+ assert.equal((await admin(mf,a,'managed-cost-review',review)).status,403);
+ await db.prepare("UPDATE site_memberships SET role='admin' WHERE site_id=? AND user_id='admin-a'").bind(a.site).run();
+ const reviewed=await responseJson(await admin(mf,a,'managed-cost-review',review));assert.equal(reviewed.data.code,'resolved');assert.equal(reviewed.data.hold.state,'settled');
+ assert.equal((await responseJson(await admin(mf,a,'managed-cost-review',review))).data.code,'duplicate');
+ assert.equal((await admin(mf,a,'managed-cost-review',{...review,decision:'confirmed_not_sent'})).status,409);
+ const released=await responseJson(await admin(mf,b,'managed-cost-review',{...review,receiptNonce:peerHold.receipt_nonce,expectedUpdatedAtMs:peerHold.updated_at_ms,decision:'confirmed_not_sent'}));assert.equal(released.data.code,'resolved');assert.equal(released.data.hold.state,'released');
+ assert.equal(await balance(db,a.site),45);assert.equal(await balance(db,b.site),55);assert.equal(sends.length,6);
+ // Changing the grant generation forces a new explicit recovery and forbids
+ // paid activation under the recovered epoch even with the original HMAC.
+ await db.prepare("UPDATE site_twitch_connections SET access_token_expires_at=? WHERE site_id=?").bind(new Date(Date.now()+10800000).toISOString(),a.site).run();
+ const recovery=await responseJson(await admin(mf,a,'managed-registration',{confirm:true,action:'recover'}));assert.equal(recovery.code,'recovered');
+ const recovered=await responseJson(await admin(mf,a,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:2}),409);assert.equal(recovered.code,'unsupported_draft');
+ assert.equal((await signed(mf,a,{id:'recovered-paid'})).status,204);assert.equal(sends.length,6);
+ assert.equal(await balance(db,a.site),45);
+ const ledger=await rows(db,"SELECT site_id,kind,delta FROM chatbot_loyalty_ledger ORDER BY site_id,created_at_ms,source_key");
+ assert.equal(ledger.filter(x=>x.kind==='spend').length,2);assert.equal(ledger.filter(x=>x.kind==='refund').length,0);
+ assert.equal((await rows(db,'SELECT * FROM twitch_managed_chatbot_cost_reviews')).length,2);assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(await db.prepare('PRAGMA quick_check').raw(),[['ok']]);assert.deepEqual(unexpected,[]);
+ assert.doesNotMatch(JSON.stringify(await holdRows(db)),/Paid unknown|tenant_access|operator_access/);
+});
+
+for(const [label,candidateNames,override] of [
+ ['partial 0071 without 0072',[candidates[0]],{}],
+ ['paid admission OFF despite installed candidates',candidates,{TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY:'disabled'}]
+])test('INT-011 actual Worker rejects paid activation with '+label,{skip:!bundle,timeout:60000},async t=>{
+ const outboundCalls=[];
+ const mf=new Miniflare(convertV4MiniflareOptions({compatibilityDate:'2026-09-08',modules:true,script:readFileSync(bundle,'utf8').split('\n//# sourceMappingURL=')[0],d1Databases:['DB'],r2Buckets:['MEDIA'],bindings:{...bindings,...override},outboundService:request=>{outboundCalls.push(request.url);return new Response('Must not contact provider',{status:500});},serviceBindings:{ASSETS:()=>new Response('Not found',{status:404})}}));
+ t.after(async()=>await mf.dispose());const db=await mf.getD1Database('DB');await seed(db,candidateNames);
+ for(const tenant of tenants){
+  const result=await responseJson(await admin(mf,tenant,'managed-command-runtime',{confirm:true,action:'activate',expectedDraftRevision:1,expectedActivationVersion:0}),409);
+  assert.equal(result.code,'unsupported_draft');assert.equal((await signed(mf,tenant,{id:'paid-blocked'})).status,204);
+ }
+ assert.deepEqual(outboundCalls,[]);assert.deepEqual(await rows(db,'SELECT * FROM twitch_managed_chatbot_command_activations'),[]);assert.deepEqual(await holdRows(db),[]);
+ assert.equal(await balance(db,tenants[0].site),100);assert.equal(await balance(db,tenants[1].site),50);
+ assert.deepEqual(await rows(db,'PRAGMA foreign_key_check'),[]);assert.deepEqual(await db.prepare('PRAGMA quick_check').raw(),[['ok']]);
+});
