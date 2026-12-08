@@ -26,6 +26,8 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
   if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:(url.searchParams.get('preview')==='1'?draft:published).pages[pageId]}});
   if(url.pathname==='/api/public/creator-live'){
    requests.push({node:url.searchParams.get('node'),device:url.searchParams.get('device'),slug:url.searchParams.get('slug'),header:req.headers['x-creator-live-refresh'],cookie:req.headers.cookie,query:[...url.searchParams.keys()]});
+   const isCounter=[ids.followers,ids.subs].includes(url.searchParams.get('node'));
+   if(isCounter)return json({ok:true,data:mode==='error'?{state:'unavailable',observedAt:null,aggregateCount:null}:{state:mode==='stale'?'stale':'fresh',observedAt:new Date(Date.now()-(mode==='stale'?90_000:0)).toISOString(),aggregateCount:url.searchParams.get('node')===ids.followers?42:0}});
    if(mode==='error')return json({ok:true,data:{state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null}});
    await new Promise(resolve=>setTimeout(resolve,200));const status=mode==='not_listed'?'not_listed':'live';
    // Deliberately include all three fields even for an unconfigured widget.
@@ -53,7 +55,7 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  const root=editor.locator(`.node[data-node-id="${rootId}"]`);await root.waitFor({state:'attached'});
  const node=type=>editor.locator(`.node[data-content-type="${type}"]`);
  const select=async type=>{await node(type).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();};
- for(const [type,search,exact] of [['live','Élő','^Élő állapot$'],['streamcount','nézőszám','^(Élő nézőszám|Stream számláló)$']]){
+ for(const [type,search,exact] of [['live','Élő','^Élő állapot$'],['streamcount','nézőszám','^(Élő nézőszám|Stream számláló)$'],['followers','Követők','^Követők$'],['subs','Feliratkozók','^Feliratkozók$']]){
   await root.evaluate(el=>el.click());await editor.locator('.rail-btn[data-tab="elements"]').click();
   await editor.locator('#elementSearch').fill(search);
   const palette=editor.locator('#elementList .element').filter({has:editor.locator('span').filter({hasText:new RegExp(exact)})});
@@ -66,7 +68,7 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
   }
   await input.fill('FixtureChannel');await input.press('Tab');
   assert.equal(await editor.locator('.editor-publication-warning').isVisible(),false);
-  const widget=node(type).locator('.creator-live-widget');assert.match(await widget.textContent(),/Közzétéve, látogatói kattintásra lekérhető/);assert.equal(await widget.locator('button').isDisabled(),true);assert.equal(await widget.locator('a[href]').count(),0);
+  const widget=node(type).locator('.creator-live-widget');assert.match(await widget.textContent(),['followers','subs'].includes(type)?/külön oldalpublikálás után/:/Közzétéve, látogatói kattintásra lekérhető/);assert.equal(await widget.locator('button').isDisabled(),true);assert.equal(await widget.locator('a[href]').count(),0);
   if(type==='live'){
    const title=editor.getByRole('checkbox',{name:'Az aktuális adás címének megjelenítése',exact:true}),category=editor.getByRole('checkbox',{name:'A Twitch-kategória megjelenítése',exact:true}),start=editor.getByRole('checkbox',{name:'Az adás kezdési idejének megjelenítése',exact:true});
    assert.equal(await title.isChecked(),false);assert.equal(await category.isChecked(),false);assert.equal(await start.isChecked(),false);
@@ -75,7 +77,7 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  }
  assert.equal(requests.length,0);assert.equal(posts.length,0);
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
- assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.channelLogin,'FixtureChannel');assert.equal(published.pages[pageId].nodes[ids.live],undefined);
+ assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.channelLogin,'FixtureChannel');assert.equal(published.pages[pageId].nodes[ids.live],undefined);assert.equal(published.pages[pageId].nodes[ids.followers],undefined);assert.equal(published.pages[pageId].nodes[ids.subs],undefined);
  assert.equal(draft.pages[pageId].nodes[ids.live].props.showStreamTitle,true);assert.equal(draft.pages[pageId].nodes[ids.live].props.showCategory,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.showStartTime,true);
  await live.reload();assert.equal(await live.locator('.creator-live-widget').count(),0);
  const popup=editor.waitForEvent('popup');await editor.locator('#preview').click();const preview=await popup;preview.setDefaultTimeout(15000);
@@ -105,6 +107,17 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  mode='stale';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='stale');assert.match(await widget('streamcount').textContent(),/Korábbi adat: 0 néző/);
  mode='not_listed';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='not_listed');assert.match(await widget('streamcount').textContent(),/Nem látható nyilvános élő adás/);assert.doesNotMatch(await widget('streamcount').textContent(),/0 néző/);
  mode='error';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='unavailable');assert.match(await widget('streamcount').textContent(),/jelenleg nem érhető el/);
+ // Aggregate counters are manual snapshots; a visitor never initiates a Twitch read.
+ mode='fresh';
+ const follower=widget('followers'),subscriber=widget('subs');
+ await follower.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="followers"]').dataset.creatorLiveState==='fresh');
+ assert.match(await follower.textContent(),/42 követő a közzétett összesítésben/);
+ await subscriber.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="subs"]').dataset.creatorLiveState==='fresh');
+ assert.match(await subscriber.textContent(),/0 feliratkozó a közzétett összesítésben/);
+ mode='stale';await subscriber.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="subs"]').dataset.creatorLiveState==='stale');
+ assert.match(await subscriber.textContent(),/Korábbi adat: 0 feliratkozó/);
+ mode='error';await follower.locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="followers"]').dataset.creatorLiveState==='unavailable');
+ assert.doesNotMatch(await follower.textContent(),/42 követő/);
  await live.setViewportSize({width:390,height:844});await live.reload();await widget('live').waitFor({state:'visible'});const count=requests.length;assert.equal(await widget('live').getAttribute('data-creator-live-device'),'mobile');assert.ok((await widget('live').boundingBox()).width<=390);assert.ok((await widget('live').locator('button').boundingBox()).height>=44);assert.equal(requests.length,count);
  await live.clock.install();
  mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');

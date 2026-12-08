@@ -5,11 +5,11 @@
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261205-runtime-parity-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261205-runtime-parity-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261205-runtime-parity-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261206-image-figure-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261208-editor-d-counters-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-d-counters-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-counters-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import {STYLE_MAP} from './canvas-engine.js?v=20261205-runtime-parity-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-counters-v1';
 import {listProperties} from './property-registry.js?v=20261205-runtime-parity-v1';
 import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261205-runtime-parity-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';

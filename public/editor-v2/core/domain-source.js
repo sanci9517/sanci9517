@@ -10,7 +10,9 @@ import {safePublishedMediaUrl} from './element-content.js?v=20261203-editor-comp
 export const DOMAIN_BLOCK_SOURCES=Object.freeze({
   schedule:Object.freeze({owner:'SCHEDULE',source:'schedule_items',version:1,endpoint:'/api/public/schedule',readPolicy:'visible-public-projection',canvas:'explicit-read'}),
   live:Object.freeze({owner:'LIVE',source:'twitch-connected-channel',version:1,endpoint:'/api/public/creator-live',readPolicy:'published-visible-binding-click',canvas:'structure-only'}),
-  streamcount:Object.freeze({owner:'LIVE',source:'twitch-connected-channel',version:1,endpoint:'/api/public/creator-live',readPolicy:'published-visible-binding-click',canvas:'structure-only'})
+  streamcount:Object.freeze({owner:'LIVE',source:'twitch-connected-channel',version:1,endpoint:'/api/public/creator-live',readPolicy:'published-visible-binding-click',canvas:'structure-only'}),
+  followers:Object.freeze({owner:'LIVE',source:'twitch-approved-aggregate',version:1,endpoint:'/api/public/creator-live',readPolicy:'published-visible-binding-click',canvas:'structure-only'}),
+  subs:Object.freeze({owner:'LIVE',source:'twitch-approved-aggregate',version:1,endpoint:'/api/public/creator-live',readPolicy:'published-visible-binding-click',canvas:'structure-only'})
 });
 export const domainBlockSource=type=>typeof type==='string'&&Object.hasOwn(DOMAIN_BLOCK_SOURCES,type)?DOMAIN_BLOCK_SOURCES[type]:null;
 

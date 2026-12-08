@@ -1,6 +1,6 @@
 import { error, ok } from "../../core/response";
-import { readActiveSiteRole, requireSiteGrant, siteRoleAllows } from "../../core/auth/site-access";
-import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
+import { requireSiteGrant } from "../../core/auth/site-access";
+import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../../core/auth/editor-library-session-fence";
 import { hasAbsoluteMediaLibraryUrl, validatePublicationAssets } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
 import { validateLibrarySnapshot } from "../../../public/editor-v2/core/component-instances.js";
@@ -17,7 +17,6 @@ const hasOnlyKeys = (value: Record<string, unknown>, allowed: readonly string[])
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 160 && !/[\u0000-\u001f\u007f<>]/.test(value);
 const unavailable = () => error("COMPONENT_LIBRARY_UNAVAILABLE", 503, "A webhely komponenskönyvtára most nem érhető el.");
-const accessDenied = () => error("SITE_ACCESS_DENIED", 403, "A webhelyhez tartozó jogosultság időközben megszűnt.");
 const conflict = () => error("COMPONENT_REVISION_CONFLICT", 409, "A komponens időközben megváltozott. Töltsd be újra a könyvtárat.");
 const notFound = () => error("COMPONENT_NOT_FOUND", 404, "A komponens nem található ezen a webhelyen.");
 const invalidSnapshot = () => error("INVALID_COMPONENT_SNAPSHOT", 400, "A komponens nem támogatott vagy érvénytelen szerkesztői adatot tartalmaz.");
@@ -150,8 +149,8 @@ async function verifyDependencies(request: Request, env: Env, siteId: string, sn
   }
   return null;
 }
-const componentRow = (env: Env, siteId: string, id: string, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
-  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} LIMIT 1`).bind(siteId, id).first<ComponentRow>();
+const componentRow = (env: Env, siteId: string, id: string, fence: EditorLibrarySessionFence, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
+  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} LIMIT 1`).bind(siteId, id, ...fence.args).first<ComponentRow>();
 
 /** Site grant and expected context are independent: client IDs only constrain a trusted server grant. */
 export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
@@ -159,6 +158,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
   try {
     const grant = await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
+    const fence = await editorLibrarySessionFence(request, env, siteId, grant.user.id);
+    if (fence instanceof Response) return fence;
     const url = new URL(request.url);
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
@@ -173,13 +174,15 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       const id = url.searchParams.get("id");
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
-        const row = await componentRow(env, siteId, id, archived);
+        const row = await componentRow(env, siteId, id, fence, archived);
+        const denied = await fence.denial(); if (denied) return denied;
         if (!row) return notFound();
         const snapshot = storedSnapshot(row, siteId, archived);
         return snapshot instanceof Response ? snapshot : ok({ ...metadata(row), snapshot });
       }
       const rows = await env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt
-        FROM editor_components WHERE site_id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, archived ? MAX_COMPONENT_TOTAL_PER_SITE : MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
+        FROM editor_components WHERE site_id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} AND ${fence.sql} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, ...fence.args, archived ? MAX_COMPONENT_TOTAL_PER_SITE : MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
+      const denied = await fence.denial(); if (denied) return denied;
       if (rows.results.some(row => !validMetadata(row, archived))) return unavailable();
       return ok({ items: rows.results.map(metadata) });
     }
@@ -192,11 +195,6 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     const contextError = expectedContext(body.expectedOwnerId, body.expectedSiteId, grant.user.id, siteId);
     if (contextError) return contextError;
     if (!await componentSchemaReady(env)) return unavailable();
-    // This registry always requires explicit site grants, independent of the
-    // staged legacy admin flag. Recheck the same active local editor role in
-    // every D1 mutation, including on the first creator's default site.
-    const fence = tenantMutationFence(siteId, grant.user.id, "editor", true);
-    const hasEditorGrant = async () => siteRoleAllows(await readActiveSiteRole(env, grant.user.id, siteId), "editor");
     const context = ["action", "expectedOwnerId", "expectedSiteId"];
     const action = body.action;
     if (action === "create") {
@@ -215,7 +213,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         auditAfterChange(env, grant.user.id, "create", id, siteId, 1)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
-        if (!await hasEditorGrant()) return accessDenied();
+        const denied = await fence.denial(); if (denied) return denied;
         return error("COMPONENT_LIBRARY_LIMIT", 409, "A webhely komponenskönyvtára elérte a méretkorlátot (100 aktív, 200 összesen).");
       }
       return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot });
@@ -228,7 +226,8 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     const expectedRevision = body.expectedRevision;
     if (typeof expectedRevision !== "number" || !Number.isInteger(expectedRevision) || expectedRevision < 1 || expectedRevision >= MAX_COMPONENT_REVISION) return error("COMPONENT_REVISION_REQUIRED", 428);
     const restoring = action === "restore";
-    const current = await componentRow(env, siteId, id, restoring);
+    const current = await componentRow(env, siteId, id, fence, restoring);
+    const currentDenied = await fence.denial(); if (currentDenied) return currentDenied;
     if (!current) return notFound();
     if (!validMetadata(current, restoring)) return unavailable();
     if (current.revision !== expectedRevision) return conflict();
@@ -249,10 +248,12 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         auditAfterChange(env, grant.user.id, "restore", id, siteId, revision)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
-        if (!await hasEditorGrant()) return accessDenied();
-        const latest = await componentRow(env, siteId, id, true);
+        const denied = await fence.denial(); if (denied) return denied;
+        const latest = await componentRow(env, siteId, id, fence, true);
+        const latestDenied = await fence.denial(); if (latestDenied) return latestDenied;
         if (!latest || latest.revision !== expectedRevision) return conflict();
-        const capacity = await env.DB.prepare("SELECT COUNT(*) AS count FROM editor_components WHERE site_id=? AND archived_at IS NULL").bind(siteId).first<{count:number}>();
+        const capacity = await env.DB.prepare(`SELECT COUNT(*) AS count FROM editor_components WHERE site_id=? AND archived_at IS NULL AND ${fence.sql}`).bind(siteId, ...fence.args).first<{count:number}>();
+        const capacityDenied = await fence.denial(); if (capacityDenied) return capacityDenied;
         if (Number(capacity?.count) >= MAX_COMPONENT_ACTIVE_PER_SITE) return error("COMPONENT_LIBRARY_LIMIT", 409, "A visszaállításhoz először szabadíts fel egy aktív komponenshelyet (100 aktív komponens).");
         return conflict();
       }
@@ -264,7 +265,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
           .bind(updatedAt, updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
         auditAfterChange(env, grant.user.id, "archive", id, siteId, revision)
       ]);
-      if (Number(result[0]?.meta?.changes || 0) !== 1) return await hasEditorGrant() ? conflict() : accessDenied();
+      if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? conflict();
       return ok({ id, name: current.name, revision, updatedAt, archivedAt: updatedAt });
     }
     let snapshot: LibrarySnapshot | Response;
@@ -284,7 +285,7 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         .bind(snapshot.name, JSON.stringify(snapshot), updatedAt, revision, id, siteId, expectedRevision, ...fence.args),
       auditAfterChange(env, grant.user.id, action, id, siteId, revision)
     ]);
-    if (Number(result[0]?.meta?.changes || 0) !== 1) return await hasEditorGrant() ? conflict() : accessDenied();
+    if (Number(result[0]?.meta?.changes || 0) !== 1) return (await fence.denial()) ?? conflict();
     return ok({ id, name: snapshot.name, revision, updatedAt, archivedAt: null, snapshot });
   } catch {
     // Missing schema, interrupted migration, malformed legacy data and transient D1 errors fail closed.

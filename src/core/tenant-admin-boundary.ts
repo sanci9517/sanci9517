@@ -17,6 +17,11 @@ export function twitchTenantManagementReadAllowed(env:Flags,siteId:string):boole
   env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&
   env.SITE_SCOPED_SETTINGS_ENABLED==="enabled"&&env.TWITCH_TENANT_MANAGEMENT_READ_READY==="enabled");
 }
+// Separate local data-publication action, not provider mutation permission.
+// First-site legacy global roles are not sufficient for opt-in either.
+export function twitchPublicCountersAllowed(env:Flags,siteId:string):boolean{
+ return env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'&&env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'&&twitchTenantManagementReadAllowed(env,siteId);
+}
 const TWITCH_MANAGEMENT_READ=new Set([
  "/admin/twitch",
  "/api/integrations/twitch/connection",
@@ -158,6 +163,7 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled"&&COST_HOLD_REVIEW_PATHS.has(pathname)&&method==="POST"&&(!query||query.size===0)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementChatWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/shoutout"&&exactTargetQueryAllowed(method,query)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&twitchTenantManagementMediaWriteAllowed(env,siteId)&&pathname==="/api/integrations/twitch/raid"&&exactTargetQueryAllowed(method,query)||
+  twitchPublicCountersAllowed(env,siteId)&&pathname==="/api/admin/twitch-public-counters"&&["GET","PUT"].includes(method)&&(!query||query.size===0)||
   twitchTenantManagementReadAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_READ.has(pathname)||
   twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="GET"&&twitchExtraReadQueryAllowed(pathname,query)||
   (twitchTenantManagementExtraReadAllowed(env,siteId)&&method==="POST"&&pathname==="/api/integrations/twitch/automod-check"&&(!query||query.size===0))||

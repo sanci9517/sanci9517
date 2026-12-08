@@ -6,8 +6,8 @@
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=6">
-  <script defer src="/assets/admin-tenant-twitch.js?v=14"></script>
-<link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
+  <script defer src="/assets/admin-tenant-twitch.js?v=15"></script>
+<link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v1"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v1"></script></head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
 <main data-site-role="admin" class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-extra-read-ready="disabled" data-twitch-pinned-write-ready="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-interactions-write-ready="disabled" data-twitch-points-write-ready="disabled" data-twitch-moderation-write-ready="disabled" data-twitch-chat-write-ready="disabled" data-twitch-media-write-ready="disabled" data-twitch-oauth-ready="disabled">
@@ -79,6 +79,34 @@
   <section id="insights-panel" role="tabpanel" aria-labelledby="insights-tab" tabindex="0" hidden>
     <h2>Statisztika és tartalom</h2><p id="insights-state" class="panel-state" role="status">Még nincs lekérés.</p>
     <dl id="insight-metrics" class="data-grid"></dl>
+    <section id="public-counters-panel" class="public-counters-panel" data-twitch-public-counters-ready="disabled" aria-labelledby="public-counters-title" hidden>
+      <h3 id="public-counters-title">Nyilvános Twitch-számlálók</h3>
+      <p id="public-counters-help" class="public-counters-note">Külön engedéllyel teheted elérhetővé a saját csatornád összesített követő- és feliratkozószámát a közzétett Visual Editor-elemeknek. A felhasználónevek és egyéni adatok nem nyilvánosak. A minta kézi frissítésű: 1 percig friss, legfeljebb 5 percig korábbi adatként használható, utána nem érhető el. Nem élő számláló.</p>
+      <button id="public-counters-read" type="button" class="action">Közzétételi állapot ellenőrzése</button>
+      <p id="public-counters-account" class="public-counters-note"></p>
+      <form id="public-counters-form" aria-describedby="public-counters-help">
+        <fieldset id="public-counters-fields" disabled>
+          <legend>Közzétehető összesítések</legend>
+          <div class="public-counters-grid">
+            <div class="public-counters-metric">
+              <label for="public-counters-followers"><input id="public-counters-followers" type="checkbox" disabled> Követők száma</label>
+              <p class="public-counters-note">Twitch-engedély: <code>moderator:read:followers</code></p>
+              <p id="public-counters-followers-state" aria-live="polite">Még nincs ellenőrizve.</p>
+            </div>
+            <div class="public-counters-metric">
+              <label for="public-counters-subscriptions"><input id="public-counters-subscriptions" type="checkbox" disabled> Feliratkozások száma</label>
+              <p class="public-counters-note">Twitch-engedély: <code>channel:read:subscriptions</code></p>
+              <p id="public-counters-subscriptions-state" aria-live="polite">Még nincs ellenőrizve.</p>
+            </div>
+          </div>
+          <div class="public-counters-actions">
+            <button id="public-counters-publish" type="submit" class="action" disabled>Kijelöltek frissítése és közzététele</button>
+            <button id="public-counters-withdraw" type="button" class="action danger-action" disabled>Mindkét közzététel visszavonása</button>
+          </div>
+        </fieldset>
+      </form>
+      <p id="public-counters-status" class="panel-state" role="status" aria-live="polite">Először ellenőrizd a közzétételi állapotot. Nincs automatikus frissítés.</p>
+    </section>
     <h3>Aktív Twitch-célok</h3><div id="insight-goals" class="item-list"></div>
     <h3>Legutóbbi archív adások</h3><div id="insight-videos" class="item-list"></div>
     <div id="vod-clip-panel" class="tool-panel" hidden><h3>Klip saját archív adásból</h3><p class="note">Csak a saját csatorna frissen lekért archív adása választható. Az időpont a klip <strong>vége</strong> az archív adás kezdetétől számítva. A Twitch a létrehozáskor újra ellenőrzi az adás tulajdonosát és elérhetőségét.</p>

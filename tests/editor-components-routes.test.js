@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { adminEditorComponentsRoute } from "../src/routes/admin/editor-components.ts";
-import { hashSessionToken } from "../src/core/auth/session.ts";
+import { hashSessionToken, hashTenantSessionToken, generateTenantSessionToken } from "../src/core/auth/session.ts";
 import { createDocument, createNode, createPage } from "../public/editor-v2/core/schema.js";
 import { captureEditorBlock } from "../public/editor-v2/core/editor-blocks.js";
 import { validateLibrarySnapshot } from "../public/editor-v2/core/component-instances.js";
@@ -51,10 +51,10 @@ async function fixture(t,{stage="ready"}={}) {
   if(stage==="ready"||stage==="unmarked")db.exec(migration);
   if(stage==="ready")db.prepare("INSERT INTO d1_migrations(name) VALUES(?)").run(MIGRATION_NAME);
   const binding={
-    beforeBatch:null,
+    beforeBatch:null,afterRead:null,
     prepare(sql){
       const statement=db.prepare(sql);let params=[];
-      const result={bind(...values){params=values;return result;},async first(){return statement.get(...params)??null;},async all(){return {results:statement.all(...params)};},async run(){return result._run();},_run(){return {meta:{changes:Number(statement.run(...params).changes)}};}};
+      const result={bind(...values){params=values;return result;},async first(){const row=statement.get(...params)??null;if(binding.afterRead)binding.afterRead(sql);return row;},async all(){const results=statement.all(...params);if(binding.afterRead)binding.afterRead(sql);return {results};},async run(){return result._run();},_run(){return {meta:{changes:Number(statement.run(...params).changes)}};}};
       return result;
     },async batch(statements){
       if(binding.beforeBatch){const hook=binding.beforeBatch;binding.beforeBatch=null;hook();}
@@ -62,10 +62,10 @@ async function fixture(t,{stage="ready"}={}) {
     }
   };
   const env={DB:binding,SITE_MEMBERSHIP_ENFORCEMENT:"disabled"}; // this registry never falls back to global legacy roles
-  const request = async ({siteId="site-a",user="alice",body,query={},headers={},method=body===undefined?"GET":"POST",rawBody}={}) => {
+  const request = async ({siteId="site-a",user="alice",body,query={},headers={},method=body===undefined?"GET":"POST",rawBody,origin=new URL(base).origin,token=user}={}) => {
     const context={expectedOwnerId:user,expectedSiteId:siteId};
-    const url=new URL(base);if(method==="GET"||Object.keys(query).length)for(const[k,v]of Object.entries({...method==="GET"?context:{},...query}))if(v!==null)url.searchParams.append(k,String(v));
-    const reqHeaders={...(user?{Cookie:`sanci9517_session=${user}`}:{}),...(method==="POST"?{Origin:new URL(base).origin,"Content-Type":"application/json"}:{}),...headers};
+    const url=new URL("/api/admin/editor-components",origin);if(method==="GET"||Object.keys(query).length)for(const[k,v]of Object.entries({...method==="GET"?context:{},...query}))if(v!==null)url.searchParams.append(k,String(v));
+    const reqHeaders={...(user?{Cookie:`sanci9517_session=${token}`}:{}),...(method==="POST"?{Origin:origin,"Content-Type":"application/json"}:{}),...headers};
     const req=new Request(url,{method,headers:reqHeaders,...(method==="POST"?{body:rawBody??JSON.stringify({...context,...body})}:{})});
     return adminEditorComponentsRoute(req,env,siteId);
   };
@@ -309,4 +309,86 @@ test("component mutations recheck active local editor grants inside the write ba
       assert.equal((await data(await request({...creator,body:{action:"restore",id:archived.id,expectedRevision:2}}))).revision,3);
     });
   }
+});
+
+test("component lifecycle fences the exact initiating session in each mutation, including the first creator",async t=>{
+ for(const [siteId,user] of [["site-a","alice"],["site-b","bob"],["site-default","alice"]])await t.test(siteId,async t=>{
+  const {request,db,binding}=await fixture(t),context={siteId,user},source=snapshot(siteId);
+  const call=body=>request({...context,body});
+  const otherSite=siteId==="site-b"?"site-a":"site-b",otherUser=otherSite==="site-a"?"alice":"bob";
+  await data(await request({siteId:otherSite,user:otherUser,body:{action:"create",snapshot:snapshot(otherSite)}}));
+  const active=await data(await call({action:"create",snapshot:source}));
+  const archived=await data(await call({action:"create",snapshot:source}));
+  await data(await call({action:"archive",id:archived.id,expectedRevision:1}));
+  const hash=await hashSessionToken(user),otherHash=await hashSessionToken(user+"-independent-session");
+  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(otherHash,user,"2999-01-01");
+  const state=()=>({components:db.prepare("SELECT * FROM editor_components ORDER BY id").all(),audit:db.prepare("SELECT * FROM audit_log ORDER BY id").all()});
+  const before=state();
+  const races=[
+   ["logout while another session remains valid",()=>db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash)],
+   ["expiry",()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(hash)],
+   ["session reassigned to another actor",()=>db.prepare("UPDATE sessions SET user_id=? WHERE token_hash=?").run(user==="alice"?"bob":"alice",hash)]
+  ];
+  const actions=[
+   {action:"create",snapshot:source},
+   {action:"update",id:active.id,expectedRevision:1,snapshot:source},
+   {action:"rename",id:active.id,expectedRevision:1,name:"Must not update"},
+   {action:"archive",id:active.id,expectedRevision:1},
+   {action:"restore",id:archived.id,expectedRevision:2}
+  ];
+  for(const body of actions)for(const [race,trigger] of races){
+   db.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET user_id=excluded.user_id,expires_at=excluded.expires_at").run(hash,user,"2999-01-01");
+   binding.beforeBatch=trigger;
+   await rejects(await call(body),401,"UNAUTHORIZED");
+   assert.deepEqual(state(),before,`${body.action}: ${race} cannot mutate either tenant or emit audit`);
+  }
+  db.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET user_id=excluded.user_id,expires_at=excluded.expires_at").run(hash,user,"2999-01-01");
+  assert.equal((await data(await call({action:"rename",id:active.id,expectedRevision:1,name:"Authorized rename"}))).revision,2);
+  assert.equal((await data(await call({action:"restore",id:archived.id,expectedRevision:2}))).revision,3);
+ });
+});
+
+test("active and archived component list/detail reads deny in-flight session or role loss",async t=>{
+ const {db,binding,request}=await fixture(t);
+ const active=await data(await request({body:{action:"create",snapshot:snapshot()}}));
+ const archive=await data(await request({body:{action:"create",snapshot:snapshot()}}));
+ await data(await request({body:{action:"archive",id:archive.id,expectedRevision:1}}));
+ const hash=await hashSessionToken("alice");
+ for(const query of [{},{id:active.id},{archived:"1"},{archived:"1",id:archive.id}])for(const [trigger,status,code] of [
+  [()=>db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+  [()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+  [()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run(),403,"SITE_ACCESS_DENIED"]
+ ]){
+  db.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET expires_at=excluded.expires_at").run(hash,"alice","2999-01-01");
+  db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+  binding.afterRead=sql=>{if(/FROM editor_components WHERE site_id=\?/.test(sql)){binding.afterRead=null;trigger();}};
+  await rejects(await request({query}),status,code);
+ }
+});
+
+test("tenant-bound component cookies reject copied/forged hosts and recheck verified domain at read and write",async t=>{
+ const {db,env,binding,request}=await fixture(t);
+ Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"a.creator.test":"site-a","b.creator.test":"site-b"})});
+ const token=generateTenantSessionToken(),origin="https://a.creator.test",bOrigin="https://b.creator.test";
+ const hash=await hashTenantSessionToken(token,"site-a",new Request(origin));
+ // The actor is an editor of BOTH sites, so only the exact host-bound session
+ // prevents the copied cookie from authenticating on the second tenant.
+ db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,"both","2999-01-01");
+ const context={token,origin,user:"both"};
+ const entry=await data(await request({...context,body:{action:"create",snapshot:snapshot()}}));
+ await rejects(await request({...context,siteId:"site-b",origin:bOrigin}),401,"UNAUTHORIZED");
+ await rejects(await request({...context,origin:bOrigin}),401,"UNAUTHORIZED");
+ await rejects(await request({...context,origin:"https://spoof.creator.test"}),401,"UNAUTHORIZED");
+ const state=()=>({rows:db.prepare("SELECT * FROM editor_components ORDER BY id").all(),audit:db.prepare("SELECT * FROM audit_log ORDER BY id").all()});
+ const before=state();
+ const reassign=()=>db.prepare("UPDATE site_domains SET site_id='site-b' WHERE hostname='a.creator.test'").run();
+ const restore=()=>db.prepare("UPDATE site_domains SET site_id='site-a' WHERE hostname='a.creator.test'").run();
+ binding.beforeBatch=reassign;
+ await rejects(await request({...context,body:{action:"rename",id:entry.id,expectedRevision:1,name:"Denied"}}),403,"SITE_ACCESS_DENIED");
+ assert.deepEqual(state(),before);
+ restore();
+ binding.afterRead=sql=>{if(/FROM editor_components WHERE site_id=\?/.test(sql)){binding.afterRead=null;reassign();}};
+ await rejects(await request({...context,query:{id:entry.id}}),403,"SITE_ACCESS_DENIED");
+ restore();
+ assert.equal((await data(await request({...context,query:{id:entry.id}}))).id,entry.id);
 });

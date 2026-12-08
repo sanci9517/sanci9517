@@ -218,6 +218,7 @@
       const finish = element("button", "action danger", "Helyi leválasztás lezárása"); finish.type = "button";
       finish.addEventListener("click", async () => {
         if (!window.confirm("Már eltávolítottad az alkalmazást a Twitch kapcsolatok oldalán? A helyi tokeneket végleg töröljük. Ez nem igazolja a Twitch visszavonását.")) return;
+        window.dispatchEvent(new Event("twitch-context-invalidated"));
         finish.disabled = true;
         try { await api("/api/integrations/twitch/disconnect-reconcile", {method:"POST",headers:{"Content-Type":"application/json","Origin":location.origin},body:JSON.stringify({confirmedProviderRemoval:true,connectionId:connection.id})}); showNotice("A helyi kapcsolat törölve. A Twitch visszavonását nem ellenőriztük."); await load(); }
         catch { showNotice("A helyi lezárás nem sikerült, ellenőrizd újra az állapotot."); finish.disabled=false; }
@@ -235,6 +236,7 @@
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
+        if(provider==="twitch")window.dispatchEvent(new Event("twitch-context-invalidated"));
         validate.disabled = true;
         try { await api(`/api/integrations/${provider}/validation`, { method: "POST", headers: { "Origin": location.origin } }); showNotice(`${definition.name}: a kapcsolat ellenőrzése sikeres.`); await load(); }
         catch (cause) {
@@ -259,6 +261,7 @@
       disconnect.type = "button";
       disconnect.addEventListener("click", async () => {
         if (!window.confirm(`Leválasztod a ${definition.name} fiókot? A provider hozzáférést visszavonjuk.`)) return;
+        if(provider==="twitch")window.dispatchEvent(new Event("twitch-context-invalidated"));
         disconnect.disabled = true;
         try { await api(`/api/integrations/${provider}/disconnect`, { method: "POST", headers: { "Origin": location.origin } }); showNotice(`${definition.name}: a kapcsolat leválasztva.`); await load(); }
         catch { showNotice(`${definition.name}: a provider visszavonása nem sikerült; a kapcsolatot megőriztük.`); disconnect.disabled = false; await load(); }
@@ -4371,6 +4374,7 @@
   }
 
   async function load() {
+    window.dispatchEvent(new Event("twitch-context-invalidated"));
     status.textContent = "Kapcsolatok ellenőrzése…";
     grid.replaceChildren();
     tablist.replaceChildren();

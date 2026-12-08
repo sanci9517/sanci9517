@@ -27,9 +27,13 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false,structured=false}={}){
   const first=treePage('page_first','Első oldal',{deep});
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
+  if(structured){
+    const table=createNode(NODE_TYPES.TABLE,{name:'Strukturált táblázat',parentId:first.section.id,metadata:{contentVersion:1},props:{caption:'Márka',rows:[['Márka','Más'],['Adat','Márka']],header:true}});
+    first.page.nodes[table.id]=table;first.section.children.push(table.id);first.table=table;
+  }
   const document=createDocument(first.page);document.pages[second.page.id]=second.page;
   const draft=structuredClone(document),published=structuredClone(document),saveWrites=[];
   const layerWrites=[];let releaseFirstLayerWrite;
@@ -362,5 +366,26 @@ test('bulk motion uses canonical layer order, mobile overrides, one undo and exp
   assert.equal(saved.nodes[ids[1]].responsive.mobile.animationDelay,'0ms');
   assert.equal(saved.nodes[ids[0]].responsive.desktop.animationName,undefined);
   assert.equal(Boolean(fixture.saveWrites[0].publish),false);
+  assert.deepEqual(errors,[]);
+});
+
+test('structured table text replacement displays field previews, one undo and explicit Save',async t=>{
+  const fixture=startServer({deep:0,structured:true});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const table=page.locator(`.page-canvas .node[data-node-id="${fixture.first.table.id}"]`);
+  const replace=page.locator('#pageTextReplace'),status=page.locator('#pageTextReplaceStatus');
+  await replace.locator('summary').click();await page.locator('#pageTextSearch').fill('Márka');await page.locator('#pageTextReplacement').fill('Új márka');
+  await replace.getByRole('button',{name:'Csere előnézete'}).click();
+  assert.match(await status.textContent(),/3 találat/);
+  assert.match(await replace.locator('#pageTextReplaceResults').textContent(),/2\. sor \/ 2\. oszlop/);
+  assert.doesNotMatch(await table.textContent(),/Új márka/);
+  await page.locator('#pageTextApply').click();assert.match(await table.textContent(),/Új márka/);
+  assert.equal(fixture.saveWrites.length,0);
+  await page.locator('#undo').click();assert.doesNotMatch(await table.textContent(),/Új márka/);
+  await page.locator('#redo').click();assert.match(await table.textContent(),/Új márka/);
+  await page.locator('#save').click();await until(()=>fixture.saveWrites.length===1,'explicit save missing');
+  assert.equal(Boolean(fixture.saveWrites[0].publish),false);
+  assert.deepEqual(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[fixture.first.table.id].props.rows,[['Új márka','Más'],['Adat','Új márka']]);
   assert.deepEqual(errors,[]);
 });

@@ -12,7 +12,7 @@ import {capabilityFixtureProps} from '../../../tests/browser/helpers/editor-capa
 test('each newly implemented authored widget is typed, validated, atomic and repairable',()=>{
  const state=createEditorState(createDocument());
  const rootId=activePage(state).rootId;
- assert.equal(AUTHORED_ONLY_CONTENT_TYPES.length,23);
+ assert.equal(AUTHORED_ONLY_CONTENT_TYPES.length,25);
  for(const type of AUTHORED_ONLY_CONTENT_TYPES){
   execute(state,{type:'element.add',payload:{type,parentId:rootId,props:capabilityFixtureProps(type)}});
   const page=activePage(state),node=page.nodes[state.selection.primaryId];

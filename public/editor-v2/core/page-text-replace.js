@@ -4,14 +4,24 @@
  * immediately before an atomic executeBatch, never mutate the Page Model here.
  */
 import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261205-runtime-parity-v1';
-import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261205-runtime-parity-v1';
-import {validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261206-image-figure-v1';
+import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261208-editor-d-counters-v1';
+import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261208-editor-d-counters-v1';
+import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({
   searchLength:256,replacementLength:2000,matchCount:5000,actionCount:1000,
   plainTextLength:20000,richTextLength:120000,pageBytes:180000,previewLength:160
 });
 const PLAIN_TYPES=new Set(['heading','text','button','link']);
+// Explicit static content paths only. Never infer searchable data from arbitrary
+// string props: a provider identifier, binding, URL, or user-supplied code must
+// not become a replace target merely because it is a string.
+const AUTHORED_SEARCH_TYPES=new Set(['quote','badge','image','tooltip','breadcrumb','list','table','tabs','accordion','dropdown','gallery','carousel']);
+const SEARCHABLE_TEXT_TYPES=new Set(['text','textarea']);
+const LEGACY_STRUCTURED_FIELDS=Object.freeze({
+  tabs:{label:120,content:3000},accordion:{label:120,content:3000},
+  gallery:{alt:250,caption:500},carousel:{label:120,content:3000,alt:250}
+});
 const record=value=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
 const escaped=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const utf8Length=value=>new TextEncoder().encode(JSON.stringify(value)).length;
@@ -142,6 +152,92 @@ function richPlan(node,matcher,replacement,budget){
   }
 }
 
+// A slot holds a canonical field definition or the explicit legacy limit.
+// Record the precise path for the preview without touching foreign metadata.
+function authoredSlots(node){
+  const slots=[],props=node.props??{};
+  for(const definition of CONTENT_FIELDS[node.type]??[]){
+    const value=props[definition.key];
+    if(SEARCHABLE_TEXT_TYPES.has(definition.type)&&typeof value==='string'){
+      slots.push({path:[definition.key],label:definition.label,value,max:definition.max??2048});
+    }else if(definition.type==='repeater'&&Array.isArray(value)){
+      for(let index=0;index<value.length;index++){
+        const item=value[index];
+        if(!record(item))continue;
+        for(const child of definition.itemFields){
+          if(SEARCHABLE_TEXT_TYPES.has(child.type)&&typeof item[child.key]==='string'){
+            slots.push({path:[definition.key,index,child.key],label:`${index+1}. elem / ${child.label}`,value:item[child.key],max:child.max??2048});
+          }
+        }
+      }
+    }else if(definition.type==='table'&&Array.isArray(value)){
+      for(let row=0;row<value.length;row++)if(Array.isArray(value[row]))for(let col=0;col<value[row].length;col++)if(typeof value[row][col]==='string'){
+        slots.push({path:[definition.key,row,col],label:`${row+1}. sor / ${col+1}. oszlop`,value:value[row][col],max:AUTHORED_TABLE_LIMITS.cellCharacters});
+      }
+    }
+  }
+  return slots;
+}
+function legacyStructuredSlots(node){
+  const slots=[],model=node.props?.contentModel;
+  if(!record(model)||model.version!==1)return slots;
+  const slot=(path,label,value,max)=>{if(typeof value==='string')slots.push({path:['contentModel',...path],label,value,max})};
+  if(node.type==='table'){
+    slot(['caption'],'Táblázat címe',model.caption,500);
+    if(Array.isArray(model.rows))for(let row=0;row<model.rows.length;row++)if(Array.isArray(model.rows[row]))for(let col=0;col<model.rows[row].length;col++)
+      slot(['rows',row,col],`${row+1}. sor / ${col+1}. oszlop`,model.rows[row][col],500);
+  }else if(Array.isArray(model.items)){
+    for(let i=0;i<model.items.length;i++){
+      const item=model.items[i];
+      if(node.type==='list')slot(['items',i],`${i+1}. listaelem`,item,800);
+      else if(record(item))for(const [key,max] of Object.entries(LEGACY_STRUCTURED_FIELDS[node.type]??{}))
+        slot(['items',i,key],`${i+1}. elem / ${{label:'Cím',content:'Tartalom',alt:'Képleírás',caption:'Képaláírás'}[key]}`,item[key],max);
+    }
+  }
+  return slots;
+}
+function structuredPlan(node,matcher,replacement,budget){
+  const authored=isAuthoredContent(node)&&AUTHORED_SEARCH_TYPES.has(node.type);
+  const legacy=!authored&&node.metadata?.structuredContentVersion===1&&isStructuredType(node.type);
+  if(!authored&&!legacy)return null;
+  const slots=authored?authoredSlots(node):legacyStructuredSlots(node);
+  let count=0,changes=0,invalid=false,first=null;
+  const patches=[],fields=[];
+  for(const slot of slots){
+    const found=findLiteral(slot.value,matcher,replacement,slot.max,budget);
+    if(!found.count)continue;
+    count+=found.count;changes+=found.changes;
+    if(!first||found.changes&&!first.changes)first=found;
+    if(found.invalid)invalid=true;
+    fields.push({label:slot.label,count:found.count,before:found.before,after:found.after});
+    if(found.changes&&!found.invalid)patches.push([slot.path,found.value]);
+  }
+  if(!count)return null;
+  const summary={count,changes,before:first.before,after:first.after,fields};
+  if(invalid)return {...summary,invalid:true,reason:'Legalább egy tartalommező túllépné a megengedett hosszt.'};
+  if(!changes)return summary;
+  try{
+    const props=structuredClone(node.props);
+    // Keep the entire node atomic. A malformed legacy model requires explicit
+    // repair; neither its normalizer nor a replacement may discard content.
+    if(legacy&&!sameModelValue(props.contentModel,normalizeStructuredContent(node.type,props.contentModel)))throw new Error('Legacy repair required');
+    for(const [path,value] of patches){
+      let target=props;
+      for(const key of path.slice(0,-1))target=target[key];
+      target[path.at(-1)]=value;
+    }
+    if(authored){
+      // Check just the touched top-level values for lossless normalization.
+      for(const key of new Set(patches.map(([path])=>path[0]))){
+        const definition=CONTENT_FIELDS[node.type].find(field=>field.key===key);
+        if(!sameModelValue(props[key],normalizeContentField(definition,props[key])))throw new Error('Non-canonical field');
+      }
+      validateAuthoredContent({...node,props});
+    }else if(!sameModelValue(props.contentModel,normalizeStructuredContent(node.type,props.contentModel)))throw new Error('Non-canonical model');
+    return {...summary,props,action:{type:'element.update',payload:{nodeId:node.id,patch:{props}}}};
+  }catch{return {...summary,invalid:true,reason:'A strukturált tartalom előbb egyedi helyreállítást igényel.'};}
+}
+
 /**
  * @param {object} page Current canonical Page Model.
  * @param {{search:string,replacement?:string,caseSensitive?:boolean,selectionIds?:string[]|null}} options
@@ -168,8 +264,8 @@ export function planPageTextReplace(page,{search,replacement='',caseSensitive=fa
     const selected=item.selected||selection?.has(item.id);
     const locked=item.locked||Boolean(node.locked);
     for(let i=node.children.length-1;i>=0;i--)stack.push({id:node.children[i],selected,locked});
-    if(!selected||!PLAIN_TYPES.has(node.type)&&node.type!=='richtext')continue;
-    const found=node.type==='richtext'?richPlan(node,matcher,replacement,budget):plainPlan(node,matcher,replacement,budget);
+    if(!selected)continue;
+    const found=node.type==='richtext'?richPlan(node,matcher,replacement,budget):PLAIN_TYPES.has(node.type)?plainPlan(node,matcher,replacement,budget):structuredPlan(node,matcher,replacement,budget);
     if(!found)continue;
     let status='ready',reason='';
     if(!found.changes){status='unchanged';reason='A szöveg változatlan marad.';unchangedCount+=found.count;}
@@ -184,7 +280,7 @@ export function planPageTextReplace(page,{search,replacement='',caseSensitive=fa
       blockedCount+=found.count;blockedNodeCount++;
     }
     results.push({nodeId:node.id,name:truncated(typeof node.name==='string'?node.name:node.type,120),type:node.type,count:found.count,
-      before:found.before,after:found.after,status,reason});
+      before:found.before,after:found.after,...(found.fields?{fields:found.fields}:{}),status,reason});
   }
   if(actions.length>TEXT_REPLACE_LIMITS.actionCount)throw new Error('Túl sok módosítandó elem; szűkítsd a keresést.');
   if(actions.length){

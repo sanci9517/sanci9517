@@ -1,17 +1,17 @@
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261205-runtime-parity-v1';
+import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-counters-v1';
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261205-runtime-parity-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-counters-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261205-runtime-parity-v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-hierarchy-guard-v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-runtime-parity-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-runtime-parity-v1';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-template-metadata-v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-runtime-parity-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-counters-v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-counters-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-counters-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-runtime-parity-v1';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-hierarchy-guard-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-runtime-parity-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-counters-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261208-editor-d-counters-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261208-editor-d-counters-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion} from './core/motion-batch.js?v=20261205-runtime-parity-v1';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-parallel-v2';
@@ -22,12 +22,12 @@ import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261205-runtime-parity-v1';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261205-runtime-parity-v1';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-counters-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-runtime-parity-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261207-editor-fix-batch-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-counters-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261205-runtime-parity-v1';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261205-runtime-parity-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-counters-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-runtime-parity-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
@@ -35,20 +35,20 @@ import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=2026
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261205-runtime-parity-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261205-runtime-parity-v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261205-runtime-parity-v1';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261205-runtime-parity-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261205-runtime-parity-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-counters-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-counters-v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261208-editor-d-counters-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-counters-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261205-runtime-parity-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-counters-v1';
 import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-runtime-parity-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261205-runtime-parity-v1';
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableActionState,crossesRichTextTableBoundary} from './core/richtext-table-operations.js?v=20261205-runtime-parity-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261205-runtime-parity-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
 import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-runtime-parity-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261205-runtime-parity-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-counters-v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261205-runtime-parity-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261203-editor-components-responsive-v2';
@@ -63,20 +63,20 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261205-runtime-parity-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261205-runtime-parity-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-counters-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-counters-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261205-runtime-parity-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261205-runtime-parity-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261208-editor-d-counters-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261207-editor-fix-batch-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-completion-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261208-editor-d-counters-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-completion-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261208-editor-d-counters-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
@@ -3110,7 +3110,7 @@ function mountTextReplace(){
   const scopeLabel=document.createElement('label');scopeLabel.textContent='Hatókör';const scope=document.createElement('select');scope.id='pageTextScope';
   for(const [value,label] of [['page','Aktuális oldal'],['selection','Kijelölt rétegek és gyermekeik']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;scope.append(opt)}scopeLabel.append(scope);form.append(scopeLabel);
   const caseLabel=document.createElement('label');caseLabel.className='page-text-case';const caseInput=document.createElement('input');caseInput.type='checkbox';caseInput.id='pageTextCase';caseLabel.append(caseInput,document.createTextNode('Kis- és nagybetűk megkülönböztetése'));form.append(caseLabel);
-  const note=document.createElement('small');note.textContent='Cím, szöveg, gomb, link és Rich Text szövegeit érinti; a Rich Texten belül egyformán formázott szövegrészen belül keres. Nem módosít linkcélokat, neveket, médiát vagy dinamikus adatokat. Előnézet szükséges.';form.append(note);
+  const note=document.createElement('small');note.textContent='Cím, szöveg, gomb, link, Rich Text, lista, táblázat, fül, harmonika, galéria és más támogatott statikus szövegmezők. Rich Texten belül csak egyformán formázott szövegrészben keres. Nem módosít linkcélokat, rétegneveket, médiaforrásokat, kódot vagy dinamikus adatokat. Előnézet szükséges.';form.append(note);
   const actions=document.createElement('div');actions.className='layer-authoring-actions';
   const preview=document.createElement('button');preview.type='submit';preview.textContent='Csere előnézete';
   const apply=document.createElement('button');apply.type='button';apply.id='pageTextApply';apply.textContent='Jóváhagyott cserék alkalmazása';apply.disabled=true;
@@ -3124,7 +3124,14 @@ function mountTextReplace(){
     results.replaceChildren();
     for(const result of value.results.slice(0,40)){
       const li=document.createElement('li'),title=document.createElement('strong'),sample=document.createElement('small');
-      title.textContent=`${result.name} · ${result.count} találat`;sample.textContent=result.status==='ready'?`${result.before} → ${result.after}`:`${result.before} · ${result.reason||'Változatlan'}`;li.append(title,sample);results.append(li);
+      title.textContent=`${result.name} · ${result.count} találat`;sample.textContent=result.status==='ready'?`${result.before} → ${result.after}`:`${result.before} · ${result.reason||'Változatlan'}`;li.append(title,sample);
+      if(result.fields?.length){
+        for(const field of result.fields.slice(0,12)){
+          const detail=document.createElement('small');detail.textContent=`${field.label} · ${field.count}: ${field.before}${result.status==='ready'?' → '+field.after:''}`;li.append(detail);
+        }
+        if(result.fields.length>12){const more=document.createElement('small');more.textContent=`+ ${result.fields.length-12} további mező`;li.append(more);}
+      }
+      results.append(li);
     }
     textReplacePreview=signature(value);apply.disabled=!value.actions.length;
     status.textContent=`${changed?'Az oldal vagy kijelölés megváltozott; ellenőrizd az új előnézetet. ':''}${value.matchCount} találat · ${value.changedNodeCount} módosítható réteg · ${value.blockedCount} kihagyott találat.${value.results.length>40?' Az első 40 réteg előnézete látható.':''}`;

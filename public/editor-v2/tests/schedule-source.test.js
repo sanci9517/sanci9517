@@ -315,9 +315,9 @@ test('public next stream selects the actual future event, not a stale Budapest-t
 const {domainBlockSource,DOMAIN_BLOCK_SOURCES,scheduleSourceQuery,scheduleSourceKey,projectScheduleItems,fetchPublicSchedule,renderScheduleList,formatScheduleSourceDate}=await import('../core/domain-source.js');
 const ownerFixture={id:'owner-item',title:'Valódi <img onerror="x"> adás',platform:'Twitch',startsAt:'2026-12-03T08:30:00Z',endsAt:'2026-12-03T10:00:00Z',status:'scheduled',notes:'Saját jegyzet',url:'https://www.twitch.tv/sanci9517',imageAssetId:'6B1C2E65-E46E-4764-B234-123456789ABC'};
 test('domain source registry exposes only actual fixed public projections; schedule keys only depend on read filters',()=>{
- assert.deepEqual(Object.keys(DOMAIN_BLOCK_SOURCES),['schedule','live','streamcount']);
+ assert.deepEqual(Object.keys(DOMAIN_BLOCK_SOURCES),['schedule','live','streamcount','followers','subs']);
  assert.equal(domainBlockSource('schedule').owner,'SCHEDULE');assert.equal(domainBlockSource('live').endpoint,'/api/public/creator-live');
- for(const type of ['followers','subs','tiktok','constructor',null])assert.equal(domainBlockSource(type),null);
+ for(const type of ['tiktok','constructor',null])assert.equal(domainBlockSource(type),null);
  const a={mode:'week',statuses:['scheduled','live'],platforms:['Twitch','YouTube'],showArtwork:true};
  const b={...a,statuses:['live','scheduled'],platforms:['YouTube','Twitch'],showArtwork:false,showTitle:false,emptyText:'Más üres szöveg'};
  const query=scheduleSourceQuery(a,'2026-12-07');assert.equal(query,scheduleSourceKey(b,'2026-12-07'));

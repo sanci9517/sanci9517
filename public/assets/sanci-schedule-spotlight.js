@@ -1,6 +1,6 @@
-import {fetchPublicSchedule} from '../editor-v2/core/domain-source.js?v=20261205-runtime-parity-v1';
+import {fetchPublicSchedule} from '../editor-v2/core/domain-source.js?v=20261208-editor-d-counters-v1';
 import {scheduleStartEpoch} from '../editor-v2/core/schedule-time.js';
-import {sanciNextStreamCaption} from './sanci-home-next.js?v=20261205-runtime-parity-v1';
+import {sanciNextStreamCaption} from './sanci-home-next.js?v=20261208-editor-d-counters-v1';
 
 const source={mode:'next',limit:1,statuses:['scheduled'],order:'asc'};
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;

@@ -9,6 +9,8 @@ export function capabilityFixtureProps(type) {
  const props={
    live:{channelLogin:'fixture_channel'},
    streamcount:{channelLogin:'fixture_channel'},
+   followers:{channelLogin:'fixture_channel'},
+   subs:{channelLogin:'fixture_channel'},
    youtube:{source:'AAAAAAAAAAA'},
    twitch:{source:'fixture_channel'},
    vod:{source:'123456789'},

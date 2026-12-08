@@ -18,7 +18,7 @@ export function requiredSiteRole(pathname: string, url: URL): SiteRole | null {
   if (pathname === "/admin/chatbot" || pathname.startsWith("/api/admin/chatbot/")) return "admin";
   if (pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/forms") return "editor";
   if (pathname.startsWith("/api/admin/")) {
-    if (["/api/admin/settings","/api/admin/presentation","/api/admin/community-participation","/api/admin/managed-bot-operator/connect"].includes(pathname)) return "admin";
+    if (["/api/admin/twitch-public-counters","/api/admin/settings","/api/admin/presentation","/api/admin/community-participation","/api/admin/managed-bot-operator/connect"].includes(pathname)) return "admin";
     return "editor";
   }
   if (pathname === "/api/integrations" || pathname.startsWith("/api/integrations/")) return "admin";

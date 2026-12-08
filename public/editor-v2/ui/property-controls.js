@@ -5,7 +5,7 @@ import {
   parseInspectorFluidDimension,formatInspectorFluidDimension,fluidDimensionLimit
 } from '../core/property-values.js?v=20261205-runtime-parity-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261205-runtime-parity-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261208-editor-d-counters-v1';
 
 // Scoped to a synchronous property callback/render only; never persists a
 // selected layer between pages, sessions, users, or unrelated Inspector views.

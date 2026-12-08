@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208122144-0586e1bd",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T12:21:44.881Z",
+  "finished_at": "2026-12-08T12:34:22.345Z",
+  "wall_seconds": 757,
+  "paused_seconds": 0,
+  "measured_seconds": 757,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Structured text replacement, authored Twitch aggregate widgets with site-admin opt-in/manual refresh, exact library session/role/host fences; local 548 editor tests pass; complete D stays OPEN",
+  "evidence": [
+    "docs/evidence/editor-d-counters-structured-library-batch-2026-12-08.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "fb7eb3a7bf26560fa045f863840e058bd922e006",
+  "finished_revision": "fb7eb3a7bf26560fa045f863840e058bd922e006",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

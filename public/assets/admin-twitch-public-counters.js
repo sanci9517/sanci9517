@@ -1,0 +1,163 @@
+/* Only a verified site-admin shell can reveal this shared, explicit-action
+ * widget. The server independently checks host, exact actor, grant, and page
+ * binding. No provider URLs, client-supplied tenant IDs, automatic polling,
+ * stored credentials, or automatic re-consent/write retry. */
+(() => {
+  'use strict';
+  const byId=id=>document.getElementById(id);
+  const panel=byId('public-counters-panel');
+  if(!panel||panel.dataset.twitchPublicCountersReady!=='enabled')return;
+  const read=byId('public-counters-read'),form=byId('public-counters-form'),fields=byId('public-counters-fields'),publish=byId('public-counters-publish'),withdraw=byId('public-counters-withdraw'),status=byId('public-counters-status'),account=byId('public-counters-account');
+  const metrics=['followers','subscriptions'];
+  const names={followers:'Követők',subscriptions:'Feliratkozások'};
+  const scopes={followers:'moderator:read:followers',subscriptions:'channel:read:subscriptions'};
+  const boxes=Object.fromEntries(metrics.map(key=>[key,byId('public-counters-'+key)]));
+  const rows=Object.fromEntries(metrics.map(key=>[key,byId('public-counters-'+key+'-state')]));
+  if(![read,form,fields,publish,withdraw,status,account,...Object.values(boxes),...Object.values(rows)].every(Boolean))return;
+  const path='/api/admin/twitch-public-counters',connectionPath='/api/integrations/twitch/connection',freshMs=60_000,maxAgeMs=300_000;
+  const countFormat=new Intl.NumberFormat('hu-HU');
+  const dateFormat=new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'medium'});
+  let epoch=0,busy=false,snapshot=null,expiryTimer=null;
+  const setStatus=(message,state='warning')=>{status.textContent=message;status.dataset.state=state;};
+  const dataError=()=>Error('A számlálók állapota nem igazolható. Kérj új ellenőrzést.');
+  const messages={
+    UNAUTHORIZED:'A munkamenet lejárt. Jelentkezz be újra.',
+    SITE_ACCESS_DENIED:'A saját munkaterület admin-jogosultsága megváltozott.',
+    SITE_FEATURE_UNAVAILABLE:'Ez a funkció még nincs engedélyezve ezen a webhelyen.',
+    PUBLIC_COUNTERS_REFRESH_COOLDOWN:'A kézi frissítések között legalább egy percnek kell eltelnie. Később ellenőrizd újra az állapotot.',
+    PUBLIC_COUNTERS_REFRESH_UNAVAILABLE:'A Twitch-engedély, a csatorna vagy a szolgáltatói minta nem igazolható. Ellenőrizd újra az állapotot.',
+    PUBLIC_COUNTERS_CHANGED:'A csatorna, a webhely vagy a közzététel közben megváltozott. Ellenőrizd újra az állapotot.',
+    CSRF_ORIGIN_INVALID:'Ezen a címen nem engedélyezett a módosítás.'
+  };
+  const errorMessage=(code,http)=>Object.hasOwn(messages,code)?messages[code]:http===401||http===403?'A jogosultság nem igazolható.':http===429?'Átmeneti korlátozás. Később kérj új ellenőrzést.':'A művelet eredménye nem igazolható. Ellenőrizd az állapotot.';
+  async function request(url,body){
+    const headers={Accept:'application/json'};
+    if(body!==undefined)headers['Content-Type']='application/json';
+    const response=await fetch(url,{method:body===undefined?'GET':'PUT',credentials:'same-origin',cache:'no-store',redirect:'error',headers,signal:AbortSignal.timeout(30000),...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const answer=await response.json().catch(()=>null);
+    if(!response.ok||answer?.ok!==true||!Object.hasOwn(answer,'data'))throw Error(errorMessage(answer?.error?.code,response.status));
+    return answer.data;
+  }
+  function normalizeConnection(data){
+    if(data?.provider!=='twitch'||typeof data.configured!=='boolean'||!(data.connection===null||(data.connection&&typeof data.connection==='object'&&!Array.isArray(data.connection))))throw dataError();
+    const c=data.connection;
+    if(c===null)return{configured:data.configured,connected:false,status:'missing',id:null,login:null,scopes:[],expiresAt:null};
+    if(typeof c.connected!=='boolean'||typeof c.status!=='string'||c.status.length>64||!Array.isArray(c.scopes)||c.scopes.length>256||!c.scopes.every(s=>typeof s==='string'&&/^[a-z][a-z0-9_:.-]{1,100}$/.test(s)))throw dataError();
+    if(typeof c.account?.id!=='string'||!/^\d{1,32}$/.test(c.account.id)||typeof c.account?.name!=='string'||!/^[a-z0-9_]{1,25}$/i.test(c.account.name))throw dataError();
+    if(c.connected!== (c.status==='connected')||!(c.accessTokenExpiresAt===null||typeof c.accessTokenExpiresAt==='string'&&Number.isFinite(Date.parse(c.accessTokenExpiresAt))))throw dataError();
+    return{configured:data.configured,connected:data.configured&&c.connected,status:c.status,id:c.account.id,login:c.account.name.toLowerCase(),scopes:[...new Set(c.scopes)].sort(),expiresAt:c.accessTokenExpiresAt};
+  }
+  const sameConnection=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const granted=(record,key)=>!!record?.connected&&typeof record.expiresAt==='string'&&Date.parse(record.expiresAt)>Date.now()&&record.scopes.includes(scopes[key]);
+  function normalizeStatus(data,record){
+    if(!data||typeof data!=='object'||Array.isArray(data))throw dataError();
+    return Object.fromEntries(metrics.map(key=>{
+      const item=data[key];
+      if(!item||typeof item.enabled!=='boolean'||!['fresh','stale','unavailable'].includes(item.state))throw dataError();
+      if(item.state==='unavailable'){
+        if(item.observedAt!==null||item.aggregateCount!==null)throw dataError();
+        return[key,{enabled:item.enabled,state:item.state,observedAt:null,aggregateCount:null}];
+      }
+      if(!item.enabled||!granted(record,key)||!Number.isSafeInteger(item.aggregateCount)||item.aggregateCount<0||typeof item.observedAt!=='string'||item.observedAt.length>40||!Number.isFinite(Date.parse(item.observedAt)))throw dataError();
+      const at=Date.parse(item.observedAt);
+      // A server-confirmed value can age, but an invalid or future timestamp
+      // must not be interpreted as a fresh sample.
+      if(at>Date.now()+5000)throw dataError();
+      return[key,{enabled:true,state:item.state,observedAt:item.observedAt,aggregateCount:item.aggregateCount}];
+    }));
+  }
+  function clearTimer(){if(expiryTimer!==null){window.clearTimeout(expiryTimer);expiryTimer=null;}}
+  function selected(){return Object.fromEntries(metrics.map(key=>[key,boxes[key].checked===true]));}
+  function controls(){
+    const usable=!!snapshot&&!busy&&!document.hidden&&Date.now()-snapshot.readAt>=0&&Date.now()-snapshot.readAt<=maxAgeMs;
+    read.disabled=busy;fields.disabled=!usable;
+    for(const key of metrics)boxes[key].disabled=!usable||(!granted(snapshot?.record,key)&&boxes[key].checked!==true);
+    const selection=selected();
+    publish.disabled=!usable||!Object.values(selection).some(Boolean)||metrics.some(key=>selection[key]&&!granted(snapshot?.record,key));
+    // Withdrawal remains possible when the connection has been revoked,
+    // removed, or lost its permission. Server authorization is still required.
+    withdraw.disabled=!usable;
+  }
+  function clear(){
+    clearTimer();snapshot=null;account.textContent='';
+    for(const key of metrics){boxes[key].checked=false;rows[key].textContent='Még nincs ellenőrizve.';rows[key].dataset.state='warning';}
+    controls();
+  }
+  function invalidate(message='A korábbi munkamenet adatai nem jeleníthetők meg. Ellenőrizd újra az állapotot.'){
+    epoch++;busy=false;clear();setStatus(message);
+  }
+  function renderRows(){
+    clearTimer();if(!snapshot)return;
+    const now=Date.now();let next=Math.max(0,snapshot.readAt+maxAgeMs-now+1);
+    for(const key of metrics){
+      const metric=snapshot.data[key],row=rows[key];
+      if(!metric.enabled){row.textContent='Nincs közzétételi engedély.';row.dataset.state='warning';continue;}
+      const observed=Date.parse(metric.observedAt),age=now-observed,expiry=Math.min(observed+maxAgeMs,Date.parse(snapshot.record.expiresAt));
+      if(metric.state==='unavailable'||!granted(snapshot.record,key)||!Number.isFinite(expiry)||age<0||now>=expiry){
+        row.textContent='Engedélyezett, de nincs érvényes nyilvános minta.';row.dataset.state='warning';continue;
+      }
+      const fresh=metric.state==='fresh'&&age<freshMs;
+      row.textContent=(fresh?'Friss minta a legutóbbi ellenőrzés alapján: ':'Korábbi minta, nem aktuális élő adat: ')+countFormat.format(metric.aggregateCount)+' · Mintavétel: '+dateFormat.format(new Date(observed));
+      row.dataset.state=fresh?'ready':'warning';
+      next=Math.min(next,(fresh?Math.min(observed+freshMs,expiry):expiry)-now+1);
+    }
+    const expires=Date.parse(snapshot.record.expiresAt);if(Number.isFinite(expires)&&expires>now)next=Math.min(next,expires-now+1);
+    controls();
+    // Purely local display age transition; this timer never requests data.
+    if(next>0&&next<=maxAgeMs+1)expiryTimer=window.setTimeout(renderRows,next);
+  }
+  function apply(record,data){
+    snapshot={record,data:normalizeStatus(data,record),readAt:Date.now()};
+    for(const key of metrics)boxes[key].checked=snapshot.data[key].enabled;
+    account.textContent=record.connected?'Ellenőrzött saját Twitch-csatorna: @'+record.login:'Nincs igazolt aktív Twitch-kapcsolat. A korábbi közzététel visszavonható.';
+    renderRows();
+  }
+  async function checkStatus(){
+    if(busy||document.hidden)return;
+    const task=++epoch;busy=true;clear();setStatus('A saját webhely közzétételi állapotának ellenőrzése…');
+    try{
+      const before=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
+      const data=await request(path);if(task!==epoch)return;
+      const after=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
+      if(!sameConnection(before,after))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
+      apply(after,data);setStatus('A közzétételi állapot ellenőrizve. Csak megerősített művelettel változtatható.','ready');
+    }catch(error){if(task!==epoch)return;clear();setStatus(error instanceof Error?error.message:'A közzététel állapota nem igazolható.','error');}
+    finally{if(task===epoch){busy=false;controls();}}
+  }
+  async function update(removeAll){
+    if(busy||!snapshot||document.hidden)return;
+    const selection=removeAll?{followers:false,subscriptions:false}:selected();
+    controls();
+    if(removeAll?withdraw.disabled:publish.disabled)return;
+    const record=snapshot.record;
+    const included=metrics.filter(key=>selection[key]).map(key=>names[key]).join(', ');
+    const question=removeAll?'Visszavonod mindkét összesített Twitch-számláló nyilvános közzétételét ezen a saját webhelyen?':('A jelenleg csatlakoztatott @'+record.login+' csatorna összesített számlálóit közzéteszed ezen a saját webhelyen? Kijelölt: '+included+'. A ki nem jelölt közzétételek visszavonásra kerülnek.');
+    if(!window.confirm(question))return;
+    const task=++epoch;busy=true;clear();setStatus(removeAll?'A közzététel visszavonása…':'A Twitch-minta kézi frissítése és közzététele…');
+    let submitted=false;
+    try{
+      const before=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
+      if(!sameConnection(record,before)||metrics.some(key=>selection[key]&&!granted(before,key)))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
+      submitted=true;const data=await request(path,{...selection,confirm:true});if(task!==epoch)return;
+      const after=normalizeConnection(await request(connectionPath));if(task!==epoch)return;
+      if(!sameConnection(before,after))throw Error(messages.PUBLIC_COUNTERS_CHANGED);
+      const result=normalizeStatus(data,after);
+      if(metrics.some(key=>result[key].enabled!==selection[key]))throw dataError();
+      if(metrics.some(key=>selection[key]&&result[key].state==='unavailable')){
+        apply(after,data);setStatus('A közzététel engedélyezett, de nincs érvényes nyilvános minta.','warning');return;
+      }
+      apply(after,data);setStatus(removeAll?'Mindkét közzététel visszavonását a szerver visszaigazolta.':'A kijelölt összesítések kézi frissítését és közzétételét a szerver visszaigazolta.','ready');
+    }catch(error){if(task!==epoch)return;clear();setStatus((error instanceof Error?error.message:'A művelet nem igazolható.')+(submitted?' Ne ismételd meg automatikusan; először ellenőrizd a közzétételi állapotot.':''),'error');}
+    finally{if(task===epoch){busy=false;controls();}}
+  }
+  read.addEventListener('click',checkStatus);
+  form.addEventListener('submit',event=>{event.preventDefault();return update(false);});
+  withdraw.addEventListener('click',()=>update(true));
+  for(const key of metrics)boxes[key].addEventListener('change',()=>{controls();if(snapshot)setStatus('A kiválasztás módosult. A szerver állapota csak jóváhagyás után változik.');});
+  // A reused private page never retains the preceding user's projection.
+  window.addEventListener('pagehide',()=>{invalidate();panel.hidden=true;panel.inert=true;});
+  window.addEventListener('pageshow',event=>{if(event.persisted){invalidate();panel.hidden=false;panel.inert=false;}});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)invalidate();else controls();});
+  window.addEventListener('twitch-context-invalidated',()=>invalidate('A Twitch-kapcsolatot újra ellenőrizték. Ellenőrizd újra a közzétételi állapotot.'));
+  clear();panel.hidden=false;
+})();

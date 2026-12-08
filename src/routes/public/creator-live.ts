@@ -2,6 +2,7 @@ import {error,ok} from '../../core/response';
 import {normalizeEditorDocument} from '../../core/page-model';
 import {DEFAULT_SITE_ID} from '../../core/site-context';
 import {broadcasterIdPattern,creatorLiveReader,type CreatorLiveReader} from '../../core/creator-live';
+import {counterUnavailable,publishedCounterProjection} from '../../core/twitch-public-counters';
 import {CONTENT_TYPES} from '../../../public/editor-v2/core/authored-content.js';
 import {liveChannelLogin,liveDefaults,liveIssue,safeLiveDetailText,safeLiveStartedAt} from '../../../public/editor-v2/core/authored-live-content.js';
 import {isLeafType} from '../../../public/editor-v2/core/schema.js';
@@ -11,7 +12,7 @@ import {MAX_PAGE_NODE_COUNT} from '../../../public/editor-v2/core/hierarchy-limi
 import type {Env} from '../../types/env';
 
 type PublishedPage={id:string;published_content_json:string|null};
-type Binding={type:'live'|'streamcount';login:string;showStreamTitle:boolean;showCategory:boolean;showStartTime:boolean};
+type Binding={type:'live'|'streamcount'|'followers'|'subs';login:string;showStreamTitle:boolean;showCategory:boolean;showStartTime:boolean};
 const devices=['desktop','tablet','mobile'];
 const unavailable=()=>ok({state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null});
 const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,7 +30,7 @@ function findBinding(row:PublishedPage,nodeId:string,device:string):Binding|null
   const document=normalizeEditorDocument(raw,row.id),page=document?.pages?.[row.id];
   if(!page?.nodes||!Object.hasOwn(page.nodes,page.rootId)||page.settings?.access&&page.settings.access!=='public')return null;
   const nodes=page.nodes,target=Object.hasOwn(nodes,nodeId)?nodes[nodeId]:null;
-  if(!target||target.id!==nodeId||!['live','streamcount'].includes(target.type)||target.metadata?.contentVersion!==1||!Array.isArray(target.children)||target.children.length!==0)return null;
+  if(!target||target.id!==nodeId||!['live','streamcount','followers','subs'].includes(target.type)||target.metadata?.contentVersion!==1||!Array.isArray(target.children)||target.children.length!==0)return null;
   const root=nodes[page.rootId];
   if(!root||root.id!==page.rootId||root.type!=='root')return null;
   const seen=new Set<string>();let child=target;
@@ -73,6 +74,13 @@ export async function creatorLiveRoute(request:Request,env:Env,siteId:string,rea
     WHERE p.site_id=? AND p.published_slug=? AND p.is_published=1 AND p.archived_at IS NULL AND s.status='active' LIMIT 1`).bind(siteId,slug).first<PublishedPage>();
   const binding=page&&findBinding(page,node,device);
   if(!binding)return error('LIVE_BINDING_NOT_FOUND',404);
+  // Aggregate widgets only read their explicit, previously sampled, public
+  // site-admin opt-in. Unlike stream status, the visitor can never initiate
+  // a Twitch API request or retrieve the broadcaster's OAuth credential.
+  if(binding.type==='followers'||binding.type==='subs'){
+   try{return ok(await publishedCounterProjection(request,env,siteId,page!,slug,binding.login,binding.type==='followers'?'followers':'subscriptions'));}
+   catch{return ok(counterUnavailable());}
+  }
   // Preserve the deployed default-site role fallback, while honoring explicit
   // membership when its existing schema flag is enabled. Never consult the
   // stored ciphertext or token expiry: only the current active connection.

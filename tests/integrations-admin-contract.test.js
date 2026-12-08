@@ -18,7 +18,9 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /pathname === "\/admin\/integrations"/);
   assert.match(worker, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"/);
   assert.match(worker, /requireSiteAdminAccess\(request, env, siteId\)/);
-  assert.match(worker, /env\.ASSETS\.fetch\(assetRequest\("\/admin-integrations\.html", request\)\)/);
+  assert.match(worker, /tenantAdminAsset\(request,env,"\/admin-integrations\.html"\)/);
+  assert.match(worker, /tenantAdminHtml\(page,html=>html\.replace\('data-twitch-public-counters-ready="disabled"',twitchPublicCountersAllowed\(env,siteId\)/);
+  assert.match(worker, /headers\.set\("Cache-Control","private, no-store"\)/);
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
@@ -187,7 +189,7 @@ test("the integrations center is a protected admin entry with all provider actio
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
   assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261207-twitch-management-10">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261207-stream-control-27" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261208-public-counters-v1" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);

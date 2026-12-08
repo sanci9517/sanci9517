@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {liveFields,liveDefaults,liveIssue,liveHtml,liveChannelLogin,safeLiveDetailText,safeLiveStartedAt,classifyLiveObservation} from '../core/authored-live-content.js';
+import {liveFields,liveDefaults,liveIssue,liveHtml,liveChannelLogin,safeLiveDetailText,safeLiveStartedAt,classifyLiveObservation,activateLiveContent} from '../core/authored-live-content.js';
 const field=(key,label,type,extra)=>({key,label,type,...extra});
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const props=(type,patch={})=>({...liveDefaults(type),...patch});
 const html=(type,patch={},opts={})=>liveHtml({id:'node_fixture',type},props(type,patch),{esc,...opts});
 
-test('only actual live status and current viewer count are authored; no fake counts or unrelated follower/sub fields',()=>{
- const fields=liveFields(field);assert.deepEqual(Object.keys(fields),['live','streamcount']);
+test('only approved Twitch bindings are authored; no fake counts or unrelated fields',()=>{
+ const fields=liveFields(field);assert.deepEqual(Object.keys(fields),['live','streamcount','followers','subs']);
  for(const type of Object.keys(fields)){
   assert.deepEqual(fields[type].map(f=>f.key),Object.keys(liveDefaults(type)));
   assert.equal(liveIssue(type,liveDefaults(type)).field,'channelLogin');assert.equal(liveIssue(type,props(type,{channelLogin:'FixtureChannel'})),null);
   assert.equal(liveIssue(type,props(type,{channelLogin:'channel',title:'\n'})).field,'title');assert.equal(liveIssue(type,props(type,{channelLogin:'channel',showLink:'true'})).field,'showLink');
   assert.doesNotMatch(html(type),/data-creator-live-refresh|<a[\s>]/);
  }
- assert.equal(liveHtml({type:'followers'},{},{esc}),null);assert.equal(liveHtml({type:'subscribers'},{},{esc}),null);
+ assert.match(liveHtml({type:'followers'},{},{esc}),/nem érhető el/);assert.equal(liveHtml({type:'subscribers'},{},{esc}),null);
  assert.equal(liveChannelLogin('  FiXtUrE_123  '),'fixture_123');
  for(const value of ['javascript:alert(1)','https://www.twitch.tv/channel','https://evil.test','<svg>','fixture/name','channel?user=','\u0000x','x'.repeat(26),['xx'],12]){
   assert.equal(liveChannelLogin(value),'');assert.equal(liveIssue('live',props('live',{channelLogin:value})).field,'channelLogin');assert.doesNotMatch(html('live',{channelLogin:value}),/data-creator-live-refresh|<a[\s>]|evil.test/);
@@ -67,4 +67,60 @@ test('live observation age and strict UTC DTO classification never invent status
  assert.deepEqual(classifyLiveObservation('streamcount',{...fresh,streamStatus:'not_listed',viewerCount:999},now),{state:'not_listed',streamStatus:'not_listed',observedAt:now,stale:false,viewerCount:null});
  assert.equal(classifyLiveObservation('followers',fresh,now),null);
  assert.equal(classifyLiveObservation('live',{...fresh,state:'unavailable'},now),null);
+});
+
+test('aggregate bindings render only inert authored fields; values come only from an approved snapshot',()=>{
+ for(const type of ['followers','subs']){
+  const value=props(type,{channelLogin:'FixtureChannel',aggregateCount:7777777,viewerCount:8888888});
+  assert.deepEqual(Object.keys(liveDefaults(type)),['channelLogin','title','showLink']);
+  assert.match(liveFields(field)[type][0].help,/külön kell jóváhagyni/);
+  const published=liveHtml({id:'counter',type},value,{esc});
+  assert.match(published,/időponti összesítés, nem valós idejű adat/);
+  assert.match(published,/Közzétett összesítés lekérése/);
+  assert.doesNotMatch(published,/7777777|8888888|api\.twitch|access_token/);
+  const preview=liveHtml({id:'counter',type},value,{esc,editor:true});
+  assert.match(preview,/külön oldalpublikálás után/);assert.match(preview,/disabled/);assert.doesNotMatch(preview,/<a[\s>]|7777777/);
+ }
+});
+
+test('aggregate observation validates type, zero, timestamp, 60s freshness, five-minute expiry and never borrows viewerCount',()=>{
+ const now=Date.parse('2026-12-08T11:00:00Z'),at=offset=>new Date(now+offset).toISOString();
+ const fresh={state:'fresh',observedAt:at(0),aggregateCount:0};
+ for(const type of ['followers','subs']){
+  assert.deepEqual(classifyLiveObservation(type,fresh,now),{state:'fresh',observedAt:now,stale:false,aggregateCount:0});
+  assert.equal(classifyLiveObservation(type,{...fresh,observedAt:at(-59_999)},now).state,'fresh');
+  assert.equal(classifyLiveObservation(type,{...fresh,observedAt:at(-60_000)},now).state,'stale');
+  assert.equal(classifyLiveObservation(type,{...fresh,observedAt:at(-300_000)},now).state,'stale');
+  for(const payload of [{...fresh,observedAt:at(-300_001)},{...fresh,state:'unavailable'},{...fresh,aggregateCount:null,viewerCount:123},{...fresh,aggregateCount:-1},{...fresh,aggregateCount:'12'},{...fresh,aggregateCount:1.5},{...fresh,observedAt:at(60_001)}])assert.equal(classifyLiveObservation(type,payload,now),null);
+ }
+});
+
+test('aggregate UI sends one same-origin bound query per deliberate click; preview is inert and unauthorized data clears',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const mockWidget=(type)=>{
+  const attrs=new Map(),button={disabled:false,textContent:'',attrs:new Map(),
+   setAttribute(key,v){this.attrs.set(key,v)},removeAttribute(key){this.attrs.delete(key)},addEventListener(key,fn){assert.equal(key,'click');this.click=fn;}};
+  const result={textContent:''},link={attrs:new Set(['href','target']),removeAttribute(k){this.attrs.delete(k)}};
+  const widget={dataset:{creatorLiveType:type,creatorLiveNode:'node-a',creatorLiveDevice:'mobile'},isConnected:true,
+   setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),
+   querySelector:s=>s==='[data-creator-live-refresh]'?button:s==='[data-creator-live-result]'?result:s==='a.creator-live-link'?link:null};
+  return {widget,button,result,link,host:{querySelectorAll:()=>[widget]}};
+ };
+ const preview=mockWidget('subs'),publicView=mockWidget('followers'),requests=[];
+ let authorized=true;
+ const fetchImpl=async(url,options)=>{
+  requests.push({url,options});
+  return Response.json({ok:true,data:authorized?{state:'fresh',observedAt:new Date().toISOString(),aggregateCount:0}:{state:'unavailable',observedAt:null,aggregateCount:null}});
+ };
+ activateLiveContent(preview.host,{slug:'test-page',preview:true,fetchImpl});
+ assert.equal(preview.button.disabled,true);assert.equal(preview.button.click,undefined);assert.equal(preview.link.attrs.size,0);
+ activateLiveContent(publicView.host,{slug:'test-page',fetchImpl});assert.equal(requests.length,0);
+ await publicView.button.click();
+ assert.equal(requests.length,1);assert.equal(requests[0].url,'/api/public/creator-live?slug=test-page&node=node-a&device=mobile');
+ assert.equal(requests[0].options.credentials,'omit');assert.equal(requests[0].options.cache,'no-store');
+ assert.equal(requests[0].options.headers['X-Creator-Live-Refresh'],'1');
+ assert.match(publicView.result.textContent,/0 követő/);assert.equal(publicView.widget.dataset.creatorLiveState,'fresh');
+ authorized=false;await publicView.button.click();assert.equal(requests.length,2);
+ assert.equal(publicView.widget.dataset.creatorLiveState,'unavailable');assert.doesNotMatch(publicView.result.textContent,/0 követő/);
+ t.mock.timers.reset();
 });

@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { adminEditorTemplatesRoute } from "../src/routes/admin/editor-templates.ts";
-import { hashSessionToken } from "../src/core/auth/session.ts";
+import { hashSessionToken, hashTenantSessionToken, generateTenantSessionToken } from "../src/core/auth/session.ts";
 import { createDocument, createNode, createPage } from "../public/editor-v2/core/schema.js";
 
 const migration = readFileSync(new URL("../scripts/pending/0066_editor_site_template_library.sql",import.meta.url),"utf8");
 const memberships = readFileSync(new URL("../scripts/pending/0026_site_memberships.sql",import.meta.url),"utf8");
 const base="https://creator.test/api/admin/editor-templates";
-const uuidA="11111111-1111-4111-8111-111111111111",uuidB="22222222-2222-4222-8222-222222222222";
+const uuidA="11111111-1111-4111-8111-111111111111",uuidB="22222222-2222-4222-8222-222222222222",uuidOther="33333333-3333-4333-8333-333333333333";
 
 async function fixture(t,{withSchema=true,membershipEnforced=true}={}){
  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
@@ -20,9 +20,11 @@ async function fixture(t,{withSchema=true,membershipEnforced=true}={}){
  CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
  CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE);
  CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,title TEXT NOT NULL,slug TEXT NOT NULL,description TEXT NOT NULL,content_json TEXT NOT NULL,archived_at TEXT);
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
  CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT);
  CREATE TABLE forms(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,published_version INTEGER);
  INSERT INTO sites VALUES('site-a','active','A'),('site-b','active','B'),('site-default','active','First');
+ INSERT INTO site_domains VALUES('a.creator.test','site-a','verified','2026-01-01'),('b.creator.test','site-b','verified','2026-01-01');
  INSERT INTO users VALUES('alice','alice@example.test','Alice','admin',1),('bob','bob@example.test','Bob','editor',1),('charlie','charlie@example.test','Charlie','editor',1);
  `);
  db.exec(memberships);
@@ -36,16 +38,19 @@ async function fixture(t,{withSchema=true,membershipEnforced=true}={}){
  const firstPage=createPage({id:uuidB,name:"Első alkotó oldala",slug:"elso",description:"Első webhely"});
  const firstDocument=createDocument(firstPage,{modern:true});firstDocument.siteId="site-default";
  db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,NULL)").run(uuidB,"site-default","Első alkotó oldala","elso","Első webhely",JSON.stringify(firstDocument));
- let beforeBatch=null;
- const binding={prepare(sql){const statement=db.prepare(sql);let params=[];const result={bind(...values){params=values;return result;},async first(){return statement.get(...params)??null;},async all(){return {results:statement.all(...params)};},_run(){return {meta:{changes:Number(statement.run(...params).changes)}};},async run(){return result._run();}};return result;},async batch(statements){const interleave=beforeBatch;beforeBatch=null;if(interleave)interleave();db.exec("BEGIN");try{const result=statements.map(item=>item._run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}};
+ const otherPage=createPage({id:uuidOther,name:"Forrás",slug:"forras",description:"Másik alkotó"});
+ const otherDocument=createDocument(otherPage,{modern:true});otherDocument.siteId="site-b";
+ db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,NULL)").run(uuidOther,"site-b","Forrás","forras","Másik alkotó",JSON.stringify(otherDocument));
+ let beforeBatch=null,afterRead=null;
+ const binding={prepare(sql){const statement=db.prepare(sql);let params=[];const result={bind(...values){params=values;return result;},async first(){const row=statement.get(...params)??null;if(afterRead)afterRead(sql);return row;},async all(){const results=statement.all(...params);if(afterRead)afterRead(sql);return {results};},_run(){return {meta:{changes:Number(statement.run(...params).changes)}};},async run(){return result._run();}};return result;},async batch(statements){const interleave=beforeBatch;beforeBatch=null;if(interleave)interleave();db.exec("BEGIN");try{const result=statements.map(item=>item._run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}};
  const env={DB:binding,SITE_MEMBERSHIP_ENFORCEMENT:membershipEnforced?"enabled":"disabled"};
- const request=async({siteId="site-a",user="alice",method="GET",query={},body,headers={}}={})=>{
-  const url=new URL(base);if(method==="GET"||Object.keys(query).length){url.searchParams.set("expectedOwnerId",user);url.searchParams.set("expectedSiteId",siteId);for(const[k,v]of Object.entries(query))url.searchParams.set(k,String(v));}
-  const reqHeaders={...(user?{Cookie:`sanci9517_session=${user}`}:{})};
-  if(method!=="GET")Object.assign(reqHeaders,{Origin:new URL(base).origin,"Content-Type":"application/json"});Object.assign(reqHeaders,headers);
+ const request=async({siteId="site-a",user="alice",method="GET",query={},body,headers={},origin=new URL(base).origin,token=user}={})=>{
+  const url=new URL("/api/admin/editor-templates",origin);if(method==="GET"||Object.keys(query).length){url.searchParams.set("expectedOwnerId",user);url.searchParams.set("expectedSiteId",siteId);for(const[k,v]of Object.entries(query))url.searchParams.set(k,String(v));}
+  const reqHeaders={...(user?{Cookie:`sanci9517_session=${token}`}:{})};
+  if(method!=="GET")Object.assign(reqHeaders,{Origin:origin,"Content-Type":"application/json"});Object.assign(reqHeaders,headers);
   return adminEditorTemplatesRoute(new Request(url,{method,headers:reqHeaders,...(method!=="GET"?{body:JSON.stringify({expectedOwnerId:user,expectedSiteId:siteId,...body})}:{})}),env,siteId);
  };
- return {db,request,document,interleaveBeforeNextBatch(mutation){beforeBatch=mutation;},revokeBeforeNextBatch(){beforeBatch=()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-default' AND user_id='alice'").run();}};
+ return {db,env,request,document,interleaveAfterLibraryRead(mutation){afterRead=sql=>{if(/FROM editor_templates WHERE site_id=\?/.test(sql)){afterRead=null;mutation();}};},interleaveBeforeNextBatch(mutation){beforeBatch=mutation;},revokeBeforeNextBatch(){beforeBatch=()=>db.prepare("DELETE FROM site_memberships WHERE site_id='site-default' AND user_id='alice'").run();}};
 }
 async function data(response){assert.equal(response.headers.get("Cache-Control"),"no-store");const payload=await response.json();assert.equal(response.status,200,JSON.stringify(payload));assert.equal(payload.ok,true);return payload.data;}
 async function reject(response,status,code){assert.equal(response.status,status);const payload=await response.json();assert.equal(payload.ok,false);assert.equal(payload.error.code,code);}
@@ -335,4 +340,97 @@ test("template routes never bypass the first creator membership fence in legacy 
  assert.deepEqual(db.prepare("SELECT * FROM editor_templates WHERE id=?").get(created.id),before);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates").get().n,1);
  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
+});
+
+test("every template mutation fences the exact initiating browser session and live site grant",async t=>{
+ for(const [siteId,user,sourcePageId] of [["site-a","alice",uuidA],["site-b","bob",uuidOther],["site-default","alice",uuidB]])await t.test(siteId,async t=>{
+  const {request,db,interleaveBeforeNextBatch}=await fixture(t,{membershipEnforced:false});
+  const call=body=>request({siteId,user,method:"POST",body});
+  const foreign=siteId==="site-b"?{siteId:"site-a",user:"alice",sourcePageId:uuidA}:{siteId:"site-b",user:"bob",sourcePageId:uuidOther};
+  await data(await request({siteId:foreign.siteId,user:foreign.user,method:"POST",body:{action:"create",sourcePageId:foreign.sourcePageId,name:"Same logical template"}}));
+  const own=await data(await call({action:"create",sourcePageId,name:"Same logical template"}));
+  const archived=await data(await call({action:"create",sourcePageId,name:"Archived source"}));
+  await data(await call({action:"archive",id:archived.id,expectedRevision:1}));
+  const hash=await hashSessionToken(user),otherHash=await hashSessionToken(user+"-independent-session");
+  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(otherHash,user,"2999-01-01");
+  const role=db.prepare("SELECT role FROM site_memberships WHERE site_id=? AND user_id=?").get(siteId,user).role;
+  const reset=()=>{
+   db.prepare("UPDATE site_memberships SET role=?,status='active' WHERE site_id=? AND user_id=?").run(role,siteId,user);
+   db.prepare("UPDATE sites SET status='active' WHERE id=?").run(siteId);
+   db.prepare("UPDATE users SET is_active=1 WHERE id=?").run(user);
+   db.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET user_id=excluded.user_id,expires_at=excluded.expires_at").run(hash,user,"2999-01-01");
+  };
+  const races=[
+   ["logout while another session remains valid",()=>db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+   ["expiry",()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+   ["session assigned to another actor",()=>db.prepare("UPDATE sessions SET user_id=? WHERE token_hash=?").run(user==="alice"?"bob":"alice",hash),401,"UNAUTHORIZED"],
+   ["role downgrade",()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id=?").run(siteId,user),403,"SITE_ACCESS_DENIED"],
+   ["membership revocation",()=>db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?").run(siteId,user),403,"SITE_ACCESS_DENIED"],
+   ["site archived",()=>db.prepare("UPDATE sites SET status='archived' WHERE id=?").run(siteId),403,"SITE_ACCESS_DENIED"],
+   ["actor deactivated",()=>db.prepare("UPDATE users SET is_active=0 WHERE id=?").run(user),403,"SITE_ACCESS_DENIED"]
+  ];
+  const actions=[
+   {action:"create",sourcePageId,name:"New template"},
+   {action:"update",id:own.id,expectedRevision:1,sourcePageId},
+   {action:"duplicate",id:own.id,expectedRevision:1,name:"New duplicate"},
+   {action:"share",id:own.id,expectedRevision:1,name:"New site share"},
+   {action:"rename",id:own.id,expectedRevision:1,name:"New name"},
+   {action:"metadata",id:own.id,expectedRevision:1,name:"New metadata",description:"Never stored",category:"landing"},
+   {action:"archive",id:own.id,expectedRevision:1},
+   {action:"restore",id:archived.id,expectedRevision:2}
+  ];
+  const state=()=>({templates:db.prepare("SELECT * FROM editor_templates ORDER BY id").all(),pages:db.prepare("SELECT * FROM pages ORDER BY id").all(),audit:db.prepare("SELECT * FROM audit_log ORDER BY id").all()});
+  const before=state();
+  for(const body of actions)for(const [race,trigger,status,code] of races){
+   reset();interleaveBeforeNextBatch(trigger);
+   await reject(await call(body),status,code);
+   assert.deepEqual(state(),before,`${body.action}: ${race} cannot modify any tenant's template, page or audit`);
+  }
+  reset();assert.equal((await data(await call({action:"rename",id:own.id,expectedRevision:1,name:"Authorized rename"}))).revision,2);
+  assert.equal((await data(await call({action:"restore",id:archived.id,expectedRevision:2}))).revision,3);
+ });
+});
+
+test("active and archived template list/detail reads deny an in-flight session or role loss",async t=>{
+ const {db,request,interleaveAfterLibraryRead}=await fixture(t);
+ const active=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Private readable"}}));
+ const archive=await data(await request({method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Private archive"}}));
+ await data(await request({method:"POST",body:{action:"archive",id:archive.id,expectedRevision:1}}));
+ const hash=await hashSessionToken("alice");
+ for(const query of [{},{id:active.id},{archived:"1"},{archived:"1",id:archive.id}])for(const [trigger,status,code] of [
+  [()=>db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+  [()=>db.prepare("UPDATE sessions SET expires_at='2000-01-01' WHERE token_hash=?").run(hash),401,"UNAUTHORIZED"],
+  [()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'").run(),403,"SITE_ACCESS_DENIED"]
+ ]){
+  db.prepare("INSERT INTO sessions VALUES(?,?,?) ON CONFLICT(token_hash) DO UPDATE SET expires_at=excluded.expires_at").run(hash,"alice","2999-01-01");
+  db.prepare("UPDATE site_memberships SET role='editor' WHERE site_id='site-a' AND user_id='alice'").run();
+  interleaveAfterLibraryRead(trigger);
+  await reject(await request({query}),status,code);
+ }
+});
+
+test("tenant-bound template cookies reject copied/forged hosts and recheck verified domain at read and write",async t=>{
+ const {db,env,request,interleaveAfterLibraryRead,interleaveBeforeNextBatch}=await fixture(t);
+ Object.assign(env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"a.creator.test":"site-a","b.creator.test":"site-b"})});
+ db.prepare("INSERT INTO site_memberships(site_id,user_id,role) VALUES('site-b','alice','editor')").run();
+ const token=generateTenantSessionToken(),origin="https://a.creator.test",bOrigin="https://b.creator.test";
+ const hash=await hashTenantSessionToken(token,"site-a",new Request(origin));
+ db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,"alice","2999-01-01");
+ const context={token,origin};
+ const entry=await data(await request({...context,method:"POST",body:{action:"create",sourcePageId:uuidA,name:"Bound tenant"}}));
+ await reject(await request({...context,siteId:"site-b",origin:bOrigin}),401,"UNAUTHORIZED");
+ await reject(await request({...context,origin:bOrigin}),401,"UNAUTHORIZED");
+ await reject(await request({...context,origin:"https://spoof.creator.test"}),401,"UNAUTHORIZED");
+ const snapshot=()=>({rows:db.prepare("SELECT * FROM editor_templates ORDER BY id").all(),audit:db.prepare("SELECT * FROM audit_log ORDER BY id").all()});
+ const before=snapshot();
+ const reassign=()=>db.prepare("UPDATE site_domains SET site_id='site-b' WHERE hostname='a.creator.test'").run();
+ const restore=()=>db.prepare("UPDATE site_domains SET site_id='site-a' WHERE hostname='a.creator.test'").run();
+ interleaveBeforeNextBatch(reassign);
+ await reject(await request({...context,method:"POST",body:{action:"rename",id:entry.id,expectedRevision:1,name:"Denied"}}),403,"SITE_ACCESS_DENIED");
+ assert.deepEqual(snapshot(),before);
+ restore();
+ interleaveAfterLibraryRead(reassign);
+ await reject(await request({...context,query:{id:entry.id}}),403,"SITE_ACCESS_DENIED");
+ restore();
+ assert.equal((await data(await request({...context,query:{id:entry.id}}))).id,entry.id);
 });

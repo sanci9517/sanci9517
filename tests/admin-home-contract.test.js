@@ -47,7 +47,7 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(worker.includes('adminEditorRoute(request, env, siteId)'));
   assert.ok(adminEditorRoute.includes("requireSiteGrant(request,env,siteId,'editor')"));
   assert.ok(adminEditorRoute.includes("hasRole(legacyUser,'editor')"));
-  assert.match(worker, /if \(pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) \{[\s\S]*?requireSiteAdminAccess\(request, env, siteId\)[\s\S]*?assetRequest\("\/admin-integrations\.html", request\)/,
+  assert.match(worker, /if \(pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) \{[\s\S]*?requireSiteAdminAccess\(request, env, siteId\)[\s\S]*?tenantAdminAsset\(request,env,"\/admin-integrations\.html"\)/,
     "integrations and Twitch Management must be served only through authenticated Admin routes");
 });
 

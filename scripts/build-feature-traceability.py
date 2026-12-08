@@ -372,6 +372,17 @@ add_editor_scope(['EDT-018','EDT-019','EDT-041','WEB-011','WEB-029'],
 add_editor_scope(['EDT-020','EDT-041','DYN-002'],
     ['public/editor-v2/core/schedule-schema.js','public/editor-v2/core/schedule-week.js','public/editor-v2/core/schedule-preview.js','public/editor-v2/schedule-preview.css','public/assets/site.css','public/editor-v2/core/domain-source.js','public/editor-v2/app.js','public/assets/page-renderer.js'],
     ['public/editor-v2/tests/schedule-source.test.js','public/editor-v2/tests/schedule-week.test.js','tests/browser/editor-schedule-visibility.test.js'])
+# 2026-12-08 D lifecycle slice: static structured replacement, exact session
+# fences for saved libraries, explicit owner-approved aggregate publication.
+add_editor_scope(['EDT-017','EDT-038','EDT-043'],
+    ['public/editor-v2/core/page-text-replace.js','public/editor-v2/app.js','public/editor-v2/core/authored-content.js','public/editor-v2/core/element-content.js'],
+    ['public/editor-v2/tests/page-text-replace.test.js','tests/browser/editor-layer-tree-persistence.test.js'])
+add_editor_scope(['EDT-041','WEB-013','DSN-010','DSN-011'],
+    ['src/core/auth/editor-library-session-fence.ts','src/routes/admin/editor-templates.ts','src/routes/admin/editor-components.ts'],
+    ['tests/editor-templates-routes.test.js','tests/editor-components-routes.test.js'])
+add_editor_scope(['EDT-020','DYN-002','INT-007','WEB-013'],
+    ['src/core/twitch-public-counters.ts','src/routes/admin/twitch-public-counters.ts','src/routes/public/creator-live.ts','public/editor-v2/core/authored-live-content.js','public/editor-v2/core/domain-source.js','public/assets/admin-twitch-public-counters.js','public/assets/admin-twitch-public-counters.css','public/admin-integrations.html','public/admin-tenant-twitch.html'],
+    ['tests/twitch-public-counters.test.mjs','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js','tests/browser/twitch-tenant-management.test.mjs','tests/editor-public-asset-cache-bust.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

@@ -159,3 +159,76 @@ test('invalid input, over-cap matches, UTF-8 page size, malformed hierarchy, and
   const result=plan(remove,{search:' hello',replacement:''});
   apply(remove,result);assert.equal(activePage(remove).nodes[id].props.text,'A world');
 });
+
+test('authored structured text replacement includes exact field paths without changing links, assets, metadata or geometry',()=>{
+  const state=createEditorState();
+  const list=add(state,'list',{items:[{text:'Márka',href:'/p/marka'},{text:'Márka lista',href:'https://example.com/Márka'}],ordered:true},undefined,'Lista',true);
+  const table=add(state,'table',{caption:'Márka táblázat',rows:[['Márka','Fejléc'],['Márka adat','Érték']],sortable:true,header:true},undefined,'Táblázat',true);
+  const tabs=add(state,'tabs',{ariaLabel:'Márka fülek',items:[{title:'Márka',text:'Márka tartalom',ctaLabel:'Márka tovább',href:'/p/marka',target:'_self'}]},undefined,'Fülek',true);
+  const gallery=add(state,'gallery',{ariaLabel:'Márka képek',items:[{src:'https://example.com/Márka.png',alt:'Márka kép',caption:'Márka felirat',fit:'contain',focalX:20,focalY:60}]},undefined,'Galéria',true);
+  const image=add(state,'image',{src:'https://example.com/Márka.png',alt:'Márka kép',caption:'Márka felirat'},undefined,'Kép',true);
+  const code=add(state,'code',{code:'Márka'},undefined,'Kód',true);
+  markSaved(state);
+  const initial=structuredClone(state.document),history=state.history.past.length;
+  const result=plan(state,{search:'Márka',replacement:'Új'});
+  assert.equal(result.matchCount,14);assert.equal(result.changedNodeCount,5);
+  assert.deepEqual(result.results.map(r=>r.nodeId),[list,table,tabs,gallery,image]);
+  assert.ok(result.results.find(r=>r.nodeId===table).fields.some(f=>f.label==='2. sor / 1. oszlop'));
+  assert.deepEqual(state.document,initial);
+  apply(state,result);
+  const changed=activePage(state).nodes;
+  assert.equal(state.history.past.length,history+1);
+  assert.equal(changed[list].props.items[0].text,'Új');
+  assert.equal(changed[list].props.items[1].href,'https://example.com/Márka');
+  assert.equal(changed[list].props.ordered,true);
+  assert.deepEqual(changed[table].props.rows,[['Új','Fejléc'],['Új adat','Érték']]);
+  assert.equal(changed[table].props.sortable,true);
+  assert.equal(changed[tabs].props.items[0].ctaLabel,'Új tovább');
+  assert.equal(changed[tabs].props.items[0].href,'/p/marka');
+  assert.equal(changed[gallery].props.items[0].alt,'Új kép');
+  assert.equal(changed[gallery].props.items[0].src,'https://example.com/Márka.png');
+  assert.equal(changed[gallery].props.items[0].focalX,20);
+  assert.equal(changed[image].props.caption,'Új felirat');
+  assert.equal(changed[code].props.code,'Márka');
+  assertValidEditorDocument(JSON.parse(JSON.stringify(state.document)));
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,initial);
+  execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[table].props.caption,'Új táblázat');
+});
+
+test('legacy structured list, table, accordion and image descriptions retain canonical profile',()=>{
+  const state=createEditorState();
+  const list=add(state,'list',{contentModel:{version:1,items:['Márka','más'],ordered:true}});
+  const table=add(state,'table',{contentModel:{version:1,rows:[['Márka','Márka'],['adat','még']],rowHeader:true,sortable:true,caption:'Márka'}});
+  const accordion=add(state,'accordion',{contentModel:{version:1,items:[{label:'Márka',content:'Márka tartalom'}]}});
+  const gallery=add(state,'gallery',{contentModel:{version:1,items:[{src:'https://example.com/Márka.png',alt:'Márka',caption:'Márka leírás'}]}});
+  const result=plan(state,{search:'Márka',replacement:'Új'});
+  assert.equal(result.matchCount,8);assert.equal(result.changeCount,8);assert.equal(result.actions.length,4);
+  apply(state,result);
+  const nodes=activePage(state).nodes;
+  assert.deepEqual(nodes[list].props.contentModel,{version:1,items:['Új','más'],ordered:true});
+  assert.equal(nodes[table].props.contentModel.caption,'Új');
+  assert.equal(nodes[table].props.contentModel.rowHeader,true);
+  assert.equal(nodes[accordion].props.contentModel.items[0].content,'Új tartalom');
+  assert.equal(nodes[gallery].props.contentModel.items[0].src,'https://example.com/Márka.png');
+  assert.equal(nodes[gallery].metadata.structuredContentVersion,1);
+});
+
+test('oversized structured fields, locked descendants, data bindings, legacy repairs and non-content identifiers are fail-closed',()=>{
+  const state=createEditorState();
+  const box=add(state,'section');
+  const locked=add(state,'table',{rows:[['x']]},box,'Zárolt',true);
+  execute(state,{type:'element.lock.set',payload:{nodeId:box,locked:true}});
+  const oversized=add(state,'tabs',{items:[{title:'x',text:'x'.repeat(21)}]},undefined,'Hosszú',true);
+  const dynamic=add(state,'list',{items:[{text:'x'}]},undefined,'Dinamikus',true);
+  execute(state,{type:'element.update',payload:{nodeId:dynamic,patch:{dataBindings:{items:{source:'widget'}}}}});
+  const legacy=add(state,'table',{contentModel:{version:1,rows:[['x','ok']],caption:'x',extra:'do not drop'}});
+  const good=add(state,'gallery',{items:[{src:'https://example.com/x',alt:'x',caption:'x'}]},undefined,'Kép',true);
+  const provider=add(state,'live',{channelLogin:'x',title:'x',showLink:true},undefined,'Twitch',true);
+  const code=add(state,'code',{code:'x'},undefined,'Kód',true);
+  const initial=structuredClone(state.document);
+  const result=plan(state,{search:'x',replacement:'y'.repeat(1000)});
+  assert.deepEqual(result.results.map(({nodeId,status})=>[nodeId,status]),[[locked,'locked'],[oversized,'invalid'],[dynamic,'invalid'],[legacy,'invalid'],[good,'ready']]);
+  assert.equal(result.actions.length,1);apply(state,result);
+  for(const id of [locked,oversized,dynamic,legacy,provider,code])assert.deepEqual(activePage(state).nodes[id],initial.pages[initial.activePageId].nodes[id]);
+  assert.equal(activePage(state).nodes[good].props.items[0].src,'https://example.com/x');
+});
