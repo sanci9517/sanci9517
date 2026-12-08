@@ -47,8 +47,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261205-runtime-parity-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261208-template-private-copy-v1';
-  const editorDocumentAppToken='20261208-template-private-copy-v1';
+  const editorAppToken='20261208-editor-tenant-batch-v1';
+  const editorDocumentAppToken='20261208-editor-tenant-batch-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261206-image-figure-v1';
   const authoredContentSourceVersion='20261207-editor-fix-batch-v1';
@@ -78,12 +78,12 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,/core\/commands\.js\?v=20261205-runtime-parity-v1/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/core\/commands\.js\?v=20261208-hierarchy-guard-v1/,'commands must request the site-scoped clipboard guard');
   assert.match(app,/ui\/command-palette\.js\?v=20261205-public-parity-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261207-template-library-v1`),'templates must use the explicit tenant-scope contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261208-template-metadata-v1`),'templates must use the explicit tenant-scope contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261203-editor-components-responsive-v2/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -167,7 +167,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261208-template-private-copy-v1';
+  const editorAppToken='20261208-editor-tenant-batch-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261207-tenant-brand-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -228,7 +228,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261208-template-private-copy-v1'),'Editor app cache key includes the private template copy workflow');
+ assert.ok(html.includes('app.js?v=20261208-editor-tenant-batch-v1'),'Editor app cache key includes the private template copy workflow');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261207-editor-fix-batch-v1':token)),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
@@ -268,7 +268,7 @@ test('layer-drop UI, stylesheet and shared planner ship under the same cache con
  const root=resolve(import.meta.dirname,'../public/editor-v2');
  const [html,app,css]=await Promise.all(['index.html','app.js','editor-layer-drop.css'].map(file=>readFile(resolve(root,file),'utf8')));
  assert.ok(html.includes('editor-layer-drop.css?v=20261205-motion-components-v1'));
- assert.ok(app.includes('core/layer-drop.js?v=20261205-runtime-parity-v1'));
+ assert.ok(app.includes('core/layer-drop.js?v=20261208-hierarchy-guard-v1'));
  for(const placement of ['before','inside','after'])assert.ok(css.includes('data-layer-drop="'+placement+'"'));
 });
 
@@ -284,14 +284,14 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261205-motion-components-v1':name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261207-tenant-brand-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261205-motion-components-v1':name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261207-tenant-brand-v1':name==='core/commands.js'?'20261208-hierarchy-guard-v1':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
  assert.ok(html.includes(`app.js?v=${cacheKeyFor(html,'app.js')}"`));
- assert.ok(app.includes('core/editor-templates.js?v=20261207-template-library-v1'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261208-template-metadata-v1'));
  assert.ok(templates.includes('sanci-native-templates.js?v=20261205-runtime-parity-v1'));
  assert.ok(app.includes('...pageStartScope()'));
 });
@@ -322,7 +322,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
  for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261205-runtime-parity-v1'));
- assert.ok(files[0].includes('editor-templates.css?v=20261207-template-management-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261208-template-metadata-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{

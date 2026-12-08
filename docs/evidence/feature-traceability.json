@@ -53,7 +53,7 @@
     "public/chatbot-overlay.html": "bb08ef1e8c46e709cea067003c94657db6432234841d1a680e19af6e2de46997",
     "public/chatbot-overlay.js": "c7ba150c9c6c06122b4a0738c9409e6c924b73904fbd4be895b356aabe832bab",
     "public/editor-v2/action-help.css": "591c1a09dd8602196329d7a2f21d692091174a4b2c2ade2b734e65a7631f8602",
-    "public/editor-v2/app.js": "078f49c1e2e07521db166c4557ff071bd1e902565a615affdeaa8dbf6af76cb3",
+    "public/editor-v2/app.js": "2c5b2e98b683988ae13acd3a22dcf46af7a10078e5f1b3796668f1898257073b",
     "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
     "public/editor-v2/component-library.css": "feeccc66b8fb8f0a1f9dcccc64a48f592d077a046ebd5c9b32c586b5c8e7efb4",
     "public/editor-v2/core/authored-community-state.js": "69be1b93b041735f73123a0000e0f47f0c42b66fd05fa4ac28f6c50e0156ffbe",
@@ -73,7 +73,7 @@
     "public/editor-v2/core/canvas-resize-geometry.js": "a86f7e560c2d281b6012df5c14e4b995e1659f71e715a67266277c730a241f18",
     "public/editor-v2/core/capability-matrix.js": "c2c94167224674e226675d2a4821490d379fecc7672767d0c349014d30d7e9c4",
     "public/editor-v2/core/catalog-filter.js": "2dd19d38d63ecd1428d9ba2bb5471ca2139b2c7b05dd4cb0a830b8f4af6a858c",
-    "public/editor-v2/core/commands.js": "65075d5f44756a1eb519a949ac2d319f29f742e499bc827b39bdcb69d0c710b9",
+    "public/editor-v2/core/commands.js": "eb621bf19f00858d5e03d7fb2af0df51be1de9f5ab6b65f382d1d71296a8c221",
     "public/editor-v2/core/component-instances.js": "97135790bbf781a45a893d6e04b9c6aec3a5ae1027b138bae4b54bd2641abafc",
     "public/editor-v2/core/content-profiles.js": "55fd239f6aad93d897578ae05f8a17d9a158c2a260093f17e828330c78200242",
     "public/editor-v2/core/creator-embed.js": "1cba152a84a7211203823270828b283b83f16c1bde11917363cb9e6c4ca42e24",
@@ -83,7 +83,7 @@
     "public/editor-v2/core/design-tokens.js": "917281d898f9d5c214124ea3e38a6f076ccd9ebfe48282aa4d73fc14610549d1",
     "public/editor-v2/core/domain-source.js": "c00458fa1655ead315b1c18449f6eca71c0d824bccd565ac03d9280d7cc3b972",
     "public/editor-v2/core/editor-blocks.js": "81111c46d81a1ff9638f77cf07ca5556ca8457744ee3e0bac0e12ee9b8aa8729",
-    "public/editor-v2/core/editor-templates.js": "42b2c4e4e0e7de0be6b477af06ef00b55ef54e272e1b076bf6eed8ca249d80cd",
+    "public/editor-v2/core/editor-templates.js": "33fddd9c55ad9fe00840702959f5c66003b7435da63cc50579451cd079aa178a",
     "public/editor-v2/core/element-content.js": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
     "public/editor-v2/core/element-insertion.js": "9301520edd1ae2f9d5151961830bc9d032c72e99dbcbcbd15f8634c1d654e101",
     "public/editor-v2/core/form-appearance.js": "6f76f2ced777d8a250aac456b76ef6d204d06d357362a29ecda469980a1e0f15",
@@ -92,6 +92,7 @@
     "public/editor-v2/core/hierarchy-limits.js": "7b361e19c65d335d4c7a560b123f633ba5ce33eb3cfa7eb116a7de6ba5f7b43f",
     "public/editor-v2/core/icon-options.js": "457e7721748b81e0c1b224375b4118c637113e941f3e53bd646b75be7699cd8e",
     "public/editor-v2/core/inspector-style-contract.js": "da7b29ac7b36091a8b21571854fc87952f543a099b263501f697ffb27c6d8fc8",
+    "public/editor-v2/core/layer-drop.js": "0f9af3b080ad2d15b64ac22d2fecbf7d02b68f9318dc4c57bc7f5162ce0d0fb6",
     "public/editor-v2/core/layout-presets.js": "7b22b0269696059e2340f55179a6650d1f8b21db6f62c6c2da0adc8eba6ea942",
     "public/editor-v2/core/legacy-media-source.js": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
     "public/editor-v2/core/local-draft-recovery.js": "cf7a5a536f9ab29ae2b5d06a8fa9bd6f40d7c6201920a2b621bfc90dde6d3400",
@@ -130,11 +131,11 @@
     "public/editor-v2/diagnostics.js": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
     "public/editor-v2/editor-motion.css": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
     "public/editor-v2/editor-refresh.css": "a219350db1aea7a56be78cbafd962d0970484b636316f91ab0dc7290f5170eb9",
-    "public/editor-v2/editor-templates.css": "27b1f481970a2618a758077f7a448e34744817420ae1bf9b33577eaf06890f56",
+    "public/editor-v2/editor-templates.css": "4dd5c6bf3fec78d28ecfc43716ddb765aa43bd69873532c76dd7fc97fda9c16d",
     "public/editor-v2/editor.css": "556d3af88a88d53f864d3198f482e08d57ea48c9b4e27cb006efe95546758e82",
     "public/editor-v2/element-content.css": "519c828e8266b345e25777fcf5db8e1ca8d469b60c269eaf2f94cba67b939581",
     "public/editor-v2/form-appearance.css": "69bbe1c9fd647db280ef7ab5ac806314f44b80fa7beabfb8d8c84de4ac039bc5",
-    "public/editor-v2/index.html": "064a4e3ad9895bee9e81ee788c72f6b7d337cc28df52b9b6ff65206e0fc04ba8",
+    "public/editor-v2/index.html": "0ed5f913d4ef79e99806a781c153555f71c825a91f7e83c942b9a2877c8c2f19",
     "public/editor-v2/live-content.css": "46871950d39590e79f9c4bda41835ac92b60cdded9912abe3dbc2f7cdeeb5b71",
     "public/editor-v2/mobile-workspace.css": "c8ad1333ecd3b135113c22d32cd303a1bbf07d0fe88d5be81dadc7dee092fc96",
     "public/editor-v2/modal-content.css": "7a5d08e18b8c73931ccf4b40b629f362289db5dc01f5a30d819c5604ae17b986",
@@ -147,7 +148,7 @@
     "public/editor-v2/tests/canvas-alignment.test.js": "19e6f540e21d33826558fe55bc6cad30adda35610c9b7716cc24d6044c9845f6",
     "public/editor-v2/tests/core.test.js": "643597883a97cb46aab5e5b6e6f465a33092e8f3bb202019ff46720311fd0768",
     "public/editor-v2/tests/diagnostics.test.js": "31df07d172bfc61973f0932b447f7004ba09ef004fea97efceeccbdc10a455c5",
-    "public/editor-v2/tests/editor-templates.test.js": "9f36bc366d45a38c2b15ff91cecfdd4fabb533e6f8f9f3925253737324871f56",
+    "public/editor-v2/tests/editor-templates.test.js": "311fb03cc9903a79d912cac82bb27b107af505d5eb9d071a3df94763f5a310e0",
     "public/editor-v2/tests/element-content.test.js": "e0d733b2bee974fba35ea3e393b53799b225b2050df51ad1fac542ba4754c588",
     "public/editor-v2/tests/selection-breadcrumb.test.js": "3f4e7db1a2fd91e1b70737d9c3234d2a4a32d5d629b0b22c5c00fb115af127a9",
     "public/editor-v2/tests/structured-inspector-invalid-content.test.js": "c7a840de2e1a5bd74eaa9d81cdd0bcf1c3e306a20383b4a32b27488102c346b0",
@@ -335,9 +336,9 @@
     "src/index.ts": "c2850ab71e17aa6f588950113b486fb8a86d01f2ba62294b965ea70fee8dda3f",
     "src/routes/admin/chatbot.ts": "9157bb66498f60be0aec5de287b9f12a4d1eb553f3aa2f746b14e28ab14ced08",
     "src/routes/admin/community-participation.ts": "c4c9d262a9e87c0766446ef8cc709ae1bc1a01ffda14e6b0603b0e3c33698e61",
-    "src/routes/admin/editor-components.ts": "d354e2b4e22083747fa41454509e4557be76cca34d755fe3107eb2a3444d3d4b",
+    "src/routes/admin/editor-components.ts": "1ffed57c5f750113cd58d7dc12a4b2379338f3da37127108dde40802267ef8cb",
     "src/routes/admin/editor-preferences.ts": "cd53046b923db7cab0d1ee0bf367a97b19ce2ffa8e593d25bc9ee709621b7882",
-    "src/routes/admin/editor-templates.ts": "cd0960daf5efb857e24d0f1c85a4d3bf8e400c546ee76bb2ef8c3a397417fc0b",
+    "src/routes/admin/editor-templates.ts": "6fc93d94dded340c264212ffe3208840323c4fb569656d2045a2da682a2bd7e4",
     "src/routes/admin/editor.ts": "537ec87952e1efd4fdd0c603277884fc79571e34ee4d19cbfb5aa0db058bd040",
     "src/routes/admin/form-uploads.ts": "3a1846490ed2cb716dde89fe08688b53e3921f94688b7798f4c84764ac40b41b",
     "src/routes/admin/forms.ts": "e4c229523d160f1fb72080451cac92d5118ae5712a04fdc0137fd249cd7f4c75",
@@ -382,7 +383,7 @@
     "tests/browser/editor-canvas-keyboard-move.test.js": "586af2d3d9c82e2199b994cfd08f427e2c2217fefca9723bc2edc593965cf682",
     "tests/browser/editor-content-system.test.js": "ab69e3170a72512c0b0abfba8c05c49a06b0225a6baf767d85c43eea685d79ed",
     "tests/browser/editor-diagnostics-redaction.test.js": "5faa4aa6a26e8ca46a10bf502bbd88cc602aa2280c490f951ccb6d8be8513b8c",
-    "tests/browser/editor-element-insertion.test.js": "9eb1dc8093c362173145a0556e1275a0b6078d7e4e7f664557dbb6853f5f6cef",
+    "tests/browser/editor-element-insertion.test.js": "b99994b2761e44639869fb6a1e2e763c522787f3568ea2904c5e104d28d31ebb",
     "tests/browser/editor-form-public-page.test.js": "7685908e6fd2202cd64508b4f247df861bd4031caa2d633d1dcfa8512a38c900",
     "tests/browser/editor-forms-inspector.test.js": "e719c1f9c5a84b0708c654d767d6e79059f16928082b7e600d6534d2d7e05803",
     "tests/browser/editor-forms-publication-flow.test.js": "3d8d72a64cf69fd8b79d504170428240a5e0ea5cba4a1033c847cbf286f920fa",
@@ -397,13 +398,13 @@
     "tests/browser/editor-selection-breadcrumb.test.js": "f82906da903850d40198ce9d2e08cf8d7036301bf78175639f4997cb49beeafc",
     "tests/browser/editor-selection-draft-guard.test.js": "90eacfd9996a288e402f583bbceb919c69266861479311986dab9f7e065642aa",
     "tests/browser/editor-structured-content.test.js": "1f28476db9874d0a127d08dff1072a633c0ee292991f27f6c5fc71a52bb49522",
-    "tests/browser/editor-template-start.test.js": "b1706506e2e6ef4f52e8d4daeb2a1805da5f41659d1da7d14230667c459dc387",
+    "tests/browser/editor-template-start.test.js": "3d90775ec20a641a305ce8dafa6c3d3fd2395f2cc9e8e37821f97d88ff95c745",
     "tests/browser/editor-workspace-appearance.test.js": "67a70513d85ebd41d8b81cb78833f3d8f240cea6e1b4861465cdba058b72077c",
     "tests/editor-action-catalog.test.js": "05e5f1b1d4c237c1e2880e738319e3687d470fac69bfab41ac8621781fffc2c2",
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "0cb5936206853a59ebaaebd681dc28d8c959049eadb89d5c15844250aaedbf4e",
     "tests/editor-preferences-route.test.js": "3dfa453b59ba9dcc17ed5b8643799e1023ee60a3f144d73249438efbc3f963f2",
-    "tests/editor-public-asset-cache-bust.test.js": "4309da07f220d8164b5d725bbf0e91dde1e5ad1e9f3dd2201530a51093dfb8c0",
+    "tests/editor-public-asset-cache-bust.test.js": "de5b94897b7da1913b4383fb708c381fc489748129db614cf10b03878cef70f4",
     "tests/f0-3-route-integration.test.js": "9ddc0b6bf22cec53eee01e5875c992b84265870d5b599e9e256183cff75c3077",
     "tests/forms-contract.test.js": "d00f9e50eae8eb556945883b2ee1ae4d9840af40c36f13819f7aaf24dd67b394",
     "tests/forms-public-uploads.test.js": "a2ae6d53d9048aead151d1f2ef97f392162748ccc436476911515ceebcdbfae5",
@@ -4307,7 +4308,8 @@
         "public/editor-v2/ui/property-controls.js",
         "public/assets/page-renderer.js",
         "src/core/editor-validation.ts",
-        "src/core/editor-publication.ts"
+        "src/core/editor-publication.ts",
+        "public/editor-v2/core/layer-drop.js"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",
@@ -4548,7 +4550,8 @@
         "public/editor-v2/ui/property-controls.js",
         "public/assets/page-renderer.js",
         "src/core/editor-validation.ts",
-        "src/core/editor-publication.ts"
+        "src/core/editor-publication.ts",
+        "public/editor-v2/core/layer-drop.js"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",
@@ -5279,7 +5282,8 @@
         "scripts/pending/0034_editor_components_site_registry.sql",
         "scripts/d1/manual-migrations.json",
         "src/index.ts",
-        "public/editor-v2/ui/forms-inspector.js"
+        "public/editor-v2/ui/forms-inspector.js",
+        "src/core/auth/tenant-mutation-fence.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",
@@ -8232,6 +8236,8 @@
         "public/editor-v2/app.js",
         "public/editor-v2/index.html",
         "public/editor-v2/editor-refresh.css",
+        "src/routes/admin/editor-components.ts",
+        "src/core/auth/tenant-mutation-fence.ts",
         "public/editor-v2/core/property-registry.js",
         "public/editor-v2/core/property-values.js",
         "public/editor-v2/core/canvas-engine.js",
@@ -8243,6 +8249,7 @@
       "test_candidates": [
         "public/editor-v2/tests/clipboard-selection.test.js",
         "tests/browser/editor-node-clipboard.test.js",
+        "tests/editor-components-routes.test.js",
         "public/editor-v2/tests/fluid-design.test.js",
         "tests/browser/editor-fluid-design.test.js",
         "public/editor-v2/tests/component-instances.test.js",
@@ -8867,7 +8874,8 @@
         "src/routes/public/pages.ts",
         "scripts/pending/0034_editor_components_site_registry.sql",
         "scripts/d1/manual-migrations.json",
-        "src/index.ts"
+        "src/index.ts",
+        "src/core/auth/tenant-mutation-fence.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/editor-blocks.test.js",
@@ -8916,7 +8924,8 @@
         "src/routes/public/pages.ts",
         "scripts/pending/0034_editor_components_site_registry.sql",
         "scripts/d1/manual-migrations.json",
-        "src/index.ts"
+        "src/index.ts",
+        "src/core/auth/tenant-mutation-fence.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/editor-blocks.test.js",

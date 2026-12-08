@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208105601-26a27b28",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-08T10:56:01.034Z",
+  "finished_at": "2026-12-08T11:01:17.770Z",
+  "wall_seconds": 317,
+  "paused_seconds": 0,
+  "measured_seconds": 317,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Three concurrent Editor slices implemented; unit/route/typecheck/dry-run PASS, local Chromium unavailable and exact hosted release pending.",
+  "evidence": [
+    "docs/evidence/editor-tenant-library-hierarchy-batch-2026-12-08.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "37e477deba2180174bd7bd078e7b9784fa11268b",
+  "finished_revision": "37e477deba2180174bd7bd078e7b9784fa11268b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

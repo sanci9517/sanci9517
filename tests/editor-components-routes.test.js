@@ -37,7 +37,7 @@ async function fixture(t,{stage="ready"}={}) {
     CREATE TABLE forms(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL);
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,slug TEXT);
-    INSERT INTO sites VALUES('site-a','active','A'),('site-b','active','B'),('site-archived','archived','Closed');
+    INSERT INTO sites VALUES('site-a','active','A'),('site-b','active','B'),('site-default','active','First creator'),('site-archived','archived','Closed');
     INSERT INTO users VALUES('alice','alice@example.test','Alice','admin',1),('bob','bob@example.test','Bob','viewer',1),('both','both@example.test','Both','editor',1),('no-grant','none@example.test','None','admin',1),('inactive','inactive@example.test','Inactive','admin',0);
     ${legacyDDL}
     INSERT INTO editor_components(id,name,component_json,created_by) VALUES('${legacyId}','legacy owner record','{"legacy":true}','alice');
@@ -265,4 +265,48 @@ test('restore revalidates archived media/form dependencies, rejects malformed ro
   assert.equal(restored.revision,3);assert.equal(restored.archivedAt,null);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a' AND archived_at IS NULL").get().n,100);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='editor-component.restore'").get().n,1);
+});
+
+
+test("component mutations recheck active local editor grants inside the write batch for every tenant and action",async t=>{
+  // The registry has always required explicit membership, even when the global
+  // membership-enforcement switch is disabled. A legacy global admin must not
+  // retain permission to mutate the first creator's shared library after revoke.
+  for(const [siteId,user] of [["site-a","alice"],["site-b","bob"],["site-default","alice"]]) {
+    await t.test(siteId,async t=>{
+      const {request,db,binding}=await fixture(t);
+      const creator={siteId,user};
+      const source=snapshot(siteId);
+      // A second unrelated tenant may have the same logical component content.
+      // Its records and audit must remain intact throughout every rejected race.
+      const otherSite=siteId==="site-a"?"site-b":"site-a";
+      const otherUser=otherSite==="site-a"?"alice":"bob";
+      await data(await request({siteId:otherSite,user:otherUser,body:{action:"create",snapshot:snapshot(otherSite)}}));
+      const active=await data(await request({...creator,body:{action:"create",snapshot:source}}));
+      const archived=await data(await request({...creator,body:{action:"create",snapshot:source}}));
+      await data(await request({...creator,body:{action:"archive",id:archived.id,expectedRevision:1}}));
+      const role=db.prepare("SELECT role FROM site_memberships WHERE site_id=? AND user_id=?").get(siteId,user).role;
+      const actions=[
+        [{action:"create",snapshot:source},()=>db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?").run(siteId,user)],
+        [{action:"update",id:active.id,expectedRevision:1,snapshot:source},()=>db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id=?").run(siteId,user)],
+        [{action:"rename",id:active.id,expectedRevision:1,name:"Must not change"},()=>db.prepare("DELETE FROM site_memberships WHERE site_id=? AND user_id=?").run(siteId,user)],
+        [{action:"archive",id:active.id,expectedRevision:1},()=>db.prepare("UPDATE users SET is_active=0 WHERE id=?").run(user)],
+        [{action:"restore",id:archived.id,expectedRevision:2},()=>db.prepare("UPDATE sites SET status='archived' WHERE id=?").run(siteId)]
+      ];
+      for(const [body,revoke] of actions){
+        const beforeRows=db.prepare("SELECT * FROM editor_components ORDER BY id").all();
+        const beforeAudits=db.prepare("SELECT * FROM audit_log ORDER BY id").all();
+        binding.beforeBatch=revoke;
+        await rejects(await request({...creator,body}),403,"SITE_ACCESS_DENIED");
+        assert.deepEqual(db.prepare("SELECT * FROM editor_components ORDER BY id").all(),beforeRows,`${body.action} after authorization change must not mutate library`);
+        assert.deepEqual(db.prepare("SELECT * FROM audit_log ORDER BY id").all(),beforeAudits,`${body.action} after authorization change must not emit a success audit`);
+        db.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES(?,?,?,'active') ON CONFLICT(site_id,user_id) DO UPDATE SET role=excluded.role,status='active'").run(siteId,user,role);
+        db.prepare("UPDATE users SET is_active=1 WHERE id=?").run(user);
+        db.prepare("UPDATE sites SET status='active' WHERE id=?").run(siteId);
+      }
+      // Reinstated membership is sufficient; rejected actions didn't advance CAS.
+      assert.equal((await data(await request({...creator,body:{action:"rename",id:active.id,expectedRevision:1,name:"Restored permission"}}))).revision,2);
+      assert.equal((await data(await request({...creator,body:{action:"restore",id:archived.id,expectedRevision:2}}))).revision,3);
+    });
+  }
 });

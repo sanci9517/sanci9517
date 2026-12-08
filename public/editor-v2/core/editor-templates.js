@@ -11,6 +11,7 @@ import { isLinkedComponentInstance } from './component-instances.js?v=20261205-r
 // Shared starter examples must not claim the canonical creator's identity.
 const scopedTemplateText = (text,siteId) => siteId===SANCI_TEMPLATE_SITE || text!=='SANCI9517 · STREAMER & CREATOR' ? text : 'SAJÁT MÁRKA · STREAMER & CREATOR';
 
+export const SAVED_TEMPLATE_CATEGORIES=Object.freeze({page:'Általános oldal',landing:'Landing oldal',creator:'Creator / streamer',campaign:'Kampány',other:'Egyéb'});
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
 const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, NODE_TYPES.HEADING, NODE_TYPES.TEXT, NODE_TYPES.BUTTON]);
 
@@ -20,8 +21,8 @@ export function filterEditorTemplates(query = '', category = 'all', options = {}
   const {siteId,customTemplates=[]}=options;
   const tokens = fold(query).split(/\s+/).filter(Boolean);
   return listEditorTemplates({siteId,customTemplates}).filter(template => {
-    if (category !== 'all' && template.category !== category) return false;
-    const haystack = fold([template.label, template.description, template.publicPath, ...template.preview].join(' '));
+    if (category !== 'all' && template.category !== category && !(template.category==='custom'&&category==='custom:'+template.savedCategory)) return false;
+    const haystack = fold([template.label, template.description, template.publicPath, SAVED_TEMPLATE_CATEGORIES[template.savedCategory], ...template.preview].join(' '));
     return tokens.every(token => haystack.includes(token));
   });
 }
@@ -33,8 +34,8 @@ export function listEditorTemplates({siteId,customTemplates=[]}={}) {
   const saved=Array.isArray(customTemplates)?customTemplates.filter(item=>item&&item.siteId===siteId&&typeof item.id==='string').map(item=>({
     id:`saved:${item.id}`, sourceTemplateId:item.id, version:item.templateVersion, schemaVersion:item.schemaVersion,
     label:item.name, description:item.description||'Saját, ezen a webhelyen mentett oldalindító sablon.',
-    preview:[item.category==='creator'?'Saját creator sablon':'Saját oldal sablon',item.description||'Új, önálló piszkozatként alkalmazható.',`Sablonverzió ${item.templateVersion}`],
-    category:'custom', scope:item.visibilityScope==='site'?'site':'user', sectionCount:null
+    preview:[SAVED_TEMPLATE_CATEGORIES[item.category]||SAVED_TEMPLATE_CATEGORIES.page,item.description||'Új, önálló piszkozatként alkalmazható.',`Sablonverzió ${item.templateVersion}`],
+    category:'custom', savedCategory:Object.hasOwn(SAVED_TEMPLATE_CATEGORIES,item.category)?item.category:'page', scope:item.visibilityScope==='site'?'site':'user', sectionCount:null
   })):[];
   const brand=siteId===SANCI_TEMPLATE_SITE ? [...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]})),{...SANCI_SITE_SHELL_TEMPLATE,preview:[...SANCI_SITE_SHELL_TEMPLATE.preview]}] : [];
   return [...shared,...saved,...brand];

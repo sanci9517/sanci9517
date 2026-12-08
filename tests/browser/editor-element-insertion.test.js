@@ -672,6 +672,20 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await tab.locator('#undo').click();assert.equal(await nestedText().count(),1,'positional drop is undone in one step');
 
   await tab.locator('#undo').click();
+  // Positional placement relative to a locked sibling must match the keyboard
+  // reorder policy: moving before/after is safe; nesting into it is not.
+  const lock=tab.locator(`.layer-lock-toggle[data-node-id="${sectionId}"]`);
+  await lock.click();
+  assert.equal(await target.evaluate(row=>row.draggable),false);
+  assert.deepEqual(await positionalDrop(textId,sectionId,.5),{preview:null,remaining:0},'the lock prevents insertion into the container');
+  assert.deepEqual(await positionalDrop(textId,sectionId,.1),{preview:'before',remaining:0},'the locked row can still anchor a sibling reorder');
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId]);
+  assert.equal(await target.evaluate(row=>row.draggable),false,'the positional move never changes the lock');
+  assert.deepEqual(writes.map(r=>r.publish),[false,true],'locked-anchor reorder also stays in the draft');
+  await tab.locator('#undo').click();
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[sectionId,textId]);
+  await tab.locator('#undo').click();
+  assert.equal(await target.evaluate(row=>row.draggable),true);
   await tab.setViewportSize({width:390,height:844});
   if(await tab.locator('#leftDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#editorMenu').click();
   await tab.locator('.rail-btn[data-tab="layers"]').click();

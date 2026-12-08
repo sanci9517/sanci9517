@@ -242,3 +242,17 @@ test('EDT-041 saved page templates stay site-scoped and instantiate as detached,
  assert.equal(listed.find(item=>item.id===`saved:${template.id}`).scope,'user');
  assert.ok(!listEditorTemplates({siteId:'site-b',customTemplates:[{id:template.id,siteId:'site-default',name:'Saját',templateVersion:3,schemaVersion:source.schemaVersion,visibilityScope:'user'}]}).some(item=>item.id===`saved:${template.id}`));
 });
+
+test('saved template category and description filters are site-scoped, accent-insensitive and do not change factory types',()=>{
+ const customTemplates=[
+  {id:'a',siteId:'site-a',name:'Közös',description:'Élő esemény',category:'campaign',templateVersion:1,schemaVersion:1,visibilityScope:'site'},
+  {id:'b',siteId:'site-a',name:'Privát',description:'Bemutatkozás',category:'creator',templateVersion:1,schemaVersion:1,visibilityScope:'user'},
+  {id:'a',siteId:'site-b',name:'Másik oldal',description:'Élő esemény',category:'campaign',templateVersion:1,schemaVersion:1,visibilityScope:'site'}
+ ];
+ const options={siteId:'site-a',customTemplates};
+ assert.deepEqual(filterEditorTemplates('elo esemeny','custom:campaign',options).map(item=>item.id),['saved:a']);
+ assert.deepEqual(filterEditorTemplates('','custom:creator',options).map(item=>item.label),['Privát']);
+ assert.equal(filterEditorTemplates('','custom',options).length,2);
+ assert.ok(filterEditorTemplates('','starter',options).every(item=>item.scope==='factory'));
+ assert.deepEqual(filterEditorTemplates('masik oldal','custom',options),[]);
+});

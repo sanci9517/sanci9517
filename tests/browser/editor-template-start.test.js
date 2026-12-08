@@ -53,13 +53,14 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
         }
         item.revision++;
         if(body.action==='rename')item.name=body.name;
+        if(body.action==='metadata'){item.name=body.name;item.description=body.description;item.category=body.category;}
         if(body.action==='archive')item.archivedAt=new Date().toISOString();
         if(body.action==='restore')item.archivedAt=null;
         if(body.action==='update'){
           const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
           item.templateVersion++;item.schemaVersion=source.schemaVersion;savedTemplateDocuments.set(item.id,structuredClone(source));
         }
-        item.updatedAt=new Date().toISOString();return json({ok:true,data:{id:item.id,siteId:item.siteId,name:item.name,revision:item.revision,templateVersion:item.templateVersion,updatedAt:item.updatedAt,archivedAt:item.archivedAt}});
+        item.updatedAt=new Date().toISOString();return json({ok:true,data:{id:item.id,siteId:item.siteId,name:item.name,description:item.description,category:item.category,visibilityScope:item.visibilityScope,revision:item.revision,templateVersion:item.templateVersion,updatedAt:item.updatedAt,archivedAt:item.archivedAt}});
       }
       const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
       const id='a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',item={id,siteId:'site-default',visibilityScope:body.visibilityScope,name:body.name,description:body.description,category:body.category,templateVersion:1,revision:1,schemaVersion:source.schemaVersion,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),archivedAt:null};
@@ -285,9 +286,11 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.locator('#saveEditorTemplateName').fill('Közös creator sablon');
   await editor.locator('#saveEditorTemplateDescription').fill('Webhelyi, leválasztott induló oldal.');
   await editor.locator('#saveEditorTemplateScope').selectOption('site');
+  await editor.locator('#saveEditorTemplateCategory').selectOption('creator');
   await editor.locator('#createEditorTemplate').click();
   await saveTemplateDialog.waitFor({state:'hidden'});
   assert.equal(templateWrites.length,1);
+  assert.equal(templateWrites[0].category,'creator');
   assert.deepEqual({action:templateWrites[0].action,owner:templateWrites[0].expectedOwnerId,site:templateWrites[0].expectedSiteId,source:templateWrites[0].sourcePageId,scope:templateWrites[0].visibilityScope},
     {action:'create',owner:'alice',site:'site-default',source:originalId,scope:'site'});
   await editor.locator('#newPage').click();
@@ -334,6 +337,30 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon neve elmentve'));
   assert.deepEqual({action:templateWrites[3].action,revision:templateWrites[3].expectedRevision,owner:templateWrites[3].expectedOwnerId,site:templateWrites[3].expectedSiteId,name:templateWrites[3].name},{action:'rename',revision:2,owner:'alice',site:'site-default',name:'Creator indulósablon'});
   managedTemplate=editor.locator('#editorTemplateManagementList li').filter({hasText:'Creator indulósablon'});
+  const templateSnapshotBeforeMetadata=JSON.stringify(savedTemplateDocuments.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3'));
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon adatainak szerkesztése'}).click();
+  const metadata=managedTemplate.locator('.editor-template-metadata');
+  await metadata.getByLabel('Leírás').fill('Eseménykampány · teszt');
+  await metadata.getByLabel('Kategória').selectOption('campaign');
+  await metadata.getByRole('button',{name:'Mégse'}).click();
+  assert.equal(templateWrites.length,4,'metadata cancellation sends no write');
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon adatainak szerkesztése'}).click();
+  await metadata.getByLabel('Leírás').fill('Eseménykampány · teszt');
+  await metadata.getByLabel('Kategória').selectOption('campaign');
+  await metadata.getByRole('button',{name:'Adatok mentése'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon adatai elmentve'));
+  assert.deepEqual(templateWrites[4],{action:'metadata',id:'a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',expectedRevision:3,name:'Creator indulósablon',description:'Eseménykampány · teszt',category:'campaign',expectedOwnerId:'alice',expectedSiteId:'site-default'});
+  assert.equal(JSON.stringify(savedTemplateDocuments.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3')),templateSnapshotBeforeMetadata);
+  assert.equal(savedTemplates.get('a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3').templateVersion,2);
+  assert.match(await managedTemplate.innerText(),/Eseménykampány/);
+  await editor.locator('#newPageTemplateCategory').selectOption('custom:campaign');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1);
+  assert.match(await savedCard.innerText(),/Kampány/);
+  await editor.locator('#newPageTemplateSearch').fill('esemenykampany');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1);
+  await editor.locator('#newPageTemplateSearch').fill('');
+  await editor.locator('#newPageTemplateCategory').selectOption('custom');
+  assert.equal(editorWrites.length,0,'metadata edits do not save or publish the page');
   editor.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept()});
   await managedTemplate.getByRole('button',{name:'Creator indulósablon archiválása'}).click();
   await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('archívumba került'));

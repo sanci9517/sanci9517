@@ -31,6 +31,8 @@ import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=
 import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-runtime-parity-v1';
 import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstanceAlternative} from './component-instances.js?v=20261205-runtime-parity-v1';
 import {patchMotionKeyframes} from './motion-keyframes.js?v=20261205-public-parity-v1';
+import {planHierarchyPlacement} from './layer-drop.js?v=20261208-hierarchy-guard-v1';
+import {MAX_PAGE_HIERARCHY_DEPTH} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain
@@ -89,7 +91,10 @@ function replaceLibraryInstance(draft,page,node,resolved){
 
 function requireUnlockedAncestors(page,node){
   let ancestorId=node?.parentId;
+  const seen=new Set([node?.id]);
   while(ancestorId){
+    if(seen.has(ancestorId)||seen.size>MAX_PAGE_HIERARCHY_DEPTH)throw Error('Invalid hierarchy lineage');
+    seen.add(ancestorId);
     const ancestor=getNode(page,ancestorId);
     if(!ancestor)throw new Error(`Parent not found: ${ancestorId}`);
     if(ancestor.locked)throw new Error(`Cannot modify a descendant of locked node: ${ancestorId}`);
@@ -236,6 +241,21 @@ function insertChild(parent, nodeId, index) {
   const safeIndex = Number.isInteger(index) ? Math.max(0, Math.min(index, parent.children.length)) : parent.children.length;
   parent.children.splice(safeIndex, 0, nodeId);
 }
+// Preview and command admission share one planner; do not make a history
+// entry or change persistence state for either a denied or no-op move.
+function moveHierarchy(state,type,nodeId,parentId,index){
+  const page=requirePage(state),planned=planHierarchyPlacement(page,nodeId,parentId,index);
+  if(planned.noOp)return state;
+  const payload=type==='hierarchy.reparent'?{nodeId,parentId,index:planned.index}:{nodeId,index:planned.index};
+  return commit(state,{type,payload},draft=>{
+    const current=requirePage(draft),node=getNode(current,nodeId),parent=getNode(current,planned.parentId);
+    removeFromParent(current,nodeId);
+    node.parentId=parent.id;
+    insertChild(parent,nodeId,planned.index);
+    bumpRevision(draft.document);
+  });
+}
+
 // Root appearance was previously dropped by the public renderer. Enable
 // parity only after an explicit Editor style edit, preserving legacy pages.
 function markRootAppearance(page, node) {
@@ -468,8 +488,8 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.delete': (state, { nodeId } = {}) => commit(state,{type:'element.delete',payload:{nodeId}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be deleted');if(node.parentId)requireUnlockedParent(page,node.parentId,'remove');requireUnlockedSubtree(page,nodeId);const descendants=collectDescendants(page,nodeId);detachPageActionsTargeting(page,descendants);removeFromParent(page,nodeId);for(const id of descendants)delete page.nodes[id];draft.selection.ids=draft.selection.ids.filter((id)=>!descendants.has(id));if(descendants.has(draft.selection.primaryId))draft.selection.primaryId=draft.selection.ids.at(-1)??null;bumpRevision(draft.document)}),
   'hierarchy.group': (state, { nodeIds } = {}) => commit(state,{type:'hierarchy.group',payload:{nodeIds:[...(nodeIds??state.selection.ids)]}},(draft)=>{const page=requirePage(draft);const ids=[...new Set(Array.isArray(nodeIds)?nodeIds:draft.selection.ids)];if(ids.length<2)throw new Error('Group requires at least two nodes');const nodes=ids.map((id)=>{const node=getNode(page,id);if(!node)throw new Error(`Node not found: ${id}`);if(node.id===page.rootId)throw new Error('Root cannot be grouped');if(node.locked)throw new Error(`Node is locked: ${id}`);requireUnlockedAncestors(page,node);return node});const parentId=nodes[0].parentId;if(!parentId)throw new Error('Selected nodes must share a parent');const parent=getNode(page,parentId);if(!parent||!canContain(parent,'group'))throw new Error('Invalid group parent');if(parent.locked)throw new Error(`Cannot group children of locked node: ${parent.id}`);requireUnlockedAncestors(page,parent);if(nodes.some((node)=>node.parentId!==parentId))throw new Error('Selected nodes must share the same parent');const selected=new Set(ids);const orderedIds=parent.children.filter((id)=>selected.has(id));if(orderedIds.length!==ids.length)throw new Error('Invalid group selection');const firstIndex=parent.children.indexOf(orderedIds[0]);const group=createNode('group',{name:'Csoport',parentId:parent.id,children:[...orderedIds]});page.nodes[group.id]=group;parent.children=parent.children.filter((id)=>!selected.has(id));insertChild(parent,group.id,firstIndex);for(const nodeId of orderedIds)page.nodes[nodeId].parentId=group.id;setSelection(draft,[group.id],group.id);bumpRevision(draft.document)}),
   'hierarchy.ungroup': (state, { nodeId } = {}) => commit(state,{type:'hierarchy.ungroup',payload:{nodeId:nodeId??state.selection.primaryId}},(draft)=>{const page=requirePage(draft);const targetId=nodeId??draft.selection.primaryId;if(!targetId)throw new Error('Ungroup requires a selected group');const group=getNode(page,targetId);if(!group)throw new Error(`Node not found: ${targetId}`);if(group.type!=='group')throw new Error('Ungroup requires a GROUP node');if(group.locked)throw new Error(`Node is locked: ${targetId}`);if(!group.parentId)throw new Error('Group has no parent');const parent=requireUnlockedParent(page,group.parentId,'ungroup');const childIds=[...group.children];const children=childIds.map((childId)=>{const child=getNode(page,childId);if(!child)throw new Error(`Node not found: ${childId}`);if(child.locked)throw new Error(`Node is locked: ${childId}`);return child});const groupIndex=parent.children.indexOf(group.id);if(groupIndex<0)throw new Error('Group is not present in its parent');detachPageActionsTargeting(page,new Set([group.id]));parent.children=parent.children.filter((id)=>id!==group.id);for(const child of children)child.parentId=parent.id;parent.children.splice(groupIndex,0,...childIds);delete page.nodes[group.id];setSelection(draft,childIds,childIds.at(-1)??null);bumpRevision(draft.document)}),
-  'hierarchy.reparent': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'hierarchy.reparent',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const newParent=getNode(page,parentId);if(!newParent||!canContain(newParent,node.type))throw new Error('Invalid reparent target');if(newParent.locked)throw new Error(`Cannot reparent into locked node: ${newParent.id}`);requireUnlockedAncestors(page,newParent);if(node.id===page.rootId)throw new Error('Root cannot be reparented');if(node.parentId)requireUnlockedParent(page,node.parentId,'reparent from');let cursor=newParent;while(cursor){if(cursor.id===node.id)throw new Error('Cannot reparent a node into its own descendant');cursor=cursor.parentId?page.nodes[cursor.parentId]:null}removeFromParent(page,nodeId);node.parentId=newParent.id;insertChild(newParent,nodeId,index);bumpRevision(draft.document)}),
-  'hierarchy.reorder': (state, { nodeId, index } = {}) => commit(state,{type:'hierarchy.reorder',payload:{nodeId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(!node.parentId)throw new Error('Node has no reorderable parent');const parent=requireUnlockedParent(page,node.parentId,'reorder');removeFromParent(page,nodeId);insertChild(parent,nodeId,index);bumpRevision(draft.document)}),
+  'hierarchy.reparent': (state, { nodeId, parentId, index } = {}) => moveHierarchy(state,'hierarchy.reparent',nodeId,parentId,index),
+  'hierarchy.reorder': (state, { nodeId, index } = {}) => moveHierarchy(state,'hierarchy.reorder',nodeId,getNode(requirePage(state),nodeId)?.parentId,index),
   'history.undo': (state) => moveHistory(state,true),
   'history.redo': (state) => moveHistory(state,false)
 }));

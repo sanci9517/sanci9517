@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument, getPage} from '../core/schema.js';
 import {execute} from '../core/commands.js';
-import {createEditorState} from '../core/state.js';
+import {createEditorState,markSaved} from '../core/state.js';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from '../core/layer-drop.js';
 
 function setup(){
@@ -130,4 +130,94 @@ test('indent refuses a subtree whose deepest child would exceed the hierarchy ca
  assert.equal(resolveLayerMove(p(),source,'indent'),null);
  assert.equal(resolveLayerMove(p(),source,'outdent')?.payload.parentId,p().nodes[parent].parentId);
  assert.equal(p().nodes[source].parentId,parent);
+});
+
+test('direct commands enforce the same index, cycle, type and lock policy without mutating draft or history',()=>{
+ const {p,state,root,left,right,inner,locked,a,b}=setup();
+ p().nodes[inner].locked=true;
+ const before=structuredClone(state);
+ const invalid=[
+  {type:'hierarchy.reparent',payload:{nodeId:root,parentId:left}},
+  {type:'hierarchy.reparent',payload:{nodeId:left,parentId:left}},
+  {type:'hierarchy.reparent',payload:{nodeId:right,parentId:inner}},
+  {type:'hierarchy.reparent',payload:{nodeId:left,parentId:a}},
+  {type:'hierarchy.reparent',payload:{nodeId:a,parentId:b}},
+  {type:'hierarchy.reparent',payload:{nodeId:locked,parentId:left}},
+  {type:'hierarchy.reparent',payload:{nodeId:a,parentId:inner}},
+  {type:'hierarchy.reorder',payload:{nodeId:root,index:0}},
+  {type:'hierarchy.reorder',payload:{nodeId:'other-site-node',index:0}},
+  ...[-1,4,0.5,NaN,null,'0'].flatMap(index=>[
+   {type:'hierarchy.reorder',payload:{nodeId:b,index}},
+   {type:'hierarchy.reparent',payload:{nodeId:a,parentId:right,index}},
+  ]),
+ ];
+ for(const action of invalid){
+  assert.throws(()=>execute(state,action),Error,JSON.stringify(action));
+  for(const key of ['document','history','selection','persistence'])assert.deepEqual(state[key],before[key]);
+ }
+});
+
+test('direct no-op reparent/reorder preserve clean state, selection, and redo branch',()=>{
+ const {p,state,left,right,b,inner}=setup();
+ markSaved(state);
+ execute(state,{type:'hierarchy.reorder',payload:{nodeId:b,index:1}});
+ execute(state,{type:'history.undo'});
+ assert.equal(state.persistence.dirty,false);
+ const before=structuredClone(state);
+ execute(state,{type:'hierarchy.reorder',payload:{nodeId:b,index:0}});
+ execute(state,{type:'hierarchy.reorder',payload:{nodeId:inner}});
+ execute(state,{type:'hierarchy.reparent',payload:{nodeId:inner,parentId:right,index:2}});
+ execute(state,{type:'hierarchy.reparent',payload:{nodeId:left,parentId:p().rootId,index:0}});
+ for(const key of ['document','history','selection','persistence'])assert.deepEqual(state[key],before[key]);
+ execute(state,{type:'history.redo'});
+ assert.notDeepEqual(state.document,before.document);
+});
+
+test('locked sibling can be a positional anchor but never an inside destination',()=>{
+ const {p,state,left,right,inner,c,b,a}=setup();
+ p().nodes[b].locked=true;
+ const lockedBefore=structuredClone(p().nodes[b]);
+ assert.equal(resolveLayerDrop(p(),a,b,'inside'),null);
+ assert.deepEqual(resolveLayerDrop(p(),c,b,'before'),resolveLayerMove(p(),c,'up'));
+ execute(state,resolveLayerDrop(p(),a,b,'after'));
+ assert.deepEqual(p().nodes[right].children,[b,a,c,inner]);
+ assert.deepEqual(p().nodes[left].children,[]);
+ assert.deepEqual(p().nodes[b],lockedBefore);
+});
+
+test('malformed same-parent and destination links reject both preview and direct command including cyclic ancestry',()=>{
+ for(const corrupt of [
+  ({doc,a,left})=>{doc.nodes[left].children.push(a)},
+  ({doc,a,left})=>{doc.nodes[left].parentId=left},
+  ({doc,a,left})=>{doc.nodes[a].children.push('missing')},
+  ({doc,right,b})=>{doc.nodes[right].children.push(b)},
+  ({doc,right,b})=>{doc.nodes[b].parentId='another-page'},
+ ]){
+  const {p,state,left,right,a,b}=setup();
+  corrupt({doc:p(),a,left,right,b});
+  const before=structuredClone(state);
+  assert.equal(resolveLayerDrop(p(),a,b,'after'),null);
+  assert.throws(()=>execute(state,{type:'hierarchy.reparent',payload:{nodeId:a,parentId:right,index:1}}));
+  for(const key of ['document','history','selection','persistence'])assert.deepEqual(state[key],before[key]);
+ }
+ const {p,state,b,c,right}=setup();
+ p().nodes[right].children.push(c);
+ assert.equal(resolveLayerMove(p(),b,'down'),null);
+ assert.equal(resolveLayerDrop(p(),b,c,'after'),null);
+ assert.throws(()=>execute(state,{type:'hierarchy.reorder',payload:{nodeId:b,index:1}}));
+});
+
+test('same IDs in two site sessions resolve and move only the active page tree',()=>{
+ const {state,p,left,right,a,b}=setup();
+ const anotherDocument=structuredClone(state.document);
+ anotherDocument.siteId='other-tenant';
+ const anotherState=createEditorState(anotherDocument);
+ const anotherBefore=structuredClone(anotherState);
+ const action=resolveLayerDrop(p(),a,b,'after');
+ execute(state,action);
+ assert.equal(p().nodes[a].parentId,right);
+ assert.equal(getPage(anotherState.document).nodes[a].parentId,left);
+ assert.deepEqual(anotherState,anotherBefore);
+ execute(state,{type:'history.undo'});
+ assert.equal(p().nodes[a].parentId,left);
 });
