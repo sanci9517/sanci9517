@@ -25,9 +25,19 @@ Build source mapped to exact commit and verified branch.
   24,576 bytes additional production DB file size; DDL 13 billed row-write
   units plus marker 3, usage far below published included quota.
   No new paid service nor paid upgrade. Invoice-level billing unverified.
+  Manual registry promotion commit `25850c0e6dbe2d7e6ee1cb764a9e016c1d0c25d8`
+  passed the exact gate and 31 component/145 WEB013/10 migration contracts.
+  Cloudflare build `178ceb61-fad7-45ae-9490-7d2e7cde0c4a` explicitly skipped;
+  no second Worker deployment.
 - CI exact runtime: canonical plan, active point audit, F0 baseline,
-  Twitch and production smoke PASS (5/6). Editor Core is still
-  running; no browser suite PASS inferred from local static tests.
+  Twitch and production smoke PASS (5/6). Editor Core run
+  [48082039903](https://github.com/sanci9517/sanci9517/actions/runs/48082039903)
+  completed FAIL at real Worker media local-D1/R2 test: direct injected
+  malformed-draft Save omitted the newly mandatory lifecycle token, causing
+  correct HTTP 428 rather than expected 200 (line 447). Steps 1–16, including
+  hosted Chromium Admin/Forms/SANCI showcase regressions, passed; later
+  Editor layout cases were not reached. Test-only fixture correction follows;
+  new server protection remains intact. No full-browser PASS is claimed.
 - Final owner and physical acceptance remain OPEN. The complete Visual
   Editor and master plan functional acceptance are not certified.
 
