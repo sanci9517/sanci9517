@@ -3,7 +3,7 @@
   "feature": "77.44.7.D / D-06 / EDT-037 — session-only X-ray overflow diagnostics",
   "status": "PARTIAL_IMPLEMENTATION_NOT_ACCEPTED",
   "source_base": "6081fd9998c6a829f78f150657f07f82020de586",
-  "source_commit": "PENDING",
+  "source_commit": "209b240a4483da1eb0294709ea6ff4be690c7b32",
   "implemented": [
     "Added a dependency-free read-only helper that detects horizontal and vertical element overflow with a bounded pixel tolerance.",
     "X-ray mode coalesces read-only measurement into animation frames, annotates affected nodes and axes, and announces the overflow-layer count in the existing live status region.",
@@ -64,12 +64,25 @@
   },
   "release": {
     "branch": "v2/foundation",
-    "commit": "PENDING",
-    "ci": "PENDING exact-SHA workflows",
-    "worker_version": "PENDING",
-    "production_health": "PENDING exact-SHA HTTP smoke",
-    "public_asset_hashes": "PENDING exact-source SHA-256 smoke",
-    "status": "Runtime change validated locally; normal fast-forward release is pending."
+    "commit": "209b240a4483da1eb0294709ea6ff4be690c7b32",
+    "ci": {
+      "canonical_plan_active_point_audit": "PASS — run 48159622237",
+      "canonical_creator_platform_plan": "PASS — run 48159622243",
+      "f0_baseline_checks": "PASS — run 48159622267",
+      "production_worker_source_smoke": "PASS — run 48159622332; Editor Core Test and Twitch Integration Check were still in progress when evidence was recorded"
+    },
+    "worker_deployment_id": "306acedd-9a43-42d1-96ad-877908c92dba",
+    "worker_version": "f733f2b9-3b56-4270-ba9e-557b1fc64b5e",
+    "traffic_percent": 100,
+    "production_health": "PASS — exact-SHA smoke observed HTTP 200 on /api/health",
+    "public_asset_hashes": {
+      "public/editor-v2/app.js": "f76142b2c772f13a45fd296a9947e23de64041d48df1cbdb63fb61fe5f94c244",
+      "public/editor-v2/core/structure-diagnostics.js": "cb79e7395aea30107abf6975e942781ed9c5d5ea945e720e0f59039e2b4c3c18",
+      "public/editor-v2/editor-refresh.css": "b4c796afca4d31b9415e024e98b3db98f18160a50a57e669eb87d7ded66d6152",
+      "public/editor-v2/index.html": "62072d6e325573551562185ee1aab6a6ba623e9678a976700d934413394aa17f",
+      "public/editor-v2/tests/structure-diagnostics.test.js": "c19c7fd24e74193601f139334429e78396bceb21b6b274b5adb63f87d1bf2b81"
+    },
+    "status": "Runtime change deployed to 100% traffic and exact-SHA production smoke passed; Editor Core CI was still running at documentation follow-up."
   },
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
 }

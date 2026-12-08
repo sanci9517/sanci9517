@@ -14,7 +14,7 @@ Az Editor vászon eszköztára hozzáférhető, munkamenethez kötött Szerkezet
 
 **Ellenőrzés:** `node --check public/editor-v2/app.js`, cache-bust **17/17**, Chromium design audit **2/2**, `npm run typecheck`, `npm run test:editor` **68 teszt**, migration safety gate, plan-contract **17/17**, canonical-plan, traceability **396/396**, active-point audit (`77.44.7.D`, OPEN / NOT CERTIFIED) és Wrangler 4.130.0 dry-run PASS. A pontos gépi nyomvonal: [X-ray slice evidence](evidence/editor-d06-xray-structure-mode-2026-12-08.json). A D1 preflight kizárólag SELECT volt (1058 olvasott sor, 0 írás/változás); R2-t nem érintettük.
 
-**Korlát és kiadási állapot:** ez kizárólag az X-ray első részfunkciója. A gap-ek tényleges vizuális mérése, stacking context és overflow diagnosztika, DOM/Canvas–Public eltérés, valamint a teljes D-06 acceptance továbbra is nyitott. E dokumentálás pillanatában az exact-SHA hosted CI, Worker forgalmi verzió, production health és publikus assethash-ek még nincsenek igazolva; a runtime változtatás kiadásra vár. A `77.44.7.D`, D-06, D-01–D-07, teljes D-blokk és Visual Editor OPEN / NOT CERTIFIED marad. Save ≠ Publish; kézi/fizikai Editor acceptance a teljes terjedelem végén történik.
+**Korlát:** ez az X-ray mód és munkamenethez kötött kijelölés első szelete. A gap-ek vizuális megjelenítése, stacking-context diagnosztika, DOM/Canvas–Public eltérés, valamint a teljes D-06 acceptance továbbra is nyitott. Az overflow-diagnosztika külön, a lentebbi EDT-037 részben van dokumentálva. A `77.44.7.D`, D-06, D-01–D-07, teljes D-blokk és Visual Editor OPEN / NOT CERTIFIED marad. Save ≠ Publish; kézi/fizikai Editor acceptance a teljes terjedelem végén történik.
 
 ### 77.44.7.D / D-06 / EDT-037 — X-ray túlcsordulás-diagnosztika (2026-12-08 20:53 UTC)
 
