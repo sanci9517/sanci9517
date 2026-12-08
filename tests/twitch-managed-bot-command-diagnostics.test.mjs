@@ -189,6 +189,15 @@ test("two tenants see only their own receipt diagnostics; site-bound sessions an
  afterAggregate(()=>f.db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='other'"));
  raced=await read(b,OTHER,"other.test");assert.equal(raced.status,403);assert.equal(await raced.text(),"");f.env.DB=db;
  f.db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='other'");
+ // Host policy races must suppress private diagnostics with the same
+ // still-valid cookie and admin role.
+ afterAggregate(()=>f.db.exec("UPDATE site_domains SET status='revoked' WHERE hostname='other.test'"));
+ raced=await read(b,OTHER,"other.test");assert.equal(raced.status,403);assert.equal(await raced.text(),"");f.env.DB=db;
+ assert.equal((await (await read(a,SITE,"creator.test")).json()).windows.last24h.total,1);
+ f.db.exec("UPDATE site_domains SET status='verified' WHERE hostname='other.test'");
+ const bindings=f.env.SITE_HOST_BINDINGS;
+ afterAggregate(()=>{f.env.SITE_HOST_BINDINGS=JSON.stringify({"other.test":SITE});});
+ raced=await read(b,OTHER,"other.test");assert.equal(raced.status,403);assert.equal(await raced.text(),"");f.env.DB=db;f.env.SITE_HOST_BINDINGS=bindings;
  assert.equal((await (await read(a,SITE,"creator.test")).json()).windows.last24h.total,1);
  f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='other-admin'");
  assert.equal((await read(b,OTHER,"other.test")).status,403);

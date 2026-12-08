@@ -71,7 +71,7 @@ async function boundedBody(response:Response):Promise<Record<string,unknown>> {
   }catch{try{await reader.cancel();}catch{}throw malformed();}
   finally{reader.releaseLock();}
 }
-export async function readTwitchDeveloperAnalytics(input:Query&{clientId:string;accessToken:string},fetchImpl=globalThis.fetch,now=Date.now):Promise<{items:TwitchDeveloperAnalyticsReport[];nextCursor:string|null}>{
+export async function readTwitchDeveloperAnalytics(input:Query&{clientId:string;accessToken:string;beforeProviderRead?:()=>Promise<void>},fetchImpl=globalThis.fetch,now=Date.now):Promise<{items:TwitchDeveloperAnalyticsReport[];nextCursor:string|null}>{
   const time=now(), selected=normalizeTwitchDeveloperAnalyticsQuery({kind:input.kind,query:input.resourceId,cursor:input.cursor,start:input.start,end:input.end},time);
   if(!selected||!opaque(input.clientId)||typeof input.accessToken!=="string"||!/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken))throw invalid();
   const kind=selected.kind;
@@ -80,6 +80,7 @@ export async function readTwitchDeveloperAnalytics(input:Query&{clientId:string;
   if(selected.resourceId)url.searchParams.set(kind==="games"?"game_id":"extension_id",selected.resourceId);
   else {url.searchParams.set("first",String(PAGE_SIZE));if(selected.cursor)url.searchParams.set("after",selected.cursor);}
   if(selected.start&&selected.end){url.searchParams.set("started_at",selected.start+"T00:00:00Z");url.searchParams.set("ended_at",selected.end+"T00:00:00Z");}
+  await input.beforeProviderRead?.();
   let response:Response;
   try{response=await fetchImpl(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:"Bearer "+input.accessToken},redirect:"manual",signal:AbortSignal.timeout(6000)});}
   catch(cause){throw new Error(cause instanceof Error && (cause.name==="TimeoutError"||cause.name==="AbortError")?"TWITCH_DEVELOPER_ANALYTICS_TIMEOUT":"TWITCH_DEVELOPER_ANALYTICS_UNAVAILABLE");}

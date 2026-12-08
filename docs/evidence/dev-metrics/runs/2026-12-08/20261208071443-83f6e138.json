@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208071443-83f6e138",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T07:14:43.088Z",
+  "finished_at": "2026-12-08T07:19:47.812Z",
+  "wall_seconds": 305,
+  "paused_seconds": 0,
+  "measured_seconds": 305,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Parallel INT-011 native provider fences, managed host CAS, tenant UI lifecycle; local tests pass, actual live two-tenant acceptance open",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-parallel-tenant-release.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "173b0162e27310e0723cabad43942e3378da9605",
+  "finished_revision": "173b0162e27310e0723cabad43942e3378da9605",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

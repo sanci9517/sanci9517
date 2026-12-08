@@ -5,6 +5,7 @@ import { MANAGED_VERIFIED_EPOCH_MATCH,type ManagedRegistrationEpochPair } from "
  * dispatch here. Server-internal calls must already be site-authorized. */
 import type {Env} from "../types/env";
 import {isSiteId} from "./site-context";
+import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {compileDraft} from "./chatbot-workspace";
 import {chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
@@ -18,7 +19,7 @@ import type {ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot-loyalty-capability";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & Pick<Env,"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & Pick<Env,"SITE_HOST_BINDINGS"|"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -155,17 +156,17 @@ export async function readManagedCommandActivation(db:DB,siteId:string,now=Date.
 // caller-selected actor or another session for the same user. A logout,
 // expiry, role change or site/member revocation racing provider reconciliation
 // must prevent the resulting CAS, including on the first site.
-export type ManagedCommandActor=Readonly<{userId:string;sessionHash:string}>;
-function adminFence(siteId:string,actor:ManagedCommandActor|undefined,now:number){
- return actor===undefined?{sql:"1",values:[]}:{sql:`EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id AND s.status='active'
- JOIN users u ON u.id=m.user_id AND u.is_active=1 JOIN sessions sess ON sess.user_id=u.id
- WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND sess.token_hash=? AND sess.expires_at>?)`,
- values:[siteId,actor.userId,actor.sessionHash,new Date(now).toISOString()]};
+export type ManagedCommandActor=ManagedLifecycleActor;
+function adminFence(env:ManagedCommandEnv,siteId:string,actor:ManagedCommandActor|undefined,now:number){
+ // Internal fixture/compatibility callers without an HTTP actor are
+ // accepted only when membership enforcement is off; the route always
+ // supplies an actor and the same fence also checks the verified domain.
+ return actor===undefined?{sql:"1",values:[]}:managedLifecycleRequestFence(env,siteId,actor,now);
 }
 async function adminStillAllowed(env:ManagedCommandEnv,siteId:string,actor:ManagedCommandActor|undefined,now:number):Promise<boolean>{
  if(actor===undefined)return env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled";
  if(!actor||typeof actor.userId!=="string"||!actor.userId||typeof actor.sessionHash!=="string"||!actor.sessionHash)return false;
- const authorization=adminFence(siteId,actor,now);
+ const authorization=adminFence(env,siteId,actor,now);
  return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+authorization.sql).bind(...authorization.values).first();
 }
 async function siteActive(db:DB,siteId:string):Promise<boolean>{
@@ -257,7 +258,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   if(!latest.record||!sameRegistration(r,latest.record))return status("connection_changed",d,previous);
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
   if(!managedTenantRuntimeAllowed(env,siteId)||managedCommandRuntimeAvailability(env)!=="ready"||!managedCommandBindingMatches(env,r))return status("connection_changed",d,previous);
-  const authorization=adminFence(siteId,actor,at),newVersion=expectedActivationVersion+1;
+  const authorization=adminFence(env,siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
    AND ${authorization.sql}
@@ -298,7 +299,7 @@ export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,e
     ?Object.freeze({...read,code:"paused",status:"paused",active:false,paused:true})
     :status("revision_conflict",d,await rawRead(env.DB,siteId));
   }
-  const authorization=adminFence(siteId,actor,actualNow());
+  const authorization=adminFence(env,siteId,actor,actualNow());
   const changed=await env.DB.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=? AND activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active') AND "+authorization.sql)
    .bind(now,siteId,expectedActivationVersion,a.updatedAtMs,siteId,...authorization.values).run();
   if(changed.meta.changes!==1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");

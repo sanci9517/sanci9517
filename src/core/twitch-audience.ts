@@ -65,7 +65,7 @@ async function boundedBody(response: Response): Promise<Record<string, unknown>>
   } catch { try { await reader.cancel(); } catch {} throw malformed(); }
   finally { reader.releaseLock(); }
 }
-export async function readTwitchAudience(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchAudienceKind; userId?: string; userIds?: string[]; cursor?: string }, fetchImpl = globalThis.fetch): Promise<TwitchAudiencePage> {
+export async function readTwitchAudience(input: { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; kind: TwitchAudienceKind; userId?: string; userIds?: string[]; cursor?: string }, fetchImpl = globalThis.fetch): Promise<TwitchAudiencePage> {
   if(input.userIds!==undefined&&(!Array.isArray(input.userIds)||input.userIds.some(value=>!id(value))||input.userId!==undefined))throw invalid();
   const request = normalizeTwitchAudienceQuery({kind:input.kind,query:input.userIds?.join(",")??input.userId,cursor:input.cursor});
   if (!request || !id(input.broadcasterId) || !text(input.clientId,512) || typeof input.accessToken !== "string" || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken)) throw invalid();
@@ -78,6 +78,7 @@ export async function readTwitchAudience(input: { clientId: string; accessToken:
     url.searchParams.set("first", String(PAGE_SIZE));
     if (request.cursor) url.searchParams.set("after", request.cursor);
   }
+  await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetchImpl(url, {method:"GET",headers:{"Client-Id":input.clientId,Authorization:"Bearer "+input.accessToken},redirect:"manual",signal:AbortSignal.timeout(6000)});

@@ -601,6 +601,7 @@ test("two tenant native chat writes use exact active actor, channel and credenti
  const post=(body,over={})=>f.route("chat-actions",{method:"POST",body,...over});
  const peer={siteId:"site-other",user:"outsider",spoofSite:SITE};
  await expectStatus(await post(b),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
+ await expectStatus(await post(deletion,peer),400,"TWITCH_EXTRA_INVALID_REQUEST");
  await expectStatus(await post(a,peer),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
  await expectStatus(await post(b,{...peer,user:"admin"}),403,"SITE_ACCESS_DENIED");
  await expectStatus(await post(a,{secFetchSite:"same-site"}),403,"CSRF_ORIGIN_INVALID");
@@ -802,4 +803,85 @@ test("advanced media and app diagnostics are own-channel, own-host and per-hop g
     mode="normal";activeChannel=BROADCASTER;
     await expectStatus(await query("FirstClip"),200);
   }finally{globalThis.fetch=oldFetch;}
+});
+
+test("all native extra readers recheck exact tenant authority at the final provider read boundary",async t=>{
+ const f=await fixture(t),peerSite="site-other",peerOrigin="https://other.example.test",peerId="98765",peerAccess="peer-extra-read-token";
+ const scopes=["moderator:read:chat_messages","moderation:read","user:read:moderated_channels","channel:read:editors","user:read:emotes","channel:read:guest_star","moderator:read:followers","analytics:read:games"];
+ f.connect(scopes);
+ const second=await encryptTwitchToken(ENCRYPTION,peerAccess);
+ f.db.prepare(`INSERT INTO site_twitch_connections SELECT 'peer-native-extra-read','site-other','outsider','98765','other_login',?,?,refresh_token_ciphertext,refresh_token_iv,
+   scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until FROM site_twitch_connections WHERE site_id=?`).run(second.ciphertext,second.iv,SITE);
+ f.db.exec(`ALTER TABLE sites ADD COLUMN name TEXT DEFAULT 'Fixture creator';
+   CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+   INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-12-01T00:00:00Z'),('other.example.test','site-other','verified','2026-12-01T00:00:00Z');`);
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"creator.test":SITE,"other.example.test":peerSite})});
+ const firstToken=generateTenantSessionToken(),peerToken=generateTenantSessionToken();
+ for(const [token,site,origin,user] of [[firstToken,SITE,ORIGIN,"admin"],[peerToken,peerSite,peerOrigin,"outsider"]]){
+   f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashTenantSessionToken(token,site,new Request(origin)),user,"2999-01-01T00:00:00Z");
+ }
+ const first={sessionToken:firstToken},peer={siteId:peerSite,user:"outsider",requestOrigin:peerOrigin,origin:peerOrigin,sessionToken:peerToken,spoofSite:SITE};
+ const reads=[
+  ["chat-actions",{query:"?kind=pinned"},"/helix/chat/pins","broadcaster_id"],
+  ["chat-actions",{query:"?kind=shared-session"},"/helix/shared_chat/session","broadcaster_id"],
+  ["moderation-extra",{query:"?kind=moderated-channels"},"/helix/moderation/channels","user_id"],
+  ["moderation-extra",{method:"POST",body:{action:"check-automod",message:"private simulation"}},"/helix/moderation/enforcements/status","broadcaster_id"],
+  ["discovery",{query:"?kind=channel-editors"},"/helix/channels/editors","broadcaster_id"],
+  ["discovery",{query:"?kind=live-directory"},"/helix/streams"],
+  ["discovery",{query:"?kind=chat-catalog&resource=user-emotes"},"/helix/chat/emotes/user","user_id"],
+  ["discovery",{query:"?kind=public-catalog&resource=channels"},"/helix/channels","broadcaster_id"],
+  ["discovery",{query:"?kind=public-media&resource=clips&targetKind=ids&ids=CollisionClip"},"/helix/clips"],
+  ["guest-star",{query:"?kind=get-session"},"/helix/guest_star/session","broadcaster_id"],
+  ["channel-policy",{query:"?kind=settings"},"/helix/channels","broadcaster_id"],
+  ["audience",{query:"?kind=followers"},"/helix/channels/followers","broadcaster_id"],
+  ["developer-analytics",{query:"?kind=games"},"/helix/analytics/games"],
+  ["content-library",{query:"?kind=videos"},"/helix/videos","user_id"]
+ ];
+ // A controlled provider rejection proves the valid peer operation actually
+ // reaches the provider with the independently derived actor credentials.
+ f.setRespond(()=>new Response(null,{status:400}));
+ for(const [action,options,path,actorParam] of reads){
+   const before=f.calls.length;
+   await expectStatus(await f.route(action,{...options,...peer,sessionToken:firstToken}),401);
+   f.setAccess(peerAccess);
+   // The route-level snapshot is already captured and checked. Revoke at
+   // the adapter's own admission; no private data can cross to the provider.
+   f.onEpoch(()=>f.db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other' AND user_id='outsider'"),3);
+   await expectStatus(await f.route(action,{...options,...peer}),403,"SITE_ACCESS_DENIED");
+   assert.equal(f.calls.length,before,action+" must stop before Helix traffic after late role loss");
+   f.db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-other' AND user_id='outsider'");
+   await expectStatus(await f.route(action,{...options,...peer}),400,"TWITCH_EXTRA_PROVIDER_REJECTED");
+   assert.equal(f.calls.at(-1).url.pathname,path);
+   if(actorParam)assert.equal(f.calls.at(-1).url.searchParams.get(actorParam),peerId);
+   f.setAccess(ACCESS);
+   await expectStatus(await f.route(action,{...options,...first}),400,"TWITCH_EXTRA_PROVIDER_REJECTED");
+   assert.equal(f.calls.at(-1).url.pathname,path);
+   if(actorParam)assert.equal(f.calls.at(-1).url.searchParams.get(actorParam),BROADCASTER);
+   assert.equal(f.calls.length,before+2);
+ }
+ assert.equal(f.audit().length,0,"read-only provider simulations and actual GETs never create mutation audits");
+});
+
+test("provider errors cannot bypass a post-effect grant fence or disclose stale account observations",async t=>{
+ const f=await fixture(t);f.connect(["moderator:manage:chat_messages"]);
+ const revoke=()=>f.db.exec("UPDATE site_memberships SET role='viewer' WHERE user_id='admin' AND site_id='site-default'");
+ const restore=()=>f.db.exec("UPDATE site_memberships SET role='admin' WHERE user_id='admin' AND site_id='site-default'");
+ const write=()=>f.route("chat-actions",{method:"POST",body:{...deletion,expectedBroadcasterId:BROADCASTER}});
+ const read=()=>f.route("chat-actions",{query:"?kind=pinned"});
+ for(const providerStatus of [400,401,403,429,500]){
+   f.setRespond(()=>{revoke();return new Response("private provider observation",{status:providerStatus});});
+   const uncertain=await expectStatus(await write(),502,"TWITCH_EXTRA_RESULT_UNCONFIRMED");
+   assert.doesNotMatch(JSON.stringify(uncertain),/private provider observation/);
+   restore();
+   const denied=await expectStatus(await read(),403,"SITE_ACCESS_DENIED");
+   assert.doesNotMatch(JSON.stringify(denied),/private provider observation/);
+   restore();
+ }
+ assert.equal(f.calls.length,10,"no failed observation or write is automatically retried");
+ assert.equal(f.audit().length,5);
+ // Exact provider error classification is still available while the
+ // originating actor and credential epoch remain valid.
+ f.setRespond(()=>new Response(null,{status:429}));
+ await expectStatus(await write(),429,"TWITCH_EXTRA_RATE_LIMITED");
+ await expectStatus(await read(),429,"TWITCH_EXTRA_RATE_LIMITED");
 });

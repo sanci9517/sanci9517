@@ -36,7 +36,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
      assert.equal(method,'POST');assert.equal(url.search,'');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{userId:'12345'});
      return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false}}});
     }
-    if(action==='simulate')return route.fulfill({status:200,json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message:state.draft.commands.at(-1).template}}}}});
+    if(action==='simulate'){const message=state.draft.commands.at(-1).template;if(state.holdSimulation)await state.holdSimulation;return route.fulfill({status:200,json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message}}}}});}
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
@@ -144,6 +144,26 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#draft').inputValue(),'');assert.equal(await pageA.locator('#tenant-loyalty-apply').isDisabled(),true);
  assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-faq-yes-message').inputValue(),'');assert.equal(await pageA.locator('#tenant-faq-kind').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-allow-users').inputValue(),'');assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+ // Simulate the BFCache lifecycle while a private result is still in flight.
+ // Leaving the old session must hide/clear its entire workspace, not just points.
+ let releaseSimulation;b.holdSimulation=new Promise(resolve=>{releaseSimulation=resolve;});
+ const pending=pageB.waitForRequest(r=>r.url().endsWith('/simulate'));
+ await pageB.locator('#tenant-simulate').click();await pending;
+ await pageB.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+ assert.equal(await pageB.locator('#main').isVisible(),false);
+ assert.equal(await pageB.locator('#main').evaluate(el=>el.inert),true);
+ assert.equal(await pageB.locator('#draft').inputValue(),'');assert.equal(await pageB.locator('#tenant-command-list').textContent(),'');
+ const returned=pageB.waitForResponse(r=>r.url().endsWith('/simulate'));releaseSimulation();await returned;
+ await pageB.waitForFunction(()=>document.getElementById('status').textContent.includes('újra ellenőrizni'));
+ assert.doesNotMatch(await pageB.locator('#tenant-sim-result').textContent(),/Bob private/);
+ // A different authorized session can own the same host after navigation.
+ b.draft=draft('New session private');b.revision=2;
+ const reload=pageB.waitForNavigation();await pageB.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))).catch(()=>{});await reload;
+ await pageB.waitForFunction(()=>!document.getElementById('save').disabled);
+ assert.equal(await pageB.locator('#main').isVisible(),true);
+ assert.match(await pageB.locator('#tenant-command-list').textContent(),/New session private/);
+ assert.doesNotMatch(await pageB.locator('#main').textContent(),/Bob private|Alice private/);
+ assert.deepEqual(errors,[]);
 });
 
 // A deterministic DOM-event contract test, independent of Playwright's browser
@@ -177,21 +197,21 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
   for(const match of html.matchAll(/<form\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gu)){
    const form=$(match[1]),ids=[...match[2].matchAll(/\bid="([^"]+)"/gu)].map(x=>x[1]);form.reset=()=>{for(const id of ids){const n=$(id);if(['input','textarea','select'].includes(n.tag))n.value=n.defaultValue;}};
   }
-  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[]};let nextId=0;
+  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[],reloads:0};const lifecycle=new Map();let nextId=0;
   const fetch=async(path,options)=>{
    assert.match(path,/^\/api\/admin\/chatbot\/(status|save)$/u);assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');state.calls.push(path.split('/').at(-1));
    const response=(status,j)=>({status,ok:status===200,json:async()=>structuredClone(j)});
    if(state.revoked)return response(403,{ok:false,error:{code:'SITE_ACCESS_DENIED'}});
-   if(path.endsWith('/status'))return response(200,{ok:true,data:{draftRevision:state.revision,draft:state.draft,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}});
+   if(path.endsWith('/status')){const captured=structuredClone(state.draft);if(state.holdStatus)await state.holdStatus;return response(200,{ok:true,data:{draftRevision:state.revision,draft:captured,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}});}
    const body=JSON.parse(options.body);assert.deepEqual(Object.keys(body),['revision','draft']);if(body.revision!==state.revision)return response(409,{ok:false,error:{code:'REVISION_CONFLICT'}});
    const compiled=compileDraft(body.draft,syntheticIdentity(siteId),state.revision+1);assert.equal(compiled.ok,true,JSON.stringify(compiled));state.draft=compiled.draft;state.revision++;return response(200,{ok:true,data:{revision:state.revision,draft:state.draft}});
   };
-  runInNewContext(source,{document:{getElementById:$,createElement:tag=>new Node(tag),querySelectorAll:()=>[],dispatchEvent(){}},window:{confirm:()=>true,addEventListener(){}},location:{origin:'https://'+siteId+'.test',href:'https://'+siteId+'.test/admin/chatbot',replace(){},assign(){}},history:{replaceState(){}},CustomEvent:class{},URL,fetch,crypto:{randomUUID:()=>`12345678-1234-4123-a123-${String(++nextId).padStart(12,'0')}`},navigator:{},console});
+  runInNewContext(source,{document:{getElementById:$,createElement:tag=>new Node(tag),querySelectorAll:()=>[],dispatchEvent(){}},window:{confirm:()=>true,addEventListener:(type,fn)=>lifecycle.set(type,fn)},location:{origin:'https://'+siteId+'.test',href:'https://'+siteId+'.test/admin/chatbot',replace(){},assign(){},reload(){state.reloads++;}},history:{replaceState(){}},CustomEvent:class{},URL,fetch,crypto:{randomUUID:()=>`12345678-1234-4123-a123-${String(++nextId).padStart(12,'0')}`},navigator:{},console});
   const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
   const read=()=>JSON.parse($('draft').value);
   const card=i=>$('tenant-faq-list').children[i];
   const edit=async i=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk(card(i)).find(n=>n.tag==='button'&&n.textContent==='Szerkesztés');assert.ok(b);await b.fire('click');};
-  return {state,$,set,read,card,edit,submit:()=> $('tenant-faq-form').fire('submit')};
+  return {state,$,set,read,card,edit,lifecycle,submit:()=> $('tenant-faq-form').fire('submit')};
  }
  const a=fixture('site-a'),b=fixture('site-b');await new Promise(setImmediate);assert.equal(a.$('save').disabled,false);assert.equal(b.$('save').disabled,false);
  const advancedA=structuredClone(a.state.draft.flows[0]),advancedB=structuredClone(b.state.draft.flows[0]);
@@ -219,4 +239,12 @@ test('tenant beginner graph DOM contract uses verified compiler shape, isolated 
  await a.edit(1);await a.set('tenant-faq-yes-message','A stale local edit');await a.submit();const stale=a.$('draft').value;const remote=structuredClone(a.state.draft);a.state.revision=3;await a.$('save').fire('click');assert.equal(a.$('draft').value,stale);assert.deepEqual(a.state.draft,remote);assert.match(a.$('status').textContent,/időközben változott/);
  a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
  assert.deepEqual(a.state.calls,['status','save','save','status']);assert.deepEqual(b.state.calls,['status','save']);
+ // Discard an in-flight status response after navigation, even when it
+ // contained a successfully authenticated prior-session draft. No retry.
+ let release;b.state.holdStatus=new Promise(resolve=>{release=resolve;});const pending=b.$('reload').fire('click');
+ assert.equal(b.state.calls.at(-1),'status');b.lifecycle.get('pagehide')({persisted:true});
+ assert.equal(b.$('main').hidden,true);assert.equal(b.$('main').inert,true);assert.equal(b.$('draft').value,'');
+ release();await pending;assert.equal(b.$('draft').value,'');assert.equal(b.$('tenant-command-list').textContent,'');assert.equal(b.$('save').disabled,true);
+ b.lifecycle.get('pageshow')({persisted:true});assert.equal(b.state.reloads,1);assert.equal(b.$('main').hidden,true);
+ assert.deepEqual(b.state.calls,['status','save','status']);
 });

@@ -137,7 +137,14 @@ export async function fencedTwitchRead(
    const result=await invoke(async()=>{const failure=await fence.check();if(failure)throw new ExtraWriteDenied(failure);});
    const after=await fence.check();if(after)return after;
    return ok(result);
- }catch(cause){if(cause instanceof ExtraWriteDenied)return cause.response;throw cause;}
+ }catch(cause){
+   if(cause instanceof ExtraWriteDenied)return cause.response;
+   // Failed provider reads (including invalid/malformed responses) are still
+   // observations of the old account. Do not expose their classifications
+   // after authorization or the validated credential epoch has moved.
+   const after=await fence.check();if(after)return after;
+   throw cause;
+ }
 }
 
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
@@ -331,6 +338,10 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       }
     }
   } else return error('INTEGRATION_ACTION_NOT_FOUND', 404);
+  // Match the native management write contract: secondary tenants must
+  // confirm the source account they actually saw. Never send a stale page's
+  // mutation to a newly attached channel just because the current site owns it.
+  if(intent&&access.siteId!==DEFAULT_SITE_ID&&expectedBroadcasterId===undefined)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
   try {
     const {siteId,user} = access;
     const owned = await getOwnedTwitchConnection(env,siteId,user.id);
@@ -362,7 +373,20 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       effectStarted=true;
     };
     const beforeProviderRead=async()=>{const failure=await fence.check();if(failure)throw new ExtraWriteDenied(failure);};
-    const result=await invoke({...context,beforeProviderRead,beforeProviderWrite});
+    let result:unknown;
+    try{result=await invoke({...context,beforeProviderRead,beforeProviderWrite});}
+    catch(cause){
+      // A provider helper can throw after dispatch (including rejection or
+      // malformed response). If authority moved during the call, never
+      // return an old account's outcome or imply that a repeat is safe.
+      if(effectStarted){
+        try{if(await fence.check())return error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502);}
+        catch{return error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502);}
+      }else if(!(cause instanceof ExtraWriteDenied)){
+        const after=await fence.check();if(after)return after;
+      }
+      throw cause;
+    }
     // A provider effect may already have occurred. A changed actor/grant
     // must not receive the old result or be told it is safe to repeat.
     try{if(!effectStarted||await fence.check())return error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502);}

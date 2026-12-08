@@ -11,7 +11,7 @@ const PERIODS=["all","day","week","month"] as const;
 const SORTS=["time","views","trending"] as const;
 type VideoType=typeof TYPES[number];
 type Query={kind:"videos"|"clips";id?:string;cursor?:string;type?:VideoType;period?:typeof PERIODS[number];sort?:typeof SORTS[number];featured?:boolean;start?:string;end?:string};
-type Context={clientId:string;accessToken:string;broadcasterId:string};
+type Context={clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>};
 const invalid=()=>new Error("TWITCH_CONTENT_LIBRARY_INVALID_REQUEST"),malformed=()=>new Error("TWITCH_CONTENT_LIBRARY_INVALID_RESPONSE");
 const PAGE=20,MAX_BODY=524288;
 function record(v:unknown):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))throw malformed();return v as Record<string,unknown>;}
@@ -69,6 +69,7 @@ export async function readTwitchContentLibrary(input:Context&Query,fetchImpl=glo
      if(q.start&&q.end){url.searchParams.set("started_at",q.start+"T00:00:00Z");const next=new Date(Date.parse(q.end)+86400000).toISOString();url.searchParams.set("ended_at",next);}
    }
  }
+ await input.beforeProviderRead?.();
  let response:Response;try{response=await fetchImpl(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:"Bearer "+input.accessToken},redirect:"manual",signal:AbortSignal.timeout(6000)});}catch(e){throw Error(e instanceof Error&&["TimeoutError","AbortError"].includes(e.name)?"TWITCH_CONTENT_LIBRARY_TIMEOUT":"TWITCH_CONTENT_LIBRARY_UNAVAILABLE");}
  if(response.status!==200){const code=({400:"PROVIDER_REJECTED",401:"AUTHORIZATION_FAILED",403:"FORBIDDEN",404:"NOT_FOUND",429:"RATE_LIMITED"} as Record<number,string>)[response.status]||"UNAVAILABLE";throw Error("TWITCH_CONTENT_LIBRARY_"+code);}
  const body=await boundedBody(response);if(!Array.isArray(body.data)||body.data.length>(q.id?1:PAGE))throw malformed();
@@ -148,6 +149,7 @@ export async function readTwitchPublicMedia(input:Context&{filters:Record<string
       if(filters.start&&filters.end){url.searchParams.set("started_at",filters.start+"T00:00:00Z");url.searchParams.set("ended_at",new Date(Date.parse(filters.end)+86400000).toISOString());}
     }
   }
+  await input.beforeProviderRead?.();
   let response:Response;
   try{response=await fetchImpl(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:"Bearer "+input.accessToken},redirect:"manual",signal:AbortSignal.timeout(6000)});}
   catch(cause){throw Error(cause instanceof Error&&["TimeoutError","AbortError"].includes(cause.name)?"TWITCH_CONTENT_LIBRARY_TIMEOUT":"TWITCH_CONTENT_LIBRARY_UNAVAILABLE");}

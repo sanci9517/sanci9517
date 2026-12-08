@@ -7,7 +7,7 @@ const SESSION_ID = /^[a-zA-Z0-9_-]{1,128}$/u;
 export const TWITCH_GUEST_STAR_READ_SCOPE = "channel:read:guest_star";
 export const TWITCH_GUEST_STAR_MANAGE_SCOPE = "channel:manage:guest_star";
 
-type GuestStarContext = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
+type GuestStarContext = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
 type GroupLayout = "TILED" | "SCREENSHARE";
 type SettingsUpdate = {
   isModeratorSendLiveEnabled?: boolean;
@@ -172,7 +172,8 @@ async function request(
   if (includeModerator) url.searchParams.set("moderator_id", input.broadcasterId);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   const mutation = method !== "GET";
-  if(mutation&&input.beforeProviderWrite)await input.beforeProviderWrite();
+  if(mutation)await input.beforeProviderWrite?.();
+  else await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetch(url, {

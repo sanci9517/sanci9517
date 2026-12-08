@@ -5,6 +5,7 @@
   const $=id=>document.getElementById(id);
   const status=$('status'),editor=$('draft'),indicator=$('draft-indicator');
   const maxRevision=2147483647;
+  let workspaceSuspended=false;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null;
   const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
   const format=value=>JSON.stringify(value,null,2);
@@ -17,9 +18,12 @@
     return issues.length?'Ellenőrizd a piszkozatot: '+issues.join(', '):['REVISION_CONFLICT','CHATBOT_MANAGED_REVISION_CONFLICT'].includes(value?.error?.code)?'A piszkozat vagy a jogosultság időközben változott. Újratöltés előtt másold ki a helyi változtatásokat.':['SITE_ACCESS_DENIED','CHATBOT_MANAGED_HISTORY_DENIED'].includes(value?.error?.code)?'A munkaterület jogosultsága megváltozott.':value?.error?.code==='CHATBOT_MANAGED_RESTORE_INCOMPATIBLE'?'A tárolt parancsok nem illeszkednek a jelenlegi piszkozat többi beállításához. Azok változatlanok.':value?.error?.code==='CHATBOT_MANAGED_SNAPSHOT_INVALID'?'A tárolt parancskiadás nem ellenőrizhető.':'A művelet nem érhető el.';
   };
   async function api(action,body){
+    if(workspaceSuspended)throw Error('A munkaterületet újra ellenőrizni kell.');
     const r=await fetch('/api/admin/chatbot/'+action,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+    if(workspaceSuspended)throw Error('A munkaterületet újra ellenőrizni kell.');
     if(r.status===401){invalidateWorkspace();location.replace('/admin/login');throw Error('A munkamenet lejárt.');}
     const j=await r.json().catch(()=>null);
+    if(workspaceSuspended)throw Error('A munkaterületet újra ellenőrizni kell.');
     if(!r.ok||j?.ok!==true){if(r.status===403&&['SITE_ACCESS_DENIED','FORBIDDEN','SITE_FEATURE_UNAVAILABLE','UNAUTHORIZED'].includes(j?.error?.code))invalidateWorkspace();throw Error(responseErrors(j));}
     return j.data;
   }
@@ -443,8 +447,16 @@
     catch(e){clearPoints('A pontnapló nem érhető el. Ellenőrizd a jogosultságot és próbáld később újra.');}
     finally{busy=false;sync();}
   });
-  // No selected viewer or result should survive navigation/back-forward cache.
-  window.addEventListener('pagehide',()=>clearPoints(pointsPrompt,true));
+  // A cached document can outlive the session/account that rendered it. Hide
+  // the entire private workspace (including auxiliary runtime/health panels)
+  // and discard the draft before navigation. Never apply a late API response
+  // to a suspended document or replay a write after returning.
+  window.addEventListener('pagehide',()=>{
+    workspaceSuspended=true;const main=$('main');main.hidden=true;main.inert=true;invalidateWorkspace();
+  });
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted){workspaceSuspended=true;$('main').hidden=true;$('main').inert=true;location.reload();}
+  });
   $('tenant-compare-commands').addEventListener('click',async()=>{
     if(!loaded||busy)return;clearHistory('Összehasonlítás lekérése…');busy=true;sync();
     try{showComparison(await api('managed-config-diff'));}catch(e){clearHistory(e.message);notice(e.message,true);}finally{busy=false;sync();}

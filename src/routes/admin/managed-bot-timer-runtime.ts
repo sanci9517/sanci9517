@@ -34,7 +34,7 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
   const actor=await requireSiteAdminAccess(request,env,siteId);
   if(actor instanceof Response)return reject(actor.status);
   if(request.method==="GET"){
-   const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+   const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject(403);
    const result=await readManagedTimerStatus(env,siteId);
    if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
    return Response.json(result,{headers});
@@ -44,8 +44,8 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
-  const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
-  const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?proof:undefined;
+  const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject(403);
+  const authorization=proof;
   const now=Date.now();
   const result=await (action.action==="activate"
    ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion,now,authorization)

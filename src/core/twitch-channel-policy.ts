@@ -27,7 +27,7 @@ export type TwitchChannelPolicyAction =
   | { action: "set-delay"; delaySeconds: number }
   | { action: "set-label"; labelId: TwitchMutableClassificationLabel; enabled: boolean }
   | { action: "set-branded-content"; enabled: boolean };
-type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
+type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
 
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -76,7 +76,8 @@ async function request(input: Context, writeBody?: Record<string, unknown>): Pro
       typeof input.accessToken !== "string" || !AUTH_VALUE.test(input.accessToken)) invalidRequest();
   const url = new URL(HELIX_CHANNELS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  if(writeBody&&input.beforeProviderWrite)await input.beforeProviderWrite();
+  if(writeBody)await input.beforeProviderWrite?.();
+  else await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetch(url, {

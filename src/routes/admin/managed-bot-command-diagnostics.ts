@@ -16,7 +16,7 @@ export async function managedBotCommandDiagnosticsRoute(request:Request,env:Env,
   const actor=await requireSiteAdminAccess(request,env,siteId);
   if(actor instanceof Response)return reject(actor.status);
   if(request.method!=="GET")return reject(405);
-  const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+  const proof=await managedLifecycleActor(request,env,siteId,actor.id,true);if(!proof)return reject(403);
   const result=await readManagedCommandDiagnostics(env,siteId);
   if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
   return Response.json(result,{status:result.code==="storage_unavailable"?503:result.code==="invalid"?400:200,headers});

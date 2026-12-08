@@ -3,6 +3,7 @@
  * site-authorized server-internal operations. */
 import type {Env} from "../types/env";
 import {isSiteId} from "./site-context";
+import {managedLifecycleRequestFence,type ManagedLifecycleActor} from "./twitch-managed-bot-admin-authorization";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import type {ChatbotConfig} from "./chatbot-commands";
 import {compileDraft} from "./chatbot-workspace";
@@ -30,17 +31,17 @@ const COLS="site_id AS siteId,command_activation_version AS commandActivationVer
 // caller-selected actor or another session for the same user. A logout,
 // expiry, role change or site/member revocation racing provider reconciliation
 // must prevent the resulting CAS, including on the first site.
-export type ManagedTimerActor=Readonly<{userId:string;sessionHash:string}>;
-function adminFence(siteId:string,actor:ManagedTimerActor|undefined,now:number){
- return actor===undefined?{sql:"1",values:[]}:{sql:`EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id AND s.status='active'
- JOIN users u ON u.id=m.user_id AND u.is_active=1 JOIN sessions sess ON sess.user_id=u.id
- WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND sess.token_hash=? AND sess.expires_at>?)`,
- values:[siteId,actor.userId,actor.sessionHash,new Date(now).toISOString()]};
+export type ManagedTimerActor=ManagedLifecycleActor;
+function adminFence(env:TimerEnv,siteId:string,actor:ManagedTimerActor|undefined,now:number){
+ // Internal fixture/compatibility callers without an HTTP actor are
+ // accepted only when membership enforcement is off; the route always
+ // supplies an actor and the same fence also checks the verified domain.
+ return actor===undefined?{sql:"1",values:[]}:managedLifecycleRequestFence(env,siteId,actor,now);
 }
 async function adminStillAllowed(env:TimerEnv,siteId:string,actor:ManagedTimerActor|undefined,now:number):Promise<boolean>{
  if(actor===undefined)return env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled";
  if(!actor||typeof actor.userId!=="string"||!actor.userId||typeof actor.sessionHash!=="string"||!actor.sessionHash)return false;
- const authorization=adminFence(siteId,actor,now);
+ const authorization=adminFence(env,siteId,actor,now);
  return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+authorization.sql).bind(...authorization.values).first();
 }
 const activeSite=(db:DB,siteId:string)=>db.prepare("SELECT id FROM sites WHERE id=? AND status='active'").bind(siteId).first<{id:string}>();
@@ -126,7 +127,7 @@ export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedD
   if(reconciled.code!=="provider_enabled")return status(reconciled.code,d,t,a.activationVersion);
   const at=actualNow(),f=managedCommandActivationFence(a,at);
   if(!clock(at)||!managedTenantRuntimeAllowed(env,siteId)||gate(env)!=="ready"||!matchesEnv(env,a))return status("connection_changed",d,t,a.activationVersion);
-  const authorization=adminFence(siteId,actor,at);
+  const authorization=adminFence(env,siteId,actor,at);
   const result=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_timer_activations(site_id,command_activation_version,timer_activation_version,draft_revision,attempt_id,channel_user_id,timers_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,0,?,? WHERE ${f.sql} AND ${authorization.sql}
    AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)
@@ -156,7 +157,7 @@ export async function pauseManagedTimers(env:TimerEnv,siteId:string,expectedTime
    if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
    return read.paused&&read.timerActivationVersion===expectedTimerActivationVersion?freeze({...read,code:"paused",status:"paused",active:false,paused:true}):status("revision_conflict",d,await rawRead(env.DB,siteId));
   }
-  const authorization=adminFence(siteId,actor,actualNow());
+  const authorization=adminFence(env,siteId,actor,actualNow());
   const result=await env.DB.prepare(`UPDATE twitch_managed_chatbot_timer_activations SET paused=1,timer_activation_version=timer_activation_version+1,updated_at_ms=? WHERE site_id=? AND timer_activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_timer_activations.site_id AND status='active') AND ${authorization.sql}`).bind(now,siteId,expectedTimerActivationVersion,t.updatedAtMs,...authorization.values).run();
   if(result.meta.changes<1)return await adminStillAllowed(env,siteId,actor,actualNow())?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
   const read=await readManagedTimerStatus(env,siteId,now);

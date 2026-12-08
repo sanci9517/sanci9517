@@ -33,8 +33,8 @@ async function setup({correlation=true,activation=true}={}){
     CREATE TABLE chatbot_configs(site_id TEXT PRIMARY KEY,draft_revision INTEGER NOT NULL,draft_json TEXT NOT NULL,active_revision INTEGER,active_json TEXT,paused INTEGER NOT NULL DEFAULT 1,updated_at INTEGER NOT NULL);`);
   const reads=[],writes=[];
   const DB={prepare(sql){
-    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
-    return {...query([]),bind:(...args)=>query(args)};
+    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>{reads.push(sql);return {success:true,results:stmt.all(...args)};},run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
+    return {...query([]),bind:(...args)=>{assert.ok(args.length<=100,"D1 bound parameter limit: "+args.length);return query(args);}};
   }};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"test_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
@@ -478,6 +478,8 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
 });
 
 import {managedBotCommandRuntimeRoute,MANAGED_COMMAND_RUNTIME_ADMIN_PATH} from "../src/routes/admin/managed-bot-command-runtime.ts";
+import {managedBotTimerRuntimeRoute,MANAGED_TIMER_RUNTIME_ADMIN_PATH} from "../src/routes/admin/managed-bot-timer-runtime.ts";
+import {readManagedTimerStatus} from "../src/core/twitch-managed-bot-timer-store.ts";
 import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from "../src/core/auth/session.ts";
 test("managed command HTTP CAS rechecks the exact host-bound session across grant checks and the final write",async t=>{
  const secondSub=status=>subscription(status,{id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}});
@@ -489,10 +491,14 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
    return Response.json({data:[id==="sub-2"?secondSub("enabled"):subscription("enabled")]});
   }
  });fixture=f;
- Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"first.example.test":SITE,"second.example.test":"other"})});
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"first.example.test":SITE,"second.example.test":"other"}),
+  TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY:"enabled"});
+ f.sqlite.exec(migration("0059_twitch_managed_chatbot_timers"));
+ const timer=value=>({id:"same-timer",enabled:true,revision:1,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"same-item",kind:"text",value,weight:1}]}});
+ draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[timer("First private timer")]});
  const cipher=await encryptTwitchToken(f.env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
  f.sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-b","other","101","connected",'["channel:bot"]',cipher.ciphertext,cipher.iv,"refresh","iv","2030-01-01T02:00:00.000Z",null,null,null);
- draft(f.sqlite,{...emptyDraft,commands:[command({template:"Only second tenant"})]},1,"other");
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"Only second tenant"})],timers:[timer("Second private timer")]},1,"other");
  assert.equal((await startManagedBotRegistration(f.env,"other",now)).phase,"pending_verification");
  const otherRegistration=(await readCurrentManagedRegistration(f.env.DB,"other")).record;
  assert.equal((await signAndPersist(f.env,otherRegistration,now+2000,secondSub("webhook_callback_verification_pending"))).ok,true);
@@ -523,7 +529,20 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
  response=await request(secondOrigin,"other",secondToken,activation);
  assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations WHERE site_id='other'").get().n,0);
+ at+=1000;changeSession=db=>db.exec("UPDATE site_domains SET status='revoked' WHERE hostname='second.example.test'");
+ response=await request(secondOrigin,"other",alternateToken,activation);
+ assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations WHERE site_id='other'").get().n,0);
+ f.sqlite.exec("UPDATE site_domains SET status='verified' WHERE hostname='second.example.test'");
  changeSession=null;at+=1000;
+ const activationDB=f.env.DB;
+ f.env.DB={prepare(sql){const stmt=activationDB.prepare(sql);if(!sql.startsWith("INSERT INTO twitch_managed_chatbot_command_activations("))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{f.sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='second.example.test'");return bound.run();}};}};
+ }};
+ response=await request(secondOrigin,"other",alternateToken,activation);
+ assert.equal(response.status,403);assert.equal((await response.json()).code,"authorization_changed");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations WHERE site_id='other'").get().n,0);
+ f.env.DB=activationDB;f.sqlite.exec("UPDATE site_domains SET status='verified' WHERE hostname='second.example.test'");
  response=await request(secondOrigin,"other",alternateToken,activation);assert.equal(response.status,200,await response.clone().text());
  assert.equal((await response.json()).activationVersion,1);
  // Race specifically at the pause mutation after the route and core checks.
@@ -559,6 +578,52 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
  response=await get(secondToken,secondOrigin,"other");assert.equal(response.status,403);assert.equal(await response.text(),"");f.env.DB=rawDB;
  f.sqlite.exec("UPDATE site_memberships SET role='admin' WHERE site_id='other'");
  assert.equal((await get(firstToken,firstOrigin,SITE)).status,200);
+ // Revoke the verified host after private activation reads. The still
+ // valid site-bound session must not disclose its site's metadata.
+ const revokeDomain=()=>f.sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='second.example.test'");
+ const restoreDomain=()=>f.sqlite.exec("UPDATE site_domains SET status='verified' WHERE hostname='second.example.test'");
+ hookRead(revokeDomain);
+ response=await get(secondToken,secondOrigin,"other");
+ assert.equal(response.status,403);assert.equal(await response.text(),"");f.env.DB=rawDB;
+ assert.equal((await get(firstToken,firstOrigin,SITE)).status,200);restoreDomain();
+ // Revoke the domain precisely at the pause statement; the authenticated
+ // membership and independent session are unchanged. The CAS must be inert.
+ f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{revokeDomain();return bound.run();}};}};
+ }};
+ response=await request(secondOrigin,"other",secondToken,{confirm:true,action:"pause",expectedActivationVersion:1});
+ assert.equal(response.status,403);assert.deepEqual((await response.json()).code,"authorization_changed");f.env.DB=rawDB;restoreDomain();
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at)).active,true);
+ assert.equal((await readManagedCommandActivationStatus(f.env,"other",at)).active,true);
+ // Timers use the same host-aware fence, but independent versioned CAS.
+ const timerCall=(origin,siteId,token,body)=>managedBotTimerRuntimeRoute(new Request(origin+MANAGED_TIMER_RUNTIME_ADMIN_PATH,{method:body?"POST":"GET",headers:{Cookie:"sanci9517_session="+token,...(body?{Origin:origin,"Content-Type":"application/json","Sec-Fetch-Site":"same-origin"}:{})},...(body?{body:JSON.stringify(body)}:{})}),f.env,siteId);
+ const timerActivate={confirm:true,action:"activate",expectedDraftRevision:1,expectedCommandActivationVersion:1,expectedTimerActivationVersion:0};
+ assert.equal((await timerCall(firstOrigin,SITE,firstToken,timerActivate)).status,200);
+ assert.equal((await timerCall(secondOrigin,"other",firstToken,timerActivate)).status,401);
+ const timerRace=(prefix,effect)=>{f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith(prefix))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{effect();return bound.run();}};}};
+ }};};
+ timerRace("INSERT INTO twitch_managed_chatbot_timer_activations(",revokeDomain);
+ response=await timerCall(secondOrigin,"other",secondToken,timerActivate);
+ assert.equal(response.status,403,await response.clone().text());assert.equal((await response.json()).code,"authorization_changed");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_timer_activations WHERE site_id='other'").get().n,0);
+ f.env.DB=rawDB;restoreDomain();
+ assert.equal((await timerCall(secondOrigin,"other",secondToken,timerActivate)).status,200);
+ const timerPause={confirm:true,action:"pause",expectedTimerActivationVersion:1};
+ timerRace("UPDATE twitch_managed_chatbot_timer_activations SET paused=1",revokeDomain);
+ response=await timerCall(secondOrigin,"other",secondToken,timerPause);
+ assert.equal(response.status,403,await response.clone().text());assert.equal((await response.json()).code,"authorization_changed");
+ f.env.DB=rawDB;restoreDomain();
+ assert.equal((await readManagedTimerStatus(f.env,SITE,at)).active,true);
+ assert.equal((await readManagedTimerStatus(f.env,"other",at)).active,true);
+ f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.includes("FROM twitch_managed_chatbot_timer_activations WHERE"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>{const result=await bound.first();revokeDomain();return result;}};}};
+ }};
+ response=await timerCall(secondOrigin,"other",secondToken);assert.equal(response.status,403);assert.equal(await response.text(),"");f.env.DB=rawDB;restoreDomain();
+ assert.equal((await timerCall(firstOrigin,SITE,firstToken)).status,200);
+ assert.equal((await timerCall(secondOrigin,"other",secondToken,timerPause)).status,200);
+ assert.equal((await readManagedTimerStatus(f.env,"other",at)).paused,true);
+ assert.equal((await readManagedTimerStatus(f.env,SITE,at)).active,true);
  // If the CAS committed while authorized, later logout must not roll it
  // back or report the now-private release metadata to that old browser.
  f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
@@ -569,6 +634,23 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
  assert.equal((await readManagedCommandActivationStatus(f.env,"other",at)).paused,true);
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at)).active,true);
  assert.equal((await get(alternateToken,secondOrigin,"other")).status,200);
+ // First-site legacy membership-off HTTP operations still use their
+ // initiating global admin session at the actual mutation, unlike trusted
+ // server-internal compatibility helpers without an HTTP actor.
+ f.env.SITE_MEMBERSHIP_ENFORCEMENT="disabled";
+ const firstPause={confirm:true,action:"pause",expectedActivationVersion:1};
+ timerRace("UPDATE twitch_managed_chatbot_command_activations SET paused=1",()=>f.sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(firstHash));
+ response=await request(firstOrigin,SITE,firstToken,firstPause);
+ assert.equal(response.status,403,await response.clone().text());assert.equal((await response.json()).code,"authorization_changed");
+ f.env.DB=rawDB;setSession("first-http","admin-a",firstHash);
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at)).active,true);
+ timerRace("UPDATE twitch_managed_chatbot_timer_activations SET paused=1",()=>f.sqlite.exec("UPDATE users SET role='viewer' WHERE id='admin-a'"));
+ response=await timerCall(firstOrigin,SITE,firstToken,timerPause);
+ assert.equal(response.status,403,await response.clone().text());assert.equal((await response.json()).code,"authorization_changed");
+ f.env.DB=rawDB;f.sqlite.exec("UPDATE users SET role='admin' WHERE id='admin-a'");
+ assert.equal((await readManagedTimerStatus(f.env,SITE,at)).active,true);
+ f.env.SITE_MEMBERSHIP_ENFORCEMENT="enabled";
+ assert.equal((await readManagedTimerStatus(f.env,"other",at)).paused,true);
 });
 
 test("activation and idempotent pause cannot report success for a newer concurrent release",async t=>{

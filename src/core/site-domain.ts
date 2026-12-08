@@ -18,7 +18,7 @@ export function resolvedRequestSite(request:Request,env:Env):ResolvedSite|null{
 // Returning this deployment-only candidate is not host authentication.
 // A caller must still check active site and verified persisted domain,
 // atomically with an effect when there is a race against reassignment.
-export function requestHostSiteBinding(request:Request,env:Env):{hostname:string;siteId:string;requiresVerifiedDomain:boolean}|null {
+export function requestHostSiteBinding(request:Request,env:Pick<Env,"SITE_HOST_BINDINGS">):{hostname:string;siteId:string;requiresVerifiedDomain:boolean}|null {
   const url=new URL(request.url),hostname=url.hostname.toLowerCase();
   if(!['http:','https:'].includes(url.protocol)||url.username||url.password||!hostname||hostname.endsWith('.'))return null;
   let bindings: Record<string, unknown>;

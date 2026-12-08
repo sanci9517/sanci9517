@@ -274,7 +274,7 @@ async function boundedBody(response: Response): Promise<unknown> {
     return JSON.parse(text + decoder.decode()) as unknown;
   } catch { return invalidResponse(); }
 }
-export async function readTwitchDiscovery(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchDiscoveryKind; query?: unknown; cursor?: unknown; leaderboard?: unknown }): Promise<TwitchDiscoveryResult> {
+export async function readTwitchDiscovery(input: { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; kind: TwitchDiscoveryKind; query?: unknown; cursor?: unknown; leaderboard?: unknown }): Promise<TwitchDiscoveryResult> {
   const { broadcasterId, kind } = input;
   if (!isTwitchDiscoveryKind(kind) || typeof broadcasterId !== "string" || !ID.test(broadcasterId)) return invalidRequest();
   const leaderboard = input.leaderboard === undefined ? undefined : normalizeTwitchLeaderboardQuery(input.leaderboard);
@@ -317,6 +317,7 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   if (kind === "content-labels") url.searchParams.set("locale", "hu-HU");
   if (PAGINATED.has(kind) && kind !== "user-emotes") url.searchParams.set("first", String(FIRST));
   if (after) url.searchParams.set("after", after);
+  await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetch(url, { method: "GET", headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) });
@@ -384,7 +385,7 @@ export function normalizeTwitchLiveDirectoryQuery(value: unknown): TwitchLiveDir
     (row.after!==undefined&&!after)||(row.before!==undefined&&!before)||(after&&before))return null;
   return {userIds,logins,gameIds,languages,first,type,after,before};
 }
-export async function readTwitchLiveDirectory(input: {clientId:string;accessToken:string;broadcasterId:string;filters:unknown}): Promise<TwitchDiscoveryResult> {
+export async function readTwitchLiveDirectory(input: {clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;filters:unknown}): Promise<TwitchDiscoveryResult> {
   const {broadcasterId}=input,filters=normalizeTwitchLiveDirectoryQuery(input.filters);
   if(typeof broadcasterId!=="string"||!ID.test(broadcasterId)||!filters)return invalidRequest();
   const url=new URL(HELIX+"/streams");
@@ -392,6 +393,7 @@ export async function readTwitchLiveDirectory(input: {clientId:string;accessToke
   url.searchParams.set("type",filters.type);url.searchParams.set("first",filters.first);
   if(filters.after)url.searchParams.set("after",filters.after);
   if(filters.before)url.searchParams.set("before",filters.before);
+  await input.beforeProviderRead?.();
   let response:Response;
   try { response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)}); }
   catch { throw new Error("TWITCH_DISCOVERY_UNAVAILABLE"); }
@@ -461,7 +463,7 @@ function cheerCatalogImages(value:unknown):Record<string,Record<string,Record<st
   }
   return result;
 }
-export async function readTwitchChatCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;filters:unknown}):Promise<TwitchDiscoveryResult&{resource:TwitchChatCatalogResource;targetId:string|null}>{
+export async function readTwitchChatCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;filters:unknown}):Promise<TwitchDiscoveryResult&{resource:TwitchChatCatalogResource;targetId:string|null}>{
   const {broadcasterId}=input,filters=normalizeTwitchChatCatalogQuery(input.filters);
   if(typeof broadcasterId!=="string"||!ID.test(broadcasterId)||!filters)return invalidRequest();
   const {resource,ids,after}=filters,targetId=TARGET_CATALOG_RESOURCES.has(resource)?filters.target??broadcasterId:filters.target;
@@ -472,6 +474,7 @@ export async function readTwitchChatCatalog(input:{clientId:string;accessToken:s
   const colorIds=resource==="chat-colors"?(ids.length?ids:[broadcasterId]):[];
   for(const id of colorIds)url.searchParams.append("user_id",id);
   if(after)url.searchParams.set("after",after);
+  await input.beforeProviderRead?.();
   let response:Response;
   try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}
   catch{throw new Error("TWITCH_DISCOVERY_UNAVAILABLE");}
@@ -551,7 +554,7 @@ export function normalizeTwitchPublicCatalogQuery(value:unknown):PublicCatalogQu
   if(typeof first!=="string"||!/^(?:[1-9]|[1-9]\d|100)$/u.test(first)||after===undefined||(row.after!==undefined&&!after)||(row.liveOnly!==undefined&&row.liveOnly!=="true"&&row.liveOnly!=="false"))return null;
   return {resource:resource as PublicCatalogResource,ids,logins,igdbIds,names,query,target,teamName,first,liveOnly:row.liveOnly==="true",after};
 }
-export async function readTwitchPublicCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;filters:unknown}):Promise<TwitchDiscoveryResult & {resource:PublicCatalogResource}> {
+export async function readTwitchPublicCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;beforeProviderRead?:()=>Promise<void>;filters:unknown}):Promise<TwitchDiscoveryResult & {resource:PublicCatalogResource}> {
   const filters=normalizeTwitchPublicCatalogQuery(input.filters);
   if(!filters||!ID.test(input.broadcasterId))return invalidRequest();
   const {resource,ids,logins,igdbIds,names,query,target,teamName,first,liveOnly,after}=filters;
@@ -566,6 +569,7 @@ export async function readTwitchPublicCatalog(input:{clientId:string;accessToken
   if(query)url.searchParams.set("query",query);
   if(resource==="search-channels")url.searchParams.set("live_only",String(liveOnly));
   if(paginated){url.searchParams.set("first",first);if(after)url.searchParams.set("after",after);}
+  await input.beforeProviderRead?.();
   let response:Response;
   try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}catch{throw new Error("TWITCH_DISCOVERY_UNAVAILABLE");}
   if(!response.ok)throw new Error(errorCode(response.status));

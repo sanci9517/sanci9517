@@ -18,7 +18,7 @@ export const TWITCH_MODERATED_CHANNELS_READ_SCOPE = "user:read:moderated_channel
 export const TWITCH_SUSPICIOUS_STATUSES = ["ACTIVE_MONITORING", "RESTRICTED", "NO_TREATMENT"] as const;
 export type TwitchSuspiciousStatus = typeof TWITCH_SUSPICIOUS_STATUSES[number];
 export type TwitchModeratedChannelPage = { items: { id: string; login: string; name: string }[]; nextCursor: string | null };
-type Credentials = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
+type Credentials = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
 type ModeratorCredentials = Credentials & { moderatorId: string };
 
 const invalidRequest = () => new Error("TWITCH_MODERATION_EXTRA_INVALID_REQUEST");
@@ -68,7 +68,8 @@ function safeError(status: number, write: boolean): Error {
 }
 
 async function request(url: URL, input: Credentials, method: "GET" | "POST" | "DELETE", write: boolean, body?: unknown): Promise<Response> {
-  if(write&&input.beforeProviderWrite)await input.beforeProviderWrite();
+  if(write)await input.beforeProviderWrite?.();
+  else await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetch(url, {

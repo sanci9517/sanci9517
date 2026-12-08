@@ -678,6 +678,9 @@
   for(const field of ['title','tags'])$('broadcast-'+field+'-form').addEventListener('submit',e=>{e.preventDefault();return writeBroadcast(field);});
   $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindInteractions();bindModeration();bindChatMedia();syncControls();
   refresh.addEventListener('click',load);
-  window.addEventListener('pageshow',event=>{if(!event.persisted)return;epoch++;busy=false;clear();setState('connection-state','A munkamenetet új lekéréssel ellenőrizd.');noData('Az előző munkamenet adatai nem jeleníthetők meg.');setState('twitch-status','Kérj új lekérést a saját kapcsolat ellenőrzéséhez.');});
+  // Prevent a cached private snapshot from appearing before the restored
+  // document checks its session. Incrementing the epoch also fences late reads.
+  window.addEventListener('pagehide',()=>{epoch++;busy=true;main.hidden=true;main.inert=true;clear();});
+  window.addEventListener('pageshow',event=>{if(!event.persisted)return;epoch++;busy=false;clear();main.hidden=false;main.inert=false;setState('connection-state','A munkamenetet új lekéréssel ellenőrizd.');noData('Az előző munkamenet adatai nem jeleníthetők meg.');setState('twitch-status','Kérj új lekérést a saját kapcsolat ellenőrzéséhez.');});
   // Deliberately no load() here: every provider read starts from explicit UI action.
 })();

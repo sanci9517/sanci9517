@@ -261,6 +261,15 @@ test("tenant diagnostics require active host-bound admin membership; colliding r
  afterAggregate(()=>f.sqlite.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other'"));
  r=await call(b,"https://other.test","site-other");assert.equal(r.status,403);assert.equal(await r.text(),"");f.env.DB=db;
  f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-other'");
+ // Host policy races must suppress private diagnostics with the same
+ // still-valid cookie and admin role.
+ afterAggregate(()=>f.sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='other.test'"));
+ r=await call(b,"https://other.test","site-other");assert.equal(r.status,403);assert.equal(await r.text(),"");f.env.DB=db;
+ assert.equal((await (await call(a,"https://example.test",SITE)).json()).sampledRows,1);
+ f.sqlite.exec("UPDATE site_domains SET status='verified' WHERE hostname='other.test'");
+ const bindings=f.env.SITE_HOST_BINDINGS;
+ afterAggregate(()=>{f.env.SITE_HOST_BINDINGS=JSON.stringify({"other.test":SITE});});
+ r=await call(b,"https://other.test","site-other");assert.equal(r.status,403);assert.equal(await r.text(),"");f.env.DB=db;f.env.SITE_HOST_BINDINGS=bindings;
  assert.equal((await (await call(a,"https://example.test",SITE)).json()).sampledRows,1);
  f.sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'");
  assert.equal((await call(b,"https://other.test","site-other")).status,403);
