@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208090221-9e54121a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T09:02:21.776Z",
+  "finished_at": "2026-12-08T09:15:22.725Z",
+  "wall_seconds": 781,
+  "paused_seconds": 0,
+  "measured_seconds": 781,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fourth tenant channel-policy and FAQ runtime release verified; 0070 viewer reward candidate remains gated; exact-source CI repair pushed",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-functional-tenant-fourth-production.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2724dc6baffc19c9324711ee66789c33a044611f",
+  "finished_revision": "89d03b45c2e1b2775e781722831f35239f58c1c2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
