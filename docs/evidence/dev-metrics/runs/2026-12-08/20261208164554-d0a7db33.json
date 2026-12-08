@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261208164554-d0a7db33",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-08T16:45:54.777Z",
+  "finished_at": "2026-12-08T17:12:13.859Z",
+  "wall_seconds": 1579,
+  "paused_seconds": 0,
+  "measured_seconds": 1579,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Five scoped Twitch/chatbot source slices, canonical plan ticks, exact runtime release, two browser fixture corrections, hosted Twitch CI and production readback PASS; full INT-011 remains open.",
+  "evidence": [
+    "docs/evidence/2026-12-08-twitch-chatbot-parallel-next.md"
+  ],
+  "checks": "684 bot, 412 Helix, 648 Editor core, 145 WEB013, 29 DOM, 17 plan, CI 48114559971, Worker build 2090b6d7-5abb-41e9-b575-de28ec207b02, health and four exact assets, SELECT-only D1",
+  "started_revision": "bed6520b2ed027fa63ce75948ac6298038aad7cf",
+  "finished_revision": "4db3cdb3a46339d0ed9bbf5c0b17efacaf8150dd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
