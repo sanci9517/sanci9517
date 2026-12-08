@@ -34,7 +34,8 @@
     "plan_and_source_inventory": "PASS: canonical plan one 13-file master, 396 source mappings, plan contract 17/17, active cursor audit; all acceptance remains NOT_CERTIFIED.",
     "migration_safety_gate": "PASS: deploy:safe does not apply D1 migrations; 0070 remains pinned and 0071 remains review-only.",
     "wrangler_dry_run": "PASS, exit 0: Wrangler 4.130.0 read 490 assets, total upload 2540.04 KiB / gzip 546.75 KiB, ended at --dry-run: exiting now; no deployment. Its optional log could not be written under the runner’s read-only /home/agent.",
-    "git_diff_check": "PASS: git diff --check."
+    "git_diff_check": "PASS: git diff --check.",
+    "post_parallel_branch_integration": "PASS: tests/integrations-admin-contract.test.js; canonical plan audit; plan contract 17/17; traceability 396/396; active cursor audit; git diff --check."
   },
   "production_d1_preflight": {
     "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
@@ -75,7 +76,7 @@
     "branch": "v2/foundation",
     "base_commit": "6f7539848aa36b100eb6b781dd7304725ff2cd5b",
     "runtime_commit": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
-    "exact_sha_github_ci": "FOLLOW-UP PENDING: test-only commit will run exact-SHA CI; no runtime source or deployed asset changed.",
+    "exact_sha_github_ci": "IN_PROGRESS at current descendant d361befb50c44da5b2138a1aca3aea4a8c426f5c (Editor Core Test run 48038646788 and Twitch Integration Check run 48038646853); canonical plan run 48038646922 PASS, F0 baseline run 48038646832 PASS. This descendant also contains concurrent Twitch work, so it is not described as test-only. Initial runtime SHA Editor Core failure 48037472415 was the stale-token assertion; the assertion is now version-pattern based and its local contract test passes.",
     "worker_build": {
       "id": "38fbbf00-4654-4986-9464-456fe2b4998f",
       "source_sha": "318904f163a69656c9ef5843a2b52cc8447c6cd6",
@@ -113,7 +114,8 @@
         "production_worker_source_smoke": "48037472322 PASS",
         "twitch_integration_check": "48037472863 PASS"
       }
-    }
+    },
+    "ci_cache_assertion_fix_commit": "d361befb50c44da5b2138a1aca3aea4a8c426f5c (parallel branch update: version-agnostic module token assertion)"
   },
   "data_safety": {
     "production_d1_mutation": false,
@@ -122,7 +124,7 @@
     "new_cost_huf": 0
   },
   "acceptance": {
-    "edt_041_private_copy_slice": "IMPLEMENTED AND DEPLOYED; exact-SHA source smoke PASS; initial Editor Core stale-test assertion corrected locally (npm run test:editor 61/61); test-only follow-up CI pending.",
+    "edt_041_private_copy_slice": "IMPLEMENTED AND DEPLOYED; exact-SHA production source smoke PASS; cache-token contract stabilized on descendant d361bef; full Editor Core exact-SHA CI is currently IN_PROGRESS.",
     "multi_user_template_acceptance": "PARTIAL; automated two-member same-site/private-copy and cross-site rejection covered, full two-account platform acceptance remains open",
     "d06": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
