@@ -670,7 +670,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A Twitch streamcímkéi frissültek.").waitFor();
   await page.getByRole("textbox", { name: "Twitch streamcímkék" }).fill("");
   await page.getByRole("button", { name: "Streamcímkék mentése" }).click();
-  assert.equal(dialogs.at(-1), "Eltávolítod az összes saját Twitch streamcímkét?");
+  assert.equal(dialogs.at(-1), "Eltávolítod az összes saját Twitch streamcímkét? (Twitch ID: 12345)");
   await page.getByText("A Twitch streamcímkéi eltávolítva.").waitFor();
   const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
   assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { categoryId: "0" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }].map(body=>({...body,confirmed:true,expectedBroadcasterId:"12345"})));
