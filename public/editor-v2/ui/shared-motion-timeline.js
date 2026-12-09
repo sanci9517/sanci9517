@@ -54,7 +54,26 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
     if(lastMode!==snapshot.mode||lastMessage!==message){status.textContent=message;lastMode=snapshot.mode;lastMessage=message;}
   }
   const preview=createSharedMotionPreview({canRun:allowed,isCurrent,onChange:update});
-  function setZoom(){const z=Number(zoom.value);tracks.style.width=(SHARED_MOTION_ZOOMS.includes(z)?z:1)*100+'%';}
+  // A percentage on an Inspector grid child can resolve against a constrained
+  // or intrinsic width. Use the actual scrollport content width and explicitly
+  // permit the track to grow beyond it. The outer panel never grows with zoom.
+  let appliedWidth=0;
+  function setZoom(){
+    const z=Number(zoom.value),factor=SHARED_MOTION_ZOOMS.includes(z)?z:1;
+    const css=doc.defaultView?.getComputedStyle(scroll);
+    const padding=(parseFloat(css?.paddingLeft)||0)+(parseFloat(css?.paddingRight)||0);
+    const base=Math.max(0,scroll.clientWidth-padding);
+    if(!base)return;
+    const next=Math.round(base*factor);
+    if(next===appliedWidth)return;
+    const relative=appliedWidth?scroll.scrollLeft/appliedWidth:0;
+    appliedWidth=next;
+    tracks.style.width=next+'px';tracks.style.maxWidth='none';tracks.style.minWidth=next+'px';
+    scroll.scrollLeft=Math.round(relative*next);
+  }
+  const ResizeObserverClass=doc.defaultView?.ResizeObserver;
+  const sizeObserver=ResizeObserverClass?new ResizeObserverClass(setZoom):null;
+  sizeObserver?.observe(scroll);
   function draw(){
     tracks.replaceChildren();marker.replaceChildren();markers=[];playheads=[];lastCursor=null;lastTransport=null;
     const placeholder=create('option','Válassz kulcskockát');placeholder.value='';marker.append(placeholder);marker.value='';
@@ -79,6 +98,8 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
     markers.sort((a,b)=>a.time-b.time||a.order-b.order||a.offset-b.offset);
     for(const [index,entry] of markers.entries()){const option=create('option',entry.label);option.value=String(index);marker.append(option);}
     setZoom();
+    // Initial draw can occur before the element is mounted.
+    queueMicrotask(()=>{if(!disposed)setZoom()});
   }
   function reloadModel(){
     const current=context();model=deriveSharedMotionTimeline(current);scope={page:current.page,ids:new Set(current.selection?.ids||[])};draw();
@@ -106,5 +127,5 @@ export function createSharedMotionTimeline({getContext,getElement,prefersReduced
   // Caller mounts this control synchronously, then refreshes it. Nothing runs
   // automatically from mounting, seeking is explicit and pauses the clock.
   reloadModel();queueMicrotask(()=>{if(!disposed)update(preview.snapshot());});
-  return {element,stop(){if(!disposed)preview.stop();},refresh(){if(disposed)return;preview.stop();reloadModel();},dispose(){disposed=true;preview.dispose();doc.removeEventListener('visibilitychange',visibility);doc.defaultView?.removeEventListener('pagehide',pagehide);},snapshot:preview.snapshot};
+  return {element,stop(){if(!disposed)preview.stop();},refresh(){if(disposed)return;preview.stop();reloadModel();},dispose(){disposed=true;sizeObserver?.disconnect();preview.dispose();doc.removeEventListener('visibilitychange',visibility);doc.defaultView?.removeEventListener('pagehide',pagehide);},snapshot:preview.snapshot};
 }
