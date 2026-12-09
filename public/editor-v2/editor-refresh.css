@@ -622,7 +622,17 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .multi-inspector{display:grid;gap:12px;padding:8px 0}
 .multi-inspector h3{font-size:16px;margin:0}
 .multi-inspector small{font-size:12px;line-height:1.45}
-.multi-inspector-field{display:grid;grid-template-columns:1fr 110px auto;align-items:center;gap:8px;min-width:0}
+.multi-inspector-field{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px;min-width:0;padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.multi-inspector-field>span{grid-column:1/-1;overflow-wrap:anywhere;font-weight:600}
+.multi-inspector-field>input,.multi-inspector-field>select{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+.multi-inspector-field>select{min-height:44px;border:1px solid #64748b;border-radius:8px;padding:5px 8px;background:var(--panel,#1e293b);color:inherit}
+.multi-inspector-field>button,.multi-inspector-field .multi-advanced-value>button{min-height:36px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.multi-inspector-field>.property-validation,.multi-advanced-value{grid-column:1/-1;min-width:0}
+.multi-advanced-value{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:6px 0}
+.multi-advanced-value>input{width:100%;box-sizing:border-box}
+.multi-inspector-field .property-validation:empty{display:none}
+.multi-inspector-field>.secondary-action{justify-self:start}
+.multi-inspector-field input:focus-visible,.multi-inspector-field select:focus-visible,.multi-inspector-field button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .multi-inspector-field>span{font-size:13px}
 .multi-inspector-field input{min-width:0;height:44px;width:100%;border:1px solid #64748b;border-radius:8px;padding:5px 8px;background:transparent;color:inherit}
 .multi-inspector-field input[type=color]{padding:4px}
