@@ -234,7 +234,9 @@ export function handleTabNavigation(event,tab,select){
  const list=tab?.closest?.('[role="tablist"]');
  if(!list||event.altKey||event.ctrlKey||event.metaKey)return false;
  const vertical=list.getAttribute('aria-orientation')==='vertical';
- const forward=vertical?'ArrowDown':'ArrowRight',backward=vertical?'ArrowUp':'ArrowLeft';
+ // Horizontal tabs follow the actual rendered writing direction, including inherited RTL.
+ const rtl=!vertical&&(list.ownerDocument?.defaultView?.getComputedStyle(list)?.direction==='rtl');
+ const forward=vertical?'ArrowDown':rtl?'ArrowLeft':'ArrowRight',backward=vertical?'ArrowUp':rtl?'ArrowRight':'ArrowLeft';
  if(![forward,backward,'Home','End'].includes(event.key))return false;
  const tabs=[...list.querySelectorAll('[role="tab"]')].filter(item=>item.closest('[role="tablist"]')===list&&!item.disabled);
  if(tabs.length<2)return false;
@@ -245,9 +247,12 @@ export function handleTabNavigation(event,tab,select){
  next.focus();return true;
 }
 export function resetManualTabFocus(event){
- const list=event.target?.closest?.('[role="tablist"][data-tab-activation="manual"]');
- if(!list||(event.relatedTarget?.nodeType&&list.contains(event.relatedTarget)))return;
- for(const tab of list.querySelectorAll('[role="tab"]'))tab.tabIndex=tab.getAttribute('aria-selected')==='true'?0:-1;
+ const list=event.target?.closest?.('[role="tablist"]');
+ // Never let an inner tablist's focusout reset an enclosing manual tablist.
+ if(!list||list.dataset.tabActivation!=='manual'||(event.relatedTarget?.nodeType&&list.contains(event.relatedTarget)))return;
+ for(const tab of list.querySelectorAll('[role="tab"]')){
+  if(tab.closest('[role="tablist"]')===list)tab.tabIndex=tab.getAttribute('aria-selected')==='true'?0:-1;
+ }
 }
 export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,singleOpen:rawSingleOpen,openFirst:rawOpenFirst,preview=false,reducedMotion=false}={}){
  let m;try{m=normalizeElementContent(type,value)}catch{return '<div class="visual-structured-error">A tartalom hiányos</div>'}
