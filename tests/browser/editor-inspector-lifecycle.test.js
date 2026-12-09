@@ -177,19 +177,19 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
     assert.equal(route.command,'responsive.set',`${route.id}: shared Inspector exposes the actual command route`);
     assert.equal(route.key,route.id,`${route.id}: shared Inspector exposes the Page Model key`);
   }
-  const sharedWidth=editor.locator('.multi-inspector-field[data-property-id="width"] input');
+  const sharedWidth=editor.locator('.multi-inspector-field[data-property-id="width"] > input[type="number"]');
   await sharedWidth.fill('240');
   await sharedWidth.dispatchEvent('change');
-  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="minWidth"] input').count(),1,'multi Inspector provides responsive minimum width');
-  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="maxWidth"] input').count(),1,'multi Inspector provides responsive maximum width');
-  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="minHeight"] input').count(),1,'multi Inspector provides responsive minimum height');
-  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="maxHeight"] input').count(),1,'multi Inspector provides responsive maximum height');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="minWidth"] > input[type="number"]').count(),1,'multi Inspector provides responsive minimum width');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="maxWidth"] > input[type="number"]').count(),1,'multi Inspector provides responsive maximum width');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="minHeight"] > input[type="number"]').count(),1,'multi Inspector provides responsive minimum height');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="maxHeight"] > input[type="number"]').count(),1,'multi Inspector provides responsive maximum height');
   await editor.waitForFunction(()=>document.activeElement?.closest('.multi-inspector-field')?.dataset.propertyId==='width');
   for(const id of [flexId,offsetId]){
     assert.equal(await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>getComputedStyle(el).width),'240px','shared width reaches all selected elements');
   }
   await editor.locator('#undo').click();
-  const minWidth=editor.locator('.multi-inspector-field[data-property-id="minWidth"] input');
+  const minWidth=editor.locator('.multi-inspector-field[data-property-id="minWidth"] > input[type="number"]');
   await minWidth.fill('120');
   await minWidth.dispatchEvent('change');
   for(const id of [flexId,offsetId]){
