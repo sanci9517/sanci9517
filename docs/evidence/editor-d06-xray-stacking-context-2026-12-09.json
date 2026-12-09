@@ -1,0 +1,95 @@
+{
+  "feature": "WEB-011 / 77.44.7.D / D-06 X-ray stacking-context diagnosis",
+  "status": "PARTIAL_IMPLEMENTATION_VERIFIED; D-06, D-block, and full Editor remain OPEN / NOT CERTIFIED",
+  "source_commit": "4e3dbcd81168c997dc467dac1f48305c3f1f23ef",
+  "source_parent": "33aeca37e995da75e9fccf9f612b91cbcf8692b1",
+  "implementation": {
+    "summary": "Editor-only X-ray now identifies CSS stacking contexts and gives them a distinct outline and accessible label. Detection is read-only and transient; disabling X-ray clears transient markers and restores the original label. It does not write the Page Model or change Save/Publish behavior.",
+    "covered_causes": [
+      "root element",
+      "fixed and sticky positioning",
+      "positioned z-index",
+      "flex/grid item z-index",
+      "opacity",
+      "transform, translate, rotate and scale",
+      "filter, backdrop filter and perspective",
+      "mix-blend-mode and isolation",
+      "contain and container-type",
+      "clip-path and masks",
+      "will-change stacking properties"
+    ],
+    "changed_runtime_assets": [
+      "public/editor-v2/app.js",
+      "public/editor-v2/core/structure-diagnostics.js",
+      "public/editor-v2/editor-refresh.css",
+      "public/editor-v2/index.html"
+    ]
+  },
+  "checks": {
+    "npm_run_test_editor": "PASS; exact integrated source on parent 6a6987b15c8d8e29fab79f02ae8e91d63662d881; 68/68 top-level test files passed",
+    "chromium_editor_design_audit": "PASS; exact runtime source on the same tested parent; 2/2, including X-ray toggle cleanup and no-write invariant",
+    "typecheck": "PASS; exact runtime source on the same tested parent",
+    "structure_diagnostics_and_asset_cache_bust": "PASS; 21/21 individual assertions across 2 test files",
+    "migration_safety_gate": "PASS; executed by deploy:safe and dry-run",
+    "wrangler_dry_run": "PASS; Wrangler 4.130.0, 527 public assets, 2974.41 KiB / gzip 640.38 KiB; no deployment",
+    "canonical_plan_and_active_point": "PASS; 13 master sources, 396 mappings; cursor remains 77.44 / WEB-011 -> 77.44.7.D; acceptance NOT CERTIFIED",
+    "feature_traceability": "PASS; 396/396 mappings and source fingerprints match",
+    "git_diff_check": "PASS"
+  },
+  "production_preflight": {
+    "d1_sql": "SELECT only: latest migration ledger entry 0073_editor_component_revision_history.sql",
+    "d1_rows_read": 146,
+    "d1_rows_written": 0,
+    "d1_changes": 0,
+    "d1_changed_db": false,
+    "migration_or_data_write": false,
+    "r2_operation": false
+  },
+  "release": {
+    "method": "Normal fast-forward push to v2/foundation, then npm run deploy:safe; no D1 migrations applied",
+    "worker_deployment_id": "4865b8a7-e4e4-4363-baed-e5ef15db2914",
+    "worker_version_id": "bb009c95-a964-4385-9419-ece80fa4a002",
+    "worker_traffic_percent": 100,
+    "production_health": "HTTP 200; {\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}",
+    "public_asset_sha256": {
+      "public/editor-v2/index.html (served as /editor-v2/)": "52deabc8e8bb9dcbd398cc457c0861c4a7d34d5589c069d7436a6ffda36018aa",
+      "public/editor-v2/app.js": "bffc55322b099b9635ef856f70c3f81ddc5cf176858277302c0cbf1a0c0159ec",
+      "public/editor-v2/editor-refresh.css": "1fe4f2d0ddf7edc1d4bfb82bb7c9648e4e5bd63401da6ed26b6068956d824f68",
+      "public/editor-v2/core/structure-diagnostics.js": "0bd68a7c864ee1836808327883a0edc6453438e04bbf9dc85a77b3415a218135"
+    },
+    "github_exact_sha_workflows": {
+      "production_worker_source_smoke": {
+        "run_id": 48312470853,
+        "status": "SUCCESS"
+      },
+      "editor_core_test": {
+        "run_id": 48312470777,
+        "status": "QUEUED"
+      },
+      "f0_baseline": {
+        "run_id": 48312470699,
+        "status": "QUEUED"
+      },
+      "twitch_integration": {
+        "run_id": 48312470860,
+        "status": "QUEUED"
+      },
+      "canonical_plan_active_point_audit": {
+        "run_id": 48312470802,
+        "status": "SUCCESS"
+      },
+      "canonical_creator_platform_plan": {
+        "run_id": 48312470820,
+        "status": "SUCCESS"
+      }
+    },
+    "note": "Exact-SHA Production Worker source smoke passed, including live health and changed-public-asset SHA-256 checks. Canonical plan and active-point workflows passed. Editor Core, F0, and Twitch workflows remain queued and are not claimed as passed."
+  },
+  "cost": "No paid dependency or service added; 0 D1 writes; no R2 operations; ordinary public-repository GitHub Actions and approved Worker deployment.",
+  "acceptance": {
+    "save_equals_publish": false,
+    "manual_physical_acceptance": "DEFERRED until the complete Visual Editor gate",
+    "full_d06": "OPEN / NOT CERTIFIED",
+    "full_editor": "OPEN / NOT CERTIFIED"
+  }
+}
