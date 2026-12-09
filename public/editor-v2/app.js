@@ -10,7 +10,7 @@ import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-function-v3';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
-import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261208-editor-d-function-v3';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,instantiateConflictDraftCopy,listEditorTemplates,filterEditorTemplates,SAVED_TEMPLATE_CATEGORIES} from './core/editor-templates.js?v=20261209-conflict-copy-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261208-editor-d-function-v3';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
@@ -389,7 +389,7 @@ function showPersistencePanel(title,message,{retryLabel=null}={}){
 function showRevisionConflict(error,pageId){
  state.persistence.recovery=null;
  state.persistence.conflict={code:'REVISION_CONFLICT',pageId,message:error instanceof Error?error.message:String(error),localRevision:state.document.revision??0};
- showPersistencePanel('Mentési verzióütközés',`${state.persistence.conflict.message} A helyi módosításaid megmaradtak ebben a munkamenetben. Exportáld őket, mielőtt a frissebb szerververziót betöltöd.`);
+ showPersistencePanel('Mentési verzióütközés',`${state.persistence.conflict.message} A helyi módosításaid megmaradtak ebben a munkamenetben. Mentsd őket külön piszkozatként vagy töltsd le a JSON-t, mielőtt a frissebb szerververziót betöltöd.`);
  setStatus(persistenceStatus());
 }
 function showWriteRecovery(error,pageId,operation){
@@ -452,10 +452,47 @@ async function exportConflictDraft(){
  const payload={format:'sanci9517-editor-conflict-draft',exportedAt:new Date().toISOString(),pageId:page().id,title:meta?.title||page().name||page().slug,slug:page().slug,localRevision:state.document.revision??0,baseVersion:state.persistence.lastSavedRevision,document:state.document};
  try{const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});const objectUrl=URL.createObjectURL(blob);const link=document.createElement('a');link.href=objectUrl;link.download=`sanci9517-${String(page().slug||page().id).replace(/[^a-z0-9-]/gi,'-')}-draft-conflict-${new Date().toISOString().replace(/[:.]/g,'-')}.json`;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);setStatus('Helyi változat exportálása elindult')}catch(error){setStatus('Az export nem indult el; a helyi változat megmaradt.');alert(error.message)}
 }
+async function saveConflictDraftCopy(){
+ const editor=state,current=page(),scope=loadedEditorScopes.get(editor);
+ if(!editor?.persistence?.conflict||editor.persistence.saving||editor.persistence.accountChanged||!current||!scope)return;
+ if(!flushLayerRename()||!commitActiveInspectorControl()||inspectorValidationError()||flushRichTextDraft?.()===false){setStatus('Javítsd a jelzett mezőt a másolat mentése előtt.');return}
+ if(!confirm('A helyi változatból külön, nem publikált oldal készül ezen a webhelyen. Az eredeti oldal nem módosul. A kapcsolt komponensek a másolatban független elemek lesznek. Folytatod?'))return;
+ const submitted=structuredClone(editor.document),content=localDraftContentKey(submitted);
+ const prior=editor.persistence.conflict.copyAttempt;
+ const attempt=prior?.content===content?prior:{content,id:crypto.randomUUID()};
+ editor.persistence.conflict.copyAttempt=attempt;
+ const suffix=attempt.id.slice(0,12),title=(String(current.name||'Oldal').slice(0,130)+' · ütközési másolat '+suffix).slice(0,160);
+ const slug='helyreallitott-'+suffix;
+ const stillCurrent=()=>state===editor&&page()?.id===scope.pageId&&!editor.persistence.accountChanged&&sameLocalDraftScope(loadedEditorScopes.get(editor),scope);
+ beginPersistence(editor,'Helyi változat mentése külön piszkozatként…');
+ try{
+  const verified=await api('/api/admin/editor?pageId='+encodeURIComponent(scope.pageId),{persistence:true,cache:'no-store'});
+  if(!stillCurrent()||!sameLocalDraftScope(localDraftScope(verified?.data),scope))throw Error('A fiók vagy a webhely azonossága nem ellenőrizhető.');
+  const listing=await api('/api/admin/pages?meta=1',{cache:'no-store',persistence:true});
+  if(!stillCurrent()||!Array.isArray(listing?.data))throw Error('Az oldallista nem ellenőrizhető.');
+  const document=attempt.document??=instantiateConflictDraftCopy(submitted,{id:attempt.id,title,slug,siteId:scope.siteId});
+  const existing=listing.data.find(item=>item.id===attempt.id);
+  if(existing){
+   const check=await api('/api/admin/editor?pageId='+encodeURIComponent(attempt.id),{persistence:true,cache:'no-store'});
+   if(!stillCurrent()||check?.data?.ownerUserId!==scope.ownerUserId||check?.data?.page?.isPublished!==false||localDraftContentKey(check?.data?.page?.document)!==localDraftContentKey(document))throw Error('A korábbi másolat állapota nem egyezik. Ellenőrizd az oldallistát; nem készítünk automatikusan új példányt.');
+  }else{
+   const result=await api('/api/admin/pages',{method:'POST',persistence:true,body:JSON.stringify({id:attempt.id,title,slug,description:document.pages[attempt.id].metadata.description||'',document,isPublished:false,expectedOwnerUserId:scope.ownerUserId,expectedListLifecycleToken:readPageLifecycleToken(listing.listLifecycleToken)})});
+   if(!stillCurrent()||result?.data?.id!==attempt.id||result?.data?.version!==1||result?.data?.isPublished!==false)throw Error('A másolat mentése nem igazolt. Ellenőrizd az oldallistát.');
+  }
+  editor.persistence.conflict.savedCopy={id:attempt.id,title,content};
+  const unchanged=localDraftContentKey(editor.document)===content&&!pendingEditorInput();
+  const message=$('#revisionConflictMessage');if(message)message.textContent=unchanged?'Mindkét változat megmaradt. A helyi munka külön piszkozatként mentve: '+title+'. Most betöltheted az eredeti oldal friss szerververzióját.':'A másolat mentve: '+title+'. Közben további helyi módosítások keletkeztek, ezeket külön őrizd meg.';
+  setStatus('Külön piszkozat mentve — az eredeti oldal változatlan');
+  try{await loadPages()}catch{}
+ }catch(error){if(state===editor){const message=$('#revisionConflictMessage');if(message)message.textContent='A másolat mentése nem igazolt: '+error.message+' A helyi változat megmaradt. Ellenőrizd az oldallistát, vagy töltsd le a JSON-t.';setStatus('A helyi változat megmaradt')}}
+ finally{finishPersistence(editor)}
+}
 async function reloadLatestAfterConflict(){
  const recovery=state?.persistence?.conflict||state?.persistence?.recovery;
  if(!recovery||state.persistence.saving)return;
- if(!confirm('A helyi szerkesztés felülíródik a szerver legfrissebb változatával. Előbb exportáltad a helyi JSON-vázlatot? Csak akkor folytasd, ha a helyi változatot megőrizted.'))return;
+ const savedCopy=state.persistence.conflict?.savedCopy;
+ const preserved=savedCopy&&savedCopy.content===localDraftContentKey(state.document)&&!pendingEditorInput();
+ if(!confirm(preserved?'A helyi változat külön piszkozatként megmaradt. Betöltöd az eredeti oldal friss szerververzióját?':'A helyi szerkesztés felülíródik a szerver legfrissebb változatával. Előbb exportáltad a helyi JSON-vázlatot vagy mentetted külön piszkozatként? Csak akkor folytasd, ha a helyi változatot megőrizted.'))return;
  try{if(await loadPage(recovery.pageId,{discardConfirmed:true})){clearPersistenceRecovery();setStatus('Legfrissebb szerververzió betöltve')}}catch(error){setStatus('Az újratöltés nem sikerült — a helyi változat megmaradt.');alert(error.message)}
 }
 const canonical=(doc,id)=>{const page=doc?.pages?.[id];return Boolean(doc?.type==='sanci-page-document'&&doc?.schemaVersion===1&&doc?.activePageId===id&&page&&typeof page==='object'&&!Array.isArray(page))};
@@ -4151,7 +4188,8 @@ function syncPublishControls(){
  for(const id of ['unpublish','mobileUnpublish']){const button=$('#'+id);if(button){button.hidden=!published;button.disabled=!published||busy||blocked}}
  const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked;saveButton.setAttribute?.('aria-busy',String(busy))}
  const select=$('#pageSelect');if(select)select.disabled=busy;
- for(const id of ['retrySaveRecovery','reloadConflictPage']){const button=$('#'+id);if(button)button.disabled=busy}
+ for(const id of ['retrySaveRecovery','reloadConflictPage','exportConflictDraft']){const button=$('#'+id);if(button)button.disabled=busy}
+ const conflictCopy=$('#saveConflictDraftCopy');if(conflictCopy){conflictCopy.hidden=!state?.persistence?.conflict||!loadedEditorScopes.get(state)||Boolean(state?.persistence?.accountChanged);conflictCopy.disabled=busy||conflictCopy.hidden}
  const comparePreview=$('#compareCanvasViews');if(comparePreview)comparePreview.disabled=!current||busy;
  const preview=$('#preview');if(preview)preview.title=dirty?'A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.':'A mentett piszkozat előnézete';
 }
@@ -5027,7 +5065,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#pageFilterQuery')?.addEventListener('input',renderPageList);$('#pageFilterStatus')?.addEventListener('change',renderPageList);
  $('#pageFilterClear')?.addEventListener('click',()=>{$('#pageFilterQuery').value='';$('#pageFilterStatus').value='all';renderPageList();$('#pageFilterQuery').focus()});
  $('#pageSelect').onchange=e=>loadPage(e.target.value).catch(error=>{renderPageList();render();showError(error)});
- $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
+ $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#saveConflictDraftCopy')?.addEventListener('click',saveConflictDraftCopy);$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
  $('#save').onclick=()=>save(false);$('#publish').onclick=()=>save(true);$('#unpublish').onclick=()=>unpublishPage().catch(showError);$('#mobilePublish').onclick=()=>save(true);$('#mobileUnpublish').onclick=()=>unpublishPage().catch(showError);
  $('#preview').onclick=()=>openSavedPreview();
  $('#openPublicParity')?.addEventListener('click',()=>{sizeMenu.open=false;alignmentMenu.open=false;openPublicParity()});
