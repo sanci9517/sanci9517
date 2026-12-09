@@ -103,6 +103,14 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  await iframe.getByText('Draft v3',{exact:true}).waitFor();
  assert.equal(await tab.locator('.preview-viewport').count(),1);
  assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'false');
+ // The Editor shortcut passes only view preferences; the Worker supplies the binding.
+ await tab.goto(clean+'&compare=1&desktopWidth=1920&tabletWidth=834&mobileWidth=430&device=mobile');
+ for(const [device,width] of [['desktop',1920],['tablet',834],['mobile',430]]){
+  const selector='iframe[data-preview-viewport="'+device+'"]';await tab.frameLocator(selector).getByText('Draft v3',{exact:true}).waitFor();
+  assert.equal(await tab.locator(selector).evaluate(el=>el.contentWindow.innerWidth),width);
+  assert.equal(new URL(await tab.locator(selector).getAttribute('src')).searchParams.get('binding'),binding);
+ }
+ await tab.locator('#previewCompare').click();await iframe.getByText('Draft v3',{exact:true}).waitFor();
  // After a saved revision changes, a new comparison cannot load the newer
  // draft under the old toolbar's bound snapshot.
  mutate(4);

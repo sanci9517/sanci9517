@@ -1,7 +1,7 @@
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-function-v3';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-function-v3';
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS} from './core/viewport-width.js?v=20261209-editor-device-compare-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-function-v3';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-function-v3';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-function-v3';
@@ -1702,7 +1702,7 @@ function syncSelectionBreadcrumb(){
   return command('selection.set',{ids:[id],primaryId:id});
  }});
 }
-function renderCanvas(){stopMotionPreview(false);syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;const widthInput=$('#canvasWidth');if(widthInput&&document.activeElement!==widthInput)widthInput.value=String(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device];$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device);syncMotionPreviewControls()}
+function renderCanvas(){stopMotionPreview(false);syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;syncCanvasViewportFields(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device];$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device);syncMotionPreviewControls()}
 function fitCanvasToViewport(){const device=state?.viewport?.device||'desktop';zoom=Math.max(.35,Math.min(1.2,(canvas.clientWidth-48)/sizes[device]));render();window.sanciEditor?.setViewportPreference?.({device,zoom});canvas.scrollTo({left:0,top:0,behavior:'instant'})}
 function changeCanvasZoom(next){const frame=canvas.querySelector('.page-canvas-frame');const centerX=canvas.scrollLeft+canvas.clientWidth/2,centerY=canvas.scrollTop+canvas.clientHeight/2;const pointX=frame?(centerX-frame.offsetLeft)/zoom:0,pointY=frame?(centerY-frame.offsetTop)/zoom:0;zoom=next;render();window.sanciEditor?.setViewportPreference?.({device:state?.viewport?.device||'desktop',zoom});requestAnimationFrame(()=>{const updated=canvas.querySelector('.page-canvas-frame');if(!updated)return;canvas.scrollTo({left:Math.max(0,updated.offsetLeft+pointX*zoom-canvas.clientWidth/2),top:Math.max(0,updated.offsetTop+pointY*zoom-canvas.clientHeight/2),behavior:'instant'})})}
 function syncDeviceButtons(device){document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>{const selected=b.dataset.device===device;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))})}
@@ -4127,6 +4127,7 @@ function syncPublishControls(){
  const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked;saveButton.setAttribute?.('aria-busy',String(busy))}
  const select=$('#pageSelect');if(select)select.disabled=busy;
  for(const id of ['retrySaveRecovery','reloadConflictPage']){const button=$('#'+id);if(button)button.disabled=busy}
+ const comparePreview=$('#compareCanvasViews');if(comparePreview)comparePreview.disabled=!current||busy;
  const preview=$('#preview');if(preview)preview.title=dirty?'A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.':'A mentett piszkozat előnézete';
 }
 function showUnsupportedPublishRecovery(){
@@ -4808,6 +4809,22 @@ async function unpublishPage(){
   if(state===initialState){renderPageList();syncPublishControls();setStatus(state.persistence.dirty||pendingEditorInput()?'Publikálás visszavonva — nem mentett helyi módosítások':'Publikálás visszavonva')}
  }catch(e){finishPersistence(initialState);if(state===initialState)showWriteRecovery(e,current.id,'unpublish')}
 }
+
+function syncCanvasViewportFields(width,{force=false}={}){
+ const widthInput=$('#canvasWidth'),range=$('#canvasWidthRange'),preset=$('#canvasDevicePreset');
+ if(!force&&[widthInput,range,preset].includes(document.activeElement))return;
+ if(widthInput)widthInput.value=String(width);
+ if(range)range.value=String(width);
+ if(preset)preset.value=PREVIEW_DEVICE_PRESETS.find(item=>item.width===width)?.id||'';
+}
+function openSavedPreview({compare=false}={}){
+ const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
+ if(state.persistence.dirty||pendingEditorInput())setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');
+ const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device])});
+ if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
+ window.open('/p/'+encodeURIComponent(p.slug)+'?'+query.toString(),'_blank','noopener,noreferrer');
+}
+
 function setDevice(device,{width=sizes[device],fit=false}={}){
  if(!state||!Object.hasOwn(sizes,device)||normalizePreviewWidth(width)===null||deviceForViewportWidth(width)!==device)return false;
  cancelCanvasGeometryInteraction();
@@ -4849,7 +4866,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#pageSelect').onchange=e=>loadPage(e.target.value).catch(error=>{renderPageList();render();showError(error)});
  $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
  $('#save').onclick=()=>save(false);$('#publish').onclick=()=>save(true);$('#unpublish').onclick=()=>unpublishPage().catch(showError);$('#mobilePublish').onclick=()=>save(true);$('#mobileUnpublish').onclick=()=>unpublishPage().catch(showError);
- $('#preview').onclick=()=>{const p=page(),device=state?.viewport?.device||'desktop';if(p){if(state.persistence.dirty||pendingEditorInput())setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');window.open(`/p/${encodeURIComponent(p.slug)}?preview=1&pageId=${encodeURIComponent(p.id)}&device=${device}&width=${sizes[device]}`,'_blank','noopener,noreferrer')}};
+ $('#preview').onclick=()=>openSavedPreview();
  $('#undo').onclick=()=>{if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){try{execute(state,{type:'history.undo'});render()}catch(e){showError(e)}}};$('#redo').onclick=()=>{if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){try{execute(state,{type:'history.redo'});render()}catch(e){showError(e)}}};
  $('#copyNodes').onclick=copySelectedNodes;$('#pasteNodes').onclick=()=>pasteSelectedNodes();$('#mobileCopyNodes').onclick=copySelectedNodes;$('#mobilePasteNodes').onclick=()=>pasteSelectedNodes();if($('#pasteInsideNodes'))$('#pasteInsideNodes').onclick=()=>pasteSelectedNodes(true);if($('#duplicateSelection'))$('#duplicateSelection').onclick=duplicateSelectedNodes;
  $('#zoomIn').onclick=()=>changeCanvasZoom(Math.min(1.5,zoom+.1));$('#zoomOut').onclick=()=>changeCanvasZoom(Math.max(.35,zoom-.1));$('#fitCanvas').onclick=fitCanvasToViewport;
@@ -4872,20 +4889,24 @@ document.addEventListener('DOMContentLoaded',()=>{
  const alignmentMenu=$('.canvas-alignment-menu');alignmentMenu?.addEventListener('toggle',()=>{if(alignmentMenu.open){const sizeMenu=$('#canvasViewportMenu');if(sizeMenu)sizeMenu.open=false;requestAnimationFrame(positionCanvasAlignmentPopover)}else resetCanvasAlignmentPopoverPosition()});window.addEventListener('resize',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{passive:true});window.addEventListener('scroll',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{capture:true,passive:true});
  $('#selectTool').onclick=()=>syncCanvasToolButtons('select');$('#groupSelection').onclick=()=>{if(!$('#groupSelection').disabled)command('hierarchy.group')};$('#ungroupSelection').onclick=()=>{if(!$('#ungroupSelection').disabled)command('hierarchy.ungroup')};$('#moveLayerUp').onclick=()=>{if(!$('#moveLayerUp').disabled)moveSelectedLayer('up')};$('#moveLayerDown').onclick=()=>{if(!$('#moveLayerDown').disabled)moveSelectedLayer('down')};$('#indentLayer').onclick=()=>{if(!$('#indentLayer').disabled)moveSelectedLayer('indent')};$('#outdentLayer').onclick=()=>{if(!$('#outdentLayer').disabled)moveSelectedLayer('outdent')};$('#mobileGroup').onclick=()=>{if(!$('#mobileGroup').disabled)command('hierarchy.group')};$('#mobileUngroup').onclick=()=>{if(!$('#mobileUngroup').disabled)command('hierarchy.ungroup')};$('#mobileMultiDone').onclick=()=>finishMobileMultiSelect();$('#mobileMultiCancel').onclick=()=>cancelMobileMultiSelect();$('#panTool').onclick=()=>syncCanvasToolButtons('pan');
  document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>b.onclick=()=>setDevice(b.dataset.device));
- const sizeInput=$('#canvasWidth'),sizeMenu=$('#canvasViewportMenu'),sizeError=$('#canvasSizeError');
- sizeInput.min=String(MIN_PREVIEW_WIDTH);sizeInput.max=String(MAX_PREVIEW_WIDTH);
+ const sizeInput=$('#canvasWidth'),sizeMenu=$('#canvasViewportMenu'),sizeError=$('#canvasSizeError'),sizeRange=$('#canvasWidthRange'),sizePreset=$('#canvasDevicePreset');
+ for(const field of [sizeInput,sizeRange]){field.min=String(MIN_PREVIEW_WIDTH);field.max=String(MAX_PREVIEW_WIDTH)}
+ for(const preset of PREVIEW_DEVICE_PRESETS){const option=document.createElement('option');option.value=preset.id;option.textContent=preset.label+' · '+preset.width+' px';sizePreset.append(option)}
  const applyCanvasWidth=()=>{
   const width=normalizePreviewWidth(sizeInput.value);
   if(width===null){sizeError.textContent=`Adj meg ${MIN_PREVIEW_WIDTH}–${MAX_PREVIEW_WIDTH} közötti egész képpontértéket.`;requestAnimationFrame(()=>positionCanvasToolbarPopover(sizeMenu,'.canvas-viewport-controls'));sizeInput.setAttribute('aria-invalid','true');sizeInput.focus();return false;}
   if(!setDevice(deviceForViewportWidth(width),{width,fit:true})){sizeError.textContent='A nézet nem módosítható. Ellenőrizd a szerkesztett mezőket.';return false;}
-  sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');sizeInput.value=String(width);sizeMenu.open=false;sizeMenu.querySelector('summary')?.focus();return true;
+  sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');syncCanvasViewportFields(width,{force:true});sizeMenu.open=false;sizeMenu.querySelector('summary')?.focus();return true;
  };
  $('#applyCanvasWidth').onclick=applyCanvasWidth;
  sizeInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();applyCanvasWidth()}});
- sizeInput.addEventListener('input',()=>{sizeInput.removeAttribute('aria-invalid');sizeError.textContent=''});
- $('#resetCanvasWidth').onclick=()=>{const device=state?.viewport?.device||'desktop';if(setDevice(device,{width:VIEWPORT_WIDTHS[device],fit:true})){sizeInput.value=String(VIEWPORT_WIDTHS[device]);sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');}};
+ sizeInput.addEventListener('input',()=>{sizeInput.removeAttribute('aria-invalid');sizeError.textContent='';const width=normalizePreviewWidth(sizeInput.value);if(width!==null){sizeRange.value=String(width);sizePreset.value=PREVIEW_DEVICE_PRESETS.find(item=>item.width===width)?.id||''}else sizePreset.value=''});
+ sizeRange.addEventListener('input',()=>{sizeInput.value=sizeRange.value;sizeInput.dispatchEvent(new Event('input',{bubbles:true}))});
+ sizePreset.addEventListener('change',()=>{const preset=PREVIEW_DEVICE_PRESETS.find(item=>item.id===sizePreset.value);if(preset){sizeInput.value=String(preset.width);sizeRange.value=String(preset.width);applyCanvasWidth()}});
+ $('#compareCanvasViews').onclick=()=>{sizeMenu.open=false;openSavedPreview({compare:true})};
+ $('#resetCanvasWidth').onclick=()=>{const device=state?.viewport?.device||'desktop';if(setDevice(device,{width:VIEWPORT_WIDTHS[device],fit:true})){syncCanvasViewportFields(VIEWPORT_WIDTHS[device],{force:true});sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');}};
  const sizePopover=sizeMenu.querySelector('.canvas-viewport-controls'),positionSizeMenu=()=>positionCanvasToolbarPopover(sizeMenu,'.canvas-viewport-controls');
- sizeMenu.querySelector('summary').addEventListener('click',()=>{if(!sizeMenu.open){sizeInput.value=String(sizes[state?.viewport?.device||'desktop']);sizeInput.removeAttribute('aria-invalid');sizeError.textContent=''}});
+ sizeMenu.querySelector('summary').addEventListener('click',()=>{if(!sizeMenu.open){syncCanvasViewportFields(sizes[state?.viewport?.device||'desktop'],{force:true});sizeInput.removeAttribute('aria-invalid');sizeError.textContent=''}});
  sizeMenu.addEventListener('toggle',()=>{if(sizeMenu.open){if(alignmentMenu)alignmentMenu.open=false;requestAnimationFrame(positionSizeMenu);}else sizePopover.removeAttribute('style')});
  window.addEventListener('resize',()=>{if(sizeMenu.open)positionSizeMenu()},{passive:true});
  window.addEventListener('scroll',()=>{if(sizeMenu.open)positionSizeMenu()},{capture:true,passive:true});

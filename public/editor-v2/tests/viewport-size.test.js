@@ -59,3 +59,14 @@ test('breakpoint batch excludes unregistered, asset and malformed source values 
  const inherited=planResponsiveScopeActions([n],{source:'mobile',target:'tablet',propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue});
  assert.equal(inherited.actions.length,0);
 });
+
+import {PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,comparisonViewports,previewWidthsFromParams} from '../core/viewport-width.js';
+test('one shared preset catalog uses real breakpoint dimensions and rejects mismatched remembered widths',()=>{
+ assert.equal(PREVIEW_DEVICE_PRESETS.length,8);
+ assert.equal(new Set(PREVIEW_DEVICE_PRESETS.map(p=>p.id)).size,8);
+ for(const p of PREVIEW_DEVICE_PRESETS)assert.deepEqual(previewDimensions(p.width,p.height),{width:p.width,height:p.height,device:deviceForViewportWidth(p.width)});
+ assert.deepEqual(previewDimensions(1024,768),{width:1024,height:768,device:'desktop'});
+ for(const [w,h] of [[239,900],[1440,2561],['3e2',900],[390,''],[null,900],[900,390.5]])assert.equal(previewDimensions(w,h),null);
+ assert.deepEqual(previewWidthsFromParams(new URLSearchParams('desktopWidth=1920&tabletWidth=834&mobileWidth=701')),{desktop:1920,tablet:834});
+ assert.deepEqual(comparisonViewports({mobile:{width:430,height:932},tablet:{width:1440,height:900}}),[{device:'desktop',width:1440,height:PREVIEW_HEIGHTS.desktop},{device:'tablet',width:768,height:PREVIEW_HEIGHTS.tablet},{width:430,height:932,device:'mobile'}]);
+});

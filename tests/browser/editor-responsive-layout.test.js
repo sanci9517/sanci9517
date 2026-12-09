@@ -69,7 +69,16 @@ test('responsive layout recipes preserve draft/public isolation and match real F
   assert.equal(await editor.locator('#canvasWidth').getAttribute('aria-invalid'),'true');assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),701);
   await editor.locator('#resetCanvasWidth').click();assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),768);
   await editor.locator('#canvasMode').click();await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
-  assert.equal(posts.length,0,'custom viewport is view-only');
+  await editor.locator('#canvasMode').click();await editor.locator('#canvasDevicePreset').selectOption('compact-phone');
+  assert.equal(await editor.locator('.page-canvas').getAttribute('data-device'),'mobile');
+  assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),320);
+  await editor.locator('#canvasMode').click();await editor.locator('#canvasWidthRange').evaluate(el=>{el.value='430';el.dispatchEvent(new Event('input',{bubbles:true}))});
+  assert.equal(await editor.locator('#canvasWidth').inputValue(),'430');
+  assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),320,'slider changes only the pending field until Apply');
+  await editor.locator('#applyCanvasWidth').click();assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),430);
+  assert.equal(await canvasNode(children[0]).evaluate(el=>el.classList.contains('selected')),true);
+  await editor.locator('.canvas-device-btn[data-device="desktop"]').click();
+  assert.equal(posts.length,0,'custom viewport and presets are view-only');
   await publicPage.goto(base+'/p/test?preview=1&width=700');
   await publicPage.locator('iframe.preview-viewport').contentFrame().locator('#content-canvas .visual-editor-node').first().waitFor();
   assert.equal(await publicPage.locator('iframe.preview-viewport').evaluate(el=>el.contentWindow.innerWidth),700);

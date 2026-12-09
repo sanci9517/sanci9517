@@ -23,3 +23,37 @@ export function normalizeViewportWidths(value){
  if(isValidViewportWidths(value))Object.assign(normalized,value);
  return normalized;
 }
+
+// One catalog drives editable Canvas width presets and bound saved-draft dimensions.
+export const PREVIEW_HEIGHTS=Object.freeze({desktop:900,tablet:1024,mobile:844});
+export const PREVIEW_DEVICE_LABELS=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'});
+export const PREVIEW_DEVICE_PRESETS=Object.freeze([
+ ['compact-phone','Kis telefon',320,568],
+ ['standard-phone','Telefon',390,844],
+ ['large-phone','Nagy telefon',430,932],
+ ['compact-tablet','Kis tablet',768,1024],
+ ['large-tablet','Nagy tablet',834,1194],
+ ['laptop','Laptop',1366,768],
+ ['desktop','Asztali',1440,900],
+ ['wide-desktop','Széles asztali',1920,1080]
+].map(([id,label,width,height])=>Object.freeze({id,label,width,height})));
+export function previewDimensions(width,height){
+ const w=normalizePreviewWidth(width),h=normalizePreviewWidth(height);
+ return w===null||h===null?null:{width:w,height:h,device:deviceForViewportWidth(w)};
+}
+export function comparisonViewports(remembered){
+ return Object.keys(VIEWPORT_WIDTHS).map(device=>{
+  const size=remembered[device],valid=previewDimensions(size?.width,size?.height);
+  return valid?.device===device?valid:{device,width:VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]};
+ });
+}
+
+/** Accept only known, device-consistent widths from an outer preview URL. */
+export function previewWidthsFromParams(params){
+ const widths={};
+ for(const device of Object.keys(VIEWPORT_WIDTHS)){
+  const width=normalizePreviewWidth(params.get(device+'Width'));
+  if(width!==null&&deviceForViewportWidth(width)===device)widths[device]=width;
+ }
+ return widths;
+}

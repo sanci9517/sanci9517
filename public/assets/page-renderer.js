@@ -8,7 +8,7 @@ import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {hasFormCondition,evaluateFormFieldVisibility} from "../editor-v2/core/form-conditions.js?v=20261208-editor-d-function-v3";
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,PREVIEW_HEIGHTS,PREVIEW_DEVICE_LABELS,PREVIEW_DEVICE_PRESETS,previewDimensions,comparisonViewports,previewWidthsFromParams} from "../editor-v2/core/viewport-width.js?v=20261209-editor-device-compare-v1";
 import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText, textPresentationStyle } from "../editor-v2/core/canvas-engine.js?v=20261208-editor-d-function-v3";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
 import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261208-editor-d-function-v3";
@@ -373,28 +373,6 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(binding)query.set('binding',binding);
   if(pageId)query.set('pageId',pageId);
  }
- const PREVIEW_HEIGHTS=Object.freeze({desktop:900,tablet:1024,mobile:844});
- const PREVIEW_DEVICE_LABELS=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'});
- const PREVIEW_DEVICE_PRESETS=Object.freeze([
-  ['compact-phone','Kis telefon',320,568],
-  ['standard-phone','Telefon',390,844],
-  ['large-phone','Nagy telefon',430,932],
-  ['compact-tablet','Kis tablet',768,1024],
-  ['large-tablet','Nagy tablet',834,1194],
-  ['laptop','Laptop',1366,768],
-  ['desktop','Asztali',1440,900],
-  ['wide-desktop','Széles asztali',1920,1080]
- ].map(([id,label,width,height])=>Object.freeze({id,label,width,height})));
- function previewDimensions(width,height){
-  const w=normalizePreviewWidth(width),h=normalizePreviewWidth(height);
-  return w===null||h===null?null:{width:w,height:h,device:deviceForViewportWidth(w)};
- }
- function comparisonViewports(remembered){
-  return Object.keys(VIEWPORT_WIDTHS).map(device=>{
-   const size=remembered[device],valid=previewDimensions(size?.width,size?.height);
-   return valid?.device===device?valid:{device,width:VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]};
-  });
- }
  function setupPreview(){
   const params=new URL(location.href).searchParams;
   // Only the authenticated outer toolbar mounts comparison frames. Each
@@ -416,13 +394,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const pageId=document.querySelector('meta[name="sanci-draft-page-id"]')?.content;
   const canCompare=/^[a-f0-9]{64}$/.test(binding||'')&&Boolean(pageId);
   compare.disabled=!canCompare;if(!canCompare)compare.title='Az összehasonlításhoz nyisd meg a mentett piszkozatot a szerkesztőből.';
-  const remembered=Object.fromEntries(Object.keys(VIEWPORT_WIDTHS).map(device=>[device,{width:VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]}]));
+  const requestedWidths=previewWidthsFromParams(params);
+  const remembered=Object.fromEntries(Object.keys(VIEWPORT_WIDTHS).map(device=>[device,{width:requestedWidths[device]??VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]}]));
   let activeDevice='desktop',comparison=false,resizeObserver=null,comparisonCards=[];
   const setStatus=message=>{compareStatus.textContent=message};
   function embeddedUrl(size){
    const url=new URL(location.href);
    url.searchParams.set('preview','1');url.searchParams.set('device',size.device);url.searchParams.set('width',String(size.width));url.searchParams.set('height',String(size.height));
-   url.searchParams.delete('embed');applyPreviewBinding(url.searchParams);
+   for(const key of ['embed','compare','desktopWidth','tabletWidth','mobileWidth'])url.searchParams.delete(key);applyPreviewBinding(url.searchParams);
    return url;
   }
   function frameFor(size){
@@ -500,7 +479,9 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   rotate.onclick=()=>{const {width,height}=remembered[activeDevice];setDevice(deviceForViewportWidth(height),height,width)};
   window.addEventListener('resize',()=>{if(comparison)resizeComparison()},{passive:true});
   const requestedWidth=normalizePreviewWidth(params.get('width')),requestedDevice=requestedWidth===null?(Object.hasOwn(VIEWPORT_WIDTHS,params.get('device'))?params.get('device'):'desktop'):deviceForViewportWidth(requestedWidth);
-  setDevice(requestedDevice,requestedWidth??VIEWPORT_WIDTHS[requestedDevice],normalizePreviewWidth(params.get('height'))??PREVIEW_HEIGHTS[requestedDevice]);
+  const initialWidth=requestedWidth??remembered[requestedDevice].width,initialHeight=normalizePreviewWidth(params.get('height'))??PREVIEW_HEIGHTS[requestedDevice];
+  if(params.get('compare')==='1'&&canCompare){activeDevice=requestedDevice;remembered[requestedDevice]={width:initialWidth,height:initialHeight};updateInputs({device:requestedDevice,width:initialWidth,height:initialHeight});const url=embeddedUrl({device:requestedDevice,width:initialWidth,height:initialHeight});history.replaceState(null,'',url.toString());showComparison()}
+  else setDevice(requestedDevice,initialWidth,initialHeight);
   return true;
  }
  const FORM_UPLOAD_MIMES=['image/jpeg','image/png','image/webp','application/pdf'];
