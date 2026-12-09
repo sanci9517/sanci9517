@@ -1140,3 +1140,31 @@ test('manual tab focus reset is scoped to the nearest tablist and its own tabs',
  resetManualTabFocus({target:unselected,relatedTarget:{nodeType:1}});
  assert.deepEqual([selected.tabIndex,unselected.tabIndex],[-1,0]);
 });
+
+test('authored focal fields reject coercion and retain safe legacy fallbacks',()=>{
+ const image={id:'focal-strict',type:'image',metadata:{contentVersion:1},props:{focalPoint:'right'}};
+ for(const value of [null,undefined,true,false,[],{},'', '  ','0x10','0b11','1e2','12px',Infinity,NaN]){
+  assert.deepEqual(imageFocalPosition({focalPoint:'right',focalX:value,focalY:value}),{focalX:100,focalY:50});
+  assert.throws(()=>normalizeElementContent(image,{focalX:value}),/közé/);
+ }
+ assert.deepEqual(imageFocalPosition({focalX:' 12.5 ',focalY:0}),{focalX:12.5,focalY:0});
+ assert.equal(normalizeElementContent(image,{focalX:'12.5'}).focalX,12.5);
+ assert.equal(normalizeElementContent(image,{focalY:'0'}).focalY,0);
+});
+test('authored tabs have a validated horizontal or vertical Inspector layout',()=>{
+ const tabs={id:'oriented-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Első',text:'Szöveg'},{title:'Második',text:'Tartalom'}]}};
+ assert.equal(contentProperties(tabs).tabOrientation,'horizontal');
+ assert.doesNotMatch(authoredNodeHtml(tabs),/aria-orientation="vertical"/);
+ const props=normalizeElementContent(tabs,{tabOrientation:'vertical',tabActivation:'manual'});
+ const markup=authoredNodeHtml({...tabs,props});
+ assert.match(markup,/role="tablist"[^>]*aria-orientation="vertical"/);
+ assert.match(markup,/style="display:flex;flex-direction:column;align-items:stretch"/);
+ assert.match(markup,/data-tab-activation="manual"/);
+ assert.throws(()=>normalizeElementContent(tabs,{tabOrientation:'invalid'}),/választás/);
+ const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'tabs',authored:true,props:tabs.props}});
+ const id=state.selection.primaryId;
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{tabOrientation:'vertical'}}});
+ assert.equal(activePage(state).nodes[id].props.tabOrientation,'vertical');
+ execute(state,{type:'history.undo'});assert.equal(contentProperties(activePage(state).nodes[id]).tabOrientation,'horizontal');
+ execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[id].props.tabOrientation,'vertical');
+});
