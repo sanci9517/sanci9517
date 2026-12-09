@@ -159,6 +159,9 @@ test('responsive malformed legacy values retain a reset path without masking usa
 });
 
 test('Inspector publication capacity tracks the registry rather than a fixed field count',()=>{
+ // Simulate future registry growth without relying on the number of fields
+ // applicable to a particular element in this release.
+ for(let index=0;index<160;index++)registerProperty({id:'test.capacity.'+index,key:'testCapacity'+index,group:'size',label:'Capacity '+index,type:'number',responsive:true,command:'responsive.set',appliesTo:['text']});
  const properties=listProperties({nodeType:'text'}).filter(property=>property.responsive);
  const valid={};
  for(const property of properties){
@@ -171,7 +174,7 @@ test('Inspector publication capacity tracks the registry rather than a fixed fie
  }
  const scopes=['style','desktop','tablet','mobile'];
  const node={id:'full-style-contract',type:'text',style:{...valid},responsive:{desktop:{...valid},tablet:{...valid},mobile:{...valid}},metadata:{inspectorStyleContract:{version:1,fields:scopes.flatMap(scope=>Object.keys(valid).map(key=>scope+':'+key))}}};
- assert.ok(node.metadata.inspectorStyleContract.fields.length>0);
+ assert.ok(node.metadata.inspectorStyleContract.fields.length>600);
  assert.equal(validateInspectorStyleContract(node),true);
  node.metadata.inspectorStyleContract.fields.push(node.metadata.inspectorStyleContract.fields[0]);
  assert.equal(validateInspectorStyleContract(node),false);
