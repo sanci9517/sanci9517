@@ -852,3 +852,53 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   assert.deepEqual(pageErrors,[],'Editor and public Schedule render without page errors');
   await context.close();
 });
+
+ test('new Flex and Grid palette items immediately expose their layout controls and survive draft save/reload',async t=>{
+  const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
+  let draft=structuredClone(initial),revision=1;
+  const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.has('archived')?[]:[{id:pageId,slug:'layout-qa',title:'Layout QA',content:draft,revision,isPublished:false}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,isPublished:false,parentPageId:null},revisions:[{id:'revision-'+revision,version:revision}]}});
+      let raw='';for await(const chunk of req)raw+=chunk;const request=JSON.parse(raw);posts.push(request);draft=structuredClone(request.document);revision++;
+      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:false}});
+    }
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Layout QA'}});
+    const file=resolve(publicRoot,'.'+url.pathname);if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:1366,height:850}});editor.setDefaultTimeout(10000);editor.on('pageerror',error=>errors.push(error.message));
+  await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
+  await editor.locator('.node[data-node-id="'+rootId+'"] > .node-head').waitFor();
+  const ids={};
+  for(const [type,label,property] of [['flex','Flex','flex.direction'],['grid','Grid','grid.columns']]){
+    await editor.locator('.rail-btn[data-tab="elements"]').click();
+    const group=editor.locator('.element-group-title').filter({hasText:'Layout'}).first();
+    if(await group.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,group,{selector:'.element-group-title',text:'Layout'});
+    const palette=editor.locator('#elementList .element').filter({has:editor.locator('span').getByText(label,{exact:true})});
+    await clickWithTargetDiagnostics(editor,palette,{selector:'#elementList .element',text:label});
+    const handle=await editor.waitForFunction(type=>[...document.querySelectorAll('.page-canvas .node')].find(n=>n.querySelector(':scope > .node-head small')?.textContent===type)?.dataset.nodeId||false,type);
+    ids[type]=await handle.jsonValue();await handle.dispose();
+    if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').first().click();
+    await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
+    assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+  }
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
+  for(const type of ['flex','grid'])assert.equal(draft.pages[pageId].nodes[ids[type]].style.display,type);
+  await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  for(const [type,property] of [['flex','flex.direction'],['grid','grid.columns']]){
+    await editor.locator('.node[data-node-id="'+ids[type]+'"] > .node-head').click();
+    if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').first().click();
+    await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
+    assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+  }
+  assert.equal(posts.length,1);assert.deepEqual(errors,[]);
+ });
