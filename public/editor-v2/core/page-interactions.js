@@ -35,6 +35,24 @@ export function relativeTabIndex(action, selectedIndex, count) {
   if(!Number.isInteger(selectedIndex)||selectedIndex<0||selectedIndex>=count)return mode===1?0:count-1;
   return (selectedIndex+mode+count)%count;
 }
+export const DISCLOSURE_GROUP_ACTIONS=Object.freeze(['open-all-disclosures','close-all-disclosures','toggle-all-disclosures']);
+export function canTargetDisclosureGroup(action,target){
+  return DISCLOSURE_GROUP_ACTIONS.includes(action)&&['accordion','dropdown'].includes(target?.type)&&target.metadata?.contentVersion===1&&Array.isArray(target.props?.items)&&target.props.items.length>=1&&target.props.items.length<=40&&(action==='close-all-disclosures'||target.props.singleOpen!==true);
+}
+// A click-only group operation must be scoped to direct details children.
+// Exclusive groups may only be closed as a whole; never violate native name.
+export function applyDisclosureGroupAction(action,items){
+  if(!DISCLOSURE_GROUP_ACTIONS.includes(action)||!Array.isArray(items)||items.length<1||items.length>40||items.some(item=>typeof item?.open!=='boolean'))return false;
+  if(action!=='close-all-disclosures'&&items.some(item=>item.hasAttribute('name')))return false;
+  const open=action==='open-all-disclosures'||action==='toggle-all-disclosures'&&!items.every(item=>item.open);
+  for(const item of items){
+    if(!open&&item.open&&item.contains?.(item.ownerDocument?.activeElement)){
+      const summary=item.querySelector?.(':scope > summary');if(summary&&item.ownerDocument.activeElement!==summary)summary.focus?.({preventScroll:true});
+    }
+    item.open=open;
+  }
+  return true;
+}
 export const PAGE_ACTIONS = Object.freeze({
   // A successful Form submission may continue with a safe same-page result
   // action. These are editor/schema capabilities; execution still belongs to
@@ -53,7 +71,10 @@ export const PAGE_ACTIONS = Object.freeze({
   'carousel-last': Object.freeze({ label: 'Utolsó dia', events: Object.freeze(['click']), targetTypes: Object.freeze(['carousel']), indexKey: null }),
   'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'close-disclosure': Object.freeze({ label: 'Lenyitható rész bezárása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
-  'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' })
+  'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
+  'open-all-disclosures': Object.freeze({label:'Összes rész megnyitása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null}),
+  'close-all-disclosures': Object.freeze({label:'Összes rész bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null}),
+  'toggle-all-disclosures': Object.freeze({label:'Összes rész nyitása / bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null})
 });
 export const PAGE_ACTION_EVENTS = Object.freeze(['click', 'focus', 'hover', 'load', 'timer', 'submit']);
 export const PAGE_ACTION_MAX_PER_NODE = 1;
@@ -104,6 +125,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || requiresAuthoredTarget && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');
   }
+  if(DISCLOSURE_GROUP_ACTIONS.includes(record.action)&&!canTargetDisclosureGroup(record.action,target))invalid('A teljes csoport művelete nem használható: a lenyitható csoport legyen szerkeszthető, nem üres, és nyitáshoz engedje a több nyitott részt.');
   if (record.action === 'jump-to-anchor' && !pageActionAnchorForTarget(target, nodes)) {
     invalid('A horgony céljának egyedi, látható oldalbeli azonosítóra van szüksége.');
   }
