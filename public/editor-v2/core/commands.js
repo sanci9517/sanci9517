@@ -416,6 +416,9 @@ if(!authored&&type==='social')nodeProps.socialLinks=nodeProps.socialLinks??defau
 if(!authored&&type==='embed')nodeProps.embedContent=nodeProps.embedContent??defaultEmbedContent();
 if(type==='code')nodeProps.codeSnippet=nodeProps.codeSnippet??defaultCodeSnippet();
 const nodeStyle=structuredClone(style);
+// Set only the initial display for new layout elements. Explicit caller styles
+// and previously saved Page Models remain authoritative at every breakpoint.
+if((type==='flex'||type==='grid')&&!Object.hasOwn(nodeStyle,'display'))nodeStyle.display=type;
 if(!authored&&type==='spacer'&&!Object.hasOwn(nodeStyle,'height'))nodeStyle.height='64px';
 const metadata=getElementContentProfileMetadata(type,{authored});
 if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAuthoredElementContent({type,props:nodeProps},{}));const node=createNode(type,{props:nodeProps,style:nodeStyle,name:name??type,parentId:parent.id,metadata});page.nodes[node.id]=node;insertChild(parent,node.id,index);setSelection(draft,[node.id],node.id);bumpRevision(draft.document)}),
