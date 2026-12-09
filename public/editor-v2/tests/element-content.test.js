@@ -1168,3 +1168,14 @@ test('authored tabs have a validated horizontal or vertical Inspector layout',()
  execute(state,{type:'history.undo'});assert.equal(contentProperties(activePage(state).nodes[id]).tabOrientation,'horizontal');
  execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[id].props.tabOrientation,'vertical');
 });
+
+test('legacy tabs retain orientation without changing existing defaults',()=>{
+ const legacy={version:1,items:[{label:'Első',content:'Tartalom'},{label:'Második',content:'További tartalom'}],tabActivation:'manual'};
+ assert.doesNotMatch(renderStructuredContent('tabs',legacy,'legacy-orientation'),/aria-orientation="vertical"/);
+ const vertical={...legacy,tabOrientation:'vertical'};
+ assert.match(renderStructuredContent('tabs',vertical,'legacy-orientation'),/aria-orientation="vertical" style="display:flex;flex-direction:column;align-items:stretch"/);
+ assert.match(renderStructuredContent('tabs',vertical,'legacy-orientation'),/data-tab-activation="manual"/);
+ assert.equal(validateStructuredContent('tabs',vertical),null);
+ assert.equal(validateStructuredContent('tabs',{...legacy,tabOrientation:'diagonal'}),'INVALID_STRUCTURED_CONTENT');
+ assert.equal(validateStructuredContent('tabs',{...legacy,tabOrientation:null}),'INVALID_STRUCTURED_CONTENT');
+});
