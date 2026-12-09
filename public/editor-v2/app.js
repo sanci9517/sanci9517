@@ -29,12 +29,12 @@ import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-function-v3';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261208-editor-d-function-v3';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261209-editor-qa-fix-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-function-v3';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261208-editor-d-function-v3';
-import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-function-v3';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261209-editor-qa-fix-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-function-v3';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
@@ -613,7 +613,7 @@ function refreshFormCanvasPreviews(){
   fetch('/api/admin/forms?formId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'}).then(async response=>{
    const payload=await response.json();if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields))throw new Error('form-preview-unavailable');
    if(scope.previews.get(id)!==entry)return;
-   scope.previews.set(id,{definition:payload.data.status==='archived'?null:payload.data.definition,formStatus:payload.data.status,fileUploadsEnabled:payload.data.fileUploadsEnabled===true,status:payload.data.status==='archived'?'Archivált űrlap · nem publikálható.':payload.data.currentVersion===payload.data.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
+   scope.previews.set(id,{definition:payload.data.status==='archived'?null:payload.data.definition,formStatus:payload.data.status,currentVersion:payload.data.currentVersion,publishedVersion:payload.data.publishedVersion,fileUploadsEnabled:payload.data.fileUploadsEnabled===true,status:payload.data.status==='archived'?'Archivált űrlap · nem publikálható.':payload.data.currentVersion===payload.data.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
   }).catch(()=>{if(scope.previews.get(id)===entry)scope.previews.set(id,{status:'A hozzárendelt űrlap előnézete nem érhető el. Ellenőrizd a Tartalom panelen.'})}).finally(()=>{
    scope.inFlight--;if(featureScope()!==scope||!page())return;
    if(!inlineEditingId&&!canvasDrag&&!canvasResize&&Object.values(page().nodes).some(node=>boundForm(node)===id))renderCanvas();
@@ -1122,11 +1122,12 @@ function mountDesignAudit(){
  const dialog=$('#designAuditDialog'),trigger=$('#openDesignAudit'),mount=$('#designAuditMount'),close=$('#closeDesignAudit');
  if(!dialog||!trigger||!mount||!close)return;
  let jumped=false;
- const panel=createDesignAuditPanel({getPage:page,getViewportWidths:()=>({...sizes}),onJump:(id,issue)=>{
+ const panel=createDesignAuditPanel({getPage:page,getViewportWidths:()=>({...sizes}),getFormReadiness:id=>featureScope().previews.get(id),onCompare:()=>{dialog.close();openPublicParity()},onJump:(id,issue)=>{
   const current=page();if(!current||!getNode(current,id)||!prepareSelectionChange())return false;
   const preferred=issue.devices?.[0];
   if(preferred&&!issue.devices.includes(state.viewport.device)&&!setDevice(preferred,{fit:true}))return false;
   setSelection(state,[id],id);inlineEditingId=null;
+  if(issue.field==='formId'){inspectorTab='content';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false})}
   if(render()===false)return false;
   jumped=true;dialog.close();window.sanciEditor?.openPanel?.('right');
   const target=$('#canvas')?.querySelector('[data-node-id="'+CSS.escape(id)+'"]');
@@ -2689,7 +2690,7 @@ function renderExistingContentInspector(node){
       updateProps({formId:id,formBindingVersion:1});
     },onPaletteStateChange:()=>{syncContextualPalette();tryPendingFormPalette()},onPreviewDefinition:(definition,meta)=>{
       if(featureScope()!==scope)return;
-      scope.previews.set(meta.formId,{definition,formStatus:meta.status,fileUploadsEnabled:meta.fileUploadsEnabled,status:meta.status==='archived'?'Archivált űrlap · nem publikálható.':meta.dirty?'Nem mentett űrlappiszkozat · külön mentendő.':meta.currentVersion===meta.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
+      scope.previews.set(meta.formId,{definition,formStatus:meta.status,currentVersion:meta.currentVersion,publishedVersion:meta.publishedVersion,dirty:meta.dirty===true,fileUploadsEnabled:meta.fileUploadsEnabled,status:meta.status==='archived'?'Archivált űrlap · nem publikálható.':meta.dirty?'Nem mentett űrlappiszkozat · külön mentendő.':meta.currentVersion===meta.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
       if(!inlineEditingId&&page()&&Object.values(page().nodes).some(candidate=>boundForm(candidate)===meta.formId))renderCanvas();
     }});
     inspector.append(panel,renderFormAppearanceInspector(node,{locked:isNodeEffectivelyLocked(page(),node),onChange:appearance=>updateProps({formAppearance:appearance},{render:false})}));return true;
