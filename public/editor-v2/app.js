@@ -3420,7 +3420,20 @@ function renderInspector(){
       }));
       else if(STRUCTURAL_TYPES.includes(node.type))inspector.append(Object.assign(document.createElement('p'),{className:'content-field-help',textContent:'Ez a tároló a gyermekeit jeleníti meg. Tartalomhoz adj hozzá szöveget, képet vagy más elemet.'}));
       else if(!textTypes.has(node.type))inspector.append(Object.assign(document.createElement('p'),{className:'content-field-help',textContent:'Ehhez az elemhez a közös szolgáltatás és a részletes szerkesztő még hiányzik. A meglévő adatok megmaradnak.'}));
-      if(isAuthoredContent(node)&&['button','form'].includes(node.type))inspector.append(renderPageInteractionControls(node,page(),interactions=>command('element.update',{nodeId:node.id,patch:{interactions}}),effectivelyLocked));
+      if(isAuthoredContent(node)&&['button','form'].includes(node.type)){
+        const owner=state,ownerPage=page()?.id,ownerSite=editorSiteScope(),ownerNodeId=node.id;
+        let controls=null;
+        const apply=interactions=>{
+          const current=page(),target=current?.nodes?.[ownerNodeId];
+          if(!controls?.isConnected||state!==owner||current?.id!==ownerPage||editorSiteScope()!==ownerSite||
+             state.selection.ids.length!==1||state.selection.primaryId!==ownerNodeId||!target||isNodeEffectivelyLocked(current,target)){
+            setStatus('A kijelölés vagy webhely megváltozott; nyisd meg újra az oldalinterakciót.');return false;
+          }
+          return command('element.update',{nodeId:ownerNodeId,patch:{interactions}});
+        };
+        controls=renderPageInteractionControls(node,page(),apply,effectivelyLocked);
+        inspector.append(controls);
+      }
     }
   }else{
     inspector.append(renderRegistryInspector(node,'advanced'));
