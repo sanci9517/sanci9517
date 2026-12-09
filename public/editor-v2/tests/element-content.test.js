@@ -9,7 +9,7 @@ import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
 import {createCarouselRotationController} from '../core/carousel-rotation.js';
-import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl} from '../core/element-content.js';
+import {safePublishedMediaUrl as safeStructuredPublishedMediaUrl,handleTabNavigation,resetManualTabFocus} from '../core/element-content.js';
 
 test('typed content edits preserve unknown legacy data and undo restores the complete node',()=>{
   const state=createEditorState(createDocument());execute(state,{type:'element.add',payload:{type:'heading',props:{text:'Eredeti cím',legacy:{kept:true}},style:{width:'240px'}}});
@@ -1104,4 +1104,39 @@ test('D-04 initial disclosure authoring remains command-atomic, undoable and rel
  assert.match(renderStructuredContent('accordion',contentModel,id),/<details open><summary>Two<\/summary>/);
  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
  execute(state,{type:'history.redo'});assert.deepEqual(activePage(createEditorState(JSON.parse(JSON.stringify(state.document)))).nodes[id].props.contentModel,contentModel);
+});
+
+test('tab navigation honors rendered RTL and keeps vertical navigation independent',()=>{
+ const makeList=(direction,orientation,activation='automatic')=>{
+  const list={dataset:{tabActivation:activation},ownerDocument:{defaultView:{getComputedStyle:()=>({direction})}},
+   getAttribute:key=>key==='aria-orientation'?orientation:null,querySelectorAll:()=>tabs};
+  const tabs=Array.from({length:3},()=>({closest:()=>list,disabled:false,tabIndex:-1,focus(){this.focused=true;}}));
+  return {list,tabs};
+ };
+ const keyEvent=key=>({key,preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;}});
+ for(const [direction,orientation,key,index] of [['ltr','horizontal','ArrowRight',1],['rtl','horizontal','ArrowLeft',1],['rtl','horizontal','ArrowRight',2],['rtl','vertical','ArrowDown',1],['rtl','vertical','ArrowUp',2],['rtl','horizontal','End',2],['rtl','horizontal','Home',0]]){
+  const {tabs}=makeList(direction,orientation);
+  const event=keyEvent(key);let selected;
+  assert.equal(handleTabNavigation(event,tabs[0],tab=>{selected=tab}),true);
+  assert.equal(selected,tabs[index]);assert.equal(tabs[index].focused,true);
+  assert.equal(event.prevented,true);assert.equal(event.stopped,true);
+ }
+ const {tabs}=makeList('rtl','horizontal','manual');
+ assert.equal(handleTabNavigation(keyEvent('ArrowLeft'),tabs[0],()=>assert.fail('manual focus must not activate')),true);
+ assert.deepEqual(tabs.map(tab=>tab.tabIndex),[-1,0,-1]);
+ assert.equal(handleTabNavigation(keyEvent('ArrowDown'),tabs[0],()=>assert.fail('horizontal must not capture vertical arrows')),false);
+});
+test('manual tab focus reset is scoped to the nearest tablist and its own tabs',()=>{
+ const outer={dataset:{tabActivation:'manual'},contains:()=>false,querySelectorAll:()=>[selected,unselected,innerTab]};
+ const inner={dataset:{tabActivation:'automatic'},contains:()=>false,querySelectorAll:()=>[innerTab]};
+ const selected={closest:()=>outer,getAttribute:()=> 'true',tabIndex:-1};
+ const unselected={closest:()=>outer,getAttribute:()=> 'false',tabIndex:0};
+ const innerTab={closest:selector=>selector.includes('data-tab-activation')?outer:inner,getAttribute:()=> 'false',tabIndex:0};
+ resetManualTabFocus({target:innerTab,relatedTarget:null});
+ assert.deepEqual([selected.tabIndex,unselected.tabIndex,innerTab.tabIndex],[-1,0,0]);
+ resetManualTabFocus({target:unselected,relatedTarget:null});
+ assert.deepEqual([selected.tabIndex,unselected.tabIndex,innerTab.tabIndex],[0,-1,0]);
+ outer.contains=()=>true;selected.tabIndex=-1;unselected.tabIndex=0;
+ resetManualTabFocus({target:unselected,relatedTarget:{nodeType:1}});
+ assert.deepEqual([selected.tabIndex,unselected.tabIndex],[-1,0]);
 });
