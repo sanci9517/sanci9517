@@ -389,7 +389,9 @@ export function registerProperty(property) {
     if(property.type!=='dimension'||!Array.isArray(property.fluidUnits)||!property.fluidUnits.length||new Set(property.fluidUnits).size!==property.fluidUnits.length||property.fluidUnits.some(unit=>!['px','rem','em','%','vw'].includes(unit)))throw Error('A fluidUnits csak támogatott, egyedi méretegységeket tartalmazhat.');
   }
   if(property.intrinsicKeywords!==undefined){
-    if(property.type!=='dimension'||!['width','minWidth','maxWidth'].includes(property.key)||!Array.isArray(property.intrinsicKeywords)||!property.intrinsicKeywords.length||new Set(property.intrinsicKeywords).size!==property.intrinsicKeywords.length||property.intrinsicKeywords.some(value=>!['min-content','max-content','fit-content',...(property.key==='maxWidth'?['none']:[])].includes(value)))throw Error('Érvénytelen belső méret kulcsszó.');
+    const intrinsicSizeKeys=['width','minWidth','maxWidth','inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize'];
+    const keywords=['min-content','max-content','fit-content',...(['maxWidth','maxInlineSize','maxBlockSize'].includes(property.key)?['none']:[])];
+    if(property.type!=='dimension'||!intrinsicSizeKeys.includes(property.key)||!Array.isArray(property.intrinsicKeywords)||!property.intrinsicKeywords.length||new Set(property.intrinsicKeywords).size!==property.intrinsicKeywords.length||property.intrinsicKeywords.some(value=>!keywords.includes(value)))throw Error('Érvénytelen belső méret kulcsszó.');
   }
   if(property.layoutContext!==undefined){
     const context=property.layoutContext;
