@@ -890,3 +890,25 @@ test('unpublish changes only page epoch, never content revision; stale publish a
  const before=pageSnapshot(f);assert.equal((await rawEditor(f,'other','POST',{pageId:'b',document:f.document('b'),publish:true,expectedVersion:1,expectedLifecycleToken:old})).status,409);assert.deepEqual(pageSnapshot(f),before);
  const restored=await lifecycleBody(await rawEditor(f,'other','POST',{pageId:'b',document:f.document('b'),publish:true,expectedVersion:1,expectedLifecycleToken:result.lifecycleToken}));assert.equal(restored.version,2);assert.equal(restored.lifecycleToken,result.lifecycleToken);
 });
+
+ test('two editors on one base revision cannot overwrite each other; the losing version can be saved as an unpublished independent page',async t=>{
+ const f=await fixture(t);const original=f.db.prepare('SELECT * FROM pages WHERE id=?').get('b');
+ const candidates=['First tab draft','Second tab draft'];
+ const responses=await Promise.all(candidates.map(text=>f.editor('editor','other','POST',{pageId:'b',expectedVersion:1,expectedOwnerUserId:'editor',document:f.document('b',text),publish:false})));
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+ const winner=responses.findIndex(r=>r.status===200),loser=1-winner;
+ const rejected=await responses[loser].json();assert.equal(rejected.error.code,'REVISION_CONFLICT');
+ const after=f.db.prepare('SELECT * FROM pages WHERE id=?').get('b');
+ assert.equal(JSON.parse(after.content_json).pages.b.nodes.root.props.text,candidates[winner]);
+ assert.equal(after.published_content_json,original.published_content_json);
+ assert.equal(after.published_revision_id,original.published_revision_id);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions WHERE page_id=?').get('b').n,2);
+ const id=crypto.randomUUID(),body={id,title:'Conflict recovery',slug:'conflict-recovery',document:f.document(id,candidates[loser]),isPublished:false,expectedOwnerUserId:'not-editor'};
+ const denied=await f.pages('editor','other','POST',body);assert.equal(denied.status,409);assert.equal((await denied.json()).error.code,'EDITOR_ACCOUNT_CHANGED');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE id=?').get(id).n,0);
+ const copy=await f.pages('editor','other','POST',{...body,expectedOwnerUserId:'editor'});assert.equal(copy.status,200,await copy.clone().text());
+ const row=f.db.prepare('SELECT * FROM pages WHERE id=?').get(id);
+ assert.equal(row.site_id,'other');assert.equal(row.is_published,0);assert.equal(row.published_content_json,null);
+ assert.equal(JSON.parse(row.content_json).pages[id].nodes.root.props.text,candidates[loser]);
+ assert.deepEqual(f.db.prepare('SELECT * FROM pages WHERE id=?').get('b'),after);
+ });
