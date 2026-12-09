@@ -14,7 +14,7 @@ import { isLinkedComponentInstance } from "../../../public/editor-v2/core/compon
 
 type EpochRow={lifecycleRaw:string|null;listLifecycleRaw:string|null};
 type PageRow=EpochRow&{site_id?:string;archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
-type PageBody={action?:unknown;id?:unknown;parentPageId?:unknown;expectedParentPageId?:unknown;sourcePageId?:unknown;slug?:unknown;title?:unknown;description?:unknown;document?:unknown;isPublished?:unknown;sortOrder?:unknown;expectedVersion?:unknown;expectedLifecycleToken?:unknown;expectedListLifecycleToken?:unknown};
+type PageBody={expectedOwnerUserId?:unknown;action?:unknown;id?:unknown;parentPageId?:unknown;expectedParentPageId?:unknown;sourcePageId?:unknown;slug?:unknown;title?:unknown;description?:unknown;document?:unknown;isPublished?:unknown;sortOrder?:unknown;expectedVersion?:unknown;expectedLifecycleToken?:unknown;expectedListLifecycleToken?:unknown};
 function parse(value:string):any{try{return JSON.parse(value)}catch{return {}}}
 function canonical(value:unknown,id:string):boolean{const d:any=value;const p=d?.pages?.[id];return Boolean(d&&d.type==='sanci-page-document'&&d.schemaVersion===1&&d.activePageId===id&&p&&p.id===id&&p.rootId&&p.nodes&&typeof p.nodes==='object'&&!Array.isArray(p.nodes))}
 function brandPublicationMeta(row:PageRow,document:any){
@@ -72,6 +72,7 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
   return json({ok:true,data:rows.results.filter(r=>r.id!==null).map(r=>serialize(r,!metaOnly)),listLifecycleToken});
  }
  let body:PageBody;try{body=await request.json() as PageBody}catch{return error('INVALID_JSON',400)}if(!body||typeof body!=='object'||Array.isArray(body))return error('INVALID_JSON',400);
+ if(Object.hasOwn(body,'expectedOwnerUserId')&&body.expectedOwnerUserId!==user.id)return error('EDITOR_ACCOUNT_CHANGED',409,'A szerkesztés óta másik fiók jelentkezett be. Nem történt oldalírás.');
  const checkEpochs=(row:EpochRow,requireList=false):Response|null=>{
   const pageError=observeEpoch(row.lifecycleRaw,body.expectedLifecycleToken);if(pageError)return pageError;
   if(parsePageEpoch(row.listLifecycleRaw)===null)return epochUnavailable();
