@@ -373,55 +373,134 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(binding)query.set('binding',binding);
   if(pageId)query.set('pageId',pageId);
  }
+ const PREVIEW_HEIGHTS=Object.freeze({desktop:900,tablet:1024,mobile:844});
+ const PREVIEW_DEVICE_LABELS=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'});
+ const PREVIEW_DEVICE_PRESETS=Object.freeze([
+  ['compact-phone','Kis telefon',320,568],
+  ['standard-phone','Telefon',390,844],
+  ['large-phone','Nagy telefon',430,932],
+  ['compact-tablet','Kis tablet',768,1024],
+  ['large-tablet','Nagy tablet',834,1194],
+  ['laptop','Laptop',1366,768],
+  ['desktop','Asztali',1440,900],
+  ['wide-desktop','Széles asztali',1920,1080]
+ ].map(([id,label,width,height])=>Object.freeze({id,label,width,height})));
+ function previewDimensions(width,height){
+  const w=normalizePreviewWidth(width),h=normalizePreviewWidth(height);
+  return w===null||h===null?null:{width:w,height:h,device:deviceForViewportWidth(w)};
+ }
+ function comparisonViewports(remembered){
+  return Object.keys(VIEWPORT_WIDTHS).map(device=>{
+   const size=remembered[device],valid=previewDimensions(size?.width,size?.height);
+   return valid?.device===device?valid:{device,width:VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]};
+  });
+ }
  function setupPreview(){
   const params=new URL(location.href).searchParams;
-  // An embedded preview is an ordinary page at the iframe's real CSS viewport.
-  // It keeps the existing authenticated preview API, not a second renderer.
+  // Only the authenticated outer toolbar mounts comparison frames. Each
+  // embedded document remains the existing public renderer at its real size.
   if(params.get('preview')!=='1'||params.get('embed')==='1')return false;
-  const body=document.body;
-  const toolbar=document.createElement('div');
-  toolbar.className='preview-toolbar';
-  toolbar.setAttribute('role','group');
-  toolbar.setAttribute('aria-label','Előnézeti képernyőméret');
-  toolbar.innerHTML='<span>Előnézet</span><button type="button" data-preview-device="desktop">Asztali</button><button type="button" data-preview-device="tablet">Tablet</button><button type="button" data-preview-device="mobile">Mobil</button><form class="preview-width-form"><label for="previewWidth">Szélesség (px)</label><input id="previewWidth" type="number" inputmode="numeric" step="1" required><button type="submit">Alkalmaz</button><span class="preview-width-error" role="status" aria-live="polite"></span></form>';
-  const shell=document.createElement('div');
-  shell.className='preview-shell';
-  shell.style.justifyContent='flex-start';
-  shell.style.overflowX='auto';
-  const frame=document.createElement('div');
-  frame.className='preview-frame';
-  // Fixed viewport widths must not be capped by the parent window.
-  frame.style.cssText='flex:0 0 auto;max-width:none;margin:0 auto;overflow:visible';
-  const iframe=document.createElement('iframe');
-  iframe.className='preview-viewport';
-  iframe.title='Weboldal előnézete';
-  iframe.referrerPolicy='same-origin';
-  iframe.style.cssText='display:block;width:100%;height:max(480px,calc(100dvh - 140px));border:0;background:#fff';
-  frame.append(iframe);shell.append(frame);body.replaceChildren(toolbar,shell);
-  const widthInput=toolbar.querySelector('#previewWidth'),widthError=toolbar.querySelector('.preview-width-error');
-  widthInput.min=String(MIN_PREVIEW_WIDTH);widthInput.max=String(MAX_PREVIEW_WIDTH);
-  const setDevice=(device,width=VIEWPORT_WIDTHS[device])=>{
-   if(!Object.hasOwn(VIEWPORT_WIDTHS,device)||normalizePreviewWidth(width)===null||deviceForViewportWidth(width)!==device)return;
-   widthInput.value=String(width);widthError.textContent='';widthInput.removeAttribute('aria-invalid');
-   currentDevice=device;frame.className='preview-frame preview-'+device;frame.style.width=width+'px';
+  const body=document.body,toolbar=document.createElement('div'),shell=document.createElement('div');
+  toolbar.className='preview-toolbar';toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','Előnézeti képernyőméret');
+  toolbar.innerHTML='<span>Mentett piszkozat előnézete</span><button type="button" data-preview-device="desktop">Asztali</button><button type="button" data-preview-device="tablet">Tablet</button><button type="button" data-preview-device="mobile">Mobil</button><form class="preview-width-form"><label for="previewWidth">Szélesség (px)</label><input id="previewWidth" type="number" inputmode="numeric" step="1" required><label for="previewHeight">Magasság (px)</label><input id="previewHeight" type="number" inputmode="numeric" step="1" required><button type="submit">Alkalmaz</button><span class="preview-width-error" role="status" aria-live="polite"></span></form><label class="preview-preset-label" for="previewPreset">Képernyőminta</label><select id="previewPreset"><option value="">Egyedi méret</option></select><button id="previewRotate" type="button">Elforgatás</button><button id="previewCompare" type="button" aria-pressed="false">Három nézet összehasonlítása</button><span id="previewCompareStatus" role="status" aria-live="polite"></span>';
+  const styles=document.createElement('style');styles.textContent='.preview-toolbar{flex-wrap:wrap;justify-content:flex-start}.preview-toolbar .preview-width-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.preview-toolbar input,.preview-toolbar select{max-width:100%;min-height:40px;padding:5px 8px;box-sizing:border-box;border:1px solid #536078;border-radius:6px;background:#111827;color:#e8eff9;font:inherit}.preview-toolbar input{width:88px}.preview-toolbar button{min-height:40px}.preview-toolbar button:disabled,.preview-toolbar select:disabled{opacity:.55}.preview-toolbar [aria-invalid=true]{outline:2px solid #f87171}.preview-toolbar #previewCompareStatus{font-size:12px;flex-basis:100%}.preview-shell.preview-comparison{align-items:flex-start;gap:16px;box-sizing:border-box;overflow-x:auto;min-width:0}.preview-comparison-card{flex:1 0 220px;min-width:220px;max-width:none;display:grid;gap:8px;align-content:start;color:#e8eff9}.preview-comparison-card>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;font:600 13px system-ui}.preview-comparison-card button{min-height:40px;border:1px solid #536078;border-radius:6px;padding:6px 10px;background:#111827;color:#e8eff9;cursor:pointer}.preview-comparison-stage{position:relative;overflow:hidden;background:#0b1020;border:1px solid #536078;border-radius:6px;box-sizing:content-box}.preview-comparison-stage iframe{position:absolute;inset:0 auto auto 0;transform-origin:top left;max-width:none;border:0;background:#fff}.preview-comparison-scale{font-size:12px;color:#aebbd0}';
+  document.head.append(styles);
+  shell.className='preview-shell';shell.style.justifyContent='flex-start';shell.style.overflowX='auto';
+  body.replaceChildren(toolbar,shell);
+  const widthInput=toolbar.querySelector('#previewWidth'),heightInput=toolbar.querySelector('#previewHeight'),widthError=toolbar.querySelector('.preview-width-error'),presetSelect=toolbar.querySelector('#previewPreset'),rotate=toolbar.querySelector('#previewRotate'),compare=toolbar.querySelector('#previewCompare'),compareStatus=toolbar.querySelector('#previewCompareStatus');
+  for(const field of [widthInput,heightInput]){field.min=String(MIN_PREVIEW_WIDTH);field.max=String(MAX_PREVIEW_WIDTH)}
+  for(const preset of PREVIEW_DEVICE_PRESETS){const option=document.createElement('option');option.value=preset.id;option.textContent=preset.label+' · '+preset.width+' × '+preset.height; presetSelect.append(option)}
+  // An exact binding comes from the Worker-issued meta, never from a
+  // client-supplied snapshot or a new unbound draft fetch.
+  const binding=document.querySelector('meta[name="sanci-draft-binding"]')?.content;
+  const pageId=document.querySelector('meta[name="sanci-draft-page-id"]')?.content;
+  const canCompare=/^[a-f0-9]{64}$/.test(binding||'')&&Boolean(pageId);
+  compare.disabled=!canCompare;if(!canCompare)compare.title='Az összehasonlításhoz nyisd meg a mentett piszkozatot a szerkesztőből.';
+  const remembered=Object.fromEntries(Object.keys(VIEWPORT_WIDTHS).map(device=>[device,{width:VIEWPORT_WIDTHS[device],height:PREVIEW_HEIGHTS[device]}]));
+  let activeDevice='desktop',comparison=false,resizeObserver=null,comparisonCards=[];
+  const setStatus=message=>{compareStatus.textContent=message};
+  function embeddedUrl(size){
+   const url=new URL(location.href);
+   url.searchParams.set('preview','1');url.searchParams.set('device',size.device);url.searchParams.set('width',String(size.width));url.searchParams.set('height',String(size.height));
+   url.searchParams.delete('embed');applyPreviewBinding(url.searchParams);
+   return url;
+  }
+  function frameFor(size){
+   const iframe=document.createElement('iframe');iframe.className='preview-viewport';
+   iframe.title=PREVIEW_DEVICE_LABELS[size.device]+' előnézet, '+size.width+' × '+size.height+' px';
+   iframe.dataset.previewViewport=size.device;iframe.referrerPolicy='no-referrer';
+   iframe.style.cssText='display:block;width:'+size.width+'px;height:'+size.height+'px;max-width:none;border:0;background:#fff';
+   const embedded=embeddedUrl(size);embedded.searchParams.set('embed','1');iframe.src=embedded.toString();
+   return iframe;
+  }
+  function stopComparison(){
+   resizeObserver?.disconnect();resizeObserver=null;comparisonCards=[];comparison=false;
+   shell.classList.remove('preview-comparison');compare.setAttribute('aria-pressed','false');
+   for(const field of [widthInput,heightInput,presetSelect,rotate])field.disabled=false;
+   toolbar.querySelector('.preview-width-form button').disabled=false;
+  }
+  function updateInputs(size){
+   widthInput.value=String(size.width);heightInput.value=String(size.height);
+   widthError.textContent='';for(const field of [widthInput,heightInput])field.removeAttribute('aria-invalid');
+   presetSelect.value=PREVIEW_DEVICE_PRESETS.find(p=>p.width===size.width&&p.height===size.height)?.id||'';
    toolbar.querySelectorAll('[data-preview-device]').forEach(button=>{
-    const active=button.dataset.previewDevice===device;
+    const active=button.dataset.previewDevice===size.device&&!comparison;
     button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));
    });
-   const url=new URL(location.href);
-   url.searchParams.set('preview','1');url.searchParams.set('device',device);url.searchParams.set('width',String(width));
-   url.searchParams.delete('embed');
-   applyPreviewBinding(url.searchParams);
-   history.replaceState(null,'',url.toString());
-   // The iframe width, JS device resolution and CSS @media rules now agree.
-   const embedded=new URL(url);
-   embedded.searchParams.set('embed','1');
-   iframe.src=embedded.toString();
-  };
+  }
+  function setDevice(device,width=remembered[device]?.width,height=remembered[device]?.height){
+   const size=previewDimensions(width,height);
+   if(!size||size.device!==device)return false;
+   stopComparison();remembered[device]={width:size.width,height:size.height};activeDevice=device;currentDevice=device;
+   updateInputs(size);
+   const frame=document.createElement('div');frame.className='preview-frame preview-'+device;
+   frame.style.cssText='flex:0 0 auto;max-width:none;margin:0 auto;overflow:visible;min-height:0;width:'+size.width+'px';
+   frame.append(frameFor(size));shell.replaceChildren(frame);
+   const url=embeddedUrl(size);history.replaceState(null,'',url.toString());
+   setStatus(PREVIEW_DEVICE_LABELS[device]+' · '+size.width+' × '+size.height+' CSS px · mentett piszkozat.');
+   return true;
+  }
+  function resizeComparison(){
+   for(const {card,stage,iframe,size,scaleLabel} of comparisonCards){
+    const scale=Math.min(1,Math.max(1,card.clientWidth-2)/size.width);
+    stage.style.width=(size.width*scale)+'px';stage.style.height=(size.height*scale)+'px';
+    iframe.style.transform='scale('+scale+')';scaleLabel.textContent='Megjelenítési nagyítás: '+Math.round(scale*100)+'%';
+   }
+  }
+  function showComparison(){
+   if(!canCompare||comparison)return;
+   stopComparison();comparison=true;compare.setAttribute('aria-pressed','true');shell.classList.add('preview-comparison');
+   for(const field of [widthInput,heightInput,presetSelect,rotate])field.disabled=true;
+   toolbar.querySelector('.preview-width-form button').disabled=true;
+   toolbar.querySelectorAll('[data-preview-device]').forEach(button=>{button.classList.remove('active');button.setAttribute('aria-pressed','false')});
+   const cards=[];
+   for(const size of comparisonViewports(remembered)){
+    const card=document.createElement('section');card.className='preview-comparison-card';card.dataset.previewDeviceCard=size.device;
+    const header=document.createElement('header'),label=document.createElement('strong'),open=document.createElement('button');
+    label.textContent=PREVIEW_DEVICE_LABELS[size.device]+' · '+size.width+' × '+size.height+' px';
+    open.type='button';open.textContent='Nagy nézet';open.setAttribute('aria-label',PREVIEW_DEVICE_LABELS[size.device]+' megnyitása teljes méretben');open.onclick=()=>setDevice(size.device,size.width,size.height);
+    header.append(label,open);
+    const stage=document.createElement('div');stage.className='preview-comparison-stage';
+    const iframe=frameFor(size),scaleLabel=document.createElement('small');scaleLabel.className='preview-comparison-scale';
+    stage.append(iframe);card.append(header,stage,scaleLabel);cards.push(card);comparisonCards.push({card,stage,iframe,size,scaleLabel});
+   }
+   shell.replaceChildren(...cards);resizeComparison();
+   if(typeof ResizeObserver==='function'){resizeObserver=new ResizeObserver(resizeComparison);for(const {card} of comparisonCards)resizeObserver.observe(card)}
+   setStatus('Ugyanaz a mentett piszkozat három valódi CSS nézetben. A képek arányosan kicsinyítettek; a töréspontok valódi szélességen működnek. A nem mentett szerkesztések nem jelennek meg.');
+  }
+  compare.onclick=()=>{if(comparison)setDevice(activeDevice);else showComparison()};
   toolbar.querySelectorAll('[data-preview-device]').forEach(button=>button.onclick=()=>setDevice(button.dataset.previewDevice));
-  toolbar.querySelector('.preview-width-form').addEventListener('submit',event=>{event.preventDefault();const width=normalizePreviewWidth(widthInput.value);if(width===null){widthInput.setAttribute('aria-invalid','true');widthError.textContent=`Adj meg ${MIN_PREVIEW_WIDTH}–${MAX_PREVIEW_WIDTH} px közötti egész számot.`;return}setDevice(deviceForViewportWidth(width),width)});
-  const requestedWidth=normalizePreviewWidth(params.get('width'));
-  if(requestedWidth!==null)setDevice(deviceForViewportWidth(requestedWidth),requestedWidth);else setDevice(Object.hasOwn(VIEWPORT_WIDTHS,params.get('device'))?params.get('device'):'desktop');
+  function applyDimensions(){
+   const size=previewDimensions(widthInput.value,heightInput.value);
+   if(!size){for(const field of [widthInput,heightInput]){if(normalizePreviewWidth(field.value)===null)field.setAttribute('aria-invalid','true');else field.removeAttribute('aria-invalid')}widthError.textContent='Mindkét méret 240–2560 közötti egész szám legyen.';return false}
+   return setDevice(size.device,size.width,size.height);
+  }
+  toolbar.querySelector('.preview-width-form').addEventListener('submit',event=>{event.preventDefault();applyDimensions()});
+  presetSelect.onchange=()=>{const preset=PREVIEW_DEVICE_PRESETS.find(p=>p.id===presetSelect.value);if(preset)setDevice(deviceForViewportWidth(preset.width),preset.width,preset.height)};
+  rotate.onclick=()=>{const {width,height}=remembered[activeDevice];setDevice(deviceForViewportWidth(height),height,width)};
+  window.addEventListener('resize',()=>{if(comparison)resizeComparison()},{passive:true});
+  const requestedWidth=normalizePreviewWidth(params.get('width')),requestedDevice=requestedWidth===null?(Object.hasOwn(VIEWPORT_WIDTHS,params.get('device'))?params.get('device'):'desktop'):deviceForViewportWidth(requestedWidth);
+  setDevice(requestedDevice,requestedWidth??VIEWPORT_WIDTHS[requestedDevice],normalizePreviewWidth(params.get('height'))??PREVIEW_HEIGHTS[requestedDevice]);
   return true;
  }
  const FORM_UPLOAD_MIMES=['image/jpeg','image/png','image/webp','application/pdf'];

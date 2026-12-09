@@ -80,7 +80,38 @@ test('real Worker preview binds toolbar, viewport iframe and JSON; stale and ano
  assert.equal(embedded.searchParams.get('pageId'),pageId);
  assert.ok(requests.some(r=>r.url.pathname==='/api/public/pages'&&r.url.searchParams.get('binding')===binding&&r.url.searchParams.get('pageId')===pageId&&r.status===200));
 
+
+ // Device presets and height are actual iframe dimensions, not emulated CSS.
+ await tab.locator('#previewPreset').selectOption('compact-phone');
+ await iframe.getByText('Draft v3',{exact:true}).waitFor();
+ assert.deepEqual(await tab.locator('.preview-viewport').evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:320,height:568});
+ await tab.locator('#previewRotate').click();
+ await iframe.getByText('Draft v3',{exact:true}).waitFor();
+ assert.deepEqual(await tab.locator('.preview-viewport').evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width:568,height:320});
+ assert.equal(new URL(tab.url()).searchParams.get('binding'),binding);
+ await tab.locator('#previewCompare').click();
+ assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'true');
+ assert.equal(await tab.locator('.preview-viewport').count(),3);
+ for(const [device,width,height] of [['desktop',1440,900],['tablet',768,1024],['mobile',568,320]]){
+  const selector='iframe[data-preview-viewport="'+device+'"]',frame=tab.frameLocator(selector);
+  await frame.getByText('Draft v3',{exact:true}).waitFor();
+  const url=new URL(await tab.locator(selector).getAttribute('src'));
+  assert.equal(url.searchParams.get('binding'),binding);assert.equal(url.searchParams.get('pageId'),pageId);
+  assert.deepEqual(await tab.locator(selector).evaluate(el=>({width:el.contentWindow.innerWidth,height:el.contentWindow.innerHeight})),{width,height});
+ }
+ await tab.locator('#previewCompare').click();
+ await iframe.getByText('Draft v3',{exact:true}).waitFor();
+ assert.equal(await tab.locator('.preview-viewport').count(),1);
+ assert.equal(await tab.locator('#previewCompare').getAttribute('aria-pressed'),'false');
+ // After a saved revision changes, a new comparison cannot load the newer
+ // draft under the old toolbar's bound snapshot.
  mutate(4);
+ await tab.locator('#previewCompare').click();
+ for(const device of ['desktop','tablet','mobile']){
+  await tab.frameLocator('iframe[data-preview-viewport="'+device+'"]').getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
+ }
+ await tab.locator('#previewCompare').click();
+ await iframe.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();
  const jsonBefore=requests.filter(r=>r.url.pathname==='/api/public/pages').length;
  await tab.locator('[data-preview-device="mobile"]').click();
  await iframe.getByRole('heading',{name:'Előnézet nem érhető el'}).waitFor();

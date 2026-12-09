@@ -1,0 +1,6 @@
+# EDT-025/032 — real CSS device comparison and dimensions (2026-12-09; partial source)
+
+- Source parent `8f00b2c677bcc430cc9740855d5a3ed53ba54080`; production branch `v2/foundation`.
+- Existing authenticated saved-draft toolbar now supports eight fixed device size presets, independently validated width/height (240–2560 CSS px), rotation with actual width-based device resolution, remembered dimensions per device for the session, and three parallel views. Comparison scales the display rather than changing the iframe's actual CSS dimensions. Returning to one device removes the other frames.
+- All comparison frames require the server-issued saved-draft binding and page identity and use the existing private preview URL/API; the existing Worker revision and tenant checks remain mandatory. No automatic Save/Publish or Page Model changes. Unbound fixtures keep single preview but cannot compare. No paid services, storage or dependencies added.
+- 17 exact helper assertions passed, plus JavaScript syntax checks. Existing real-Worker Chromium test extended for preset/rotation, actual viewport widths/heights, comparison, matching binding and stale rejection. No local browser execution; hosted tests and live acceptance pending. Custom authored breakpoints, live unsaved comparison, editor canvas height and full acceptance remain OPEN.
