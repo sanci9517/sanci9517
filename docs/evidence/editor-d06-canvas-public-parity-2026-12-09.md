@@ -11,7 +11,7 @@ This is a read-only diagnostic slice. It does not certify full DOM/style parity,
 ## Verified checks
 
 - `npm run test:editor` — **PASS**, 69/69 Editor unit/contract files, including structure diagnostics and public-asset cache-bust contracts.
-- `node --test tests/browser/editor-public-parity.test.js tests/browser/editor-public-parity-compare.test.js` — **PASS**, 2/2 Chromium browser tests. The browser runner required Chromium outside the default sandbox.
+- `node --test tests/browser/editor-public-parity.test.js tests/browser/editor-public-parity-compare.test.js` — **PASS**, 2/2 Chromium browser tests. The public renderer does not even create a BroadcastChannel for a malformed/unbound inspection key. The browser runner required Chromium outside the default sandbox.
 - `npm run typecheck` — **PASS**.
 - `node --check public/editor-v2/app.js && node --check public/assets/page-renderer.js` — **PASS**.
 - `python3 scripts/check-canonical-plan.py` — **PASS**; one 13-part canonical master and cursor `77.44 / WEB-011 → 77.44.7.D`; functional acceptance remains **NOT CERTIFIED**.

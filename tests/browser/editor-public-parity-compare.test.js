@@ -60,4 +60,10 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  assert.ok(await canvasNode.evaluate(element=>element.classList.contains('selected')));
  assert.deepEqual(writes.slice(writesBeforeComparison),[],'preview comparison and selecting a result do not Save, Publish, or write preferences');
  assert.deepEqual(unexpectedRequests,[]);assert.deepEqual(errors,[]);
+ const unbound=await context.newPage();
+ await unbound.addInitScript(()=>{window.__parityChannelsCreated=0;const Native=window.BroadcastChannel;window.BroadcastChannel=class extends Native{constructor(name){super(name);window.__parityChannelsCreated++}}});
+ await unbound.goto(`http://127.0.0.1:${server.address().port}/p/parity-check?preview=1&embed=1&inspectChannel=sanci9517-editor-parity-short`);
+ await unbound.waitForSelector('#content-canvas');
+ await unbound.waitForTimeout(100);
+ assert.equal(await unbound.evaluate(()=>window.__parityChannelsCreated),0,'public geometry is never broadcast for a malformed or unbound inspection channel');
 });
