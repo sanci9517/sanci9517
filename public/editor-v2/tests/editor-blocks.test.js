@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listEditorBlocks,listEditorBlockCategories,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {listEditorBlocks,listEditorBlockCategories,instantiateEditorBlock,captureEditorBlock,captureEditorSelection} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
 import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261205-brand-authoring-v1';
 import {createNode,createDocument,createPage,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
@@ -314,4 +314,39 @@ test('capture admission bounds the selection before making a reusable clone',()=
   assert.throws(()=>captureEditorBlock(bytes.document,bytes.section.id),/túl nagy/);
   const locked=fixture({count:1,locked:true});
   assert.throws(()=>captureEditorBlock(locked.document,locked.section.id),/zárolt/);
+});
+
+test('multi-selection capture is detached, ordered, deduplicated and inserted in one history step',()=>{
+ const state=stateAtSite(),root=activePage(state).rootId;
+ action(state,'element.add',{type:'container',parentId:root});const a=state.selection.primaryId;
+ action(state,'element.add',{type:'text',parentId:a,props:{text:'A'}});const child=state.selection.primaryId;
+ action(state,'element.add',{type:'text',parentId:root,props:{text:'B'}});const b=state.selection.primaryId;
+ const before=structuredClone(state.document),snapshot=captureEditorSelection(state.document,[b,child,a],{name:'Közös blokk'});
+ assert.deepEqual(state.document,before);assert.equal(snapshot.name,'Közös blokk');
+ const c=snapshot.clipboard,wrapper=c.nodes[c.rootIds[0]];
+ assert.equal(wrapper.type,'container');assert.deepEqual(wrapper.children,[a,b]);
+ assert.equal(c.nodes[a].parentId,wrapper.id);assert.equal(c.nodes[b].parentId,wrapper.id);assert.equal(c.nodes[child].parentId,a);
+ assert.deepEqual(captureEditorSelection(state.document,[a,b],{name:'Közös blokk'}),snapshot);
+ assert.deepEqual(captureEditorSelection(state.document,[a,child]),captureEditorBlock(state.document,a));
+ action(state,'block.insert-custom',{snapshot,parentId:root,siteId:state.document.siteId});
+ const copy=nodesBelow(activePage(state),state.selection.primaryId);
+ assert.ok(copy.some(node=>node.props.text==='A'));assert.ok(copy.some(node=>node.props.text==='B'));
+ assert.ok(copy.every(node=>!Object.hasOwn(c.nodes,node.id)));
+ action(state,'history.undo');assert.deepEqual(state.document,before);
+ action(state,'history.redo');assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+});
+test('multi-selection capture rejects locked, root, cross-site, oversized and external-interaction selections',()=>{
+ const state=stateAtSite(),root=activePage(state).rootId;
+ const section=inserted(state,'creator-hero'),button=nodesBelow(activePage(state),section.id).find(node=>node.interactions?.length),target=button.interactions[0].targetId;
+ action(state,'element.add',{type:'text',parentId:root,props:{text:'Extra'}});const text=state.selection.primaryId;
+ assert.throws(()=>captureEditorSelection(state.document,[button.id,text]),/blokkon belül/);
+ const together=captureEditorSelection(state.document,[button.id,target]);
+ assert.equal(together.clipboard.nodes[button.id].interactions[0].targetId,target);
+ assert.throws(()=>captureEditorSelection(state.document,[root,text]),/Jelölj ki/);
+ assert.throws(()=>captureEditorSelection(state.document,[text],{siteId:'another-site'}),/webhely-azonosító/);
+ action(state,'element.lock.set',{nodeId:text,locked:true});
+ assert.throws(()=>captureEditorSelection(state.document,[section.id,text]),/zárolt/);
+ const large=stateAtSite(),page=activePage(large),ids=[];
+ for(let i=0;i<200;i++){const node=createNode('text',{parentId:page.rootId,props:{text:'x'}});page.nodes[node.id]=node;page.nodes[page.rootId].children.push(node.id);ids.push(node.id)}
+ assert.throws(()=>captureEditorSelection(large.document,ids),/200/);
 });
