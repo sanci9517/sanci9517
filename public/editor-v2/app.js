@@ -2407,7 +2407,7 @@ function renderMultiInspector(nodes){
  // Use the same registered property options as the single-element Inspector.
  const makeSelect=(id,label,labels={})=>{
   const property=getProperty(id);
-  if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id) && (!property.layoutContext||isLayoutPropertyRelevant(property,node,page(),device))))return;
+  if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id) && (!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))return;
   const key=property.key,row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const caption=document.createElement('span');caption.textContent=label;row.append(caption);
   const input=document.createElement('select');input.disabled=locked;input.setAttribute('aria-label',label);
