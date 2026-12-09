@@ -302,8 +302,17 @@ export function activateStructuredContent(root){
  activateTableSorting(root);
  for(const host of root.querySelectorAll('[data-structured-tabs]')){
   if(host.dataset.activated)continue;host.dataset.activated='1';
-  const tabs=[...host.querySelectorAll('[role="tab"]')],panels=[...host.querySelectorAll('[role="tabpanel"]')];
-  const select=tab=>{const index=tabs.indexOf(tab);if(index<0)return;tabs.forEach((item,i)=>{item.setAttribute('aria-selected',String(i===index));item.tabIndex=i===index?0:-1;panels[i].hidden=i!==index})};
+  const tabs=[...host.querySelectorAll('[role="tab"]')].filter(tab=>tab.closest('[data-structured-tabs]')===host);
+  const panels=[...host.querySelectorAll('[role="tabpanel"]')].filter(panel=>panel.closest('[data-structured-tabs]')===host);
+  const select=tab=>{
+   if(!tabs.includes(tab))return;
+   for(const item of tabs){
+    const selected=item===tab;
+    item.setAttribute('aria-selected',String(selected));item.tabIndex=selected?0:-1;
+    const panel=panels.find(candidate=>candidate.id===item.getAttribute('aria-controls'));
+    if(panel)panel.hidden=!selected;
+   }
+  };
   tabs.forEach(tab=>{
    tab.addEventListener('click',()=>select(tab));
    tab.addEventListener('keydown',event=>handleTabNavigation(event,tab,select));
