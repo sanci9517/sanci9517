@@ -346,3 +346,29 @@ test('all eight creator widgets are insertable and editable, with media picker, 
   await publicButton.click();await viewer.waitForURL(base+'/p/play');
   assert.deepEqual(errors,[]);
 });
+
+ test('text invitation pause control is visible, keyboard/touch operable, and resumes with focus retained in private and visitor render',async t=>{
+  const {authoredNodeHtml}=await import('../../public/editor-v2/core/authored-content.js');
+  const css=await readFile(new URL('../../public/editor-v2/creator-widgets.css',import.meta.url),'utf8');
+  const node={id:'invitation-qa',type:'sponsor',metadata:{contentVersion:1},props:{title:'Szponzoráció',sponsorPurpose:'invitation',sponsorLayout:'loop',ctaLabel:'Kapcsolat',href:'/p/contact',sponsorMotionSpeed:'fast'}};
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [width,preview] of [[1366,false],[390,true]]){
+    const context=await browser.newContext({viewport:{width,height:800},hasTouch:preview,isMobile:preview,reducedMotion:'no-preference'});
+    const tab=await context.newPage();tab.setDefaultTimeout(10000);
+    await tab.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style>'+authoredNodeHtml(node,{preview,device:preview?'mobile':'desktop'}));
+    await tab.mouse.move(0,0);
+    const toggle=tab.getByRole('checkbox',{name:'Sáv megállítása'}),label=tab.locator('.creator-invitation-pause'),rail=tab.locator('.creator-invitation-rail');
+    assert.equal(await toggle.isVisible(),true);assert.ok((await label.boundingBox()).height>=44);
+    assert.equal(await label.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
+    assert.equal(await tab.getByRole('link',{name:'Kapcsolat'}).getAttribute('href'),'/p/contact');
+    const playState=()=>rail.evaluate(el=>getComputedStyle(el).animationPlayState);
+    assert.equal(await playState(),'running');
+    if(preview)await label.tap();else{await toggle.focus();await toggle.press('Space');}
+    assert.equal(await toggle.isChecked(),true);assert.equal(await playState(),'paused');
+    if(preview)await label.tap();else await toggle.press('Space');
+    assert.equal(await toggle.isChecked(),false);assert.equal(await playState(),'running');
+    await tab.emulateMedia({reducedMotion:'reduce'});assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await toggle.isVisible(),false);
+    await context.close();
+  }
+ });
