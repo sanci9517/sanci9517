@@ -6,15 +6,18 @@ import {createNode,createPage} from '../public/editor-v2/core/schema.js';
 import {planBulkLayerChange} from '../public/editor-v2/core/layer-selection.js';
 import {getProperty,listProperties} from '../public/editor-v2/core/property-registry.js';
 import {normalizeInspectorValue} from '../public/editor-v2/core/property-values.js';
-import {isLayoutPropertyRelevant} from '../public/editor-v2/core/layout-presets.js';
+import {isLayoutPropertyRelevant,layoutMode,LAYOUT_TYPES,LAYOUT_PRESETS} from '../public/editor-v2/core/layout-presets.js';
+import {resolveNodeStyle} from '../public/editor-v2/core/canvas-engine.js';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
-function fixture(locked=false){
+function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,approve=true,display=null}={}){
  const batches=[];let renders=0;
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
- const model=createPage({id:'page'}),a=createNode('text',{id:'a',parentId:model.rootId,locked}),b=createNode('text',{id:'b',parentId:model.rootId,locked:false});
+ const model=createPage({id:'page'}),a=createNode(type,{id:'a',parentId:model.rootId,locked}),b=createNode(type,{id:'b',parentId:model.rootId,locked:false});
  model.nodes.a=a;model.nodes.b=b;model.nodes[model.rootId].children=['a','b'];
+ if(parentDisplay)model.nodes[model.rootId].style={...model.nodes[model.rootId].style,display:parentDisplay};
+ if(display){for(const node of [a,b]){node.style={...node.style,display};const child=createNode('text',{id:node.id+'-child',parentId:node.id,locked:childLocked&&node.id==='b'});model.nodes[child.id]=child;node.children=[child.id]}}
  const propertyInput=(property,label,current,onChange,options)=>{const control=element();control.className='typed-inspector-field';control.property=property;control.current=current;control.options=options;control.setAttribute('aria-label',label);control.apply=value=>onChange(normalizeInspectorValue(property,value));return control};
- const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:()=>({}),copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:(node,device)=>display||parentDisplay?resolveNodeStyle(node,device):{},LAYOUT_TYPES,LAYOUT_PRESETS,layoutMode,getChildren:(page,id)=>(page.nodes[id].children||[]).map(child=>page.nodes[child]),confirm:()=>approve,showError:error=>{throw error},copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
  runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
  const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
@@ -150,4 +153,35 @@ test('shared typography, logical dimensions and transforms use the native valida
   const value=control.children.find(el=>el.value)?.value;control.value=value;control.onchange();
   assert.equal(f.batches.at(-1)[1].payload.patch[key],value);
  }
+});
+
+test('shared layout controls respect each selected item and parent layout context',()=>{
+ const get=(f,key)=>f.panel.children.find(el=>el.dataset?.propertyId===key);
+ const text=fixture();
+ for(const key of ['flexGrow','flexShrink','flexBasis','order','gridColumn','gridRow','display'])assert.equal(get(text,key),undefined,key);
+ const flex=fixture(false,{parentDisplay:'flex'});
+ for(const key of ['flexGrow','flexShrink','flexBasis','order','alignSelf'])assert.ok(get(flex,key),key);
+ assert.equal(get(flex,'gridColumn'),undefined);
+ const grow=get(flex,'flexGrow').children.find(el=>el.dataset?.multiNativeControl==='flexGrow');
+ assert.equal(grow.apply('2'),true);assert.equal(flex.batches[0].length,2);assert.equal(flex.batches[0][1].payload.patch.flexGrow,'2');
+ const grid=fixture(false,{parentDisplay:'grid'});
+ for(const key of ['gridColumn','gridRow','justifySelf','order','alignSelf'])assert.ok(get(grid,key),key);
+ assert.equal(get(grid,'flexGrow'),undefined);
+ const column=get(grid,'gridColumn').children.find(el=>typeof el.onchange==='function');column.value='auto / span 2';column.onchange();assert.equal(grid.batches[0][0].payload.patch.gridColumn,'auto / span 2');
+ const position=get(text,'position').children.find(el=>typeof el.onchange==='function');position.value='sticky';position.onchange();assert.equal(text.batches[0][1].payload.patch.position,'sticky');
+ const x=get(text,'x').children.find(el=>el.dataset?.multiNativeControl==='x');assert.equal(x.apply('-20px'),true);
+ assert.equal(text.batches[1][0].payload.patch.x,'-20px');
+});
+test('shared container layout presets and child placement have atomic batch routes and locked-child protection',()=>{
+ const f=fixture(false,{type:'container',display:'grid'}),recipes=f.panel.children.find(el=>el.className==='multi-layout-recipes');
+ assert.equal(recipes.children.length,LAYOUT_PRESETS.length);
+ recipes.children.find(el=>el.dataset?.multiLayoutPreset==='cards').onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(f.batches[0])),['a','b'].map(nodeId=>({type:'layout.preset.apply',payload:{nodeId,presetId:'cards'}})));
+ const automatic=f.panel.children.find(el=>el.dataset?.inspectorCommand==='layout.children.auto');
+ assert.equal(automatic.disabled,false);automatic.onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(f.batches[1])),['a','b'].map(nodeId=>({type:'layout.children.auto',payload:{nodeId,device:'desktop'}})));
+ const locked=fixture(false,{type:'container',display:'grid',childLocked:true});
+ assert.equal(locked.panel.children.find(el=>el.dataset?.inspectorCommand==='layout.children.auto').disabled,true);
+ const cancel=fixture(false,{type:'container',display:'grid',approve:false});
+ cancel.panel.children.find(el=>el.className==='multi-layout-recipes').children[0].onclick();assert.equal(cancel.batches.length,0);
 });
