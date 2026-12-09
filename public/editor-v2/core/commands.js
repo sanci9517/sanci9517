@@ -393,6 +393,15 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     const resolved=validateLibraryEntry(entry,draft.document.siteId);
     replaceLibraryInstance(draft,page,node,resolved);
   }),
+  'block.detach-library-batch': (state,{nodeIds,confirm=false}={}) => commit(state,{type:'block.detach-library-batch',payload:{nodeIds}},draft=>{
+    if(confirm!==true)throw new Error('A csoportos leválasztáshoz megerősítés szükséges.');
+    if(!Array.isArray(nodeIds)||nodeIds.length<2||nodeIds.length!==draft.selection.ids.length||new Set(nodeIds).size!==nodeIds.length||!nodeIds.every(id=>typeof id==='string'&&draft.selection.ids.includes(id)))throw new Error('A kijelölés időközben változott.');
+    const targets=nodeIds.map(nodeId=>requireNode(draft,nodeId).node);
+    if(targets.some(node=>!isLinkedComponentInstance(node)||node.component.siteId!==draft.document.siteId))throw new Error('Csak az aktuális webhely kapcsolt példányai választhatók le együtt.');
+    for(const node of targets)node.component=null;
+    // Keep the entire selection, all layer IDs, content and style unchanged.
+    bumpRevision(draft.document);
+  }),
   'block.detach-library': (state,{nodeId}={}) => commit(state,{type:'block.detach-library',payload:{nodeId}},draft=>{
     const {node}=requireNode(draft,nodeId);
     if(!isLinkedComponentInstance(node))throw new Error('A kijelölt elem nem kapcsolt példány.');
