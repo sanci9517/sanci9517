@@ -12,6 +12,7 @@ export const MAX_EDITOR_TEMPLATE_BYTES = 200_000;
 const MAX_ACTIVE = 100;
 const MAX_TOTAL = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const validSourcePageId = (id: string) => UUID.test(id) || (id.startsWith("page_") && UUID.test(id.slice(5)));
 const CATEGORIES = new Set(["page", "landing", "creator", "campaign", "other"]);
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const isName = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 160 && !/[\u0000-\u001f\u007f<>]/.test(value);
@@ -247,7 +248,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (!isDescription(description)) return error("INVALID_TEMPLATE_DESCRIPTION", 400);
       if (!CATEGORIES.has(category)) return error("INVALID_TEMPLATE_CATEGORY", 400);
       if (visibilityScope !== "user" && visibilityScope !== "site") return error("INVALID_TEMPLATE_SCOPE", 400);
-      if (typeof body.sourcePageId !== "string" || !UUID.test(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
+      if (typeof body.sourcePageId !== "string" || !validSourcePageId(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
       const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<TemplateSource>();
       const sourceDenied = await fence.denial(); if (sourceDenied) return sourceDenied;
       if (!source) return error("TEMPLATE_SOURCE_NOT_FOUND", 404, "A mentendő oldal nem található ezen a webhelyen.");
@@ -365,7 +366,7 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (typeof body.category !== "string" || !CATEGORIES.has(body.category)) return error("INVALID_TEMPLATE_CATEGORY", 400);
       }
       if (action === "update") {
-        if (typeof body.sourcePageId !== "string" || !UUID.test(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
+        if (typeof body.sourcePageId !== "string" || !validSourcePageId(body.sourcePageId)) return error("INVALID_TEMPLATE_SOURCE", 400);
         if (current.templateVersion >= 2_147_483_647) return error("TEMPLATE_VERSION_LIMIT", 409, "A sablon elérte a verziókorlátot. Mentsd új sablonként.");
         const source = await env.DB.prepare(`SELECT id,title,slug,description,content_json AS contentJson FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND ${fence.sql} LIMIT 1`).bind(body.sourcePageId, siteId, ...fence.args).first<TemplateSource>();
         const sourceDenied = await fence.denial(); if (sourceDenied) return sourceDenied;
