@@ -481,3 +481,22 @@ test('ordered click sequences are bounded, distinct-target, click-only and retai
  assert.deepEqual(normalizePageInteractions([a,{schemaVersion:1,event:'click',action:'scroll-to',targetId:disclosure.id}],source,page.nodes),[a,{schemaVersion:1,event:'click',action:'scroll-to',targetId:disclosure.id}]);
  assert.equal(readClickSequence('invalid'),null);
 });
+
+test('sequence inspector edits ordered click steps only on explicit application',()=>{
+ const {source,target,disclosure,page}=fixture();
+ source.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:1},{schemaVersion:1,event:'click',action:'open-all-disclosures',targetId:disclosure.id}];
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new ElementStub(tag)};
+ try{
+  const saved=[],panel=renderPageInteractionControls(source,page,records=>saved.push(records));
+  const descendants=element=>[element,...element.children.flatMap(descendants)];
+  const button=action=>descendants(panel).find(el=>el.dataset.sequenceAction===action&&!el.disabled);
+  assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
+  button('down').onclick();assert.equal(saved.length,0);
+  button('save').onclick();assert.equal(saved[0][0].targetId,disclosure.id);
+  button('remove').onclick();assert.equal(saved.length,1);
+  button('save').onclick();assert.equal(saved[1].length,1);
+  button('cancel').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
+  const locked=renderPageInteractionControls(source,page,()=>assert.fail('locked save'),true);
+  assert.ok(descendants(locked).filter(el=>el.dataset.sequenceAction).every(el=>el.disabled));
+ }finally{globalThis.document=previous}
+});
