@@ -2298,8 +2298,12 @@ function renderMultiInspector(nodes){
  const locked=nodes.some(node=>isNodeEffectivelyLocked(page(),node));
  const note=document.createElement('small');note.textContent=locked?'Zárolt elem is van kijelölve: a közös módosítás ezért tiltva van.':'A változás az összes kijelölt elemre egyszerre érvényes. Egyetlen Visszavonás visszaállítja az előző állapotot.';panel.append(note);
  const device=state.viewport.device;
+ const ownerState=state,ownerPageId=page()?.id,ownerSite=editorSiteScope(),ownerIds=nodes.map(node=>node.id);
+ const contextCurrent=()=>panel.isConnected!==false&&state===ownerState&&page()?.id===ownerPageId&&editorSiteScope()===ownerSite&&state.viewport.device===device&&state.selection.ids.length===ownerIds.length&&ownerIds.every(id=>state.selection.ids.includes(id)&&page()?.nodes?.[id]);
+ const ensureContext=()=>{if(contextCurrent())return true;setStatus('A kijelölés, webhely vagy eszköznézet megváltozott; válaszd ki újra az elemeket.');return false};
+
  const layerActions=document.createElement('div');layerActions.className='layer-authoring-actions';layerActions.setAttribute('role','group');layerActions.setAttribute('aria-label','Kijelölt rétegek közös műveletei');
- for(const [kind,label] of layerBulkActions){const button=document.createElement('button'),plan=planBulkLayerChange(page(),state.selection,kind,device);button.type='button';button.textContent=label;button.disabled=!plan.actions.length;button.title=plan.reason||'Egyetlen visszavonható módosítás';button.onclick=()=>changeBulkLayers(kind);layerActions.append(button)}
+ for(const [kind,label] of layerBulkActions){const button=document.createElement('button'),plan=planBulkLayerChange(page(),state.selection,kind,device);button.type='button';button.textContent=label;button.disabled=!plan.actions.length;button.title=plan.reason||'Egyetlen visszavonható módosítás';button.onclick=()=>{if(ensureContext())changeBulkLayers(kind)};layerActions.append(button)}
  panel.append(layerActions);
  const pasteAppearance=document.createElement('button');pasteAppearance.type='button';pasteAppearance.className='style-paste-button';pasteAppearance.textContent='Másolt stílus alkalmazása a kijelölésre';
  pasteAppearance.dataset.inspectorCommand='style.snapshot.apply';pasteAppearance.setAttribute('aria-label',pasteAppearance.textContent);
@@ -2307,7 +2311,7 @@ function renderMultiInspector(nodes){
  pasteAppearance.disabled=locked||!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId||!appearanceTargets().length;
  pasteAppearance.title='A másolt megjelenés minden kijelölt cél elemre, minden eszköznézetben alkalmazható. A tartalom és geometria megmarad; egyetlen Visszavonás elegendő.';
  pasteAppearance.onclick=()=>{
-  if(pasteAppearance.disabled||!prepareSelectionChange()||!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId)return;
+  if(pasteAppearance.disabled||!ensureContext()||!prepareSelectionChange()||!ensureContext()||!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId)return;
   const targets=appearanceTargets();
   if(!targets.length)return;
   try{
@@ -2320,7 +2324,7 @@ function renderMultiInspector(nodes){
  const pendingAdvanced=new Set();
  const renderedKeys=new Set();
  const groupByKey=new Map();
- const apply=(patch,advancedKey=null)=>{if(locked||!flushLayerRename()||flushRichTextDraft?.()===false)return false;
+ const apply=(patch,advancedKey=null)=>{if(locked||!ensureContext()||!flushLayerRename()||flushRichTextDraft?.()===false||!ensureContext())return false;
   if([...pendingAdvanced].some(key=>key!==advancedKey)){setStatus('Alkalmazd vagy vond vissza a függőben lévő összetett értéket az új módosítás előtt.');return false}
   try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
@@ -2480,7 +2484,7 @@ function renderMultiInspector(nodes){
   for(const preset of LAYOUT_PRESETS){
    const button=document.createElement('button');button.type='button';button.textContent=preset.label;button.dataset.multiLayoutPreset=preset.id;button.disabled=locked;button.title=preset.help+' — minden eszköznézet elrendezését módosítja.';
    button.onclick=()=>{
-    if(locked||!prepareSelectionChange())return;
+    if(locked||!ensureContext()||!prepareSelectionChange()||!ensureContext())return;
     if(!confirm('A minta minden kijelölt tároló elrendezését módosítja asztali, tablet és mobil nézetben. Folytatod?'))return;
     try{executeBatch(state,nodes.map(node=>({type:'layout.preset.apply',payload:{nodeId:node.id,presetId:preset.id}})),{label:'Közös elrendezésminta',atomic:true});queueLocalCrashSnapshot();render();setStatus('Közös reszponzív elrendezés beállítva — mentés szükséges.')}catch(error){showError(error)}
    };recipes.append(button);
@@ -2491,7 +2495,7 @@ function renderMultiInspector(nodes){
   automatic.disabled=locked||!targets.length||targets.some(node=>getChildren(page(),node.id).some(child=>isNodeEffectivelyLocked(page(),child)));
   automatic.title='Az aktuális eszköznézetben állítja automatikusra a közvetlen gyermekek Flex/Grid elhelyezését.';
   automatic.onclick=()=>{
-   if(automatic.disabled||!prepareSelectionChange())return;
+   if(automatic.disabled||!ensureContext()||!prepareSelectionChange()||!ensureContext())return;
    try{executeBatch(state,targets.map(node=>({type:'layout.children.auto',payload:{nodeId:node.id,device}})),{label:'Közös automatikus gyermekelhelyezés',atomic:true});queueLocalCrashSnapshot();render();setStatus('A gyermekek automatikus elhelyezése elkészült — mentés szükséges.')}catch(error){showError(error)}
   };panel.append(automatic);
  }
@@ -2567,6 +2571,12 @@ function renderMultiInspector(nodes){
  for(const id of ['animation.transition','motion.entry','motion.duration','motion.delay','motion.easing','motion.trigger']){
   const property=getProperty(id);if(property)makeSelect(id,property.label);
  }
+
+ const additional=listProperties({nodeType:nodes[0].type}).filter(property=>property.responsive&&property.command==='responsive.set'&&!renderedKeys.has(property.key)&&['asset','box','color','dimension','font','number','select','shadow'].includes(property.type)&&property.id!=='layout.display'&&nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===property.id)&&(!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))));
+ if(additional.length){
+  const heading=document.createElement('h4');heading.textContent='További közös stílusbeállítások';panel.append(heading);
+  for(const property of additional){if(property.type==='select'&&!property.customGradient)makeSelect(property.id,property.label);else makeTyped(property.id,property.label)}
+ }
  // Reset only explicitly exposed style keys, never hidden content, other
  // viewports, states, layout metadata, or unregistered imported values.
  const resets=document.createElement('div');resets.className='multi-group-resets';resets.setAttribute('role','group');resets.setAttribute('aria-label','Közös nézetértékek visszaállítása');
@@ -2579,7 +2589,7 @@ function renderMultiInspector(nodes){
   const button=document.createElement('button');button.type='button';button.textContent=label+' ('+count+')';button.dataset.multiResetGroup=group??'all';button.disabled=locked;
   button.title='Csak a kijelölt elemek aktuális eszköznézetének saját értékeit törli. Egy Visszavonás visszaállítja.';
   button.onclick=()=>{
-   if(locked||!prepareSelectionChange())return;
+   if(locked||!ensureContext()||!prepareSelectionChange()||!ensureContext())return;
    if(group===null&&!confirm('Visszaállítod a kijelölt elemek összes itt szerkeszthető saját stílusértékét az aktuális nézetben?'))return;
    try{executeBatch(state,actions,{label:'Közös '+label+' visszaállítása',atomic:true});queueLocalCrashSnapshot();render();setStatus('A saját nézetértékek visszaállítva — mentés szükséges.')}catch(error){showError(error)}
   };resets.append(button);
