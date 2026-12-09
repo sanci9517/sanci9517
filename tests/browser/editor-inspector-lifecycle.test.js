@@ -178,6 +178,13 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
     assert.equal(route.key,route.id,`${route.id}: shared Inspector exposes the Page Model key`);
   }
   const sharedWidth=editor.locator('.multi-inspector-field[data-property-id="width"] > input[type="number"]');
+  const sharedSearch=editor.locator('.inspector-search input[type="search"]');
+  await sharedSearch.fill('Szélesség');
+  assert.equal(await sharedWidth.isVisible(),true,'shared numeric field remains visible during matching search');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="opacity"]').isVisible(),false,'unrelated shared property is filtered');
+  await sharedSearch.press('Escape');
+  assert.equal(await editor.locator('.multi-inspector-field[data-property-id="opacity"]').isVisible(),true,'clearing search restores shared rows');
+
   await sharedWidth.fill('240');
   await sharedWidth.dispatchEvent('change');
   assert.equal(await editor.locator('.multi-inspector-field[data-property-id="minWidth"] > input[type="number"]').count(),1,'multi Inspector provides responsive minimum width');
@@ -199,6 +206,10 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   // Invalid shared dimensions must be rejected before they enter the Page Model.
   await sharedWidth.fill('2001');
   await sharedWidth.dispatchEvent('change');
+  await sharedSearch.fill('nincs-ilyen-beallitas-123');
+  assert.equal(await sharedWidth.isVisible(),true,'invalid shared draft is never hidden by a nonmatching search');
+  await sharedSearch.press('Escape');
+
   for(const id of [flexId,offsetId]){
     assert.notEqual(await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>getComputedStyle(el).width),'2001px','invalid shared width rejected');
   }
