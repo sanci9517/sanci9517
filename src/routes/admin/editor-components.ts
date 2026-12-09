@@ -482,8 +482,16 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
         auditAfterChange(env, grant.user.id, action==='portable-import'?'portable-import':'create', id, siteId, 1)
       ]);
       if (Number(result[0]?.meta?.changes || 0) !== 1) {
+        // D1 may report auxiliary trigger writes in its change count. Verify
+        // the exact generated ID and snapshot under the same tenant/session fence.
+        const persisted = await componentRow(env,siteId,id,fence);
         const denied = await fence.denial(); if (denied) return denied;
         const historyFailure=await historyFenceFailure(env,historyState);if(historyFailure)return historyFailure;
+        if (persisted && persisted.revision === 1 && persisted.name === name &&
+            persisted.updatedAt === updatedAt && persisted.componentJson === JSON.stringify(snapshot)) {
+          return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
+        }
+        if (persisted) return conflict();
         return error("COMPONENT_LIBRARY_LIMIT", 409, "A webhely komponenskönyvtára elérte a méretkorlátot (100 aktív, 200 összesen).");
       }
       return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot, ...historyAvailability(historyState) });
