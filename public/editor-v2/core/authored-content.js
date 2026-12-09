@@ -550,7 +550,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   const visibilityOverrides=new WeakMap();
   const sequenceRunner=createPageSequenceRunner({
     schedule:(callback,delay)=>view.setTimeout(callback,delay),cancel:timer=>view?.clearTimeout?.(timer),
-    valid:entry=>root.isConnected!==false&&root.contains(entry.source)&&!view?.document?.hidden&&entry.source.dataset.pageAction==='sequence'&&entry.source.dataset.pageActionEvent===entry.context.event&&entry.source.dataset.pageActionSequence===entry.context.raw&&
+    valid:entry=>root.isConnected!==false&&root.contains(entry.source)&&!view?.document?.hidden&&entry.source.dataset.pageAction==='sequence'&&entry.source.dataset.pageActionEvent===entry.context.event&&entry.source.dataset.pageActionSequence===entry.context.raw&&!entry.source.closest?.('[hidden],[inert],[aria-hidden="true"]')&&(!entry.source.getClientRects||entry.source.getClientRects().length>0)&&
       (entry.context.event==='submit'?entry.source.dataset.contentType==='form':entry.source.matches('button[type="button"]:not(:disabled)')),
     execute:(entry,record)=>{
       if(record.condition){
@@ -741,6 +741,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     }
     const action=step?.action??source?.dataset?.pageAction,targetId=step?.targetId??source?.dataset?.pageActionTarget;
     const eventType=step?.event??source.dataset.pageActionEvent,actionIndex=step?step.itemIndex:source.dataset.pageActionIndex;
+    if(!step&&(['click','focus','hover'].includes(eventType)||eventType==='submit'&&acceptedSubmit))stopSequences();
     const carouselNavigation=Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS,action);
     const tabNavigation=Object.hasOwn(TAB_NAVIGATION_ACTIONS,action);
     const disclosureGroup=DISCLOSURE_GROUP_ACTIONS.includes(action);
