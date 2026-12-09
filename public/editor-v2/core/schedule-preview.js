@@ -67,7 +67,7 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
   const title=document.createElement('strong');title.textContent='Adásrend';
   const badge=document.createElement('span');badge.textContent='ELŐNÉZET';header.append(title,badge);container.append(header);
   const status=document.createElement('p');status.className='schedule-preview-notes';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-  const refresh=document.createElement('button');refresh.type='button';refresh.className='schedule-preview-source-refresh';refresh.style.minHeight='44px';refresh.style.cursor='pointer';refresh.style.marginBottom='8px';refresh.onpointerdown=event=>event.stopPropagation();
+  const refresh=document.createElement('button');refresh.type='button';refresh.className='schedule-preview-source-refresh';refresh.style.minHeight='44px';refresh.style.cursor='pointer';refresh.style.marginBottom='8px';refresh.style.touchAction='manipulation';refresh.style.pointerEvents='auto';for(const type of ['pointerdown','pointermove','pointerup','pointercancel','dblclick'])refresh.addEventListener(type,event=>event.stopPropagation());refresh.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation()});
   const content=document.createElement('div');content.className='schedule-preview-source-content';
   container.append(status);if(allowSource)container.append(refresh);container.append(content);
   const paint=()=>{
