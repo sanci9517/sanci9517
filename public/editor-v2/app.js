@@ -44,7 +44,7 @@ import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTempl
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-function-v3';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
 import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-function-v3';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261208-editor-d-function-v3';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261208-editor-d-function-v3';
 import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-function-v3';
 import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-function-v3';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-function-v3';
@@ -642,7 +642,7 @@ function syncContextualPalette(){
   const insertion=current&&resolveElementInsertion(current,state.selection.primaryId,button.dataset.paletteAddType);
   button.disabled=!insertion;button.title=!current?'Előbb nyiss meg egy szerkeszthető oldalt.':!insertion?'Nincs szerkeszthető befogadó elem. Oldd fel a zárolást.':`Beszúrás: ${getNode(current,insertion.parentId)?.name||'tároló'} · ${insertion.index+1}. hely`;
  }
- for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!node||node.id===current.rootId||!state.document.siteId||isNodeEffectivelyLocked(current,node);
+ for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!blockCaptureSelection().allowed;
  for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.'}
  persistentComponentLibrary?.refreshContext();
 }
@@ -671,11 +671,15 @@ function insertEditorBlock(templateId){
  if(!insertion){announcePalette('Nem található szerkeszthető befogadó elem.');return false}
  const ok=command('block.insert',{templateId,...insertion});if(ok)announcePalette('Szerkeszthető szekció hozzáadva a piszkozathoz.');return ok;
 }
+function blockCaptureSelection(){
+ const current=page(),ids=[...(state?.selection?.ids||[])],nodes=ids.map(id=>current&&getNode(current,id));
+ const allowed=Boolean(current&&state?.document?.siteId&&nodes.length&&nodes.every(node=>node&&node.id!==current.rootId&&!isNodeEffectivelyLocked(current,node)&&!node.component));
+ return {ids,nodes,allowed,name:nodes.length===1?(nodes[0]?.name||nodes[0]?.type||''):nodes.length+' kijelölt elem'};
+}
 function captureSelectedBlock(){
- if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
- const current=page(),id=state?.selection?.primaryId;
- if(!current||state.selection.ids.length!==1||isNodeEffectivelyLocked(current,getNode(current,id)))return false;
- try{const scope=featureScope();scope.snapshot=captureEditorBlock(state.document,id,{siteId:state.document.siteId});announcePalette('Saját blokk elmentve ebben a munkamenetben: '+scope.snapshot.name);syncContextualPalette();return true}
+ if(!prepareSelectionChange())return false;
+ const selection=blockCaptureSelection();if(!selection.allowed){announcePalette('Jelölj ki nem zárolt, független elemeket.');return false}
+ try{const scope=featureScope();scope.snapshot=captureEditorSelection(state.document,selection.ids,{siteId:state.document.siteId});announcePalette('Saját blokk elmentve ebben a munkamenetben: '+scope.snapshot.name);syncContextualPalette();return true}
  catch(error){announcePalette(error instanceof Error?error.message:String(error));return false}
 }
 function insertCapturedBlock(){
@@ -689,18 +693,18 @@ function componentLibraryContext(){
  const current=page(),siteId=state?.document?.siteId||null,ownerId=paletteFavoritesUserId;
  const node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
  const instance=node&&node.id!==current.rootId?getLibraryInstanceState(state.document,node.id):null;
- const canCapture=Boolean(current&&siteId&&ownerId&&node&&node.id!==current.rootId&&!isNodeEffectivelyLocked(current,node)&&!instance?.linked);
+ const captureSelection=blockCaptureSelection();
+ const canCapture=Boolean(current&&siteId&&ownerId&&captureSelection.allowed&&!instance?.linked);
  const canInsert=Boolean(current&&siteId&&ownerId&&resolveElementInsertion(current,state.selection.primaryId,'custom'));
  return {siteId,ownerId,pageId:current?.id||null,batchNodeIds:current&&state.selection.ids.length>1?[...state.selection.ids]:[],selection:node?{id:node.id,name:node.name||node.type,locked:isNodeEffectivelyLocked(current,node),instance}:null,
-  canCapture,captureReason:instance?.linked?'Előbb válaszd le a kapcsolt példányt; a leválasztás visszavonható.':'Jelölj ki egy nem zárolt elemet vagy szekciót.',
+  canCapture,captureName:captureSelection.name,captureNodeIds:captureSelection.ids,captureReason:instance?.linked?'Előbb válaszd le a kapcsolt példányt; a leválasztás visszavonható.':'Jelölj ki nem zárolt, független elemeket vagy szekciókat.',
   canInsert,insertReason:'Nincs szerkeszthető befogadó elem vagy bejelentkezett fiók.'};
 }
 function captureLibrarySelection(name){
  if(!prepareSelectionChange())throw new Error('Előbb fejezd be a folyamatban lévő szerkesztést.');
  const context=componentLibraryContext();
  if(!context.canCapture)throw new Error(context.captureReason);
- const snapshot=captureEditorBlock(state.document,context.selection.id,{siteId:context.siteId});
- snapshot.name=String(name||snapshot.name).trim();
+ const snapshot=captureEditorSelection(state.document,context.captureNodeIds,{siteId:context.siteId,name});
  return validateLibrarySnapshot(snapshot,context.siteId);
 }
 function insertLibraryComponent(entry,{linked=false}={}){
@@ -792,7 +796,7 @@ function renderBlockLibrary(root,query){
  if(showCustom){
   const capture=document.createElement('button');capture.type='button';capture.className='block-template';capture.dataset.captureEditorBlock='1';capture.textContent='Kijelölés mentése saját blokként';capture.onclick=captureSelectedBlock;
   const insert=document.createElement('button');insert.type='button';insert.className='block-template';insert.dataset.insertCustomBlock='1';insert.textContent='Saját blokk beillesztése';insert.onclick=insertCapturedBlock;
-  const note=document.createElement('small');note.textContent='Független, szerkeszthető másolatok; a saját blokk csak ebben a munkamenetben marad meg.';
+  const note=document.createElement('small');note.textContent='Egy vagy több kijelölt elem menthető. Több külön elem közös, normál folyású tárolóba kerül; az eredeti oldal nem változik. A saját blokk csak ebben a munkamenetben marad meg.';
   body.append(capture,insert,note);
  }
  title.onclick=()=>{editorBlockLibraryExpanded=!section.classList.toggle('collapsed');title.setAttribute('aria-expanded',String(editorBlockLibraryExpanded))};
