@@ -79,6 +79,52 @@ export const PAGE_ACTIONS = Object.freeze({
 export const PAGE_ACTION_EVENTS = Object.freeze(['click', 'focus', 'hover', 'load', 'timer', 'submit']);
 export const PAGE_ACTION_MAX_PER_NODE = 5;
 export const PAGE_ACTION_TIMER_DELAYS_MS = Object.freeze([3000, 5000, 10000]);
+export const PAGE_STEP_WAIT_MS=Object.freeze([250,500,1000,2000,3000,5000]);
+export const PAGE_SEQUENCE_MAX_WAIT_MS=10000;
+export function pageStepConditions(action){
+  if(['open-disclosure','close-disclosure','toggle-disclosure'].includes(action))return ['if-open','if-closed'];
+  if(action==='select-tab')return ['if-selected','if-not-selected'];
+  return [];
+}
+function validateStepOptions(record,normalized){
+  if(Object.hasOwn(record,'waitMs')){
+    if(!['click','submit'].includes(record.event)||!PAGE_STEP_WAIT_MS.includes(record.waitMs))invalid('A lépés várakozási ideje nem támogatott.');
+    normalized.waitMs=record.waitMs;
+  }
+  if(Object.hasOwn(record,'condition')){
+    if(!['click','submit'].includes(record.event)||!pageStepConditions(record.action).includes(record.condition))invalid('A lépés feltétele nem támogatott.');
+    normalized.condition=record.condition;
+  }
+}
+// Root-scoped bounded runner. A newer sequence replaces the older one;
+// stale callbacks cannot apply steps, even if an environment races clearTimeout.
+export function createPageSequenceRunner({schedule,cancel,valid,execute}){
+  let active=null;
+  const stop=()=>{const previous=active;active=null;if(previous?.timer!=null)cancel(previous.timer)};
+  const start=(source,records,context={})=>{
+    stop();
+    const entry={source,records,context,index:0,timer:null};active=entry;
+    const advance=()=>{
+      if(active!==entry)return false;
+      if(!valid(entry)){stop();return false}
+      if(entry.index>=records.length){stop();return true}
+      const record=records[entry.index++];
+      const run=()=>{
+        if(active!==entry)return false;
+        entry.timer=null;
+        if(!valid(entry)){stop();return false}
+        try{if(!execute(entry,record)){stop();return false}}
+        catch{stop();return false}
+        return advance();
+      };
+      if(record.waitMs){entry.timer=schedule(run,record.waitMs);return true}
+      return run();
+    };
+    return advance();
+  };
+  return {start,stop};
+}
+
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const actionDefinition = action => typeof action === 'string' && Object.hasOwn(PAGE_ACTIONS, action) ? PAGE_ACTIONS[action] : null;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -168,7 +214,8 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
     });
     if (competingDefault) invalid('Egy cél elemhez csak egy automatikus oldalinterakció állítható be.');
   }
-  const allowed = new Set(['schemaVersion', 'event', 'action', 'targetId', ...(definition.indexKey ? [definition.indexKey] : []), ...(record.event === 'timer' ? ['delayMs'] : [])]);
+  validateStepOptions(record,normalized);
+  const allowed = new Set(['schemaVersion', 'event', 'action', 'targetId','waitMs','condition', ...(definition.indexKey ? [definition.indexKey] : []), ...(record.event === 'timer' ? ['delayMs'] : [])]);
   if (Object.keys(record).some(key => !allowed.has(key))) invalid('Az oldalinterakció tiltott mezőt tartalmaz.');
   return [normalized];
 }
@@ -176,6 +223,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
 // Distinct targets prevent contradictory or repeated state changes. A
 // navigation action may only finish the sequence, preserving URL/focus order.
 function assertClickSequence(records){
+  if(records.reduce((sum,record)=>sum+(record.waitMs||0),0)>PAGE_SEQUENCE_MAX_WAIT_MS)invalid('A műveletsor összes várakozása legfeljebb 10 másodperc lehet.');
   const targets=new Set();
   for(let i=0;i<records.length;i++){
     const record=records[i];
@@ -191,11 +239,13 @@ export function readClickSequence(raw,event='click'){
   if(typeof raw!=='string'||raw.length>4096)return null;
   try{
     const records=JSON.parse(raw);
-    if(!Array.isArray(records)||records.length<2||records.length>PAGE_ACTION_MAX_PER_NODE)return null;
+    if(!Array.isArray(records)||records.length<1||records.length>PAGE_ACTION_MAX_PER_NODE)return null;
+    if(records.length===1&&!Object.hasOwn(records[0]??{},'waitMs')&&!Object.hasOwn(records[0]??{},'condition'))return null;
     for(const record of records){
       const def=actionDefinition(record?.action);
       if(!isRecord(record)||record.schemaVersion!==1||record.event!==event||!(event==='submit'?def?.formEvents:def?.events)?.includes(event)||typeof record.targetId!=='string'||!ID.test(record.targetId))return null;
-      const keys=['schemaVersion','event','action','targetId',...(def.indexKey?[def.indexKey]:[])];
+      const keys=['schemaVersion','event','action','targetId',...(def.indexKey?[def.indexKey]:[]),...(Object.hasOwn(record,'waitMs')?['waitMs']:[]),...(Object.hasOwn(record,'condition')?['condition']:[])];
+      validateStepOptions(record,{});
       if(Object.keys(record).length!==keys.length||keys.some(key=>!Object.hasOwn(record,key)))return null;
       if(def.indexKey&&(!Number.isInteger(record[def.indexKey])||record[def.indexKey]<0||record[def.indexKey]>=40))return null;
     }
@@ -209,7 +259,7 @@ export function safePageInteraction(node, nodes) {
 
 export function pageInteractionAttributes(node, nodes) {
   let actions;try{actions=normalizePageInteractions(node?.interactions,node,nodes)}catch{return {}}
-  if(actions.length>1)return {'data-page-action':'sequence','data-page-action-event':actions[0].event,'data-page-action-sequence':JSON.stringify(actions)};
+  if(actions.length>1||actions[0]?.waitMs||actions[0]?.condition)return {'data-page-action':'sequence','data-page-action-event':actions[0].event,'data-page-action-sequence':JSON.stringify(actions)};
   const action=actions[0];
   if (!action) return {};
   return {
