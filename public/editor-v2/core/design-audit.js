@@ -125,7 +125,7 @@ function inspectContent(node,budget){
  * bounded issue rows were omitted; totals count all emitted issues.
  * `viewportWidths` optionally uses the account's representative device widths.
  */
-export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS}={}){
+export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS,getFormReadiness=null}={}){
   const counts={error:0,warning:0,info:0},rows={error:[],warning:[],info:[]};let checkedNodeCount=0,complete=true,sequence=0;
   const add=(code,severity,node,mask,message,field=null)=>{
     counts[severity]++;
@@ -181,6 +181,12 @@ export function auditPageDesign(page,{viewportWidths=VIEWPORT_WIDTHS}={}){
     const authored=isAuthoredContent(node),p=node.props??{};
     if(dynamic)add('bound-content-not-checked','info',node,mask,'Adatforráshoz kötött réteg; a dinamikus tartalmat ez a helyi ellenőrzés nem értékeli.');
     if(!dynamic){
+      if(node.type==='form'&&authored&&p.formBindingVersion===1&&typeof p.formId==='string'&&typeof getFormReadiness==='function'){
+        const readiness=getFormReadiness(p.formId);
+        if(!readiness||!readiness.formStatus)add('form-readiness-unverified','warning',node,mask,'A hozzárendelt űrlap publikálási állapota nem igazolt. Nyisd meg az űrlap Tartalom paneljét.','formId');
+        else if(readiness.formStatus!=='published'||!Number.isSafeInteger(readiness.publishedVersion)||readiness.publishedVersion<1)add('form-not-published','error',node,mask,'A hozzárendelt űrlap még nincs használható állapotban a látogatói beküldéshez. Publikáld külön az űrlapot.','formId');
+        else if(readiness.currentVersion!==readiness.publishedVersion||readiness.dirty===true)add('form-draft-ahead','warning',node,mask,'Az űrlapnak újabb piszkozata van. A látogatói beküldés a korábbi publikált űrlapverziót használja.','formId');
+      }
       let guidance=null;
       if(authored){
         try{guidance=getPublicationContentGuidance(node,{pageNodes:page.nodes})}catch{complete=false;add('unreadable-content','warning',node,mask,'Az elem tartalma nem ellenőrizhető a jelenlegi formátumban.')}
