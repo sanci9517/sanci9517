@@ -147,11 +147,19 @@ export function instantiateSavedPageTemplate(template, { id, title, slug, siteId
       template.schemaVersion !== SCHEMA_VERSION || !Number.isSafeInteger(template.templateVersion) || template.templateVersion < 1) {
     throw new Error('A mentett sablon nem ehhez a webhelyhez vagy Editor-sémához tartozik.');
   }
+  return instantiateIndependentDraft(template.document,{id,title,slug,siteId,description:typeof template.description==='string'?template.description:'',templateId:`saved:${template.id}@${template.templateVersion}`});
+}
+
+/** Fork a local conflicting Page Model, never overwrite its source. */
+export function instantiateConflictDraftCopy(source,{id,title,slug,siteId}={}){
+  return instantiateIndependentDraft(source,{id,title,slug,siteId,description:source?.pages?.[source.activePageId]?.metadata?.description||''});
+}
+
+function instantiateIndependentDraft(source,{id,title,slug,siteId,description,templateId}){
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
   const cleanSlug = typeof slug === 'string' ? slug.trim().toLowerCase() : '';
   if (!cleanTitle || cleanTitle.length > 160) throw new Error('Az oldal neve 1–160 karakter legyen.');
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug) || cleanSlug.length > 80) throw new Error('A slug csak kisbetűt, számot és kötőjelet tartalmazhat.');
-  const source = template.document;
   if (!source || source.type !== 'sanci-page-document' || source.schemaVersion !== SCHEMA_VERSION ||
       source.siteId !== siteId || typeof source.activePageId !== 'string' ||
       !source.pages || Object.keys(source.pages).length !== 1 || !source.pages[source.activePageId]) {
@@ -175,9 +183,9 @@ export function instantiateSavedPageTemplate(template, { id, title, slug, siteId
   const pageId = id || crypto.randomUUID();
   const page = { ...structuredClone(original), id: pageId, name: cleanTitle, slug: cleanSlug,
     status: 'draft', rootId: nodeIds.get(original.rootId), nodes, revision: 1,
-    settings: { ...structuredClone(original.settings || {}), templateId: `saved:${template.id}@${template.templateVersion}` },
+    settings: { ...structuredClone(original.settings || {}), ...(templateId?{templateId}:{}) },
     metadata: { ...structuredClone(original.metadata || {}), title: cleanTitle,
-      description: typeof template.description === 'string' ? template.description : '', canonical: '' } };
+      description: typeof description === 'string' ? description : '', canonical: '' } };
   delete page.metadata.sanciPublicRoute;
   delete page.metadata.sanciSiteShell;
   const document = { ...structuredClone(source), siteId, activePageId: pageId, revision: 1, pages: { [pageId]: page } };
