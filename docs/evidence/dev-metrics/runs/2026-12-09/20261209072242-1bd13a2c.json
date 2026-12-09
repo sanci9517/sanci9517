@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261209072242-1bd13a2c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-09T07:22:42.542Z",
+  "finished_at": "2026-12-09T07:46:32.771Z",
+  "wall_seconds": 1430,
+  "paused_seconds": 0,
+  "measured_seconds": 1430,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Mobil Editor toolbar overlap fixed, locally validated and deployed; exact-SHA Editor Core CI still running so full gate remains open.",
+  "evidence": [
+    "docs/evidence/editor-mobile-toolbar-200zoom-2026-12-09.json"
+  ],
+  "checks": "focused browser tests 5+2+1+14; cache-bust 18; Editor unit 68 files; typecheck; plan-contract 17; canonical plan and active point; migration safety; Wrangler dry-run; production smoke",
+  "started_revision": "46fbb82b62cee02caad1123713d033fbb3b25eda",
+  "finished_revision": "2edf7813e407afafedacdaa918d9623416a4d0ce",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D / D-06 / EDT-037",
+  "date_utc": "2026-12-09",
+  "source": {
+    "branch": "v2/foundation",
+    "commit": "2edf7813e407afafedacdaa918d9623416a4d0ce",
+    "message": "fix(editor): prevent mobile toolbar overlap at high zoom",
+    "remote_branch_verified": true
+  },
+  "implementation": {
+    "runtime": [
+      "Five mobile toolbar controls now use five CSS grid columns, preventing an extra row from overlapping the editor viewport at effective 200% zoom.",
+      "The Editor refresh CSS cache-bust token was updated."
+    ],
+    "regression_tests": [
+      "Inspector unit options now derive from the property registry, including intrinsic values and the special zero semantics.",
+      "Template start test waits for asynchronous view reset before asserting.",
+      "Structured carousel drag starts in the draggable media region rather than caption text."
+    ],
+    "not_changed": "Save and Publish remain separate; no editor data or public product acceptance is claimed."
+  },
+  "checks": {
+    "node --test tests/browser/editor-layout.test.js": "PASS 5/5",
+    "node --test tests/browser/editor-inspector-richtext-controls.test.js": "PASS 2/2",
+    "node --test tests/browser/editor-template-start.test.js": "PASS 1/1",
+    "node --test tests/browser/editor-structured-content.test.js": "PASS 14/14",
+    "node --test tests/editor-public-asset-cache-bust.test.js": "PASS 18/18",
+    "npm run test:editor": "PASS 68/68 unit files",
+    "npm run typecheck": "PASS",
+    "node --check changed browser tests and public/editor-v2/app.js": "PASS",
+    "python3 scripts/build-feature-traceability.py --check": "PASS 396 mappings",
+    "python3 scripts/check-canonical-plan.py": "PASS; functional acceptance remains NOT CERTIFIED",
+    "python3 scripts/audit-active-plan-point.py": "PASS; current cursor remains 77.44.7.D and acceptance NOT CERTIFIED",
+    "python3 tests/plan-contract.test.py": "PASS 17/17",
+    "node scripts/web013-migration-safety-gate.mjs": "PASS",
+    "git diff --check": "PASS"
+  },
+  "d1_preflight": {
+    "operation": "SELECT and PRAGMA only",
+    "rows_read": 5704,
+    "writes": 0,
+    "changes": 0,
+    "quick_check": "ok",
+    "foreign_key_check": [],
+    "latest_migration": "0073_editor_component_revision_history.sql",
+    "evidence_file_outside_repository": "/tmp/sanci-mobile-toolbar-d1-preflight.json"
+  },
+  "deployment": {
+    "method": "npm run deploy:safe after Wrangler dry-run and normal fast-forward push",
+    "cloudflare_deployment_id": "1a45806d-c995-4b38-8df0-4aa2cfa8de26",
+    "worker_version_id": "ab059bb4-f876-4b53-a799-b9d41749de49",
+    "worker_version_number": 4521,
+    "traffic_percent": 100,
+    "health": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health",
+      "http_status": 200,
+      "ok": true
+    },
+    "changed_assets": {
+      "public/editor-v2/editor-refresh.css": {
+        "cache_busted_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/editor-v2/editor-refresh.css?v=20261209-editor-mobile-toolbar-v1",
+        "http_status": 200,
+        "local_sha256": "86db0a55eb4630891a61ebbabb5e7327825a9b7f40ffe616f1a9adaf1a3f9d5b",
+        "production_sha256_matches": true
+      },
+      "public/editor-v2/index.html": {
+        "local_sha256": "0b6b78b290b0987bdac1d9d6905589221b11ef13a124051ff5f1dc4168044ee1",
+        "direct_unauthenticated_route": "HTTP 410 by Worker auth routing; no direct public-byte hash assertion",
+        "production_source_smoke": "exact-SHA workflow succeeded; run 48253855580"
+      }
+    },
+    "d1_migrations_applied": false,
+    "r2_operations": 0
+  },
+  "github_exact_sha_workflows_at_record_time": {
+    "canonical_plan_run_48253855608": "SUCCESS",
+    "canonical_active_point_audit_run_48253855516": "SUCCESS",
+    "f0_baseline_run_48253855610": "SUCCESS",
+    "production_worker_source_smoke_run_48253855580": "SUCCESS",
+    "twitch_integration_run_48253855485": "SUCCESS",
+    "editor_core_run_48253855638": "IN_PROGRESS; browser layout step not reached"
+  },
+  "status": "runtime fix deployed and focused local regression checks passed; EDT-037, D-06, 77.44.7.D, D-01 through D-07, and full Visual Editor acceptance remain OPEN / NOT CERTIFIED",
+  "cost": "0 Ft new cost; no paid service, D1 write/migration, or R2 mutation"
+}
