@@ -2305,6 +2305,16 @@ function renderMultiInspector(nodes){
  const ownerState=state,ownerPageId=page()?.id,ownerSite=editorSiteScope(),ownerIds=nodes.map(node=>node.id);
  const contextCurrent=()=>panel.isConnected!==false&&state===ownerState&&page()?.id===ownerPageId&&editorSiteScope()===ownerSite&&state.viewport.device===device&&state.selection.ids.length===ownerIds.length&&ownerIds.every(id=>state.selection.ids.includes(id)&&page()?.nodes?.[id]);
  const ensureContext=()=>{if(contextCurrent())return true;setStatus('A kijelölés, webhely vagy eszköznézet megváltozott; válaszd ki újra az elemeket.');return false};
+ if(nodes.every(node=>node.component&&node.component.siteId===state.document.siteId&&getLibraryInstanceState(state.document,node.id).linked)){
+  const detach=document.createElement('button');detach.type='button';detach.textContent='Kijelölt komponenspéldányok leválasztása';detach.dataset.inspectorCommand='block.detach-library-batch';detach.disabled=locked;detach.title='A könyvtári kapcsolat megszűnik, de a tartalom, rétegek és stílusok megmaradnak. Egyetlen Visszavonás visszaállítja.';
+  detach.onclick=()=>{
+   if(locked||!ensureContext()||!prepareSelectionChange()||!ensureContext())return;
+   if(!confirm('Leválasztod az összes kijelölt komponenst? A rétegek és tartalom változatlanok maradnak.'))return;
+   if(!ensureContext())return;
+   if(command('block.detach-library-batch',{nodeIds:ownerIds,confirm:true}))setStatus('A kijelölt példányok leválasztva — mentés szükséges.');
+  };panel.append(detach);
+ }
+
 
  const layerActions=document.createElement('div');layerActions.className='layer-authoring-actions';layerActions.setAttribute('role','group');layerActions.setAttribute('aria-label','Kijelölt rétegek közös műveletei');
  for(const [kind,label] of layerBulkActions){const button=document.createElement('button'),plan=planBulkLayerChange(page(),state.selection,kind,device);button.type='button';button.textContent=label;button.disabled=!plan.actions.length;button.title=plan.reason||'Egyetlen visszavonható módosítás';button.onclick=()=>{if(ensureContext())changeBulkLayers(kind)};layerActions.append(button)}
