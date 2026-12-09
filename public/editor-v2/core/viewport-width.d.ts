@@ -13,6 +13,11 @@ export type PreviewDevicePreset = Readonly<{ id:string; label:string; width:numb
 export const PREVIEW_HEIGHTS: Readonly<ViewportWidths>;
 export const PREVIEW_DEVICE_LABELS: Readonly<Record<PreviewDevice,string>>;
 export const PREVIEW_DEVICE_PRESETS: ReadonlyArray<PreviewDevicePreset>;
+export const MAX_CUSTOM_DEVICE_PRESETS: number;
+export type CustomPreviewDevicePreset = Readonly<{ id:string; label:string; width:number; height:number }>;
+export function isValidCustomDevicePresets(value:unknown): value is CustomPreviewDevicePreset[];
+export function normalizeCustomDevicePresets(value:unknown): CustomPreviewDevicePreset[];
+export function customDevicePresetId(randomId:unknown): string|null;
 export function previewDimensions(width:unknown,height:unknown): PreviewDimensions|null;
 export function comparisonViewports(remembered:Partial<Record<PreviewDevice,{width:unknown;height:unknown}>>): PreviewDimensions[];
 export function previewWidthsFromParams(params:Pick<URLSearchParams,'get'>): Partial<ViewportWidths>;

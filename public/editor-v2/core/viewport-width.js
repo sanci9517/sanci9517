@@ -37,6 +37,31 @@ export const PREVIEW_DEVICE_PRESETS=Object.freeze([
  ['desktop','Asztali',1440,900],
  ['wide-desktop','Széles asztali',1920,1080]
 ].map(([id,label,width,height])=>Object.freeze({id,label,width,height})));
+export const MAX_CUSTOM_DEVICE_PRESETS=12;
+const CUSTOM_PRESET_ID=/^custom-[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+const CUSTOM_PRESET_LABEL_MAX=32;
+export function isValidCustomDevicePresets(value){
+ if(!Array.isArray(value)||value.length>MAX_CUSTOM_DEVICE_PRESETS)return false;
+ const ids=new Set(),labels=new Set();
+ return value.every(item=>{
+  if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.id!=='string'||!CUSTOM_PRESET_ID.test(item.id)||
+   typeof item.label!=='string'||item.label!==item.label.trim()||item.label.length<1||item.label.length>CUSTOM_PRESET_LABEL_MAX||/[\u0000-\u001f\u007f]/u.test(item.label)||
+   normalizePreviewWidth(item.width)!==item.width||normalizePreviewWidth(item.height)!==item.height||
+   PREVIEW_DEVICE_PRESETS.some(preset=>preset.id===item.id))return false;
+  const label=item.label.toLocaleLowerCase();
+  if(ids.has(item.id)||labels.has(label))return false;
+  ids.add(item.id);labels.add(label);return true;
+ });
+}
+export function normalizeCustomDevicePresets(value){
+ if(!isValidCustomDevicePresets(value))return [];
+ return value.map(({id,label,width,height})=>({id,label,width,height}));
+}
+export function customDevicePresetId(randomId){
+ const source=typeof randomId==='string'?randomId:'';
+ const safe=source.replace(/[^A-Za-z0-9._:-]/gu,'').slice(0,64);
+ return safe?`custom-${safe}`:null;
+}
 export function previewDimensions(width,height){
  const w=normalizePreviewWidth(width),h=normalizePreviewWidth(height);
  return w===null||h===null?null:{width:w,height:h,device:deviceForViewportWidth(w)};

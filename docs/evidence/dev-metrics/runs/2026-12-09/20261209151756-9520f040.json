@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261209151756-9520f040",
+  "task": "77.44.7.D-review-latest-editor-batch-and-continue-next-open-feature",
+  "trigger": "manual",
+  "started_at": "2026-12-09T15:17:56.737Z",
+  "finished_at": "2026-12-09T15:24:36.986Z",
+  "wall_seconds": 400,
+  "paused_seconds": 0,
+  "measured_seconds": 400,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fiókhoz kötött saját képernyőminták, kiválasztás utáni törlés gomb javítása, 4/4 Chromium és route/typecheck; CI és release kapuk külön futásban.",
+  "evidence": [
+    "docs/evidence/editor-responsive-custom-device-presets-2026-12-09.md",
+    "tests/browser/editor-responsive-layout.test.js:4/4",
+    "npm run test:editor:preferences:27/27",
+    "npm run typecheck:PASS"
+  ],
+  "checks": "Chromium 4/4, route 27/27, typecheck PASS",
+  "started_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "finished_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

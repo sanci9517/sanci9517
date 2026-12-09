@@ -76,7 +76,7 @@ test('editor favorites persist only under the authenticated user account and rou
   assert.equal(first.status, 200);
   assert.match(first.headers.get('Cache-Control'), /no-store/u);
   assert.deepEqual((await first.json()).data.paletteFavoriteTypes, []);
-  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 });
+  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0 });
 
   const saved = await f.call('PUT', 'user-a', { paletteFavoriteTypes: ['heading', 'text', 'heading'], baseRevisions: { paletteFavoriteTypes: 0 } });
   assert.equal(saved.status, 200);
@@ -223,7 +223,7 @@ test('concurrent account preference writes preserve independent workspace and pa
     panelMode: 'separate', panelSide: 'right', floatingPosition: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }
   });
   assert.deepEqual(stored.paletteFavoriteTypes, ['heading', 'text']);
-  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0, canvasAlignment: 0 });
+  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 1, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0 });
 });
 
 test('template favorites and recents persist per account with bounded, revision-guarded independent lists', async t => {
@@ -235,7 +235,7 @@ test('template favorites and recents persist per account with bounded, revision-
   const body = (await saved.json()).data;
   assert.deepEqual(body.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual(body.recentTemplateIds, recent);
-  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 });
+  assert.deepEqual(body.revisions, { paletteFavoriteTypes: 0, templateFavoriteIds: 1, recentTemplateIds: 1, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0 });
   assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.templateFavoriteIds, favorites.slice(0, 2));
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.templateFavoriteIds, [], 'template favorites never cross accounts');
   assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.recentTemplateIds, [], 'template recents never cross accounts');
@@ -348,8 +348,8 @@ test('preference route denies anonymous and viewer access and returns safe defau
     recentTemplateIds: [],
     workspace: null,
     layerTreeByPage: {},
-    canvasAlignment: null, ownerUserId: 'user-a',
-    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0 },
+    canvasAlignment: null, customDevicePresets: [], ownerUserId: 'user-a',
+    revisions: { paletteFavoriteTypes: 1, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0 },
     updatedAt: f.db.prepare('SELECT updated_at FROM editor_preferences WHERE user_id = ?').get('user-a').updated_at
   });
   assert.doesNotThrow(() => JSON.parse(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id = ?').get('user-a').preferences_json));
@@ -383,6 +383,26 @@ test('custom breakpoint widths round-trip as account-only preferences; invalid s
   assert.deepEqual((await b.json()).data.workspace.viewport.widths,{desktop:1440,tablet:768,mobile:390});
   const stored=(await (await f.call('GET','user-a')).json()).data;
   assert.deepEqual(stored.workspace.viewport.widths,workspace.viewport.widths);
+});
+
+test('custom device presets persist per creator account with bounded validation and revision conflicts',async t=>{
+ const f=await fixture(t);
+ const a=[{id:'custom-iphone-mini',label:'Saját telefon',width:375,height:812},{id:'custom-stream-tablet',label:'Stream tablet',width:1024,height:768}];
+ const save=(userId,customDevicePresets,revision)=>f.call('PUT',userId,{customDevicePresets,baseRevisions:{customDevicePresets:revision}});
+ const first=await save('user-a',a,0);assert.equal(first.status,200);
+ const firstData=(await first.json()).data;assert.deepEqual(firstData.customDevicePresets,a);assert.equal(firstData.revisions.customDevicePresets,1);
+ assert.deepEqual((await (await f.call('GET','user-a')).json()).data.customDevicePresets,a);
+ assert.deepEqual((await (await f.call('GET','user-b')).json()).data.customDevicePresets,[],'custom screen profiles never cross creator accounts');
+ assert.equal((await save('user-a',a,0)).status,409,'stale same-field updates cannot overwrite a newer preset list');
+ const before=f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a').preferences_json;
+ const invalid=[
+  [{...a[0],id:'built-in'}],[{...a[0],label:'bad\nname'}],[{...a[0],width:239}],
+  [{...a[0],width:'375'}],[a[0],{...a[1],label:'SAJÁT TELEFON'}],Array.from({length:13},(_,i)=>({id:`custom-${i}`,label:`Preset ${i}`,width:375,height:812}))
+ ];
+ for(const presets of invalid){const response=await save('user-a',presets,1);assert.equal(response.status,400,JSON.stringify(presets));assert.equal(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a').preferences_json,before,'invalid lists are rejected atomically')}
+ const b=await save('user-b',[{id:'custom-user-b',label:'Másik fiók',width:412,height:915}],0);assert.equal(b.status,200);
+ assert.equal((await (await f.call('GET','user-a')).json()).data.customDevicePresets.length,2);
+ assert.equal((await (await f.call('GET','user-b')).json()).data.customDevicePresets[0].label,'Másik fiók');
 });
 
 const defaultAlignment={version:1,gridVisible:false,snapEnabled:true,guidesVisible:true,gridSpacing:8};
@@ -450,13 +470,14 @@ test('strict preference SQL fence rejects verification withdrawn from host mid-f
   assert.equal(result.status,403);assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n,0);
 });
 
-test('all six preference fields round-trip together, commute independently, and reject partial stale multi-field writes', async t => {
+test('all seven preference fields round-trip together, commute independently, and reject partial stale multi-field writes', async t => {
   const f = await fixture(t);
   const oldWorkspace={version:1,appearance:{theme:'ocean'},dock:{},viewport:{device:'tablet',zoom:0.8,widths:{desktop:1440,tablet:900,mobile:390}}};
   const firstWrites = {
     paletteFavoriteTypes: ['text'], templateFavoriteIds: ['factory:creator-home'],
     recentTemplateIds: ['saved:same-logical-id'], workspace: oldWorkspace,
-    layerTreeByPage: {'same-page-id':['same-node-id']}, canvasAlignment: alignmentA
+    layerTreeByPage: {'same-page-id':['same-node-id']}, canvasAlignment: alignmentA,
+    customDevicePresets:[{id:'custom-user-a-device',label:'Creator A phone',width:393,height:852}]
   };
   // Preserve data from both the original account alignment release and the
   // later independent template favorite release; no field may disappear.

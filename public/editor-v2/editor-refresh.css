@@ -1124,5 +1124,10 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #canvas[data-structure-mode=xray] .structure-gap-band[data-axis=y]{background:repeating-linear-gradient(45deg,rgba(54,167,224,.4) 0 3px,rgba(54,167,224,.08) 3px 6px);box-shadow:inset 0 0 0 1px rgba(54,167,224,.8);}
 
 .canvas-viewport-controls select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;background:#0f172a;color:#e8eff9;border:1px solid #43566f;border-radius:6px;padding:6px 8px;font:inherit}.canvas-viewport-controls input[type=range]{width:100%;min-width:0;padding:0;accent-color:#e14d61}.canvas-viewport-controls>label{font-size:12px;line-height:1.4}
+.canvas-custom-presets{display:grid;gap:6px;padding:8px;border:1px solid var(--editor-line);border-radius:8px;background:var(--editor-surface)}
+.canvas-custom-presets>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.canvas-custom-presets input{box-sizing:border-box;width:100%;min-height:44px}
+.canvas-custom-presets>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px}
+.canvas-custom-presets small{color:var(--editor-muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 
 .canvas-viewport-controls .canvas-fold-control{display:flex;align-items:center;gap:8px;min-height:44px}.canvas-viewport-controls .canvas-fold-control input{min-width:20px;width:20px;min-height:20px;margin:0;accent-color:#e14d61}.canvas-viewport-fold{position:absolute;left:0;right:0;border-top:2px dashed #d97706;pointer-events:none;z-index:90;box-sizing:border-box}.canvas-viewport-fold>span{position:absolute;right:0;top:2px;max-width:100%;padding:3px 6px;background:#30200b;color:#ffedc5;border-radius:4px;font:600 11px/1.3 system-ui,sans-serif;overflow-wrap:anywhere;pointer-events:none}

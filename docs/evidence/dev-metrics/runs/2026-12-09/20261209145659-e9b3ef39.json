@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261209145659-e9b3ef39",
+  "task": "77.44.7.D-review-latest-editor-batch-and-continue-next-open-feature",
+  "trigger": "manual",
+  "started_at": "2026-12-09T14:56:59.406Z",
+  "finished_at": "2026-12-09T15:17:46.312Z",
+  "wall_seconds": 1247,
+  "paused_seconds": 0,
+  "measured_seconds": 1247,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fiókhoz kötött saját responsive képernyőminták implementációja és célzott tesztje; terv- és élesítési kapuk a következő blokkban folytatódnak.",
+  "evidence": [
+    "public/editor-v2/app.js",
+    "src/routes/admin/editor-preferences.ts",
+    "tests/editor-preferences-route.test.js",
+    "tests/browser/editor-responsive-layout.test.js"
+  ],
+  "checks": "pending",
+  "started_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "finished_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

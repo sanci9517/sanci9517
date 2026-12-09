@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261209152848-1f0fd6b6",
+  "task": "77.44.7.D-review-latest-editor-batch-and-continue-next-open-feature",
+  "trigger": "manual",
+  "started_at": "2026-12-09T15:28:48.762Z",
+  "finished_at": "2026-12-09T15:34:34.318Z",
+  "wall_seconds": 346,
+  "paused_seconds": 0,
+  "measured_seconds": 346,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Account-scoped responsive device presets implemented; local checks pass, production rollout pending.",
+  "evidence": [
+    "docs/evidence/editor-responsive-custom-device-presets-2026-12-09.md"
+  ],
+  "checks": "typecheck PASS; preference unit 28/28 PASS; Chromium 4/4 PASS; plan 17/17 PASS; D1 SELECT preflight zero writes; Wrangler dry-run PASS",
+  "started_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "finished_revision": "1c3101319c67e13beccd2e09c40bcb1177209219",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

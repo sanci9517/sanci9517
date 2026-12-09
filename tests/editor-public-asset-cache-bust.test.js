@@ -36,7 +36,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261209-editor-canvas-fold-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261209-editor-custom-device-presets-v1"/,
     'the deployed HTML must request the refreshed hierarchy duplicate controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -49,8 +49,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261208-editor-d-function-v3';
   const editorEntryVersion='20261208-editor-d-function-v3';
   const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261209-editor-canvas-fold-v1';
-  const editorDocumentAppToken='20261209-editor-canvas-fold-v1';
+  const editorAppToken='20261209-editor-custom-device-presets-v1';
+  const editorDocumentAppToken='20261209-editor-custom-device-presets-v1';
   const formInspectorVersion='20261208-editor-d-function-v3';
   const authoredContentVersion='20261208-editor-d-function-v3';
   const authoredContentSourceVersion='20261208-editor-d-function-v3';
@@ -58,7 +58,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorTreeVersion='20261202-editor-advanced-v1';
   const trustedFormSubmitVersion='20261208-editor-d-function-v3';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261209-editor-device-compare-v1';
+  const publicRendererVersion='20261209-editor-custom-device-presets-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -175,9 +175,9 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261208-editor-d-function-v3';
   const editorScriptVersion='20261208-editor-d-function-v3';
-  const editorAppToken='20261209-editor-canvas-fold-v1';
+  const editorAppToken='20261209-editor-custom-device-presets-v1';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
-  const publicRendererVersion='20261209-editor-device-compare-v1';
+  const publicRendererVersion='20261209-editor-custom-device-presets-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261208-editor-d-function-v3`));
@@ -220,7 +220,7 @@ test('expanded component, source and viewport controls retain exact runtime iden
  const token='20261205-runtime-parity-v1';
  const sourceToken='20261203-editor-components-responsive-v2';
  const [html,app,renderer,schedule,commands]=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/schedule-preview.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')]);
- for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261209-editor-device-compare-v1'));
+ for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
  for(const source of [renderer,schedule])assert.ok(source.includes(`domain-source.js?v=20261208-editor-d-function-v3`));
  assert.ok(renderer.includes(`form-field-validation.js?v=${sourceToken}`));
  assert.ok(html.includes(`schedule-preview.css?v=${token}`));
@@ -236,19 +236,19 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261209-editor-canvas-fold-v1'),'Editor app cache key includes the X-ray overflow diagnostics');
+ assert.ok(html.includes('app.js?v=20261209-editor-custom-device-presets-v1'),'Editor app cache key includes the X-ray overflow diagnostics');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
  for(const asset of ['persistence-recovery.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
- assert.ok(app.includes('viewport-width.js?v=20261209-editor-device-compare-v1'));
+ assert.ok(app.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+'20261208-editor-d-function-v3'),asset);
  for(const asset of ['local-draft-recovery.js'])assert.ok(app.includes(asset+'?v=20261208-editor-d-function-v3'),asset);
  assert.ok(app.includes('property-controls.js?v=20261208-editor-d-function-v3'));
  assert.ok(templates.includes('template-catalog.js?v=20261208-editor-d-function-v3'));
  assert.ok(commands.includes('node-clipboard.js?v='+unchangedToken));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
- assert.ok(renderer.includes('viewport-width.js?v=20261209-editor-device-compare-v1'));
+ assert.ok(renderer.includes('viewport-width.js?v=20261209-editor-custom-device-presets-v1'));
  assert.ok(renderer.includes('richtext-table-grid.js?v='+token));
  assert.match(shell,/visualViewport/);
 });
@@ -293,7 +293,7 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
  };
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261208-editor-d-function-v3':name==='app.js'?cacheKeyFor(source,name):name==='core/page-text-replace.js'?'20261209-editor-text-replace-name-safety-v2':name==='page-renderer.js'?'20261209-editor-device-compare-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/commands.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='editor-layer-drop.css'?'20261208-editor-d-function-v3':name==='app.js'?cacheKeyFor(source,name):name==='core/page-text-replace.js'?'20261209-editor-text-replace-name-safety-v2':name==='page-renderer.js'?'20261209-editor-custom-device-presets-v1':['page-renderer.js','core/editor-blocks.js','core/page-text-replace.js','core/commands.js','core/canvas-engine.js','canvas-engine.js','core/layer-selection.js','core/property-registry.js','design-system/block-catalog.js','style-snapshot.js','property-registry.js'].includes(name)?'20261208-editor-d-function-v3':'20261205-runtime-parity-v1';assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -322,7 +322,7 @@ test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cac
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261209-editor-device-compare-v1':(['page-renderer.js','ui/design-audit.js','core/component-instances.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
+  for(const name of deps){const expected=name==='app.js'?cacheKeyFor(source,name):name==='page-renderer.js'?'20261209-editor-custom-device-presets-v1':(['page-renderer.js','ui/design-audit.js','core/component-instances.js','core/design-audit.js','core/property-values.js','core/state-styles.js','state-styles.js'].includes(name)?'20261208-editor-d-function-v3':name==='motion-keyframes.css'?'20261208-editor-d-function-v3':name.endsWith('motion-keyframes.js')?'20261208-editor-d-function-v3':['core/state-styles.js','state-styles.js'].includes(name)?'20261207-editor-fix-batch-v1':['ui/design-audit.js','core/property-values.js','core/component-instances.js','core/design-audit.js'].includes(name)?'20261205-runtime-parity-v1':v);assert.ok(source.includes(name+'?v='+expected),path+' -> '+name);}
  }
 });
 
@@ -344,7 +344,7 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
- assert.ok(worker.includes('page-renderer.js?v=20261209-editor-device-compare-v1'));
+ assert.ok(worker.includes('page-renderer.js?v=20261209-editor-custom-device-presets-v1'));
  assert.ok(worker.includes('sanci-static-shell.css?v=20261205-runtime-parity-v1'));
 });
 
@@ -374,7 +374,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js')?'20261209-editor-canvas-fold-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261209-editor-device-compare-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js')?'20261209-editor-custom-device-presets-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261209-editor-custom-device-presets-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{
@@ -382,7 +382,7 @@ test('custom disclosure defaults and portable component and motion workflows use
  const edges={'index.html':['app.js','motion-keyframes.css'],'app.js':['core/canvas-interaction-state.js','core/authored-content.js','ui/page-interaction-controls.js','ui/component-library.js','ui/motion-keyframes.js','ui/structured-inspector.js'],'core/authored-content.js':['element-content.js','page-interactions.js'],'ui/component-library.js':['component-instances.js'],'ui/motion-keyframes.js':['motion-keyframes.js'],'../visual-page.html':['page-renderer.js','motion-keyframes.css'],'../assets/page-renderer.js':['authored-content.js','element-content.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of deps){const expected=path==='index.html'&&name==='app.js'?'20261209-editor-canvas-fold-v1':name==='page-renderer.js'?'20261209-editor-device-compare-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
+  for(const name of deps){const expected=path==='index.html'&&name==='app.js'?'20261209-editor-custom-device-presets-v1':name==='page-renderer.js'?'20261209-editor-custom-device-presets-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
  }
  assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261209-editor-d06-xray-gap-v1'));
 });

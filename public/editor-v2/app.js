@@ -1,7 +1,7 @@
 import {filterPageCatalog} from './core/page-catalog-filter.js?v=20261208-editor-d-function-v3';
 import {sanciRouteForTemplate,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,SANCI_BRAND_ROUTES} from './core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {validatePublicSanciShell} from './core/sanci-site-shell.js?v=20261208-editor-d-function-v3';
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions} from './core/viewport-width.js?v=20261209-editor-device-compare-v1';
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths,PREVIEW_DEVICE_PRESETS,PREVIEW_HEIGHTS,previewDimensions,MAX_CUSTOM_DEVICE_PRESETS,isValidCustomDevicePresets,normalizeCustomDevicePresets,customDevicePresetId} from './core/viewport-width.js?v=20261209-editor-custom-device-presets-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-function-v3';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-function-v3';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-function-v3';
@@ -113,7 +113,7 @@ let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
-let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0};let accountPreferenceConflicts=new Set();
+let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let templateFavoriteIds=[];let recentTemplateIds=[];let customDevicePresets=[];let customDevicePresetsReady=false;let templatePreferencesReady=false;let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
 const sizes={...VIEWPORT_WIDTHS};
 // View-only height and fold state lives with the loaded editor state, never in the Page Model or another account.
@@ -1058,7 +1058,7 @@ async function loadPaletteFavorites(){
   if(localCrash?.scope&&(result?.data?.authenticated!==true||user?.id!==localCrash.scope.ownerUserId)){handleEditorAccountChanged();const error=new Error('A fiók közben megváltozott.');error.code='PREFERENCES_OWNER_CHANGED';throw error;}
   if(result?.data?.authenticated===true){
    if(typeof user?.id!=='string')throw new Error('A bejelentkezett fiók azonosítója érvénytelen.');
-   if(paletteFavoritesUserId!==user.id){templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0}}
+   if(paletteFavoritesUserId!==user.id){templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();accountPreferenceRevisions={paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,customDevicePresets:0}}
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(user.id)===false)throw new Error('A fiókhoz tartozó munkaterület-tárhely nem állítható be.');
    const alignmentTicket=setCanvasAlignmentPreferenceOwner(user.id);
    const ownedDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
@@ -1077,8 +1077,12 @@ async function loadPaletteFavorites(){
      templateFavoriteIds:Number.isSafeInteger(revisions?.templateFavoriteIds)&&revisions.templateFavoriteIds>=0?revisions.templateFavoriteIds:0,
      recentTemplateIds:Number.isSafeInteger(revisions?.recentTemplateIds)&&revisions.recentTemplateIds>=0?revisions.recentTemplateIds:0,
      workspace:Number.isSafeInteger(revisions?.workspace)&&revisions.workspace>=0?revisions.workspace:0,
-     layerTreeByPage:Number.isSafeInteger(revisions?.layerTreeByPage)&&revisions.layerTreeByPage>=0?revisions.layerTreeByPage:0
+     layerTreeByPage:Number.isSafeInteger(revisions?.layerTreeByPage)&&revisions.layerTreeByPage>=0?revisions.layerTreeByPage:0,
+     customDevicePresets:Number.isSafeInteger(revisions?.customDevicePresets)&&revisions.customDevicePresets>=0?revisions.customDevicePresets:0
     };
+    customDevicePresets=normalizeCustomDevicePresets(preferences?.data?.customDevicePresets);
+    customDevicePresetsReady=Array.isArray(preferences?.data?.customDevicePresets)&&isValidCustomDevicePresets(preferences.data.customDevicePresets);
+    renderCanvasDevicePresetOptions();
     templateFavoriteIds=normalizeTemplatePreferenceIds(preferences?.data?.templateFavoriteIds,MAX_EDITOR_TEMPLATE_FAVORITES);
     recentTemplateIds=normalizeTemplatePreferenceIds(preferences?.data?.recentTemplateIds,MAX_RECENT_EDITOR_TEMPLATES);
     templatePreferencesReady=Array.isArray(preferences?.data?.templateFavoriteIds)&&Array.isArray(preferences?.data?.recentTemplateIds);
@@ -1098,16 +1102,16 @@ async function loadPaletteFavorites(){
     if(!hasWorkspace&&accountWorkspaceCachePresent)queueAccountWorkspaceWrite();
     if(locallyTouched.length)queueAccountLayerTreeWrite();
     if(state)renderLayers();
-   }catch(error){if(paletteFavoritesUserId!==user.id)return;if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
+   }catch(error){if(paletteFavoritesUserId!==user.id)return;if(error?.status===401||error?.status===403||error?.code==='PREFERENCES_OWNER_CHANGED'){canvasAlignmentAccount.invalidate();handleEditorAccountChanged();paletteFavoritesUserId=null;paletteFavoriteTypes=[];accountWorkspaceReady=false;collapsedLayerNodesByPage.clear();}else canvasAlignmentAccount.unavailable(alignmentTicket);templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();if(status)status.textContent='A fiókbeállítás nem érhető el; a módosítások nem szinkronizálhatók.'}
   }else if(result?.data?.authenticated===false){
-   paletteFavoritesUserId=null;templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;accountPreferenceConflicts=new Set();
+   paletteFavoritesUserId=null;templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;accountPreferenceConflicts=new Set();renderCanvasDevicePresetOptions();
    if(window.sanciEditor?.setWorkspacePreferenceOwner?.(null)===false)throw new Error('A helyi munkaterület-tárhely nem állítható be.');
    setCanvasAlignmentPreferenceOwner(null);
    const localDock=window.sanciEditor?.workspacePreferenceSnapshot?.()?.dock;
    if(['design','content','advanced'].includes(localDock?.inspectorTab)){inspectorTab=localDock.inspectorTab;if(state)renderInspector()}
    if(status)status.textContent='A kedvencek használatához jelentkezz be.'
   }else if(status)status.textContent='A munkaterület és a kedvencek betöltése most nem érhető el.'
- }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];templatePreferencesReady=false;canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
+ }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];templateFavoriteIds=[];recentTemplateIds=[];customDevicePresets=[];customDevicePresetsReady=false;templatePreferencesReady=false;renderCanvasDevicePresetOptions();canvasAlignmentAccount.invalidate();if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
  paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');renderPageStartCards();
 }
 function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
@@ -4830,6 +4834,23 @@ async function unpublishPage(){
  }catch(e){finishPersistence(initialState);if(state===initialState)showWriteRecovery(e,current.id,'unpublish')}
 }
 
+function renderCanvasDevicePresetOptions(){
+ const select=$('#canvasDevicePreset');if(!select)return;
+ const selected=select.value,builtIn=document.createElement('optgroup');builtIn.label='Képernyőminták';
+ for(const preset of PREVIEW_DEVICE_PRESETS){const option=document.createElement('option');option.value=preset.id;option.textContent=`${preset.label} · ${preset.width} × ${preset.height} px`;builtIn.append(option)}
+ select.replaceChildren();const custom=document.createElement('optgroup');custom.label='Saját, fiókhoz mentett minták';
+ for(const preset of customDevicePresets){const option=document.createElement('option');option.value=preset.id;option.textContent=`${preset.label} · ${preset.width} × ${preset.height} px`;option.dataset.customPreset='true';custom.append(option)}
+ select.append(builtIn);if(custom.children.length)select.append(custom);select.value=selected;
+ if(!select.value)select.value='';
+ syncCanvasDevicePresetControls();
+}
+function syncCanvasDevicePresetControls(){
+ const select=$('#canvasDevicePreset');
+ const save=$('#saveCanvasDevicePreset'),remove=$('#deleteCanvasDevicePreset'),name=$('#canvasDevicePresetName');
+ if(save)save.disabled=!customDevicePresetsReady||!paletteFavoritesUserId||customDevicePresets.length>=MAX_CUSTOM_DEVICE_PRESETS;
+ if(remove)remove.disabled=!customDevicePresetsReady||!customDevicePresets.some(item=>item.id===select.value);
+ if(name)name.disabled=!customDevicePresetsReady||!paletteFavoritesUserId||customDevicePresets.length>=MAX_CUSTOM_DEVICE_PRESETS;
+}
 function syncCanvasViewportFields(width,{force=false}={}){
  const widthInput=$('#canvasWidth'),heightInput=$('#canvasHeight'),range=$('#canvasWidthRange'),preset=$('#canvasDevicePreset'),fold=$('#canvasFoldToggle');
  if(!force&&[widthInput,heightInput,range,preset,fold].includes(document.activeElement))return;
@@ -4837,8 +4858,41 @@ function syncCanvasViewportFields(width,{force=false}={}){
  if(widthInput)widthInput.value=String(width);
  if(heightInput)heightInput.value=String(view.height);
  if(range)range.value=String(width);
- if(preset)preset.value=PREVIEW_DEVICE_PRESETS.find(item=>item.width===width&&item.height===view.height)?.id||'';
+ if(preset){preset.value=[...PREVIEW_DEVICE_PRESETS,...customDevicePresets].find(item=>item.width===width&&item.height===view.height)?.id||'';syncCanvasDevicePresetControls()}
  if(fold)fold.checked=view.fold;
+}
+async function persistCustomDevicePresets(next){
+ const userId=paletteFavoritesUserId,status=$('#canvasDevicePresetStatus');
+ const announce=message=>{if(status)status.textContent=message};
+ if(!userId||!customDevicePresetsReady){announce('Jelentkezz be, és töltsd be a fiókbeállításokat a saját képernyőminták kezeléséhez.');return false}
+ if(accountPreferenceConflicts.has('customDevicePresets')){announce('Másik munkamenet módosította a saját képernyőmintákat. Frissítsd az Editort a mentés előtt.');return false}
+ if(!isValidCustomDevicePresets(next)){announce(`Legfeljebb ${MAX_CUSTOM_DEVICE_PRESETS} egyedi minta menthető; ellenőrizd a nevet és a 240–2560 px méreteket.`);return false}
+ announce('Saját képernyőminták mentése a fiókodhoz…');
+ const operation=accountPreferenceWrite.catch(()=>{}).then(async()=>{
+  if(paletteFavoritesUserId!==userId||accountPreferenceConflicts.has('customDevicePresets'))throw Object.assign(new Error('A bejelentkezett fiók vagy a beállítás megváltozott.'),{code:'PREFERENCES_OWNER_CHANGED'});
+  const saved=await api('/api/admin/editor/preferences',{method:'PUT',body:JSON.stringify({ownerUserId:userId,customDevicePresets:next,baseRevisions:{customDevicePresets:accountPreferenceRevisions.customDevicePresets}})});
+  const revision=saved?.data?.revisions?.customDevicePresets;
+  if(!Number.isSafeInteger(revision)||revision<=accountPreferenceRevisions.customDevicePresets||!isValidCustomDevicePresets(saved?.data?.customDevicePresets))throw new Error('A képernyőminták mentése nem igazolható.');
+  if(paletteFavoritesUserId!==userId)throw Object.assign(new Error('A bejelentkezett fiók megváltozott.'),{code:'PREFERENCES_OWNER_CHANGED'});
+  accountPreferenceRevisions.customDevicePresets=revision;customDevicePresets=normalizeCustomDevicePresets(saved.data.customDevicePresets);renderCanvasDevicePresetOptions();announce('A saját képernyőminták elmentve a fiókodhoz, és másik eszközön is visszatölthetők.');return true;
+ });
+ accountPreferenceWrite=operation;
+ try{return await operation}catch(error){if(error?.code==='PREFERENCES_CONFLICT'||error?.code==='PREFERENCES_OWNER_CHANGED'){accountPreferenceConflicts.add('customDevicePresets');announce('A fiók vagy a képernyőminták időközben megváltoztak. A lista nem íródott felül; töltsd újra az Editort.')}else announce('A fiókhoz mentés nem sikerült. A változtatás nem került át másik fiókba.');renderCanvasDevicePresetOptions();return false}
+}
+function saveCurrentCanvasDevicePreset(){
+ const name=$('#canvasDevicePresetName'),width=normalizePreviewWidth($('#canvasWidth')?.value),height=normalizePreviewWidth($('#canvasHeight')?.value),label=String(name?.value||'').trim();
+ const status=$('#canvasDevicePresetStatus');
+ if(!name||!label){if(status)status.textContent='Adj nevet a képernyőmintának.';name?.focus();return}
+ let id;try{id=customDevicePresetId(globalThis.crypto?.randomUUID?.())}catch{id=null}
+ if(!id){if(status)status.textContent='A biztonságos egyedi azonosító létrehozása nem sikerült. Frissítsd az oldalt, majd próbáld újra.';return}
+ const next=[...customDevicePresets,{id,label,width,height}];
+ if(!isValidCustomDevicePresets(next)){if(status)status.textContent=`A név 1–32 karakter legyen, a méretek pedig 240–2560 px között. Legfeljebb ${MAX_CUSTOM_DEVICE_PRESETS} saját minta tartható meg.`;return}
+ void persistCustomDevicePresets(next).then(saved=>{if(saved&&name)name.value=''});
+}
+function deleteSelectedCanvasDevicePreset(){
+ const selected=$('#canvasDevicePreset')?.value,preset=customDevicePresets.find(item=>item.id===selected);if(!preset)return;
+ if(!window.confirm(`Törlöd a saját „${preset.label}” képernyőmintát a fiókodból?`))return;
+ void persistCustomDevicePresets(customDevicePresets.filter(item=>item.id!==preset.id));
 }
 function openSavedPreview({compare=false}={}){
  const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
@@ -4920,7 +4974,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 
  const sizeInput=$('#canvasWidth'),heightInput=$('#canvasHeight'),foldInput=$('#canvasFoldToggle'),sizeMenu=$('#canvasViewportMenu'),sizeError=$('#canvasSizeError'),sizeRange=$('#canvasWidthRange'),sizePreset=$('#canvasDevicePreset');
  for(const field of [sizeInput,heightInput,sizeRange]){field.min=String(MIN_PREVIEW_WIDTH);field.max=String(MAX_PREVIEW_WIDTH)}
- for(const preset of PREVIEW_DEVICE_PRESETS){const option=document.createElement('option');option.value=preset.id;option.textContent=preset.label+' · '+preset.width+' × '+preset.height+' px';sizePreset.append(option)}
+ renderCanvasDevicePresetOptions();
  const clearSizeError=()=>{sizeError.textContent='';sizeInput.removeAttribute('aria-invalid');heightInput.removeAttribute('aria-invalid')};
  const applyCanvasWidth=({rotate=false}={})=>{
   const size=previewDimensions(sizeInput.value,heightInput.value);
@@ -4932,10 +4986,12 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#applyCanvasWidth').onclick=()=>applyCanvasWidth();
  $('#rotateCanvasViewport').onclick=()=>applyCanvasWidth({rotate:true});
  for(const field of [sizeInput,heightInput])field.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();applyCanvasWidth()}});
- const syncPendingSize=()=>{clearSizeError();const width=normalizePreviewWidth(sizeInput.value),height=normalizePreviewWidth(heightInput.value);if(width!==null)sizeRange.value=String(width);sizePreset.value=PREVIEW_DEVICE_PRESETS.find(item=>item.width===width&&item.height===height)?.id||''};
+ const syncPendingSize=()=>{clearSizeError();const width=normalizePreviewWidth(sizeInput.value),height=normalizePreviewWidth(heightInput.value);if(width!==null)sizeRange.value=String(width);sizePreset.value=[...PREVIEW_DEVICE_PRESETS,...customDevicePresets].find(item=>item.width===width&&item.height===height)?.id||''};
  sizeInput.addEventListener('input',syncPendingSize);heightInput.addEventListener('input',syncPendingSize);
  sizeRange.addEventListener('input',()=>{sizeInput.value=sizeRange.value;syncPendingSize()});
- sizePreset.addEventListener('change',()=>{const preset=PREVIEW_DEVICE_PRESETS.find(item=>item.id===sizePreset.value);if(preset){sizeInput.value=String(preset.width);heightInput.value=String(preset.height);sizeRange.value=String(preset.width);applyCanvasWidth()}});
+ sizePreset.addEventListener('change',()=>{const preset=[...PREVIEW_DEVICE_PRESETS,...customDevicePresets].find(item=>item.id===sizePreset.value);if(preset){sizeInput.value=String(preset.width);heightInput.value=String(preset.height);sizeRange.value=String(preset.width);applyCanvasWidth()}});
+ $('#saveCanvasDevicePreset')?.addEventListener('click',saveCurrentCanvasDevicePreset);
+ $('#deleteCanvasDevicePreset')?.addEventListener('click',deleteSelectedCanvasDevicePreset);
  $('#compareCanvasViews').onclick=()=>{sizeMenu.open=false;openSavedPreview({compare:true})};
  $('#resetCanvasWidth').onclick=()=>{const device=state?.viewport?.device||'desktop';if(setDevice(device,{width:VIEWPORT_WIDTHS[device],resetHeight:true,fit:true})){syncCanvasViewportFields(VIEWPORT_WIDTHS[device],{force:true});clearSizeError()}};
  const sizePopover=sizeMenu.querySelector('.canvas-viewport-controls'),positionSizeMenu=()=>positionCanvasToolbarPopover(sizeMenu,'.canvas-viewport-controls');

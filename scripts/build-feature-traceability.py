@@ -160,11 +160,11 @@ EXACT_SOURCES['EDT-019'] += ['public/editor-v2/core/element-content.js','public/
 EXACT_SOURCES['WEB-020'] += ['public/editor-v2/core/form-field-validation.js']
 EXACT_SOURCES['EDT-020'] += ['public/editor-v2/core/domain-source.js','public/editor-v2/core/schedule-preview.js','public/editor-v2/schedule-preview.css']
 EXACT_SOURCES['EDT-021'] += ['public/editor-v2/core/commands.js','public/editor-v2/core/inspector-style-contract.js','public/editor-v2/core/property-values.js']
-EXACT_SOURCES['EDT-025'] = SOURCES['EDT'] + ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/canvas-interaction-state.js','public/assets/page-renderer.js']
+EXACT_SOURCES['EDT-025'] = SOURCES['EDT'] + ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/canvas-interaction-state.js','public/assets/page-renderer.js','src/routes/admin/editor-preferences.ts']
 EXACT_SOURCES['EDT-026'] = SOURCES['EDT'] + ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/canvas-interaction-state.js','public/assets/page-renderer.js']
 EXACT_TESTS['EDT-020'] += ['tests/browser/editor-domain-sources.test.js']
 EXACT_TESTS['EDT-021'] = ['public/editor-v2/tests/viewport-size.test.js','public/editor-v2/tests/capability-contract.test.js','public/editor-v2/tests/style-snapshot.test.js']
-EXACT_TESTS['EDT-025'] = ['public/editor-v2/tests/viewport-size.test.js','tests/browser/editor-responsive-layout.test.js','tests/browser/editor-layout.test.js']
+EXACT_TESTS['EDT-025'] = ['public/editor-v2/tests/viewport-size.test.js','tests/editor-preferences-route.test.js','tests/browser/editor-responsive-layout.test.js','tests/browser/editor-layout.test.js']
 EXACT_TESTS['EDT-026'] = ['tests/browser/editor-responsive-layout.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-structured-content.test.js']
 # 2026-12-03 save/recovery, revision-bound preview and workspace controls.
 SAVE_SOURCES = ['public/editor-v2/app.js','public/editor-v2/core/state.js','public/editor-v2/core/persistence-recovery.js','public/editor-v2/index.html','src/routes/admin/editor.ts','src/routes/admin/pages.ts','src/core/editor-validation.ts','src/core/editor-publication.ts']

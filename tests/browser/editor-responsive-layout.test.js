@@ -472,17 +472,35 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const container=add({type:'grid',parentId:activePage(model).rootId,name:'Scrollable cards',style:{display:'grid',gridTemplateRows:'auto',width:'300px',height:'180px',padding:'8px',gap:'8px'}});
   const children=['First card with a long paragraph that remains available for full editing even when only two lines are visible. This is the complete card text.','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
   let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const emptyEditorPreferences=()=>({
+    version:1,paletteFavoriteTypes:[],templateFavoriteIds:[],recentTemplateIds:[],workspace:null,
+    layerTreeByPage:{},canvasAlignment:null,customDevicePresets:[],
+    revisions:{paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0,canvasAlignment:0,customDevicePresets:0}
+  });
+  let sessionUserId='layout-user';const editorPreferencesByUser=new Map();
+  const preferencesFor=userId=>{if(!editorPreferencesByUser.has(userId))editorPreferencesByUser.set(userId,emptyEditorPreferences());return editorPreferencesByUser.get(userId)};
   const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
   const server=createServer(async(req,res)=>{
     const u=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
-    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'layout-user',role:'editor'}}});
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:sessionUserId,role:'editor'}}});
     if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
     if(u.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{ownerUserId:'layout-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:sessionUserId,page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
       const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
       if(request.publish)published=structuredClone(draft);
-      return json({ok:true,data:{ownerUserId:'layout-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+      return json({ok:true,data:{ownerUserId:sessionUserId,pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(u.pathname==='/api/admin/editor/preferences'){
+      if(req.method==='GET')return json({ok:true,data:{...structuredClone(preferencesFor(sessionUserId)),ownerUserId:sessionUserId}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);
+      if(request.ownerUserId!==sessionUserId)return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}});
+      const editorPreferences=preferencesFor(sessionUserId);
+      const fields=Object.keys(request).filter(key=>key!=='ownerUserId'&&key!=='baseRevisions');
+      if(!request.baseRevisions||fields.some(field=>request.baseRevisions[field]!==editorPreferences.revisions[field]))return json({ok:false,error:{code:'PREFERENCES_CONFLICT'}});
+      for(const field of fields){editorPreferences[field]=structuredClone(request[field]);editorPreferences.revisions[field]++}
+      return json({ok:true,data:{...structuredClone(editorPreferences),ownerUserId:'layout-user'}});
     }
     if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
     if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
@@ -579,5 +597,31 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
 
   assert.ok(await publicNode(container).evaluate(el=>el.scrollWidth>el.clientWidth),'horizontally scrollable card layout');
   assert.deepEqual(await publicNode(container).evaluate(el=>Array.from(el.children).filter(el=>el.matches('.visual-editor-node')).map(el=>el.dataset.nodeId)),children,'CSS flow preserves semantic order');
+  const pageWriteCount=posts.length;
+  await editor.locator('#canvasMode').click();await editor.locator('#canvasWidth').fill('512');await editor.locator('#canvasHeight').fill('888');await editor.locator('#applyCanvasWidth').click();
+  await editor.locator('#canvasMode').click();await editor.locator('.canvas-custom-presets > summary').click();
+  await editor.locator('#canvasDevicePresetName').fill('Creator teszt nézet');await editor.locator('#saveCanvasDevicePreset').click();
+  await editor.waitForFunction(()=>document.querySelector('#canvasDevicePresetStatus')?.textContent?.includes('elmentve'));
+  const customPreset=preferencesFor('layout-user').customDevicePresets[0];assert.deepEqual({label:customPreset.label,width:customPreset.width,height:customPreset.height},{label:'Creator teszt nézet',width:512,height:888});
+  await editor.locator('#canvasDevicePreset').selectOption(customPreset.id);
+  assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),512,'custom preset applies its actual CSS width');
+  assert.equal(await editor.locator('.page-canvas').getAttribute('data-device'),'mobile','custom width selects the real responsive breakpoint');
+  assert.equal(await editor.locator('#canvasHeight').inputValue(),'888');
+  await editor.reload();
+  await editor.locator('#canvasMode').click();
+  await editor.locator('#canvasDevicePreset').selectOption(customPreset.id);
+  assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),512,'account preference survives an Editor reload');
+  sessionUserId='second-user';await editor.reload();await editor.locator('#canvasMode').click();
+  assert.equal(await editor.locator('#canvasDevicePreset option[data-custom-preset]').count(),0,'switching creator accounts clears custom preset UI state');
+  sessionUserId='layout-user';await editor.reload();await editor.locator('#canvasMode').click();
+  assert.equal(await editor.locator('#canvasDevicePreset option[data-custom-preset]').count(),1,'returning to the owner restores only that account’s preset');
+  await editor.locator('#canvasDevicePreset').selectOption(customPreset.id);
+  assert.equal(await editor.locator('.page-canvas').evaluate(el=>el.offsetWidth),512);
+  await editor.locator('#canvasMode').click();await editor.locator('.canvas-custom-presets > summary').click();
+  editor.once('dialog',dialog=>dialog.accept());await editor.locator('#deleteCanvasDevicePreset').click();
+  await editor.waitForFunction(()=>document.querySelector('#canvasDevicePresetStatus')?.textContent?.includes('elmentve'));
+  assert.deepEqual(preferencesFor('layout-user').customDevicePresets,[],'deleting a preset changes only the account preference');
+  assert.deepEqual(preferencesFor('second-user').customDevicePresets,[],'the second account never receives the first account’s preset');
+  assert.equal(posts.length,pageWriteCount,'device preset CRUD never saves or publishes the page');
   assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);
 });

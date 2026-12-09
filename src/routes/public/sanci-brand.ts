@@ -73,7 +73,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
- '<script type="module" src="/assets/page-renderer.js?v=20261209-editor-device-compare-v1"></script>'
+ '<script type="module" src="/assets/page-renderer.js?v=20261209-editor-custom-device-presets-v1"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
  * asset. Original main content, scripts and fallback chrome remain byte-for-
