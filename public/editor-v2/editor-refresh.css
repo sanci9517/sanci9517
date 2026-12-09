@@ -632,6 +632,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .multi-advanced-value>input{width:100%;box-sizing:border-box}
 .multi-inspector-field .property-validation:empty{display:none}
 .multi-inspector-field>.secondary-action{justify-self:start}
+.multi-inspector h4{font-size:14px;margin:6px 0 0}
+.multi-native-field>.typed-inspector-field,.multi-native-field>.content-field-help{grid-column:1/-1;min-width:0;max-width:100%}
+.multi-native-field>.typed-inspector-field{margin:0}
+.multi-native-field .typed-inspector-field input,.multi-native-field .typed-inspector-field select{max-width:100%;box-sizing:border-box}
+
 .multi-inspector-field input:focus-visible,.multi-inspector-field select:focus-visible,.multi-inspector-field button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .multi-inspector-field>span{font-size:13px}
 .multi-inspector-field input{min-width:0;height:44px;width:100%;border:1px solid #64748b;border-radius:8px;padding:5px 8px;background:transparent;color:inherit}
