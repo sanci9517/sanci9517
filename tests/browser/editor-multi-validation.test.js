@@ -44,7 +44,7 @@ for(const width of [390,1366])test(`multi-selection validates, saves and publish
  await page.locator(`.node[data-node-id="${ids[0]}"]`).evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true})));
  await page.locator(`.node[data-node-id="${ids[1]}"]`).evaluate(el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true})));
  if(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await page.locator('#openInspector').click();
- const input=page.locator('.multi-inspector [data-property-id="width"] input');await input.fill('2001');
+ const input=page.locator('.multi-inspector-field[data-property-id="width"] > input[type="number"]');await input.fill('2001');
  assert.equal(await input.getAttribute('aria-invalid'),'true');
  await input.press('Control+s');assert.equal(posts.length,0);assert.match(await page.locator('#saveStatus').textContent(),/Javítsd/);
  await page.locator('#save').evaluate(el=>el.click());await page.locator('#publish').evaluate(el=>el.click());assert.equal(posts.length,0);assert.deepEqual(draft.pages[id].nodes[ids[0]].responsive[device],{},'invalid width blocks Save and Publish');
@@ -63,6 +63,13 @@ for(const width of [390,1366])test(`multi-selection validates, saves and publish
  for(const nodeId of ids)assert.equal(await page.locator(`.node[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(220, 38, 38)','multi color command reaches each selected Canvas node');
  await page.locator('#save').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(posts.at(-1).publish,false);
  for(const nodeId of ids)assert.equal(draft.pages[id].nodes[nodeId].responsive[device].backgroundColor,'#dc2626','multi-color draft is written to every selected node at the active breakpoint');
+ const effects=page.locator('.multi-inspector-field[data-property-id="filter"] select');
+ await effects.selectOption('grayscale(1)');
+ for(const nodeId of ids)assert.equal(await page.locator(`.node[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).filter),'grayscale(1)');
+ await page.locator('#save').evaluate(el=>el.click());await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ for(const nodeId of ids)assert.equal(draft.pages[id].nodes[nodeId].responsive[device].filter,'grayscale(1)');
+ await viewer.reload();for(const nodeId of ids)assert.notEqual(await viewer.locator(`[data-node-id="${nodeId}"]`).evaluate(el=>getComputedStyle(el).filter),'grayscale(1)');
+
  await viewer.reload();for(let i=0;i<ids.length;i++)assert.equal(await liveBackground(ids[i]),priorBackgrounds[i],'background color remains draft-only');
  await page.locator('#publish').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');assert.equal(posts.at(-1).publish,true);
  await viewer.reload();for(const nodeId of ids)assert.equal(await liveBackground(nodeId),'rgb(220, 38, 38)','explicit Publish updates both selected nodes background');
