@@ -1179,3 +1179,16 @@ test('legacy tabs retain orientation without changing existing defaults',()=>{
  assert.equal(validateStructuredContent('tabs',{...legacy,tabOrientation:'diagonal'}),'INVALID_STRUCTURED_CONTENT');
  assert.equal(validateStructuredContent('tabs',{...legacy,tabOrientation:null}),'INVALID_STRUCTURED_CONTENT');
 });
+
+test('initial tab follows the marked item after reorder and falls back on removal',()=>{
+ const tabs={id:'initial-tab',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Első',text:'A'},{title:'Második',text:'B',openInitially:true},{title:'Harmadik',text:'C',openInitially:true}]}};
+ const selected=html=>[...html.matchAll(/role="tab"[^>]*aria-selected="true"[^>]*>([^<]*)<\/button>/g)].map(match=>match[1]);
+ assert.deepEqual(selected(authoredNodeHtml(tabs)),['Második']);
+ assert.match(authoredNodeHtml(tabs),/aria-selected="true" tabindex="0" data-tab-initial="1"/);
+ assert.deepEqual(selected(authoredNodeHtml({...tabs,props:{items:[tabs.props.items[2],tabs.props.items[0],tabs.props.items[1]]}})),['Harmadik']);
+ assert.deepEqual(selected(authoredNodeHtml({...tabs,props:{items:[tabs.props.items[0]]}})),['Első']);
+ assert.throws(()=>normalizeElementContent(tabs,{items:[{title:'A',text:'B',openInitially:'true'}]}));
+ const legacy={version:1,items:tabs.props.items.map(({title,text,openInitially})=>({label:title,content:text,...(openInitially!==undefined?{openInitially}:{})}))};
+ assert.deepEqual(selected(renderStructuredContent('tabs',legacy,'initial-legacy')),['Második']);
+ assert.equal(validateStructuredContent('tabs',{...legacy,items:[{label:'A',content:'B',openInitially:'true'}]}),'INVALID_STRUCTURED_CONTENT');
+});
