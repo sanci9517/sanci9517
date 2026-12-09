@@ -908,5 +908,33 @@ test('Inspector color keeps independent desktop/tablet/mobile values through dra
   await save(true);assert.equal(posts.at(-1).publish,true,'alpha color requires explicit Publish');await reloadPublic();
   const publishedAlpha=await alphaChannels(live());assert.deepEqual(publishedAlpha.slice(0,3),[170,187,204]);assert.ok(Math.abs(publishedAlpha[3]-13/15)<0.001,'public renderer receives the alpha channel');
   assert.equal(await color(canvas),await color(live),'Canvas and published renderer remain visually consistent');
+
+  // Explicit viewport scope transfer is previewed before one canonical batch.
+  const postsBeforeBatch=posts.length,desktopColor=await color(canvas);
+  await activate('mobile',390);await reloadPublic();
+  const priorMobile=await color(canvas),publicMobile=await color(live);
+  await activate('desktop',1366);
+  const batch=editor.locator('#breakpointBatch');
+  await batch.locator('summary').click();
+  await editor.locator('#breakpointBatchTarget').selectOption('mobile');
+  assert.equal(await editor.locator('#breakpointBatchApply').isDisabled(),true);
+  await batch.getByRole('button',{name:'Változások előnézete'}).click();
+  assert.match(await editor.locator('#breakpointBatchStatus').textContent(),/1 módosítandó réteg/);
+  assert.match(await editor.locator('#breakpointBatchResults').textContent(),/#abcd/);
+  await editor.locator('#breakpointBatchApply').click();
+  await activate('mobile',390);
+  assert.equal(await color(canvas),desktopColor,'copied explicit desktop style reaches mobile');
+  assert.equal(await color(live),publicMobile,'no implicit publication');
+  await editor.locator('#undo').click();assert.equal(await color(canvas),priorMobile);
+  await editor.locator('#redo').click();assert.equal(await color(canvas),desktopColor);
+  await batch.locator('summary').click();
+  await editor.locator('#breakpointBatchMode').selectOption('clear');
+  assert.equal(await editor.locator('#breakpointBatchTarget').isDisabled(),true);
+  await batch.getByRole('button',{name:'Változások előnézete'}).click();
+  assert.match(await editor.locator('#breakpointBatchResults').textContent(),/Örökölt/);
+  await editor.locator('#breakpointBatchApply').click();
+  assert.notEqual(await color(canvas),desktopColor,'clear inherits the wider breakpoint');
+  await editor.locator('#undo').click();assert.equal(await color(canvas),desktopColor);
+  assert.equal(posts.length,postsBeforeBatch,'scope changes remain local until explicit Save');
   assert.deepEqual(errors,[]);
 });

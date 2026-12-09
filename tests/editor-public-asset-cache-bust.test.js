@@ -373,7 +373,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js')?'20261209-editor-breakpoint-batch-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-breakpoint-batch-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'index.html')&&edge.to===resolve(root,'app.js')?'20261209-editor-breakpoint-batch-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{
