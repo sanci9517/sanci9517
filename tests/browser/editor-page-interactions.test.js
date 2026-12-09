@@ -77,6 +77,18 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   await live.reload();assert.equal(await liveNode(buttonId).getAttribute('data-page-action'),null,'repair Save leaves the public version unchanged');
   await editor.reload();await selectButton();
   assert.equal(await editor.locator('.page-interaction-inspector [data-page-interaction-recovery="clear"]').count(),0,'a repaired draft no longer shows the invalid-data warning');
+  const href=editor.getByLabel('Hivatkozás',{exact:true});
+  await href.fill('/p/test');
+  assert.equal(await actionControls.getByLabel('Művelet').count(),0);
+  const originalHrefInput=await href.elementHandle();
+  await href.fill('');
+  await actionControls.getByLabel('Művelet').waitFor({state:'visible'});
+  assert.equal(await originalHrefInput.evaluate(el=>el.isConnected&&document.activeElement===el),true,'clearing href updates the action picker without recreating the focused input');
+  assert.equal(await href.inputValue(),'');
+  await href.fill('/p/test');
+  assert.equal(await actionControls.getByLabel('Művelet').count(),0,'restoring a link immediately hides conflicting actions');
+  await href.fill('');
+  await actionControls.getByLabel('Művelet').waitFor({state:'visible'});
   // Saved Page Models are JSON data and can contain stale, non-text authored
   // labels even when the target node/children structure is valid. Opening a
   // Page Action Inspector must not coerce those values into arbitrary code.
