@@ -9,7 +9,7 @@ import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } f
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v3';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes } from './element-content.js?v=20261208-editor-d-function-v3';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
@@ -700,7 +700,8 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   const runPageAction=(source,{writeUrl=true}={})=>{
     const action=source?.dataset?.pageAction,targetId=source?.dataset?.pageActionTarget;
     const carouselNavigation=Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS,action);
-    if((!carouselNavigation&&!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action))||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
+    const tabNavigation=Object.hasOwn(TAB_NAVIGATION_ACTIONS,action);
+    if((!carouselNavigation&&!tabNavigation&&!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action))||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
     // Page Model IDs use this strict allowlist, so an exact same-page selector
     // is safe and avoids allocating/scanning every page node per activation.
     const target=root.querySelector(`[data-page-node-id="${targetId}"]`);
@@ -715,6 +716,17 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(action==='scroll-to'){
       const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
       try{target.scrollIntoView({behavior,block:'start'})}catch{target.scrollIntoView()}
+      return true;
+    }
+    if(tabNavigation){
+      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionIndex!==undefined||target.dataset.contentType!=='tabs')return false;
+      const group=target.querySelector('.creator-tabs');
+      if(!group||group.closest('[data-page-node-id]')!==target||target.closest('[hidden],[inert],[aria-hidden="true"]')||!group.getClientRects().length)return false;
+      const tabs=tabsFor(target).filter(tab=>tab.closest('.creator-tabs')===group&&!tab.disabled);
+      const index=relativeTabIndex(action,tabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true'),tabs.length);
+      if(index<0)return false;
+      cancelTimer(target.dataset.pageNodeId);
+      activate(tabs[index],{writeUrl});
       return true;
     }
     if(carouselNavigation){
