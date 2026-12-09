@@ -77,7 +77,7 @@ export const PAGE_ACTIONS = Object.freeze({
   'toggle-all-disclosures': Object.freeze({label:'Összes rész nyitása / bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null})
 });
 export const PAGE_ACTION_EVENTS = Object.freeze(['click', 'focus', 'hover', 'load', 'timer', 'submit']);
-export const PAGE_ACTION_MAX_PER_NODE = 1;
+export const PAGE_ACTION_MAX_PER_NODE = 5;
 export const PAGE_ACTION_TIMER_DELAYS_MS = Object.freeze([3000, 5000, 10000]);
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const actionDefinition = action => typeof action === 'string' && Object.hasOwn(PAGE_ACTIONS, action) ? PAGE_ACTIONS[action] : null;
@@ -99,8 +99,14 @@ function invalid(message) { throw new TypeError(message); }
 export function normalizePageInteractions(value, sourceNode, nodes) {
   const interactions = value == null ? [] : value;
   if (!Array.isArray(interactions)) invalid('Az oldalinterakciók listája érvénytelen.');
-  if (interactions.length > PAGE_ACTION_MAX_PER_NODE) invalid('Elemenként jelenleg egy oldalinterakció állítható be.');
+  if (interactions.length > PAGE_ACTION_MAX_PER_NODE) invalid('Legfeljebb öt oldalinterakció állítható be.');
   if (interactions.length === 0) return [];
+  if(interactions.length>1){
+    if(sourceNode?.type!=='button'||interactions.some(record=>record?.event!=='click'))invalid('Műveletsor csak kattintásra működő gombhoz állítható be.');
+    const normalized=interactions.map(record=>normalizePageInteractions([record],sourceNode,nodes)[0]);
+    assertClickSequence(normalized);
+    return normalized;
+  }
   const record = interactions[0];
   if (!isRecord(record)) invalid('Az oldalinterakció formátuma érvénytelen.');
   const definition = actionDefinition(record.action);
@@ -166,13 +172,43 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   return [normalized];
 }
 
+// Distinct targets prevent contradictory or repeated state changes. A
+// navigation action may only finish the sequence, preserving URL/focus order.
+function assertClickSequence(records){
+  const targets=new Set();
+  for(let i=0;i<records.length;i++){
+    const record=records[i];
+    if(targets.has(record.targetId))invalid('A műveletsorban egy cél csak egyszer szerepelhet.');
+    targets.add(record.targetId);
+    if(['scroll-to','jump-to-anchor'].includes(record.action)&&i!==records.length-1)invalid('Az ugrás a műveletsor utolsó lépése legyen.');
+  }
+}
+// DOM attributes are untrusted: validate the entire payload before running
+// any step. Runtime target ownership/visibility is checked by the controller.
+export function readClickSequence(raw){
+  if(typeof raw!=='string'||raw.length>4096)return null;
+  try{
+    const records=JSON.parse(raw);
+    if(!Array.isArray(records)||records.length<2||records.length>PAGE_ACTION_MAX_PER_NODE)return null;
+    for(const record of records){
+      const def=actionDefinition(record?.action);
+      if(!isRecord(record)||record.schemaVersion!==1||record.event!=='click'||!def?.events.includes('click')||typeof record.targetId!=='string'||!ID.test(record.targetId))return null;
+      const keys=['schemaVersion','event','action','targetId',...(def.indexKey?[def.indexKey]:[])];
+      if(Object.keys(record).length!==keys.length||keys.some(key=>!Object.hasOwn(record,key)))return null;
+      if(def.indexKey&&(!Number.isInteger(record[def.indexKey])||record[def.indexKey]<0||record[def.indexKey]>=40))return null;
+    }
+    assertClickSequence(records);return records;
+  }catch{return null}
+}
 export function safePageInteraction(node, nodes) {
   try { return normalizePageInteractions(node?.interactions, node, nodes)[0] ?? null; }
   catch { return null; }
 }
 
 export function pageInteractionAttributes(node, nodes) {
-  const action = safePageInteraction(node, nodes);
+  let actions;try{actions=normalizePageInteractions(node?.interactions,node,nodes)}catch{return {}}
+  if(actions.length>1)return {'data-page-action':'sequence','data-page-action-event':'click','data-page-action-sequence':JSON.stringify(actions)};
+  const action=actions[0];
   if (!action) return {};
   return {
     'data-page-action': action.action,
