@@ -2313,14 +2313,14 @@ function renderMultiInspector(nodes){
   queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.')}};
  const make=(label,key,kind,defaultValue,unit='')=>{
-  const row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
+  const row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const text=document.createElement('span');text.textContent=label;row.append(text);
   const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]);
   const same=values.every(value=>value===values[0]);
   const mixed=!same;
   row.title=mixed?'Eltérő értékek a kijelölt elemek között':'';
   const input=document.createElement('input');input.type=kind;
-  input.disabled=locked;
+  input.disabled=locked;input.setAttribute('aria-label',label);
   const value=same?values[0]:undefined;
   const property=unit?nodes.map(node=>listProperties({nodeType:node.type}).find(p=>p.key===key&&p.type==='dimension'&&p.responsive)):null;
   const dimension=property?.every(Boolean)?property[0]:null;
@@ -2387,7 +2387,7 @@ function renderMultiInspector(nodes){
      error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=locked;return normalized[0];
     }catch(e){error.textContent=e.message;field.setAttribute('aria-invalid','true');button.disabled=true;return null}
    };
-   field.oninput=()=>{if(!field.value.trim()){error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true;return}validateAdvanced()};
+   field.oninput=()=>{if(!field.value.trim()){error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true;return}if(validateAdvanced()!==null){error.textContent='A módosítás még nincs alkalmazva. Használd az Alkalmazás gombot vagy az Escape billentyűt.';}};
    button.onclick=event=>{event.preventDefault();if(locked||button.disabled)return;const normalized=validateAdvanced();if(normalized!==null)apply({[key]:normalized})};
    field.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();if(!button.disabled)button.onclick(event)}else if(event.key==='Escape'){event.preventDefault();field.value=same&&value!==undefined?String(value):'';error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true}};
    detail.append(field,button,error);row.append(detail);
@@ -2408,7 +2408,7 @@ function renderMultiInspector(nodes){
  const makeSelect=(id,label,labels={})=>{
   const property=getProperty(id);
   if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id) && (!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))return;
-  const key=property.key,row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
+  const key=property.key,row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const caption=document.createElement('span');caption.textContent=label;row.append(caption);
   const input=document.createElement('select');input.disabled=locked;input.setAttribute('aria-label',label);
   const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
@@ -2438,7 +2438,7 @@ function renderMultiInspector(nodes){
  make('Szélesség','width','number','320','px');
  make('Magasság','height','number','180','px');
  make('Külső térköz','margin','number','0','px');
- make('Elemek közötti távolság','gap','number','0','px');
+ if(nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id==='flex.gap'&&isLayoutPropertyRelevant(p,node,page()?.nodes?.[node.parentId],device))))make('Elemek közötti távolság','gap','number','0','px');
  make('Minimális szélesség','minWidth','number','0','px');
  make('Maximális szélesség','maxWidth','number','1200','px');
  make('Minimális magasság','minHeight','number','0','px');
@@ -2447,7 +2447,7 @@ function renderMultiInspector(nodes){
  make('Betűköz','letterSpacing','number','0','px');
  for(const [id,label] of [['radius.topLeft','Bal felső sarok'],['radius.topRight','Jobb felső sarok'],['radius.bottomRight','Jobb alsó sarok'],['radius.bottomLeft','Bal alsó sarok'],['grid.rowGap','Sorok közötti távolság'],['grid.columnGap','Oszlopok közötti távolság']]){
   const property=getProperty(id);
-  if(property&&nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))make(label,property.key,'number','0','px');
+  if(property&&nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)&&(!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))make(label,property.key,'number','0','px');
  }
  return panel;
 }
