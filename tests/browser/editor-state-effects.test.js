@@ -49,7 +49,7 @@ test('expanded interactive effects edit, inherit, reset and publish with motion 
     await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await canvas.evaluate(el=>el.click());
     if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
     await editor.locator('.inspector-tabs button').nth(2).click();
-    const group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'}),title=group.locator(':scope > .inspector-group-title');
+    const group=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..'),title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     await group.getByLabel('Állapot előnézete',{exact:true}).selectOption(mode);return group;
   };
