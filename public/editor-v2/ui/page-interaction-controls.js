@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
 
 const ACTION_OPTIONS = Object.freeze(Object.entries(PAGE_ACTIONS).map(([id, definition]) => Object.freeze([id, definition.label])));
 const EVENT_OPTIONS = Object.freeze([
@@ -40,6 +40,54 @@ function select(label, options, value) {
   return { wrap, input };
 }
 
+// Sequence mode is explicit; existing single-event fields remain unchanged.
+// All edits pass the canonical normalizer before an atomic Page Model write.
+function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,initial){
+ const box=document.createElement('div');box.className='page-action-sequence';box.dataset.pageActionSequenceEditor='1';section.append(box);
+ let draft=initial.map(record=>({...record}));
+ const render=()=>{
+  box.replaceChildren();
+  const heading=document.createElement('h4');heading.textContent='Kattintási műveletsor';box.append(heading);
+  const hint=document.createElement('p');hint.className='content-field-help';hint.textContent='Legfeljebb öt művelet, külön célokra, sorrendben. Az ugrás csak az utolsó lépés lehet. Alkalmazás után a gomb egy kattintásra futtatja a lépéseket; futási hiba esetén megáll.';box.append(hint);
+  const error=document.createElement('p');error.className='property-validation';error.setAttribute('role','alert');box.append(error);
+  const button=(label,action,handler,locked=false)=>{const el=document.createElement('button');el.type='button';el.textContent=label;el.dataset.sequenceAction=action;el.disabled=disabled||locked;el.onclick=()=>{if(!el.disabled)handler()};return el};
+  const options=ACTION_OPTIONS.filter(([action])=>pageActionEventsForSource(node,action).includes('click'));
+  const targetsFor=(action,index)=>{
+   const def=PAGE_ACTIONS[action];if(!def)return [];
+   return candidates.filter(target=>!draft.some((record,i)=>i!==index&&record.targetId===target.id)&&(!def.targetTypes||def.targetTypes.includes(target.type))&&
+     (DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):!def.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
+  };
+  const makeRecord=(action,targetId,itemIndex=0)=>({schemaVersion:1,event:'click',action,targetId,...(PAGE_ACTIONS[action]?.indexKey?{itemIndex}: {})});
+  draft.forEach((record,index)=>{
+   const row=document.createElement('div');row.className='page-action-sequence-step';row.dataset.sequenceStep=String(index);
+   const title=document.createElement('strong');title.textContent=(index+1)+'. művelet';row.append(title);
+   const actionField=select('Művelet '+(index+1),options,record.action);actionField.input.disabled=disabled;row.append(actionField.wrap);
+   actionField.input.onchange=()=>{
+    const action=actionField.input.value,targets=targetsFor(action,index);if(!targets.length){error.textContent='Ehhez a művelethez nincs szabad megfelelő cél.';actionField.input.value=record.action;return}
+    const target=targets.find(t=>t.id===record.targetId)||targets[0];draft[index]=makeRecord(action,target.id);render();
+   };
+   const targets=targetsFor(record.action,index),targetField=select('Cél '+(index+1),targets.map(t=>[t.id,labelFor(t)]),record.targetId);
+   targetField.input.disabled=disabled||!targets.length;row.append(targetField.wrap);
+   targetField.input.onchange=()=>{if(targets.some(t=>t.id===targetField.input.value)){draft[index]=makeRecord(record.action,targetField.input.value);render()}};
+   const def=PAGE_ACTIONS[record.action],target=nodes[record.targetId];
+   if(def?.indexKey){
+    const count=Math.min(40,target?.props?.items?.length||0),itemField=select('Rész '+(index+1),Array.from({length:count},(_,i)=>[String(i),itemLabel(target,i)]),String(record.itemIndex??0));
+    itemField.input.disabled=disabled||!count;row.append(itemField.wrap);
+    itemField.input.onchange=()=>{draft[index]=makeRecord(record.action,record.targetId,Number(itemField.input.value));render()};
+   }
+   const move=delta=>{const next=index+delta;[draft[index],draft[next]]=[draft[next],draft[index]];render()};
+   row.append(button('Fel','up',()=>move(-1),index===0),button('Le','down',()=>move(1),index===draft.length-1),button('Törlés','remove',()=>{draft.splice(index,1);render()}));box.append(row);
+  });
+  const next=options.flatMap(([action])=>targetsFor(action,-1).slice(0,1).map(target=>makeRecord(action,target.id))).find(record=>!['scroll-to','jump-to-anchor'].includes(record.action))||options.flatMap(([action])=>targetsFor(action,-1).slice(0,1).map(target=>makeRecord(action,target.id)))[0];
+  box.append(button('Művelet hozzáadása','add',()=>{draft.push(next);render()},!next||draft.length>=PAGE_ACTION_MAX_PER_NODE));
+  const save=button('Műveletsor alkalmazása','save',()=>{
+   try{const normalized=normalizePageInteractions(draft,node,nodes);if(apply(normalized)===false)throw Error('A műveletsor nem menthető.');error.textContent='';}catch(err){error.textContent=err.message}
+  });
+  box.append(save,button('Mégse – mentett érték visszaállítása','cancel',()=>{draft=initial.map(record=>({...record}));render()}));
+ };
+ render();return box;
+}
+
 export function renderPageInteractionControls(node, page, apply, disabled = false) {
   const section = document.createElement('section');
   section.className = 'page-interaction-inspector';
@@ -62,6 +110,9 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   const nodes = page?.nodes && typeof page.nodes === 'object' ? page.nodes : {};
   const candidates = Object.values(nodes).filter(target => target?.id !== node.id && target?.type !== 'root' && target?.metadata?.contentVersion === 1);
   const persisted = node.interactions;
+  if(node.type==='button'&&Array.isArray(persisted)&&persisted.length>1){
+    try{const normalized=normalizePageInteractions(persisted,node,nodes);renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,normalized);return section}catch{/* Existing invalid-data recovery remains available. */}
+  }
   const hasPersistedInteraction = persisted != null && (!Array.isArray(persisted) || persisted.length > 0);
   const current = Array.isArray(persisted) ? persisted[0] : null;
   let currentValid = null;
@@ -196,5 +247,10 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
     refresh();
   };
   refresh();
+  if(node.type==='button'&&!invalidPersistedInteraction&&(!currentValid||currentValid.event==='click')){
+    const sequence=document.createElement('button');sequence.type='button';sequence.textContent='Többlépéses kattintási műveletsor';sequence.dataset.pageActionSequenceStart='1';sequence.disabled=disabled;
+    sequence.onclick=()=>{if(disabled)return;section.replaceChildren(heading,help);renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,currentValid?[currentValid]:[])};
+    section.append(sequence);
+  }
   return section;
 }
