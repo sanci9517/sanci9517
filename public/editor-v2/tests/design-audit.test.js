@@ -145,3 +145,13 @@ test('model audit points out device-specific non-scrollable snap axes and dense 
   const implicit=add(page,'container',{style:{overflowX:'visible',overflowY:'auto',scrollSnapType:'x mandatory'}});
   assert.equal(find(auditPageDesign(page),implicit,'scroll-snap-no-scroll'),undefined,'native implicit auto axis does not warn');
 });
+
+test("bound form readiness diagnostics identify the actionable layer without mutating the page",()=>{
+ const page=createPage();const formId="12345678-1234-4234-8234-123456789abc";const node=authored(page,"form",{formId,formBindingVersion:1});const before=structuredClone(page);
+ const run=readiness=>auditPageDesign(page,{getFormReadiness:()=>readiness});
+ assert.ok(find(run(undefined),node,"form-readiness-unverified"));
+ assert.ok(find(run({formStatus:"draft",currentVersion:1,publishedVersion:null}),node,"form-not-published"));
+ assert.ok(find(run({formStatus:"published",currentVersion:2,publishedVersion:1}),node,"form-draft-ahead"));
+ assert.equal(find(run({formStatus:"published",currentVersion:1,publishedVersion:1}),node,"form-not-published"),undefined);
+ assert.deepEqual(page,before);
+});
