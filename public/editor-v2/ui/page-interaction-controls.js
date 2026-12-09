@@ -62,6 +62,34 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
      (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,target,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):!def.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
   };
   const makeRecord=(action,targetId,itemIndex=0)=>({schemaVersion:1,event,action,targetId,...(PAGE_ACTIONS[action]?.indexKey?{itemIndex}: {})});
+  // Recipes only fill the draft. The user can adjust the targets and order
+  // before explicitly applying; no recipe changes any published page data.
+  const recipes=[
+   ['Fül és lenyitható rész',['select-tab','open-disclosure']],
+   ['Rész megnyitása és görgetés',['open-disclosure','scroll-to']],
+   ['Dia kiválasztása és görgetés',['select-carousel-slide','scroll-to']],
+   ['Megjelenítés és görgetés',['show-element','scroll-to']],
+   ['Késleltetett fülváltás',['select-tab'],500],
+   ['Nyitás csak zárt állapotban',['open-disclosure'],0,'if-closed']
+  ];
+  const recipeGroup=document.createElement('div');recipeGroup.className='page-action-recipes';recipeGroup.setAttribute('role','group');recipeGroup.setAttribute('aria-label','Műveletsor-minták');
+  for(const [label,actions,waitMs,condition] of recipes){
+   const chosen=[];
+   for(const action of actions){
+    if(!options.some(([id])=>id===action))break;
+    // Search independently of the current draft. Never reuse target IDs.
+    const def=PAGE_ACTIONS[action];
+    const target=candidates.find(t=>!chosen.some(step=>step.targetId===t.id)&&(!def.targetTypes||def.targetTypes.includes(t.type))&&
+     (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,t,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,t):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(t,nodes)):!def.indexKey||Array.isArray(t.props?.items)&&t.props.items.length>0));
+    if(!target)break;
+    chosen.push({...makeRecord(action,target.id),...(waitMs?{waitMs}:{}),...(condition?{condition}:{})});
+   }
+   if(chosen.length!==actions.length)continue;
+   try{normalizePageInteractions(chosen,node,nodes)}catch{continue}
+   const recipe=button(label,'recipe',()=>{draft=chosen.map(record=>({...record}));render()});
+   recipe.dataset.sequenceRecipe=actions.join('+')+(waitMs?':wait':'')+(condition?':condition':'');recipe.title='A minta lecseréli a jelenlegi műveletsor piszkozatát. Az alkalmazás külön művelet.';recipeGroup.append(recipe);
+  }
+  if(recipeGroup.children.length)box.append(recipeGroup);
   draft.forEach((record,index)=>{
    const row=document.createElement('div');row.className='page-action-sequence-step';row.dataset.sequenceStep=String(index);
    const title=document.createElement('strong');title.textContent=(index+1)+'. művelet';row.append(title);
