@@ -98,7 +98,7 @@ test('legacy backgrounds reuse only fixed gradients and explicit Inspector value
 
 // EDT-021–024: the typed controls' parsing contract is shared with the
 // command/validation path; snapshots retain the same canonical appearance.
-import {getProperty,listPropertyGroups,registerProperty} from '../core/property-registry.js?v=20261205-studio-tools-v1';
+import {getProperty,listPropertyGroups,registerProperty,listProperties,isAllowlistedDesignControlStyle} from '../core/property-registry.js?v=20261205-studio-tools-v1';
 import {getInspectorValueContract,normalizeInspectorValue,parseInspectorShadow,formatInspectorShadow,inspectorColorChannels,inspectorColorWithAlpha} from '../core/property-values.js?v=20261205-studio-tools-v1';
 import {validateInspectorStyleContract} from '../core/inspector-style-contract.js?v=20261205-studio-tools-v1';
 import {normalizeResponsive,resolveResponsiveValue,hasResponsiveOverride,setResponsiveValue,resetResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
@@ -156,4 +156,23 @@ test('responsive malformed legacy values retain a reset path without masking usa
   assert.deepEqual(resolveResponsiveValue(Object.create({desktop:{width:'80%'}}),'width','desktop'),{value:undefined,source:null,inherited:false});
   assert.throws(()=>setResponsiveValue({},'width','mobile',{}));
   assert.throws(()=>setResponsiveValue({},'bad:key','mobile','12px'));
+});
+
+test('Inspector publication capacity tracks the registry rather than a fixed field count',()=>{
+ const properties=listProperties({nodeType:'text'}).filter(property=>property.responsive);
+ const valid={};
+ for(const property of properties){
+  const key=property.key;
+  const candidates=[...(property.options||[]),property.defaultValue,'0','1','1px','none','#112233','system-ui','0deg','https://example.com','10px','0.5'];
+  for(const candidate of candidates){
+   if(candidate===undefined)continue;
+   try{const value=normalizeInspectorValue(property,candidate);if(isAllowlistedDesignControlStyle(key,value,'text')){valid[key]=value;break;}}catch{}
+  }
+ }
+ const scopes=['style','desktop','tablet','mobile'];
+ const node={id:'full-style-contract',type:'text',style:{...valid},responsive:{desktop:{...valid},tablet:{...valid},mobile:{...valid}},metadata:{inspectorStyleContract:{version:1,fields:scopes.flatMap(scope=>Object.keys(valid).map(key=>scope+':'+key))}}};
+ assert.ok(node.metadata.inspectorStyleContract.fields.length>0);
+ assert.equal(validateInspectorStyleContract(node),true);
+ node.metadata.inspectorStyleContract.fields.push(node.metadata.inspectorStyleContract.fields[0]);
+ assert.equal(validateInspectorStyleContract(node),false);
 });
