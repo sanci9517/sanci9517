@@ -9,7 +9,7 @@ import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } f
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v3';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes, initialTabIndex } from './element-content.js?v=20261208-editor-d-function-v3';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
@@ -697,8 +697,18 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const target=resolvePageAnchor(anchor);
     if(target)jumpToPageAnchor(target);
   };
-  const runPageAction=(source,{writeUrl=true}={})=>{
-    const action=source?.dataset?.pageAction,targetId=source?.dataset?.pageActionTarget;
+  const runPageAction=(source,{writeUrl=true,step=null}={})=>{
+    if(!step&&source?.dataset?.pageAction==='sequence'){
+      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionTarget!==undefined||source.dataset.pageActionIndex!==undefined)return false;
+      const steps=readClickSequence(source.dataset.pageActionSequence);
+      if(!steps||steps.some(record=>record.targetId===source.dataset.pageNodeId||!root.querySelector(`[data-page-node-id="${record.targetId}"]`)))return false;
+      // Ordered, synchronous, fail-stop execution. A failed runtime step
+      // does not undo earlier successful visitor-side state changes.
+      for(const record of steps)if(!root.contains(source)||!runPageAction(source,{writeUrl,step:record}))return false;
+      return true;
+    }
+    const action=step?.action??source?.dataset?.pageAction,targetId=step?.targetId??source?.dataset?.pageActionTarget;
+    const eventType=step?.event??source.dataset.pageActionEvent,actionIndex=step?step.itemIndex:source.dataset.pageActionIndex;
     const carouselNavigation=Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS,action);
     const tabNavigation=Object.hasOwn(TAB_NAVIGATION_ACTIONS,action);
     const disclosureGroup=DISCLOSURE_GROUP_ACTIONS.includes(action);
@@ -709,7 +719,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(!target)return false;
     if(action==='jump-to-anchor'){
       // Focus/hover/load/timer cannot unexpectedly navigate or steal focus.
-      const event=source.dataset.pageActionEvent;
+      const event=eventType;
       if(!(event==='click'&&source.matches('button[type="button"]')||
            event==='submit'&&source.dataset.contentType==='form'))return false;
       return jumpToPageAnchor(target,{writeUrl,smooth:true});
@@ -720,7 +730,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       return true;
     }
     if(tabNavigation){
-      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionIndex!==undefined||target.dataset.contentType!=='tabs')return false;
+      if(eventType!=='click'||!source.matches('button[type="button"]:not(:disabled)')||actionIndex!==undefined||target.dataset.contentType!=='tabs')return false;
       const group=target.querySelector('.creator-tabs');
       if(!group||group.closest('[data-page-node-id]')!==target||target.closest('[hidden],[inert],[aria-hidden="true"]')||!group.getClientRects().length)return false;
       const tabs=tabsFor(target).filter(tab=>tab.closest('.creator-tabs')===group&&!tab.disabled);
@@ -734,7 +744,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       // Only an authored native button can navigate relatively. Focus, timer,
       // hover, form results, stale index fields and nested/hidden widgets must
       // never gain an extra navigation operation through DOM reconciliation.
-      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionIndex!==undefined||target.dataset.contentType!=='carousel')return false;
+      if(eventType!=='click'||!source.matches('button[type="button"]:not(:disabled)')||actionIndex!==undefined||target.dataset.contentType!=='carousel')return false;
       const track=target.querySelector('.creator-carousel[role="region"]');
       if(!track||track.closest('[data-page-node-id]')!==target||target.closest('[hidden],[inert],[aria-hidden="true"]')||!track.getClientRects().length)return false;
       const figures=carouselFigures(track);if(figures.length<2)return false;
@@ -747,12 +757,12 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       return true;
     }
     if(disclosureGroup){
-      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionIndex!==undefined||!['accordion','dropdown'].includes(target.dataset.contentType))return false;
+      if(eventType!=='click'||!source.matches('button[type="button"]:not(:disabled)')||actionIndex!==undefined||!['accordion','dropdown'].includes(target.dataset.contentType))return false;
       const group=target.querySelector('.creator-accordion');
       if(!group||group.closest('[data-page-node-id]')!==target||target.closest('[hidden],[inert],[aria-hidden="true"]')||!group.getClientRects().length)return false;
       return applyDisclosureGroupAction(action,[...group.querySelectorAll(':scope > details')]);
     }
-    const index=Number(source.dataset.pageActionIndex);
+    const index=Number(actionIndex);
     if(!Number.isInteger(index)||index<0)return false;
     if(action==='select-tab'){
       const tab=tabsFor(target)[index];
