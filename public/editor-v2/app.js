@@ -2307,7 +2307,8 @@ function renderMultiInspector(nodes){
   }catch(error){showError(error)}
  };
  panel.append(pasteAppearance);
- const apply=patch=>{if(locked||!prepareSelectionChange())return;try{
+ // Do not dispatch the focused control's change event from its own handler.
+ const apply=patch=>{if(locked||!flushLayerRename()||flushRichTextDraft?.()===false)return;try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
   queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.')}};
