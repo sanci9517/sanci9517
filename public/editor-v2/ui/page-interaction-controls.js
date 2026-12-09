@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE, PAGE_STEP_WAIT_MS, pageStepConditions } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE, PAGE_STEP_WAIT_MS, pageStepConditions, PAGE_VISIBILITY_ACTIONS, canTargetPageVisibility } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
 
 const ACTION_OPTIONS = Object.freeze(Object.entries(PAGE_ACTIONS).map(([id, definition]) => Object.freeze([id, definition.label])));
 const EVENT_OPTIONS = Object.freeze([
@@ -59,7 +59,7 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
   const targetsFor=(action,index)=>{
    const def=PAGE_ACTIONS[action];if(!def)return [];
    return candidates.filter(target=>!draft.some((record,i)=>i!==index&&record.targetId===target.id)&&(!def.targetTypes||def.targetTypes.includes(target.type))&&
-     (DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):!def.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
+     (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,target,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):!def.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
   };
   const makeRecord=(action,targetId,itemIndex=0)=>({schemaVersion:1,event,action,targetId,...(PAGE_ACTIONS[action]?.indexKey?{itemIndex}: {})});
   draft.forEach((record,index)=>{
@@ -110,7 +110,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   heading.textContent = 'Oldalinterakció';
   const help = document.createElement('p');
   help.className = 'content-field-help';
-  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak sikeresen fogadott beküldés után futó, azonos oldalon maradó művelet választható: ugrás, fül vagy dia kiválasztása, illetve lenyitható rész megnyitása. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. Az azonosítós horgonyra ugrás megosztható címet ad és a célra helyezi a fókuszt. A cél elemhez egy egyedi, nem dekoratív oldalbeli azonosító kell az Akadálymentesség mezőben. A fülek egyedi gombbal az előző, következő, első vagy utolsó fülre válthatók; a sorrend módosítása után is működnek. A carousel egyedi gombbal előre, hátra, az első vagy az utolsó diára léptethető; a gomb a carousel körkörös lapozási beállítását követi. A lenyitható rész külön megnyitható, bezárható vagy váltható. Egy teljes csoport összes része egyszerre zárható, több nyitott részt engedő csoportnál nyitható vagy váltható is. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
+  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak sikeresen fogadott beküldés után futó, azonos oldalon maradó művelet választható: ugrás, fül vagy dia kiválasztása, illetve lenyitható rész megnyitása. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. Az azonosítós horgonyra ugrás megosztható címet ad és a célra helyezi a fókuszt. A cél elemhez egy egyedi, nem dekoratív oldalbeli azonosító kell az Akadálymentesség mezőben. A fülek egyedi gombbal az előző, következő, első vagy utolsó fülre válthatók; a sorrend módosítása után is működnek. A carousel egyedi gombbal előre, hátra, az első vagy az utolsó diára léptethető; a gomb a carousel körkörös lapozási beállítását követi. A lenyitható rész külön megnyitható, bezárható vagy váltható. Egy teljes csoport összes része egyszerre zárható, több nyitott részt engedő csoportnál nyitható vagy váltható is. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Az elem elrejtése és megjelenítése csak az aktuális látogatói nézetet módosítja, nem írja felül a szerző reszponzív láthatóságát. Újratöltéskor az eredeti állapot tér vissza. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
   section.append(heading, help);
   if (node.type === 'button' && typeof node.props?.href === 'string' && node.props.href.trim()) {
     const note = document.createElement('p');
@@ -204,7 +204,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
     const definition = PAGE_ACTIONS[action];
     if (!definition) return;
     const targets = candidates.filter(target => (!definition.targetTypes || definition.targetTypes.includes(target.type)) &&
-      (DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):
+      (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,target,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):
         !definition.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
     if (!targets.length) {
       addNote(action==='jump-to-anchor'?'Ehhez a művelethez adj egy megfelelő elemnek egyedi oldalbeli azonosítót az Akadálymentesség beállításoknál.':'Ehhez a művelethez még nincs megfelelő cél elem ezen az oldalon.');
