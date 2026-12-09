@@ -1,0 +1,6 @@
+# EDT-025 — editable Canvas height and first-screen guide (2026-12-09; partial source)
+
+- Source parent `485857d217320fce2c9c44b2c13a45a656f60cb6`; production branch `v2/foundation`.
+- Width/height are validated together at 240–2560 CSS px, presets set both, rotation exchanges dimensions and derives breakpoint from actual width. Optional non-interactive first-screen fold line follows the unscaled Canvas height. Extent retains the existing 844px editing floor and expands for longer content or selected height; no fixed-height clipping or claim of true CSS viewport height on the editable Canvas. True dimensions remain available in bound saved preview. Active height is passed to the saved preview; other comparison heights retain their preset defaults.
+- Height and fold preferences scoped to the loaded Editor state with no account or Page Model writes. Existing account width persistence, explicit Save/Publish and selection retained. New controls are view-only. Fixed-shell regression assertion updated to the deployed renderer cache version after the prior F0 test failure (no weakening of content assertions).
+- 12 isolated state/extent assertions passed, source syntax checks passed. Browser lifecycle regression added; full repository CI and browser acceptance pending. Authored custom breakpoints and live unsaved multi-viewport rendering remain OPEN.
