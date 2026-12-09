@@ -82,6 +82,12 @@ async function sourcePageStillMatches(env:Env, match:ReturnType<typeof sourcePag
   return row?.matches===1;
 }
 const invalidTransfer = () => error("TEMPLATE_TRANSFER_UNSUPPORTED", 400, "A sablonfájl nem ehhez a webhelyhez tartozik, vagy nem támogatott tartalmat, egyedi kódot, illetve privát adatot tartalmaz.");
+// Keep the existing public error code; distinguish missing binding from an
+// unavailable publication without disclosing whether a foreign form exists.
+const templateFormDependencyError = (reason: string) => error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409,
+  reason === "FORM_BINDING_REQUIRED"
+    ? "Az oldal egyik látható űrlapjához nincs érvényes űrlap hozzárendelve. A Tartalom panelen válassz ezen a webhelyen publikált űrlapot, mentsd az oldalt, majd próbáld újra."
+    : "Az oldal egyik hozzárendelt űrlapja nincs publikálva vagy nem érhető el ezen a webhelyen. Ellenőrizd az űrlap állapotát a Tartalom panelen, szükség esetén publikáld külön az űrlapot, majd próbáld újra. Az oldalt nem kell publikálni.");
 const invalidTransferDependency = () => error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablonfájl archivált, nem publikált vagy másik webhelyhez tartozó médiafájlt vagy űrlapot használ.");
 /** Authoritative same-site dependency validation and an atomic active-state
  * guard for import, including hidden form bindings and media URLs in links. */
@@ -263,7 +269,8 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
       if (bytes > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez az oldal túl nagy egy sablonhoz.");
       const origins = hasAbsoluteMediaLibraryUrl(document) ? await mediaUrlOrigins(env, siteId, url.origin) : new Set<string>();
       if (!origins || await validatePublicationAssets(env.DB, siteId, document, origins)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó médiafájlt használ.");
-      if (await validatePublicationForms(env.DB, siteId, document, source.id)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó űrlapot használ.");
+      const formDependencyError = await validatePublicationForms(env.DB, siteId, document, source.id);
+      if (formDependencyError) return templateFormDependencyError(formDependencyError);
       const id = crypto.randomUUID(), now = new Date().toISOString();
       const snapshot = JSON.stringify({ siteId, templateVersion: 1, schemaVersion: document.schemaVersion, document });
       const sourceMatch=sourcePageMatches(siteId,source);
@@ -323,7 +330,8 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (bytes > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez a sablon túl nagy egy másolathoz.");
         const origins = hasAbsoluteMediaLibraryUrl(document) ? await mediaUrlOrigins(env, siteId, url.origin) : new Set<string>();
         if (!origins || await validatePublicationAssets(env.DB, siteId, document, origins)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon archivált vagy másik webhelyhez tartozó médiafájlt használ.");
-        if (await validatePublicationForms(env.DB, siteId, document, sourcePageId)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon archivált vagy másik webhelyhez tartozó űrlapot használ.");
+        const formDependencyError = await validatePublicationForms(env.DB, siteId, document, sourcePageId);
+        if (formDependencyError) return templateFormDependencyError(formDependencyError);
         const id = crypto.randomUUID(), now = new Date().toISOString();
         const newSnapshot = JSON.stringify({ siteId, templateVersion: 1, schemaVersion: document.schemaVersion, document });
         if (new TextEncoder().encode(newSnapshot).byteLength > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez a sablon túl nagy egy másolathoz.");
@@ -382,7 +390,8 @@ export async function adminEditorTemplatesRoute(request: Request, env: Env, site
         if (bytes > MAX_EDITOR_TEMPLATE_BYTES) return error("TEMPLATE_TOO_LARGE", 413, "Ez az oldal túl nagy egy sablonhoz.");
         const origins = hasAbsoluteMediaLibraryUrl(document) ? await mediaUrlOrigins(env, siteId, url.origin) : new Set<string>();
         if (!origins || await validatePublicationAssets(env.DB, siteId, document, origins)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó médiafájlt használ.");
-        if (await validatePublicationForms(env.DB, siteId, document, source.id)) return error("TEMPLATE_DEPENDENCY_UNAVAILABLE", 409, "A sablon egy archivált vagy másik webhelyhez tartozó űrlapot használ.");
+        const formDependencyError = await validatePublicationForms(env.DB, siteId, document, source.id);
+      if (formDependencyError) return templateFormDependencyError(formDependencyError);
         const templateVersion = current.templateVersion + 1;
         const snapshot = JSON.stringify({ siteId, templateVersion, schemaVersion: document.schemaVersion, document });
         const sourceMatch=sourcePageMatches(siteId,source);
