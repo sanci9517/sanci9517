@@ -82,7 +82,7 @@ test('neutral rows participate in duration and markers without creating meaningl
 test('shared timeline actual UI controller exposes bounded zoom, accessible marker seek, transport and visibility cancellation',async t=>{
  const {createSharedMotionTimeline}=await import('../ui/shared-motion-timeline.js');
  class Surface{
-  constructor(tag=''){this.tagName=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.listeners=new Map();this.isConnected=false;this.value='';this.textContent='';this.disabled=false;}
+  constructor(tag=''){this.tagName=tag;this.children=[];this.dataset={};this.style={};this.attrs={};this.listeners=new Map();this.isConnected=false;this.value='';this.textContent='';this.disabled=false;this.clientWidth=250;this.scrollLeft=0;}
   setAttribute(name,value){this.attrs[name]=String(value);}
   addEventListener(name,fn){this.listeners.set(name,fn);}
   removeEventListener(name,fn){if(this.listeners.get(name)===fn)this.listeners.delete(name);}
@@ -106,7 +106,7 @@ test('shared timeline actual UI controller exposes bounded zoom, accessible mark
  const walk=(el,fn,out=[])=>{if(fn(el))out.push(el);for(const child of el.children)walk(child,fn,out);return out;},one=(key,value)=>walk(panel.element,el=>el.dataset[key]===value)[0];
  const play=one('sharedMotionAction','play'),pause=one('sharedMotionAction','pause'),stop=one('sharedMotionAction','stop'),seek=one('sharedMotionSeek','1'),zoom=one('sharedMotionZoom','1'),marker=one('sharedMotionMarker','1'),tracks=one('sharedMotionTracks','1');
  assert.equal(play.disabled,false);assert.equal(seek.max,'800');assert.equal(seek.attrs['aria-label'],'Közös lejátszási pozíció');assert.deepEqual(walk(panel.element,e=>Boolean(e.dataset.sharedMotionTrack)).map(e=>e.dataset.sharedMotionTrack),['a','b']);
- assert.equal(animations.length,0);assert.deepEqual(zoom.children.map(option=>option.value),['1','2','4','8']);zoom.value='8';zoom.fire('change');assert.equal(tracks.style.width,'800%');zoom.value='99';zoom.fire('change');assert.equal(tracks.style.width,'100%');
+ assert.equal(animations.length,0);assert.deepEqual(zoom.children.map(option=>option.value),['1','2','4','8']);zoom.value='8';zoom.fire('change');assert.equal(tracks.style.width,'2000px');assert.equal(tracks.style.maxWidth,'none');zoom.value='99';zoom.fire('change');assert.equal(tracks.style.width,'250px');
  const chosen=marker.children.find(option=>option.textContent.includes('Name a · 35% · 360 ms'));assert.ok(chosen);
  marker.value=chosen.value;marker.fire('change');assert.equal(before,1);assert.deepEqual(animations.map(a=>[a.currentTime,a.paused,a.options.fill]),[[360,1,'none'],[360,1,'none']]);assert.equal(seek.value,'360');assert.equal(pause.textContent,'Folytatás');assert.equal(marker.value,'');
  pause.fire('click');assert.equal(frames.size,1);pause.fire('click');assert.equal(frames.size,0);
