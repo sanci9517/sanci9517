@@ -6,7 +6,7 @@ const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!=
 
 /** A standalone, manual-refresh analysis panel; callers own the editor jump
  * lifecycle, selection draft guards and the enclosing panel/modal mechanics. */
-export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>undefined,onJump=()=>false}={}){
+export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>undefined,getFormReadiness=null,onCompare=null,onJump=()=>false}={}){
   const element=el('section',undefined,'design-audit');element.id='designAudit';element.setAttribute('aria-label','Design Check – oldalellenőrzés');
   const heading=el('h3','Design Check – oldalellenőrzés');
   const help=el('p','Az aktuális piszkozat helyi, csak olvasó modellvizsgálata. Nem ellenőrzi a külső URL-eket, a valódi betöltést vagy minden akadálymentességi feltételt; nem ment és nem publikál.','design-audit-help');
@@ -16,6 +16,7 @@ export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>u
   const filter=el('select');filter.id='designAuditSeverity';filterLabel.htmlFor=filter.id;
   for(const [value,text] of [['all','Minden találat'],...Object.entries(LABELS)]){const option=el('option',text);option.value=value;filter.append(option)}
   controls.append(refreshButton,filterLabel,filter);
+  if(typeof onCompare==='function'){const compare=el('button','Vászon és mentett előnézet összevetése','design-audit-refresh');compare.type='button';compare.onclick=onCompare;controls.append(compare)}
   const status=el('p','Ellenőrzés még nem futott.','design-audit-status');status.id='designAuditStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
   const list=el('ul',undefined,'design-audit-list');list.id='designAuditResults';list.setAttribute('aria-label','Oldalellenőrzési találatok');
   const note=el('p','','design-audit-note');
@@ -56,7 +57,7 @@ export function createDesignAuditPanel({getPage=()=>null,getViewportWidths=()=>u
   }
   function refresh(){
     const page=getPage();currentPageId=page?.id??null;
-    try{current=auditPageDesign(page,{viewportWidths:getViewportWidths()});renderRows();return current}
+    try{current=auditPageDesign(page,{viewportWidths:getViewportWidths(),getFormReadiness});renderRows();return current}
     catch{current=null;list.replaceChildren();note.hidden=true;status.textContent='Az oldalellenőrzés nem futtatható. A piszkozat változatlan.';return null}
   }
   refreshButton.addEventListener('click',refresh);filter.addEventListener('change',renderRows);
