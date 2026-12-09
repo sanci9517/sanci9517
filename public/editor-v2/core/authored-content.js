@@ -98,10 +98,16 @@ export const CONTENT_FIELDS=Object.freeze({
 export const CONTENT_TYPES=Object.freeze(Object.keys(CONTENT_FIELDS).filter(type=>type!=='section'&&type!=='grid'));
 const FOCAL_PRESETS=Object.freeze({center:[50,50],top:[50,0],bottom:[50,100],left:[0,50],right:[100,50]});
 // Resolve a view without adding numeric axes to a persisted legacy image.
+// Keep rendering and typed range edits on the same decimal-only input contract.
+function readRangeNumber(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:NaN;
+  if(typeof value!=='string'||!(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/).test(value.trim()))return NaN;
+  const number=Number(value);return Number.isFinite(number)?number:NaN;
+}
 export function imageFocalPosition(item={}){
   if(!item||typeof item!=='object'||Array.isArray(item))item={};
   const preset=typeof item.focalPoint==='string'&&Object.hasOwn(FOCAL_PRESETS,item.focalPoint)?FOCAL_PRESETS[item.focalPoint]:FOCAL_PRESETS.center;
-  const axis=(value,fallback)=>{try{const number=Number(value);return Number.isFinite(number)?Math.max(0,Math.min(100,number)):fallback}catch{return fallback}};
+  const axis=(value,fallback)=>{const number=readRangeNumber(value);return Number.isFinite(number)?Math.max(0,Math.min(100,number)):fallback};
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
@@ -147,7 +153,7 @@ export function normalizeContentField(definition,value){
     return rows;
   }
   if(definition.type==='range'){
-    const number=typeof value==='number'?value:Number(value);
+    const number=readRangeNumber(value);
     if(!Number.isFinite(number)||number<(definition.min??0)||number>(definition.max??100))throw new Error(`Az érték ${definition.min??0} és ${definition.max??100} közé essen.`);
     return number;
   }
