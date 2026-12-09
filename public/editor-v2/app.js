@@ -637,7 +637,7 @@ function syncContextualPalette(){
  if(pendingFormPalette){const node=currentFormSelection();if(!node||node.id!==pendingFormPalette.nodeId||boundForm(node)!==pendingFormPalette.formId||page()?.id!==pendingFormPalette.pageId||Date.now()>pendingFormPalette.expires)pendingFormPalette=null}
  for(const button of document.querySelectorAll('[data-contextual-form-type]')){
   const availability=formPaletteState(button.dataset.contextualFormType);
-  button.disabled=!availability.enabled;button.title=availability.reason;
+  button.disabled=!availability.enabled;button.title=availability.reason;const badge=button.querySelector('.element-capability');if(badge)badge.textContent=availability.enabled?'Űrlapmező':'Feltétel szükséges';
  }
  const current=page(),node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
  for(const button of document.querySelectorAll('[data-palette-add-type]')){
@@ -645,7 +645,7 @@ function syncContextualPalette(){
   button.disabled=!insertion;button.title=!current?'Előbb nyiss meg egy szerkeszthető oldalt.':!insertion?'Nincs szerkeszthető befogadó elem. Oldd fel a zárolást.':`Beszúrás: ${getNode(current,insertion.parentId)?.name||'tároló'} · ${insertion.index+1}. hely`;
  }
  for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!blockCaptureSelection().allowed;
- for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.'}
+ for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.';const badge=button.querySelector('.element-capability');if(badge)badge.textContent=button.disabled?'Saját blokk szükséges':'Beszúrható'}
  persistentComponentLibrary?.refreshContext();
 }
 function tryPendingFormPalette(){
@@ -874,10 +874,10 @@ function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
  const button=document.createElement('button');button.type='button';button.className=shortcut?'element-favorite-shortcut':'element';
  if(shortcut){button.textContent=name;button.setAttribute('aria-label',`Vászonra helyezés: ${name}`)}
  else{const icon=document.createElement('i');icon.textContent='◇';const label=document.createElement('span');label.textContent=name;button.append(icon,label)}
- const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.status==='PARTIAL'?'Részleges':'Tervezett';button.append(badge);
+ const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.canvas?'Beszúrható':'Tervezett';button.append(badge);
  button.disabled=!capability.canvas;if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
- if(FORM_PALETTE_TYPES.includes(type)){button.dataset.contextualFormType=type;badge.textContent='Űrlapmező';button.onclick=()=>insertPaletteEntry(name,type);button.disabled=!formPaletteState(type).enabled}
- if(type==='custom'){button.dataset.insertCustomBlock='1';button.onclick=()=>insertPaletteEntry(name,type)}
+ if(FORM_PALETTE_TYPES.includes(type)){button.dataset.contextualFormType=type;badge.textContent=formPaletteState(type).enabled?'Űrlapmező':'Űrlap szükséges';button.onclick=()=>insertPaletteEntry(name,type);button.disabled=!formPaletteState(type).enabled}
+ if(type==='custom'){button.dataset.insertCustomBlock='1';badge.textContent='Saját blokk szükséges';button.onclick=()=>insertPaletteEntry(name,type)}
  if(capability.canvas&&!FORM_PALETTE_TYPES.includes(type)&&!['custom','component'].includes(type))button.dataset.paletteAddType=type;
 
  return button;
@@ -4147,7 +4147,7 @@ function syncPublishControls(){
  const route=sanciPageRoute(current,state?.document?.siteId),shell=isSanciSiteShell(current,state?.document?.siteId);
  const publishLabel=published?(dirty||draftAhead?'Újrapublikálás':'Publikálva'):'Publikálás';
  for(const id of ['publish','mobilePublish']){const button=$('#'+id);if(button){button.textContent=publishLabel;button.title=route?'Publikus útvonal: '+route.path:shell?'Globális SANCI-fejléc és lábléc':'Publikálás';button.disabled=!current||busy||blocked||(!dirty&&!draftAhead&&published);button.setAttribute?.('aria-busy',String(busy))}}
- for(const id of ['unpublish','mobileUnpublish']){const button=$('#'+id);if(button){button.hidden=!published;button.disabled=busy||blocked}}
+ for(const id of ['unpublish','mobileUnpublish']){const button=$('#'+id);if(button){button.hidden=!published;button.disabled=!published||busy||blocked}}
  const saveButton=$('#save');if(saveButton){saveButton.disabled=!current||busy||blocked;saveButton.setAttribute?.('aria-busy',String(busy))}
  const select=$('#pageSelect');if(select)select.disabled=busy;
  for(const id of ['retrySaveRecovery','reloadConflictPage']){const button=$('#'+id);if(button)button.disabled=busy}
