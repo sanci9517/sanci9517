@@ -214,7 +214,9 @@ test('typed Inspector controls and link selection work with real browser DOM at 
       }
       const unitOptions=Object.fromEntries(listProperties().filter(property=>property.type==='dimension').map(property=>{
         const control=renderPropertyInput(property,property.label,property.presets?.[0]?.value??'16px',()=>{});
-        return [property.id,[...control.querySelector('.dimension-controls select').options].map(option=>option.value)];
+        // Zero is deliberately represented by the numeric value, not a unit
+        // option. Intrinsic size keywords are appended to the registry units.
+        return [property.id,{options:[...control.querySelector('.dimension-controls select').options].map(option=>option.value),supportedUnits:[...(property.units||[]).filter(unit=>unit!=='0'),...(property.intrinsicKeywords||[])]}];
       }));
       const importedWord=normalizeRichText(importRichTextClipboard({html:'<h2 style="text-align:center">Quarterly report</h2><p>Hello <strong>bold</strong>, <span style="color:rgb(12,34,56);background-color:#ffee99"><em>highlighted</em></span> <s>old</s><sub>2</sub><a href="javascript:alert(1)">unsafe link</a></p><ul><li>First</li><li>Second</li></ul><table><tr><th>Name</th><th>Value</th></tr><tr><td>Revenue</td><td>100</td></tr><tr><td>Year</td><td style="text-align:right;font-size:12pt;color:#112233">2026</td></tr></table><script>window.__pasteAttack=1</script>'}));
       const importedEditor=document.createElement('div');renderRichTextEditor(importedEditor,importedWord);const importedRoundTrip=normalizeRichText(richTextEditorToDocument(importedEditor));
@@ -373,8 +375,8 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     assert.ok(data.fieldMatrix.filter(item=>item.type==='asset').every(item=>item.callbackCount===1&&item.value==='6b1c2e65-e46e-4764-b234-123456789abc'),`background picker must deliver the selected site asset ID: ${JSON.stringify(data.fieldMatrix.filter(item=>item.type==='asset'))}`);
     assert.ok(data.fieldMatrix.filter(item=>item.type==='asset').every(({accessibility})=>accessibility.role==='group'&&accessibility.labelId&&accessibility.labelledBy===accessibility.labelId&&accessibility.labelFor===''&&accessibility.groupDescriptionId===accessibility.errorId&&accessibility.controlDescriptionId===accessibility.errorId&&accessibility.required==='true'),`background picker must expose its field label and validation guidance accessibly: ${JSON.stringify(data.fieldMatrix.filter(item=>item.type==='asset'))}`);
     assert.ok(data.invalidMatrix.every(item=>item.callbackCount===0&&item.error),`invalid values must be rejected before reaching the command callback: ${JSON.stringify(data.invalidMatrix.filter(item=>item.callbackCount!==0||!item.error))}`);
-    for(const [id,options] of Object.entries(data.unitOptions)){
-      assert.deepEqual(options.slice(1),getSupportedUnitsForProperty(id));
+    for(const [id,{options,supportedUnits}] of Object.entries(data.unitOptions)){
+      assert.deepEqual(options.slice(1),supportedUnits,`${id} renders every unit authorized by the property registry`);
     }
     assert.deepEqual(data.saved,{blockIndex:0,from:6,to:11});
     assert.deepEqual(data.editing,{blockIndex:0,from:6,to:11});
@@ -461,24 +463,6 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     await page.close();
   }
 });
-
-function getSupportedUnitsForProperty(id){
-  const units={
-    'transform.rotate':['deg'],
-    'size.width':['auto','px','%','vw','rem','min-content','max-content','fit-content'],'size.height':['auto','px','%','vh','rem'],
-    'size.minWidth':['px','%','vw','rem','min-content','max-content','fit-content'],'size.maxWidth':['px','%','vw','rem','min-content','max-content','fit-content','none'],
-    'size.minHeight':['px','%','vh','rem'],'size.maxHeight':['px','%','vh','rem'],
-    'position.x':['px','%','vw','rem'],'position.y':['px','%','vh','rem'],
-    'typography.fontSize':['px','rem','em','vw'],'typography.letterSpacing':['px','rem','em'],
-    'typography.wordSpacing':['px','rem','em'],'typography.textIndent':['px','rem','em','%'],
-    'border.width':['px'],'radius.all':['px','rem','%'],'radius.topLeft':['px','rem','%'],
-    'radius.topRight':['px','rem','%'],'radius.bottomRight':['px','rem','%'],'radius.bottomLeft':['px','rem','%'],
-    'flex.gap':['px','rem','em','%'],'flex.basis':['auto','px','%','rem'],
-    'grid.rowGap':['px','rem','em','%'],'grid.columnGap':['px','rem','em','%']
-  };
-  return units[id]??[];
-}
-
 
 test('shared Inspector color controls synchronize RGB, short HEX, alpha, transparent and presets',async t=>{
   const http=serve();await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve));

@@ -1468,7 +1468,9 @@ test('desktop carousel drag snaps authored and legacy slides without activating 
  const status=async(id,value)=>page.waitForFunction(({id,value})=>document.querySelector('#'+id+' [data-carousel-status]')?.textContent===value,{id,value});
  const drag=async(locator,distance,{cancel=false}={})=>{
   const box=await locator.boundingBox();assert.ok(box);
-  const x=box.x+(distance<0?.8:.2)*box.width,y=box.y+Math.min(40,box.height/2);
+  // Start inside the slide media, not its caption. Caption text remains
+  // selectable and is intentionally not a drag surface.
+  const x=box.x+(distance<0?.8:.2)*box.width,y=box.y+Math.min(20,box.height/4);
   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+distance,y,{steps:10});
   assert.equal(await locator.getAttribute('data-carousel-dragging'),'');
   if(cancel)await page.keyboard.press('Escape');
