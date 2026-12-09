@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDocument, validateDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction } from '../core/page-interactions.js';
+import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex } from '../core/page-interactions.js';
 import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
@@ -391,4 +391,34 @@ test('custom carousel navigation is index-free, click-only, same-page and author
     assert.equal(panel.querySelectorAll('[data-page-interaction-field]').some(el=>el.dataset.pageInteractionField==='Kiválasztott dia'),false);
     assert.deepEqual(panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='event').children.find(el=>el.tagName==='SELECT').children.map(option=>option.value),['click']);
   }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});
+
+test('relative tab controls are click-only, index-free, same-page and wrap safely',()=>{
+ const {page,source,target,form,disclosure}=fixture();
+ for(const action of ['tab-previous','tab-next','tab-first','tab-last']){
+  const record={schemaVersion:1,event:'click',action,targetId:target.id};
+  assert.deepEqual(normalizePageInteractions([record],source,page.nodes),[record]);
+  assert.deepEqual(pageActionEventsForSource(source,action),['click']);
+  assert.deepEqual(pageActionEventsForSource(form,action),[]);
+  assert.deepEqual(pageInteractionAttributes({...source,interactions:[record]},page.nodes),{'data-page-action':action,'data-page-action-event':'click','data-page-action-target':target.id});
+  for(const patch of [{event:'focus'},{event:'submit'},{event:'timer',delayMs:3000},{itemIndex:0},{targetId:disclosure.id},{targetId:'foreign_site'}])assert.throws(()=>normalizePageInteractions([{...record,...patch}],source,page.nodes));
+  assert.throws(()=>normalizePageInteractions([record],source,{...page.nodes,[target.id]:{...target,metadata:{}}}));
+ }
+ assert.equal(relativeTabIndex('tab-next',2,3),0);
+ assert.equal(relativeTabIndex('tab-previous',0,3),2);
+ assert.equal(relativeTabIndex('tab-first',2,3),0);
+ assert.equal(relativeTabIndex('tab-last',0,3),2);
+ assert.equal(relativeTabIndex('tab-next',-1,3),0);
+ assert.equal(relativeTabIndex('tab-next',0,0),-1);
+ assert.equal(relativeTabIndex('constructor',0,3),-1);
+ const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+ try{
+  let applied;
+  const panel=renderPageInteractionControls(source,page,value=>{applied=value});
+  const select=panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='action').children.find(el=>el.tagName==='SELECT');
+  for(const action of ['tab-previous','tab-next','tab-first','tab-last'])assert.ok(select.children.some(option=>option.value===action));
+  select.value='tab-next';select.onchange();
+  assert.deepEqual(applied,[{schemaVersion:1,event:'click',action:'tab-next',targetId:target.id}]);
+  assert.equal(panel.querySelectorAll('[data-page-interaction-field]').some(el=>el.dataset.pageInteractionField==='Kiválasztott fül'),false);
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
 });
