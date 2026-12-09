@@ -227,11 +227,11 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
     item.append(input('items[].label',node.type==='tabs'?'Fül neve':'Cím',entry.label,(val,options)=>change({label:val},options),false,120));
     item.append(input('items[].content','Tartalom',entry.content,(val,options)=>change({content:val},options),true,3000));
    }
-   if(node.type==='accordion'){
+   if(['accordion','tabs'].includes(node.type)){
     const field=route(document.createElement('label'),'items[].openInitially');field.className='inspector-toggle';
-    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.disabled=Boolean(node.locked);checkbox.checked=entry.openInitially===true;checkbox.setAttribute('aria-label','Kezdetben nyitva');
+    const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.disabled=Boolean(node.locked);checkbox.checked=entry.openInitially===true;checkbox.setAttribute('aria-label',node.type==='tabs'?'Kezdő fül':'Kezdetben nyitva');
     checkbox.onchange=()=>{if(checkbox.disabled||change({openInitially:checkbox.checked},{render:false})===false)checkbox.checked=model.items[i]?.openInitially===true;};
-    field.append(checkbox,document.createTextNode('Kezdetben nyitva'));item.append(field);
+    field.append(checkbox,document.createTextNode(node.type==='tabs'?'Kezdő fül (az első megjelölt nyílik meg)':'Kezdetben nyitva'));item.append(field);
    }
    if(node.type==='carousel'){
     item.append(input('items[].src','Kép URL (opcionális)',entry.src,(val,options)=>change({src:val.trim()},options),false,2048));
