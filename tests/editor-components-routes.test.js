@@ -889,3 +889,15 @@ test('portable component exchange is read-only at source, scoped to the destinat
  await data(await request({body:{action:'archive',id:created.id,expectedRevision:1}}));
  await rejects(await request({query}),404,'COMPONENT_NOT_FOUND');
 });
+
+test("component creation and portable import acknowledge a verified insert when D1 reports auxiliary changes",async t=>{
+ const {db,binding,request}=await fixture(t,{historyStage:"marked"});
+ const original=binding.batch.bind(binding);
+ binding.batch=async statements=>{const result=await original(statements);if(result[0]?.meta?.changes===1)result[0].meta.changes=2;return result;};
+ const created=await data(await request({body:{action:"create",snapshot:snapshot()}}));
+ assert.equal(created.revision,1);
+ const {manifest}=await data(await request({query:{id:created.id,portable:"1",expectedRevision:1}}));
+ const imported=await data(await request({siteId:"site-b",user:"bob",body:{action:"portable-import",manifest}}));
+ assert.notEqual(imported.id,created.id);
+ for(const siteId of ["site-a","site-b"])assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id=?").get(siteId).n,1);
+});
