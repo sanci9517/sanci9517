@@ -894,9 +894,9 @@ A „közös storage” nem egyetlen óriási, strukturálatlan JSON és nem egy
 
 ### 46.1. Navigációs hierarchia és főmodulok forrása
 
-A kanonikus modulnevek, modulhatárok és felhasználói főmenüpontok kizárólag a **49. fejezetben** szerepelnek. Ez az alfejezet nem tart fenn második, párhuzamos menülistát; itt csak a felület elrendezési szabályai vannak meghatározva.
+A kanonikus modulneveket és domainhatárokat a **49.1–49.22**, a felhasználói navigációt és Admin-design elrendezését kizárólag a **49.UX** határozza meg. Ez az alfejezet nem tart fenn második, párhuzamos menülistát.
 
-- A 49. fejezet 22 főmodulja nem azonos súlyú: a gyakori alapfeladatok kerülnek előre, a ritkább és későbbi platformfunkciók kereshető/összecsukható csoportokba.
+- A 49. fejezet 22 funkcionális domainje a 49.UX 11 felhasználói csoportjába rendeződik; gyakori feladatok előre, ritkább kész funkciók kereshető/összecsukható almenübe; későbbi vagy nem elérhető funkciók nem aktív menüelemek.
 - A modul megjelenítése szerepkör, server-side permission, használati gyakoriság és kezdő/haladó mód szerint változhat; a UI nem helyettesíti az authorizationt.
 - A modulok saját kanonikus domain parancsát/API-ját használják. A Dashboard, Editor, kereső, értesítés vagy AI csak belépési pont, nem második üzleti logika.
 - A Weboldal/Visual Editor, Brand Kit, Média/Asset Registry, Integrációk, Live/Stream, OBS, Content Studio, Community, Store, Support/Membership, Sponsorship/Campaign, Analytics, Automation, AI, Search/Help, Settings, Developer API, Extensions/Marketplace és Team/SaaS határait a 49. fejezet és az 5. fejezet domain-térképe együtt rögzíti.
@@ -1798,7 +1798,7 @@ A visszajelzés feldolgozási szabályai:
 - **Nem kell:** csak explicit termékdöntéssel hagyható el; meg kell vizsgálni, érint-e más funkciót.
 - **Később kell:** a teljes termékcél része marad, függőségekkel és fázissal.
 - **Nem megvalósítható közvetlenül:** adapter, exportos alternatíva vagy korlátozás dokumentálása szükséges.
-- A menü nem azonos a fázissal: egy későbbi fázis funkciója már most is szerepelhet a végleges menütérképen.
+- A specifikációs menütérkép nem azonos az éles menüvel: későbbi fázis funkciója a tervben marad, de nem jelenhet meg működő éles menüpontként; a 49.UX.8 láthatósági szabálya kötelező.
 
 
 
@@ -1932,7 +1932,7 @@ A platform ereje nem az, hogy mindenből legyen egy gyengébb másolat. A közö
 **Szerepe:** teljes lefedettségi/review checklist, nem önálló modulhierarchia és nem külön, második kanonikus funkciólista. Minden tételét a szemantikai audit során hozzá kell rendelni a 49. fejezet megfelelő tulajdonosmoduljához és — ahol már kiosztott — a 24. fejezet stabil funkcióazonosítójához. Ha itt önállóan szerepel egy képesség, de a kanonikus modulban nincs megfelelője, azt hiányként kell kezelni és a tulajdonosmodul alatt rögzíteni; ha ugyanaz a képesség több helyen szerepel, a többi előfordulás ellenőrző hivatkozás, nem külön implementáció. Nem jelenti, hogy minden elem az első kiadásba kerül, vagy hogy már implementált. A fázis a megvalósítás sorrendjét szabja meg, nem töröl funkciót a végső célból.
 
 ### 54.1. Admin alapélmény és Dashboard
-- [ ] Egységes Admin shell, oldalsáv, almenük, breadcrumbs, mobil navigáció.
+- [ ] Egységes Admin shell, oldalsáv, almenük, breadcrumbs, mobil navigáció kizárólag a 49.UX megjelenítési specifikációja szerint; a domainenkénti munkafelület feladatspecifikus.
 - [ ] Áttekintő kártyák: weboldal, live, adásrend, kapcsolatok, tartalom, feladatok.
 - [ ] Gyorsműveletek és legutóbbi aktivitás.
 - [ ] Teendők, figyelmeztetések, hibák és elakadt folyamatok.
@@ -2147,7 +2147,7 @@ A megvalósítás sorrendjét a meglévő, működő kód, a felhasználói élm
 - [ ] Token-szintű öröklés: alap-téma → workspace/site téma → oldal/komponens override; feloldás/override-törlés egyértelmű művelettel.
 - [ ] Kontraszt- és olvashatósági ellenőrzés; hibás kombinációra javaslat, de ne írja felül csendben a felhasználó döntését.
 - [ ] Fontfeltöltés és fontlicenc nyilvántartás; biztonságos formátum- és fájlméret-ellenőrzés.
-- [ ] A téma a weboldalon, Adminban, overlayeken, widgeteken, tartalomsablonokon és későbbi storefronton ott alkalmazható, ahol értelmes; külön felületek külön theme scope-ot kaphatnak.
+- [ ] A téma a weboldalon, Adminban, overlayeken, widgeteken, tartalomsablonokon és későbbi storefronton csak explicit, megfelelő felületspecifikus scope-ban alkalmazható; az Admin saját témája kötelezően elkülönített (49.UX), nem propagálódik az Editorba vagy a publikus brandbe. Közös registry megengedett, közös élő témaállapot nem.
 - [ ] Téma importálásakor verzió-/kompatibilitásellenőrzés, ismeretlen tokenek kezelése és ütközés előnézete.
 
 ### 56.2. Saját márka és white-label használat
@@ -2168,7 +2168,7 @@ A megvalósítás sorrendjét a meglévő, működő kód, a felhasználói élm
 - [ ] Keresés név, kulcsszó, kategória és szinonima alapján; billentyűzetes navigáció és akadálymentes címkék.
 - [ ] Saját SVG ikon importálása ellenőrzött SVG-szabályokkal; ne engedjünk futtatható/veszélyes SVG-tartalmat.
 - [ ] Egyedi ikonok elnevezése, címkézése, cseréje, archiválása, exportja és workspace/site scope-ja.
-- [ ] Az ikon választása minden támogatott helyen ugyanazt az Icon Picker komponenst használja: Admin, Visual Editor, gombok, menük, overlayek és widgetek.
+- [ ] Az ikon választása közös Icon Registry és kompatibilis Picker-szerződés szerint történik Adminban, Visual Editorban, gombokban, menükben, overlayeken és widgetekben; a 49.UX Admin ikon- és komponensfrissítése nem módosítja az Editor saját Pickerét, ikoncsomagját vagy CSS/JS-ét.
 - [ ] Ikonfallback és migráció, ha egy régi preset ikonja megszűnik; ne jelenjen meg üres/hibás jelölő.
 - [ ] Ikon használati helyeinek keresése és biztonságos cseréje.
 
@@ -2208,7 +2208,7 @@ A megvalósítás sorrendjét a meglévő, működő kód, a felhasználói élm
 - [ ] Mobilon a fontos beállítások kezelhetők legyenek; az összetett szerkesztő reszponzív kezelőfelületet vagy célzott mobilmódot kapjon.
 
 ### 56.7. Onboarding és kezdőélmény
-- [ ] Célválasztó: streamer, videókészítő, podcaster, közösségépítő, zenész, oktató, kisvállalkozás/brand vagy vegyes használat.
+- [ ] Egyetlen célválasztó/preset registry (49.UX.6/8): streamer, tartalomgyártó, vállalkozás/üzlet, weboldalkészítő vagy egyéni használat alapválasztás; videókészítő, podcaster, közösségépítő, zenész, oktató, kisvállalkozás/brand és vegyes használat kompatibilis választható altípusok, nem második varázsló.
 - [ ] A választás csak kezdőajánlásokat módosít; semmilyen funkciót nem töröl a rendszerből.
 - [ ] Induló csomag: brand preset + weboldalsablon + dashboard layout + releváns integrációk + ajánlott workflow-k.
 - [ ] Importálható saját brand/logó/szín és meglévő tartalom; később platformimport, ahol API engedi.
@@ -2230,7 +2230,7 @@ A megvalósítás sorrendjét a meglévő, működő kód, a felhasználói élm
 A rendszer akkor tekinthető megfelelően személyre szabhatónak, ha:
 1. Új felhasználó választhat teljes induló presetet, majd minden nem biztonságkritikus elemet módosíthat.
 2. Saját logót, színeket, fontokat, témát, ikonkészletet és domaint tud beállítani az adott hosting-/csomagképességek szerint.
-3. Ugyanaz a téma/brand konzisztensen használható a támogatott webes, szerkesztői és streames felületeken.
+3. Ugyanaz a téma/brand explicit alkalmazással konzisztensen használható a támogatott publikus és streames felületeken a meglévő szerződés szerint; az Admin saját scope-ja független, a Visual Editor designját az Admin redesign nem módosíthatja.
 4. A sablonok, ikonok és presetek központi regiszterből, verzióval és kompatibilitással működnek.
 5. Egy preset vagy sablon alkalmazása előtt látszik a változás, és van helyreállítás.
 6. Frissítés nem írja felül csendben a felhasználó saját beállításait.
@@ -2687,13 +2687,38 @@ A 49.1–49.22 továbbra is kanonikus tulajdonosi felosztás. A következő 11 f
 
 Első belépés: streamer, tartalomgyártó, vállalkozás/üzlet, weboldalkészítő vagy egyéni használat. A profil csak ajánlott menü- és dashboard-preset, nem szerepkör, nem előfizetés és nem automatikus jogosultság/OAuth. Streamer: Weboldal, Tartalom, Élő adás, Chatbot, Közösség, Analitika. Tartalomgyártó: Weboldal, Tartalom, Közösség, Analitika, Automatizálás. Vállalkozás: Weboldal, Tartalom, Üzlet, Analitika, Automatizálás. Weboldalkészítő: Weboldal, Tartalom, Analitika. Mindegyiknél Áttekintés, Integrációk, Beállítások; minden jogosult, kész modul később bekapcsolható, kedvencek, reorder, reset és modulkeresés. Preference user+workspace scope, közös workspace default opcionális jogosultsággal, tenant-váltáskor kontextus és cache ürítése; letiltott modul nem elérhetetlen adat, és UI preference nem authorization.
 
-### 49.UX.7 — Megvalósítási és elfogadási kapuk
+### 49.UX.7 — Megvalósítási és elfogadási kapuk (a 49.UX.8 feloldási szabályaival együtt)
 
 1. **UX leltár:** az összes meglévő admin route/HTML/JS/CSS és a 22 domain 396-feature keresztellenőrzése, régi route és művelet mapping, task journeys, kompetens benchmark gap-ek, desktop/mobil wireframe minden meglévő aloldalhoz és későbbi modulhoz. Még nem implementált funkciót OPEN-ként jelölni, nem látszatműködés. Felhasználói vélemények/hozzáférhető review-k és bejelentkezett vizuális audit külön ellenőrzési feladat, nem most igazolt.
 2. **Közös shell:** egy permission-aware navigation registry, admin-only theme/component tokens, dashboard csatlakoztatás, deep link/back-forward, mobil drawer, search. Reuse-first, licenc/security/bundle audit; új fizetős dependency nincs. Admin shell ne kerüljön az Editor entrypointra.
 3. **Meglévő modulok teljes áttervezése:** integrációk, Twitch Management és Chatbot külön munkaterület; schedule, community, media, forms, design/brand, site settings, login/tenant home; majd a meglévő fázissorrend szerinti további modulok. Párhuzamos munka csak diszjunkt fájlokra; minden domain CRUD, permission, error és legacy URL működése bizonyítandó.
 4. **Többfelhasználós UX:** az első és második tenant ugyanazon shell, account/workspace profil, role/permission, testreszabás; nincs hardcoded SANCI brand az idegen tenanton. Provider identity, colliding IDs, forged host, copied session, role revocation, OAuth state és cache/job isolation pozitív/negatív teszt. Meglévő legacy adatok megőrzése, fail-closed eligibility.
 5. **Mérhető UX célok:** gyakori alapfeladat legfeljebb 3 navigációs döntés a Home-tól (nem az OAuth provider vagy kötelező consent lépéseit számolva); új felhasználó útmutatóval önálló kapcsolat, parancs/preset, oldal megnyitás, menetrend, média feltöltés; billentyűzet és touch; 320/390/768/1366/1920 CSS px valós böngésző teszt, nincs globális overflow, nincs elveszett fókusz, minden alapfunkció egyértelmű mentési státuszt ad. A színkontraszt WCAG 2.2 AA, 44px touch, reduced motion, üres/error/stale/failure/partial/permission állapotok tesztje; hosszú HU/EN/DE/UKR feliratok.
-6. **Regresszió/kiadás:** admin route/API/CSRF/RBAC/tenant/browser, bestehende feature parity, mentetlen adatok és race, provider capability, keresés/menü, responsive/a11y, Visual Editor izolációs diff és meglévő Editor regresszió, kanonikus terv/396 traceability/aktív kurzor. Az új admin nem írja át Editor CSS/JS/Page Model/route contractját. A publikus renderer nem módosul. Nincs új költség, fizetős upgrade, automatikus D1 migration, adatvesztés vagy provider permission aktiválás. A felület először jóváhagyható design/preview, majd a tulajdonos jóváhagyása és a meglévő release kapuk után kerül élesbe; a jelen döntés tervmódosításra szól, nem élő UI változtatásra.
+6. **Regresszió/kiadás:** admin route/API/CSRF/RBAC/tenant/browser, meglévő funkciók paritása, mentetlen adatok és race, provider capability, keresés/menü, responsive/a11y, Visual Editor izolációs diff és meglévő Editor regresszió, kanonikus terv/396 traceability/aktív kurzor. Az új admin nem írja át Editor CSS/JS/Page Model/route contractját. A publikus renderer nem módosul. Nincs új költség, fizetős upgrade, automatikus D1 migration, adatvesztés vagy provider permission aktiválás. A felület először jóváhagyható design/preview, majd a tulajdonos jóváhagyása és a meglévő release kapuk után kerül élesbe; a jelen döntés tervmódosításra szól, nem élő UI változtatásra.
 7. **Definition of Done:** teljes route/feature UX-mátrix minden meglévő és később engedélyezett modulhoz, valódi böngésző és két tenant teszt, kézi PC/Android elfogadás az Adminra, forrás/CI és release evidence; nincs aktív placeholder, duplikált menü vagy jogosultság nélküli működés. Az Editor saját kézi acceptance időzítése érintetlen. Spec jóváhagyása nem funkcionális kész állapot. Dokumentáció-only módosítás nem igényel Worker deployt.
+
+
+
+### 49.UX.8 — Ütközésfeloldás és modern, feladatközpontú Admin minőségkapu (2026-12-09)
+
+**Elsőbbség és hatókör:** a 49.UX.1–8 az egyetlen normatív Admin-only vizuális/interaction/navigation specifikáció, a 46/54/56/57/72.4/76.03 és P2 értelmezésével együtt. A 49.1–49.22, 396 ID, API, backend, adat, RBAC, tenant, privacy, security, költség és fázis/aktív cursor szerződései változatlanul kötelezők és nem írhatók felül UI-döntéssel. A történeti 24 dashboardkártya, régi 12 feladatterület, 22 főmodul vagy eltérő legacy tenant shell forrásleltár, nem új implementációs cél. Ha új UX-igény ütközik egy korábbi funkciószerződéssel, az owner/route/permission megtartásával a 49.UX-ben pontosítandó; funkció nem törölhető hallgatólagosan. A Visual Editor és publikus webhely egyetlen fájlja, UI-témája, viselkedése vagy API-szerződése sem változhat az Admin-redesign következtében; külön jóváhagyott Editor/brand fejlesztések ettől függetlenek.
+
+| Feloldott terület | Kötelező értelmezés |
+|---|---|
+| 3.2, P2, 46, 49, 72.4: menü | Egyetlen navigation registry és 11 megjelenítési csoport a 22 domainhez. Brand Kit/Média külön domain, Weboldal alatti külön munkaterület; Adásrend/OBS Élő adás alatt; Chatbot önálló főcsoport. 49.16–18 globális header/menü entrypoint, nem új főmenü. |
+| 49.1, 54.1, 63.50.25–27: kezdőlap | A jelenlegi kezdőlap vizuális alapját, használható kártyáit és gyorslinkjeit megőrizzük; a hosszú képességbemutató katalógus kikerül a napi munkafelületről. Valós összesítés, max. 3–6 alapértelmezett elsődleges kártya (további widgetek személyre szabhatóak), nem teljes CRUD vagy marketingoldal. |
+| 49.7.A–C, korábbi provider tabok | Integrációk csak kapcsolatok/scope/role/diagnosztika; natív provider stream, chat, szerepkör, interakció a platformkezelőben; csatorna-arculat/tartalom a Tartalom munkaterületen, natív platformoldalról pontos deep link. Analitika saját domain, provider oldalon összegzés + link. Saját bot-szabály a Chatbotban, közös loyalty/jutalom/sorsolás/Játéktér a Közösségben; natív Twitch reward/poll/prediction a provider ownernél. Tagság pénzügyi/entitlement CRUD az Üzlet 49.11-ben, Közösségben csak jogosult tagösszesítés és deep link. Egy action ID/owner és kanonikus szerkesztőhely, kontextusos shortcut ugyanazt a commandot használja. |
+| 2.4, P5, 56, 57: témák | Admin-only design token és saját user/workspace megjelenési preferencia; külön public/Editor/overlay scope. Közös erőforrás-registry és explicit, kompatibilis theme/preset import megengedett, automatikus cross-surface propagation tiltott. A teljes korábbi testreszabási képesség megmarad a saját fázisában; a 49.UX első kiadás accent választója nem helyettesíti a tervezett teljes theme editort. |
+| 56.7, 64.2, 49.UX.6: profil | Egy folytatható/átugorható onboarding állapot; alapcélok és választható altípusok közös preset registryből. Az ajánlás nem jogkör, előfizetés, aktiválás, provider consent vagy automatikus publikáció. Profilváltás és menü elrejtése adatvesztés nélkül; a modul tényleges pause/disable külön explicit domain action hatáselőnézettel. |
+| P2, 52, 72.4: tervezett funkció | A terv teljes, az éles menu csak kész, jogosult és helyileg engedélyezett funkció. A kész, de csatlakozatlan/engedélyhiányos munkaterület értelmes setup state-tel vagy konkrét kapcsolati linkkel elérhető; unsupported/planned külön tájékoztatás a releváns capability katalógusban/súgóban, nem dead-end aktív menü. Jogosulatlan rekord/route keresőben sem jelenhet meg. |
+| 49.UX.7 és release workflow | Admin preview és tulajdonosi jóváhagyás után runtime kiadás a meglévő kapukkal. A dokumentációs döntés nem automatikus deploy; nem halasztja a párhuzamos Editor vagy már jóváhagyott nem-redesign runtime fejlesztést. |
+
+**Modern UX konkrét normák (az alapértelmezett nézet):**
+- Feladatra optimalizált layout: oldalanként egy jól látható elsődleges művelet vagy egyértelmű elsődleges műveletcsoport; egyszerű név, rövid magyarázat, releváns adatok felül; táblázat ott, ahol összehasonlítunk, kártya ott, ahol vizuális választás kell, naptár időhöz, kanban életciklushoz, élő panelek közvetítéshez. Nincs mindenhová erőltetett kártyarács, egyforma hero, túlzott neon/animáció vagy felesleges modal. Haladó mezők fokozatosan nyithatók.
+- Egységes komponensállapotok és helyi ergonomia: a lista szűrője, keresése, rendezése, oldalszáma, görgetési pozíciója és mentett nézete navigációkor megmarad ahol lehetséges; részletdrawer vagy teljes oldal a művelet méretéhez igazodva. Breadcrumb, egyértelmű aktív almenü, deep link és browser back/forward. A desktop menü és mobil drawer ugyanabból a registryből áll; +Új csak releváns és engedélyezett műveletet mutat. Nincs automatikus akció megnyitáskor.
+- Gyorsaság: valós adatbetöltési állapot, korlátozott párhuzamos lekérés, listák lapozása/virtualizáció csak ha szükséges, cache csak scope-aware, stale jelöléssel; ne töltsük be az összes modul kódját/adatát a Home-on. Célmérés reprezentatív mobilon és desktopon: LCP ≤2,5 s, INP ≤200 ms, CLS ≤0,1 a 75. percentilis célértékeként, külön környezet/adatforrás/fixture dokumentálva; nem állítjuk elértnek mérés nélkül, külső API várakozása külön mérendő. Nincs fizetős monitoring előfeltétel.
+- Formok: látható label, emberi nyelvű mezőszintű hiba és javítás, kötelező/opcionális jelölés, releváns default, progress, mentetlen módosítás védelme; mentés után állapot, hiba esetén bevitt adat megőrzése és biztonságos retry. Remote action külön megerősítés és tényleges eredmény, explicit uncertain state. Nem minden sikerhez popup.
+- Mobil: 320 px-től a shell használható, kritikus műveletek 44 px érintési céllal, safe-area és billentyűzet mellett is elérhető elsődleges művelet; táblázatok prioritásos oszlopokkal vagy kártyává alakulnak, helyi vízszintes görgetés csak indokolt adatnézetben. Modals ne fedjék el a hibás mezőt/mentést; tablet és landscape külön vizsgálat. Desktop compact/comfortable, 200% zoom, hosszú fordítás, kontraszt, billentyűzet, fókusz, screen reader és reduced motion.
+- Kezdő UX: üres fiók nem hiba; 1–3 releváns teendő, beüzemelési checklist, rövid magyar súgó, minta/preview egyértelmű demo jelöléssel, kihagyható és folytatható onboarding. Nincs kötelező Twitch-fiók vagy streamer profil egy vállalkozásnál. Haladó UX: shortcuts, bulk actions, saved filters, drag reordering hozzáférhető alternatívával, export és diagnosztika ahol a meglévő feature contract támogatja.
+- **Elfogadási teszt:** (A) 11 csoport egyetlen registryből, 22 domain mind elérési hellyel és egy action ownerrel, nincs párhuzamos szerkesztő vagy aktív placeholder; (B) 2 tenant, eltérő profil, role revoke, account switch, megőrzött preference, no unauthorized link/record; (C) célzott task walkthrough: új fiók → oldal megnyitás, médiafeltöltés, adásrend, integráció, chatbot preset, tartalom és rendelési nézet csak megvalósított/engedélyezett funkcióknál, ≤3 navigációs döntés a Home-tól a gyakori feladat elsődleges kezelőhelyéig, nem a teljes tranzakcióhoz; (D) 320/390/768/1366/1920 + 200% zoom, mobil landscape, a11y, hibajavítás, stale, permission és tényleges API eredmény; (E) design preview minden meglévő admin route-ra, legacy URL és meglévő funkcióparitás, Editor/public érintetlenség, repository CI, felhasználói PC/Android acceptance. A UX audit és a specifikáció OPEN / NOT CERTIFIED runtime szinten. A teljes 396-feature és 12-részes plan contract ellenőrzés szükséges; nincs új feature ID, külön roadmap vagy aktív kurzorváltás.
 

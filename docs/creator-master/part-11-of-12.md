@@ -1187,7 +1187,7 @@ A korábbi 3., 24., 49., 54–59. és 64–71. fejezetek részletes funkcióleí
 
 ### 72.4. Logikus Admin UX és modulok bekapcsolása
 
-A 49. fejezet a kanonikus navigáció. Kezdőképernyő: áttekintés és valódi teendők, nem 22 állandó menüpont. Fő feladatterületek: **Weboldal; Márka és design; Médiatár; Integrációk; Élő adás/OBS; Adásrend; Tartalom és videó; Közösség; Bolt és tagság; Növekedés/Analitika; Automatizálás és AI; Beállítások**. Kontextusos gyorselérés megengedett, azonos domain/API alatt. Kereső, parancspaletta, role szerint szűrt menü, desktop/mobil, állapotjelzés, visszavonás, akadálymentesség, feladatonkénti súgó kötelező.
+A 49.1–49.22 a kanonikus domainhatár, a 49.UX az egyetlen aktuális Admin navigáció és design. A korábbi 12 feladatterület helyett a 49.UX.3 11 csoportja használandó, a Brand Kit/Médiatár a Weboldal, az Adásrend/OBS az Élő adás alatt, a Chatbot önálló. Kezdőképernyő: áttekintés és valódi teendők, nem funkciókatalógus. Kontextusos gyorselérés megengedett, azonos domain/API alatt. Kereső, parancspaletta, role szerint szűrt menü, desktop/mobil, állapotjelzés, visszavonás, akadálymentesség, feladatonkénti súgó kötelező.
 
 Modulaktiválás: `available → enabled → configured → active/degraded → paused/disabled`. A modul letiltása nem töröl automatikusan adatot, fizetési kötelezettséget, videó-, oldal- vagy tagság-rekordot. Dependenciák, kapcsolódó komponensek és automatizációk előnézete szükséges. A felhasználó streammodul nélkül is készíthet creator brand-oldalt.
 

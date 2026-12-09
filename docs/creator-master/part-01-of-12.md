@@ -290,7 +290,7 @@ Az Editor a weboldal felépítését, elrendezését, vizuális megjelenését, 
 - Adásrend az Adásrend modulban szerkeszthető. Dashboard, Editor blokk és publikus naptár ugyanazt a schedule domaint használja.
 - Termék a Bolt modulban jön létre. Termékoldal és Editor termékblokk ugyanazt a termékdomaint olvassa.
 - Média minden használati helyen ugyanarra az asset ID-ra mutat.
-- Globális design token változása minden hivatkozó komponensben érvényesül; lokális override explicit eltérés.
+- Globális design token változása kizárólag a megfelelő explicit theme scope-on belüli hivatkozó komponensekben érvényesül; lokális override explicit eltérés. A 49.UX szerinti Admin-téma nem módosítja a publikus webhelyet, overlayt vagy Visual Editort.
 - A több felületen elérhető művelet nem hozhat létre második adatforrást vagy eltérő jogosultsági logikát.
 
 ### 2.5. Tiltott duplikációk
@@ -309,7 +309,7 @@ Az Editor a weboldal felépítését, elrendezését, vizuális megjelenését, 
 
 ## 3. Részletes Admin-domainok és tételes funkciók
 
-A 3.1–3.18 alfejezetek **felelősségi/domain-katalógusok, nem külön főmenüpontok**. A kanonikus fő navigációt kizárólag a 49. fejezet határozza meg; a 46. fejezet csak a navigációs UX és elrendezés szabályait rögzíti. A 49. fejezet jelenleg 22 külön főmodult tartalmaz. Az alábbi megfeleltetés rögzíti a felelősséget, hogy az azonos funkciók ne kapjanak külön menüben külön implementációt:
+A 3.1–3.18 alfejezetek **felelősségi/domain-katalógusok, nem külön főmenüpontok**. A kanonikus fő navigációt kizárólag a 49. fejezet határozza meg; a 46. fejezet csak a navigációs UX és elrendezés szabályait rögzíti. A 49. fejezet 22 kanonikus funkcionális domaint tartalmaz, amelyek felhasználói megjelenítését kizárólag a 49.UX 11 főmenücsoportja határozza meg; nem 22 állandó főmenüpont. Az alábbi megfeleltetés rögzíti a felelősséget, hogy az azonos funkciók ne kapjanak külön menüben külön implementációt:
 
 - 3.1 Dashboard → 49.1 Kezdőlap és napi áttekintés.
 - 3.2 Weboldal → 49.2 Weboldal; a design/template tulajdonosa 49.3, a média/asset registry tulajdonosa 49.4.
@@ -344,7 +344,7 @@ Funkciók:
 Elfogadás: nincs hamis zöld állapot, nincs kitalált adat, minden gyorsművelet a saját modulhoz vezet.
 
 ### 3.2. Weboldal
-**Kanonikus felelősség:** oldalak, navigáció, CMS/Page Model, Visual Editor, SEO, publikálás és weboldal-/domainbeállítások. A fő navigációban a Brand Kit/designrendszer és a sablon-/komponenskönyvtár külön, a 49.3. modulban található; a médiafájlok és asset-regiszter a 49.4. modulhoz tartoznak. A Weboldal modulból ezek közvetlenül elérhetők lehetnek, de a gyorselérés nem változtatja meg az adat- és funkciótulajdonost.
+**Kanonikus felelősség:** oldalak, navigáció, CMS/Page Model, Visual Editor, SEO, publikálás és weboldal-/domainbeállítások. A Brand Kit/designrendszer és a sablon-/komponenskönyvtár a 49.3., a médiafájlok és asset-regiszter a 49.4. külön domainje; mindkettő a 49.UX szerinti Weboldal főcsoport önálló almenüje, nem külön felső szintű menüpont. A Weboldal modulból ezek közvetlenül elérhetők lehetnek, de a gyorselérés nem változtatja meg az adat- és funkciótulajdonost.
 **Weboldal-almenük:** Oldalak; Navigáció; Visual Editor; CMS/tartalommodellek; SEO és publikálás; Domain és weboldalbeállítások.
 **Külön modulhoz vezető gyorselérések:** Brand Kit és Design Studio (49.3); Média és erőforráskönyvtár (49.4). Ezek nem a Visual Editor belső almenüi és nem külön Editor-adatforrások.
 
@@ -881,7 +881,7 @@ A fejlesztés függőségi sorrendben halad. A teljes termékcél végig megmara
 
 ### P2 — Admin shell
 **P2.1 Shell:** top bar, sidebar/adaptive navigation, breadcrumbs, profile, public site shortcut, session/logout; desktop/tablet/mobile.  
-**P2.2 Navigation:** full menu map, permission visibility, explicit placeholder status, keyboard/mobile navigation.  
+**P2.2 Navigation:** 49.UX is the sole presentation map (11 groups / 22 domains); permission visibility, no active placeholders, future capabilities only in separately labelled discovery/help, keyboard/mobile navigation.  
 **P2.3 Shared UI states:** loading/empty/error/success/stale/disabled/dirty/saving, retry/recovery, unsaved guard, dialogs, forms, tables, filters, pagination.  
 **P2.4 Dashboard:** real data, canonical links, stale/error states, mobile/keyboard acceptance.
 
