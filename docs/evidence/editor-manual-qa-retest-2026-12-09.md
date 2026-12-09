@@ -70,3 +70,15 @@ Felhasználói böngészős beszámoló: új Flex és Grid blokk normál blokké
 - edeaf523907512d7dbcfef9aab62bbd3bf214307: unit regresszió minden nézet, serializálás/újranyitás, explicit override és normál container.
 - 50422bd8ae2dd7e49f72b1a291dc2ef156d5fdca: külön Chromium palette→Inspector→Save→reload teszt, nem publikál.
 - F0 baseline workflow [48402571273](https://github.com/sanci9517/sanci9517/actions/runs/48402571273) SUCCESS; új Flex/Grid test PASS, Editor fő Node tesztblokk 724/724 PASS. Editor Core Test 48402571350 core step SUCCESS. Az új böngészős teszt futása és éles forrásellenőrzés még nem igazolt a rögzítéskor.
+
+## Második kézi visszateszt: Flex/Grid PASS, gomb/táblázat/idővonal — 2026-12-09
+
+Felhasználó által jelentett éles browser QA: Flex/Grid a saját módjában indul és saját beállításai azonnal elérhetők (PASS). Fordított római listaszámozás; táblázat cella-, sor-, oszlopműveletek és mindkét rendezési irány (mentett látogatói előnézet PASS). Közös animáció lejátszás/szünet PASS. Próbaoldal visszaállítva, publikálás nem történt, teljes kézi QA még OPEN.
+
+Három reprodukált hiba javítása, forráscommitok:
+- `0286370bb78e201636bde785a33a2a2c7b7a7cd9`: hivatkozás törlésekor/beírásakor csak a gomb interakciós panelje épül újra, a fókuszált URL-mező, IME és más mezők megmaradnak.
+- `2deebdaeba462c69b4b7003775fc0b0673fd1b55`: új authored table hiányzó rows esetén [['']] kezdeti érvényes téglalap; szándékosan megadott rows nem íródik felül. Üres tartalom továbbra sem publikálható.
+- `1f3b04a1ca78567418f83f148e8a72e19045938c`: közös idővonal a scrollport tényleges belső szélességéhez viszonyítva 1/2/4/8× pixeles sávot kap; ResizeObserver, maxWidth feloldás és cleanup. A nagyítás nem változtatja az időmodellt vagy a dokumentumot.
+- Cache-verzió: `20261209-editor-qa-round2-v1`; regressziók: 87f0feb, 64ebdd3, c374efa, 9c47f9a, 0c0894b, d423aff (valós sávgeometria, gomb live inspector, üres tábla palettából/cella/oszlop, unit és publikációs gate).
+
+CI: első futás 48406239894 az előző százalékos inline-width mock elvárás miatt FAIL; a mockot pixeles scrollport modellre frissítettük. [F0 baseline 48406394398](https://github.com/sanci9517/sanci9517/actions/runs/48406394398) SUCCESS, fő Editor blokk 725/725 PASS (blank table és shared timeline controller is). Az utólag hozzáadott browser/publikációs regressziók pontos head-jének CI-je még nem lezárt; [Editor Core 48406677267](https://github.com/sanci9517/sanci9517/actions/runs/48406677267), [production source smoke 48406677453](https://github.com/sanci9517/sanci9517/actions/runs/48406677453). A három új javítás éles, hitelesített kézi elfogadása OPEN. E körben production tartalomírás nem történt.
