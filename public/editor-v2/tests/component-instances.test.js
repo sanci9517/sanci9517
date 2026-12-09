@@ -727,3 +727,21 @@ test('multi-selection component snapshots reuse the existing persistent library 
  assert.equal(next.clipboard.rootIds[0],sourceRoot);
  assert.deepEqual(validateLibrarySnapshot(next,site),canonical);
 });
+
+test('batch component detach preserves every selected layer and can be undone atomically',()=>{
+ const original=source(),entry=libraryEntry(original.snapshot),state=stateAtSite();
+ const a=linked(state,entry),b=linked(state,entry);
+ command(state,'selection.set',{ids:[a,b],primaryId:b});
+ const before=structuredClone(state.document),selection=structuredClone(state.selection);
+ unchanged(state,()=>command(state,'block.detach-library-batch',{nodeIds:[a,b]}),/megerősítés/);
+ unchanged(state,()=>command(state,'block.detach-library-batch',{nodeIds:[a,a],confirm:true}),/kijelölés/);
+ command(state,'block.detach-library-batch',{nodeIds:[a,b],confirm:true});
+ assert.deepEqual(state.selection,selection);
+ const expected=structuredClone(before.pages[before.activePageId].nodes);expected[a].component=null;expected[b].component=null;
+ assert.deepEqual(activePage(state).nodes,expected);
+ command(state,'history.undo');assert.deepEqual(state.document,before);assert.deepEqual(state.selection,selection);
+ command(state,'history.redo');assert.equal(activePage(state).nodes[a].component,null);assert.equal(activePage(state).nodes[b].component,null);
+ command(state,'history.undo');
+ command(state,'element.lock.set',{nodeId:b,locked:true});
+ unchanged(state,()=>command(state,'block.detach-library-batch',{nodeIds:[a,b],confirm:true}),/locked/);
+});
