@@ -4691,7 +4691,7 @@ function initializeSaveTemplateDialog(){
    if(paletteFavoritesUserId!==ownerUserId||state?.document?.siteId!==siteId)throw new Error('A fiók vagy a webhely időközben megváltozott. Frissítsd az Editort.');
    if(response?.data?.siteId!==siteId||response?.data?.name!==name||response?.data?.description!==description||response?.data?.category!==category||response?.data?.visibilityScope!==visibilityScope)throw new Error('A szerver nem igazolta vissza a sablon webhelyét és láthatóságát.');
    await loadSavedPageTemplates();dialog.close();setStatus(visibilityScope==='site'?'Sablon mentve és megosztva ezen a webhelyen.':'Sablon személyesen mentve; más fiók nem látja.');
-  }catch(cause){error.textContent=cause instanceof Error?cause.message:String(cause);error.hidden=false;$('#saveEditorTemplateStatus').textContent='Nem készült sablon. A mentett oldal nem változott.'}
+  }catch(cause){const message=cause instanceof Error?cause.message:String(cause);error.textContent=message||'A sablonmentés eredménye nem ellenőrizhető. Frissítsd a sablonlistát, mielőtt újra próbálkozol.';error.hidden=false;$('#saveEditorTemplateStatus').textContent='A mentett oldal nem változott.';error.tabIndex=-1;error.focus({preventScroll:true});error.scrollIntoView({block:'nearest',behavior:'instant'})}
   finally{button.disabled=false}
  });
 }
