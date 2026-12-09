@@ -58,7 +58,7 @@ test('native pressed and expanded styles persist, preview independently and foll
   const target=id=>editor.locator(`.node[data-node-id="${id}"]`),live=id=>viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
   const bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);
   const scale=locator=>locator.evaluate(el=>getComputedStyle(el).scale);
-  const group=editor.locator('.inspector-group').filter({hasText:'Interaktív állapotok'}),picker=group.getByLabel('Állapot előnézete',{exact:true});
+  const group=editor.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..'),picker=group.getByLabel('Állapot előnézete',{exact:true});
   const select=async(id,mode)=>{
     await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await target(id).evaluate(el=>el.click());
     if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
