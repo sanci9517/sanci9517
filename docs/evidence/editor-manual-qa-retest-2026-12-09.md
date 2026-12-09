@@ -82,3 +82,19 @@ Három reprodukált hiba javítása, forráscommitok:
 - Cache-verzió: `20261209-editor-qa-round2-v1`; regressziók: 87f0feb, 64ebdd3, c374efa, 9c47f9a, 0c0894b, d423aff (valós sávgeometria, gomb live inspector, üres tábla palettából/cella/oszlop, unit és publikációs gate).
 
 CI: első futás 48406239894 az előző százalékos inline-width mock elvárás miatt FAIL; a mockot pixeles scrollport modellre frissítettük. [F0 baseline 48406394398](https://github.com/sanci9517/sanci9517/actions/runs/48406394398) SUCCESS, fő Editor blokk 725/725 PASS (blank table és shared timeline controller is). Az utólag hozzáadott browser/publikációs regressziók pontos head-jének CI-je még nem lezárt; [Editor Core 48406677267](https://github.com/sanci9517/sanci9517/actions/runs/48406677267), [production source smoke 48406677453](https://github.com/sanci9517/sanci9517/actions/runs/48406677453). A három új javítás éles, hitelesített kézi elfogadása OPEN. E körben production tartalomírás nem történt.
+
+## Média és nyolc widget kézi QA — 2026-12-09
+
+Felhasználó által jelentett browser QA mentéssel, újranyitással, privát előnézettel:
+- Kép: leírás, képaláírás, illesztés, kivágás megmaradt (PASS).
+- Médiatári videó: borítókép betöltése, kézi indítás és megállítás PASS; automatikus indítás NOT VERIFIED.
+- Hang: nincs alkalmas tesztfájl a Médiatárban (BLOCKED).
+- Twitch és közösségi blokkok renderelése PASS; élő adatlekérés/chat kapcsolat nem tesztelt, privát előnézet szándékosan nem kapcsolódik (OPEN).
+- Szöveges szponzorációs felhívás mozgása és Kapcsolat célja PASS; megállító vezérlő láthatósága FAIL.
+- Próbaoldal visszaállítva, publikálás nem történt, kézi teljes elfogadás OPEN.
+
+Javítás a v2/foundation ágon:
+- 163ee99769439bacab5c9284253f3de0857cab58: az existing native checkbox / label pause vezérlő jól látható kerettel, explicit checkbox megjelenítéssel, 44px érintési cél és fókuszjelzéssel. A dekoratív sáv hover és a CTA fókusz továbbra is szüneteltet; a pause kapcsoló fókusza nem akadályozza a folytatást. Reduced motion statikus; nincs új JS vagy élő lekérés.
+- 6c1910469e6ff021b0c50dc232f5752707042a33, d7c55afb3d7df42ad6285d94c2fa5690c217b958, b8add8f6b9a570ce61cbfdcca53a88cb983d55ed: Editor/public CSS cache release `20261209-sponsor-pause-v1` és pontos tesztelvárás.
+- fe9f8f96e1f41fbae43d3dcc45b1972cfbd9d1c5: Chromium regresszió valódi authored visitor/preview markup és stylesheet fixture, 1366px keyboard és 390px touch; látható checkbox, 44px cél, pause/resume megtartott fókusznál, CTA href, reduced motion. Nem bejelentkezett production QA.
+- [F0 baseline 48417712579](https://github.com/sanci9517/sanci9517/actions/runs/48417712579), [Editor Core 48417712537](https://github.com/sanci9517/sanci9517/actions/runs/48417712537): ellenőrzés folyamatban a rögzítéskor. Éles javítás visszaellenőrzése OPEN; nem írtunk production tartalmat.
