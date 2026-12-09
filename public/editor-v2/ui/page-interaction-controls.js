@@ -1,4 +1,4 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, PAGE_ACTION_MAX_PER_NODE, PAGE_STEP_WAIT_MS, pageStepConditions } from '../core/page-interactions.js?v=20261208-editor-d-function-v3';
 
 const ACTION_OPTIONS = Object.freeze(Object.entries(PAGE_ACTIONS).map(([id, definition]) => Object.freeze([id, definition.label])));
 const EVENT_OPTIONS = Object.freeze([
@@ -49,7 +49,7 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
  const render=()=>{
   box.replaceChildren();
   const heading=document.createElement('h4');heading.textContent=event==='submit'?'Sikeres űrlapbeküldés műveletsora':'Kattintási műveletsor';box.append(heading);
-  const hint=document.createElement('p');hint.className='content-field-help';hint.textContent='Legfeljebb öt művelet, külön célokra, sorrendben. Az ugrás csak az utolsó lépés lehet. Alkalmazás után a kiváltó esemény futtatja a lépéseket; futási hiba esetén megáll. Űrlapnál csak sikeresen fogadott beküldés után.';box.append(hint);
+  const hint=document.createElement('p');hint.className='content-field-help';hint.textContent='Legfeljebb öt művelet, külön célokra, sorrendben. Az ugrás csak az utolsó lépés lehet. A lépések előtt összesen legfeljebb 10 másodperc várakozás állítható be. A feltétel nem teljesülésekor a lépés kimarad. Alkalmazás után a kiváltó esemény futtatja a lépéseket; futási hiba esetén megáll. Űrlapnál csak sikeresen fogadott beküldés után.';box.append(hint);
   const error=document.createElement('p');error.className='property-validation';error.setAttribute('role','alert');box.append(error);
   const pending=document.createElement('p');pending.className='property-validation';pending.dataset.sequencePending='1';pending.setAttribute('role','status');
   pending.textContent=JSON.stringify(draft)!==JSON.stringify(baseline)?'A műveletsor még nincs alkalmazva. Alkalmazd vagy vond vissza a módosítást.':'';
@@ -68,16 +68,25 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
    const actionField=select('Művelet '+(index+1),options,record.action);actionField.input.disabled=disabled;row.append(actionField.wrap);
    actionField.input.onchange=()=>{
     const action=actionField.input.value,targets=targetsFor(action,index);if(!targets.length){error.textContent='Ehhez a művelethez nincs szabad megfelelő cél.';actionField.input.value=record.action;return}
-    const target=targets.find(t=>t.id===record.targetId)||targets[0];draft[index]=makeRecord(action,target.id);render();
+    const target=targets.find(t=>t.id===record.targetId)||targets[0];draft[index]={...makeRecord(action,target.id),...(record.waitMs?{waitMs:record.waitMs}:{}),...(pageStepConditions(action).includes(record.condition)?{condition:record.condition}:{})};render();
    };
    const targets=targetsFor(record.action,index),targetField=select('Cél '+(index+1),targets.map(t=>[t.id,labelFor(t)]),record.targetId);
    targetField.input.disabled=disabled||!targets.length;row.append(targetField.wrap);
-   targetField.input.onchange=()=>{if(targets.some(t=>t.id===targetField.input.value)){draft[index]=makeRecord(record.action,targetField.input.value);render()}};
+   targetField.input.onchange=()=>{if(targets.some(t=>t.id===targetField.input.value)){draft[index]={...makeRecord(record.action,targetField.input.value),...(record.waitMs?{waitMs:record.waitMs}:{}),...(record.condition?{condition:record.condition}:{})};render()}};
    const def=PAGE_ACTIONS[record.action],target=nodes[record.targetId];
    if(def?.indexKey){
     const count=Math.min(40,target?.props?.items?.length||0),itemField=select('Rész '+(index+1),Array.from({length:count},(_,i)=>[String(i),itemLabel(target,i)]),String(record.itemIndex??0));
     itemField.input.disabled=disabled||!count;row.append(itemField.wrap);
-    itemField.input.onchange=()=>{draft[index]=makeRecord(record.action,record.targetId,Number(itemField.input.value));render()};
+    itemField.input.onchange=()=>{draft[index]={...record,itemIndex:Number(itemField.input.value)};render()};
+   }
+   const wait=select('Várakozás '+(index+1),[['','Azonnal'],...PAGE_STEP_WAIT_MS.map(ms=>[String(ms),(ms/1000)+' mp'])],record.waitMs?String(record.waitMs):'');
+   wait.input.disabled=disabled;row.append(wait.wrap);
+   wait.input.onchange=()=>{const value=Number(wait.input.value);if(value&&!PAGE_STEP_WAIT_MS.includes(value))return;const next={...record};if(value)next.waitMs=value;else delete next.waitMs;draft[index]=next;render()};
+   const conditions=pageStepConditions(record.action),labels={'if-open':'Ha nyitva van','if-closed':'Ha zárva van','if-selected':'Ha ez a fül aktív','if-not-selected':'Ha ez a fül nem aktív'};
+   if(conditions.length){
+    const condition=select('Feltétel '+(index+1),[['','Mindig'],...conditions.map(value=>[value,labels[value]])],record.condition||'');
+    condition.input.disabled=disabled;row.append(condition.wrap);
+    condition.input.onchange=()=>{const value=condition.input.value;if(value&&!conditions.includes(value))return;const next={...record};if(value)next.condition=value;else delete next.condition;draft[index]=next;render()};
    }
    const move=delta=>{const next=index+delta;[draft[index],draft[next]]=[draft[next],draft[index]];render()};
    row.append(button('Fel','up',()=>move(-1),index===0),button('Le','down',()=>move(1),index===draft.length-1),button('Törlés','remove',()=>{draft.splice(index,1);render()}));box.append(row);
@@ -114,7 +123,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   const nodes = page?.nodes && typeof page.nodes === 'object' ? page.nodes : {};
   const candidates = Object.values(nodes).filter(target => target?.id !== node.id && target?.type !== 'root' && target?.metadata?.contentVersion === 1);
   const persisted = node.interactions;
-  if(['button','form'].includes(node.type)&&Array.isArray(persisted)&&persisted.length>1){
+  if(['button','form'].includes(node.type)&&Array.isArray(persisted)&&(persisted.length>1||persisted[0]?.waitMs||persisted[0]?.condition)){
     try{const normalized=normalizePageInteractions(persisted,node,nodes);renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,normalized);return section}catch{/* Existing invalid-data recovery remains available. */}
   }
   const hasPersistedInteraction = persisted != null && (!Array.isArray(persisted) || persisted.length > 0);
