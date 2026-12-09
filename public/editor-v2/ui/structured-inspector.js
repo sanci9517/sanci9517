@@ -138,12 +138,17 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
   toggleModel('sortable','Rendezhető oszlopok');
  }
  if(node.type==='tabs'){
-  const field=route(document.createElement('label'),'tabActivation');field.className='field structured-input';
-  const caption=document.createElement('span');caption.textContent='Billentyűzetes fülváltás';
-  const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',caption.textContent);
-  for(const [value,title] of [['automatic','Automatikus – nyilakkal vált'],['manual','Kézi – nyilak, majd Enter vagy Szóköz']]){const option=document.createElement('option');option.value=value;option.textContent=title;select.append(option);}
-  select.value=model.tabActivation??'automatic';select.onchange=()=>{if(select.disabled||save({...model,tabActivation:select.value},{render:false})===false)select.value=model.tabActivation??'automatic';};
-  field.append(caption,select);section.append(field);
+  for(const [key,name,defaultValue,options] of [
+   ['tabActivation','Billentyűzetes fülváltás','automatic',[['automatic','Automatikus – nyilakkal vált'],['manual','Kézi – nyilak, majd Enter vagy Szóköz']]],
+   ['tabOrientation','Fülek elrendezése','horizontal',[['horizontal','Vízszintes'],['vertical','Függőleges']]]
+  ]){
+   const field=route(document.createElement('label'),key);field.className='field structured-input';
+   const caption=document.createElement('span');caption.textContent=name;
+   const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',name);
+   for(const [value,title] of options){const option=document.createElement('option');option.value=value;option.textContent=title;select.append(option);}
+   select.value=model[key]??defaultValue;select.onchange=()=>{if(select.disabled||save({...model,[key]:select.value},{render:false})===false)select.value=model[key]??defaultValue;};
+   field.append(caption,select);section.append(field);
+  }
  }
  if(node.type==='carousel'){
   toggleModel('slidePicker','Közvetlen diaválasztó');
