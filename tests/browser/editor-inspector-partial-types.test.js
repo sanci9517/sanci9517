@@ -685,11 +685,11 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').nth(2).click();
-    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
+    let stateGroup=inspector.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..');
     let stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('hover');
-    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
+    stateGroup=inspector.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..');
     stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     const stateColor=stateGroup.locator('[data-state-property="backgroundColor"]');
@@ -733,11 +733,11 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').nth(2).click();
-    let stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
+    let stateGroup=inspector.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..');
     let stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     await editor.getByLabel('Állapot előnézete',{exact:true}).selectOption('focus-visible');
-    stateGroup=inspector.locator('.inspector-group').filter({hasText:'Interaktív állapotok'});
+    stateGroup=inspector.locator('.inspector-group-title').filter({hasText:/^Interaktív állapotok(?:\s*\d+)?$/}).locator('..');
     stateTitle=stateGroup.locator(':scope > .inspector-group-title');
     if(await stateTitle.getAttribute('aria-expanded')==='false')await stateTitle.click();
     const stateColor=stateGroup.locator('[data-state-property="backgroundColor"]');
@@ -795,7 +795,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
-    const group=inspector.locator('.inspector-group').filter({hasText:'Szegély'});
+    const group=inspector.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
     const title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     const style=group.locator('[data-property-id="border.style"]');
@@ -826,7 +826,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   for(const [index,{type,id}] of editableNodes.entries()){
     await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
-    const group=inspector.locator('.inspector-group').filter({hasText:'Szegély'});
+    const group=inspector.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
     const title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     assert.equal(await group.locator('[data-property-id="border.style"] select:not(.property-token-picker)').inputValue(),'solid',`${type}: saved border style reloads`);
@@ -870,7 +870,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
-    const group=inspector.locator('.inspector-group').filter({hasText:'Szegély'});
+    const group=inspector.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
     const title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     await group.locator('[data-property-id="border.style"] select:not(.property-token-picker)').selectOption('dashed');
@@ -895,7 +895,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   for(const [index,{type,id}] of editableNodes.entries()){
     await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
-    const group=inspector.locator('.inspector-group').filter({hasText:'Szegély'});
+    const group=inspector.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
     const title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     assert.equal(await group.locator('[data-property-id="border.style"] select:not(.property-token-picker)').inputValue(),'dashed',`${type}: mobile border style reloads`);
@@ -921,7 +921,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
     await editor.locator('.inspector-tabs button').first().click();
-    const group=inspector.locator('.inspector-group').filter({hasText:'Szegély'});
+    const group=inspector.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
     const title=group.locator(':scope > .inspector-group-title');
     if(await title.getAttribute('aria-expanded')==='false')await title.click();
     const resets=['borderStyle','borderWidth','borderColor'].map(key=>group.locator(`.property-reset[data-property-key="${key}"]`));
