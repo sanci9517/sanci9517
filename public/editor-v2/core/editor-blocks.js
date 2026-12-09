@@ -168,7 +168,7 @@ export function captureEditorSelection(document,nodeIds,{siteId=document?.siteId
   const clipboard=createNodeClipboard(page,[...selected],{siteId:scope});
   const first=clipboard.nodes[clipboard.rootIds[0]];
   const fallback=clipboard.rootIds.length===1?(first.name?.trim()||first.type):clipboard.rootIds.length+' kijelölt elem';
-  const label=typeof name==='string'&&name.trim()?name.trim():fallback;
+  const label=typeof name==='string'&&name.trim()?name.trim():fallback.slice(0,160);
   if(label.length>160)throw new Error('A blokk neve legfeljebb 160 karakter lehet.');
   if(clipboard.rootIds.length>1){
     // Deterministic identity for repeat captures of the same selection; never
