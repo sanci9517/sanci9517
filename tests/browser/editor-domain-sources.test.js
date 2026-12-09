@@ -13,6 +13,7 @@ test('schedule Canvas reads the true public source only on request, preserves dr
  const model=createEditorState(createDocument()),pageId=model.document.activePageId,rootId=activePage(model).rootId;
  model.document.siteId='fixture-site-schedule';
  execute(model,{type:'element.add',payload:{type:'schedule',parentId:rootId}});const scheduleId=model.selection.primaryId;
+ execute(model,{type:'element.add',payload:{type:'text',parentId:scheduleId,props:{text:'QA nested layer'}}});const childId=model.selection.primaryId;
  execute(model,{type:'schedule.config.set',payload:{nodeId:scheduleId,patch:{showTime:true,showNotes:true,showStatus:true,showArtwork:true}}});
  execute(model,{type:'element.add',payload:{type:'schedule',parentId:rootId}});const secondId=model.selection.primaryId;
  execute(model,{type:'schedule.config.set',payload:{nodeId:secondId,patch:{showTitle:false,showArtwork:false,emptyText:'Más üres szöveg'}}});
@@ -78,6 +79,7 @@ test('schedule Canvas reads the true public source only on request, preserves dr
  const publicFirst=viewer.locator(`.visual-schedule[data-node-id="${scheduleId}"]`),publicSecond=viewer.locator(`.visual-schedule[data-node-id="${secondId}"]`);
  await publicFirst.locator('.visual-schedule-title').filter({hasText:'Valódi adás #2'}).waitFor();assert.equal(reads.length,beforePublic+1,'two distinct display settings reuse one identical owner query');
  assert.equal(await publicFirst.locator('time').textContent(),await first.locator('time').textContent());assert.equal(await publicFirst.locator('.visual-schedule-artwork').getAttribute('src'),'/media/'+asset);
+ assert.equal(await publicFirst.locator('[data-node-id="'+childId+'"]').count(),1,'schedule must render its nested layer');
  assert.equal(await publicSecond.locator('.visual-schedule-title,.visual-schedule-artwork').count(),0);assert.equal(await publicFirst.locator('a').getAttribute('href'),'https://www.twitch.tv/sanci9517');
  assert.equal(reads.at(-1).cookie,undefined);assert.deepEqual(errors,[]);assert.ok(!external.some(url=>url.includes('twitch.tv')));
 });
