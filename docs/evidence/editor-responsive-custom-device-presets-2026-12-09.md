@@ -1,6 +1,6 @@
 # EDT-025 részfunkció: fiókhoz kötött saját képernyőminták
 
-**Állapot:** a funkció kódja és a célzott regressziós kapuk helyileg PASS; kiadás és exact-SHA éles ellenőrzés még nincs állítva. Ez nem teljes EDT-025, WEB-011, 77.44.7.D vagy Visual Editor acceptance.
+**Állapot:** a funkció kódja és a célzott regressziós kapuk PASS; a `63bfdb4986738fbd0b0389f0949ce2c81c447c97` runtime commit a `v2/foundation` ágon kiadva és az exact-SHA publikus assetek igazolva. Az exact-SHA `Editor Core Test` még fut; ez nem teljes EDT-025, WEB-011, 77.44.7.D vagy Visual Editor acceptance.
 
 ## Megvalósítás
 
@@ -18,7 +18,11 @@
 - `node --experimental-vm-modules --test public/editor-v2/tests/viewport-size.test.js` — PASS, 1 teszt.
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/editor-public-asset-cache-bust.test.js tests/sanci-fixed-shell.test.js` — PASS, cache-bust és 2 fix site-shell teszt.
 - `python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-responsive-layout.test.js` — PASS, 4/4 valódi Chromium-teszt, köztük Save/Publish elkülönítés, fiókhoz kötött mentés, Editor újratöltés, másik fiókra váltás, visszaváltás és törlés.
-- Akadálytalanul elvégzett, pusztán olvasási D1 preflight, Wrangler dry-run, remote CI és éles rollout csak a későbbi kiadási bizonyítékban szerepelhet; ha nincs meg, azt UNVERIFIED-ként kell jelölni.
+- Production D1 SELECT preflight: `SELECT COUNT(*) AS row_count FROM editor_preferences` → 1; `rows_read=1`, `rows_written=0`, `changes=0`, `changed_db=false`; a D1 méret 9,973,760 bájt maradt. Production séma- vagy adatírás, R2-művelet nem történt.
+- `npm run test:web013:migration-gate` — PASS; a `deploy:safe` nem alkalmaz D1-migrációt. `npx wrangler deploy --dry-run` — PASS, 527 asset; a Wrangler diagnosztikai naplója az írásvédett `/home/agent/.config/.wrangler/logs` útvonal miatt `EROFS` figyelmeztetést adott, de a dry-run és a deploy parancs sikeres kóddal zárult.
+- Kiadás: `npm run deploy:safe` a `63bfdb4` forrásról sikeresen feltöltötte a módosított asseteket. A Worker verzió `d420d497-56f1-413a-970c-4c21ae2d26ae` 100%-os forgalmat kapott; a Cloudflare által közvetlenül utána létrehozott legújabb verzió `e2dd0b68-5b4e-4ee5-a96a-e28ae16ad9ed` is 100%-os forgalmon van. A forgalmat a legújabb változat szolgálja ki.
+- Production health: `/api/health?release=63bfdb4986738fbd0b0389f0949ce2c81c447c97` → HTTP 200, `ok=true`. A `/editor-v2/`, `/editor-v2/app.js`, `/editor-v2/core/viewport-width.js`, `/editor-v2/editor-refresh.css`, `/assets/page-renderer.js` és `/visual-page` SHA-256 egyezik a `63bfdb4` commit publikus asseteivel; az editor kanonikus útvonala `/editor-v2/` (az alias `/editor-v2` 410-et ad vissza).
+- Exact-SHA remote CI, megfigyelés 2026-12-09 15:40 UTC: [Canonical Creator Platform Plan](https://github.com/sanci9517/sanci9517/actions/runs/48338157073) PASS; [Canonical Plan Active Point Audit](https://github.com/sanci9517/sanci9517/actions/runs/48338157250) PASS; [F0 baseline checks](https://github.com/sanci9517/sanci9517/actions/runs/48338157042) PASS; [Twitch Integration Check](https://github.com/sanci9517/sanci9517/actions/runs/48338157018) PASS; [Production Worker source smoke](https://github.com/sanci9517/sanci9517/actions/runs/48338157071) PASS; [Editor Core Test](https://github.com/sanci9517/sanci9517/actions/runs/48338157229) IN_PROGRESS az izolált Worker media-upload tesztnél. A teljes exact-SHA CI-t ezért még nem jelöljük sikeresnek.
 
 ## Hatókör és hátralévő munka
 
