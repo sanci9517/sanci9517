@@ -60,3 +60,13 @@ A helyi ütköző tartalom külön szerkeszthető, webhelyi piszkozat lesz, nem 
 - Production Worker source smoke workflow [48391677714](https://github.com/sanci9517/sanci9517/actions/runs/48391677714), checked-out source `1c2769a553ed834d803193306a94966bbaf91a32`: SUCCESS; 19:57:17 UTC live /api/health HTTP 200 and checked public source SHA-256 match. This is a read-only deployment/source verification, not authenticated production editor E2E.
 - Editor Core Test [48391837132](https://github.com/sanci9517/sanci9517/actions/runs/48391837132): typecheck, core, Chromium installation, admin navigation/mobile browser regressions, forms schema/routes, forms Inspector/publication/public-page Chromium regressions, offline ledger, private R2 API, public showcase unit/browser all SUCCESS at inspection. Isolated real Worker media upload was still in progress; Editor browser layout step (including two-tab save recovery and local recovery account isolation) had not yet run.
 - Physical phone and actual second production creator login remain OPEN; emulated viewport and isolated fixture are not proof of actual-device or real-account acceptance. No production content mutation or additional deployment performed by this read-only verification.
+
+## Flex/Grid beszúrási QA — 2026-12-09
+
+Felhasználói böngészős beszámoló: új Flex és Grid blokk normál blokként indul, saját Inspector beállítások csak kézi display váltás után jelennek meg. Átváltás után a kipróbált értékek mentés és újranyitás után működtek. Tabletes háttér, szegély és túlcsordulás a mentett látogatói előnézettel egyezett. Publikálás nem történt, kézi QA még folyamatban.
+
+- 7be39ab876716b422dfbfe572590a9bfcf94a6a4: új Flex/Grid node saját display módot kap a központi element.add parancsban, ha nincs explicit display. Régi Page Model és explicit érték változatlan.
+- c2ef862079b07959686d3213154cabc08dcc35f3, f6b1c26e996d2d7d0d101fa09a3737177a2397f5, 134edde2e834f7ddda098b6cd986ce86c72e671a: cache closure frissítése.
+- edeaf523907512d7dbcfef9aab62bbd3bf214307: unit regresszió minden nézet, serializálás/újranyitás, explicit override és normál container.
+- 50422bd8ae2dd7e49f72b1a291dc2ef156d5fdca: külön Chromium palette→Inspector→Save→reload teszt, nem publikál.
+- F0 baseline workflow [48402571273](https://github.com/sanci9517/sanci9517/actions/runs/48402571273) SUCCESS; új Flex/Grid test PASS, Editor fő Node tesztblokk 724/724 PASS. Editor Core Test 48402571350 core step SUCCESS. Az új böngészős teszt futása és éles forrásellenőrzés még nem igazolt a rögzítéskor.
