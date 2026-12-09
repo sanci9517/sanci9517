@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getProperty,listProperties,getFluidDimensionProperty} from '../core/property-registry.js';
+import {getProperty,listProperties,getFluidDimensionProperty,registerProperty,isAllowlistedDesignControlStyle} from '../core/property-registry.js';
 import {parseInspectorFluidDimension,formatInspectorFluidDimension,previewFluidDimension,getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js';
 import {resolveNodeStyle,applyNodeStyle} from '../core/canvas-engine.js';
 import {createDocument} from '../core/schema.js';
@@ -79,4 +79,21 @@ test('fluid style commands use responsive inheritance, preserve native CSS, copy
  const section=state.selection.primaryId;execute(state,{type:'responsive.set',payload:{nodeId:section,device:'desktop',patch:{gap,display:'flex'}}});
  assert.equal(resolveNodeStyle(activePage(state).nodes[section],'mobile').gap,gap);
  const rootNode=activePage(state).nodes[root];assert.ok(!listProperties({nodeType:rootNode.type}).some(p=>p.key==='overflow'||p.key==='flexBasis'));
+});
+
+test('logical intrinsic dimensions register, validate, and reject unsupported keywords',()=>{
+ for(const key of ['inlineSize','blockSize','minInlineSize','maxInlineSize','minBlockSize','maxBlockSize']){
+  const builtIn=getProperty('size.'+key);
+  const keywords=['min-content','max-content','fit-content',...(key.startsWith('max')?['none']:[])];
+  const registered=registerProperty({id:'test.logical.'+key,key,group:'size',label:key,type:'dimension',responsive:true,command:'responsive.set',units:['px','%'],intrinsicKeywords:keywords,appliesTo:['text']});
+  assert.deepEqual(registered.intrinsicKeywords,keywords);
+  for(const keyword of keywords){
+   assert.equal(normalizeInspectorValue(builtIn,keyword),keyword);
+   assert.equal(normalizeInspectorValue(registered,keyword),keyword);
+   assert.equal(isAllowlistedDesignControlStyle(key,keyword,'text'),true);
+  }
+  assert.equal(isAllowlistedDesignControlStyle(key,'fit-content(url(/private))','text'),false);
+  if(!key.startsWith('max'))assert.throws(()=>normalizeInspectorValue(registered,'none'));
+ }
+ assert.throws(()=>registerProperty({id:'test.logical.invalid',key:'inlineSize',group:'size',label:'Invalid',type:'dimension',responsive:true,command:'responsive.set',units:['px'],intrinsicKeywords:['none']}),/belső méret/);
 });
