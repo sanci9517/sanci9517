@@ -853,7 +853,7 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   await context.close();
 });
 
- test('new Flex and Grid palette items immediately expose their layout controls and survive draft save/reload',async t=>{
+ test('new Flex, Grid and blank Table palette items immediately expose their own controls and survive draft save/reload',async t=>{
   const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
   let draft=structuredClone(initial),revision=1;
   const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
@@ -889,9 +889,26 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
     await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
     assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
   }
+  await editor.locator('.rail-btn[data-tab="elements"]').click();
+  const search=editor.locator('#elementList').locator('.element').filter({has:editor.locator('span').getByText('Táblázat',{exact:true})});
+  const tableGroup=editor.locator('.element-group').filter({has:search}).first();
+  const title=tableGroup.locator('.element-group-title').first();
+  if(await title.getAttribute('aria-expanded')==='false')await title.click();
+  await clickWithTargetDiagnostics(editor,search,{selector:'#elementList .element',text:'Táblázat'});
+  const tableHandle=await editor.waitForFunction(()=>[...document.querySelectorAll('.page-canvas .node')].find(n=>n.querySelector(':scope > .node-head small')?.textContent==='table')?.dataset.nodeId||false);
+  ids.table=await tableHandle.jsonValue();await tableHandle.dispose();
+  if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').nth(1).click();
+  const tableTools=editor.locator('.content-table-tools');
+  const cell=tableTools.getByLabel('Kiválasztott cella',{exact:true});
+  await cell.waitFor();assert.equal(await cell.isEnabled(),true);assert.equal(await cell.inputValue(),'');
+  assert.match(await tableTools.getByRole('status').textContent(),/1 \/ 100 sor/);
+  await cell.fill('Első cella');await tableTools.getByRole('button',{name:'Oszlop beszúrása utána'}).click();
+  assert.equal(await tableTools.getByLabel('Táblázat oszlopa').locator('option').count(),2);
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
   for(const type of ['flex','grid'])assert.equal(draft.pages[pageId].nodes[ids[type]].style.display,type);
+  assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.rows,[['Első cella','']]);
   await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   for(const [type,property] of [['flex','flex.direction'],['grid','grid.columns']]){
     await editor.locator('.node[data-node-id="'+ids[type]+'"] > .node-head').click();
