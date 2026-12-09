@@ -9,7 +9,7 @@ import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } f
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v3';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, PAGE_VISIBILITY_ACTIONS, applyPageVisibility, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes, initialTabIndex } from './element-content.js?v=20261208-editor-d-function-v3';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
@@ -547,6 +547,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   const editorCanvas=Boolean(root.closest?.('.node-content'));
   const pointerPresses=nativePointerPressRegistry(root.ownerDocument);
   const pendingTimers=new Map();
+  const visibilityOverrides=new WeakMap();
   const sequenceRunner=createPageSequenceRunner({
     schedule:(callback,delay)=>view.setTimeout(callback,delay),cancel:timer=>view?.clearTimeout?.(timer),
     valid:entry=>root.isConnected!==false&&root.contains(entry.source)&&!view?.document?.hidden&&entry.source.dataset.pageAction==='sequence'&&entry.source.dataset.pageActionEvent===entry.context.event&&entry.source.dataset.pageActionSequence===entry.context.raw&&
@@ -743,11 +744,16 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const carouselNavigation=Object.hasOwn(CAROUSEL_NAVIGATION_ACTIONS,action);
     const tabNavigation=Object.hasOwn(TAB_NAVIGATION_ACTIONS,action);
     const disclosureGroup=DISCLOSURE_GROUP_ACTIONS.includes(action);
-    if((!carouselNavigation&&!tabNavigation&&!disclosureGroup&&!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action))||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
+    const visibilityAction=PAGE_VISIBILITY_ACTIONS.includes(action);
+    if((!carouselNavigation&&!tabNavigation&&!disclosureGroup&&!visibilityAction&&!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action))||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
     // Page Model IDs use this strict allowlist, so an exact same-page selector
     // is safe and avoids allocating/scanning every page node per activation.
     const target=root.querySelector(`[data-page-node-id="${targetId}"]`);
     if(!target)return false;
+    if(visibilityAction){
+      if(actionIndex!==undefined||!(eventType==='click'&&source.matches('button[type="button"]:not(:disabled)')||eventType==='submit'&&acceptedSubmit&&source.dataset.contentType==='form'&&action==='show-element'))return false;
+      return applyPageVisibility(action,target,source,visibilityOverrides);
+    }
     if(action==='jump-to-anchor'){
       // Focus/hover/load/timer cannot unexpectedly navigate or steal focus.
       const event=eventType;
@@ -977,7 +983,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     // navigate to a same-page anchor. Closing/toggling is deliberately not a
     // result action, including if stale/mutated markup bypasses the schema.
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.contentType==='form'&&actionSource.dataset.pageActionEvent==='submit'&&
-       ['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','sequence'].includes(actionSource.dataset.pageAction))runPageAction(actionSource,{acceptedSubmit:true});
+       ['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','show-element','sequence'].includes(actionSource.dataset.pageAction))runPageAction(actionSource,{acceptedSubmit:true});
   });
   root.addEventListener('focusout',event=>{
     const wrapper=tooltipWrapper(event.target);
