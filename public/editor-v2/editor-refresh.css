@@ -635,6 +635,10 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .multi-inspector h4{font-size:14px;margin:6px 0 0}
 .multi-layout-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:8px;min-width:0}
 .multi-layout-recipes button{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.multi-inspector-field[hidden]{display:none!important}
+.multi-group-resets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px;min-width:0}
+.multi-group-resets button{min-height:44px;white-space:normal;overflow-wrap:anywhere;min-width:0}
+
 
 .multi-native-field>.typed-inspector-field,.multi-native-field>.content-field-help{grid-column:1/-1;min-width:0;max-width:100%}
 .multi-native-field>.typed-inspector-field{margin:0}
