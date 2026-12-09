@@ -262,7 +262,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   activeViewButton.setAttribute('aria-pressed',String(!archiveView));archiveViewButton.setAttribute('aria-pressed',String(archiveView));
   captureBox.hidden=transferBox.hidden=archiveView;
   captureName.disabled=!authorized||busy;capture.disabled=archiveView||!operable||typeof onCapture!=='function'||!context.canCapture||!validName(captureName.value)||items.length>=MAX_ENTRIES;
-  captureHint.textContent=context.canCapture?(context.selection?.name?`Kijelölve: ${context.selection.name}`:'Kijelölt réteg menthető.'):(context.captureReason||'Válassz egy támogatott, nem zárolt, független réteget a vásznon.');
+  captureHint.textContent=context.canCapture?(context.captureNodeIds?.length>1?`${context.captureNodeIds.length} kijelölt elem menthető egy komponensként, új közös tárolóban. Az eredeti oldal változatlan.`:context.selection?.name?`Kijelölve: ${context.selection.name}`:'Kijelölt réteg menthető.'):(context.captureReason||'Válassz egy támogatott, nem zárolt, független réteget a vásznon.');
   for(const node of list.querySelectorAll('button'))node.disabled=!authorized||busy||listLoading;
   const usable=operable&&Boolean(value)&&value.archivedAt===null,archivedUsable=operable&&Boolean(value)&&value.archivedAt!==null;
   copy.disabled=linked.disabled=!usable||!context.canInsert||typeof onInsert!=='function';
@@ -326,7 +326,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   if(blockedScopeKey&&candidate?.key!==blockedScopeKey)blockedScopeKey=null;
   const next=blockedScopeKey&&candidate?.key===blockedScopeKey?null:candidate;
   if(scope?.key!==next?.key){resetScope(next);contextTarget='';}
-  if(contextTarget!==target){contextTarget=target;captureName.value=context.selection?.name?.slice?.(0,160)||'';clearConfirmation();clearComparison();}
+  if(contextTarget!==target){contextTarget=target;captureName.value=(context.captureName||context.selection?.name||'').slice(0,160);clearConfirmation();clearComparison();}
   refreshControls();
   if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
  }
