@@ -1198,6 +1198,7 @@ test('initial tab follows the marked item after reorder and falls back on remova
  execute(state,{type:'element.add',payload:{type:'table',parentId,authored:true}});
  const id=state.selection.primaryId,node=activePage(state).nodes[id];assert.deepEqual(node.props.rows,[['']]);assert.doesNotThrow(()=>validateElementContent(node));
  assert.deepEqual(parseTableTsv(serializeTableTsv(node.props.rows)),[['']]);
+ assert.throws(()=>validatePageForPublication(activePage(state)),/táblázatnak legyen tartalma/i);
  execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{rows:[['First cell','Second cell']]}}});assert.deepEqual(activePage(state).nodes[id].props.rows,[['First cell','Second cell']]);
  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.rows,[['']]);
  });
