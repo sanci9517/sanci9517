@@ -609,8 +609,9 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   const tabsFor=target=>[...target.querySelectorAll('.creator-tabs [role="tab"]')].filter(tab=>!tabNode(tab)||tabNode(tab)===target);
   const writeTabUrlState=tab=>{
     if(editorCanvas||!view?.history?.pushState||!view.location)return;
-    const node=tabNode(tab),tabs=tab.closest('.creator-tabs')?.querySelectorAll('[role="tab"]');
-    const index=tabs?[...tabs].indexOf(tab):-1,targetId=node?.dataset?.pageNodeId;
+    const node=tabNode(tab),group=tab.closest('.creator-tabs');
+    const tabs=group?[...group.querySelectorAll('[role="tab"]')].filter(item=>item.closest('.creator-tabs')===group):[];
+    const index=tabs.indexOf(tab),targetId=node?.dataset?.pageNodeId;
     if(typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId)||index<0||index>=40)return;
     try{
       const url=new URL(view.location.href),entries=url.searchParams.getAll(tabQueryKey).map(parseTabEntry).filter(Boolean).filter(entry=>entry.targetId!==targetId);
@@ -619,7 +620,17 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       if(url.href!==view.location.href)view.history.pushState(view.history.state,'',url);
     }catch{/* URL state is an enhancement; a tab action still works without history support. */}
   };
-  const activate=(tab,{writeUrl=true}={})=>{const group=tab.closest('.creator-tabs');if(!group)return;for(const button of group.querySelectorAll('[role="tab"]')){const selected=button===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;const panel=group.querySelector('[id="'+button.getAttribute('aria-controls')+'"]');if(panel)panel.hidden=!selected}if(writeUrl)writeTabUrlState(tab)};
+  const activate=(tab,{writeUrl=true}={})=>{
+    const group=tab.closest('.creator-tabs');if(!group)return;
+    const buttons=[...group.querySelectorAll('[role="tab"]')].filter(item=>item.closest('.creator-tabs')===group);
+    if(!buttons.includes(tab))return;
+    const panels=[...group.querySelectorAll('[role="tabpanel"]')].filter(item=>item.closest('.creator-tabs')===group);
+    for(const button of buttons){
+      const selected=button===tab;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
+      const panel=panels.find(item=>item.id===button.getAttribute('aria-controls'));if(panel)panel.hidden=!selected;
+    }
+    if(writeUrl)writeTabUrlState(tab);
+  };
   const readTabUrlState=()=>{
     const entries=new Map();
     if(!view?.location)return entries;
