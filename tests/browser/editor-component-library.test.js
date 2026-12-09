@@ -279,12 +279,15 @@ test('persistent component library multi-entry management, search, import/export
  await layer(mergeHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Megőrzött helyi felülírás');
  await layer(mergePin);await palette();await choose(master);
  await ui.getByLabel('Komponens átnevezése',{exact:true}).fill('Mester új neve');await action('rename').click();await waitRevision(mergeBaseRevision+1);
- await action('compare').click();await instance.getByText(/Megőrzött helyi mezők: 1/).waitFor();assert.equal(await action('update').isEnabled(),true);
+ // The local text edit also sets the authored contentVersion marker, so the
+ // merge preview accurately reports both retained model fields.
+ await action('compare').click();await instance.getByText(/Megőrzött helyi mezők: 2/).waitFor();assert.equal(await action('update').isEnabled(),true);
  assert.equal(pageWrites.length,0);const mergeWrites=libraryWrites.length;
  await action('update').click();await action('confirm').click();await instance.getByText(new RegExp(`Rögzített ${mergeBaseRevision+1}\\. verzió`)).waitFor();
  assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(libraryWrites.length,mergeWrites);assert.equal(pageWrites.length,0);
  await editor.locator('#undo').click();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision}\\. verzió`));assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
  await editor.locator('#redo').click();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision+1}\\. verzió`));assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
+ const pinnedChildIdsBeforeStructuralUpdate=await node(mergePin).locator('.node').evaluateAll(elements=>elements.map(element=>element.dataset.nodeId));
  // Add a source layer in the real canvas and recapture that *same* master.
  // Historic source IDs are stable; the existing dirty pin keeps its local
  // heading ID/text and acquires exactly one new child in a single Undo step.
@@ -296,7 +299,11 @@ test('persistent component library multi-entry management, search, import/export
  await instance.getByText(/Mester szerkezeti változásai: 1 új, 0 törölt/).waitFor();assert.equal(await action('update').isEnabled(),true);
  const structuralWrites=libraryWrites.length;await action('update').click();await action('confirm').click();
  await instance.getByText(new RegExp(`Rögzített ${mergeBaseRevision+2}\\. verzió`)).waitFor();
- const mergedText=node(mergePin).locator('.node[data-content-type="text"]');await mergedText.waitFor();const newPinnedChild=await mergedText.getAttribute('data-node-id');
+ const pinnedChildIdsAfterStructuralUpdate=await node(mergePin).locator('.node').evaluateAll(elements=>elements.map(element=>element.dataset.nodeId));
+ const addedPinnedChildIds=pinnedChildIdsAfterStructuralUpdate.filter(id=>!pinnedChildIdsBeforeStructuralUpdate.includes(id));assert.equal(addedPinnedChildIds.length,1);
+ // This ordinary text node is intentionally not authored content and has no
+ // data-content-type attribute; assert its actual renderer type instead.
+ const newPinnedChild=addedPinnedChildIds[0];await node(newPinnedChild).waitFor();assert.equal(await node(newPinnedChild).locator('.node-head small').textContent(),'text');
  assert.notEqual(newPinnedChild,newMasterChild);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(libraryWrites.length,structuralWrites);assert.equal(pageWrites.length,0);
  await editor.locator('#undo').click();assert.equal(await node(newPinnedChild).count(),0);assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);
  await editor.locator('#redo').click();await node(newPinnedChild).waitFor();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(pageWrites.length,0);
@@ -309,13 +316,16 @@ test('persistent component library multi-entry management, search, import/export
  const conflictBox=ui.locator('#componentLibraryConflictChoices');await conflictBox.waitFor();
  assert.match(await conflictBox.innerText(),/Megőrzött helyi felülírás/);assert.match(await conflictBox.innerText(),/Mester új címe/);
  assert.equal(await action('update').isDisabled(),true);assert.equal(await action('resolve-conflicts').isDisabled(),true);
- const conflictChoice=conflictBox.getByLabel('Ütközés 1 feloldása',{exact:true});
- await conflictChoice.selectOption('local');await action('resolve-conflicts').click();assert.equal(await action('update').isEnabled(),true);
- await instance.getByText(/Kifejezett választások: 1 helyi és 0 mesterérték/).waitFor();
+ const conflictChoices=conflictBox.getByLabel(/^Ütközés \d+ feloldása$/);assert.equal(await conflictChoices.count(),2);
+ for(let index=0;index<await conflictChoices.count();index++)await conflictChoices.nth(index).selectOption('local');
+ await action('resolve-conflicts').click();assert.equal(await action('update').isEnabled(),true);
+ await instance.getByText(/Kifejezett választások: 2 helyi és 0 mesterérték/).waitFor();
  await action('update').click();await action('cancel').click();assert.match(await node(mergeHeading).innerText(),/Megőrzött helyi felülírás/);assert.equal(pageWrites.length,0);
- await action('compare').click();await conflictBox.waitFor();assert.equal(await conflictChoice.inputValue(),'','new comparison never reuses a previous decision');
- await conflictChoice.selectOption('master');await action('resolve-conflicts').click();
- await instance.getByText(/Kifejezett választások: 0 helyi és 1 mesterérték/).waitFor();assert.equal(await action('update').isEnabled(),true);
+ await action('compare').click();await conflictBox.waitFor();assert.equal(await conflictChoices.count(),2);
+ for(let index=0;index<await conflictChoices.count();index++)assert.equal(await conflictChoices.nth(index).inputValue(),'','new comparison never reuses a previous decision');
+ for(let index=0;index<await conflictChoices.count();index++)await conflictChoices.nth(index).selectOption('master');
+ await action('resolve-conflicts').click();
+ await instance.getByText(/Kifejezett választások: 0 helyi és 2 mesterérték/).waitFor();assert.equal(await action('update').isEnabled(),true);
  const conflictWrites=libraryWrites.length;await action('update').click();await action('confirm').click();
  await node(mergeHeading).filter({hasText:'Mester új címe'}).waitFor();assert.match(await instance.innerText(),new RegExp(`Rögzített ${mergeBaseRevision+3}\\. verzió`));
  assert.equal(await node(newPinnedChild).count(),1);assert.equal(libraryWrites.length,conflictWrites);assert.equal(pageWrites.length,0);

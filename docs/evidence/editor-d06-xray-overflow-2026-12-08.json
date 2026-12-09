@@ -69,7 +69,9 @@
       "canonical_plan_active_point_audit": "PASS — run 48159622237",
       "canonical_creator_platform_plan": "PASS — run 48159622243",
       "f0_baseline_checks": "PASS — run 48159622267",
-      "production_worker_source_smoke": "PASS — run 48159622332; Editor Core Test and Twitch Integration Check were still in progress when evidence was recorded"
+      "production_worker_source_smoke": "PASS — run 48159622332 completed SUCCESS.",
+      "editor_core": "FAIL — run 48159622204, browser layout regression step. Five assertions failed: tests/browser/editor-layout.test.js (200% zoom toolbar overlap); tests/browser/editor-inspector-richtext-controls.test.js (expected no dimension units, runtime returned supported units); tests/browser/editor-template-start.test.js (chooser retained recent filter); tests/browser/editor-structured-content.test.js (missing attribute was null vs empty string); and tests/browser/editor-component-library.test.js (stale retained-field count 1 vs actual 2).",
+      "other_workflows": "PASS — Canonical Plan Active Point Audit 48159622237; Canonical Creator Platform Plan 48159622243; F0 baseline checks 48159622267; Production Worker source smoke 48159622332; Twitch Integration Check 48159622349."
     },
     "worker_deployment_id": "306acedd-9a43-42d1-96ad-877908c92dba",
     "worker_version": "f733f2b9-3b56-4270-ba9e-557b1fc64b5e",
@@ -82,7 +84,27 @@
       "public/editor-v2/index.html": "62072d6e325573551562185ee1aab6a6ba623e9678a976700d934413394aa17f",
       "public/editor-v2/tests/structure-diagnostics.test.js": "c19c7fd24e74193601f139334429e78396bceb21b6b274b5adb63f87d1bf2b81"
     },
-    "status": "Runtime change deployed to 100% traffic and exact-SHA production smoke passed; Editor Core CI was still running at documentation follow-up."
+    "status": "Runtime change deployed to 100% traffic; exact-SHA production smoke passed. Editor Core CI completed FAILURE in its browser layout step with five assertions; the full workflow is not passing."
   },
-  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "ci_test_follow_up": {
+    "recorded_at": "2026-12-09",
+    "base_commit": "64474921d1563f291f9c08ff5e9c791628868af5",
+    "scope": "tests/browser/editor-component-library.test.js only; no runtime source changed",
+    "original_hosted_editor_core_run": 48159622204,
+    "original_hosted_result": "FAIL — Editor Core browser layout step, run 48159622204, had five failures recorded under release.ci.editor_core. The component-library failure was the stale expected retained-field count of 1 vs actual 2; the run remains failed.",
+    "follow_up": "The browser regression now expects the two real retained fields, identifies the inserted ordinary text child by the before/after Canvas node-ID set (ordinary text nodes do not carry authored data-content-type), and explicitly resolves both independently conflicting fields.",
+    "local_check": {
+      "command": "node --test --test-concurrency=1 tests/browser/editor-component-library.test.js",
+      "result": "PASS — 5/5 tests"
+    },
+    "remote_ci_for_follow_up": "NOT RUN — test/evidence-only changes use the repository [skip ci] convention; no rerun/dispatch was started.",
+    "worker_deployment": "NOT NEEDED — follow-up contains no runtime changes; the 209b240a runtime release remains unchanged.",
+    "unresolved_hosted_failures": [
+      "editor-layout.test.js: 200% effective zoom controls overlap mobile undo/redo toolbar hit areas; verify on current source before deciding whether runtime is defective.",
+      "editor-inspector-richtext-controls.test.js: test expected no dimension units while the Inspector exposed auto, px, %, vw, vh, rem, min-content, max-content and fit-content; verify whether the expected contract is stale.",
+      "editor-template-start.test.js: reopening chooser retained recent filter rather than resetting to all; not part of this component-library patch.",
+      "editor-structured-content.test.js: an absent attribute returned null while the test expected empty string; not part of this component-library patch."
+    ]
+  }
 }
