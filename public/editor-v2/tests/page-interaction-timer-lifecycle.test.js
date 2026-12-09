@@ -92,6 +92,7 @@ test('EDT-039 timer still applies while its authored trigger remains in the page
 
 function formActionFixture(action,{foreign=false}={}){
   const listeners=new Map(),details=[{open:true,hasAttribute:key=>key==='name'},{open:false,hasAttribute:key=>key==='name'}];
+  const secondDetails=[{open:false,hasAttribute:()=>false}],secondGroup={closest:()=>secondTarget,querySelectorAll:selector=>selector===':scope > details'?secondDetails:[]},secondTarget={dataset:{pageNodeId:'second'},querySelector:selector=>selector==='.creator-accordion'?secondGroup:null};
   const scrolls=[];
   const target={dataset:{pageNodeId:'result'},querySelector:selector=>selector==='.creator-accordion'?group:selector==='.creator-carousel[role="region"]'?track:null};
   const owner=foreign?{dataset:{pageNodeId:'other'}}:target;
@@ -99,9 +100,9 @@ function formActionFixture(action,{foreign=false}={}){
   const track={closest:()=>owner,dataset:{},offsetWidth:100,scrollLeft:0,getBoundingClientRect:()=>({left:0,right:100,width:100}),querySelectorAll:selector=>selector===':scope > figure'?[{getBoundingClientRect:()=>({left:0,right:100})},{getBoundingClientRect:()=>({left:100,right:200})}]:[],scrollTo:value=>scrolls.push(value)};
   const source={dataset:{pageNodeId:'source',contentType:'form',pageActionEvent:'submit',pageAction:action,pageActionTarget:'result',pageActionIndex:'1'}};
   const form={matches:selector=>selector==='.creator-public-form form[data-public-form-runtime="1"]',closest:selector=>selector==='.creator-public-form form[data-public-form-runtime="1"]'?form:selector==='[data-page-node-id][data-page-action]'?source:null,dispatchEvent:event=>listeners.get(event.type)?.({target:form})};
-  const root={dataset:{},ownerDocument:{},closest:()=>null,contains:value=>[form,source,target].includes(value),querySelectorAll:()=>[],querySelector:selector=>selector==='[data-page-node-id="result"]'?target:null,addEventListener:(type,fn)=>listeners.set(type,fn)};
+  const root={dataset:{},ownerDocument:{},closest:()=>null,contains:value=>[form,source,target,secondTarget].includes(value),querySelectorAll:()=>[],querySelector:selector=>selector==='[data-page-node-id="result"]'?target:selector==='[data-page-node-id="second"]'?secondTarget:null,addEventListener:(type,fn)=>listeners.set(type,fn)};
   initContentInteractions(root);
-  return {form,source,details,scrolls,synthetic:()=>form.dispatchEvent({type:'creator:form-submission-succeeded'})};
+  return {form,source,details,secondDetails,scrolls,synthetic:()=>form.dispatchEvent({type:'creator:form-submission-succeeded'})};
 }
 
 test('EDT-039 accepted Form result reveals a direct authored disclosure once; forged success and unsafe action are inert',()=>{
@@ -117,4 +118,20 @@ test('EDT-039 accepted Form result selects a direct authored carousel slide with
   emitAcceptedPublicFormSubmission(f.form);assert.deepEqual(f.scrolls,[{left:100,behavior:'smooth'}]);
   f.synthetic();assert.equal(f.scrolls.length,1);
   const foreign=formActionFixture('select-carousel-slide',{foreign:true});emitAcceptedPublicFormSubmission(foreign.form);assert.deepEqual(foreign.scrolls,[]);
+});
+
+test('accepted form sequences run ordered safe results once and reject forged payloads before any step',()=>{
+ const f=formActionFixture('sequence');
+ delete f.source.dataset.pageActionTarget;delete f.source.dataset.pageActionIndex;
+ const records=[{schemaVersion:1,event:'submit',action:'open-disclosure',targetId:'result',itemIndex:1},{schemaVersion:1,event:'submit',action:'open-disclosure',targetId:'second',itemIndex:0}];
+ f.source.dataset.pageActionSequence=JSON.stringify(records);
+ f.synthetic();assert.deepEqual(f.details.map(x=>x.open),[true,false]);assert.equal(f.secondDetails[0].open,false);
+ assert.equal(emitAcceptedPublicFormSubmission(f.form),true);
+ assert.deepEqual(f.details.map(x=>x.open),[false,true]);assert.equal(f.secondDetails[0].open,true);
+ f.details[1].open=false;f.secondDetails[0].open=false;f.synthetic();
+ assert.equal(f.details[1].open,false);assert.equal(f.secondDetails[0].open,false);
+ for(const bad of [{...records[1],action:'toggle-disclosure'},{...records[1],targetId:'missing'},{...records[1],event:'click'}]){
+  f.source.dataset.pageActionSequence=JSON.stringify([records[0],bad]);emitAcceptedPublicFormSubmission(f.form);
+  assert.equal(f.details[1].open,false);assert.equal(f.secondDetails[0].open,false);
+ }
 });
