@@ -2292,14 +2292,29 @@ function renderMultiInspector(nodes){
  const layerActions=document.createElement('div');layerActions.className='layer-authoring-actions';layerActions.setAttribute('role','group');layerActions.setAttribute('aria-label','Kijelölt rétegek közös műveletei');
  for(const [kind,label] of layerBulkActions){const button=document.createElement('button'),plan=planBulkLayerChange(page(),state.selection,kind,device);button.type='button';button.textContent=label;button.disabled=!plan.actions.length;button.title=plan.reason||'Egyetlen visszavonható módosítás';button.onclick=()=>changeBulkLayers(kind);layerActions.append(button)}
  panel.append(layerActions);
+ const pasteAppearance=document.createElement('button');pasteAppearance.type='button';pasteAppearance.className='style-paste-button';pasteAppearance.textContent='Másolt stílus alkalmazása a kijelölésre';
+ pasteAppearance.dataset.inspectorCommand='style.snapshot.apply';pasteAppearance.setAttribute('aria-label',pasteAppearance.textContent);
+ const appearanceTargets=()=>nodes.filter(node=>!(page()?.id===copiedStyleSnapshot?.sourcePageId&&node.id===copiedStyleSnapshot?.sourceNodeId));
+ pasteAppearance.disabled=locked||!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId||!appearanceTargets().length;
+ pasteAppearance.title='A másolt megjelenés minden kijelölt cél elemre, minden eszköznézetben alkalmazható. A tartalom és geometria megmarad; egyetlen Visszavonás elegendő.';
+ pasteAppearance.onclick=()=>{
+  if(pasteAppearance.disabled||!prepareSelectionChange()||!copiedStyleSnapshot||editorSiteScope()!==copiedStyleSnapshot.siteId)return;
+  const targets=appearanceTargets();
+  if(!targets.length)return;
+  try{
+   executeBatch(state,targets.map(node=>({type:'style.snapshot.apply',payload:{nodeId:node.id,snapshot:copiedStyleSnapshot}})),{label:'Másolt megjelenés alkalmazása a kijelölésre',atomic:true});
+   queueLocalCrashSnapshot();render();setStatus(`${targets.length} elem megjelenése módosult — mentés szükséges.`);
+  }catch(error){showError(error)}
+ };
+ panel.append(pasteAppearance);
  const apply=patch=>{if(locked)return;try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
-  render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
+  queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.')}};
  const make=(label,key,kind,defaultValue,unit='')=>{
   const row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const text=document.createElement('span');text.textContent=label;row.append(text);
-  const values=nodes.map(node=>resolveResponsiveValue(node.responsive,key,device)?.value);
+  const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]);
   const same=values.every(value=>value===values[0]);
   const mixed=!same;
   row.title=mixed?'Eltérő értékek a kijelölt elemek között':'';
@@ -2320,6 +2335,10 @@ function renderMultiInspector(nodes){
    row.append(validation);
   }
   row.append(input);if(unit){const u=document.createElement('small');u.textContent=unit;row.append(u)}
+  const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
+  reset.title='Csak az aktuális eszköznézet saját értékét törli mindegyik kijelölt elemnél.';
+  reset.disabled=locked||!nodes.some(node=>Object.hasOwn(node.responsive?.[device]??{},key));
+  reset.onclick=event=>{event.preventDefault();if(!reset.disabled)apply({[key]:undefined})};row.append(reset);
   panel.append(row);
  };
  make('Háttérszín','backgroundColor','color','#334155');
