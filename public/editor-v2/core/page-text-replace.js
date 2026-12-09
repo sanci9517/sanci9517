@@ -10,7 +10,7 @@ import {isStructuredType,normalizeElementContent as normalizeStructuredContent} 
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({
   searchLength:256,replacementLength:2000,matchCount:5000,actionCount:1000,
-  plainTextLength:20000,richTextLength:120000,pageBytes:180000,previewLength:160
+  plainTextLength:20000,richTextLength:120000,layerNameLength:500,pageBytes:180000,previewLength:160
 });
 const PLAIN_TYPES=new Set(['heading','text','button','link']);
 // Explicit static content paths only. Never infer searchable data from arbitrary
@@ -53,11 +53,21 @@ function sample(value,index){
   return (start?'…':'')+value.slice(start,end)+(end<value.length?'…':'');
 }
 
-function findLiteral(value,matcher,replacement,maxLength,budget){
+const WORD_CHARACTER=/[\p{L}\p{N}\p{M}\p{Pc}]/u;
+const lastCharacter=value=>Array.from(value.slice(-2)).at(-1)||'';
+const firstCharacter=value=>{const code=value.codePointAt(0);return code===undefined?'':String.fromCodePoint(code)};
+function findLiteral(value,matcher,replacement,maxLength,budget,{previous='',following=''}={}){
   matcher.lastIndex=0;
-  let match,count=0,changes=0,projected=value.length,last=0;
+  let match,count=0,changes=0,projected=value.length,last=0,firstIndex=-1;
   const spans=[];
   while((match=matcher.exec(value))){
+    if(budget.wholeWord){
+      const end=match.index+match[0].length;
+      const before=match.index?lastCharacter(value.slice(Math.max(0,match.index-2),match.index)):lastCharacter(previous);
+      const after=end<value.length?firstCharacter(value.slice(end,end+2)):firstCharacter(following);
+      if(WORD_CHARACTER.test(before)||WORD_CHARACTER.test(after))continue;
+    }
+    if(firstIndex<0)firstIndex=match.index;
     if(++budget.count>TEXT_REPLACE_LIMITS.matchCount)throw new Error('Túl sok találat; szűkítsd a keresést (legfeljebb 5000 találat).');
     count++;
     if(match[0]!==replacement){
@@ -69,7 +79,7 @@ function findLiteral(value,matcher,replacement,maxLength,budget){
   if(!count)return {count:0,changes:0,value};
   // Do not allocate a huge result and truncate authored content. A match can
   // be reported as invalid without producing an executable command.
-  const index=spans[0]?.[0]??value.search(matcher);
+  const index=spans[0]?.[0]??firstIndex;
   const before=sample(value,index);
   if(projected>maxLength)return {count,changes,invalid:true,before,after:before};
   if(!changes)return {count,changes,value,before,after:before};
@@ -120,9 +130,15 @@ function richPlan(node,matcher,replacement,budget){
   let count=0,changes=0,projected=0,first=null,invalid=false;
   const patches=[];
   for(const inlines of arrays){
-    for(const run of inlines){
-      if(run?.type!=='text'||typeof run.text!=='string')continue;
-      const found=findLiteral(run.text,matcher,replacement,TEXT_REPLACE_LIMITS.richTextLength,budget);
+    // Neighboring runs form one visual word even when marks or links differ.
+    // Matching still never replaces across run, list item or table cell boundaries.
+    let previous='',following='';const rightContext=new Array(inlines.length);
+    for(let i=inlines.length-1;i>=0;i--){rightContext[i]=following;const run=inlines[i];if(run?.type!=='text'||typeof run.text!=='string')following='';else if(run.text)following=firstCharacter(run.text)}
+    for(let i=0;i<inlines.length;i++){
+      const run=inlines[i];
+      if(run?.type!=='text'||typeof run.text!=='string'){previous='';continue}
+      const found=findLiteral(run.text,matcher,replacement,TEXT_REPLACE_LIMITS.richTextLength,budget,{previous,following:rightContext[i]});
+      if(run.text)previous=lastCharacter(run.text);
       projected+=(found.value??run.text).length;
       count+=found.count;changes+=found.changes;
       if(found.count&&(!first||found.changes&&!first.changes))first=found;
@@ -142,6 +158,7 @@ function richPlan(node,matcher,replacement,budget){
     if(!sameModelValue(source,normalized))throw new Error('Non-canonical source');
     let index=0;
     for(const inlines of inlineCollections(normalized))for(const run of inlines){
+      if(run?.type!=='text'||typeof run.text!=='string')continue;
       const value=patches[index++];
       if(value!==null)run.text=value;
     }
@@ -238,17 +255,29 @@ function structuredPlan(node,matcher,replacement,budget){
   }catch{return {...summary,invalid:true,reason:'A strukturált tartalom előbb egyedi helyreállítást igényel.'};}
 }
 
+function layerNamePlan(node,matcher,replacement,budget){
+  if(typeof node.name!=='string')return null;
+  const found=findLiteral(node.name,matcher,replacement,TEXT_REPLACE_LIMITS.layerNameLength,budget);
+  if(!found.count)return null;
+  if(found.invalid)return {...found,reason:'A rétegnév legfeljebb 500 karakter lehet.'};
+  if(!found.changes)return found;
+  if(!found.value.trim()||found.value!==found.value.trim()||/[\u0000-\u001f\u007f]/.test(found.value))return {...found,invalid:true,reason:'A rétegnév nem lehet üres, vezérlőkarakteres, illetve nem kezdődhet vagy végződhet szóközzel.'};
+  return {...found,nodePatch:{name:found.value},action:{type:'element.update',payload:{nodeId:node.id,patch:{name:found.value}}}};
+}
+
 /**
  * @param {object} page Current canonical Page Model.
- * @param {{search:string,replacement?:string,caseSensitive?:boolean,selectionIds?:string[]|null}} options
+ * @param {{search:string,replacement?:string,caseSensitive?:boolean,wholeWord?:boolean,target?:'content'|'names',selectionIds?:string[]|null}} options
  * selectionIds null searches the current page; otherwise searches the selected
- * roots and descendants exactly once. Only content fields of supported static
- * nodes are visited; no node name, href, metadata, data source, or embed edits.
+ * roots and descendants exactly once. Content mode only visits supported static
+ * fields; names mode only edits non-root layer names. Neither mode edits hrefs,
+ * metadata, data sources or embeds.
  */
-export function planPageTextReplace(page,{search,replacement='',caseSensitive=false,selectionIds=null}={}){
+export function planPageTextReplace(page,{search,replacement='',caseSensitive=false,wholeWord=false,target='content',selectionIds=null}={}){
   if(typeof search!=='string'||!search.length||search.length>TEXT_REPLACE_LIMITS.searchLength)throw new Error('A keresett szöveg 1–256 karakter legyen.');
   if(typeof replacement!=='string'||replacement.length>TEXT_REPLACE_LIMITS.replacementLength)throw new Error('A csere szövege legfeljebb 2000 karakter lehet.');
-  if(typeof caseSensitive!=='boolean')throw new Error('Érvénytelen kis- és nagybetű beállítás.');
+  if(typeof caseSensitive!=='boolean'||typeof wholeWord!=='boolean')throw new Error('Érvénytelen keresési beállítás.');
+  if(!['content','names'].includes(target))throw new Error('Érvénytelen keresési cél.');
   if(!record(page)||typeof page.id!=='string'||!page.id||!record(page.nodes)||validateHierarchy(page).length||Object.entries(page.nodes).some(([id,node])=>node.id!==id))throw new Error('A lap szerkezete nem érvényes; a keresés nem indítható.');
   // The actual server enforces the 180k UTF-8 envelope on Save/Publish. The
   // read-only planner additionally rejects extremely large unpersisted input.
@@ -256,7 +285,7 @@ export function planPageTextReplace(page,{search,replacement='',caseSensitive=fa
   if(selectionIds!==null&&(!Array.isArray(selectionIds)||selectionIds.length>TEXT_REPLACE_LIMITS.actionCount||selectionIds.some(id=>!getNode(page,id))))throw new Error('A kijelölt réteg már nem elérhető.');
   const selection=selectionIds===null?null:new Set(selectionIds);
   const matcher=new RegExp(escaped(search),caseSensitive?'gu':'giu');
-  const budget={count:0},results=[],actions=[],nextNodes={...page.nodes};
+  const budget={count:0,wholeWord},results=[],actions=[],nextNodes={...page.nodes};
   let changeCount=0,blockedCount=0,blockedNodeCount=0,unchangedCount=0;
   const stack=[{id:page.rootId,selected:selection===null,locked:false}];
   while(stack.length){
@@ -265,17 +294,17 @@ export function planPageTextReplace(page,{search,replacement='',caseSensitive=fa
     const locked=item.locked||Boolean(node.locked);
     for(let i=node.children.length-1;i>=0;i--)stack.push({id:node.children[i],selected,locked});
     if(!selected)continue;
-    const found=node.type==='richtext'?richPlan(node,matcher,replacement,budget):PLAIN_TYPES.has(node.type)?plainPlan(node,matcher,replacement,budget):structuredPlan(node,matcher,replacement,budget);
+    const found=target==='names'?(node.id===page.rootId?null:layerNamePlan(node,matcher,replacement,budget)):node.type==='richtext'?richPlan(node,matcher,replacement,budget):PLAIN_TYPES.has(node.type)?plainPlan(node,matcher,replacement,budget):structuredPlan(node,matcher,replacement,budget);
     if(!found)continue;
     let status='ready',reason='';
     if(!found.changes){status='unchanged';reason='A szöveg változatlan marad.';unchangedCount+=found.count;}
     else if(locked){status='locked';reason='Zárolt elem vagy zárolt szülő.';}
-    else if(node.dataBindings&&Object.keys(node.dataBindings).length){status='invalid';reason='Adatforráshoz kötött elem; a szövege egyenként szerkeszthető.';}
+    else if(target==='content'&&node.dataBindings&&Object.keys(node.dataBindings).length){status='invalid';reason='Adatforráshoz kötött elem; a szövege egyenként szerkeszthető.';}
     else if(found.invalid||!found.action){status='invalid';reason=found.reason||'A tartalom nem módosítható.';}
     if(status==='ready'){
       actions.push(found.action);
       changeCount+=found.changes;unchangedCount+=found.count-found.changes;
-      nextNodes[node.id]={...node,props:found.props};
+      nextNodes[node.id]={...node,...(found.nodePatch??{props:found.props})};
     }else if(status!=='unchanged'){
       blockedCount+=found.count;blockedNodeCount++;
     }

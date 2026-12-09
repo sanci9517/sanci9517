@@ -576,7 +576,7 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Search and command operations are site-scoped and permission-aware.
 
 **2026-12-05 — Tömeges szerkesztés és Design Check bővítése (38.19; OPEN).** Helyi literális content Find/Replace, atomi layer set és batch motion részforrás készült; marad a site-wide (nem automatikus) scope, szó/regex csak biztonságos korláttal, rich-text/név/translated content, előnézeti találatlista és excluded lock/unsupported, usage/dependency search, változás előtti revision ellenőrzés és differenciált Undo. Design Check oldalak közti audit (broken internal links, duplicate slug/anchor, alt/heading, responsive overflow, unsupported binding, accessibility/performance) külön warning/blocker és bizonytalan eredmény, cross-site scope, és célzott elemlink; a javítás explicit preview/approval. Tömeges publikáció vagy resource delete csak canonical permission + dependency + rollback/hatáslista, nem az Editor egyszerű stílusparancsa.
-**Új ellenőrzött részforrás:** [modell audit](../evidence/editor-design-audit-2026-12-05.md); az automatikus javítás, DOM- és site-wide audit OPEN.
+**Új ellenőrzött részforrás:** [modell audit](../evidence/editor-design-audit-2026-12-05.md); az automatikus javítás, DOM- és site-wide audit OPEN. **2026-12-09:** [Unicode teljes szavas keresés és külön rétegnév mód](../evidence/editor-text-replace-word-names-2026-12-09.md) részforrás; a site-wide/regex/fordított tartalom és teljes acceptance nyitott.
 
 ### 38.20 — Extensibility, custom code and future AI
 

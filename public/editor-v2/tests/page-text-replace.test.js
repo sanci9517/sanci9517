@@ -232,3 +232,61 @@ test('oversized structured fields, locked descendants, data bindings, legacy rep
   for(const id of [locked,oversized,dynamic,legacy,provider,code])assert.deepEqual(activePage(state).nodes[id],initial.pages[initial.activePageId].nodes[id]);
   assert.equal(activePage(state).nodes[good].props.items[0].src,'https://example.com/x');
 });
+
+test('whole words match Unicode boundaries without touching inflections, identifiers or literal punctuation',()=>{
+  const state=createEditorState();
+  const id=add(state,'text',{text:'Márka, márka! (Márka) Márkás előMárka Márka2 _Márka Márka\u0301 😀Márka'});
+  const before=structuredClone(state.document);
+  const result=plan(state,{search:'Márka',replacement:'Új',wholeWord:true});
+  assert.equal(result.matchCount,4);
+  apply(state,result);
+  assert.equal(activePage(state).nodes[id].props.text,'Új, Új! (Új) Márkás előMárka Márka2 _Márka Márka\u0301 😀Új');
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+  assert.equal(plan(state,{search:'Márka',replacement:'Új',wholeWord:true,caseSensitive:true}).matchCount,3);
+  assert.equal(plan(state,{search:'(Márka)',replacement:'Új',wholeWord:true}).matchCount,1);
+  assert.throws(()=>plan(state,{search:'a',wholeWord:'true'}));
+  assert.throws(()=>plan(state,{search:'a',target:'metadata'}));
+});
+
+test('whole-word Rich Text matching observes adjacent styled runs without replacing across them',()=>{
+  const state=createEditorState();
+  const source=rich([paragraph(run('elő'),run('Márka',{marks:['bold']}),run('s '),run('Márka',{marks:['italic']}),run(' '),run('Márka'),run('2')),paragraph(run('Márka'))]);
+  const id=add(state,'richtext',{richText:source});
+  const result=plan(state,{search:'Márka',replacement:'Új',wholeWord:true});
+  assert.equal(result.matchCount,2);
+  apply(state,result);
+  const blocks=activePage(state).nodes[id].props.richText.blocks;
+  assert.equal(blocks[0].children[1].text,'Márka');
+  assert.equal(blocks[0].children[3].text,'Új');assert.deepEqual(blocks[0].children[3].marks,['italic']);
+  assert.equal(blocks[0].children[5].text,'Márka');assert.equal(blocks[1].children[0].text,'Új');
+  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.richText,source);
+});
+
+test('name-only mode is scoped, protects locked and root layers, and has atomic undo',()=>{
+  const state=createEditorState();
+  const parent=add(state,'section',{},undefined,'Márka');
+  const id=add(state,'text',{text:'Márka'},parent,'Márka cím');
+  const locked=add(state,'text',{text:'Márka'},undefined,'Márka zárolt');
+  const other=add(state,'text',{text:'Márka'},undefined,'Márka2');
+  execute(state,{type:'element.lock.set',payload:{nodeId:locked,locked:true}});
+  execute(state,{type:'element.update',payload:{nodeId:id,patch:{dataBindings:{text:{source:'widget'}}}}});
+  execute(state,{type:'element.update',payload:{nodeId:activePage(state).rootId,patch:{name:'Márka gyökér'}}});
+  markSaved(state);
+  const before=structuredClone(state.document),history=state.history.past.length;
+  const result=plan(state,{search:'Márka',replacement:'Új',wholeWord:true,target:'names'});
+  assert.equal(result.matchCount,3);assert.equal(result.blockedCount,1);
+  assert.deepEqual(result.actions.map(a=>a.payload.nodeId),[parent,id]);
+  assert.deepEqual(state.document,before);
+  apply(state,result);
+  const page=activePage(state);
+  assert.equal(page.nodes[parent].name,'Új');assert.equal(page.nodes[id].name,'Új cím');
+  assert.equal(page.nodes[id].props.text,'Márka');assert.equal(page.nodes[id].dataBindings.text.source,'widget');
+  assert.equal(page.nodes[locked].name,'Márka zárolt');assert.equal(page.nodes[other].name,'Márka2');
+  assert.equal(page.nodes[page.rootId].name,'Márka gyökér');
+  assert.equal(state.history.past.length,history+1);
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);assert.equal(state.persistence.dirty,false);
+  const selected=plan(state,{search:'Márka',replacement:'Új',target:'names',selectionIds:[id]});
+  assert.deepEqual(selected.actions.map(a=>a.payload.nodeId),[id]);
+  const invalid=plan(state,{search:'Márka',replacement:'',wholeWord:true,target:'names'});
+  assert.equal(invalid.actions.length,0);assert.equal(invalid.blockedCount,3);
+});

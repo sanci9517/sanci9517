@@ -6,7 +6,7 @@ import {hasContentProfile} from './core/content-profiles.js?v=20261208-editor-d-
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261208-editor-d-function-v3';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261208-editor-d-function-v3';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261208-editor-d-function-v3';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261208-editor-d-function-v3';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261209-editor-text-replace-word-names-v1';
 import {renderMediaReferenceReplacement} from './ui/media-reference-replacement.js?v=20261208-editor-d-function-v3';
 import {resolveMediaReferenceNavigation} from './core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 import {focusMediaReferenceInspectorField} from './ui/media-reference-navigation.js?v=20261208-editor-d-function-v3';
@@ -3780,8 +3780,11 @@ function mountTextReplace(){
   const replacement=field('pageTextReplacement','Csere erre (üresen törli a találatot)',TEXT_REPLACE_LIMITS.replacementLength);
   const scopeLabel=document.createElement('label');scopeLabel.textContent='Hatókör';const scope=document.createElement('select');scope.id='pageTextScope';
   for(const [value,label] of [['page','Aktuális oldal'],['selection','Kijelölt rétegek és gyermekeik']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;scope.append(opt)}scopeLabel.append(scope);form.append(scopeLabel);
+  const targetLabel=document.createElement('label');targetLabel.textContent='Keresés helye';const target=document.createElement('select');target.id='pageTextTarget';
+  for(const [value,label] of [['content','Elemek szöveges tartalma'],['names','Rétegek neve (csak a szerkesztőben)']]){const opt=document.createElement('option');opt.value=value;opt.textContent=label;target.append(opt)}targetLabel.append(target);form.append(targetLabel);
   const caseLabel=document.createElement('label');caseLabel.className='page-text-case';const caseInput=document.createElement('input');caseInput.type='checkbox';caseInput.id='pageTextCase';caseLabel.append(caseInput,document.createTextNode('Kis- és nagybetűk megkülönböztetése'));form.append(caseLabel);
-  const note=document.createElement('small');note.textContent='Cím, szöveg, gomb, link, Rich Text, lista, táblázat, fül, harmonika, galéria és más támogatott statikus szövegmezők. Rich Texten belül csak egyformán formázott szövegrészben keres. Nem módosít linkcélokat, rétegneveket, médiaforrásokat, kódot vagy dinamikus adatokat. Előnézet szükséges.';form.append(note);
+  const wordLabel=document.createElement('label');wordLabel.className='page-text-case';const wordInput=document.createElement('input');wordInput.type='checkbox';wordInput.id='pageTextWholeWord';wordLabel.append(wordInput,document.createTextNode('Csak teljes szavak'));form.append(wordLabel);
+  const note=document.createElement('small');note.textContent='Tartalom módban a támogatott statikus szövegmezőket keresi, rétegnév módban csak a nem gyökér rétegek nevét. A teljes szavas keresés a magyar ékezeteket, számokat és aláhúzást is figyelembe veszi. Rich Textben nem cserél több formázott szövegrészen át. Linkcél, médiaforrás, kód és dinamikus adat nem módosul. Előnézet szükséges.';form.append(note);
   const actions=document.createElement('div');actions.className='layer-authoring-actions';
   const preview=document.createElement('button');preview.type='submit';preview.textContent='Csere előnézete';
   const apply=document.createElement('button');apply.type='button';apply.id='pageTextApply';apply.textContent='Jóváhagyott cserék alkalmazása';apply.disabled=true;
@@ -3789,8 +3792,8 @@ function mountTextReplace(){
   const status=document.createElement('p');status.id='pageTextReplaceStatus';status.className='element-palette-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
   const results=document.createElement('ol');results.id='pageTextReplaceResults';results.className='page-text-results';form.append(status,results);
   function invalidate(){textReplacePreview=null;apply.disabled=true;results.replaceChildren();status.textContent='Készíts új előnézetet a cseréhez.'}
-  function plan(){return planPageTextReplace(page(),{search:search.value,replacement:replacement.value,caseSensitive:caseInput.checked,selectionIds:scope.value==='selection'?[...state.selection.ids]:null})}
-  function signature(value){return JSON.stringify([page()?.id,search.value,replacement.value,caseInput.checked,scope.value,scope.value==='selection'?state.selection.ids:[],value.actions,value.results])}
+  function plan(){return planPageTextReplace(page(),{search:search.value,replacement:replacement.value,caseSensitive:caseInput.checked,wholeWord:wordInput.checked,target:target.value,selectionIds:scope.value==='selection'?[...state.selection.ids]:null})}
+  function signature(value){return JSON.stringify([page()?.id,search.value,replacement.value,caseInput.checked,wordInput.checked,target.value,scope.value,scope.value==='selection'?state.selection.ids:[],value.actions,value.results])}
   function showPlan(value,changed=false){
     results.replaceChildren();
     for(const result of value.results.slice(0,40)){
@@ -3826,7 +3829,8 @@ function syncTextReplacePage(current){
   textReplacePageId=current.id;textReplacePreview=null;
   for(const id of ['pageTextSearch','pageTextReplacement']){const field=$('#'+id);if(field)field.value=''}
   const scope=$('#pageTextScope');if(scope)scope.value='page';
-  const check=$('#pageTextCase');if(check)check.checked=false;
+  const target=$('#pageTextTarget');if(target)target.value='content';
+  for(const id of ['pageTextCase','pageTextWholeWord']){const check=$('#'+id);if(check)check.checked=false;}
   const apply=$('#pageTextApply');if(apply)apply.disabled=true;
   $('#pageTextReplaceResults')?.replaceChildren();const status=$('#pageTextReplaceStatus');if(status)status.textContent='';
 }

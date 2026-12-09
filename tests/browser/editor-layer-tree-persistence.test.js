@@ -389,3 +389,25 @@ test('structured table text replacement displays field previews, one undo and ex
   assert.deepEqual(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[fixture.first.table.id].props.rows,[['Új márka','Más'],['Adat','Új márka']]);
   assert.deepEqual(errors,[]);
 });
+
+test('text replacement whole-word and layer-name options are explicit, undoable and draft only',async t=>{
+  const fixture=startServer({deep:2});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const id=fixture.first.leaf.id,row=page.locator(`.layer-row[data-node-id="${id}"]`),content=page.locator(`.page-canvas .node[data-node-id="${id}"]`);
+  const replace=page.locator('#pageTextReplace'),status=page.locator('#pageTextReplaceStatus'),apply=page.locator('#pageTextApply');
+  await replace.locator('summary').click();await row.click();await page.locator('#pageTextScope').selectOption('selection');
+  await page.locator('#pageTextSearch').fill('szöveg');await page.locator('#pageTextReplacement').fill('felirat');
+  await page.locator('#pageTextTarget').selectOption('names');await page.locator('#pageTextWholeWord').check();
+  await replace.getByRole('button',{name:'Csere előnézete'}).click();assert.match(await status.textContent(),/1 találat/);
+  assert.equal(await apply.isEnabled(),true);
+  await page.locator('#pageTextWholeWord').uncheck();assert.equal(await apply.isDisabled(),true);
+  await page.locator('#pageTextWholeWord').check();await replace.getByRole('button',{name:'Csere előnézete'}).click();
+  await apply.click();assert.match(await row.textContent(),/felirat/);assert.match(await content.textContent(),/Tartalom/);
+  await page.locator('#undo').click();assert.match(await row.textContent(),/szöveg/);
+  await page.locator('#redo').click();assert.match(await row.textContent(),/felirat/);
+  assert.equal(fixture.saveWrites.length,0);await page.locator('#save').click();await until(()=>fixture.saveWrites.length===1,'explicit save missing');
+  assert.match(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[id].name,/felirat/);
+  assert.equal(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[id].props.text,'Tartalom');
+  assert.equal(Boolean(fixture.saveWrites[0].publish),false);assert.deepEqual(errors,[]);
+});
