@@ -15,13 +15,13 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261209-flex-grid-insertion-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261209-editor-qa-round2-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';
 import {resolveMotionKeyframes,playMotionKeyframes,seekMotionKeyframeAnimation} from './core/motion-keyframes.js?v=20261208-editor-d-function-v3';
 import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubControl} from './ui/motion-keyframes.js?v=20261208-editor-d-function-v3';
-import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-function-v3';
+import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261209-editor-qa-round2-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {measureStructureOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry} from './core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1';
@@ -3542,6 +3542,7 @@ function renderInspector(){
         });
         inspector.append(section);
       }else if(textTypes.has(node.type))inspector.append(renderPlainTextEditor(node));
+      let refreshPageInteractionControls=()=>{};
       if(hasContentProfile(node,'code-v1'))inspector.append(renderCodeSnippetInspector(node,(model,{render:fullRender=true,typingGroup}={})=>{
         const saved=command('element.update',{nodeId:node.id,patch:{props:{...(node.props||{}),codeSnippet:model}}},{render:fullRender,typingGroup});
         if(saved&&!fullRender){renderCanvas();setStatus(persistenceStatus());syncPublishControls();}
@@ -3552,7 +3553,7 @@ function renderInspector(){
         exclude:textTypes.has(node.type)?['text']:[],
         resolveExternalField:key=>key==='text'?inspector.querySelector(`.plain-text-editor[data-text-node-id="${CSS.escape(node.id)}"]`):null,
         pages,pageNodes:page()?.nodes,pending:flush=>{flushRichTextDraft=flush},
-        apply:(patch,{typingGroup,render:fullRender=false}={})=>{const property=Object.hasOwn(patch,'href')?getProperty('content.href'):null;const saved=command(property?.command||'content.properties.set',{nodeId:node.id,patch},{render:fullRender,typingGroup});if(saved&&!fullRender){renderCanvas();setStatus(persistenceStatus());syncPublishControls()}return saved}
+        apply:(patch,{typingGroup,render:fullRender=false}={})=>{const property=Object.hasOwn(patch,'href')?getProperty('content.href'):null;const saved=command(property?.command||'content.properties.set',{nodeId:node.id,patch},{render:fullRender,typingGroup});if(saved&&!fullRender){renderCanvas();setStatus(persistenceStatus());syncPublishControls();if(node.type==='button'&&Object.hasOwn(patch,'href'))refreshPageInteractionControls()}return saved}
       }));
       else if(STRUCTURAL_TYPES.includes(node.type))inspector.append(Object.assign(document.createElement('p'),{className:'content-field-help',textContent:'Ez a tároló a gyermekeit jeleníti meg. Tartalomhoz adj hozzá szöveget, képet vagy más elemet.'}));
       else if(!textTypes.has(node.type))inspector.append(Object.assign(document.createElement('p'),{className:'content-field-help',textContent:'Ehhez az elemhez a közös szolgáltatás és a részletes szerkesztő még hiányzik. A meglévő adatok megmaradnak.'}));
@@ -3567,8 +3568,20 @@ function renderInspector(){
           }
           return command('element.update',{nodeId:ownerNodeId,patch:{interactions}});
         };
+        const hasHref=target=>Boolean(typeof target?.props?.href==='string'&&target.props.href.trim());
+        let linkMode=hasHref(node);
         controls=renderPageInteractionControls(node,page(),apply,effectivelyLocked);
         inspector.append(controls);
+        // Keep the actively edited URL input (including caret/IME) mounted.
+        // Only rebuild its sibling action picker when link mode changes.
+        refreshPageInteractionControls=()=>{
+          const current=page(),target=current?.nodes?.[ownerNodeId];
+          if(!controls?.isConnected||state!==owner||current?.id!==ownerPage||editorSiteScope()!==ownerSite||
+             state.selection.primaryId!==ownerNodeId||!target||hasHref(target)===linkMode)return;
+          linkMode=hasHref(target);
+          const next=renderPageInteractionControls(target,current,apply,isNodeEffectivelyLocked(current,target));
+          controls.replaceWith(next);controls=next;
+        };
       }
     }
   }else{
