@@ -9,7 +9,7 @@ import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } f
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261208-editor-d-function-v3';
-import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, CAROUSEL_NAVIGATION_ACTIONS, TAB_NAVIGATION_ACTIONS, DISCLOSURE_GROUP_ACTIONS, applyDisclosureGroupAction, readClickSequence, createPageSequenceRunner, relativeTabIndex, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261208-editor-d-function-v3';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus, ORDERED_LIST_MARKERS, UNORDERED_LIST_MARKERS, normalizeListStart, listPresentation, DISCLOSURE_INITIAL_MODES, initialDisclosureIndexes, initialTabIndex } from './element-content.js?v=20261208-editor-d-function-v3';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import { CAROUSEL_ROTATION_SECONDS, createCarouselRotationController } from './carousel-rotation.js?v=20261208-editor-d-function-v3';
@@ -423,6 +423,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 }
 
 const refreshPageActions=new WeakMap();
+const stopPageSequences=new WeakMap();
 const refreshCarouselRotation=new WeakMap();
 const nativePointerPresses=new WeakMap();
 function nativePointerPressRegistry(document){
@@ -540,12 +541,41 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   // can insert new search, menu or modal widgets into an already wired canvas.
   activateNavigationContent(root);
   activateModalContent(root);
-  if(root.dataset.contentInteractions==='1'){refreshCarouselRotation.get(root)?.();if(refresh||reconcile)refreshPageActions.get(root)?.(reconcile);return}
+  if(root.dataset.contentInteractions==='1'){refreshCarouselRotation.get(root)?.();if(refresh||reconcile){stopPageSequences.get(root)?.();refreshPageActions.get(root)?.(reconcile)}return}
   root.dataset.contentInteractions='1';
   const view=root.ownerDocument?.defaultView,tabQueryKey='creator-tab',maxTabQueryEntries=40;
   const editorCanvas=Boolean(root.closest?.('.node-content'));
   const pointerPresses=nativePointerPressRegistry(root.ownerDocument);
   const pendingTimers=new Map();
+  const sequenceRunner=createPageSequenceRunner({
+    schedule:(callback,delay)=>view.setTimeout(callback,delay),cancel:timer=>view?.clearTimeout?.(timer),
+    valid:entry=>root.isConnected!==false&&root.contains(entry.source)&&!view?.document?.hidden&&entry.source.dataset.pageAction==='sequence'&&entry.source.dataset.pageActionEvent===entry.context.event&&entry.source.dataset.pageActionSequence===entry.context.raw&&
+      (entry.context.event==='submit'?entry.source.dataset.contentType==='form':entry.source.matches('button[type="button"]:not(:disabled)')),
+    execute:(entry,record)=>{
+      if(record.condition){
+        const target=root.querySelector(`[data-page-node-id="${record.targetId}"]`);if(!target)return false;
+        let actual;
+        if(record.condition==='if-open'||record.condition==='if-closed'){
+          if(!['accordion','dropdown'].includes(target.dataset.contentType))return false;
+          const group=target.querySelector('.creator-accordion');
+          if(!group||group.closest('[data-page-node-id]')!==target)return false;
+          actual=group.querySelectorAll(':scope > details')[record.itemIndex]?.open;
+          if(typeof actual!=='boolean')return false;
+          if(actual!==(record.condition==='if-open'))return true;
+        }else{
+          if(target.dataset.contentType!=='tabs')return false;
+          const tab=tabsFor(target)[record.itemIndex];if(!tab||tab.disabled)return false;
+          actual=tab.getAttribute('aria-selected');
+          if(actual!=='true'&&actual!=='false')return false;
+          if((actual==='true')!==(record.condition==='if-selected'))return true;
+        }
+      }
+      return runPageAction(entry.source,{writeUrl:entry.context.writeUrl,step:record,acceptedSubmit:entry.context.acceptedSubmit});
+    }
+  });
+  const stopSequences=()=>sequenceRunner.stop();stopPageSequences.set(root,stopSequences);
+  if(view){view.addEventListener('pagehide',stopSequences);view.addEventListener('popstate',stopSequences);view.document?.addEventListener('visibilitychange',()=>{if(view.document.hidden)stopSequences()})}
+
   const cancelTimer=targetId=>{const entry=pendingTimers.get(targetId);if(!entry)return;view?.clearTimeout?.(entry.timer);pendingTimers.delete(targetId)};
   const cancelTimers=()=>{for(const targetId of pendingTimers.keys())cancelTimer(targetId)};
   const cancelTimerForEvent=event=>{const target=event.target?.closest?.('[data-page-node-id]');if(target&&root.contains(target))cancelTimer(target.dataset.pageNodeId)};
@@ -703,10 +733,10 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       if(!(event==='click'&&source.matches('button[type="button"]:not(:disabled)')||event==='submit'&&acceptedSubmit&&source.dataset.contentType==='form')||source.dataset.pageActionTarget!==undefined||source.dataset.pageActionIndex!==undefined)return false;
       const steps=readClickSequence(source.dataset.pageActionSequence,event);
       if(!steps||steps.some(record=>record.targetId===source.dataset.pageNodeId||!root.querySelector(`[data-page-node-id="${record.targetId}"]`)))return false;
-      // Ordered, synchronous, fail-stop execution. A failed runtime step
-      // does not undo earlier successful visitor-side state changes.
-      for(const record of steps)if(!root.contains(source)||!runPageAction(source,{writeUrl,step:record,acceptedSubmit}))return false;
-      return true;
+      if(steps.some(record=>record.waitMs)&&(!view?.setTimeout||!view?.clearTimeout))return false;
+      // No rollback of already executed visitor-side changes. Repeated
+      // activation cancels the outstanding sequence before starting anew.
+      return sequenceRunner.start(source,steps,{event,raw:source.dataset.pageActionSequence,writeUrl,acceptedSubmit});
     }
     const action=step?.action??source?.dataset?.pageAction,targetId=step?.targetId??source?.dataset?.pageActionTarget;
     const eventType=step?.event??source.dataset.pageActionEvent,actionIndex=step?step.itemIndex:source.dataset.pageActionIndex;
@@ -768,6 +798,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(action==='select-tab'){
       const tab=tabsFor(target)[index];
       if(!tab)return false;
+      if(eventType!=='timer'&&eventType!=='load')cancelTimer(target.dataset.pageNodeId);
       activate(tab,{writeUrl});
       return true;
     }
