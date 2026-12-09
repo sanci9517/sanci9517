@@ -19,3 +19,23 @@ test('accepts a bounded tolerance and ignores invalid elements and dimensions wi
   assert.deepEqual(measureStructureOverflow({clientWidth:NaN,scrollWidth:10,clientHeight:0,scrollHeight:2}),[]);
   assert.deepEqual(measureStructureOverflow({get clientWidth(){throw new Error('unreadable')}}),[]);
 });
+
+test('describes stacking contexts without treating static z-index as a context', async()=>{
+  const {describeStackingContext}=await import('../core/structure-diagnostics.js');
+  assert.deepEqual(describeStackingContext({position:'static',zIndex:'auto',opacity:'1',transform:'none'}),{creates:false,summary:'',reasons:[]});
+  assert.deepEqual(describeStackingContext({position:'static',zIndex:'8',opacity:'1'}),{creates:false,summary:'',reasons:[]},'static non-flex items ignore z-index');
+  assert.match(describeStackingContext({position:'relative',zIndex:'7',opacity:'1'}).summary,/z-index: 7/);
+  assert.match(describeStackingContext({position:'static',zIndex:'3',opacity:'1'},{isFlexOrGridItem:true}).summary,/flex\/grid item z-index: 3/);
+  assert.match(describeStackingContext({position:'static',zIndex:'auto',opacity:'0.8',transform:'none'}).summary,/opacity: 0\.8/);
+  const combined=describeStackingContext({position:'static',zIndex:'auto',opacity:'1',isolation:'isolate',contain:'paint',willChange:'transform, opacity',mixBlendMode:'multiply'});
+  assert.equal(combined.creates,true);
+  assert.match(combined.summary,/isolation/);
+  assert.match(combined.summary,/contain: paint/);
+  assert.match(combined.summary,/will-change: transform, opacity/);
+  assert.match(combined.summary,/mix-blend-mode/);
+  assert.match(describeStackingContext({position:'fixed',zIndex:'auto',opacity:'1'}).summary,/position: fixed/);
+  assert.match(describeStackingContext({position:'static',zIndex:'auto',opacity:'1',containerType:'inline-size'}).summary,/container-type: inline-size/);
+  assert.match(describeStackingContext({position:'static',zIndex:'auto',opacity:'1',clipPath:'inset(0px)'}).summary,/clip-path/);
+  assert.equal(describeStackingContext(null).creates,false);
+  assert.equal(describeStackingContext({get opacity(){throw new Error('unreadable')}}).creates,false,'unreadable style must not break X-ray rendering');
+});

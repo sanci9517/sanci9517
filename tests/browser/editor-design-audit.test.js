@@ -94,6 +94,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
   const node=page.locator('.node[data-node-id="'+link.id+'"]');await node.waitFor({state:'attached'});
   const overflowNode=page.locator('.node[data-node-id="'+overflowProbe.id+'"]');await overflowNode.waitFor({state:'attached'});
+  const rootNode=page.locator('.node[data-node-id="'+model.rootId+'"]');await rootNode.waitFor({state:'attached'});
   await page.keyboard.press('Control+k');
   await page.locator('#commandPaletteSearch').fill('Oldalellenőrzés');
   await page.keyboard.press('Enter');
@@ -108,15 +109,18 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const xray=page.getByRole('button',{name:'Szerkezetnézet, X-ray'});
   assert.equal(await xray.getAttribute('aria-pressed'),'false');
   const writesBeforeXray=writes.length,revisionBeforeXray=await page.locator('#revision').textContent();
-  await overflowNode.evaluate(el=>{el.style.width='48px';el.style.height='80px';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';el.append(content)});
+  await page.evaluate(({rootId,linkId,overflowId})=>{const root=document.querySelector(`.node[data-node-id="${rootId}"]`);root.style.display='grid';root.style.gridTemplateColumns='48px minmax(0, 1fr)';const link=document.querySelector(`.node[data-node-id="${linkId}"]`);link.style.position='relative';link.style.zIndex='7';const item=document.querySelector(`.node[data-node-id="${overflowId}"]`);item.style.position='static';item.style.zIndex='4';item.style.width='48px';item.style.height='80px';item.style.minWidth='0';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';item.append(content)}, {rootId:model.rootId,linkId:link.id,overflowId:overflowProbe.id});
   await xray.click();
   assert.equal(await xray.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>/\d+ réteg túlcsordul/.test(document.querySelector('#structureModeStatus')?.textContent||''));
   assert.match(await page.locator('#structureModeStatus').textContent(),/csak erre a munkamenetre/);
-  const overflowMarker=page.locator('.node[data-xray-overflow]');
+  const overflowMarker=page.locator('.node[data-node-id="'+overflowProbe.id+'"][data-xray-overflow]');
   await overflowMarker.waitFor({state:'attached'});
   assert.equal(await overflowMarker.getAttribute('data-xray-overflow'),'x','the diagnostic reports the overflowing horizontal axis');
   assert.match(await overflowMarker.getAttribute('data-xray-label'),/Túlcsordulás X/);
+  assert.match(await node.getAttribute('data-xray-stacking-reason'),/z-index: 7/,'positioned z-index contexts are identified');
+  assert.match(await overflowNode.getAttribute('data-xray-stacking-reason'),/flex\/grid item z-index: 4/,'grid item z-index contexts are identified independently');
+  assert.match(await page.locator('#structureModeStatus').textContent(),/3 stacking context/,'the accessible live status counts the root and both diagnosed contexts');
   const overlay=await node.evaluate(el=>({
     mode:el.closest('#canvas').dataset.structureMode,
     label:el.dataset.xrayLabel,
@@ -126,11 +130,16 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   assert.equal(overlay.mode,'xray');
   assert.match(overlay.label,/link · block\/static · M /);
   assert.match(overlay.label,/ P .* · G /);
+  assert.match(overlay.label,/SC: .*z-index: 7/);
   assert.match(overlay.pseudo,/link/,'the visual overlay exposes the diagnostic label as non-interactive CSS text');
   assert.equal(overlay.pseudoPointerEvents,'none');
+  assert.match(await rootNode.evaluate(el=>getComputedStyle(el,'::before').borderColor),/243, 201, 105/,'stacking contexts have a distinct X-ray outline/label color');
   assert.equal(await page.locator('#canvas').getAttribute('data-structure-measuring'),null,'measurement-only CSS is removed after the read');
   await xray.focus();assert.equal(await xray.evaluate(el=>document.activeElement===el),true);await xray.press('Enter');
   assert.equal(await xray.getAttribute('aria-pressed'),'false','the semantic toggle supports native Enter-key activation');
+  assert.equal(await node.getAttribute('data-xray-stacking-context'),null,'turning X-ray off clears editor-only stacking markers');
+  assert.equal(await node.getAttribute('data-xray-stacking-reason'),null);
+  assert.doesNotMatch(await node.getAttribute('data-xray-label')||'',/SC:/,'the stored overlay label returns to its original value');
   assert.equal(await page.locator('#canvas').getAttribute('data-structure-mode'),null);
   await page.setViewportSize({width:375,height:800});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'the responsive X-ray toolbar adds no horizontal page overflow on mobile');

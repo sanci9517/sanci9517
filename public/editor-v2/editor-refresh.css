@@ -1090,6 +1090,8 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-position=absolute],
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-position=fixed],
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-position=sticky]{outline-style:solid;outline-color:#ba88ef;}
+#canvas[data-structure-mode=xray] .page-canvas .node[data-xray-stacking-context]{outline-style:double;outline-color:#f3c969;}
+#canvas[data-structure-mode=xray] .page-canvas .node[data-xray-stacking-context]::before{border-color:#f3c969;background:rgba(54,42,14,.94);color:#fff2bd;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-state=hidden]{outline:2px dashed #e3a64e!important;}
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-state=locked]{outline-width:2px;outline-color:#ed7a85;}
 #canvas[data-structure-mode=xray] .page-canvas .node.selected{outline:2px solid var(--accent);outline-offset:1px;}
