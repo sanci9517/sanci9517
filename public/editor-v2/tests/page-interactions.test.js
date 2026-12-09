@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDocument, validateDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence } from '../core/page-interactions.js';
+import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS } from '../core/page-interactions.js';
 import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
@@ -526,5 +526,53 @@ test('form sequences only allow approved submit result actions and remain ordere
   for(const field of descendants(panel).filter(el=>el.dataset.pageInteractionField?.startsWith('Művelet '))){
    const values=field.children[1].children.map(el=>el.value);assert.ok(values.includes('open-disclosure'));assert.ok(!values.includes('toggle-disclosure'));
   }
+ }finally{globalThis.document=previous}
+});
+
+test('step waiting and conditions are typed, bounded and compatible with a single advanced action',()=>{
+ const {source,target,disclosure,page,form}=fixture();
+ const a={schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:1,waitMs:500,condition:'if-not-selected'};
+ const b={schemaVersion:1,event:'click',action:'open-disclosure',targetId:disclosure.id,itemIndex:0,waitMs:2000,condition:'if-closed'};
+ for(const records of [[a],[a,b]]){
+  assert.deepEqual(normalizePageInteractions(records,source,page.nodes),records);
+  const attrs=pageInteractionAttributes({...source,interactions:records},page.nodes);
+  assert.equal(attrs['data-page-action'],'sequence');assert.deepEqual(readClickSequence(attrs['data-page-action-sequence']),records);
+ }
+ const submit=[a,b].map(record=>({...record,event:'submit'}));
+ assert.deepEqual(normalizePageInteractions(submit,form,page.nodes),submit);
+ assert.deepEqual(readClickSequence(JSON.stringify(submit),'submit'),submit);
+ for(const patch of [{waitMs:0},{waitMs:750},{waitMs:'500'},{condition:'if-open'},{event:'focus'},{delayMs:3000}]){
+  const bad={...a,...patch};assert.throws(()=>normalizePageInteractions([bad],source,page.nodes));assert.equal(readClickSequence(JSON.stringify([bad])),null);
+ }
+ const extra={...target,id:'third'};page.nodes.third=extra;
+ const tooLong=[{...a,waitMs:5000},{...b,waitMs:5000},{...a,targetId:'third',waitMs:250}];
+ assert.throws(()=>normalizePageInteractions(tooLong,source,page.nodes),/10 másodperc/);assert.equal(readClickSequence(JSON.stringify(tooLong)),null);
+});
+test('sequence runner preserves step order, rejects stale callbacks and stops on failure',()=>{
+ const callbacks=[],canceled=[],executed=[];let valid=true;
+ const runner=createPageSequenceRunner({schedule:(fn,delay)=>{callbacks.push({fn,delay});return callbacks.length},cancel:id=>canceled.push(id),valid:()=>valid,execute:(_,record)=>{executed.push(record.id);return record.id!=='fail'}});
+ const records=[{id:'one'},{id:'two',waitMs:500},{id:'three'}];
+ assert.equal(runner.start({},records),true);assert.deepEqual(executed,['one']);assert.equal(callbacks[0].delay,500);
+ callbacks[0].fn();assert.deepEqual(executed,['one','two','three']);
+ runner.start({},[{id:'old',waitMs:500}]);runner.start({},[{id:'new',waitMs:1000}]);
+ assert.ok(canceled.includes(2));callbacks[1].fn();assert.deepEqual(executed,['one','two','three']);
+ callbacks[2].fn();assert.equal(executed.at(-1),'new');
+ runner.start({},[{id:'stale',waitMs:250}]);valid=false;callbacks[3].fn();assert.equal(executed.at(-1),'new');valid=true;
+ runner.start({},[{id:'fail'},{id:'unreachable'}]);assert.equal(executed.at(-1),'fail');
+ runner.start({},[{id:'stopped',waitMs:500}]);runner.stop();callbacks[4].fn();assert.equal(executed.at(-1),'fail');
+});
+test('sequence editor exposes step delay and condition and preserves them when changing the item',()=>{
+ const {source,target,disclosure,page}=fixture();
+ source.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:0,waitMs:500,condition:'if-not-selected'}];
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new ElementStub(tag)};
+ try{
+  const saved=[],panel=renderPageInteractionControls(source,page,v=>saved.push(v));
+  const descendants=element=>[element,...element.children.flatMap(descendants)];
+  const field=label=>descendants(panel).find(el=>el.dataset.pageInteractionField===label).children[1];
+  assert.deepEqual(field('Várakozás 1').children.map(el=>el.value),['',...PAGE_STEP_WAIT_MS.map(String)]);
+  field('Várakozás 1').value='1000';field('Várakozás 1').onchange();
+  field('Rész 1').value='1';field('Rész 1').onchange();
+  descendants(panel).find(el=>el.dataset.sequenceAction==='save').onclick();
+  assert.deepEqual(saved[0],[{...source.interactions[0],itemIndex:1,waitMs:1000}]);
  }finally{globalThis.document=previous}
 });
