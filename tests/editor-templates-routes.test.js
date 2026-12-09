@@ -554,3 +554,16 @@ test("create/update from a saved page refuse stale source bytes when media usage
  await reject(await request({method:'POST',body:{action:'create',sourcePageId:uuidA,name:'Stale metadata'}}),409,'TEMPLATE_SOURCE_CHANGED');
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM editor_templates').get().n,1);
 });
+
+ test("generated Editor page IDs work for template create/update and still enforce tenant scope",async t=>{
+ const {db,request}=await fixture(t);
+ const id="page_"+uuidA;
+ const page=createPage({id,name:"Generated source",slug:"generated-source"});
+ const child=createNode("text",{name:"Generated text",parentId:page.rootId,props:{text:"QA"}});page.nodes[child.id]=child;page.nodes[page.rootId].children=[child.id];
+ const document=createDocument(page,{modern:true});document.siteId="site-a";
+ db.prepare("INSERT INTO pages VALUES(?,?,?,?,?,?,NULL)").run(id,"site-a","Generated source","generated-source","",JSON.stringify(document));
+ const created=await data(await request({method:"POST",body:{action:"create",sourcePageId:id,name:"Generated page template"}}));assert.equal(created.revision,1);
+ const updated=await data(await request({method:"POST",body:{action:"update",id:created.id,expectedRevision:1,sourcePageId:id}}));assert.equal(updated.revision,2);
+ await reject(await request({siteId:"site-b",user:"bob",method:"POST",body:{action:"create",sourcePageId:id,name:"Wrong site"}}),404,"TEMPLATE_SOURCE_NOT_FOUND");
+ await reject(await request({method:"POST",body:{action:"create",sourcePageId:"page_invalid",name:"Invalid"}}),400,"INVALID_TEMPLATE_SOURCE");
+ });
