@@ -162,7 +162,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    return '<div class="visual-editor-node" hidden aria-hidden="true"></div>';
   // Leaf nodes must not consume descendants from other valid branches.
   // Resolve children only for templates that actually output them.
-  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),...stretchedLinkAttributes(n,page.nodes,{device:currentDevice}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst,preview:previewMedia,reducedMotion:prefersReducedMotion()})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
+  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),...stretchedLinkAttributes(n,page.nodes,{device:currentDevice}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n,children());if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst,preview:previewMedia,reducedMotion:prefersReducedMotion()})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
  return `<section class="visual-editor-node visual-code-container" style="${st}">${renderCodeSnippet(p.codeSnippet)}${children()}</section>`;
 if(n.type==='embed'&&n.metadata?.embedContentVersion===1)
  return `<section class="visual-editor-node visual-creator-embed" style="${st}">${renderEmbedHtml(p.embedContent)}${children()}</section>`;
@@ -270,7 +270,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let pageLoadToken=0;
  let cleanupMotionKeyframes=()=>{};
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});
- function unavailableScheduleHtml(n){return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p></section>'}
+ function unavailableScheduleHtml(n,childrenHtml=''){return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p>'+childrenHtml+'</section>'}
  const currentScheduleView=(nodeId,cfg)=>{
   const saved=scheduleWeekViewByNode.get(nodeId);
   if(!cfg.allowWeekViewToggle){scheduleWeekViewByNode.delete(nodeId);return cfg.weekView}
@@ -281,14 +281,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const notice=failed?'<p class="visual-schedule-error" role="status">'+(initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
   return notice+renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg)});
  }
- function scheduleHtml(n){
-  let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n)}
+ function scheduleHtml(n,childrenHtml=''){
+  let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n,childrenHtml)}
   const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;
   const attrs=' class="visual-editor-node visual-schedule" data-schedule-node="'+esc(n.id)+'" style="'+style(n)+'"';
-  if(cfg.mode==='week')return '<section'+attrs+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+'</section>';
-  const key=scheduleKey(cfg,weekStart);if(scheduleFailures.has(key))return unavailableScheduleHtml(n);
+  if(cfg.mode==='week')return '<section'+attrs+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+childrenHtml+'</section>';
+  const key=scheduleKey(cfg,weekStart);if(scheduleFailures.has(key))return unavailableScheduleHtml(n,childrenHtml);
   const items=scheduleCache.get(key)||[];
-  return '<section'+attrs+'><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</section>';
+  return '<section'+attrs+'><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+childrenHtml+'</section>';
  }
  // Local calendar file from the already-visible, validated public projection.
  // No API call, provider operation or stored selection on display/export clicks.
@@ -303,6 +303,12 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    if(status)status.textContent='Naptárfájl elkészült.';
   }catch{if(status)status.textContent='A naptárfájl nem menthető.'}
   finally{link?.remove();if(objectUrl)setTimeout(()=>URL.revokeObjectURL(objectUrl),20000)}
+ }
+ // Preserve actual authored child DOM (and its listeners) during a schedule-only refresh.
+ function replaceScheduleWeekMarkup(host,markup){
+  const authoredChildren=Array.from(host.children).filter(child=>child.hasAttribute('data-node-id'));
+  host.innerHTML=markup;
+  host.append(...authoredChildren);
  }
  // Week/view navigation updates only the selected Schedule node. Selection
  // survives responsive redraws on this page and is never persisted as a draft.
@@ -332,7 +338,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(view){
    if(!cfg.allowWeekViewToggle||!['week','list'].includes(view))return;
    scheduleWeekViewByNode.set(nodeId,{initial:cfg.weekView,view});
-   host.innerHTML=scheduleWeekMarkup(nodeId,cfg,previous);appendSanciSchedulePick(host);
+   replaceScheduleWeekMarkup(host,scheduleWeekMarkup(nodeId,cfg,previous));appendSanciSchedulePick(host);
    host.querySelector('button[data-schedule-week-view="'+view+'"]')?.focus();return;
   }
   const action=button.dataset.scheduleWeekAction;
@@ -344,7 +350,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const key=scheduleKey(cfg,selected),token=pageLoadToken;
   scheduleWeekPending.set(nodeId,token);
   host.setAttribute('aria-busy','true');
-  host.querySelectorAll('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]').forEach(b=>{b.disabled=true});
+  host.querySelectorAll('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]').forEach(b=>{if(b.closest('section[data-schedule-node]')===host)b.disabled=true});
   try{
    if(!scheduleCache.has(key)){
     const items=await fetchPublicSchedule(cfg,selected);
@@ -357,7 +363,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    if(scheduleWeekPending.get(nodeId)===token)scheduleWeekPending.delete(nodeId);
    if(token===pageLoadToken&&host.isConnected){
     scheduleWeekByNode.set(nodeId,selected);
-    host.innerHTML=scheduleWeekMarkup(nodeId,cfg,selected);
+    replaceScheduleWeekMarkup(host,scheduleWeekMarkup(nodeId,cfg,selected));
     appendSanciSchedulePick(host);
     host.removeAttribute('aria-busy');
     host.querySelector('button[data-schedule-week-action="'+action+'"]')?.focus();
