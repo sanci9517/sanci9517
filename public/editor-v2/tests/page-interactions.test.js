@@ -491,12 +491,14 @@ test('sequence inspector edits ordered click steps only on explicit application'
   const descendants=element=>[element,...element.children.flatMap(descendants)];
   const button=action=>descendants(panel).find(el=>el.dataset.sequenceAction===action&&!el.disabled);
   assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
-  button('down').onclick();assert.equal(saved.length,0);
-  button('save').onclick();assert.equal(saved[0][0].targetId,disclosure.id);
+  const pending=()=>descendants(panel).find(el=>el.dataset.sequencePending==='1').textContent;
+  assert.equal(pending(),'');
+  button('down').onclick();assert.equal(saved.length,0);assert.match(pending(),/még nincs alkalmazva/);
+  button('save').onclick();assert.equal(saved[0][0].targetId,disclosure.id);assert.equal(pending(),'');
   button('remove').onclick();assert.equal(saved.length,1);
   button('save').onclick();assert.equal(saved[1].length,1);
   button('add').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
-  button('cancel').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,1);
+  button('cancel').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,1);assert.equal(pending(),'');
   const locked=renderPageInteractionControls(source,page,()=>assert.fail('locked save'),true);
   assert.ok(descendants(locked).filter(el=>el.dataset.sequenceAction).every(el=>el.disabled));
  }finally{globalThis.document=previous}
