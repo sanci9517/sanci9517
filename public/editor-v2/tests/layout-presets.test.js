@@ -197,3 +197,17 @@ test('layout recipes reset newly authored implicit tracks/alignment while leavin
  assert.equal(activePage(state).nodes[childId].responsive.tablet.justifySelf,'center');
  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
 });
+
+ test('new Flex and Grid nodes use their own display without changing existing block or explicit overrides',()=>{
+ const state=createEditorState(createDocument()),root=activePage(state).rootId;
+ for(const type of ['flex','grid']){
+  execute(state,{type:'element.add',payload:{type,parentId:root}});const id=state.selection.primaryId,node=activePage(state).nodes[id];
+  assert.equal(node.style.display,type);for(const device of ['desktop','tablet','mobile']){
+   assert.equal(resolveNodeStyle(node,device).display,type);
+   assert.equal(isLayoutPropertyRelevant(getProperty(type==='flex'?'flex.direction':'grid.columns'),node,null,device),true);
+  }
+  const saved=JSON.parse(JSON.stringify(state.document));assert.equal(resolveNodeStyle(activePage(createEditorState(saved)).nodes[id],'tablet').display,type);
+  execute(state,{type:'element.add',payload:{type,parentId:root,style:{display:'block'}}});assert.equal(activePage(state).nodes[state.selection.primaryId].style.display,'block');
+ }
+ execute(state,{type:'element.add',payload:{type:'container',parentId:root}});assert.equal(resolveNodeStyle(activePage(state).nodes[state.selection.primaryId],'desktop').display??'block','block');
+ });
