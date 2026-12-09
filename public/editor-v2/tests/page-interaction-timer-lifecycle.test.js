@@ -4,7 +4,7 @@ import { initContentInteractions, emitAcceptedPublicFormSubmission } from '../co
 
 function timerFixture() {
   const callbacks = [];
-  const panels = [0, 1].map(index => ({ id: `tabs-panel-${index}`, hidden: index !== 0 }));
+  const panels = [0, 1].map(index => ({ id: `tabs-panel-${index}`, hidden: index !== 0, closest: selector => selector === '.creator-tabs' ? group : null }));
   const tabs = [0, 1].map(index => {
     const attributes = { 'aria-controls': panels[index].id, 'aria-selected': String(index === 0) };
     return {
@@ -15,7 +15,7 @@ function timerFixture() {
     };
   });
   const group = {
-    querySelectorAll: selector => selector === '[role="tab"]' ? tabs : [],
+    querySelectorAll: selector => selector === '[role="tab"]' ? tabs : selector === '[role="tabpanel"]' ? panels : [],
     querySelector: selector => panels.find(panel => selector === `[id="${panel.id}"]`) ?? null
   };
   const target = {
