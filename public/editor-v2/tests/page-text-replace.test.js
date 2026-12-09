@@ -264,7 +264,7 @@ test('whole-word Rich Text matching observes adjacent styled runs without replac
 
 test('name-only mode is scoped, protects locked and root layers, and has atomic undo',()=>{
   const state=createEditorState();
-  const parent=add(state,'section',{},undefined,'Márka');
+  const parent=add(state,'section',{},undefined,'Márka',true);
   const id=add(state,'text',{text:'Márka'},parent,'Márka cím');
   const locked=add(state,'text',{text:'Márka'},undefined,'Márka zárolt');
   const other=add(state,'text',{text:'Márka'},undefined,'Márka2');
@@ -289,4 +289,27 @@ test('name-only mode is scoped, protects locked and root layers, and has atomic 
   assert.deepEqual(selected.actions.map(a=>a.payload.nodeId),[id]);
   const invalid=plan(state,{search:'Márka',replacement:'',wholeWord:true,target:'names'});
   assert.equal(invalid.actions.length,0);assert.equal(invalid.blockedCount,3);
+});
+
+test('name-only mode skips legacy rendered names, fallback form labels and native brand selectors',()=>{
+  const state=createEditorState();
+  const fallback=add(state,'text',{},undefined,'Réteg örökölt');
+  const safe=add(state,'text',{text:'Rögzített tartalom'},undefined,'Réteg szabad');
+  const oldSection=add(state,'section',{},undefined,'Réteg régi');
+  const authoredSection=add(state,'section',{},undefined,'Réteg modern',true);
+  const form=add(state,'form',{},undefined,'Réteg űrlap',true);
+  // A real native SANCI scope may use section, button and video names for
+  // public renderer decoration; all such names are intentionally excluded.
+  const scope=add(state,'section',{},undefined,'SANCI DARK DEPTH · Főoldal',true);
+  const button=add(state,'button',{text:'Megnyitás'},scope,'Réteg gomb',true);
+  const inside=add(state,'text',{text:'Változatlan'},scope,'Réteg szöveg',true);
+  const result=plan(state,{search:'Réteg',replacement:'Új',target:'names',wholeWord:true});
+  assert.deepEqual(result.actions.map(a=>a.payload.nodeId),[safe,inside]);
+  for(const id of [fallback,oldSection,authoredSection,form,button]){
+    assert.equal(result.results.find(r=>r.nodeId===id).status,'invalid',id);
+    assert.match(result.results.find(r=>r.nodeId===id).reason,/tartalmi vagy megjelenítési/);
+  }
+  const ordinary=createEditorState();
+  const container=add(ordinary,'section',{},undefined,'Réteg modern',true);
+  assert.deepEqual(plan(ordinary,{search:'Réteg',replacement:'Új',target:'names'}).actions.map(a=>a.payload.nodeId),[container]);
 });

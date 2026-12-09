@@ -7,6 +7,7 @@ import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261208-e
 import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261208-editor-d-function-v3';
 import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261208-editor-d-function-v3';
 import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261208-editor-d-function-v3';
+import {LAYOUT_TYPES} from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({
   searchLength:256,replacementLength:2000,matchCount:5000,actionCount:1000,
@@ -255,13 +256,41 @@ function structuredPlan(node,matcher,replacement,budget){
   }catch{return {...summary,invalid:true,reason:'A strukturált tartalom előbb egyedi helyreállítást igényel.'};}
 }
 
-function layerNamePlan(node,matcher,replacement,budget){
+// Some legacy renderers consume the name as a text fallback or a native
+// brand decoration selector. A bulk rename must not silently change those.
+const LEGACY_BRAND_TYPES=new Set(['live','twitch','youtube','tiktok','discord','streamcount','followers','subs','vod','support','community','gamecard','gamelist']);
+const LEGACY_NAME_INDEPENDENT_TYPES=new Set(['image','video','audio','icon','divider','spacer','badge','quote','schedule']);
+const VERSIONED_NAME_INDEPENDENT=Object.freeze({code:'codeSnippetVersion',embed:'embedContentVersion',social:'socialLinksVersion',countdown:'countdownVersion',card:'cardContentVersion'});
+const NATIVE_SCOPE_NAME=/^SANCI (?:DARK DEPTH · |V4 \| )/;
+function layerNameAffectsPresentation(node,nextName,{nativeScope,managed}){
+  const p=node.props??{};
+  if((nativeScope&&['section','button','video'].includes(node.type))||(node.type==='section'&&NATIVE_SCOPE_NAME.test(nextName)))return true;
+  if(isAuthoredContent(node)){
+    if(node.type==='form')return typeof p.ariaLabel!=='string'||!p.ariaLabel.trim();
+    if(['heading','text','button','link','badge','quote'].includes(node.type))return p.text==null&&p.content==null;
+    // Rich Text without a document uses a legacy textual fallback.
+    if(node.type==='richtext')return !p.richText&&p.text==null;
+    return false;
+  }
+  if(LEGACY_BRAND_TYPES.has(node.type))return Boolean(p.text&&(p.text===node.name||p.text===nextName));
+  if(LEGACY_NAME_INDEPENDENT_TYPES.has(node.type))return false;
+  if(node.type==='richtext'&&p.richText)return false;
+  if(isStructuredType(node.type)&&p.contentModel)return false;
+  if(Object.hasOwn(VERSIONED_NAME_INDEPENDENT,node.type)&&node.metadata?.[VERSIONED_NAME_INDEPENDENT[node.type]]===1)return false;
+  if(managed&&LAYOUT_TYPES.includes(node.type))return false;
+  // Unmanaged containers may expose their name when all children are hidden.
+  // Unknown legacy types are also conservatively treated as text fallbacks.
+  return p.text==null;
+}
+
+function layerNamePlan(node,matcher,replacement,budget,context){
   if(typeof node.name!=='string')return null;
   const found=findLiteral(node.name,matcher,replacement,TEXT_REPLACE_LIMITS.layerNameLength,budget);
   if(!found.count)return null;
   if(found.invalid)return {...found,reason:'A rétegnév legfeljebb 500 karakter lehet.'};
   if(!found.changes)return found;
   if(!found.value.trim()||found.value!==found.value.trim()||/[\u0000-\u001f\u007f]/.test(found.value))return {...found,invalid:true,reason:'A rétegnév nem lehet üres, vezérlőkarakteres, illetve nem kezdődhet vagy végződhet szóközzel.'};
+  if(layerNameAffectsPresentation(node,found.value,context))return {...found,invalid:true,reason:'Ez a rétegnév tartalmi vagy megjelenítési szerepet is betölt. Ellenőrizd és módosítsd egyenként.'};
   return {...found,nodePatch:{name:found.value},action:{type:'element.update',payload:{nodeId:node.id,patch:{name:found.value}}}};
 }
 
@@ -287,14 +316,16 @@ export function planPageTextReplace(page,{search,replacement='',caseSensitive=fa
   const matcher=new RegExp(escaped(search),caseSensitive?'gu':'giu');
   const budget={count:0,wholeWord},results=[],actions=[],nextNodes={...page.nodes};
   let changeCount=0,blockedCount=0,blockedNodeCount=0,unchangedCount=0;
-  const stack=[{id:page.rootId,selected:selection===null,locked:false}];
+  const nativeScope=target==='names'&&Object.values(page.nodes).some(node=>node.type==='section'&&NATIVE_SCOPE_NAME.test(node.name??''));
+  const stack=[{id:page.rootId,selected:selection===null,locked:false,managed:false}];
   while(stack.length){
     const item=stack.pop(),node=getNode(page,item.id);
     const selected=item.selected||selection?.has(item.id);
     const locked=item.locked||Boolean(node.locked);
-    for(let i=node.children.length-1;i>=0;i--)stack.push({id:node.children[i],selected,locked});
+    const managed=item.managed||isAuthoredContent(node)||(LAYOUT_TYPES.includes(node.type)&&node.metadata?.layoutVersion===1);
+    for(let i=node.children.length-1;i>=0;i--)stack.push({id:node.children[i],selected,locked,managed});
     if(!selected)continue;
-    const found=target==='names'?(node.id===page.rootId?null:layerNamePlan(node,matcher,replacement,budget)):node.type==='richtext'?richPlan(node,matcher,replacement,budget):PLAIN_TYPES.has(node.type)?plainPlan(node,matcher,replacement,budget):structuredPlan(node,matcher,replacement,budget);
+    const found=target==='names'?(node.id===page.rootId?null:layerNamePlan(node,matcher,replacement,budget,{nativeScope,managed})):node.type==='richtext'?richPlan(node,matcher,replacement,budget):PLAIN_TYPES.has(node.type)?plainPlan(node,matcher,replacement,budget):structuredPlan(node,matcher,replacement,budget);
     if(!found)continue;
     let status='ready',reason='';
     if(!found.changes){status='unchanged';reason='A szöveg változatlan marad.';unchangedCount+=found.count;}
