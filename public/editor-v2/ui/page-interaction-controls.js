@@ -51,6 +51,9 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
   const heading=document.createElement('h4');heading.textContent=event==='submit'?'Sikeres űrlapbeküldés műveletsora':'Kattintási műveletsor';box.append(heading);
   const hint=document.createElement('p');hint.className='content-field-help';hint.textContent='Legfeljebb öt művelet, külön célokra, sorrendben. Az ugrás csak az utolsó lépés lehet. Alkalmazás után a kiváltó esemény futtatja a lépéseket; futási hiba esetén megáll. Űrlapnál csak sikeresen fogadott beküldés után.';box.append(hint);
   const error=document.createElement('p');error.className='property-validation';error.setAttribute('role','alert');box.append(error);
+  const pending=document.createElement('p');pending.className='property-validation';pending.dataset.sequencePending='1';pending.setAttribute('role','status');
+  pending.textContent=JSON.stringify(draft)!==JSON.stringify(baseline)?'A műveletsor még nincs alkalmazva. Alkalmazd vagy vond vissza a módosítást.':'';
+  box.append(pending);
   const button=(label,action,handler,locked=false)=>{const el=document.createElement('button');el.type='button';el.textContent=label;el.dataset.sequenceAction=action;el.disabled=disabled||locked;el.onclick=()=>{if(!el.disabled)handler()};return el};
   const options=ACTION_OPTIONS.filter(([action])=>pageActionEventsForSource(node,action).includes(event));
   const targetsFor=(action,index)=>{
@@ -82,7 +85,7 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
   const next=options.flatMap(([action])=>targetsFor(action,-1).slice(0,1).map(target=>makeRecord(action,target.id))).find(record=>!['scroll-to','jump-to-anchor'].includes(record.action))||options.flatMap(([action])=>targetsFor(action,-1).slice(0,1).map(target=>makeRecord(action,target.id)))[0];
   box.append(button('Művelet hozzáadása','add',()=>{const last=draft.at(-1);if(last&&['scroll-to','jump-to-anchor'].includes(last.action)&&!['scroll-to','jump-to-anchor'].includes(next.action))draft.splice(draft.length-1,0,next);else draft.push(next);render()},!next||draft.length>=PAGE_ACTION_MAX_PER_NODE));
   const save=button('Műveletsor alkalmazása','save',()=>{
-   try{const normalized=normalizePageInteractions(draft,node,nodes);if(apply(normalized)===false)throw Error('A műveletsor nem menthető.');baseline=normalized.map(record=>({...record}));error.textContent='';}catch(err){error.textContent=err.message}
+   try{const normalized=normalizePageInteractions(draft,node,nodes);if(apply(normalized)===false)throw Error('A műveletsor nem menthető.');baseline=normalized.map(record=>({...record}));pending.textContent='';error.textContent='';}catch(err){error.textContent=err.message}
   });
   box.append(save,button('Mégse – mentett érték visszaállítása','cancel',()=>{draft=baseline.map(record=>({...record}));render()}));
  };
