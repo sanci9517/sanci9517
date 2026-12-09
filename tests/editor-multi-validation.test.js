@@ -73,8 +73,9 @@ test('advanced shared sizes and box spacing require explicit validated applicati
  const get=key=>{const row=f.field(key).row,detail=row.children.find(el=>el.className==='multi-advanced-value');return {field:detail.children[0],button:detail.children[1],error:detail.children[2]}};
  const w=get('width');w.field.value='clamp(16px, 3vw, 48px)';w.field.oninput();
  assert.equal(w.button.disabled,false);assert.equal(f.batches.length,0);
+ assert.match(w.error.textContent,/még nincs alkalmazva/);
  w.button.onclick({preventDefault(){}});
- assert.equal(f.batches[0].length,2);assert.equal(f.batches[0][0].payload.patch.width,normalizeInspectorValue(getProperty('size.width'),w.field.value));
+ assert.equal(w.error.textContent,'');assert.equal(f.batches[0].length,2);assert.equal(f.batches[0][0].payload.patch.width,normalizeInspectorValue(getProperty('size.width'),w.field.value));
  w.field.value='url(javascript:bad)';w.field.oninput();assert.equal(w.button.disabled,true);assert.ok(w.error.textContent);
  w.button.onclick({preventDefault(){}});assert.equal(f.batches.length,1);
  const p=get('padding');p.field.value='8px 16px 12px 0';p.field.oninput();p.button.onclick({preventDefault(){}});
@@ -84,4 +85,12 @@ test('advanced shared sizes and box spacing require explicit validated applicati
  assert.equal(f.batches[2][0].payload.patch.margin,'auto -8px');
  m.field.value='bad';m.field.oninput();m.field.onkeydown({key:'Escape',preventDefault(){}});assert.equal(m.error.textContent,'');assert.equal(m.button.disabled,true);
  const locked=fixture(true);assert.equal(locked.field('width').row.children.find(el=>el.className==='multi-advanced-value').children[0].disabled,true);
+});
+
+test('non-layout shared selections do not expose container spacing and have accessible grouped controls',()=>{
+ const f=fixture();
+ for(const key of ['gap','rowGap','columnGap','flexDirection','alignItems','justifyContent'])assert.equal(f.panel.children.some(el=>el.dataset?.propertyId===key),false);
+ const row=f.field('width').row;assert.equal(row.attributes.role,'group');assert.equal(row.attributes['aria-label'],'Szélesség');
+ const color=f.panel.children.find(el=>el.dataset?.propertyId==='backgroundColor').children.find(el=>el.type==='color');
+ assert.equal(color.attributes['aria-label'],'Háttérszín');
 });
