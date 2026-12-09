@@ -472,18 +472,19 @@ async function saveConflictDraftCopy(){
   if(!stillCurrent()||!Array.isArray(listing?.data))throw Error('Az oldallista nem ellenőrizhető.');
   const document=attempt.document??=instantiateConflictDraftCopy(submitted,{id:attempt.id,title,slug,siteId:scope.siteId});
   const existing=listing.data.find(item=>item.id===attempt.id);
-  if(existing){
-   const check=await api('/api/admin/editor?pageId='+encodeURIComponent(attempt.id),{persistence:true,cache:'no-store'});
-   if(!stillCurrent()||check?.data?.ownerUserId!==scope.ownerUserId||check?.data?.page?.isPublished!==false||localDraftContentKey(check?.data?.page?.document)!==localDraftContentKey(document))throw Error('A korábbi másolat állapota nem egyezik. Ellenőrizd az oldallistát; nem készítünk automatikusan új példányt.');
-  }else{
+  if(!existing){
    const result=await api('/api/admin/pages',{method:'POST',persistence:true,body:JSON.stringify({id:attempt.id,title,slug,description:document.pages[attempt.id].metadata.description||'',document,isPublished:false,expectedOwnerUserId:scope.ownerUserId,expectedListLifecycleToken:readPageLifecycleToken(listing.listLifecycleToken)})});
    if(!stillCurrent()||result?.data?.id!==attempt.id||result?.data?.version!==1||result?.data?.isPublished!==false)throw Error('A másolat mentése nem igazolt. Ellenőrizd az oldallistát.');
   }
+  // Confirm the saved copy by an independent authenticated read, including
+  // its exact Page Model. A lost ACK can be retried against the same copy ID.
+  const check=await api('/api/admin/editor?pageId='+encodeURIComponent(attempt.id),{persistence:true,cache:'no-store'});
+  if(!stillCurrent()||!sameLocalDraftScope(localDraftScope(check?.data),{...scope,pageId:attempt.id})||check?.data?.page?.isPublished!==false||localDraftContentKey(check?.data?.page?.document)!==localDraftContentKey(document))throw Error('A külön piszkozat visszaolvasása nem egyezik. Ellenőrizd az oldallistát; nem készítünk automatikusan új példányt.');
   editor.persistence.conflict.savedCopy={id:attempt.id,title,content};
   const unchanged=localDraftContentKey(editor.document)===content&&!pendingEditorInput();
   const message=$('#revisionConflictMessage');if(message)message.textContent=unchanged?'Mindkét változat megmaradt. A helyi munka külön piszkozatként mentve: '+title+'. Most betöltheted az eredeti oldal friss szerververzióját.':'A másolat mentve: '+title+'. Közben további helyi módosítások keletkeztek, ezeket külön őrizd meg.';
-  setStatus('Külön piszkozat mentve — az eredeti oldal változatlan');
   try{await loadPages()}catch{}
+  if(stillCurrent())setStatus('Külön piszkozat mentve — az eredeti oldal változatlan');
  }catch(error){if(state===editor){const message=$('#revisionConflictMessage');if(message)message.textContent='A másolat mentése nem igazolt: '+error.message+' A helyi változat megmaradt. Ellenőrizd az oldallistát, vagy töltsd le a JSON-t.';setStatus('A helyi változat megmaradt')}}
  finally{finishPersistence(editor)}
 }
