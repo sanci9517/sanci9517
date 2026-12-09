@@ -633,6 +633,9 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .multi-inspector-field .property-validation:empty{display:none}
 .multi-inspector-field>.secondary-action{justify-self:start}
 .multi-inspector h4{font-size:14px;margin:6px 0 0}
+.multi-layout-recipes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr));gap:8px;min-width:0}
+.multi-layout-recipes button{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+
 .multi-native-field>.typed-inspector-field,.multi-native-field>.content-field-help{grid-column:1/-1;min-width:0;max-width:100%}
 .multi-native-field>.typed-inspector-field{margin:0}
 .multi-native-field .typed-inspector-field input,.multi-native-field .typed-inspector-field select{max-width:100%;box-sizing:border-box}
