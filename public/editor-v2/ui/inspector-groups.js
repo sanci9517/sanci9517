@@ -7,6 +7,12 @@ function groupKey(group, title) {
   return title.querySelector('strong')?.textContent?.trim() || '';
 }
 
+// Multi-selection has a dedicated animation workspace. Open it on first use,
+// but preserve an explicit user collapse across rerenders and search.
+function defaultGroupOpen(group) {
+  return group.classList.contains('bulk-motion-controls');
+}
+
 function setGroupOpen(group, title, open) {
   group.classList.toggle('is-open', open);
   title.setAttribute('aria-expanded', String(open));
@@ -25,7 +31,7 @@ function enhanceGroup(group) {
   [...group.children].filter((child) => child !== title).forEach((child) => content.append(child));
   group.append(content);
 
-  const initiallyOpen = openGroups.get(key) ?? false;
+  const initiallyOpen = openGroups.get(key) ?? defaultGroupOpen(group);
   setGroupOpen(group, title, initiallyOpen);
   title.setAttribute('role', 'button');
   title.setAttribute('tabindex', '0');
@@ -51,7 +57,7 @@ function syncSearchExpansion(active) {
     enhanceGroup(group);
     const title = group.querySelector(':scope > .inspector-group-title');
     if (!title) return;
-    const open = active && !group.hidden ? true : openGroups.get(groupKey(group, title)) ?? false;
+    const open = active && !group.hidden ? true : openGroups.get(groupKey(group, title)) ?? defaultGroupOpen(group);
     setGroupOpen(group, title, open);
   });
 }
