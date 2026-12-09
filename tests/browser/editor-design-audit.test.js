@@ -109,7 +109,7 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   const xray=page.getByRole('button',{name:'Szerkezetnézet, X-ray'});
   assert.equal(await xray.getAttribute('aria-pressed'),'false');
   const writesBeforeXray=writes.length,revisionBeforeXray=await page.locator('#revision').textContent();
-  await page.evaluate(({rootId,linkId,overflowId})=>{const root=document.querySelector(`.node[data-node-id="${rootId}"]`);root.style.display='grid';root.style.gridTemplateColumns='48px minmax(0, 1fr)';const link=document.querySelector(`.node[data-node-id="${linkId}"]`);link.style.position='relative';link.style.zIndex='7';const item=document.querySelector(`.node[data-node-id="${overflowId}"]`);item.style.position='static';item.style.zIndex='4';item.style.width='48px';item.style.height='80px';item.style.minWidth='0';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';item.append(content)}, {rootId:model.rootId,linkId:link.id,overflowId:overflowProbe.id});
+  await page.evaluate(({rootId,linkId,overflowId})=>{const root=document.querySelector(`.node[data-node-id="${rootId}"]`);root.style.display='grid';root.style.gridTemplateColumns='48px minmax(0, 1fr)';root.style.columnGap='16px';const link=document.querySelector(`.node[data-node-id="${linkId}"]`);link.style.position='relative';link.style.zIndex='7';link.style.width='48px';link.style.height='80px';link.style.margin='0';const item=document.querySelector(`.node[data-node-id="${overflowId}"]`);item.style.position='static';item.style.zIndex='4';item.style.width='48px';item.style.height='80px';item.style.minWidth='0';item.style.margin='0';const content=document.createElement('span');content.textContent='A long unbroken string that must overflow the node';content.style.whiteSpace='nowrap';item.append(content)}, {rootId:model.rootId,linkId:link.id,overflowId:overflowProbe.id});
   await xray.click();
   assert.equal(await xray.getAttribute('aria-pressed'),'true');
   await page.waitForFunction(()=>/\d+ réteg túlcsordul/.test(document.querySelector('#structureModeStatus')?.textContent||''));
@@ -121,6 +121,11 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   assert.match(await node.getAttribute('data-xray-stacking-reason'),/z-index: 7/,'positioned z-index contexts are identified');
   assert.match(await overflowNode.getAttribute('data-xray-stacking-reason'),/flex\/grid item z-index: 4/,'grid item z-index contexts are identified independently');
   assert.match(await page.locator('#structureModeStatus').textContent(),/3 stacking context/,'the accessible live status counts the root and both diagnosed contexts');
+  const gap=page.locator('.structure-gap-overlay .structure-gap-band[data-axis=x]').first();await gap.waitFor({state:'attached'});
+  assert.equal(await rootNode.getAttribute('data-xray-gap-count'),'1');
+  assert.equal(await gap.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+  assert.ok(Math.abs(await gap.evaluate(el=>parseFloat(el.style.width))-16)<1);
+  assert.match(await page.locator('#structureModeStatus').textContent(),/1 mért elemköz/);
   const overlay=await node.evaluate(el=>({
     mode:el.closest('#canvas').dataset.structureMode,
     label:el.dataset.xrayLabel,
@@ -137,6 +142,8 @@ test('actual Visual Editor audit opens from the action palette and jumps to a dr
   assert.equal(await page.locator('#canvas').getAttribute('data-structure-measuring'),null,'measurement-only CSS is removed after the read');
   await xray.focus();assert.equal(await xray.evaluate(el=>document.activeElement===el),true);await xray.press('Enter');
   assert.equal(await xray.getAttribute('aria-pressed'),'false','the semantic toggle supports native Enter-key activation');
+  assert.equal(await page.locator('.structure-gap-overlay').count(),0);
+  assert.equal(await rootNode.getAttribute('data-xray-gap-count'),null);
   assert.equal(await node.getAttribute('data-xray-stacking-context'),null,'turning X-ray off clears editor-only stacking markers');
   assert.equal(await node.getAttribute('data-xray-stacking-reason'),null);
   assert.doesNotMatch(await node.getAttribute('data-xray-label')||'',/SC:/,'the stored overlay label returns to its original value');

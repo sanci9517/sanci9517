@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureStructureOverflow} from '../core/structure-diagnostics.js';
+import {measureStructureOverflow,findStructureGapBands} from '../core/structure-diagnostics.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
   assert.deepEqual(measureStructureOverflow({clientWidth:100,scrollWidth:102,clientHeight:80,scrollHeight:80}),['x']);
@@ -38,4 +38,20 @@ test('describes stacking contexts without treating static z-index as a context',
   assert.match(describeStackingContext({position:'static',zIndex:'auto',opacity:'1',clipPath:'inset(0px)'}).summary,/clip-path/);
   assert.equal(describeStackingContext(null).creates,false);
   assert.equal(describeStackingContext({get opacity(){throw new Error('unreadable')}}).creates,false,'unreadable style must not break X-ray rendering');
+});
+
+const rect=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height});
+test('measured gap bands use physical axes, viewport zoom and matching declared gap',()=>{
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16}),[{axis:'x',left:40,top:0,width:16,height:40}]);
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(0,52,40,40)],{rowGap:12}),[{axis:'y',left:0,top:40,width:40,height:12}]);
+  assert.deepEqual(findStructureGapBands([rect(0,0,20,20),rect(28,0,20,20)],{columnGap:16,scale:.5}),[{axis:'x',left:20,top:0,width:8,height:20}]);
+  assert.deepEqual(findStructureGapBands([rect(56,0,40,40),rect(0,0,40,40)],{columnGap:16}),[{axis:'x',left:40,top:0,width:16,height:40}]);
+});
+test('gap diagnostics ignore unrelated spacing, invalid geometry and bounded excessive input',()=>{
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(70,0,40,40)],{columnGap:16}),[]);
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,40,40,40)],{columnGap:16}),[]);
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,limit:0}),[]);
+  assert.deepEqual(findStructureGapBands(Array(81).fill(rect(0,0,10,10)),{columnGap:16}),[]);
+  assert.deepEqual(findStructureGapBands([null,rect(0,0,40,40),{left:NaN}],{columnGap:16}),[]);
+  assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,scale:0}),[]);
 });
