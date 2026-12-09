@@ -102,7 +102,8 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (interactions.length > PAGE_ACTION_MAX_PER_NODE) invalid('Legfeljebb öt oldalinterakció állítható be.');
   if (interactions.length === 0) return [];
   if(interactions.length>1){
-    if(sourceNode?.type!=='button'||interactions.some(record=>record?.event!=='click'))invalid('Műveletsor csak kattintásra működő gombhoz állítható be.');
+    const event=sourceNode?.type==='button'?'click':sourceNode?.type==='form'&&isBoundForm(sourceNode)?'submit':null;
+    if(!event||interactions.some(record=>record?.event!==event))invalid('Műveletsor csak kattintásra vagy sikeres űrlapbeküldésre állítható be.');
     const normalized=interactions.map(record=>normalizePageInteractions([record],sourceNode,nodes)[0]);
     assertClickSequence(normalized);
     return normalized;
@@ -185,14 +186,15 @@ function assertClickSequence(records){
 }
 // DOM attributes are untrusted: validate the entire payload before running
 // any step. Runtime target ownership/visibility is checked by the controller.
-export function readClickSequence(raw){
+export function readClickSequence(raw,event='click'){
+  if(!['click','submit'].includes(event))return null;
   if(typeof raw!=='string'||raw.length>4096)return null;
   try{
     const records=JSON.parse(raw);
     if(!Array.isArray(records)||records.length<2||records.length>PAGE_ACTION_MAX_PER_NODE)return null;
     for(const record of records){
       const def=actionDefinition(record?.action);
-      if(!isRecord(record)||record.schemaVersion!==1||record.event!=='click'||!def?.events.includes('click')||typeof record.targetId!=='string'||!ID.test(record.targetId))return null;
+      if(!isRecord(record)||record.schemaVersion!==1||record.event!==event||!(event==='submit'?def?.formEvents:def?.events)?.includes(event)||typeof record.targetId!=='string'||!ID.test(record.targetId))return null;
       const keys=['schemaVersion','event','action','targetId',...(def.indexKey?[def.indexKey]:[])];
       if(Object.keys(record).length!==keys.length||keys.some(key=>!Object.hasOwn(record,key)))return null;
       if(def.indexKey&&(!Number.isInteger(record[def.indexKey])||record[def.indexKey]<0||record[def.indexKey]>=40))return null;
@@ -207,7 +209,7 @@ export function safePageInteraction(node, nodes) {
 
 export function pageInteractionAttributes(node, nodes) {
   let actions;try{actions=normalizePageInteractions(node?.interactions,node,nodes)}catch{return {}}
-  if(actions.length>1)return {'data-page-action':'sequence','data-page-action-event':'click','data-page-action-sequence':JSON.stringify(actions)};
+  if(actions.length>1)return {'data-page-action':'sequence','data-page-action-event':actions[0].event,'data-page-action-sequence':JSON.stringify(actions)};
   const action=actions[0];
   if (!action) return {};
   return {
