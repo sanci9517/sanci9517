@@ -24,7 +24,7 @@ import {renderMotionKeyframesInspector,renderMotionScrubControl,syncMotionScrubC
 import {createSharedMotionTimeline} from './ui/shared-motion-timeline.js?v=20261208-editor-d-function-v3';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
-import {measureStructureOverflow,describeStackingContext,findStructureGapBands} from './core/structure-diagnostics.js?v=20261209-editor-d06-xray-gap-v1';
+import {measureStructureOverflow,describeStackingContext,findStructureGapBands,compareRenderedNodeGeometry} from './core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
@@ -4894,13 +4894,60 @@ function deleteSelectedCanvasDevicePreset(){
  if(!window.confirm(`Törlöd a saját „${preset.label}” képernyőmintát a fiókodból?`))return;
  void persistCustomDevicePresets(customDevicePresets.filter(item=>item.id!==preset.id));
 }
-function openSavedPreview({compare=false}={}){
+function openSavedPreview({compare=false,inspectChannel=null}={}){
  const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
  if(state.persistence.dirty||pendingEditorInput())setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');
  const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
  if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
+ if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
  window.open('/p/'+encodeURIComponent(p.slug)+'?'+query.toString(),'_blank','noopener,noreferrer');
 }
+
+let publicParityChannel=null,publicParityTimer=null;
+function readParityNodes(scope,rootId,scale=1){
+ if(!scope||!rootId||!Number.isFinite(scale)||scale<=0)return null;
+ const root=scope.querySelector('[data-node-id="'+CSS.escape(rootId)+'"]');if(!root)return null;
+ const origin=root.getBoundingClientRect(),nodes=[];
+ for(const element of scope.querySelectorAll('[data-node-id]')){
+  const id=element.dataset.nodeId;if(!id)continue;
+  const rect=element.getBoundingClientRect(),style=getComputedStyle(element);
+  nodes.push({id,rect:{left:(rect.left-origin.left)/scale,top:(rect.top-origin.top)/scale,width:rect.width/scale,height:rect.height/scale},display:style.display,position:style.position});
+ }
+ return nodes;
+}
+function renderPublicParityResult(){
+ const status=$('#publicParityStatus'),list=$('#publicParityResults'),current=page(),pending=publicParityPending;if(!status||!list||!current||!pending)return;
+ if(pending.pageId!==current.id){status.textContent='Az oldal közben megváltozott; nyisd meg az összevetést újra.';closePublicParityChannel();return}
+ const canvasNodes=readParityNodes(canvas.querySelector('.page-canvas'),current.rootId,zoom);
+ if(!canvasNodes){status.textContent='A szerkesztővászon gyökérrétege nem mérhető. Nyisd meg újra az összevetést.';return}
+ const result=compareRenderedNodeGeometry(canvasNodes,pending.publicNodes,{tolerance:1});list.replaceChildren();
+ if(!result.ok){status.textContent='A kapott rétegazonosítók vagy geometriai adatok nem egyértelműek; az összevetés biztonságosan megszakadt.';return}
+ const total=result.canvasOnly.length+result.publicOnly.length+result.geometry.length,unsaved=state.persistence.dirty||pendingEditorInput();
+ status.textContent=`${result.canvasCount} vászonréteg és ${result.publicCount} publikus réteg összevetve (${pending.width} px). ${total?`${total} eltérés`:'Nincs mért eltérés'} (1 px tűrés). A publikus nézet a szerveren mentett piszkozat; ${unsaved?'a nem mentett vászonmódosítások eltérésként jelenhetnek meg.':'nincs nem mentett módosítás.'} Csak olvasás: nem ment és nem publikál.`;
+ const rows=[...result.canvasOnly.map(id=>({id,label:'Csak a vásznon jelenik meg'})),...result.publicOnly.map(id=>({id,label:'Csak a publikus oldalon jelenik meg'})),...result.geometry.map(item=>({id:item.id,label:`Eltérő geometria · bal ${item.delta.left}px · fent ${item.delta.top}px · szélesség ${item.delta.width}px · magasság ${item.delta.height}px`}))].slice(0,40);
+ for(const row of rows){const item=document.createElement('li'),button=document.createElement('button');button.type='button';button.className='public-parity-result';button.dataset.nodeId=row.id;button.textContent=`${row.label} · ${current.nodes?.[row.id]?.name||current.nodes?.[row.id]?.type||row.id}`;button.disabled=!current.nodes?.[row.id];button.onclick=()=>{if(page()?.id!==current.id||!page()?.nodes?.[row.id]){status.textContent='Ez a réteg már nem tartozik az aktuális oldalhoz. Töltsd újra az összevetést.';return}$('#publicParityDialog')?.close();selectNodeInteraction(row.id,null)};item.append(button);list.append(item)}
+ if(!total){const item=document.createElement('li');item.className='public-parity-empty';item.textContent='A jelenlegi képernyőméreten a mért rétegpozíciók és alapvető megjelenítési módok egyeznek.';list.append(item)}
+ if(total>rows.length){const more=document.createElement('li');more.className='public-parity-empty';more.textContent=`További ${total-rows.length} eltérés nincs felsorolva; az eredmény legfeljebb 40 sort mutat.`;list.append(more)}
+}
+let publicParityPending=null;
+function closePublicParityChannel(){publicParityChannel?.close();publicParityChannel=null;clearTimeout(publicParityTimer);publicParityTimer=null;publicParityPending=null}
+function openPublicParity(){
+ const current=page(),dialog=$('#publicParityDialog'),status=$('#publicParityStatus');if(!current||!dialog||!status)return;
+ closePublicParityChannel();
+ if(!dialog.open)dialog.showModal();
+ const device=state?.viewport?.device||'desktop',width=sizes[device],height=canvasViewportView(device).height;
+ let bytes;try{bytes=globalThis.crypto.getRandomValues(new Uint8Array(32))}catch{bytes=null}
+ if(!bytes||typeof BroadcastChannel!=='function'){status.textContent='A biztonságos laponkénti adatcsatorna nem érhető el ebben a böngészőben. A publikus előnézetet külön is megnyithatod, automatikus összevetés nélkül.';return}
+ const channelName='sanci9517-editor-parity-'+Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
+ try{publicParityChannel=new BroadcastChannel(channelName)}catch{status.textContent='Az ideiglenes összevetési csatorna nem nyitható meg. Frissítsd az oldalt, majd próbáld újra.';return}
+ publicParityPending={pageId:current.id,rootId:current.rootId,slug:current.slug,device,width,publicNodes:null};
+ publicParityChannel.onmessage=event=>{const data=event?.data,expected=publicParityPending,active=page();if(!expected||!active||active.id!==expected.pageId||data?.type!=='sanci-public-parity'||data.pageId!==expected.pageId||data.slug!==expected.slug||data.rootId!==expected.rootId||data.device!==expected.device||data.width!==expected.width||!Array.isArray(data.nodes)||data.nodes.length>500)return;expected.publicNodes=data.nodes;renderPublicParityResult();closePublicParityChannel()};
+ publicParityTimer=setTimeout(()=>{if(!publicParityPending)return;status.textContent='A biztonságos összevetési válasz 30 másodpercen belül nem érkezett meg. Ellenőrizd, hogy a publikus előnézeti lap betöltött-e, majd próbáld újra.';closePublicParityChannel()},30000);
+ status.textContent=state.persistence.dirty||pendingEditorInput()?'A vászon nem mentett módosításokat tartalmaz. Az összevetés a szerveren mentett piszkozatot mutatja; a két nézet eltérhet.':'A szerveren mentett piszkozat publikus renderelése töltődik.';
+ $('#publicParityResults')?.replaceChildren();
+ openSavedPreview({compare:true,inspectChannel:channelName});
+}
+function closePublicParity(){closePublicParityChannel()}
 
 function setDevice(device,{width=sizes[device],fit=false,height,fold,resetHeight=false}={}){
  if(!state||!Object.hasOwn(sizes,device)||normalizePreviewWidth(width)!==width||deviceForViewportWidth(width)!==device)return false;
@@ -4949,6 +4996,10 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
  $('#save').onclick=()=>save(false);$('#publish').onclick=()=>save(true);$('#unpublish').onclick=()=>unpublishPage().catch(showError);$('#mobilePublish').onclick=()=>save(true);$('#mobileUnpublish').onclick=()=>unpublishPage().catch(showError);
  $('#preview').onclick=()=>openSavedPreview();
+ $('#openPublicParity')?.addEventListener('click',()=>{sizeMenu.open=false;alignmentMenu.open=false;openPublicParity()});
+ $('#closePublicParity')?.addEventListener('click',()=>$('#publicParityDialog')?.close());
+ $('#refreshPublicParity')?.addEventListener('click',openPublicParity);
+ $('#publicParityDialog')?.addEventListener('close',closePublicParity);
  $('#undo').onclick=()=>{if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){try{execute(state,{type:'history.undo'});render()}catch(e){showError(e)}}};$('#redo').onclick=()=>{if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){try{execute(state,{type:'history.redo'});render()}catch(e){showError(e)}}};
  $('#copyNodes').onclick=copySelectedNodes;$('#pasteNodes').onclick=()=>pasteSelectedNodes();$('#mobileCopyNodes').onclick=copySelectedNodes;$('#mobilePasteNodes').onclick=()=>pasteSelectedNodes();if($('#pasteInsideNodes'))$('#pasteInsideNodes').onclick=()=>pasteSelectedNodes(true);if($('#duplicateSelection'))$('#duplicateSelection').onclick=duplicateSelectedNodes;
  $('#zoomIn').onclick=()=>changeCanvasZoom(Math.min(1.5,zoom+.1));$('#zoomOut').onclick=()=>changeCanvasZoom(Math.max(.35,zoom-.1));$('#fitCanvas').onclick=fitCanvasToViewport;

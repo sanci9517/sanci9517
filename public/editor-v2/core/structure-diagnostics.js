@@ -87,3 +87,39 @@ export function findStructureGapBands(rects, {columnGap=0,rowGap=0,scale=1,limit
   }
   return gaps;
 }
+
+const PARITY_LIMIT=500;
+const finiteRect=value=>value&&['left','top','width','height'].every(key=>Number.isFinite(value[key]))&&value.width>=0&&value.height>=0;
+
+/**
+ * Compare the editor canvas with the server-rendered public preview.
+ * Inputs are root-relative CSS-pixel measurements keyed by the stable Page
+ * Model node ID; this stays read-only and deliberately does not compare the
+ * editor chrome, outer page shell, or viewport zoom. The preview sends only
+ * bounded measurements through an ephemeral BroadcastChannel; it never shares
+ * its DOM with the Editor.
+ */
+export function compareRenderedNodeGeometry(canvasNodes,publicNodes,{tolerance=1}={}){
+  if(!Array.isArray(canvasNodes)||!Array.isArray(publicNodes)||canvasNodes.length>PARITY_LIMIT||publicNodes.length>PARITY_LIMIT)return {ok:false,reason:'invalid-input',canvasOnly:[],publicOnly:[],geometry:[]};
+  const normalize=items=>{
+    const map=new Map();
+    for(const item of items){
+      if(!item||typeof item.id!=='string'||!item.id||item.id.length>180||!finiteRect(item.rect)||map.has(item.id))return null;
+      map.set(item.id,{rect:{left:item.rect.left,top:item.rect.top,width:item.rect.width,height:item.rect.height},display:typeof item.display==='string'?item.display:'',position:typeof item.position==='string'?item.position:''});
+    }
+    return map;
+  };
+  const canvas=normalize(canvasNodes),publicView=normalize(publicNodes);
+  if(!canvas||!publicView)return {ok:false,reason:'invalid-node-measurement',canvasOnly:[],publicOnly:[],geometry:[]};
+  const threshold=Number.isFinite(tolerance)?Math.max(0,Math.min(8,tolerance)):1;
+  const canvasOnly=[],publicOnly=[],geometry=[];
+  for(const [id,item] of canvas){
+    const actual=publicView.get(id);
+    if(!actual){canvasOnly.push(id);continue}
+    const delta=Object.fromEntries(['left','top','width','height'].map(key=>[key,Math.round((actual.rect[key]-item.rect[key])*100)/100]));
+    const changed=Object.entries(delta).some(([,value])=>Math.abs(value)>threshold)||item.display!==actual.display||item.position!==actual.position;
+    if(changed)geometry.push({id,delta,canvas:{...item.rect,display:item.display,position:item.position},public:{...actual.rect,display:actual.display,position:actual.position}});
+  }
+  for(const id of publicView.keys())if(!canvas.has(id))publicOnly.push(id);
+  return {ok:true,reason:'',canvasCount:canvas.size,publicCount:publicView.size,canvasOnly,publicOnly,geometry};
+}

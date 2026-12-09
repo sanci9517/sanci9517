@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureStructureOverflow,findStructureGapBands} from '../core/structure-diagnostics.js';
+import {measureStructureOverflow,findStructureGapBands,compareRenderedNodeGeometry} from '../core/structure-diagnostics.js';
 
 test('measures horizontal and vertical overflow independently with a one pixel tolerance',()=>{
   assert.deepEqual(measureStructureOverflow({clientWidth:100,scrollWidth:102,clientHeight:80,scrollHeight:80}),['x']);
@@ -54,4 +54,24 @@ test('gap diagnostics ignore unrelated spacing, invalid geometry and bounded exc
   assert.deepEqual(findStructureGapBands(Array(81).fill(rect(0,0,10,10)),{columnGap:16}),[]);
   assert.deepEqual(findStructureGapBands([null,rect(0,0,40,40),{left:NaN}],{columnGap:16}),[]);
   assert.deepEqual(findStructureGapBands([rect(0,0,40,40),rect(56,0,40,40)],{columnGap:16,scale:0}),[]);
+});
+
+const parityNode=(id,left=0,top=0,width=20,height=20,display='block',position='relative')=>({id,rect:{left,top,width,height},display,position});
+test('public parity compares stable node geometry with CSS-pixel tolerance and reports missing layers read-only',()=>{
+  const same=[parityNode('root',0,0,390,844),parityNode('card',12,20,180,60)];
+  const within=[parityNode('root',0,0,390,844),parityNode('card',12.5,20,180,60)];
+  assert.deepEqual(compareRenderedNodeGeometry(same,within),{ok:true,reason:'',canvasCount:2,publicCount:2,canvasOnly:[],publicOnly:[],geometry:[]},'subpixel layout jitter within tolerance is ignored');
+  const actual=[parityNode('root',0,0,390,844),parityNode('card',34,20,160,60,'flex'),parityNode('public-only',4,4)];
+  const compared=compareRenderedNodeGeometry(same,actual);
+  assert.deepEqual(compared.canvasOnly,[]);assert.deepEqual(compared.publicOnly,['public-only']);
+  assert.equal(compared.geometry.length,1);assert.equal(compared.geometry[0].id,'card');
+  assert.deepEqual(compared.geometry[0].delta,{left:22,top:0,width:-20,height:0});
+  assert.equal(compared.geometry[0].public.display,'flex','computed layout mode mismatches are reported even when dimensions match');
+  assert.deepEqual(same,[parityNode('root',0,0,390,844),parityNode('card',12,20,180,60)],'comparison does not alter source measurements');
+});
+test('public parity fails closed for ambiguous, malformed, or oversized DOM snapshots',()=>{
+  assert.equal(compareRenderedNodeGeometry([parityNode('same'),parityNode('same')],[]).ok,false);
+  assert.equal(compareRenderedNodeGeometry([parityNode('bad',0,0,-1,20)],[]).ok,false);
+  assert.equal(compareRenderedNodeGeometry(Array.from({length:501},(_,i)=>parityNode(String(i))),[]).reason,'invalid-input');
+  assert.equal(compareRenderedNodeGeometry([parityNode('a')],[parityNode('a',0,0,20,20,'grid')],{tolerance:Infinity}).geometry.length,1,'non-finite tolerance falls back to one CSS pixel');
 });
