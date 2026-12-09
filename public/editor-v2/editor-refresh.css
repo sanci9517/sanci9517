@@ -1104,3 +1104,11 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 #canvas[data-structure-mode=xray] .page-canvas .node[data-xray-state=locked]::before{border-color:#ed7a85;color:#ffdce0;}
 @media(max-width:850px){.canvas-toolbar>.structure-mode-tools{width:100%;min-width:0;}#structureModeToggle{width:100%;min-height:44px;padding-inline:8px;font-size:11px;}}
 @media(prefers-reduced-motion:reduce){#structureModeToggle{scroll-behavior:auto;}}
+
+/* Ordered click action authoring */
+.page-action-sequence{display:grid;gap:8px;min-width:0}
+.page-action-sequence-step{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0;border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent);min-width:0}
+.page-action-sequence-step>strong,.page-action-sequence-step>.page-interaction-field{grid-column:1/-1;min-width:0}
+.page-action-sequence button{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.page-action-sequence select{max-width:100%;min-width:0}
+.page-action-sequence .property-validation:empty{display:none}
