@@ -53,3 +53,10 @@ Javított forrásref: afa2af991dbc6462fcb76d12194937eb7518ed79. F0 baseline work
 ### Korlátok
 
 A helyi ütköző tartalom külön szerkeszthető, webhelyi piszkozat lesz, nem személyes titkos tároló. A linked instance kapcsolatok a másolatban leválnak; az eredeti teljes modell JSON-exportja továbbra is rendelkezésre áll. A helyi automatikus crash recovery továbbra is opt-in. Éles, hitelesített kétlapos QA, fizikai telefonos és második alkotói fiókos elfogadás: OPEN.
+
+### Éles forrásellenőrzés és további browser CI, 2026-12-09
+
+- Cloudflare Workers deployments read-only API: `sanci9517-streamer-brand`, 2026-12-09 19:56:53 UTC, deployment `0c0b030c-c2c9-4f65-b406-46fd27445aa0`, version `240ad605-fc67-475e-9e47-9d7e99e46c08`, 100% traffic.
+- Production Worker source smoke workflow [48391677714](https://github.com/sanci9517/sanci9517/actions/runs/48391677714), checked-out source `1c2769a553ed834d803193306a94966bbaf91a32`: SUCCESS; 19:57:17 UTC live /api/health HTTP 200 and checked public source SHA-256 match. This is a read-only deployment/source verification, not authenticated production editor E2E.
+- Editor Core Test [48391837132](https://github.com/sanci9517/sanci9517/actions/runs/48391837132): typecheck, core, Chromium installation, admin navigation/mobile browser regressions, forms schema/routes, forms Inspector/publication/public-page Chromium regressions, offline ledger, private R2 API, public showcase unit/browser all SUCCESS at inspection. Isolated real Worker media upload was still in progress; Editor browser layout step (including two-tab save recovery and local recovery account isolation) had not yet run.
+- Physical phone and actual second production creator login remain OPEN; emulated viewport and isolated fixture are not proof of actual-device or real-account acceptance. No production content mutation or additional deployment performed by this read-only verification.
