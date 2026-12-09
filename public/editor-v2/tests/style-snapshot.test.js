@@ -98,7 +98,7 @@ test('legacy backgrounds reuse only fixed gradients and explicit Inspector value
 
 // EDT-021–024: the typed controls' parsing contract is shared with the
 // command/validation path; snapshots retain the same canonical appearance.
-import {getProperty,listPropertyGroups,registerProperty,listProperties,isAllowlistedDesignControlStyle} from '../core/property-registry.js?v=20261205-studio-tools-v1';
+import {getProperty,listPropertyGroups,registerProperty,listProperties,isAllowlistedDesignControlStyle} from '../core/property-registry.js?v=20261208-editor-d-function-v3';
 import {getInspectorValueContract,normalizeInspectorValue,parseInspectorShadow,formatInspectorShadow,inspectorColorChannels,inspectorColorWithAlpha} from '../core/property-values.js?v=20261205-studio-tools-v1';
 import {validateInspectorStyleContract} from '../core/inspector-style-contract.js?v=20261205-studio-tools-v1';
 import {normalizeResponsive,resolveResponsiveValue,hasResponsiveOverride,setResponsiveValue,resetResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
