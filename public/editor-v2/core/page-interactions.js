@@ -53,6 +53,38 @@ export function applyDisclosureGroupAction(action,items){
   }
   return true;
 }
+export const PAGE_VISIBILITY_ACTIONS=Object.freeze(['show-element','hide-element','toggle-element']);
+export const PAGE_VISIBILITY_TARGET_TYPES=Object.freeze(['section','container','row','columns','flex','grid','stack','group','slot','card','panel','heading','text','richtext','quote','image','icon','list','table','gallery','carousel','tabs','accordion','dropdown']);
+export function canTargetPageVisibility(action,target,source,nodes){
+  if(!PAGE_VISIBILITY_ACTIONS.includes(action)||!PAGE_VISIBILITY_TARGET_TYPES.includes(target?.type)||target.metadata?.contentVersion!==1||target.id===source?.id)return false;
+  // Never hide or reveal the trigger's own ancestors. Bound the traversal
+  // even when an imported model contains a cycle.
+  const seen=new Set();let parent=source?.parentId;
+  while(parent){if(parent===target.id||seen.has(parent))return false;seen.add(parent);parent=nodes?.[parent]?.parentId}
+  return true;
+}
+export function applyPageVisibility(action,target,source,overrides){
+  if(!PAGE_VISIBILITY_ACTIONS.includes(action)||!PAGE_VISIBILITY_TARGET_TYPES.includes(target?.dataset?.contentType)||!target.style||target===source||target.contains(source))return false;
+  const previous=overrides.get(target);
+  const show=action==='show-element'||action==='toggle-element'&&Boolean(previous);
+  if(show){
+    // Never reveal responsive, author-hidden, inert or foreign hidden content.
+    // Restore only the temporary override made by this runtime.
+    if(!previous)return !target.closest('[hidden],[inert],[aria-hidden="true"]')&&target.getClientRects().length>0;
+    target.hidden=previous.hidden;
+    if(previous.display)target.style.setProperty('display',previous.display,previous.priority);else target.style.removeProperty('display');
+    overrides.delete(target);return true;
+  }
+  if(previous)return true;
+  if(target.closest('[hidden],[inert],[aria-hidden="true"]')||!target.getClientRects().length)return false;
+  const active=target.ownerDocument?.activeElement;
+  if(active&&target.contains(active)){
+    source.focus?.({preventScroll:true});
+    if(target.contains(target.ownerDocument?.activeElement))return false;
+  }
+  overrides.set(target,{hidden:target.hidden,display:target.style.getPropertyValue('display'),priority:target.style.getPropertyPriority('display')});
+  target.hidden=true;target.style.setProperty('display','none','important');return true;
+}
 export const PAGE_ACTIONS = Object.freeze({
   // A successful Form submission may continue with a safe same-page result
   // action. These are editor/schema capabilities; execution still belongs to
@@ -74,7 +106,10 @@ export const PAGE_ACTIONS = Object.freeze({
   'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'open-all-disclosures': Object.freeze({label:'Összes rész megnyitása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null}),
   'close-all-disclosures': Object.freeze({label:'Összes rész bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null}),
-  'toggle-all-disclosures': Object.freeze({label:'Összes rész nyitása / bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null})
+  'toggle-all-disclosures': Object.freeze({label:'Összes rész nyitása / bezárása',events:Object.freeze(['click']),targetTypes:Object.freeze(['accordion','dropdown']),indexKey:null}),
+  'show-element':Object.freeze({label:'Elem megjelenítése',events:Object.freeze(['click']),formEvents:Object.freeze(['submit']),targetTypes:PAGE_VISIBILITY_TARGET_TYPES,indexKey:null}),
+  'hide-element':Object.freeze({label:'Elem elrejtése',events:Object.freeze(['click']),targetTypes:PAGE_VISIBILITY_TARGET_TYPES,indexKey:null}),
+  'toggle-element':Object.freeze({label:'Elem láthatóságának váltása',events:Object.freeze(['click']),targetTypes:PAGE_VISIBILITY_TARGET_TYPES,indexKey:null})
 });
 export const PAGE_ACTION_EVENTS = Object.freeze(['click', 'focus', 'hover', 'load', 'timer', 'submit']);
 export const PAGE_ACTION_MAX_PER_NODE = 5;
@@ -178,6 +213,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || requiresAuthoredTarget && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');
   }
+  if(PAGE_VISIBILITY_ACTIONS.includes(record.action)&&!canTargetPageVisibility(record.action,target,sourceNode,nodes))invalid('A láthatósági művelethez független, támogatott szerkesztett cél szükséges.');
   if(DISCLOSURE_GROUP_ACTIONS.includes(record.action)&&!canTargetDisclosureGroup(record.action,target))invalid('A teljes csoport művelete nem használható: a lenyitható csoport legyen szerkeszthető, nem üres, és nyitáshoz engedje a több nyitott részt.');
   if (record.action === 'jump-to-anchor' && !pageActionAnchorForTarget(target, nodes)) {
     invalid('A horgony céljának egyedi, látható oldalbeli azonosítóra van szüksége.');
