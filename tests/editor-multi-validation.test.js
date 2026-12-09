@@ -8,20 +8,23 @@ import {getProperty,listProperties} from '../public/editor-v2/core/property-regi
 import {normalizeInspectorValue} from '../public/editor-v2/core/property-values.js';
 import {isLayoutPropertyRelevant,layoutMode,LAYOUT_TYPES,LAYOUT_PRESETS} from '../public/editor-v2/core/layout-presets.js';
 import {resolveNodeStyle} from '../public/editor-v2/core/canvas-engine.js';
+import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from '../public/editor-v2/core/typography-presets.js';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
-function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,approve=true,display=null}={}){
+function fixture(locked=false,{type='text',parentDisplay=null,childLocked=false,approve=true,display=null,overrides=null}={}){
  const batches=[];let renders=0;
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
  const model=createPage({id:'page'}),a=createNode(type,{id:'a',parentId:model.rootId,locked}),b=createNode(type,{id:'b',parentId:model.rootId,locked:false});
  model.nodes.a=a;model.nodes.b=b;model.nodes[model.rootId].children=['a','b'];
  if(parentDisplay)model.nodes[model.rootId].style={...model.nodes[model.rootId].style,display:parentDisplay};
  if(display){for(const node of [a,b]){node.style={...node.style,display};const child=createNode('text',{id:node.id+'-child',parentId:node.id,locked:childLocked&&node.id==='b'});model.nodes[child.id]=child;node.children=[child.id]}}
+ if(overrides){a.responsive=structuredClone(overrides[0]);b.responsive=structuredClone(overrides[1]);}
+ let site='site',activePage=model;
  const propertyInput=(property,label,current,onChange,options)=>{const control=element();control.className='typed-inspector-field';control.property=property;control.current=current;control.options=options;control.setAttribute('aria-label',label);control.apply=value=>onChange(normalizeInspectorValue(property,value));return control};
- const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:(node,device)=>display||parentDisplay?resolveNodeStyle(node,device):{},LAYOUT_TYPES,LAYOUT_PRESETS,layoutMode,getChildren:(page,id)=>(page.nodes[id].children||[]).map(child=>page.nodes[child]),confirm:()=>approve,showError:error=>{throw error},copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>activePage,TYPOGRAPHY_PRESETS,typographyPresetPatch,resolveNodeStyle:(node,device)=>display||parentDisplay?resolveNodeStyle(node,device):{},LAYOUT_TYPES,LAYOUT_PRESETS,layoutMode,getChildren:(page,id)=>(page.nodes[id].children||[]).map(child=>page.nodes[child]),confirm:()=>approve,showError:error=>{throw error},copiedStyleSnapshot:null,editorSiteScope:()=>site,prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
  runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
  const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
- return {field,batches,panel,get renders(){return renders}};
+ return {field,batches,panel,model,context,setSite:value=>{site=value},setPage:value=>{activePage=value},get renders(){return renders}};
 }
 test('invalid shared numeric edits explain rejection and preserve all selected nodes',()=>{
  const f=fixture();for(const [key,value] of [['width',''],['width','2001'],['padding','-1'],['opacity','1.1'],['width','NaN']]){
@@ -184,4 +187,51 @@ test('shared container layout presets and child placement have atomic batch rout
  assert.equal(locked.panel.children.find(el=>el.dataset?.inspectorCommand==='layout.children.auto').disabled,true);
  const cancel=fixture(false,{type:'container',display:'grid',approve:false});
  cancel.panel.children.find(el=>el.className==='multi-layout-recipes').children[0].onclick();assert.equal(cancel.batches.length,0);
+});
+
+test('shared borders, motion and typography presets apply through canonical responsive commands',()=>{
+ const f=fixture(),get=key=>f.panel.children.find(el=>el.dataset?.propertyId===key);
+ for(const side of ['Top','Right','Bottom','Left']){
+  for(const [suffix,value] of [['Width','2px'],['Style','dashed']]){
+   const select=get('border'+side+suffix).children.find(el=>typeof el.onchange==='function');
+   select.value=value;select.onchange();assert.equal(f.batches.at(-1)[1].payload.patch['border'+side+suffix],value);
+  }
+  const key='border'+side+'Color',control=get(key).children.find(el=>el.dataset?.multiNativeControl===key);
+  assert.equal(control.apply('#ff004080'),true);assert.equal(f.batches.at(-1)[1].payload.patch[key],'#ff004080');
+ }
+ for(const key of ['transition','animationName','animationDuration','animationDelay','animationTimingFunction','motionTrigger']){
+  const control=get(key).children.find(el=>typeof el.onchange==='function');
+  const value=control.children.find(el=>el.value)?.value;control.value=value;control.onchange();assert.equal(f.batches.at(-1)[0].payload.patch[key],value);
+ }
+ const recipes=f.panel.children.find(el=>el.className.includes('multi-typography-recipes'));
+ assert.equal(recipes.children.length,TYPOGRAPHY_PRESETS.length);
+ recipes.children.find(el=>el.dataset.multiTypographyPreset==='hero').onclick();
+ assert.deepEqual(JSON.parse(JSON.stringify(f.batches.at(-1))),['a','b'].map(nodeId=>({type:'responsive.set',payload:{nodeId,device:'desktop',patch:typographyPresetPatch('hero','desktop')}})));
+});
+test('shared reset restores only visible registered keys from the active view and respects locking and cancellation',()=>{
+ const overrides=[{desktop:{width:'80px',fontSize:'20px',unknown:'preserve'},tablet:{width:'90px'},mobile:{width:'100px'}},{desktop:{fontSize:'32px',backgroundColor:'#112233'},tablet:{fontSize:'18px'},mobile:{}}];
+ const f=fixture(false,{overrides}),reset=f.panel.children.find(el=>el.className==='multi-group-resets');
+ reset.children.find(el=>el.dataset.multiResetGroup==='typography').onclick();
+ assert.equal(f.batches[0].length,2);for(const action of f.batches[0]){assert.equal(action.payload.device,'desktop');assert.deepEqual(Object.keys(action.payload.patch),['fontSize']);assert.equal(action.payload.patch.fontSize,undefined)}
+ reset.children.find(el=>el.dataset.multiResetGroup==='all').onclick();
+ assert.equal(f.batches[1].length,2);assert.deepEqual(Object.keys(f.batches[1][0].payload.patch).sort(),['fontSize','width']);assert.deepEqual(Object.keys(f.batches[1][1].payload.patch).sort(),['backgroundColor','fontSize']);
+ const locked=fixture(true,{overrides});assert.ok(locked.panel.children.find(el=>el.className==='multi-group-resets').children.every(el=>el.disabled));
+ const cancel=fixture(false,{overrides,approve:false});cancel.panel.children.find(el=>el.className==='multi-group-resets').children.find(el=>el.dataset.multiResetGroup==='all').onclick();assert.equal(cancel.batches.length,0);
+});
+test('a stale shared media or style callback cannot write after site, selection, page, or viewport changes',()=>{
+ for(const stale of [f=>f.setSite('another-site'),f=>{f.context.state.viewport.device='mobile'},f=>{f.context.state.selection.ids=['a']},f=>f.setPage({...f.model,id:'other-page'}),f=>{f.panel.isConnected=false}]){
+  const f=fixture(),control=f.panel.children.find(el=>el.dataset?.propertyId==='backgroundAssetId').children.find(el=>el.dataset?.multiNativeControl==='backgroundAssetId');
+  stale(f);assert.equal(control.apply('00000000-0000-4000-8000-000000000123'),false);assert.equal(f.batches.length,0);
+ }
+});
+test('all eligible registered responsive fields are represented once for shared text and container selections',()=>{
+ for(const [type,display,parentDisplay] of [['text',null,'block'],['text',null,'flex'],['text',null,'grid'],['container','flex','block'],['container','grid','block']]){
+  const f=fixture(false,{type,display,parentDisplay}),node=f.model.nodes.a,parent=f.model.nodes[node.parentId];
+  const keys=f.panel.children.filter(el=>el.className?.includes('multi-inspector-field')).map(el=>el.dataset.propertyKey);
+  assert.equal(new Set(keys).size,keys.length,'no duplicate shared property keys');
+  for(const property of listProperties({nodeType:type})){
+   if(!property.responsive||property.command!=='responsive.set'||property.id==='layout.display'&&!LAYOUT_TYPES.includes(type)||property.layoutContext&&!isLayoutPropertyRelevant(property,node,parent,'desktop'))continue;
+   assert.ok(keys.includes(property.key),type+' '+property.id);
+  }
+ }
 });
