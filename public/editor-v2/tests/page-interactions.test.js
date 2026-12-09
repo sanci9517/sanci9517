@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDocument, validateDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex } from '../core/page-interactions.js';
+import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction } from '../core/page-interactions.js';
 import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
@@ -421,4 +421,46 @@ test('relative tab controls are click-only, index-free, same-page and wrap safel
   assert.deepEqual(applied,[{schemaVersion:1,event:'click',action:'tab-next',targetId:target.id}]);
   assert.equal(panel.querySelectorAll('[data-page-interaction-field]').some(el=>el.dataset.pageInteractionField==='Kiválasztott fül'),false);
  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});
+
+test('whole disclosure actions are click-only, index-free, same-page and compatible with exclusive groups',()=>{
+ const {source,page,disclosure,form,target}=fixture();
+ disclosure.props.items.push({title:'Második'});
+ for(const action of DISCLOSURE_GROUP_ACTIONS){
+  const record={schemaVersion:1,event:'click',action,targetId:disclosure.id};
+  assert.deepEqual(normalizePageInteractions([record],source,page.nodes),[record]);
+  assert.equal(pageInteractionAttributes({...source,interactions:[record]},page.nodes)['data-page-action-index'],undefined);
+  for(const patch of [{itemIndex:0},{event:'focus'},{event:'hover'},{event:'timer',delayMs:3000},{targetId:target.id}]){
+   assert.throws(()=>normalizePageInteractions([{...record,...patch}],source,page.nodes));
+  }
+  assert.throws(()=>normalizePageInteractions([{...record,event:'submit'}],form,page.nodes));
+ }
+ disclosure.props.singleOpen=true;
+ assert.equal(canTargetDisclosureGroup('open-all-disclosures',disclosure),false);
+ assert.equal(canTargetDisclosureGroup('toggle-all-disclosures',disclosure),false);
+ assert.equal(canTargetDisclosureGroup('close-all-disclosures',disclosure),true);
+ assert.throws(()=>normalizePageInteractions([{schemaVersion:1,event:'click',action:'open-all-disclosures',targetId:disclosure.id}],source,page.nodes));
+ assert.doesNotThrow(()=>normalizePageInteractions([{schemaVersion:1,event:'click',action:'close-all-disclosures',targetId:disclosure.id}],source,page.nodes));
+ disclosure.props.items=[];
+ assert.equal(canTargetDisclosureGroup('close-all-disclosures',disclosure),false);
+});
+test('whole disclosure runtime is idempotent and restores focus before closing focused content',()=>{
+ let focused=0;const active={};const document={activeElement:active};const summary={focus:()=>focused++};
+ const items=[{open:false,hasAttribute:()=>false},{open:true,hasAttribute:()=>false,ownerDocument:document,contains:el=>el===active,querySelector:()=>summary}];
+ assert.equal(applyDisclosureGroupAction('open-all-disclosures',items),true);
+ assert.deepEqual(items.map(i=>i.open),[true,true]);
+ assert.equal(applyDisclosureGroupAction('open-all-disclosures',items),true);
+ assert.equal(applyDisclosureGroupAction('toggle-all-disclosures',items),true);
+ assert.deepEqual(items.map(i=>i.open),[false,false]);assert.equal(focused,1);
+ assert.equal(applyDisclosureGroupAction('toggle-all-disclosures',items),true);
+ assert.deepEqual(items.map(i=>i.open),[true,true]);
+ assert.equal(applyDisclosureGroupAction('close-all-disclosures',items),true);
+ assert.equal(applyDisclosureGroupAction('close-all-disclosures',items),true);
+ assert.deepEqual(items.map(i=>i.open),[false,false]);
+ const exclusive=[{open:true,hasAttribute:()=>true},{open:false,hasAttribute:()=>true}];
+ for(const action of ['open-all-disclosures','toggle-all-disclosures'])assert.equal(applyDisclosureGroupAction(action,exclusive),false);
+ assert.deepEqual(exclusive.map(i=>i.open),[true,false]);
+ assert.equal(applyDisclosureGroupAction('close-all-disclosures',exclusive),true);
+ assert.deepEqual(exclusive.map(i=>i.open),[false,false]);
+ assert.equal(applyDisclosureGroupAction('close-all-disclosures',[]),false);
 });
