@@ -567,3 +567,17 @@ test("create/update from a saved page refuse stale source bytes when media usage
  await reject(await request({siteId:"site-b",user:"bob",method:"POST",body:{action:"create",sourcePageId:id,name:"Wrong site"}}),404,"TEMPLATE_SOURCE_NOT_FOUND");
  await reject(await request({method:"POST",body:{action:"create",sourcePageId:"page_invalid",name:"Invalid"}}),400,"INVALID_TEMPLATE_SOURCE");
  });
+
+ test("template save explains missing binding and unpublished forms without changing the saved page",async t=>{
+ const {db,request,document}=await fixture(t);
+ const page=document.pages[uuidA],formId=crypto.randomUUID();
+ const form=createNode("form",{parentId:page.rootId,props:{}});page.nodes[form.id]=form;page.nodes[page.rootId].children.push(form.id);
+ const saveSource=()=>db.prepare("UPDATE pages SET content_json=? WHERE id=?").run(JSON.stringify(document),uuidA);
+ const body={action:"create",sourcePageId:uuidA,name:"QA form template"};
+ const check=async pattern=>{const before=db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json;const response=await request({method:"POST",body});assert.equal(response.status,409);const payload=await response.json();assert.equal(payload.error.code,"TEMPLATE_DEPENDENCY_UNAVAILABLE");assert.match(payload.error.message,pattern);assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_templates").get().n,0);assert.equal(db.prepare("SELECT content_json FROM pages WHERE id=?").get(uuidA).content_json,before);};
+ saveSource();await check(/nincs érvényes űrlap hozzárendelve/);
+ form.props.formId=formId;form.props.formBindingVersion=1;saveSource();
+ db.prepare("INSERT INTO forms VALUES(?,'site-a','draft',NULL)").run(formId);await check(/nincs publikálva vagy nem érhető el/);
+ db.prepare("UPDATE forms SET status='published',published_version=1 WHERE id=?").run(formId);
+ const result=await data(await request({method:"POST",body}));assert.equal(result.visibilityScope,"user");
+ });
