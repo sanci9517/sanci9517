@@ -2315,6 +2315,22 @@ function renderMultiInspector(nodes){
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
   queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);return true;
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.');return false}};
+ // Reuse the complete native Inspector, including site-scoped media picker,
+ // color alpha/tokens, custom gradients and ordered multi-layer shadows.
+ const makeTyped=(id,label)=>{
+  const property=getProperty(id);
+  if(!property?.responsive||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))return;
+  const key=property.key,values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
+  const row=document.createElement('div');row.className='multi-inspector-field multi-native-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);
+  row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
+  const control=propertyInput({...property,disabled:locked},label,same?values[0]??'':'',value=>locked?false:apply({[key]:value}),{command:'responsive.set',key});
+  control.dataset.multiNativeControl=key;row.append(control);
+  if(!same){const hint=document.createElement('small');hint.className='content-field-help';hint.textContent='Eltérő értékek a kijelölt elemek között. Új érték kiválasztása mindegyikre érvényes.';row.append(hint)}
+  const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
+  reset.disabled=locked||!nodes.some(node=>Object.hasOwn(node.responsive?.[device]??{},key));
+  reset.title='Csak az aktuális eszköznézet saját értékét törli.';
+  reset.onclick=event=>{event.preventDefault();if(!reset.disabled)apply({[key]:undefined})};row.append(reset);panel.append(row);
+ };
  const make=(label,key,kind,defaultValue,unit='')=>{
   const row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const text=document.createElement('span');text.textContent=label;row.append(text);
@@ -2401,8 +2417,8 @@ function renderMultiInspector(nodes){
   reset.onclick=event=>{event.preventDefault();if(!reset.disabled)apply({[key]:undefined})};row.append(reset);
   panel.append(row);
  };
- make('Háttérszín','backgroundColor','color','#334155');
- make('Szövegszín','color','color','#ffffff');
+ makeTyped('background.color','Háttérszín');
+ makeTyped('typography.color','Szövegszín');
  make('Betűméret','fontSize','number','16','px');
  make('Belső térköz','padding','number','16','px');
  make('Saroklekerekítés','borderRadius','number','8','px');
@@ -2430,11 +2446,27 @@ function renderMultiInspector(nodes){
  makeSelect('typography.textTransform','Kis- és nagybetűk',{none:'Eredeti',uppercase:'Nagybetűs',lowercase:'Kisbetűs',capitalize:'Nagy kezdőbetű'});
  makeSelect('typography.textDecoration','Szövegdíszítés',{none:'Nincs',underline:'Aláhúzott','line-through':'Áthúzott',overline:'Föléhúzott'});
  makeSelect('border.style','Szegélystílus',{none:'Nincs',solid:'Folytonos',dashed:'Szaggatott',dotted:'Pontozott',double:'Dupla'});
- make('Szegélyszín','borderColor','color','#000000');
+ makeTyped('border.color','Szegélyszín');
  makeSelect('flex.direction','Közös elrendezési irány',{row:'Vízszintes',column:'Függőleges','row-reverse':'Fordított vízszintes','column-reverse':'Fordított függőleges'});
  makeSelect('flex.justify','Közös főirányú elosztás');
  makeSelect('flex.align','Közös elemigazítás');
  makeSelect('layout.overflow','Túlcsordulás',{visible:'Látható',hidden:'Rejtett',clip:'Levágás',auto:'Automatikus',scroll:'Görgetés'});
+ const effectsHeading=document.createElement('h4');effectsHeading.textContent='Közös háttér és vizuális hatások';panel.append(effectsHeading);
+ makeTyped('background.image','Háttérkép');
+ makeTyped('background.gradient','Háttérátmenet');
+ makeSelect('background.size','Háttérkép illesztése');
+ makeSelect('background.position','Háttérkép fókusza');
+ makeSelect('background.repeat','Háttérkép ismétlése');
+ makeSelect('background.origin','Háttér pozicionálási területe');
+ makeSelect('background.clip','Háttér rajzolási területe');
+ makeSelect('background.blend','Háttérrétegek színkeverése');
+ makeTyped('shadow.box','Árnyék');
+ makeSelect('typography.textShadow','Szövegárnyék');
+ makeSelect('filter.effect','Képhatás');
+ makeSelect('filter.backdrop','Üveghatás');
+ makeSelect('filter.mixBlend','Elem színkeverése');
+ makeSelect('filter.isolation','Színkeverési csoport elkülönítése');
+
 
 
  // Shared geometry edits use the same responsive command and single undo step.
