@@ -131,3 +131,23 @@ test('shared effects reuse native typed controls and batch one normalized value 
  const locked=fixture(true);const control=locked.panel.children.find(el=>el.dataset?.propertyId==='boxShadow').children.find(el=>el.dataset?.multiNativeControl==='boxShadow');
  assert.equal(control.property.disabled,true);assert.equal(control.apply('none'),false);assert.equal(locked.batches.length,0);
 });
+
+test('shared typography, logical dimensions and transforms use the native validator and one atomic batch',()=>{
+ const f=fixture(),get=key=>f.panel.children.find(el=>el.dataset?.propertyId===key);
+ for(const [key,value] of [['fontFamily','Inter'],['lineHeight','1.5'],['wordSpacing','-1px'],['textIndent','2em'],['textDecorationColor','#11223380'],['webkitTextStrokeColor','#aabbcc'],['inlineSize','fit-content'],['maxBlockSize','none'],['minInlineSize','40%'],['rotate','-30deg'],['scale','1.2']]){
+  const control=get(key)?.children.find(el=>el.dataset?.multiNativeControl===key);assert.ok(control,key);
+  assert.equal(control.apply(value),true);
+  assert.equal(f.batches.at(-1).length,2);
+  assert.equal(f.batches.at(-1)[0].payload.patch[key],normalizeInspectorValue(control.property,value));
+ }
+ const before=f.batches.length;
+ assert.throws(()=>get('rotate').children.find(el=>el.dataset?.multiNativeControl==='rotate').apply('361deg'));
+ assert.throws(()=>get('lineHeight').children.find(el=>el.dataset?.multiNativeControl==='lineHeight').apply('0.1'));
+ assert.equal(f.batches.length,before);
+ for(const key of ['direction','writingMode','lineClamp','whiteSpace','fontVariantNumeric','marginInlineStart','paddingBlockEnd','aspectRatio','transformOrigin','translate','overflowX','overflowY']){
+  const row=get(key);assert.ok(row,key);
+  const control=row.children.find(el=>typeof el.onchange==='function');
+  const value=control.children.find(el=>el.value)?.value;control.value=value;control.onchange();
+  assert.equal(f.batches.at(-1)[1].payload.patch[key],value);
+ }
+});
