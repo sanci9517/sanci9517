@@ -2313,6 +2313,7 @@ function renderMultiInspector(nodes){
   if([...pendingAdvanced].some(key=>key!==advancedKey)){setStatus('Alkalmazd vagy vond vissza a függőben lévő összetett értéket az új módosítás előtt.');return false}
   try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
+  if(advancedKey!==null)pendingAdvanced.delete(advancedKey);
   queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);return true;
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.');return false}};
  // Reuse the complete native Inspector, including site-scoped media picker,
