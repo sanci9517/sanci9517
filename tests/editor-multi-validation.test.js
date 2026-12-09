@@ -13,7 +13,8 @@ function fixture(locked=false){
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
  const model=createPage({id:'page'}),a=createNode('text',{id:'a',parentId:model.rootId,locked}),b=createNode('text',{id:'b',parentId:model.rootId,locked:false});
  model.nodes.a=a;model.nodes.b=b;model.nodes[model.rootId].children=['a','b'];
- const context={planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:()=>({}),copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ const propertyInput=(property,label,current,onChange,options)=>{const control=element();control.className='typed-inspector-field';control.property=property;control.current=current;control.options=options;control.setAttribute('aria-label',label);control.apply=value=>onChange(normalizeInspectorValue(property,value));return control};
+ const context={propertyInput,planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:()=>({}),copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
  runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
  const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
@@ -78,9 +79,11 @@ test('advanced shared sizes and box spacing require explicit validated applicati
  assert.equal(w.error.textContent,'');assert.equal(f.batches[0].length,2);assert.equal(f.batches[0][0].payload.patch.width,normalizeInspectorValue(getProperty('size.width'),w.field.value));
  w.field.value='url(javascript:bad)';w.field.oninput();assert.equal(w.button.disabled,true);assert.ok(w.error.textContent);
  w.button.onclick({preventDefault(){}});assert.equal(f.batches.length,1);
+ w.field.onkeydown({key:'Escape',preventDefault(){}});
  const p=get('padding');p.field.value='8px 16px 12px 0';p.field.oninput();p.button.onclick({preventDefault(){}});
  assert.equal(f.batches[1][1].payload.patch.padding,'8px 16px 12px 0');
  p.field.value='-2px';p.field.oninput();assert.equal(p.button.disabled,true);
+ p.field.onkeydown({key:'Escape',preventDefault(){}});
  const m=get('margin');m.field.value='auto -8px';m.field.oninput();m.field.onkeydown({key:'Enter',preventDefault(){}});
  assert.equal(f.batches[2][0].payload.patch.margin,'auto -8px');
  m.field.value='bad';m.field.oninput();m.field.onkeydown({key:'Escape',preventDefault(){}});assert.equal(m.error.textContent,'');assert.equal(m.button.disabled,true);
@@ -91,7 +94,7 @@ test('non-layout shared selections do not expose container spacing and have acce
  const f=fixture();
  for(const key of ['gap','rowGap','columnGap','flexDirection','alignItems','justifyContent'])assert.equal(f.panel.children.some(el=>el.dataset?.propertyId===key),false);
  const row=f.field('width').row;assert.equal(row.attributes.role,'group');assert.equal(row.attributes['aria-label'],'Szélesség');
- const color=f.panel.children.find(el=>el.dataset?.propertyId==='backgroundColor').children.find(el=>el.type==='color');
+ const color=f.panel.children.find(el=>el.dataset?.propertyId==='backgroundColor').children.find(el=>el.dataset?.multiNativeControl==='backgroundColor');
  assert.equal(color.attributes['aria-label'],'Háttérszín');
 });
 
@@ -102,4 +105,29 @@ test('pending advanced fields block other shared writes until explicitly applied
  const {input}=f.field('opacity');input.value='0.5';input.onchange();assert.equal(f.batches.length,0);
  advanced.onkeydown({key:'Escape',preventDefault(){}});assert.equal(error.textContent,'');
  input.onchange();assert.equal(f.batches.length,1);
+});
+
+test('shared effects reuse native typed controls and batch one normalized value across all selected nodes',()=>{
+ const f=fixture(),get=key=>f.panel.children.find(el=>el.dataset?.propertyId===key)?.children.find(el=>el.dataset?.multiNativeControl===key);
+ for(const [key,value] of [
+  ['backgroundColor','#11223380'],['color','transparent'],['borderColor','#aabbcc'],
+  ['backgroundAssetId','00000000-0000-4000-8000-000000000123'],
+  ['backgroundImage','linear-gradient(135deg, #112233 0%, #aabbcc 100%)'],
+  ['boxShadow','0 2px 8px #0003, 0 8px 24px #0005']
+ ]){
+  const control=get(key);assert.ok(control,key);assert.equal(control.property.responsive,true);
+  assert.equal(control.options.key,key);assert.equal(control.apply(value),true);
+  assert.equal(f.batches.at(-1).length,2);
+  for(const action of f.batches.at(-1)){assert.equal(action.type,'responsive.set');assert.equal(action.payload.device,'desktop');assert.equal(action.payload.patch[key],normalizeInspectorValue(control.property,value))}
+ }
+ assert.throws(()=>get('backgroundAssetId').apply('https://foreign.example/image.png'));
+ assert.equal(f.batches.length,6);
+ for(const key of ['backgroundSize','backgroundPosition','backgroundRepeat','backgroundOrigin','backgroundClip','backgroundBlendMode','textShadow','filter','backdropFilter','mixBlendMode','isolation']){
+  const row=f.panel.children.find(el=>el.dataset?.propertyId===key);assert.ok(row,key);
+  const control=row.children.find(el=>typeof el.onchange==='function');assert.ok(control,key);
+  const value=control.children.find(el=>el.value)?.value;control.value=value;control.onchange();
+  assert.equal(f.batches.at(-1)[0].payload.patch[key],value);
+ }
+ const locked=fixture(true);const control=locked.panel.children.find(el=>el.dataset?.propertyId==='boxShadow').children.find(el=>el.dataset?.multiNativeControl==='boxShadow');
+ assert.equal(control.property.disabled,true);assert.equal(control.apply('none'),false);assert.equal(locked.batches.length,0);
 });
