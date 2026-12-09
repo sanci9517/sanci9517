@@ -4894,13 +4894,46 @@ function deleteSelectedCanvasDevicePreset(){
  if(!window.confirm(`Törlöd a saját „${preset.label}” képernyőmintát a fiókodból?`))return;
  void persistCustomDevicePresets(customDevicePresets.filter(item=>item.id!==preset.id));
 }
-function openSavedPreview({compare=false,inspectChannel=null}={}){
+let savedPreviewChoiceDialog=null;
+function showSavedPreviewChoice(){
+ const initialState=state,initialPageId=page()?.id;
+ if(!initialState||!initialPageId)return;
+ savedPreviewChoiceDialog?.remove();
+ const dialog=document.createElement('dialog');dialog.className='design-audit-dialog';dialog.setAttribute('aria-labelledby','savedPreviewChoiceTitle');dialog.setAttribute('aria-describedby','savedPreviewChoiceMessage');
+ const shell=document.createElement('div');shell.className='design-audit-dialog-shell';
+ const title=document.createElement('h2');title.id='savedPreviewChoiceTitle';title.textContent='Melyik változatot szeretnéd látni?';
+ const message=document.createElement('p');message.id='savedPreviewChoiceMessage';message.textContent='Ez a mentett verzió. A legutóbbi módosításaid még nem látszanak az előnézetben.';
+ const hint=document.createElement('p');hint.textContent='A Mentés és előnézet csak a piszkozatot menti. Nem publikál.';
+ const actions=document.createElement('div');actions.className='public-parity-actions';
+ const savePreview=document.createElement('button');savePreview.type='button';savePreview.className='primary-btn';savePreview.textContent='Mentés és előnézet';savePreview.disabled=Boolean(initialState.persistence.saving||persistenceBlocked());
+ const oldPreview=document.createElement('button');oldPreview.type='button';oldPreview.className='subtle-btn';oldPreview.textContent='Mentett verzió előnézete';
+ const cancel=document.createElement('button');cancel.type='button';cancel.className='subtle-btn';cancel.textContent='Mégse';
+ actions.append(savePreview,oldPreview,cancel);shell.append(title,message,hint,actions);dialog.append(shell);document.body.append(dialog);savedPreviewChoiceDialog=dialog;
+ const samePage=()=>state===initialState&&page()?.id===initialPageId;
+ dialog.addEventListener('close',()=>{dialog.remove();if(savedPreviewChoiceDialog===dialog)savedPreviewChoiceDialog=null},{once:true});
+ cancel.onclick=()=>dialog.close();
+ oldPreview.onclick=()=>{dialog.close();if(samePage())openSavedPreview({allowStale:true})};
+ savePreview.onclick=async()=>{
+  if(!samePage()||initialState.persistence.saving||persistenceBlocked()){dialog.close();return}
+  // Reserve the tab during the click, not after the awaited network save.
+  const tab=window.open('about:blank','_blank');if(tab)tab.opener=null;
+  dialog.close();
+  const result=await save(false);
+  if(!result||!samePage()||initialState.persistence.dirty||pendingEditorInput()){tab?.close();return}
+  if(tab&&!tab.closed){openSavedPreview({allowStale:true,targetWindow:tab});return}
+  setStatus('Piszkozat mentve. A böngésző nem nyitotta meg az új lapot; kattints az Előnézet gombra.');
+ };
+ dialog.showModal();(savePreview.disabled?oldPreview:savePreview).focus();
+}
+function openSavedPreview({compare=false,inspectChannel=null,allowStale=false,targetWindow=null}={}){
  const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
- if(state.persistence.dirty||pendingEditorInput())setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');
+ if(state.persistence.dirty||pendingEditorInput()){if(!compare&&!allowStale){showSavedPreviewChoice();return}setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');}
  const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
  if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
  if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
- window.open('/p/'+encodeURIComponent(p.slug)+'?'+query.toString(),'_blank','noopener,noreferrer');
+ const url='/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
+ if(targetWindow&&!targetWindow.closed){targetWindow.location.replace(url);return}
+ window.open(url,'_blank','noopener,noreferrer');
 }
 
 let publicParityChannel=null,publicParityTimer=null;
