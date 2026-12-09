@@ -39,7 +39,10 @@ export function validateInspectorStyleContract(node) {
   if(!validateDesignControlStyles(node))return false;
   const contract=node?.metadata?.[CONTRACT_KEY];
   if (contract===undefined) return true;
-  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>Math.min(600,listProperties({nodeType:node?.type}).filter(property=>property.responsive).length*SCOPES.size)) return false;
+  // Each registered responsive key may be authored independently at all four
+  // scopes. A fixed historical cap can reject a fully valid modern Inspector.
+  const allowedKeys=new Set(listProperties({nodeType:node?.type}).filter(property=>property.responsive).map(property=>property.key));
+  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>allowedKeys.size*SCOPES.size) return false;
   const seen=new Set();
   for (const field of contract.fields) {
     if (typeof field!=='string') return false;
