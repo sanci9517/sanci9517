@@ -58,7 +58,7 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
   const options=ACTION_OPTIONS.filter(([action])=>pageActionEventsForSource(node,action).includes(event));
   const targetsFor=(action,index)=>{
    const def=PAGE_ACTIONS[action];if(!def)return [];
-   return candidates.filter(target=>!draft.some((record,i)=>i!==index&&record.targetId===target.id)&&(!def.targetTypes||def.targetTypes.includes(target.type))&&
+   return candidates.filter(target=>(target.metadata?.contentVersion===1||action==='jump-to-anchor')&&!draft.some((record,i)=>i!==index&&record.targetId===target.id)&&(!def.targetTypes||def.targetTypes.includes(target.type))&&
      (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,target,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):!def.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
   };
   const makeRecord=(action,targetId,itemIndex=0)=>({schemaVersion:1,event,action,targetId,...(PAGE_ACTIONS[action]?.indexKey?{itemIndex}: {})});
@@ -79,7 +79,7 @@ function renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,
     if(!options.some(([id])=>id===action))break;
     // Search independently of the current draft. Never reuse target IDs.
     const def=PAGE_ACTIONS[action];
-    const target=candidates.find(t=>!chosen.some(step=>step.targetId===t.id)&&(!def.targetTypes||def.targetTypes.includes(t.type))&&
+    const target=candidates.find(t=>(t.metadata?.contentVersion===1||action==='jump-to-anchor')&&!chosen.some(step=>step.targetId===t.id)&&(!def.targetTypes||def.targetTypes.includes(t.type))&&
      (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,t,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,t):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(t,nodes)):!def.indexKey||Array.isArray(t.props?.items)&&t.props.items.length>0));
     if(!target)break;
     chosen.push({...makeRecord(action,target.id),...(waitMs?{waitMs}:{}),...(condition?{condition}:{})});
@@ -149,7 +149,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   }
 
   const nodes = page?.nodes && typeof page.nodes === 'object' ? page.nodes : {};
-  const candidates = Object.values(nodes).filter(target => target?.id !== node.id && target?.type !== 'root' && target?.metadata?.contentVersion === 1);
+  const candidates = Object.values(nodes).filter(target => target?.id !== node.id && target?.type !== 'root' && (target?.metadata?.contentVersion === 1 || Boolean(pageActionAnchorForTarget(target,nodes))));
   const persisted = node.interactions;
   if(['button','form'].includes(node.type)&&Array.isArray(persisted)&&(persisted.length>1||persisted[0]?.waitMs||persisted[0]?.condition)){
     try{const normalized=normalizePageInteractions(persisted,node,nodes);renderClickSequenceEditor(section,node,nodes,candidates,apply,disabled,normalized);return section}catch{/* Existing invalid-data recovery remains available. */}
@@ -231,7 +231,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
     }
     const definition = PAGE_ACTIONS[action];
     if (!definition) return;
-    const targets = candidates.filter(target => (!definition.targetTypes || definition.targetTypes.includes(target.type)) &&
+    const targets = candidates.filter(target => (target.metadata?.contentVersion===1||action==='jump-to-anchor') && (!definition.targetTypes || definition.targetTypes.includes(target.type)) &&
       (PAGE_VISIBILITY_ACTIONS.includes(action)?canTargetPageVisibility(action,target,node,nodes):DISCLOSURE_GROUP_ACTIONS.includes(action)?canTargetDisclosureGroup(action,target):action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):
         !definition.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
     if (!targets.length) {

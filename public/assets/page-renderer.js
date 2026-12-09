@@ -238,6 +238,12 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   // Authored elements already receive these attributes in renderNodeHtml.
   if(!isAuthoredContent(node)){
    const attrs=contentAttributes(node);
+   // Legacy native Rich Text keeps its dedicated renderer and content model.
+   // Expose its exact root identity only for named, non-decorative anchors;
+   // the shared action runtime still checks visibility, uniqueness and scope.
+   if(node.type==='richtext'&&node.metadata?.contentVersion==null&&attrs.id&&node.accessibility?.decorative!==true){
+    html=html.replace(/^<([a-z0-9]+)(?=[ >])/,`<$1 data-page-node-id="${esc(node.id)}" data-content-type="richtext"`);
+   }
    for(const key of ['id','aria-label','lang']){
     if(key==='aria-label'&&node.type==='icon'&&node.accessibility?.decorative===true)continue;
     const value=attrs[key];if(value===undefined)continue;

@@ -339,6 +339,35 @@ test('typed anchor jump validates an exact same-page authored accessible target,
   }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
 });
 
+test('native versionless Rich Text is an anchor target without conversion or broadening other actions',()=>{
+  const {page,source,form}=fixture();
+  const rich={id:'legacy_rich',type:'richtext',name:'Meglévő Rich Text',accessibility:{id:'rich-anchor'},props:{richText:{type:'richtext-document',schemaVersion:1,blocks:[{type:'paragraph',children:[{type:'text',text:'Szöveg',marks:[]}]}]}},children:[]};
+  page.nodes[rich.id]=rich;
+  const before=structuredClone(rich);
+  const action={schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:rich.id};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action]);
+  assert.deepEqual(normalizePageInteractions([{...action,event:'submit'}],form,page.nodes),[{...action,event:'submit'}]);
+  assert.equal(pageInteractionAttributes({...source,interactions:[action]},page.nodes)['data-page-action-target'],rich.id);
+  const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+  try{
+    const panel=renderPageInteractionControls({...source,interactions:[action]},page,()=>{});
+    const options=()=>panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='Cél elem')?.children.find(el=>el.tagName==='SELECT')?.children||[];
+    assert.deepEqual(options().map(option=>option.value),[rich.id]);
+    assert.match(options()[0].textContent,/#rich-anchor/);
+    const actionSelect=panel.children.find(child=>child.dataset.pageInteractionField==='action').children.find(child=>child.tagName==='SELECT');
+    actionSelect.value='scroll-to';actionSelect.onchange();
+    assert.ok(!options().some(option=>option.value===rich.id),'legacy Rich Text is not exposed for unrelated actions');
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+  assert.deepEqual(rich,before,'reading and selecting never upgrades or mutates existing Rich Text');
+  for(const accessibility of [{},{id:'content-canvas'},{id:'rich-anchor',decorative:true}]){rich.accessibility=accessibility;assert.throws(()=>normalizePageInteractions([action],source,page.nodes));}
+  rich.accessibility={anchorId:'legacy-rich',id:'dormant'};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action]);
+  page.nodes.duplicate={id:'duplicate',type:'text',accessibility:{id:'legacy-rich'}};
+  assert.throws(()=>normalizePageInteractions([action],source,page.nodes));
+  delete page.nodes.duplicate;
+  rich.metadata={contentVersion:99};assert.throws(()=>normalizePageInteractions([action],source,page.nodes));
+});
+
 test('Inspector dynamically clears missing-target guidance and skips empty indexed targets',()=>{
   const {page,source,target}=fixture();
   const emptyTabs={...target,id:'empty_tabs',name:'Üres',props:{items:[]}};

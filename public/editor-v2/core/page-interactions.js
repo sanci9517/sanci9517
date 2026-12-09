@@ -11,7 +11,10 @@ export function isPageActionAnchorId(id) {
 // Reference a node, not an arbitrary selector or URL. Renaming a target ID
 // keeps its Page Action connected; legacy duplicate IDs remain ineligible.
 export function pageActionAnchorForTarget(target, nodes) {
-  if(target?.metadata?.contentVersion!==1||!PAGE_ANCHOR_TARGET_TYPES.includes(target.type)||target.accessibility?.decorative===true)return '';
+  // Native Rich Text predates authored contentVersion and has its own public renderer.
+  // Admit only that known legacy representation, not arbitrary versionless widgets.
+  const legacyRichText=target?.type==='richtext'&&target.metadata?.contentVersion==null;
+  if((target?.metadata?.contentVersion!==1&&!legacyRichText)||!PAGE_ANCHOR_TARGET_TYPES.includes(target.type)||target.accessibility?.decorative===true)return '';
   const anchor=effectiveAnchorId(target);
   if(!isPageActionAnchorId(anchor)||Object.values(nodes??{}).some(other=>other?.id!==target.id&&effectiveAnchorId(other)===anchor))return '';
   return anchor;

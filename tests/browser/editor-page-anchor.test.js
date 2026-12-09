@@ -20,9 +20,15 @@ test('EDT-039 typed anchor jumps save as draft, preview, publish, and support fo
   };
   const button=add('button','Első horgonygomb',{text:'Első cél',href:''});
   const secondButton=add('button','Második horgonygomb',{text:'Második cél',href:''});
+  const richButton=add('button','Rich Text horgonygomb',{text:'Rich Text cél',href:''});
   const heading=add('heading','Első cél címsor',{text:'Első horgony tartalma',level:'2'},{margin:'1000px 0 0'});
   const secondHeading=add('heading','Második cél címsor',{text:'Második horgony tartalma',level:'2'},{margin:'800px 0 0'});
   add('text','Lábléctér',{text:'További oldal tartalom'},{minHeight:'800px'});
+  execute(state,{type:'element.add',payload:{type:'richtext',parentId:rootId,name:'Meglévő Rich Text',props:{richText:{type:'richtext-document',schemaVersion:1,blocks:[{type:'paragraph',children:[{type:'text',text:'Meglévő formázott tartalom',marks:[]}]}]}}}});
+  const rich=state.selection.primaryId;
+  assert.equal(activePage(state).nodes[rich].metadata?.contentVersion,undefined);
+  execute(state,{type:'accessibility.set',payload:{nodeId:rich,patch:{id:'rich-anchor'}}});
+  activePage(state).nodes[richButton].interactions=[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:rich}];
   execute(state,{type:'accessibility.set',payload:{nodeId:heading,patch:{id:'first-anchor'}}});
   execute(state,{type:'accessibility.set',payload:{nodeId:secondHeading,patch:{id:'second-anchor'}}});
   execute(state,{type:'element.visibility.set',payload:{nodeId:secondHeading,device:'mobile',visible:false}});
@@ -80,7 +86,7 @@ test('EDT-039 typed anchor jumps save as draft, preview, publish, and support fo
   await controls.getByLabel('Művelet').selectOption('jump-to-anchor');
   assert.deepEqual(await controls.getByLabel('Kiváltó esemény').locator('option').evaluateAll(options=>options.map(option=>option.value)),['click']);
   const targetControl=controls.getByLabel('Cél elem');
-  assert.deepEqual(await targetControl.locator('option').evaluateAll(options=>options.map(option=>option.value)),[heading,secondHeading]);
+  assert.deepEqual(await targetControl.locator('option').evaluateAll(options=>options.map(option=>option.value)),[heading,secondHeading,rich]);
   assert.match(await targetControl.locator('option').first().textContent(),/#first-anchor/);
   await targetControl.selectOption(heading);
   await editor.locator('#save').click();
@@ -99,6 +105,10 @@ test('EDT-039 typed anchor jumps save as draft, preview, publish, and support fo
   await previewNode(button).press('Enter');
   assert.equal(await previewNode(heading).evaluate(el=>document.activeElement===el),true);
   assert.equal(await previewNode(heading).evaluate(()=>location.hash),'#first-anchor');
+  await previewNode(richButton).press('Enter');
+  assert.equal(await previewNode(rich).evaluate(el=>document.activeElement===el),true);
+  assert.equal(await previewNode(rich).evaluate(()=>location.hash),'#rich-anchor');
+  assert.match(await previewNode(rich).textContent(),/Meglévő formázott tartalom/);
   assert.equal(new URL(editor.url()).hash,'','preview does not rewrite the editor URL');
   await preview.close();
   await editor.locator('#publish').click();
@@ -154,6 +164,10 @@ test('EDT-039 typed anchor jumps save as draft, preview, publish, and support fo
     const heading=document.getElementById('first-anchor'),header=document.querySelector('.site-header');
     return heading.getBoundingClientRect().top>=header.getBoundingClientRect().bottom&&heading.getBoundingClientRect().top<150;
   });
+  await liveNode(richButton).press('Enter');
+  assert.equal(new URL(live.url()).hash,'#rich-anchor');
+  assert.equal(await liveNode(rich).evaluate(el=>document.activeElement===el),true);
+  assert.match(await liveNode(rich).textContent(),/Meglévő formázott tartalom/);
   // A bound form must wait for actual successful acceptance, not a local
   // submit event, a forged event, or an unsuccessful HTTP result.
   const formState=createEditorState(structuredClone(published));
