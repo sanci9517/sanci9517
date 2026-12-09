@@ -2322,20 +2322,51 @@ function renderMultiInspector(nodes){
   const input=document.createElement('input');input.type=kind;
   input.disabled=locked;
   const value=same?values[0]:undefined;
+  const property=unit?nodes.map(node=>listProperties({nodeType:node.type}).find(p=>p.key===key&&p.type==='dimension'&&p.responsive)):null;
+  const dimension=property?.every(Boolean)?property[0]:null;
+  const units=dimension?[...new Set((dimension.units||[]).filter(u=>u!=='0'))].filter(u=>property.every(p=>p.units?.includes(u))):[];
+  const keywords=dimension?(dimension.intrinsicKeywords||[]).filter(u=>property.every(p=>p.intrinsicKeywords?.includes(u))):[];
+  const numericUnits=units.filter(u=>u!=='auto');
+  let unitSelect=null;
+  const keywordSet=new Set([...units.filter(u=>u==='auto'),...keywords]);
+  const saved=typeof value==='number'?String(value):String(value??'');
+  const match=saved.match(/^(-?\d+(?:\.\d+)?)([a-z%]+)?$/);
+  let currentUnit=match&&numericUnits.includes(match[2])?match[2]:keywordSet.has(saved)?saved:unit;
+  if(dimension&&numericUnits.length){
+   unitSelect=document.createElement('select');unitSelect.disabled=locked;unitSelect.dataset.multiUnitFor=key;unitSelect.setAttribute('aria-label',label+' mértékegysége');
+   for(const optionValue of [...numericUnits,...keywordSet]){const option=document.createElement('option');option.value=optionValue;option.textContent=optionValue;unitSelect.append(option)}
+   unitSelect.value=currentUnit;
+  }
   if(kind==='color'){input.value=validHexColor(value)?value:defaultValue;input.title=same?'':'Eltérő értékek';input.onchange=()=>apply({[key]:input.value});}
   else{
-   input.value=value===undefined?'':String(value).replace(unit,'');input.placeholder=same?'Alapérték':'Eltérő értékek';
+   input.value=dimension?(match&&(!match[2]||numericUnits.includes(match[2]))?match[1]:''):value===undefined?'':String(value).replace(unit,'');input.placeholder=same?(value!==undefined&&input.value===''&&!keywordSet.has(saved)?'Egyéni érték':'Alapérték'):'Eltérő értékek';
+   if(dimension&&keywordSet.has(currentUnit))input.disabled=true;
    input.setAttribute('aria-description',mixed?'A kijelölt elemek értékei eltérnek. Új érték megadásával mindegyiket módosítod.':'');
    input.min='0';input.max=key==='opacity'?'1':'2000';input.step=key==='opacity'?'0.05':'1';
    input.setAttribute('aria-label',label);
    input.inputMode='decimal';
    const validation=document.createElement('small');validation.className='property-validation';validation.id='multi-validation-'+key;validation.setAttribute('role','alert');input.setAttribute('aria-describedby',validation.id);
-   const validate=()=>{const v=Number(input.value),max=key==='opacity'?1:2000;const valid=Boolean(input.value.trim())&&Number.isFinite(v)&&v>=0&&v<=max;validation.textContent=valid?'':`${label}: 0 és ${max} közötti számot adj meg.`;input.setAttribute('aria-invalid',String(!valid));return valid};
+   const minimum=dimension&&['letterSpacing','wordSpacing','textIndent'].includes(key)?-2000:0;
+   input.min=String(minimum);
+   const max=key==='opacity'?1:2000;
+   const candidate=()=>unitSelect&&keywordSet.has(unitSelect.value)?unitSelect.value:unit?`${Number(input.value)}${unitSelect?.value||unit}`:Number(input.value);
+   const validate=()=>{
+    const v=Number(input.value),keyword=Boolean(unitSelect&&keywordSet.has(unitSelect.value));
+    let valid=keyword||Boolean(input.value.trim())&&Number.isFinite(v)&&v>=minimum&&v<=max;
+    if(valid&&dimension){try{for(const p of property)normalizeInspectorValue(p,candidate())}catch{valid=false}}
+    validation.textContent=valid?'':`${label}: ${minimum} és ${max} közötti számot adj meg.`;input.setAttribute('aria-invalid',String(!valid));return valid
+   };
    input.oninput=validate;
-   input.onchange=()=>{if(!validate())return;const v=Number(input.value);apply({[key]:unit?`${v}${unit}`:v})};
+   input.onchange=()=>{if(input.disabled||!validate())return;apply({[key]:candidate()})};
+   if(unitSelect)unitSelect.onchange=()=>{
+    if(locked||![...numericUnits,...keywordSet].includes(unitSelect.value))return;
+    currentUnit=unitSelect.value;input.disabled=keywordSet.has(currentUnit);
+    if(input.disabled||input.value.trim()){if(validate())apply({[key]:candidate()})}
+    else{validation.textContent='';input.setAttribute('aria-invalid','false')}
+   };
    row.append(validation);
   }
-  row.append(input);if(unit){const u=document.createElement('small');u.textContent=unit;row.append(u)}
+  row.append(input);if(unitSelect)row.append(unitSelect);else if(unit){const u=document.createElement('small');u.textContent=unit;row.append(u)}
   const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
   reset.title='Csak az aktuális eszköznézet saját értékét törli mindegyik kijelölt elemnél.';
   reset.disabled=locked||!nodes.some(node=>Object.hasOwn(node.responsive?.[device]??{},key));
@@ -2382,6 +2413,12 @@ function renderMultiInspector(nodes){
  make('Maximális szélesség','maxWidth','number','1200','px');
  make('Minimális magasság','minHeight','number','0','px');
  make('Maximális magasság','maxHeight','number','1200','px');
+ make('Szegélyvastagság','borderWidth','number','1','px');
+ make('Betűköz','letterSpacing','number','0','px');
+ for(const [id,label] of [['radius.topLeft','Bal felső sarok'],['radius.topRight','Jobb felső sarok'],['radius.bottomRight','Jobb alsó sarok'],['radius.bottomLeft','Bal alsó sarok'],['grid.rowGap','Sorok közötti távolság'],['grid.columnGap','Oszlopok közötti távolság']]){
+  const property=getProperty(id);
+  if(property&&nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))make(label,property.key,'number','0','px');
+ }
  return panel;
 }
 function renderExistingContentInspector(node){
