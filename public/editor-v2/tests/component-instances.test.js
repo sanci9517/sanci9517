@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDocument,createPage,createNode} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
 import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
-import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {captureEditorBlock,captureEditorSelection,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
 import {validateLibrarySnapshot,createPortableComponentTransfer,validatePortableComponentTransfer,materializePortableComponentTransfer,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,assertLibraryInstanceBatchExpectation,COMPONENT_BATCH_REFRESH_LIMIT,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
 import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import {validatePageForPublication} from '../core/authored-content.js?v=20261205-studio-tools-v1';
@@ -707,4 +707,23 @@ test('portable component files reissue all structural and interaction IDs and ma
     const state=stateAtSite();command(state,'element.add',{type,parentId:activePage(state).rootId,authored:true,props});
     const value=captureEditorBlock(state.document,state.selection.primaryId);assert.doesNotThrow(()=>validateLibrarySnapshot(value,site));assert.throws(()=>createPortableComponentTransfer(value,site));
   }
+});
+
+test('multi-selection component snapshots reuse the existing persistent library and linked revision contract',()=>{
+ const state=stateAtSite(),root=activePage(state).rootId;
+ command(state,'element.add',{type:'text',parentId:root,props:{text:'Első'}});const first=state.selection.primaryId;
+ command(state,'element.add',{type:'text',parentId:root,props:{text:'Második'}});const second=state.selection.primaryId;
+ const snapshot=captureEditorSelection(state.document,[second,first],{name:'Páros'});
+ const canonical=validateLibrarySnapshot(snapshot,site);
+ const sourceRoot=canonical.clipboard.rootIds[0];
+ assert.deepEqual(canonical.clipboard.nodes[sourceRoot].children,[first,second]);
+ assert.equal(canonical.clipboard.nodes[sourceRoot].parentId,null);
+ assert.throws(()=>validateLibrarySnapshot(snapshot,'foreign-site'),/webhelyen/);
+ const entry=libraryEntry(snapshot),target=stateAtSite(),instanceId=linked(target,entry);
+ assert.ok(below(activePage(target),instanceId).some(n=>n.props.text==='Első'));
+ assert.ok(below(activePage(target),instanceId).some(n=>n.props.text==='Második'));
+ assert.equal(getLibraryInstanceState(target.document,instanceId).linked,true);
+ const next=captureEditorSelection(state.document,[first,second],{name:'Páros'});
+ assert.equal(next.clipboard.rootIds[0],sourceRoot);
+ assert.deepEqual(validateLibrarySnapshot(next,site),canonical);
 });
