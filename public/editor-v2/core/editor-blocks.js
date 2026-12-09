@@ -137,9 +137,9 @@ function validateSnapshot(snapshot, document, siteId) {
 
 // Admission check before cloning so an oversized selection is not copied into
 // a second large in-memory tree before the snapshot bounds are enforced.
-function assertCaptureBounds(page, rootId) {
-  const pending=[{id:rootId,depth:0}];
-  let count=0,chars=0;
+function assertCaptureBounds(page, rootIds, wrapper=false) {
+  const pending=rootIds.map(id=>({id,depth:wrapper?1:0}));
+  let count=wrapper?1:0,chars=0;
   while(pending.length){
     const {id,depth}=pending.pop(),node=getNode(page,id);
     if(!node || depth>MAX_CUSTOM_BLOCK_DEPTH) throw new Error('A kijelölt blokk túl mély vagy sérült.');
@@ -151,21 +151,47 @@ function assertCaptureBounds(page, rootId) {
   }
 }
 
-/** Capture one selected subtree, without writing or mutating the document.
- * The caller may retain this snapshot in the current editor session only.
- * An explicit server-issued site scope is required even on the same page.
+/** Capture independent selected subtrees, in canvas order, without changing
+ * the source page. A synthetic neutral-flow container preserves the existing
+ * single-root snapshot and server admission contract for multi-selection.
  */
-export function captureEditorBlock(document,rootId,{siteId=document?.siteId}={}) {
-  const scope=requireScope(document,siteId), page=getPage(document);
-  const selected=getNode(page,rootId);
-  if (!selected || rootId===page.rootId) throw new Error('Jelölj ki egy újrahasználható elemet vagy szekciót.');
+export function captureEditorSelection(document,nodeIds,{siteId=document?.siteId,name}={}) {
+  const scope=requireScope(document,siteId),page=getPage(document);
+  if(!page||!Array.isArray(nodeIds)||!nodeIds.length||nodeIds.some(id=>typeof id!=='string'||id===page.rootId||!getNode(page,id)))throw new Error('Jelölj ki legalább egy újrahasználható elemet vagy szekciót.');
   assertValidEditorDocument(document);
-  assertCaptureBounds(page,rootId);
-  const clipboard=createNodeClipboard(page,[rootId],{siteId:scope});
-  const name=(typeof selected.name==='string'&&selected.name.trim()?selected.name.trim():selected.type).slice(0,160);
-  const snapshot={format:FORMAT,version:DETACHED_BLOCK_VERSION,name,clipboard};
+  const selected=new Set(nodeIds);
+  const roots=[...selected].filter(id=>{
+    for(let parent=getNode(page,id)?.parentId;parent;parent=getNode(page,parent)?.parentId)if(selected.has(parent))return false;
+    return true;
+  });
+  assertCaptureBounds(page,roots,roots.length>1);
+  const clipboard=createNodeClipboard(page,[...selected],{siteId:scope});
+  const first=clipboard.nodes[clipboard.rootIds[0]];
+  const fallback=clipboard.rootIds.length===1?(first.name?.trim()||first.type):clipboard.rootIds.length+' kijelölt elem';
+  const label=typeof name==='string'&&name.trim()?name.trim():fallback;
+  if(label.length>160)throw new Error('A blokk neve legfeljebb 160 karakter lehet.');
+  if(clipboard.rootIds.length>1){
+    // Deterministic identity for repeat captures of the same selection; never
+    // collide with a real source node. The wrapper is detached data only.
+    const sorted=[...clipboard.rootIds].sort();
+    const base='selection-'+sorted[0].slice(0,100);
+    let id=base,index=0;while(Object.hasOwn(page.nodes,id))id=base+'-'+(++index);
+    const wrapper=createNode('container',{id,name:'Kijelölt elemek',parentId:null,style:{display:'block',minWidth:'0'},metadata:{contentVersion:1,layoutVersion:1},children:[...clipboard.rootIds]});
+    for(const rootId of clipboard.rootIds){
+      const child=clipboard.nodes[rootId];
+      if(!canContain(wrapper,child.type))throw new Error('A kijelölt elemek nem helyezhetők közös blokkba.');
+      child.parentId=id;
+    }
+    clipboard.nodes[id]=wrapper;clipboard.rootIds=[id];
+  }
+  const snapshot={format:FORMAT,version:DETACHED_BLOCK_VERSION,name:label,clipboard};
   validateSnapshot(snapshot,document,scope);
   return snapshot;
+}
+
+/** Preserve the public single-root capture API and existing callers. */
+export function captureEditorBlock(document,rootId,{siteId=document?.siteId}={}) {
+  return captureEditorSelection(document,[rootId],{siteId});
 }
 
 /** Copy one captured block into fresh IDs. Internal declarative action targets
