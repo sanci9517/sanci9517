@@ -697,14 +697,15 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const target=resolvePageAnchor(anchor);
     if(target)jumpToPageAnchor(target);
   };
-  const runPageAction=(source,{writeUrl=true,step=null}={})=>{
+  const runPageAction=(source,{writeUrl=true,step=null,acceptedSubmit=false}={})=>{
     if(!step&&source?.dataset?.pageAction==='sequence'){
-      if(source.dataset.pageActionEvent!=='click'||!source.matches('button[type="button"]:not(:disabled)')||source.dataset.pageActionTarget!==undefined||source.dataset.pageActionIndex!==undefined)return false;
-      const steps=readClickSequence(source.dataset.pageActionSequence);
+      const event=source.dataset.pageActionEvent;
+      if(!(event==='click'&&source.matches('button[type="button"]:not(:disabled)')||event==='submit'&&acceptedSubmit&&source.dataset.contentType==='form')||source.dataset.pageActionTarget!==undefined||source.dataset.pageActionIndex!==undefined)return false;
+      const steps=readClickSequence(source.dataset.pageActionSequence,event);
       if(!steps||steps.some(record=>record.targetId===source.dataset.pageNodeId||!root.querySelector(`[data-page-node-id="${record.targetId}"]`)))return false;
       // Ordered, synchronous, fail-stop execution. A failed runtime step
       // does not undo earlier successful visitor-side state changes.
-      for(const record of steps)if(!root.contains(source)||!runPageAction(source,{writeUrl,step:record}))return false;
+      for(const record of steps)if(!root.contains(source)||!runPageAction(source,{writeUrl,step:record,acceptedSubmit}))return false;
       return true;
     }
     const action=step?.action??source?.dataset?.pageAction,targetId=step?.targetId??source?.dataset?.pageActionTarget;
@@ -945,7 +946,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     // navigate to a same-page anchor. Closing/toggling is deliberately not a
     // result action, including if stale/mutated markup bypasses the schema.
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.contentType==='form'&&actionSource.dataset.pageActionEvent==='submit'&&
-       ['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure'].includes(actionSource.dataset.pageAction))runPageAction(actionSource);
+       ['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','sequence'].includes(actionSource.dataset.pageAction))runPageAction(actionSource,{acceptedSubmit:true});
   });
   root.addEventListener('focusout',event=>{
     const wrapper=tooltipWrapper(event.target);
