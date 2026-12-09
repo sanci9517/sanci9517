@@ -99,6 +99,11 @@ export function listPresentation(props={}){
  return {tag,attributes};
 }
 
+// First explicitly marked tab wins; deletion and reorder keep a usable default.
+export function initialTabIndex(items){
+ const index=Array.isArray(items)?items.findIndex(item=>item?.openInitially===true):-1;
+ return index<0?0:index;
+}
 export function normalizeElementContent(type,value){
  if(!isStructuredType(type))throw Error('Unsupported structured element');
  if(!value||typeof value!=='object'||value.version!==1||!Array.isArray(value.items??value.rows))throw Error('Invalid structured content');
@@ -119,7 +124,7 @@ export function normalizeElementContent(type,value){
   if(Object.hasOwn(value,'rotationSeconds')&&!CAROUSEL_ROTATION_SECONDS.includes(value.rotationSeconds))throw Error('Invalid carousel rotation interval');
   return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)})),...optionalBoolean(value,'slidePicker'),...optionalBoolean(value,'wrapNavigation'),...optionalBoolean(value,'autoRotate'),...(Object.hasOwn(value,'rotationSeconds')?{rotationSeconds:value.rotationSeconds}:{})};
  }
- const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),...(type==='accordion'&&item&&typeof item==='object'?optionalBoolean(item,'openInitially'):{})}))};
+ const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),...(['accordion','tabs'].includes(type)&&item&&typeof item==='object'?optionalBoolean(item,'openInitially'):{})}))};
  if(type==='accordion'&&Object.hasOwn(value,'initialDisclosureMode')){if(typeof value.initialDisclosureMode!=='string'||!Object.hasOwn(DISCLOSURE_INITIAL_MODES,value.initialDisclosureMode))throw Error('Invalid disclosure initial mode');result.initialDisclosureMode=value.initialDisclosureMode;}
  if(type==='tabs'&&Object.hasOwn(value,'tabActivation')){if(!['automatic','manual'].includes(value.tabActivation))throw Error('Invalid tab activation');result.tabActivation=value.tabActivation;}
  if(type==='tabs'&&Object.hasOwn(value,'tabOrientation')){if(!['horizontal','vertical'].includes(value.tabOrientation))throw Error('Invalid tab orientation');result.tabOrientation=value.tabOrientation;}
@@ -281,7 +286,8 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
  }
  if(type==='tabs'){
   const prefix='tab-'+safeContentDomId(nodeId);
-  return `<div class="visual-structured-tabs" data-structured-tabs><div role="tablist" aria-label="${esc(regionLabel||'Tartalomfülek')}"${m.tabActivation==='manual'?' data-tab-activation="manual"':''}${m.tabOrientation==='vertical'?' aria-orientation="vertical" style="display:flex;flex-direction:column;align-items:stretch"':''}>${m.items.map((item,i)=>`<button type="button" role="tab" id="${prefix}-t${i}" aria-controls="${prefix}-p${i}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${esc(item.label)}</button>`).join('')}</div>${m.items.map((item,i)=>`<div role="tabpanel" id="${prefix}-p${i}" aria-labelledby="${prefix}-t${i}" tabindex="0"${i===0?'':' hidden'} class="visual-structured-panel">${esc(item.content)}</div>`).join('')}</div>`;
+  const initial=initialTabIndex(m.items);
+  return `<div class="visual-structured-tabs" data-structured-tabs><div role="tablist" aria-label="${esc(regionLabel||'Tartalomfülek')}"${m.tabActivation==='manual'?' data-tab-activation="manual"':''}${m.tabOrientation==='vertical'?' aria-orientation="vertical" style="display:flex;flex-direction:column;align-items:stretch"':''}>${m.items.map((item,i)=>`<button type="button" role="tab" id="${prefix}-t${i}" aria-controls="${prefix}-p${i}" aria-selected="${i===initial}" tabindex="${i===initial?0:-1}">${esc(item.label)}</button>`).join('')}</div>${m.items.map((item,i)=>`<div role="tabpanel" id="${prefix}-p${i}" aria-labelledby="${prefix}-t${i}" tabindex="0"${i===initial?'':' hidden'} class="visual-structured-panel">${esc(item.content)}</div>`).join('')}</div>`;
  }
  return `<div class="visual-structured-gallery" data-structured-gallery role="region" aria-label="${esc(regionLabel||'Képgaléria')}">${m.items.map((item,i)=>{const url=safePublishedMediaUrl(item.src);return url?`<button type="button" class="visual-gallery-thumb" data-gallery-index="${i}" aria-label="Kép megnyitása: ${esc(item.alt)}"><img src="${esc(url)}" alt="${esc(item.alt)}" loading="lazy">${item.caption?`<span>${esc(item.caption)}</span>`:''}</button>`:`<div class="visual-gallery-empty">Kép URL megadása szükséges</div>`}).join('')}<dialog class="visual-gallery-dialog" aria-label="Galéria nagyított képe"><button type="button" class="visual-gallery-close" aria-label="Bezárás">×</button><button type="button" class="visual-gallery-prev" aria-label="Előző kép">‹</button><img alt=""><button type="button" class="visual-gallery-next" aria-label="Következő kép">›</button><p></p></dialog></div>`;
 }
