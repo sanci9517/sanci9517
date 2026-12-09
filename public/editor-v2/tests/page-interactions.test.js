@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDocument, validateDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction } from '../core/page-interactions.js';
+import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence } from '../core/page-interactions.js';
 import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
@@ -463,4 +463,21 @@ test('whole disclosure runtime is idempotent and restores focus before closing f
  assert.equal(applyDisclosureGroupAction('close-all-disclosures',exclusive),true);
  assert.deepEqual(exclusive.map(i=>i.open),[false,false]);
  assert.equal(applyDisclosureGroupAction('close-all-disclosures',[]),false);
+});
+
+test('ordered click sequences are bounded, distinct-target, click-only and retain the legacy attributes for a single action',()=>{
+ const {source,target,disclosure,page,form}=fixture();
+ const a={schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:1};
+ const b={schemaVersion:1,event:'click',action:'open-all-disclosures',targetId:disclosure.id};
+ const records=[a,b];assert.deepEqual(normalizePageInteractions(records,source,page.nodes),records);
+ const attrs=pageInteractionAttributes({...source,interactions:records},page.nodes);
+ assert.equal(attrs['data-page-action'],'sequence');assert.deepEqual(readClickSequence(attrs['data-page-action-sequence']),records);
+ assert.equal(attrs['data-page-action-target'],undefined);
+ assert.equal(pageInteractionAttributes({...source,interactions:[a]},page.nodes)['data-page-action'],'select-tab');
+ for(const bad of [[a,a],[a,{...b,event:'focus'}],[{...a,action:'scroll-to',itemIndex:undefined},b],[a,{...b,script:'alert(1)'}],Array(6).fill(a)]){
+  assert.throws(()=>normalizePageInteractions(bad,source,page.nodes));assert.equal(readClickSequence(JSON.stringify(bad)),null);
+ }
+ assert.throws(()=>normalizePageInteractions(records,form,page.nodes));
+ assert.deepEqual(normalizePageInteractions([a,{schemaVersion:1,event:'click',action:'scroll-to',targetId:disclosure.id}],source,page.nodes),[a,{schemaVersion:1,event:'click',action:'scroll-to',targetId:disclosure.id}]);
+ assert.equal(readClickSequence('invalid'),null);
 });
