@@ -99,3 +99,66 @@ test('real save race, offline and ambiguous writes preserve latest local draft a
  assert.equal(saved.pages[pageId].nodes[nodeId].props.text,'Commit without response');assert.deepEqual(errors,[]);
 
 });
+
+ test('two browser tabs retain the winning server draft and the conflicting local draft as an independent page',async t=>{
+ const siteId='fixture-conflict-site',ownerUserId='fixture-owner',pageId=crypto.randomUUID();
+ const source=createPage({id:pageId,name:'Concurrent draft',slug:'concurrent-draft'}),model=createEditorState(createDocument(source));
+ model.document.siteId=siteId;
+ execute(model,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:source.rootId,props:{text:'Original'}}});
+ const nodeId=model.selection.primaryId,root=resolve(import.meta.dirname,'../../public');
+ let listLifecycleToken='initial';
+ const pages=new Map([[pageId,{id:pageId,slug:source.slug,title:source.name,document:structuredClone(model.document),version:1,lifecycleToken:'initial',isPublished:false}]]);
+ const writes=[],errors=[];
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost'),json=(data,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data))};
+  const readBody=async()=>{let raw='';for await(const chunk of req)raw+=chunk;return JSON.parse(raw)};
+  const list=()=>Array.from(pages.values()).map(p=>({...p,content:p.document,revision:p.version,parentPageId:null,listLifecycleToken}));
+  if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:ownerUserId}}});
+  if(url.pathname==='/api/admin/pages'){
+   if(req.method==='GET')return json({ok:true,listLifecycleToken,data:url.searchParams.has('archived')?[]:list()});
+   const body=await readBody();writes.push({route:'pages',body});
+   if(body.expectedOwnerUserId!==ownerUserId||body.expectedListLifecycleToken!==listLifecycleToken||body.document.siteId!==siteId||body.isPublished!==false||pages.has(body.id))return json({ok:false,error:{code:'PAGE_CREATE_CONFLICT',message:'Rejected copy'}},409);
+   const p={id:body.id,slug:body.slug,title:body.title,document:body.document,version:1,lifecycleToken:crypto.randomUUID(),isPublished:false};pages.set(p.id,p);listLifecycleToken=crypto.randomUUID();
+   return json({ok:true,data:{id:p.id,version:1,isPublished:false,revisionId:'copy-r1',lifecycleToken:p.lifecycleToken,listLifecycleToken}});
+  }
+  if(url.pathname==='/api/admin/editor'){
+   const p=pages.get(url.searchParams.get('pageId'));if(!p)return json({ok:false,error:{code:'PAGE_NOT_FOUND',message:'Missing page'}},404);
+   if(req.method==='GET')return json({ok:true,data:{ownerUserId,page:{...p,parentPageId:null},revisions:[{id:'revision-'+p.version,version:p.version}]}});
+   const body=await readBody();writes.push({route:'editor',body});
+   if(body.expectedVersion!==p.version)return json({ok:false,error:{code:'REVISION_CONFLICT',message:'Concurrent write'}},409);
+   p.version++;p.document=structuredClone(body.document);p.document.revision=p.version;p.document.pages[p.id].revision=p.version;
+   return json({ok:true,data:{ownerUserId,pageId:p.id,version:p.version,revisionId:'revision-'+p.version,lifecycleToken:p.lifecycleToken,published:false}});
+  }
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{items:[],tokens:{},siteName:'Conflict QA'}});
+  const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ let browser;t.after(async()=>{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve))});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+ const context=await browser.newContext({viewport:{width:1366,height:900},acceptDownloads:true});
+ const a=await context.newPage(),b=await context.newPage();
+ const base='http://127.0.0.1:'+server.address().port+'/editor-v2/index.html';
+ const waitStatus=(tab,pattern)=>tab.waitForFunction(source=>new RegExp(source).test(document.querySelector('#saveStatus').textContent),pattern.source);
+ for(const tab of [a,b]){tab.setDefaultTimeout(15000);tab.on('pageerror',error=>errors.push(error.message));tab.on('dialog',dialog=>dialog.accept());await tab.goto(base);await waitStatus(tab,/^Mentve$/);await tab.locator('.node[data-node-id="'+nodeId+'"]').click();if(!await tab.locator('#inspectorBody').isVisible())await tab.locator('#openInspector').click();await tab.locator('.inspector-tabs button').nth(1).click()}
+ await a.locator('#plain-text-content').fill('Winning version A');await b.locator('#plain-text-content').fill('Local version B');
+ await a.locator('#save').click();await waitStatus(a,/^Mentve$/);
+ await b.locator('#save').click();await waitStatus(b,/Verzióütközés/);
+ assert.equal(pages.get(pageId).document.pages[pageId].nodes[nodeId].props.text,'Winning version A');
+ assert.equal(await b.locator('#plain-text-content').inputValue(),'Local version B');
+ assert.equal(await b.locator('#save').isDisabled(),true);
+ const downloaded=b.waitForEvent('download');await b.locator('#exportConflictDraft').click();const download=await downloaded;
+ assert.equal(JSON.parse(await readFile(await download.path(),'utf8')).document.pages[pageId].nodes[nodeId].props.text,'Local version B');
+ await b.locator('#saveConflictDraftCopy').click();
+ await b.waitForFunction(()=>document.querySelector('#revisionConflictMessage')?.textContent?.includes('Mindkét változat megmaradt'));
+ await b.waitForFunction(()=>!document.querySelector('#reloadConflictPage').disabled);
+ const copy=Array.from(pages.values()).find(p=>p.id!==pageId);assert.ok(copy);assert.equal(copy.isPublished,false);
+ assert.equal(Object.values(copy.document.pages[copy.id].nodes).find(n=>n.type==='text').props.text,'Local version B');
+ assert.equal(pages.get(pageId).document.pages[pageId].nodes[nodeId].props.text,'Winning version A');
+ assert.equal(writes.length,3);assert.equal(writes.filter(w=>w.route==='editor').every(w=>w.body.publish===false),true);
+ await b.locator('#reloadConflictPage').click();await waitStatus(b,/Legfrissebb szerververzió/);
+ assert.match(await b.locator('.page-canvas').innerText(),/Winning version A/);
+ await b.locator('#pageSelect').selectOption(copy.id);await waitStatus(b,/^Mentve$/);
+ assert.match(await b.locator('.page-canvas').innerText(),/Local version B/);
+ assert.equal(writes.length,3);assert.deepEqual(errors,[]);
+ });
