@@ -6,13 +6,14 @@ import {createNode,createPage} from '../public/editor-v2/core/schema.js';
 import {planBulkLayerChange} from '../public/editor-v2/core/layer-selection.js';
 import {getProperty,listProperties} from '../public/editor-v2/core/property-registry.js';
 import {normalizeInspectorValue} from '../public/editor-v2/core/property-values.js';
+import {isLayoutPropertyRelevant} from '../public/editor-v2/core/layout-presets.js';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
 function fixture(locked=false){
  const batches=[];let renders=0;
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
  const model=createPage({id:'page'}),a=createNode('text',{id:'a',parentId:model.rootId,locked}),b=createNode('text',{id:'b',parentId:model.rootId,locked:false});
  model.nodes.a=a;model.nodes.b=b;model.nodes[model.rootId].children=['a','b'];
- const context={planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:()=>({}),copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ const context={planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveNodeStyle:()=>({}),copiedStyleSnapshot:null,editorSiteScope:()=> 'site',prepareSelectionChange:()=>true,flushLayerRename:()=>true,flushRichTextDraft:()=>true,queueLocalCrashSnapshot:()=>{},getProperty,listProperties,normalizeInspectorValue,isLayoutPropertyRelevant,validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
  runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
  const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
@@ -65,4 +66,22 @@ test('shared corner radii and signed letter spacing use the same validated batch
  const {input}=f.field('letterSpacing');input.value='-1.5';input.onchange();
  assert.equal(f.batches.at(-1)[0].payload.patch.letterSpacing,'-1.5px');
  assert.equal(f.batches.length,6);
+});
+
+test('advanced shared sizes and box spacing require explicit validated application',()=>{
+ const f=fixture();
+ const get=key=>{const row=f.field(key).row,detail=row.children.find(el=>el.className==='multi-advanced-value');return {field:detail.children[0],button:detail.children[1],error:detail.children[2]}};
+ const w=get('width');w.field.value='clamp(16px, 3vw, 48px)';w.field.oninput();
+ assert.equal(w.button.disabled,false);assert.equal(f.batches.length,0);
+ w.button.onclick({preventDefault(){}});
+ assert.equal(f.batches[0].length,2);assert.equal(f.batches[0][0].payload.patch.width,normalizeInspectorValue(getProperty('size.width'),w.field.value));
+ w.field.value='url(javascript:bad)';w.field.oninput();assert.equal(w.button.disabled,true);assert.ok(w.error.textContent);
+ w.button.onclick({preventDefault(){}});assert.equal(f.batches.length,1);
+ const p=get('padding');p.field.value='8px 16px 12px 0';p.field.oninput();p.button.onclick({preventDefault(){}});
+ assert.equal(f.batches[1][1].payload.patch.padding,'8px 16px 12px 0');
+ p.field.value='-2px';p.field.oninput();assert.equal(p.button.disabled,true);
+ const m=get('margin');m.field.value='auto -8px';m.field.oninput();m.field.onkeydown({key:'Enter',preventDefault(){}});
+ assert.equal(f.batches[2][0].payload.patch.margin,'auto -8px');
+ m.field.value='bad';m.field.oninput();m.field.onkeydown({key:'Escape',preventDefault(){}});assert.equal(m.error.textContent,'');assert.equal(m.button.disabled,true);
+ const locked=fixture(true);assert.equal(locked.field('width').row.children.find(el=>el.className==='multi-advanced-value').children[0].disabled,true);
 });
