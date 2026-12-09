@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { createDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { activePage, createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
-import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
+import { execute, executeBatch } from '../core/commands.js?v=20261205-studio-tools-v1';
 import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261205-studio-tools-v1';
 import {backgroundImageValue} from '../core/background-asset.js?v=20261205-studio-tools-v1';
 
@@ -178,4 +178,28 @@ test('Inspector publication capacity tracks the registry rather than a fixed fie
  assert.equal(validateInspectorStyleContract(node),true);
  node.metadata.inspectorStyleContract.fields.push(node.metadata.inspectorStyleContract.fields[0]);
  assert.equal(validateInspectorStyleContract(node),false);
+});
+
+test('multi-element style paste keeps content, geometry and atomic history across all devices',()=>{
+ const state=createEditorState(createDocument()),rootId=activePage(state).rootId;
+ const add=text=>{execute(state,{type:'element.add',payload:{type:'text',parentId:rootId,props:{text}}});return state.selection.primaryId};
+ const source=add('Forrás'),first=add('Első cél'),second=add('Második cél');
+ execute(state,{type:'responsive.set',payload:{nodeId:source,device:'mobile',patch:{color:'#123456'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:first,device:'mobile',patch:{width:'160px',color:'#ffffff'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:second,device:'desktop',patch:{width:'320px'}}});
+ const snapshot=captureStyleSnapshot(activePage(state).nodes[source]);
+ const actions=[first,second].map(nodeId=>({type:'style.snapshot.apply',payload:{nodeId,snapshot}}));
+ const before=structuredClone(activePage(state).nodes);
+ executeBatch(state,actions,{label:'Bulk appearance',atomic:true});
+ const after=activePage(state).nodes;
+ assert.equal(after[first].props.text,'Első cél');assert.equal(after[second].props.text,'Második cél');
+ assert.equal(after[first].responsive.mobile.width,'160px');assert.equal(after[second].responsive.desktop.width,'320px');
+ for(const id of [first,second])assert.equal(after[id].responsive.mobile.color,'#123456');
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes,before);
+ execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[second].responsive.mobile.color,'#123456');
+ execute(state,{type:'history.undo'});
+ execute(state,{type:'element.lock.set',payload:{nodeId:second,locked:true}});
+ const lockedBefore=structuredClone(state.document);
+ assert.throws(()=>executeBatch(state,actions,{label:'Locked bulk appearance',atomic:true}));
+ assert.deepEqual(state.document,lockedBefore);
 });
