@@ -10,6 +10,7 @@ import {hasPublicNodeCapability} from './capability-matrix.js?v=20261208-editor-
 import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261208-editor-d-function-v3';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
 import {STYLE_MAP} from './canvas-engine.js?v=20261208-editor-d-function-v3';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,LAYOUT_VERSION} from './layout-presets.js?v=20261208-editor-d-function-v3';
 import {listProperties} from './property-registry.js?v=20261208-editor-d-function-v3';
 import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261208-editor-d-function-v3';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
@@ -133,11 +134,16 @@ function validateStyle(style){
 
 const nodeKeys=['id','type','name','parentId','children','props','style','responsive','states','visibility','locked','component','dataBindings','interactions','accessibility','metadata'];
 const versionKeys=['contentVersion','detachedBlockVersion','a11yVersion','stateVersion','templateVersion','basicContentVersion','editorContentVersion','decorativeVersion','spacerVersion','cardContentVersion','countdownVersion','socialLinksVersion','embedContentVersion'];
-const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract','motionKeyframes'];
+const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract','motionKeyframes','layoutVersion','layoutPresetId'];
 function validateMetadata(node,{pageRoot=false}={}){
   keys(node.metadata,pageRoot?[...allowedMetadata,'editorRootVersion']:allowedMetadata,'metadata');
   if(pageRoot&&node.metadata.editorRootVersion!==undefined&&node.metadata.editorRootVersion!==1)fail('Ismeretlen oldalgyökér-verzió.');
   validateMotionKeyframes(node);
+  if(Object.hasOwn(node.metadata,'layoutVersion')||Object.hasOwn(node.metadata,'layoutPresetId')){
+    if(!LAYOUT_TYPES.includes(node.type)||node.metadata.layoutVersion!==LAYOUT_VERSION||
+       (Object.hasOwn(node.metadata,'layoutPresetId')&&!LAYOUT_PRESETS.some(preset=>preset.id===node.metadata.layoutPresetId)))
+      fail('Érvénytelen komponens-elrendezési verzió vagy minta.');
+  }
   for(const name of versionKeys)if(Object.hasOwn(node.metadata,name)&&node.metadata[name]!==1)fail('Ismeretlen komponens- vagy tartalomverzió.');
   if(Object.hasOwn(node.metadata,'blockKind')&&!['component','custom'].includes(node.type))fail('Érvénytelen blokktípus.');
   if(Object.hasOwn(node.metadata,'blockTemplateId')&&node.type!=='component')fail('Érvénytelen sablonazonosító.');
