@@ -2200,7 +2200,10 @@ function filterInspector(){
     return text;
   };
   const query=normalizedSearchText(inspectorQuery);
-  const fields=[...inspector.querySelectorAll('.field,.typed-inspector-field,.richtext-editor,.typography-role,.layout-preset')];
+  const multiRows=[...inspector.querySelectorAll('.multi-inspector-field')];
+  // Search shared rows as complete controls, not each nested native input.
+  // Never hide a pending invalid/shared value: it must remain repairable.
+  const fields=[...inspector.querySelectorAll('.field,.typed-inspector-field,.richtext-editor,.typography-role,.layout-preset')].filter(item=>!item.closest('.multi-inspector-field'));
   let matches=0;
   for(const item of new Set(fields)){
     const text=(item.dataset.propertyId||'')+' '+visibleSearchText(item)+' '+(item.title||'');
@@ -2228,6 +2231,12 @@ function filterInspector(){
     }
     const visible=query?revealGroup||groupFields.some(item=>!item.hidden):inspectorCategory==='all'||!group.dataset.inspectorCategory||group.dataset.inspectorCategory===inspectorCategory;
     group.hidden=!visible;
+  }
+  for(const row of multiRows){
+    const text=normalizedSearchText((row.dataset.propertyId||'')+' '+(row.getAttribute('aria-label')||'')+' '+row.textContent+' '+(row.title||''));
+    const pending=[...row.querySelectorAll('.property-validation')].some(error=>error.dataset.validationKind!=='stored'&&error.textContent.trim());
+    row.hidden=Boolean(query)&&!text.includes(query)&&!pending;
+    if(!row.hidden)matches++;
   }
   document.dispatchEvent(new CustomEvent('editor-inspector-search-change',{detail:{active:Boolean(query)}}));
   const status=inspector.querySelector('.inspector-search-status');
@@ -2309,6 +2318,8 @@ function renderMultiInspector(nodes){
  panel.append(pasteAppearance);
  // Do not dispatch the focused control's change event from its own handler.
  const pendingAdvanced=new Set();
+ const renderedKeys=new Set();
+ const groupByKey=new Map();
  const apply=(patch,advancedKey=null)=>{if(locked||!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if([...pendingAdvanced].some(key=>key!==advancedKey)){setStatus('Alkalmazd vagy vond vissza a függőben lévő összetett értéket az új módosítás előtt.');return false}
   try{
@@ -2322,6 +2333,7 @@ function renderMultiInspector(nodes){
   const property=getProperty(id);
   if(!property?.responsive||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)&&(!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))return;
   const key=property.key,values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
+  if(renderedKeys.has(key))return;renderedKeys.add(key);groupByKey.set(key,property.group);
   const row=document.createElement('div');row.className='multi-inspector-field multi-native-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);
   row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const control=propertyInput({...property,disabled:locked},label,same?values[0]??'':'',value=>locked?false:apply({[key]:value}),{command:'responsive.set',key});
@@ -2333,6 +2345,7 @@ function renderMultiInspector(nodes){
   reset.onclick=event=>{event.preventDefault();if(!reset.disabled)apply({[key]:undefined})};row.append(reset);panel.append(row);
  };
  const make=(label,key,kind,defaultValue,unit='')=>{
+  if(renderedKeys.has(key))return;renderedKeys.add(key);groupByKey.set(key,listProperties({nodeType:nodes[0].type}).find(p=>p.responsive&&p.key===key)?.group||'size');
   const row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const text=document.createElement('span');text.textContent=label;row.append(text);
   const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]);
@@ -2428,7 +2441,8 @@ function renderMultiInspector(nodes){
  const makeSelect=(id,label,labels={})=>{
   const property=getProperty(id);
   if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id) && (!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))return;
-  const key=property.key,row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
+  const key=property.key;if(renderedKeys.has(key))return;renderedKeys.add(key);groupByKey.set(key,property.group);
+  const row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const caption=document.createElement('span');caption.textContent=label;row.append(caption);
   const input=document.createElement('select');input.disabled=locked;input.setAttribute('aria-label',label);
   const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
@@ -2448,6 +2462,13 @@ function renderMultiInspector(nodes){
  makeSelect('typography.textDecoration','Szövegdíszítés',{none:'Nincs',underline:'Aláhúzott','line-through':'Áthúzott',overline:'Föléhúzott'});
  makeSelect('border.style','Szegélystílus',{none:'Nincs',solid:'Folytonos',dashed:'Szaggatott',dotted:'Pontozott',double:'Dupla'});
  makeTyped('border.color','Szegélyszín');
+ for(const side of ['top','right','bottom','left']){
+  for(const suffix of ['Width','Style','Color']){
+   const property=getProperty('border.'+side+suffix);if(!property)continue;
+   if(property.type==='select')makeSelect(property.id,property.label);else makeTyped(property.id,property.label);
+  }
+ }
+
  const layoutHeading=document.createElement('h4');layoutHeading.textContent='Közös elrendezés és pozicionálás';panel.append(layoutHeading);
  makeSelect('position.position','Pozicionálás',{static:'Normál',relative:'Relatív',absolute:'Abszolút',fixed:'Rögzített',sticky:'Ragadós'});
  for(const id of ['position.x','position.y','position.zIndex','flex.grow','flex.shrink','flex.basis','flex.order']){
@@ -2501,6 +2522,11 @@ function renderMultiInspector(nodes){
  makeSelect('filter.mixBlend','Elem színkeverése');
  makeSelect('filter.isolation','Színkeverési csoport elkülönítése');
  const typographyHeading=document.createElement('h4');typographyHeading.textContent='Közös részletes szövegformázás';panel.append(typographyHeading);
+ const roles=document.createElement('div');roles.className='multi-layout-recipes multi-typography-recipes';roles.setAttribute('role','group');roles.setAttribute('aria-label','Közös szövegstílusok');
+ for(const preset of TYPOGRAPHY_PRESETS){
+  const button=document.createElement('button');button.type='button';button.textContent=preset.label;button.title=preset.help;button.dataset.multiTypographyPreset=preset.id;button.disabled=locked;button.onclick=()=>apply(typographyPresetPatch(preset.id,device));roles.append(button);
+ }
+ panel.append(roles);
  makeTyped('typography.fontFamily','Betűtípus');
  makeTyped('typography.lineHeight','Sormagasság');
  makeTyped('typography.wordSpacing','Szóközök távolsága');
@@ -2536,6 +2562,31 @@ function renderMultiInspector(nodes){
   const property=getProperty(id);
   if(property&&nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)&&(!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))make(label,property.key,'number','0','px');
  }
+
+ const motionHeading=document.createElement('h4');motionHeading.textContent='Közös mozgás és átmenetek';panel.append(motionHeading);
+ for(const id of ['animation.transition','motion.entry','motion.duration','motion.delay','motion.easing','motion.trigger']){
+  const property=getProperty(id);if(property)makeSelect(id,property.label);
+ }
+ // Reset only explicitly exposed style keys, never hidden content, other
+ // viewports, states, layout metadata, or unregistered imported values.
+ const resets=document.createElement('div');resets.className='multi-group-resets';resets.setAttribute('role','group');resets.setAttribute('aria-label','Közös nézetértékek visszaállítása');
+ const groups=[['size','Méretezés'],['spacing','Térköz'],['position','Pozicionálás'],['layout','Elrendezés'],['flex','Flexbox'],['grid','Grid'],['typography','Szövegformázás'],['background','Háttér'],['border','Szegély'],['radius','Lekerekítés'],['shadow','Árnyék'],['opacity','Átlátszóság'],['transform','Transzformáció'],['filter','Képhatás'],['animation','Mozgás']];
+ const createReset=(group,label)=>{
+  const keys=[...groupByKey].filter(([key,g])=>group===null||g===group).map(([key])=>key);
+  const actions=nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch:Object.fromEntries(keys.filter(key=>Object.hasOwn(node.responsive?.[device]??{},key)).map(key=>[key,undefined]))}})).filter(action=>Object.keys(action.payload.patch).length);
+  if(!actions.length)return;
+  const count=actions.reduce((sum,action)=>sum+Object.keys(action.payload.patch).length,0);
+  const button=document.createElement('button');button.type='button';button.textContent=label+' ('+count+')';button.dataset.multiResetGroup=group??'all';button.disabled=locked;
+  button.title='Csak a kijelölt elemek aktuális eszköznézetének saját értékeit törli. Egy Visszavonás visszaállítja.';
+  button.onclick=()=>{
+   if(locked||!prepareSelectionChange())return;
+   if(group===null&&!confirm('Visszaállítod a kijelölt elemek összes itt szerkeszthető saját stílusértékét az aktuális nézetben?'))return;
+   try{executeBatch(state,actions,{label:'Közös '+label+' visszaállítása',atomic:true});queueLocalCrashSnapshot();render();setStatus('A saját nézetértékek visszaállítva — mentés szükséges.')}catch(error){showError(error)}
+  };resets.append(button);
+ };
+ for(const [group,label] of groups)createReset(group,label);
+ createReset(null,'Összes közös stílus visszaállítása');
+ panel.append(resets);
  return panel;
 }
 function renderExistingContentInspector(node){
@@ -2626,7 +2677,9 @@ function renderInspector(){
   const searchFocused=inspector.contains(focused)&&focused?.matches?.('.inspector-search input[type=search]');
   const searchSelection=searchFocused?[focused.selectionStart,focused.selectionEnd]:null;
   const multiFocused=inspector.contains(focused)?focused?.closest?.('.multi-inspector-field[data-property-id]'):null;
-  const multiFocusId=multiFocused&&focused?.matches?.('input')?multiFocused.dataset.propertyId:null;
+  const multiFocusId=multiFocused&&focused?.matches?.('input,select,textarea')&&!focused.closest('.typed-inspector-field')?multiFocused.dataset.propertyId:null;
+  const multiFocusLabel=multiFocusId?focused.getAttribute('aria-label'):null;
+  const multiFocusType=multiFocusId?focused.tagName:null;
   const focusedProperty=inspector.contains(focused)
     ? focused?.closest?.('.typed-inspector-field[data-property-id]') : null;
   // The Inspector is reconstructed on every Page Model edit. Remember only
@@ -2651,8 +2704,10 @@ function renderInspector(){
     }
     if(multiFocusId){
       const target=[...inspector.querySelectorAll('.multi-inspector-field[data-property-id]')]
-        .find(row=>row.dataset.propertyId===multiFocusId)?.querySelector('input');
-      if(target&&!target.disabled&&target.getClientRects().length)target.focus({preventScroll:true});
+        .find(row=>row.dataset.propertyId===multiFocusId);
+      const inputs=[...(target?.querySelectorAll('input,select,textarea')||[])];
+      const replacement=inputs.find(el=>el.tagName===multiFocusType&&el.getAttribute('aria-label')===multiFocusLabel)||inputs.find(el=>el.tagName===multiFocusType);
+      if(replacement&&!replacement.disabled&&replacement.getClientRects().length)replacement.focus({preventScroll:true});
       return;
     }
     if(!focusBookmark)return;
