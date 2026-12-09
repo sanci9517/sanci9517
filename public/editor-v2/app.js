@@ -2308,10 +2308,13 @@ function renderMultiInspector(nodes){
  };
  panel.append(pasteAppearance);
  // Do not dispatch the focused control's change event from its own handler.
- const apply=patch=>{if(locked||!flushLayerRename()||flushRichTextDraft?.()===false)return;try{
+ const pendingAdvanced=new Set();
+ const apply=(patch,advancedKey=null)=>{if(locked||!flushLayerRename()||flushRichTextDraft?.()===false)return false;
+  if([...pendingAdvanced].some(key=>key!==advancedKey)){setStatus('Alkalmazd vagy vond vissza a függőben lévő összetett értéket az új módosítás előtt.');return false}
+  try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
-  queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
- }catch(error){setStatus(error.message||'A közös formázás nem sikerült.')}};
+  queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);return true;
+ }catch(error){setStatus(error.message||'A közös formázás nem sikerült.');return false}};
  const make=(label,key,kind,defaultValue,unit='')=>{
   const row=document.createElement('div');row.className='multi-inspector-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const text=document.createElement('span');text.textContent=label;row.append(text);
@@ -2387,9 +2390,9 @@ function renderMultiInspector(nodes){
      error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=locked;return normalized[0];
     }catch(e){error.textContent=e.message;field.setAttribute('aria-invalid','true');button.disabled=true;return null}
    };
-   field.oninput=()=>{if(!field.value.trim()){error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true;return}if(validateAdvanced()!==null){error.textContent='A módosítás még nincs alkalmazva. Használd az Alkalmazás gombot vagy az Escape billentyűt.';}};
-   button.onclick=event=>{event.preventDefault();if(locked||button.disabled)return;const normalized=validateAdvanced();if(normalized!==null)apply({[key]:normalized})};
-   field.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();if(!button.disabled)button.onclick(event)}else if(event.key==='Escape'){event.preventDefault();field.value=same&&value!==undefined?String(value):'';error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true}};
+   field.oninput=()=>{if(!field.value.trim()){pendingAdvanced.delete(key);error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true;return}pendingAdvanced.add(key);if(validateAdvanced()!==null){error.textContent='A módosítás még nincs alkalmazva. Használd az Alkalmazás gombot vagy az Escape billentyűt.';}};
+   button.onclick=event=>{event.preventDefault();if(locked||button.disabled)return;const normalized=validateAdvanced();if(normalized!==null&&!apply({[key]:normalized},key)){pendingAdvanced.add(key);error.textContent='A módosítás még nincs alkalmazva. Ellenőrizd a függőben lévő mezőket.'}};
+   field.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();if(!button.disabled)button.onclick(event)}else if(event.key==='Escape'){event.preventDefault();pendingAdvanced.delete(key);field.value=same&&value!==undefined?String(value):'';error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true}};
    detail.append(field,button,error);row.append(detail);
   }
   const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
