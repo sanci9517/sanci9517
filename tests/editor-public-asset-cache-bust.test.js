@@ -36,8 +36,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261209-editor-d06-public-parity-v1"/,
-    'the deployed HTML must request the refreshed hierarchy duplicate controls');
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261209-editor-d06-short-viewport-v1"/,
+    'the deployed HTML must request the refreshed short-viewport Editor controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
   assert.match(css,/\.top-actions:has\(\.more-actions\[open\]\) \.more-actions-menu\s*\{[^}]*inset:\s*144px 8px calc\(132px \+ env\(safe-area-inset-bottom,0px\)\)/s,
