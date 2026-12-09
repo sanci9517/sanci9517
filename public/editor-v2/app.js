@@ -2320,7 +2320,7 @@ function renderMultiInspector(nodes){
  // color alpha/tokens, custom gradients and ordered multi-layer shadows.
  const makeTyped=(id,label)=>{
   const property=getProperty(id);
-  if(!property?.responsive||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))return;
+  if(!property?.responsive||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)&&(!property.layoutContext||isLayoutPropertyRelevant(property,node,page()?.nodes?.[node.parentId],device))))return;
   const key=property.key,values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
   const row=document.createElement('div');row.className='multi-inspector-field multi-native-field';row.setAttribute('role','group');row.setAttribute('aria-label',label);
   row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
@@ -2448,6 +2448,39 @@ function renderMultiInspector(nodes){
  makeSelect('typography.textDecoration','Szövegdíszítés',{none:'Nincs',underline:'Aláhúzott','line-through':'Áthúzott',overline:'Föléhúzott'});
  makeSelect('border.style','Szegélystílus',{none:'Nincs',solid:'Folytonos',dashed:'Szaggatott',dotted:'Pontozott',double:'Dupla'});
  makeTyped('border.color','Szegélyszín');
+ const layoutHeading=document.createElement('h4');layoutHeading.textContent='Közös elrendezés és pozicionálás';panel.append(layoutHeading);
+ makeSelect('position.position','Pozicionálás',{static:'Normál',relative:'Relatív',absolute:'Abszolút',fixed:'Rögzített',sticky:'Ragadós'});
+ for(const id of ['position.x','position.y','position.zIndex','flex.grow','flex.shrink','flex.basis','flex.order']){
+  const property=getProperty(id);if(property)makeTyped(id,property.label);
+ }
+ if(nodes.every(node=>LAYOUT_TYPES.includes(node.type))){
+  makeSelect('layout.display','Megjelenítési mód',{block:'Blokk',flex:'Flexbox',grid:'Rács',inline:'Sorközi','inline-block':'Sorközi blokk',none:'Rejtett'});
+  const recipes=document.createElement('div');recipes.className='multi-layout-recipes';recipes.setAttribute('role','group');recipes.setAttribute('aria-label','Közös reszponzív elrendezési minták');
+  for(const preset of LAYOUT_PRESETS){
+   const button=document.createElement('button');button.type='button';button.textContent=preset.label;button.dataset.multiLayoutPreset=preset.id;button.disabled=locked;button.title=preset.help+' — minden eszköznézet elrendezését módosítja.';
+   button.onclick=()=>{
+    if(locked||!prepareSelectionChange())return;
+    if(!confirm('A minta minden kijelölt tároló elrendezését módosítja asztali, tablet és mobil nézetben. Folytatod?'))return;
+    try{executeBatch(state,nodes.map(node=>({type:'layout.preset.apply',payload:{nodeId:node.id,presetId:preset.id}})),{label:'Közös elrendezésminta',atomic:true});queueLocalCrashSnapshot();render();setStatus('Közös reszponzív elrendezés beállítva — mentés szükséges.')}catch(error){showError(error)}
+   };recipes.append(button);
+  }
+  panel.append(recipes);
+  const automatic=document.createElement('button');automatic.type='button';automatic.textContent='Kijelölt tárolók gyermekeinek automatikus elhelyezése';automatic.dataset.inspectorCommand='layout.children.auto';
+  const targets=nodes.filter(node=>['flex','grid'].includes(layoutMode(node,device))&&getChildren(page(),node.id).length>0);
+  automatic.disabled=locked||!targets.length||targets.some(node=>getChildren(page(),node.id).some(child=>isNodeEffectivelyLocked(page(),child)));
+  automatic.title='Az aktuális eszköznézetben állítja automatikusra a közvetlen gyermekek Flex/Grid elhelyezését.';
+  automatic.onclick=()=>{
+   if(automatic.disabled||!prepareSelectionChange())return;
+   try{executeBatch(state,targets.map(node=>({type:'layout.children.auto',payload:{nodeId:node.id,device}})),{label:'Közös automatikus gyermekelhelyezés',atomic:true});queueLocalCrashSnapshot();render();setStatus('A gyermekek automatikus elhelyezése elkészült — mentés szükséges.')}catch(error){showError(error)}
+  };panel.append(automatic);
+ }
+ for(const id of ['flex.wrap','flex.alignContent','flex.alignSelf','grid.columns','grid.rows','grid.column','grid.row','grid.autoFlow','grid.justifyItems','grid.justifySelf','grid.autoRows','grid.autoColumns','layout.scrollSnapType','layout.scrollPadding','layout.scrollSnapAlign','layout.scrollSnapStop','layout.scrollMargin',...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['layout.scrollPadding'+side,'layout.scrollMargin'+side])]){
+  const property=getProperty(id);if(property)makeSelect(id,property.label);
+ }
+ const gridParents=nodes.map(node=>page()?.nodes?.[node.parentId]).filter(parent=>parent&&layoutMode(parent,device)==='grid');
+ if(gridParents.length===nodes.length){
+  const warning=document.createElement('small');warning.className='content-field-help';warning.textContent='Azonos oszlop- vagy sorhely átfedést okozhat az egy rácsban lévő elemeknél. Ellenőrizd a vásznat és a fókuszsorrendet.';panel.append(warning);
+ }
  makeSelect('flex.direction','Közös elrendezési irány',{row:'Vízszintes',column:'Függőleges','row-reverse':'Fordított vízszintes','column-reverse':'Fordított függőleges'});
  makeSelect('flex.justify','Közös főirányú elosztás');
  makeSelect('flex.align','Közös elemigazítás');
