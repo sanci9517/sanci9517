@@ -21,3 +21,41 @@ test('direct style commands enforce registered input types atomically without mu
  assert.equal(activePage(state).nodes[id].responsive.mobile.fontSize,'20px');assert.equal(activePage(state).nodes[id].style.legacyStyle,'unchanged');
  execute(state,{type:'history.undo'});assert.equal(JSON.stringify(state.document),before);
 });
+
+import {planResponsiveScopeActions} from '../ui/responsive-group-reset.js';
+import {listProperties} from '../core/property-registry.js';
+import {normalizeInspectorValue} from '../core/property-values.js';
+import {executeBatch} from '../core/commands.js';
+test('breakpoint batch copy and clear are explicit, scoped, atomic and preserve unrelated values',()=>{
+ const state=createEditorState(createDocument()),root=activePage(state).rootId;
+ execute(state,{type:'element.add',payload:{type:'text',parentId:root,props:{text:'Keep'}}});
+ const id=state.selection.primaryId;
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{backgroundColor:'#123456',fontSize:'24px'}}});
+ execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{fontSize:'12px',opacity:.8}}});
+ const options={source:'desktop',target:'mobile',propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue};
+ const before=JSON.stringify(state.document),history=state.history.past.length;
+ const plan=planResponsiveScopeActions([activePage(state).nodes[id]],options);
+ assert.equal(plan.changes.length,2);assert.equal(JSON.stringify(state.document),before);
+ executeBatch(state,plan.actions,{atomic:true});
+ assert.equal(activePage(state).nodes[id].responsive.mobile.fontSize,'24px');
+ assert.equal(activePage(state).nodes[id].responsive.mobile.opacity,.8);
+ assert.equal(activePage(state).nodes[id].responsive.desktop.fontSize,'24px');
+ assert.equal(activePage(state).nodes[id].props.text,'Keep');
+ assert.equal(state.history.past.length,history+1);
+ execute(state,{type:'history.undo'});assert.equal(JSON.stringify(state.document),before);
+ const clear=planResponsiveScopeActions([activePage(state).nodes[id]],{...options,source:'mobile',target:'mobile',mode:'clear'});
+ assert.equal(clear.changes.length,2);
+ executeBatch(state,clear.actions,{atomic:true});
+ assert.deepEqual(activePage(state).nodes[id].responsive.mobile,{});
+ assert.equal(activePage(state).nodes[id].responsive.desktop.fontSize,'24px');
+ execute(state,{type:'history.undo'});assert.equal(JSON.stringify(state.document),before);
+ assert.throws(()=>planResponsiveScopeActions([activePage(state).nodes[id]],{...options,isLocked:()=>true}),/zárolt/);
+ assert.throws(()=>planResponsiveScopeActions([activePage(state).nodes[id]],{...options,target:'desktop'}));
+});
+test('breakpoint batch excludes unregistered, asset and malformed source values without inventing inherited overrides',()=>{
+ const n={id:'n',type:'text',responsive:{desktop:{fontSize:'24px',opacity:'bad',backgroundAssetId:'none',legacy:'x'},tablet:{fontSize:'18px'},mobile:{}}};
+ const p=planResponsiveScopeActions([n],{source:'desktop',target:'mobile',propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue});
+ assert.deepEqual(p.actions[0].payload.patch,{fontSize:'24px'});assert.equal(p.skipped.length,3);
+ const inherited=planResponsiveScopeActions([n],{source:'mobile',target:'tablet',propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue});
+ assert.equal(inherited.actions.length,0);
+});

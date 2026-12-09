@@ -38,7 +38,7 @@ import {createDesignAuditPanel} from './ui/design-audit.js?v=20261208-editor-d-f
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261208-editor-d-function-v3';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
-import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
+import {responsiveGroupResetActions,planResponsiveScopeActions} from './ui/responsive-group-reset.js?v=20261209-editor-breakpoint-batch-v1';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTemplatePreferenceIds,rememberTemplatePreferenceId,templatePreferenceId,toggleTemplatePreferenceId} from './ui/template-preferences.js?v=20261208-edt041-template-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-function-v3';
@@ -2731,6 +2731,42 @@ function activateInspectorTab(name,{focus=false,persist=true}={}){
   if(focus)document.querySelector(`#inspectorTab${name[0].toUpperCase()}${name.slice(1)}`)?.focus();
   return true;
 }
+
+function renderBreakpointBatch(nodes){
+  const panel=document.createElement('details');panel.id='breakpointBatch';panel.className='layer-authoring-tools';
+  const summary=document.createElement('summary');summary.textContent='Nézetértékek másolása / visszaállítása';panel.append(summary);
+  const source=state.viewport.device,originState=state,originPage=page()?.id,originSite=editorSiteScope(),ids=nodes.map(n=>n.id);
+  const labels={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'};
+  const help=document.createElement('small');help.textContent=labels[source]+' nézet · '+ids.length+' kijelölt réteg. Csak saját, regisztrált stílusértékek; az örökölt értékek, médiafüggő mezők, láthatóság, tartalom és interakciós állapotok nem változnak.';panel.append(help);
+  const form=document.createElement('form');form.className='page-text-replace-form';
+  const select=(id,label,options)=>{const wrapper=document.createElement('label');wrapper.textContent=label;const field=document.createElement('select');field.id=id;for(const [value,title] of options){const option=document.createElement('option');option.value=value;option.textContent=title;field.append(option)}wrapper.append(field);form.append(wrapper);return field};
+  const mode=select('breakpointBatchMode','Művelet',[['copy','Saját értékek másolása másik nézetre'],['clear','Saját értékek törlése az aktuális nézetben']]);
+  const target=select('breakpointBatchTarget','Cél nézet',Object.entries(labels).filter(([device])=>device!==source));
+  const buttons=document.createElement('div');buttons.className='layer-authoring-actions';
+  const preview=document.createElement('button');preview.type='submit';preview.textContent='Változások előnézete';
+  const apply=document.createElement('button');apply.type='button';apply.id='breakpointBatchApply';apply.textContent='Jóváhagyott módosítások alkalmazása';apply.disabled=true;buttons.append(preview,apply);form.append(buttons);
+  const status=document.createElement('p');status.id='breakpointBatchStatus';status.className='element-palette-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const results=document.createElement('ol');results.className='page-text-results';results.id='breakpointBatchResults';form.append(status,results);panel.append(form);
+  let approved=null;
+  const context=()=>state===originState&&page()?.id===originPage&&editorSiteScope()===originSite&&state.viewport.device===source&&JSON.stringify(selectedNodes(state).map(n=>n.id))===JSON.stringify(ids)&&panel.isConnected;
+  const currentPlan=()=>{if(!context())throw Error('A kijelölés vagy nézet megváltozott.');const current=page();return planResponsiveScopeActions(ids.map(id=>getNode(current,id)),{source,target:mode.value==='clear'?source:target.value,mode:mode.value,propertiesFor:node=>listProperties({nodeType:node.type}),normalizeValue:normalizeInspectorValue,isLocked:node=>isNodeEffectivelyLocked(current,node)})};
+  const signature=plan=>JSON.stringify([source,mode.value,target.value,plan]);
+  const display=value=>value===undefined?'Örökölt / nincs saját érték':String(value).slice(0,160);
+  const reset=()=>{approved=null;apply.disabled=true;results.replaceChildren();target.disabled=mode.value==='clear';status.textContent='Készíts előnézetet a jóváhagyáshoz.'};
+  const show=(plan,changed=false)=>{
+    results.replaceChildren();
+    for(const change of plan.changes.slice(0,40)){const li=document.createElement('li'),title=document.createElement('strong'),value=document.createElement('small');title.textContent=(getNode(page(),change.nodeId)?.name||change.nodeId)+' · '+(change.label||change.key);value.textContent=display(change.before)+' → '+display(change.after);li.append(title,value);results.append(li)}
+    for(const skip of plan.skipped.slice(0,10)){const li=document.createElement('li');li.textContent=(getNode(page(),skip.nodeId)?.name||skip.nodeId)+' · '+skip.key+' — '+skip.reason;results.append(li)}
+    status.textContent=(changed?'A változások módosultak; ellenőrizd az új előnézetet. ':'')+plan.changes.length+' mező · '+plan.actions.length+' módosítandó réteg · '+plan.skipped.length+' kihagyott mező.'+(plan.changes.length>40||plan.skipped.length>10?' A lista rövidített.':'');
+    approved=signature(plan);apply.disabled=!plan.actions.length;
+  };
+  form.addEventListener('change',reset);
+  form.onsubmit=event=>{event.preventDefault();if(!prepareSelectionChange()||!context())return;try{show(currentPlan())}catch(error){reset();status.textContent=error.message}};
+  apply.onclick=()=>{if(!approved||!prepareSelectionChange()||!context())return;try{const plan=currentPlan();if(signature(plan)!==approved){show(plan,true);return}if(!plan.actions.length)return;executeBatch(state,plan.actions,{label:'Nézetértékek tömeges módosítása',atomic:true});queueLocalCrashSnapshot();render();setStatus(plan.changes.length+' nézetérték módosítva — mentés szükséges.')}catch(error){reset();status.textContent=error.message;showError(error)}};
+  if(nodes.some(node=>isNodeEffectivelyLocked(page(),node))){mode.disabled=true;target.disabled=true;preview.disabled=true;status.textContent='Zárolt kijelölés; a művelet nem indítható.'}
+  return panel;
+}
+
 function renderInspector(){
   syncInspectorTabSemantics();
   const previousScrollTop=inspector.scrollTop;
@@ -2802,7 +2838,7 @@ function renderInspector(){
       getElement:id=>canvas.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`),
       prefersReducedMotion,onBeforePreview:()=>stopMotionPreview(false,false)
     });
-    bulkMotion.append(sharedMotionTimeline.element);inspector.append(renderMultiInspector(nodes),bulkMotion);filterInspector();restoreScroll();return;
+    bulkMotion.append(sharedMotionTimeline.element);inspector.append(renderBreakpointBatch(nodes),renderMultiInspector(nodes),bulkMotion);filterInspector();restoreScroll();return;
   }
   const node=nodes[0];
   const composition=createCompositionInputs(flush=>{flushRichTextDraft=flush});
@@ -2821,7 +2857,7 @@ function renderInspector(){
 
   if(inspectorTab==='design'){
     inspector.append(renderInspectorCategories());
-    inspector.append(renderLayoutInspector(node));
+    inspector.append(renderBreakpointBatch(nodes),renderLayoutInspector(node));
     const nameProperty=getProperty('advanced.nodeName');
     const nameField=field(nameProperty.label,node.name,(value,options)=>{
       if(!String(value??'').trim())throw new Error('Az elem neve nem lehet üres.');

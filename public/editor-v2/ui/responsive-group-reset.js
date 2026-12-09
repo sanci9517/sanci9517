@@ -16,3 +16,37 @@ export function responsiveGroupResetActions(node,properties,device){
   }
   return actions;
 }
+
+/** Explicit registered scalar breakpoint overrides only; never content, states, assets or inherited values. */
+export function planResponsiveScopeActions(nodes,{source,target,mode='copy',propertiesFor,normalizeValue,isLocked=()=>false}={}){
+  if(!Array.isArray(nodes)||!nodes.length||nodes.length>1000||!['desktop','tablet','mobile'].includes(source)||!['desktop','tablet','mobile'].includes(target)||!['copy','clear'].includes(mode)||(mode==='copy'?source===target:source!==target)||typeof propertiesFor!=='function'||typeof normalizeValue!=='function')throw Error('Érvénytelen nézetművelet.');
+  const actions=[],changes=[],skipped=[],seen=new Set();
+  for(const node of nodes){
+    if(!node?.id||seen.has(node.id))throw Error('Érvénytelen kijelölés.');
+    seen.add(node.id);
+    if(isLocked(node))throw Error('A kijelölés zárolt elemet tartalmaz.');
+    const props=new Map(propertiesFor(node).filter(p=>p.responsive&&p.command==='responsive.set'&&typeof p.key==='string'&&/^[a-z][a-zA-Z0-9_]{0,127}$/.test(p.key)&&!Object.hasOwn(Object.prototype,p.key)&&p.type!=='asset').map(p=>[p.key,p]));
+    const from=node.responsive?.[source]??{},to=node.responsive?.[target]??{},patch={};
+    for(const [key,value] of Object.entries(from)){
+      const p=props.get(key);
+      if(!p){skipped.push({nodeId:node.id,key,reason:'Nem támogatott vagy médiafüggő mező'});continue}
+      const own=Object.hasOwn(to,key),before=own?to[key]:undefined;
+      if(mode==='clear'){
+        patch[key]=undefined;
+        changes.push({nodeId:node.id,key,label:p.label,before,after:undefined,operation:'inherit'});
+        continue;
+      }
+      if(typeof value!=='string'&&!(typeof value==='number'&&Number.isFinite(value))||typeof value==='string'&&!value.trim()){
+        skipped.push({nodeId:node.id,key,reason:'Érvénytelen forrásérték'});continue;
+      }
+      let normalized;
+      try{normalized=normalizeValue(p,value);if(normalized===undefined||normalized===null||normalized==='')throw Error('Invalid')}catch{skipped.push({nodeId:node.id,key,reason:'Érvénytelen forrásérték'});continue}
+      const after=normalized===String(value).trim()?value:normalized;
+      if(own&&Object.is(before,after))continue;
+      patch[key]=after;
+      changes.push({nodeId:node.id,key,label:p.label,before,after,operation:'set'});
+    }
+    if(Object.keys(patch).length)actions.push({type:'responsive.set',payload:{nodeId:node.id,device:target,patch}});
+  }
+  return {actions,changes,skipped};
+}
