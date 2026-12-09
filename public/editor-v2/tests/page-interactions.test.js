@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDocument, validateDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS } from '../core/page-interactions.js';
+import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS,canTargetPageVisibility,applyPageVisibility } from '../core/page-interactions.js';
 import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
@@ -141,7 +141,7 @@ test('EDT-039 Form interaction controls expose only submit-compatible allowliste
     const eventField = panel.children.find(child => child.dataset?.pageInteractionField === 'event');
     const actionSelect = actionField.children.find(child => child.tagName === 'SELECT');
     const eventSelect = eventField.children.find(child => child.tagName === 'SELECT');
-    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'jump-to-anchor', 'select-tab', 'select-carousel-slide', 'open-disclosure'],
+    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'jump-to-anchor', 'select-tab', 'select-carousel-slide', 'open-disclosure', 'show-element'],
       'Form controls offer only existing actions that can present a same-page result');
     assert.deepEqual(eventSelect.children.map(option => option.value), ['submit']);
     assert.equal(eventSelect.value, 'submit');
@@ -574,5 +574,47 @@ test('sequence editor exposes step delay and condition and preserves them when c
   field('Rész 1').value='1';field('Rész 1').onchange();
   descendants(panel).find(el=>el.dataset.sequenceAction==='save').onclick();
   assert.deepEqual(saved[0],[{...source.interactions[0],itemIndex:1,waitMs:1000}]);
+ }finally{globalThis.document=previous}
+});
+
+test('visibility actions target independent authored content and never overwrite saved responsive visibility',()=>{
+ const {source,target,disclosure,page,form}=fixture();
+ const a={schemaVersion:1,event:'click',action:'hide-element',targetId:target.id};
+ assert.deepEqual(normalizePageInteractions([a],source,page.nodes),[a]);
+ assert.throws(()=>normalizePageInteractions([{...a,event:'submit'}],form,page.nodes));
+ assert.doesNotThrow(()=>normalizePageInteractions([{...a,event:'submit',action:'show-element'}],form,page.nodes));
+ assert.equal(canTargetPageVisibility('hide-element',target,{...source,parentId:target.id},page.nodes),false);
+ assert.equal(canTargetPageVisibility('hide-element',form,source,page.nodes),false);
+ assert.equal(canTargetPageVisibility('hide-element',{...target,metadata:{}},source,page.nodes),false);
+ let display='flex',priority='important',responsiveHidden=false;const overrides=new WeakMap(),active={},document={activeElement:active};
+ const trigger={focus:()=>{document.activeElement=trigger}};
+ const host={dataset:{contentType:'section'},hidden:false,ownerDocument:document,contains:el=>el===active,
+  closest:()=>host.hidden||responsiveHidden?host:null,getClientRects:()=>host.hidden||responsiveHidden?[]:[{}],
+  style:{getPropertyValue:()=>display,getPropertyPriority:()=>priority,setProperty:(_,value,p)=>{display=value;priority=p},removeProperty:()=>{display='';priority=''}}};
+ assert.equal(applyPageVisibility('hide-element',host,trigger,overrides),true);
+ assert.equal(document.activeElement,trigger);assert.equal(host.hidden,true);assert.equal(display,'none');
+ assert.equal(applyPageVisibility('hide-element',host,trigger,overrides),true);
+ assert.equal(applyPageVisibility('show-element',host,trigger,overrides),true);
+ assert.equal(host.hidden,false);assert.equal(display,'flex');assert.equal(priority,'important');
+ responsiveHidden=true;
+ assert.equal(applyPageVisibility('show-element',host,trigger,overrides),false);assert.equal(host.hidden,false);assert.equal(display,'flex');
+ responsiveHidden=false;assert.equal(applyPageVisibility('toggle-element',host,trigger,overrides),true);assert.equal(host.hidden,true);
+ assert.equal(applyPageVisibility('toggle-element',host,trigger,overrides),true);assert.equal(host.hidden,false);
+});
+test('interaction recipes populate valid drafts without committing until apply',()=>{
+ const {source,target,disclosure,page}=fixture();
+ source.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:target.id,itemIndex:0},{schemaVersion:1,event:'click',action:'open-disclosure',targetId:disclosure.id,itemIndex:0}];
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new ElementStub(tag)};
+ try{
+  const saved=[],panel=renderPageInteractionControls(source,page,v=>saved.push(v));
+  const descendants=element=>[element,...element.children.flatMap(descendants)];
+  const recipe=descendants(panel).find(el=>el.dataset.sequenceRecipe==='select-tab:wait');
+  assert.ok(recipe);recipe.onclick();assert.equal(saved.length,0);
+  assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,1);
+  descendants(panel).find(el=>el.dataset.sequenceAction==='save').onclick();
+  assert.equal(saved[0][0].waitMs,500);assert.equal(saved[0][0].action,'select-tab');
+  const conditional=descendants(panel).find(el=>el.dataset.sequenceRecipe==='open-disclosure:condition');
+  conditional.onclick();descendants(panel).find(el=>el.dataset.sequenceAction==='save').onclick();
+  assert.equal(saved[1][0].condition,'if-closed');
  }finally{globalThis.document=previous}
 });
