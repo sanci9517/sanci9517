@@ -331,9 +331,18 @@ test('EDT-040 shared visual timeline seeks on one native clock across selected r
   await play.waitFor({state:'visible'});assert.equal(await play.isDisabled(),false);
   assert.deepEqual(await panel.locator('[data-shared-motion-track]').evaluateAll(rows=>rows.map(row=>row.dataset.sharedMotionTrack)),[f.headingId,f.targetId],'layer order, not click or primary order');
   assert.equal(await seek.getAttribute('max'),'2000');
-  assert.equal(await panel.locator('.shared-motion-marker').count(),4);await zoom.selectOption('4');
-  assert.equal(await panel.locator('[data-shared-motion-tracks]').evaluate(el=>el.style.width),'400%');
-  assert.equal(await panel.locator('.shared-motion-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
+  assert.equal(await panel.locator('.shared-motion-marker').count(),4);
+  const measure=()=>panel.locator('.shared-motion-scroll').evaluate(el=>({viewport:el.clientWidth,scrollWidth:el.scrollWidth,track:el.querySelector('[data-shared-motion-tracks]').getBoundingClientRect().width,strip:el.querySelector('.shared-motion-strip').getBoundingClientRect().width}));
+  const baseWidth=await measure();assert.ok(baseWidth.track>0);
+  for(const factor of [2,4,8]){
+    await zoom.selectOption(String(factor));
+    const measured=await measure();
+    assert.ok(Math.abs(measured.track/baseWidth.track-factor)<0.05,JSON.stringify({factor,baseWidth,measured}));
+    assert.ok(measured.strip>baseWidth.strip*factor*0.9);
+    assert.ok(measured.scrollWidth>measured.viewport);
+    assert.ok(Math.abs(measured.viewport-baseWidth.viewport)<=2,'zoom does not widen the Inspector');
+  }
+  await zoom.selectOption('1');assert.ok(Math.abs((await measure()).track-baseWidth.track)<=2);
   const setTime=value=>seek.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));},value);
   const activeTime=el=>el.evaluate(node=>node.getAnimations().find(a=>a.constructor.name==='Animation')?.currentTime??null);
   const before=structuredClone(f.draft),saveStatus=await editor.locator('#saveStatus').textContent();
