@@ -2367,6 +2367,31 @@ function renderMultiInspector(nodes){
    row.append(validation);
   }
   row.append(input);if(unitSelect)row.append(unitSelect);else if(unit){const u=document.createElement('small');u.textContent=unit;row.append(u)}
+  // Advanced CSS values use the same typed contract as the single Inspector.
+  // An explicit apply button avoids replacing mixed/complex values by accident.
+  const advancedProperties=nodes.map(node=>listProperties({nodeType:node.type}).find(p=>p.key===key&&p.responsive));
+  const advanced=advancedProperties.every(Boolean)&&advancedProperties.every(p=>p.type==='box'||p.type==='dimension'&&p.fluidUnits?.length);
+  if(advanced){
+   const detail=document.createElement('div');detail.className='multi-advanced-value';
+   const field=document.createElement('input');field.type='text';field.disabled=locked;field.dataset.multiAdvancedFor=key;field.setAttribute('aria-label',label+' – összetett érték');
+   const box=advancedProperties[0].type==='box';
+   field.placeholder=box?'8px 16px 12px 0':'clamp(16px, 3vw, 48px)';
+   field.value=same&&value!==undefined?String(value):'';
+   const error=document.createElement('small');error.className='property-validation';error.id='multi-advanced-validation-'+key;error.setAttribute('role','alert');field.setAttribute('aria-describedby',error.id);
+   const button=document.createElement('button');button.type='button';button.textContent='Összetett érték alkalmazása';button.setAttribute('aria-label',label+' – összetett érték alkalmazása');button.disabled=true;
+   const validateAdvanced=()=>{
+    try{
+     if(!field.value.trim())throw Error('Adj meg egy összetett értéket.');
+     const normalized=advancedProperties.map(p=>normalizeInspectorValue(p,field.value));
+     if(!normalized.every(v=>v===normalized[0]))throw Error('A kijelölt elemek eltérő értékformátumot igényelnek.');
+     error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=locked;return normalized[0];
+    }catch(e){error.textContent=e.message;field.setAttribute('aria-invalid','true');button.disabled=true;return null}
+   };
+   field.oninput=()=>{if(!field.value.trim()){error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true;return}validateAdvanced()};
+   button.onclick=event=>{event.preventDefault();if(locked||button.disabled)return;const normalized=validateAdvanced();if(normalized!==null)apply({[key]:normalized})};
+   field.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();if(!button.disabled)button.onclick(event)}else if(event.key==='Escape'){event.preventDefault();field.value=same&&value!==undefined?String(value):'';error.textContent='';field.setAttribute('aria-invalid','false');button.disabled=true}};
+   detail.append(field,button,error);row.append(detail);
+  }
   const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
   reset.title='Csak az aktuális eszköznézet saját értékét törli mindegyik kijelölt elemnél.';
   reset.disabled=locked||!nodes.some(node=>Object.hasOwn(node.responsive?.[device]??{},key));
@@ -2382,7 +2407,7 @@ function renderMultiInspector(nodes){
  // Use the same registered property options as the single-element Inspector.
  const makeSelect=(id,label,labels={})=>{
   const property=getProperty(id);
-  if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))return;
+  if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id) && (!property.layoutContext||isLayoutPropertyRelevant(property,node,page(),device))))return;
   const key=property.key,row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
   const caption=document.createElement('span');caption.textContent=label;row.append(caption);
   const input=document.createElement('select');input.disabled=locked;input.setAttribute('aria-label',label);
@@ -2403,6 +2428,11 @@ function renderMultiInspector(nodes){
  makeSelect('typography.textDecoration','Szövegdíszítés',{none:'Nincs',underline:'Aláhúzott','line-through':'Áthúzott',overline:'Föléhúzott'});
  makeSelect('border.style','Szegélystílus',{none:'Nincs',solid:'Folytonos',dashed:'Szaggatott',dotted:'Pontozott',double:'Dupla'});
  make('Szegélyszín','borderColor','color','#000000');
+ makeSelect('flex.direction','Közös elrendezési irány',{row:'Vízszintes',column:'Függőleges','row-reverse':'Fordított vízszintes','column-reverse':'Fordított függőleges'});
+ makeSelect('flex.justify','Közös főirányú elosztás');
+ makeSelect('flex.align','Közös elemigazítás');
+ makeSelect('layout.overflow','Túlcsordulás',{visible:'Látható',hidden:'Rejtett',clip:'Levágás',auto:'Automatikus',scroll:'Görgetés'});
+
 
  // Shared geometry edits use the same responsive command and single undo step.
  make('Szélesség','width','number','320','px');
