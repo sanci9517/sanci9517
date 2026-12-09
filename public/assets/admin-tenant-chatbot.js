@@ -342,7 +342,7 @@
     return {trigger:tokens[0],aliases:tokens.slice(1),roles,availability,replyMode,globalCooldownSeconds,userCooldownSeconds,pointsCost:c.pointsCost??0,...meta};
   }
   function validateCommandName(d,trigger,aliases,exclude){
-    const names=[trigger,...aliases];if(!trigger||aliases.length>10||isSubcommand(trigger)&&aliases.length||names.some(n=>!n)||new Set(names).size!==names.length)throw Error('Érvényes ASCII parancsnév és különböző aliasok szükségesek; az alparancs nem kaphat aliast.');
+    const names=[trigger,...aliases];if(!trigger||aliases.length>10||isSubcommand(trigger)&&aliases.length||names.some(n=>!n)||new Set(names).size!==names.length)throw Error('Érvényes ASCII parancsnév és különböző ASCII aliasok szükségesek; az alparancs nem kaphat aliast.');
     if(d.commands.some(c=>c.id!==exclude&&commandTokens(c,d.prefix)?.some(n=>names.some(x=>commandConflict(n,x))))||d.viewerRewards?.enabled===true&&d.prefix==='!'&&names.some(n=>viewerRewardTriggers.includes(commandRoot(n))))throw Error('A parancsnév vagy alias már foglalt.');
   }
   function clearEdit(){editing=null;$('tenant-command-form').reset();for(const id of commandRoleInputs)$(id).checked=false;$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';$('tenant-command-policy').open=false;$('tenant-command-variable-note').textContent='';}
