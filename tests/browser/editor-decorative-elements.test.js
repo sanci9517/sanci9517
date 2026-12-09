@@ -325,7 +325,7 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
  if(await backgroundTitle.getAttribute('aria-expanded')==='false')await backgroundTitle.click();
  await backgroundField.locator('input[type="color"]').evaluate(input=>{input.value='#0000ff';input.dispatchEvent(new Event('change',{bubbles:true}))});
  assert.equal(await canvasNode(legacyDividerId).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(0, 0, 255)','Inspector color overrides legacy background on Canvas');
- const legacyBorderGroup=editor.locator('.inspector-group').filter({hasText:'Szegély'});
+ const legacyBorderGroup=editor.locator('.inspector-group-title').filter({hasText:/^Szegély(?:\s*\d+)?$/}).locator('..');
  const legacyBorderTitle=legacyBorderGroup.locator(':scope > .inspector-group-title');
  if(await legacyBorderTitle.getAttribute('aria-expanded')==='false')await legacyBorderTitle.click();
  const legacyBorderStyle=legacyBorderGroup.locator('[data-property-id="border.style"]');
