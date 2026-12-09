@@ -2307,7 +2307,7 @@ function renderMultiInspector(nodes){
   }catch(error){showError(error)}
  };
  panel.append(pasteAppearance);
- const apply=patch=>{if(locked)return;try{
+ const apply=patch=>{if(locked||!prepareSelectionChange())return;try{
   executeBatch(state,nodes.map(node=>({type:'responsive.set',payload:{nodeId:node.id,device,patch}})),{label:'Több elem közös formázása'});
   queueLocalCrashSnapshot();render();setStatus(`${nodes.length} elem közös megjelenése módosult. Mentés szükséges.`);
  }catch(error){setStatus(error.message||'A közös formázás nem sikerült.')}};
@@ -2347,6 +2347,31 @@ function renderMultiInspector(nodes){
  make('Belső térköz','padding','number','16','px');
  make('Saroklekerekítés','borderRadius','number','8','px');
  make('Átlátszóság','opacity','number','1');
+ // Use the same registered property options as the single-element Inspector.
+ const makeSelect=(id,label,labels={})=>{
+  const property=getProperty(id);
+  if(!property?.responsive||property.type!=='select'||!Array.isArray(property.options)||!nodes.every(node=>listProperties({nodeType:node.type}).some(p=>p.id===id)))return;
+  const key=property.key,row=document.createElement('label');row.className='multi-inspector-field';row.dataset.propertyId=key;row.dataset.propertyCommand='responsive.set';row.dataset.propertyKey=key;
+  const caption=document.createElement('span');caption.textContent=label;row.append(caption);
+  const input=document.createElement('select');input.disabled=locked;input.setAttribute('aria-label',label);
+  const values=nodes.map(node=>resolveNodeStyle(node,device)?.[key]),same=values.every(value=>value===values[0]);
+  const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=same?'Alapérték / egyéni érték':'Eltérő értékek';placeholder.disabled=true;input.append(placeholder);
+  for(const value of property.options){const option=document.createElement('option');option.value=value;option.textContent=labels[value]||property.optionLabels?.[value]||value;input.append(option)}
+  input.value=same&&property.options.includes(String(values[0]))?String(values[0]):'';
+  input.onchange=()=>{if(!locked&&property.options.includes(input.value))apply({[key]:input.value})};
+  row.append(input);
+  const reset=document.createElement('button');reset.type='button';reset.className='secondary-action';reset.textContent='Öröklés';reset.setAttribute('aria-label',label+' – közös visszaállítás');
+  reset.disabled=locked||!nodes.some(node=>Object.hasOwn(node.responsive?.[device]??{},key));
+  reset.onclick=event=>{event.preventDefault();if(!reset.disabled)apply({[key]:undefined})};row.append(reset);panel.append(row);
+ };
+ makeSelect('typography.fontWeight','Betűvastagság');
+ makeSelect('typography.fontStyle','Betűstílus',{normal:'Normál',italic:'Dőlt'});
+ makeSelect('typography.textAlign','Szöveg igazítása',{left:'Balra',center:'Középre',right:'Jobbra',justify:'Sorkizárt'});
+ makeSelect('typography.textTransform','Kis- és nagybetűk',{none:'Eredeti',uppercase:'Nagybetűs',lowercase:'Kisbetűs',capitalize:'Nagy kezdőbetű'});
+ makeSelect('typography.textDecoration','Szövegdíszítés',{none:'Nincs',underline:'Aláhúzott','line-through':'Áthúzott',overline:'Föléhúzott'});
+ makeSelect('border.style','Szegélystílus',{none:'Nincs',solid:'Folytonos',dashed:'Szaggatott',dotted:'Pontozott',double:'Dupla'});
+ make('Szegélyszín','borderColor','color','#000000');
+
  // Shared geometry edits use the same responsive command and single undo step.
  make('Szélesség','width','number','320','px');
  make('Magasság','height','number','180','px');
