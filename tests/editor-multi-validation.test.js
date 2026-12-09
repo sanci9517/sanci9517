@@ -94,3 +94,12 @@ test('non-layout shared selections do not expose container spacing and have acce
  const color=f.panel.children.find(el=>el.dataset?.propertyId==='backgroundColor').children.find(el=>el.type==='color');
  assert.equal(color.attributes['aria-label'],'Háttérszín');
 });
+
+test('pending advanced fields block other shared writes until explicitly applied or discarded',()=>{
+ const f=fixture(),detail=f.field('width').row.children.find(el=>el.className==='multi-advanced-value');
+ const [advanced,button,error]=detail.children;
+ advanced.value='50%';advanced.oninput();assert.equal(button.disabled,false);
+ const {input}=f.field('opacity');input.value='0.5';input.onchange();assert.equal(f.batches.length,0);
+ advanced.onkeydown({key:'Escape',preventDefault(){}});assert.equal(error.textContent,'');
+ input.onchange();assert.equal(f.batches.length,1);
+});
