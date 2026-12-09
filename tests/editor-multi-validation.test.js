@@ -203,7 +203,7 @@ test('shared borders, motion and typography presets apply through canonical resp
   const control=get(key).children.find(el=>typeof el.onchange==='function');
   const value=control.children.find(el=>el.value)?.value;control.value=value;control.onchange();assert.equal(f.batches.at(-1)[0].payload.patch[key],value);
  }
- const recipes=f.panel.children.find(el=>el.className.includes('multi-typography-recipes'));
+ const recipes=f.panel.children.find(el=>el.className?.includes('multi-typography-recipes'));
  assert.equal(recipes.children.length,TYPOGRAPHY_PRESETS.length);
  recipes.children.find(el=>el.dataset.multiTypographyPreset==='hero').onclick();
  assert.deepEqual(JSON.parse(JSON.stringify(f.batches.at(-1))),['a','b'].map(nodeId=>({type:'responsive.set',payload:{nodeId,device:'desktop',patch:typographyPresetPatch('hero','desktop')}})));
