@@ -2467,6 +2467,24 @@ function renderMultiInspector(nodes){
  makeSelect('filter.backdrop','Üveghatás');
  makeSelect('filter.mixBlend','Elem színkeverése');
  makeSelect('filter.isolation','Színkeverési csoport elkülönítése');
+ const typographyHeading=document.createElement('h4');typographyHeading.textContent='Közös részletes szövegformázás';panel.append(typographyHeading);
+ makeTyped('typography.fontFamily','Betűtípus');
+ makeTyped('typography.lineHeight','Sormagasság');
+ makeTyped('typography.wordSpacing','Szóközök távolsága');
+ makeTyped('typography.textIndent','Első sor behúzása');
+ makeTyped('typography.decorationColor','Szövegdíszítés színe');
+ makeTyped('typography.strokeColor','Betűk körvonalának színe');
+ for(const id of ['typography.textWrap','typography.overflowWrap','typography.wordBreak','typography.hyphens','typography.fontVariantNumeric','typography.fontKerning','typography.fontOpticalSizing','typography.fontVariantCaps','typography.fontVariantLigatures','typography.textAlignLast','typography.whiteSpace','typography.textOverflow','typography.lineClamp','typography.decorationThickness','typography.underlineOffset','typography.decorationStyle','typography.strokeWidth','typography.paintOrder','typography.direction','typography.writingMode','typography.textOrientation']){
+  const property=getProperty(id);if(property)makeSelect(id,property.label);
+ }
+ const transformHeading=document.createElement('h4');transformHeading.textContent='Közös méretezés és transzformáció';panel.append(transformHeading);
+ for(const id of ['size.inlineSize','size.blockSize','size.minInlineSize','size.maxInlineSize','size.minBlockSize','size.maxBlockSize','transform.rotate','transform.scale']){
+  const property=getProperty(id);if(property)makeTyped(id,property.label);
+ }
+ for(const id of ['size.aspectRatio','transform.origin','transform.translate','spacing.marginInline','spacing.marginBlock','spacing.paddingInline','spacing.paddingBlock',...['InlineStart','InlineEnd','BlockStart','BlockEnd'].flatMap(side=>['spacing.margin'+side,'spacing.padding'+side]),'layout.overflowX','layout.overflowY']){
+  const property=getProperty(id);if(property)makeSelect(id,property.label);
+ }
+
 
 
 
