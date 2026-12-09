@@ -745,3 +745,18 @@ test('batch component detach preserves every selected layer and can be undone at
  command(state,'element.lock.set',{nodeId:b,locked:true});
  unchanged(state,()=>command(state,'block.detach-library-batch',{nodeIds:[a,b],confirm:true}),/locked/);
 });
+
+test('managed layout recipes are reusable in the persistent library without admitting arbitrary metadata',()=>{
+ const state=stateAtSite(),root=activePage(state).rootId;
+ command(state,'element.add',{type:'container',parentId:root});const id=state.selection.primaryId;
+ command(state,'layout.preset.apply',{nodeId:id,presetId:'cards'});
+ const snapshot=captureEditorBlock(state.document,id),canonical=validateLibrarySnapshot(snapshot,site);
+ const node=canonical.clipboard.nodes[canonical.clipboard.rootIds[0]];
+ assert.equal(node.metadata.layoutVersion,1);assert.equal(node.metadata.layoutPresetId,'cards');
+ assert.equal(node.responsive.mobile.gridTemplateColumns,'1fr');
+ for(const change of [n=>{n.metadata.layoutVersion=2},n=>{delete n.metadata.layoutVersion},n=>{n.metadata.layoutPresetId='unknown'},n=>{n.type='text'}]){
+  assert.throws(()=>validateLibrarySnapshot(mutate(snapshot,(_,n)=>change(n)),site),/elrendezési/);
+ }
+ const entry=libraryEntry(snapshot),target=stateAtSite(),instanceId=linked(target,entry);
+ assert.ok(below(activePage(target),instanceId).some(n=>n.metadata.layoutPresetId==='cards'&&n.responsive.mobile.gridTemplateColumns==='1fr'));
+});
