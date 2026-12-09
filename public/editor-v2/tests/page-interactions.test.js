@@ -495,8 +495,34 @@ test('sequence inspector edits ordered click steps only on explicit application'
   button('save').onclick();assert.equal(saved[0][0].targetId,disclosure.id);
   button('remove').onclick();assert.equal(saved.length,1);
   button('save').onclick();assert.equal(saved[1].length,1);
-  button('cancel').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
+  button('add').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
+  button('cancel').onclick();assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,1);
   const locked=renderPageInteractionControls(source,page,()=>assert.fail('locked save'),true);
   assert.ok(descendants(locked).filter(el=>el.dataset.sequenceAction).every(el=>el.disabled));
+ }finally{globalThis.document=previous}
+});
+
+test('form sequences only allow approved submit result actions and remain ordered',()=>{
+ const {form,source,page,target,disclosure}=fixture();
+ const records=[{schemaVersion:1,event:'submit',action:'select-tab',targetId:target.id,itemIndex:1},{schemaVersion:1,event:'submit',action:'open-disclosure',targetId:disclosure.id,itemIndex:0}];
+ assert.deepEqual(normalizePageInteractions(records,form,page.nodes),records);
+ const attrs=pageInteractionAttributes({...form,interactions:records},page.nodes);
+ assert.equal(attrs['data-page-action-event'],'submit');assert.deepEqual(readClickSequence(attrs['data-page-action-sequence'],'submit'),records);
+ assert.equal(readClickSequence(attrs['data-page-action-sequence']),null);
+ for(const action of ['close-disclosure','toggle-disclosure','open-all-disclosures','tab-next']){
+  const forged=[records[0],{...records[1],action}];assert.throws(()=>normalizePageInteractions(forged,form,page.nodes));assert.equal(readClickSequence(JSON.stringify(forged),'submit'),null);
+ }
+ assert.throws(()=>normalizePageInteractions(records,source,page.nodes));
+ assert.throws(()=>normalizePageInteractions(records,{...form,props:{}},page.nodes));
+ assert.throws(()=>normalizePageInteractions([records[0],{...records[1],event:'click'}],form,page.nodes));
+ const previous=globalThis.document;globalThis.document={createElement:tag=>new ElementStub(tag)};
+ try{
+  const saved=[],panel=renderPageInteractionControls({...form,interactions:records},page,v=>saved.push(v));
+  const descendants=element=>[element,...element.children.flatMap(descendants)];
+  assert.equal(descendants(panel).filter(el=>el.dataset.sequenceStep!==undefined).length,2);
+  descendants(panel).find(el=>el.dataset.sequenceAction==='save').onclick();assert.deepEqual(saved,[records]);
+  for(const field of descendants(panel).filter(el=>el.dataset.pageInteractionField?.startsWith('Művelet '))){
+   const values=field.children[1].children.map(el=>el.value);assert.ok(values.includes('open-disclosure'));assert.ok(!values.includes('toggle-disclosure'));
+  }
  }finally{globalThis.document=previous}
 });
