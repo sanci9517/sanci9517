@@ -55,13 +55,18 @@ function randomState(): string {
 
 export async function createSocialAuthorizationUrl(request: Request, env: Env, provider: SocialProvider, userId: string, siteId: string): Promise<string> {
   if (!isSocialProviderConfigured(provider, env)) throw new Error("INTEGRATION_NOT_CONFIGURED");
+  const management = provider === "youtube" && new URL(request.url).searchParams.get("management") === "1";
+  const previous = management ? await readConnection(env, provider, siteId) : null;
+  if (management && (!previous || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+  // Bind the existing connection identity to the one-use OAuth state without a new schema.
+  const stateId = previous ? `youtube-management:${previous.id}` : crypto.randomUUID();
   const state = randomState();
   const stateHash = await hashIntegrationOAuthState(state);
   const expiresAt = new Date(Date.now() + STATE_TTL_SECONDS * 1000).toISOString();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM social_provider_oauth_states WHERE julianday(expires_at)<=julianday('now')"),
     env.DB.prepare("INSERT INTO social_provider_oauth_states(id,site_id,user_id,provider,state_hash,expires_at) VALUES(?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(), siteId, userId, provider, stateHash, expiresAt)
+      .bind(stateId, siteId, userId, provider, stateHash, expiresAt)
   ]);
   const url = new URL(provider === "youtube" ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://www.tiktok.com/v2/auth/authorize/");
   url.searchParams.set("response_type", "code");
@@ -71,7 +76,7 @@ export async function createSocialAuthorizationUrl(request: Request, env: Env, p
     url.searchParams.set("client_id", env.YOUTUBE_CLIENT_ID!);
     // An explicitly selected management reconnect requests additional consent; ordinary read-only connections remain unchanged.
     const scopes = getSocialProviderScopes(provider, env);
-    if (new URL(request.url).searchParams.get("management") === "1") scopes.push(YOUTUBE_MANAGEMENT_SCOPE);
+    if (management) scopes.push(YOUTUBE_MANAGEMENT_SCOPE);
     url.searchParams.set("scope", scopes.join(" "));
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("include_granted_scopes", "true");
@@ -165,7 +170,12 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
   if (!SOCIAL_PROVIDER_SCOPES[provider].baseline.every(scope => scopes.includes(scope))) {
     throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   }
+  const managementId = provider === "youtube" && stateRow.id.startsWith("youtube-management:") ? stateRow.id.slice("youtube-management:".length) : null;
+  const previous = managementId ? await readConnection(env, provider, siteId) : null;
+  if (managementId && (!previous || previous.id !== managementId || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_OAUTH_STATE_INVALID");
+  if (previous && (!scopes.includes(YOUTUBE_MANAGEMENT_SCOPE) || !normalizeScopes(JSON.parse(previous.scopesJson)).every(scope => scopes.includes(scope)))) throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   const profile = await fetchProfile(provider, tokens.access_token!);
+  if (previous && profile.id !== previous.accountId) throw new Error("INTEGRATION_ACCOUNT_MISMATCH");
   const access = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.access_token!);
   const refresh = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.refresh_token!);
   const expiry = new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString();
@@ -173,6 +183,14 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
     ? new Date(Date.now() + Number(tokens.refresh_expires_in) * 1000).toISOString() : null;
   await beforeSave?.();
   const enforceMembership = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
+  if (previous) {
+    // Replace only the exact existing connection, never insert or overwrite a concurrent relink.
+    const membership = enforceMembership ? " AND EXISTS (SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)" : "";
+    const upgraded = await env.DB.prepare("UPDATE social_provider_connections SET id=?,connected_by_user_id=?,account_name=?,avatar_url=?,access_token_ciphertext=?,access_token_iv=?,refresh_token_ciphertext=?,refresh_token_iv=?,scopes_json=?,access_token_expires_at=?,refresh_token_expires_at=?,status='connected',last_error_code=NULL,refresh_lock_token=NULL,refresh_lock_until=NULL,last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND provider='youtube' AND id=? AND account_id=? AND status IN ('connected','reauthorization_required') AND scopes_json=? AND refresh_lock_token IS NULL"+membership)
+      .bind(crypto.randomUUID(),userId,profile.name,profile.avatarUrl,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(scopes),expiry,refreshExpiry,siteId,previous.id,previous.accountId,previous.scopesJson,...(enforceMembership?[userId,siteId]:[])).run();
+    if(upgraded.meta.changes!==1)throw new Error("INTEGRATION_OAUTH_STATE_INVALID");
+    return;
+  }
   const saved = await env.DB.prepare(`INSERT INTO social_provider_connections
     (id,site_id,connected_by_user_id,provider,account_id,account_name,avatar_url,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,refresh_token_expires_at,status,last_error_code,last_validated_at)
     ${enforceMembership ? "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',NULL,CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)" : "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',NULL,CURRENT_TIMESTAMP)"}
