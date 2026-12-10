@@ -473,14 +473,15 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
   }
 
   const ANALYTICS="https://www.googleapis.com/auth/yt-analytics.readonly";
-  async function readAnalytics(days){
+  async function readAnalytics(days,report="daily"){
     if(!scopes.includes(ANALYTICS))fail("YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED");
-    if(![7,28,90].includes(days))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    if(![7,28,90].includes(days)||!["daily","videos","countries","traffic","devices","subscribed"].includes(report))fail("YOUTUBE_STUDIO_INVALID_PATCH");
     await readChannel();await checkAccess();
     const day=86400000,today=new Date();today.setUTCHours(0,0,0,0);
     const endDate=new Date(today.getTime()-day).toISOString().slice(0,10),startDate=new Date(today.getTime()-day*days).toISOString().slice(0,10);
-    const columns=["day","views","estimatedMinutesWatched","averageViewDuration","subscribersGained","subscribersLost"];
-    const params={ids:"channel=="+channelId,startDate,endDate,metrics:columns.slice(1).join(","),dimensions:"day",sort:"day"};
+    const definitions={daily:{dimension:"day",metrics:["views","estimatedMinutesWatched","averageViewDuration","subscribersGained","subscribersLost"],sort:"day",limit:days},videos:{dimension:"video",metrics:["views","estimatedMinutesWatched","averageViewDuration","subscribersGained"],sort:"-estimatedMinutesWatched",limit:10},countries:{dimension:"country",metrics:["views","estimatedMinutesWatched","averageViewDuration"],sort:"-estimatedMinutesWatched",limit:250},traffic:{dimension:"insightTrafficSourceType",metrics:["views","estimatedMinutesWatched"],sort:"-views",limit:100},devices:{dimension:"deviceType",metrics:["views","estimatedMinutesWatched"],sort:"-views",limit:30},subscribed:{dimension:"subscribedStatus",metrics:["views","estimatedMinutesWatched"],sort:"-views",limit:10}};
+    const def=definitions[report],columns=[def.dimension,...def.metrics];
+    const params={ids:"channel=="+channelId,startDate,endDate,metrics:def.metrics.join(","),dimensions:def.dimension,sort:def.sort,...(report==="videos"?{maxResults:"10"}:{})};
     const query=Object.entries(params).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
     let response;try{response=await fetchImpl("https://youtubeanalytics.googleapis.com/v2/reports?"+query,{method:"GET",headers:{authorization:"Bearer "+accessToken},redirect:"error",signal:AbortSignal.timeout(15000)});}catch{fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");}
     if(response.status===401)fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
@@ -489,10 +490,17 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(!response.ok)fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
     let result;try{result=await response.json();}catch{fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");}
     await checkAccess();
-    if(!Array.isArray(result?.columnHeaders)||JSON.stringify(result.columnHeaders.map(h=>h.name))!==JSON.stringify(columns)||result.rows!==undefined&&(!Array.isArray(result.rows)||result.rows.length>days))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    if(!Array.isArray(result?.columnHeaders)||JSON.stringify(result.columnHeaders.map(h=>h.name))!==JSON.stringify(columns)||result.rows!==undefined&&(!Array.isArray(result.rows)||result.rows.length>def.limit))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
     const rows=result.rows??[];
-    if(rows.some(row=>!Array.isArray(row)||row.length!==columns.length||typeof row[0]!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row[0])||row[0]<startDate||row[0]>endDate||row.slice(1).some(n=>typeof n!=="number"||!Number.isFinite(n)||n<0)))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
-    return {startDate,endDate,columns,rows};
+    const validDimension=v=>typeof v==="string"&&(report==="daily"?/^\d{4}-\d{2}-\d{2}$/.test(v)&&v>=startDate&&v<=endDate:report==="videos"?validVideo(v):report==="countries"?/^[A-Z]{2}$/.test(v):/^[A-Z0-9_]{1,80}$/.test(v));
+    if(rows.some(row=>!Array.isArray(row)||row.length!==columns.length||!validDimension(row[0])||row.slice(1).some(n=>typeof n!=="number"||!Number.isFinite(n)||n<0)))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    const labels={};
+    if(report==="videos"&&rows.length){
+      const ids=[...new Set(rows.map(r=>r[0]))],videos=await request("videos",{part:"snippet",id:ids.join(",")});
+      if(!Array.isArray(videos.items))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+      for(const v of videos.items)if(ids.includes(v?.id)&&v.snippet?.channelId===channelId&&typeof v.snippet.title==="string")labels[v.id]=v.snippet.title;
+    }
+    return {startDate,endDate,columns,rows,report,labels};
   }
   async function listBroadcasts(pageToken){
     const token=cursor(pageToken);await readChannel();
