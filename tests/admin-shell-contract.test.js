@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261207-admin-shell-v1/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-redesign-1/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261210-admin-shell-v2/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-redesign-2/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -39,4 +39,15 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /aria-current/u);
   assert.match(shell, /Escape/u);
   assert.match(shell, /event\.key === "Tab"[\s\S]*?aside\.contains\(document\.activeElement\)/u);
+});
+
+test('all routed Admin modules inherit the graphite/red palette while the Visual Editor keeps its own workspace', async () => {
+  const design = await read('public/admin-design-system.css');
+  assert.match(design, /body\.admin-shell-ready\s*\{[^}]*--bg: var\(--admin-bg\)[^}]*--accent: var\(--admin-accent\)/u);
+  assert.match(design, /body\.admin-shell-ready \.provider-card\s*\{[^}]*background: var\(--admin-surface\)/u);
+  assert.match(design, /body\.admin-shell-ready \.action\.primary\s*\{[^}]*background: var\(--admin-accent-fill\); color: var\(--admin-accent-foreground\)/u);
+  assert.match(design, /--admin-accent-fill: #b42332/u);
+  assert.match(design, /--admin-bg: #101216/u);
+  assert.match(design, /--admin-border: #343843/u);
+  assert.doesNotMatch(design, /#9480ee|#6f5bc7|#b48cff|#d5b5ff/iu);
 });

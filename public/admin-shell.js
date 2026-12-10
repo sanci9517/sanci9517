@@ -12,7 +12,7 @@
 
   const designSystem = document.createElement("link");
   designSystem.rel = "stylesheet";
-  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-1";
+  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-2";
   document.head.append(designSystem);
 
   const groups = [

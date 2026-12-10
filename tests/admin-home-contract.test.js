@@ -12,6 +12,11 @@ const adminScheduleRoute = readFileSync(new URL("../src/routes/admin/schedule.ts
 const scheduleAccess = readFileSync(new URL("../src/core/auth/schedule-editor-access.ts", import.meta.url), "utf8");
 const pageLifecycleAccess = readFileSync(new URL('../src/core/auth/page-lifecycle-access.ts', import.meta.url), 'utf8');
 const adminEditorRoute = readFileSync(new URL("../src/routes/admin/editor.ts", import.meta.url), "utf8");
+const luminance = hex => {
+  const rgb = hex.slice(1).match(/.{2}/g).map(value => parseInt(value, 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+  return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+};
+const contrast = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + .05) / (lo + .05); };
 
 test("Admin and Editor pages authenticate before serving assets and their APIs enforce roles", () => {
   const adminStart = worker.indexOf('if (pathname === "/admin") {');
@@ -97,12 +102,29 @@ test("dashboard routes its Forms capability to the authenticated submission inbo
   assert.match(worker, /if \(pathname === "\/admin\/forms"\) \{[\s\S]*?getAuthenticatedUser\(request, env\)[\s\S]*?assetRequest\("\/admin-forms\.html", request\)/);
 });
 
-test("dashboard offers a purple-accented light/dark theme toggle", () => {
+test("dashboard offers a red-accented light/dark theme toggle", () => {
   assert.match(dashboard, /id="themeToggle"/);
   assert.match(dashboard, /data-theme="light"/);
   assert.match(dashboard, /sanci9517-admin-theme/);
-  assert.match(adminDesignSystem, /--admin-accent: #9480ee/);
+  assert.match(adminDesignSystem, /--admin-accent: #ff7b83/);
+  assert.match(adminDesignSystem, /--admin-accent-fill: #b42332/);
   assert.match(adminDesignSystem, /html\.admin-home-ready\[data-theme="light"\]/);
+});
+
+
+test("Admin red accents and primary action labels meet contrast on dark and light surfaces", () => {
+  const darkAccent = "#ff7b83", darkFill = "#b42332", darkBg = "#101216";
+  const lightAccent = "#a51e2b", lightFill = "#a51e2b", lightBg = "#ffffff";
+  assert.ok(contrast(darkAccent, darkBg) >= 4.5, "dark-mode red text is AA contrast");
+  assert.ok(contrast(darkFill, "#ffffff") >= 4.5, "dark-mode white CTA text is AA contrast");
+  assert.ok(contrast(lightAccent, lightBg) >= 4.5, "light-mode red text is AA contrast");
+  assert.ok(contrast(lightFill, "#ffffff") >= 4.5, "light-mode white CTA text is AA contrast");
+  assert.match(adminDesignSystem, /--admin-accent-fill-hover: #981e2c/);
+  assert.match(adminDesignSystem, /body\.admin-shell-ready \{[^}]*--accent: var\(--admin-accent\)/s);
+  assert.doesNotMatch(adminDesignSystem, /#9480ee|#c2a1ff|#6f5bc7|#6552bb/i);
+  assert.match(adminDesignSystem, /html\.admin-home-ready[^\n]*--accent: var\(--admin-accent\)/);
+  assert.match(dashboard, /theme-color" content="#101216"/);
+  assert.match(dashboard, /selected === "dark" \? "#101216" : "#f5f5f8"/);
 });
 
 test("dashboard keeps planned Creator OS areas discoverable", () => {
@@ -115,7 +137,10 @@ test("mobile users can open and close the same capability search", () => {
   assert.match(dashboard, /id="mobileSearch"[^>]*aria-expanded="false"[^>]*aria-controls="searchWrap"/);
   assert.match(dashboard, /id="searchWrap"/);
   assert.match(dashboard, /@media \(max-width: 600px\)[\s\S]*?\.search-wrap \{ display: none; \}/);
-  assert.match(dashboard, /\.search-wrap\.mobile-search-open\s*\{[^}]*display: block;[^}]*position:\s*absolute/);
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.topbar \.search-wrap\.mobile-search-open \{[^}]*position: fixed/);
+  assert.doesNotMatch(dashboard, /\.search-wrap\.mobile-search-open\s*\{[^}]*position:\s*absolute/);
+  assert.equal((dashboard.match(/\.search-wrap\.mobile-search-open\s*\{/g) || []).length, 2,
+    "page-local rules only control visibility and input height; shared design system owns its fixed mobile position");
   assert.match(dashboard, /mobileSearch\.addEventListener\("click"/);
   assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
   assert.match(dashboard, /if \(restoreFocus && wasOpen && window\.matchMedia\("\(max-width: 600px\)"\)\.matches\)\s*\{\s*mobileSearch\.focus\(\);/);
@@ -152,11 +177,11 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   assert.match(dashboard, /href="\/admin\/schedule"[\s\S]*?<strong>Adásrend<\/strong>/);
 });
 
-test("dashboard uses task-first alignment and the shared graphite/lilac design system", () => {
+test("dashboard uses task-first alignment and the shared graphite/red/grey design system", () => {
   assert.match(adminDesignSystem, /html\.admin-home-ready \.section-heading \{ justify-content: space-between; text-align: left; \}/);
   assert.match(adminDesignSystem, /html\.admin-home-ready \.metric-card \{ text-align: left;/);
   assert.match(adminDesignSystem, /html\.admin-home-ready \.panel-header \{ align-items: flex-start; flex-direction: row; text-align: left; \}/);
-  for (const token of ["--admin-bg: #101216", "--admin-surface: #1c1f26", "--admin-raised: #252832", "--admin-border: #343843", "--admin-text: #f4f4f7", "--admin-muted: #a8abb6", "--admin-accent: #9480ee"]) {
+  for (const token of ["--admin-bg: #101216", "--admin-surface: #1c1f26", "--admin-raised: #252832", "--admin-border: #343843", "--admin-text: #f4f4f7", "--admin-muted: #a8abb6", "--admin-accent: #ff7b83", "--admin-accent-fill: #b42332", "--admin-accent-foreground: #fff"]) {
     assert.ok(adminDesignSystem.includes(token), `missing design token ${token}`);
   }
   assert.match(dashboard, /\.btn,\.small-btn,\.logout,\.icon-action,\.theme-toggle,\.action-copy a,\.capability-cta \{ display:inline-flex; align-items:center; justify-content:center/);
@@ -183,7 +208,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-1", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-2", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);

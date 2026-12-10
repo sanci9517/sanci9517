@@ -19,11 +19,12 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
       const file = path === '/admin-shell.js' ? 'public/admin-shell.js' : path === '/admin-shell.css' ? 'public/admin-shell.css' : 'public/admin-design-system.css';
       return route.fulfill({status:200,contentType:path.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(file,root),'utf8')});
     }
-    if (path === '/fixture') return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>history.replaceState(null,'',${JSON.stringify(url)});window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id).addEventListener('click',()=>window.actions.push(id))})</script></head><body><header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header><main id="main" data-site-role="${role}"><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p></section></main><script src="/admin-shell.js" defer></script></body></html>`});
+    if (path === '/fixture') return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>history.replaceState(null,'',${JSON.stringify(url)});window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id).addEventListener('click',()=>window.actions.push(id))})</script></head><body><header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save" class="primary">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header><main id="main" data-site-role="${role}"><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p></section></main><script src="/admin-shell.js" defer></script></body></html>`});
     return route.fulfill({status:404,body:'Not found'});
   });
   await page.goto(origin+'/fixture');
   await page.locator('.admin-shell-bar').waitFor();
+  await page.waitForFunction(()=>/^#(?:ff7b83|a51e2b)$/i.test(getComputedStyle(document.body).getPropertyValue('--admin-accent').trim()));
   return {page,errors};
 }
 
@@ -35,6 +36,14 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/admin');
   assert.equal(await page.locator('.admin-mobile-bar a').getAttribute('href'),'/admin');
   assert.equal(await page.locator('.admin-mobile-bar').isVisible(),true);
+  const primaryColors=await page.locator('#save').evaluate(el=>{
+    const fill=getComputedStyle(document.body).getPropertyValue('--admin-accent-fill').trim();
+    const rgb=fill.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+    const expected=rgb?`rgb(${parseInt(rgb[1],16)}, ${parseInt(rgb[2],16)}, ${parseInt(rgb[3],16)})`:'';
+    return {bg:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color,expected};
+  });
+  assert.equal(primaryColors.bg, primaryColors.expected);
+  assert.equal(primaryColors.color, 'rgb(255, 255, 255)');
   assert.equal(await page.locator('body > header:not(.admin-shell-bar)').count(),0);
   for (const id of ['save','publish','logout']) assert.equal(await page.locator(`.admin-shell-actions #${id}`).count(),1);
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
