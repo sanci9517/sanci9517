@@ -2,11 +2,15 @@
   "schema": 1,
   "feature": "EDT-036 / Visual Editor workspace color mode",
   "plan_point": "38.3.C implementation slice; current active cursor remains 77.44.7.D",
-  "status": "CODE_AND_TESTS_VERIFIED; HOSTED_CI_AND_RELEASE_PENDING",
-  "base_sha": "338a80dc4168ca09ececdba3a2f984747f2a12a9",
+  "status": "RUNTIME_4117_EXACT_SOURCE_SMOKE_PASS; CURRENT_COLOR_MODE_ASSET_LIVE_HASH_AND_HEALTH_PASS; LOCAL_FOLLOWUP_GATES_PASS_ON_953; DOCS_TEST_FOLLOWUP_PENDING_PUSH; NO_REDUNDANT_WORKER_DEPLOY",
+  "base_sha": "953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b",
   "branch": "v2/foundation",
   "implementation": {
-    "modes": ["dark", "light", "system"],
+    "modes": [
+      "dark",
+      "light",
+      "system"
+    ],
     "preference_scope": "per authenticated user through the existing Editor workspace-preference API",
     "profile_transfer": "allowlisted workspace profiles carry colorMode",
     "system_behavior": "tracks prefers-color-scheme changes",
@@ -29,7 +33,10 @@
     "git_diff_check": "PASS after final documentation changes",
     "canonical_plan_check": "13 master sources and 396 mappings; PASS",
     "plan_contract": "PASS",
-    "traceability_check": "396/396; PASS"
+    "traceability_check": "396/396; PASS",
+    "targeted_chromium_latest_parent": "1/1 PASS on 741f8410466c1ca6933a0690af033c1658481447; later 953 parent change is documentation-only and does not change the test inputs",
+    "latest_parent_typecheck": "PASS (npm ci --ignore-scripts --no-audit --no-fund, then npm run typecheck)",
+    "latest_parent_plan_and_traceability": "PASS: canonical plan (13 sources/396 mappings), plan contract, active-point audit, generated source crosswalk 396/396, git diff --check; source-fingerprint refresh at 953 already matches current tree"
   },
   "release_preflight": {
     "production_d1": "SELECT only; latest migration 0073_editor_component_revision_history.sql; 0 writes; 0 changes",
@@ -40,12 +47,18 @@
     "wrangler_dry_run_after_rebase": "PASS with deployment safety gate; 528 assets, 3000.63 KiB (gzip 646.49 KiB); no deployment performed"
   },
   "release": {
-    "runtime_commit": "PENDING",
-    "exact_sha_github_ci": "PENDING",
-    "worker_deployment": "PENDING",
-    "traffic_allocation": "PENDING",
-    "health": "PENDING",
-    "public_asset_hashes": "PENDING"
+    "runtime_commit": "4117d10e238c4741f5b9d18e8703ee65414a17fc; pushed as fast-forward to v2/foundation",
+    "exact_sha_github_ci": "PARTIAL: F0 baseline checks 48508398936 SUCCESS and Production Worker source smoke 48508398782 SUCCESS. Canonical Creator Platform Plan 48508399147 and Active Point Audit 48508398843 failed because the exact commit traceability fingerprint expected the final two-line browser assertion update that had not been included. Editor Core 48508399045 failed in a separate integrations-admin-contract test against concurrent YouTube scope/cache expectations. Twitch check 48508398910 was still in progress at observation time. No overall CI PASS claim.",
+    "worker_deployment": "Production deployments API observed 2026-12-10 after source smoke: deployment c681c38c-8394-4e01-92e7-3536ef0b8658, version 5a4a11f9-d795-4e0a-84a4-f04fbf9220b0",
+    "traffic_allocation": "The observed current Worker version received 100% of traffic. The deployments API does not associate that rolling version record with a Git SHA.",
+    "health": "Exact commit 4117d10e238c4741f5b9d18e8703ee65414a17fc: Production Worker source smoke run 48508398782 SUCCESS; /api/health HTTP 200",
+    "public_asset_hashes": "Exact source smoke verified all configured public asset hashes; direct GET of workspace-color-mode.css also matched SHA-256 819dfb3b27e80ba960a9cdfcba17406d68b32c116814e7cb7b47056aee3bdba5",
+    "follow_up_commit": "Documentation/test-traceability follow-up is being prepared on top of current v2/foundation 953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b; no runtime source changed; push will use [skip ci] and will not trigger a redundant Worker deploy.",
+    "current_parent_github_ci": "At 2026-12-10T09:07Z, exact-SHA runs for 953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b: F0 baseline 48511152118 QUEUED; Editor Core 48511152039 QUEUED; Twitch Integration 48511152034 QUEUED; Canonical Plan 48511152180 QUEUED. No overall CI PASS claim.",
+    "previous_plan_failure_resolution": "The prior 4117d10 exact-SHA canonical-plan and active-point failures were caused by a stale generated test fingerprint and the later concurrent branch movement. The follow-up refreshes evidence against the latest reviewed parent, and local plan/traceability gates pass.",
+    "current_production_observation": "Read-only Cloudflare API GET at 2026-12-10T09:06:09.343367Z: deployment 70e95d61-6a9a-4d1f-b85c-080e30a87633, Worker version 1971145c-953c-40de-983a-2e045378cf28, 100% allocation. Deployment API response has no Git SHA annotation; no source SHA is inferred.",
+    "current_production_smoke": "Direct read-only smoke at 2026-12-10T09:07Z: /api/health HTTP 200; live versioned workspace-color-mode.css HTTP 200; live and repository asset SHA-256 match 819dfb3b27e80ba960a9cdfcba17406d68b32c116814e7cb7b47056aee3bdba5.",
+    "previous_parent_editor_core_failure": "Exact-SHA Editor Core run 48509696412 on preceding parent 741f841 failed only in tests/integrations-admin-contract.test.js, which expected obsolete admin-integrations.js cache token 20261208-native-eventsub-recovery-v1; the YouTube/integration branch was simultaneously changing that asset. It is unrelated to the workspace color-mode feature and current e340 workflows are queued."
   },
   "cost": "0 Ft new cost; no new dependencies or paid service",
   "acceptance": "This is a partial design preference slice, not acceptance of 38.3.C, D-06, the full D block, or the Visual Editor."

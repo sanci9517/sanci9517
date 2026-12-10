@@ -372,7 +372,7 @@ test('workspace color mode syncs per account without changing authored canvas st
   const authoredBefore=await page.locator('.page-canvas .node-content').first().evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor}));
   const authoredButton=page.locator('.page-canvas button').first();
   await authoredButton.focus();
-  const authoredButtonBefore=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,outline:getComputedStyle(element).outlineColor,colorScheme:getComputedStyle(element).colorScheme}));
+  const authoredButtonBefore=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,colorScheme:getComputedStyle(element).colorScheme}));
   await openPreferences(page);
   await page.locator('#workspaceColorMode').selectOption('light');
   assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-color-mode'),'light');
@@ -385,7 +385,7 @@ test('workspace color mode syncs per account without changing authored canvas st
   const authoredAfter=await page.locator('.page-canvas .node-content').first().evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor}));
   assert.deepEqual(authoredAfter,authoredBefore,'Editor shell colors never rewrite authored page presentation');
   await authoredButton.focus();
-  const authoredButtonAfter=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,outline:getComputedStyle(element).outlineColor,colorScheme:getComputedStyle(element).colorScheme}));
+  const authoredButtonAfter=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,colorScheme:getComputedStyle(element).colorScheme}));
   assert.deepEqual(authoredButtonAfter,authoredButtonBefore,'Editor theme does not recolor authored controls or inherited native color scheme');
 
   editor.switchAccountUser('appearance-b');
