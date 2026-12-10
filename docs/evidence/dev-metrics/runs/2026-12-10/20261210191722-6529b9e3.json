@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210191722-6529b9e3",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-10T19:17:22.137Z",
+  "finished_at": "2026-12-10T19:19:15.645Z",
+  "wall_seconds": 114,
+  "paused_seconds": 0,
+  "measured_seconds": 114,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin Home CI által elkapott másodlagos disclosure teszt-assert javítva és lokálisan ellenőrizve. Production runtime változás nincs; Admin folyamatos elfogadása továbbra OPEN.",
+  "evidence": [
+    "tests/browser/web013-admin-link-report.test.js:PASS"
+  ],
+  "checks": "Focused Chromium 1/1 PASS; plan/traceability 396/396 PASS; evidence JSON and diff-check PASS. Runtime SHA CI remains partially failing for unrelated F0 WEB-013 flags and was fixed in test-only followup.",
+  "started_revision": "20f28ffa191c4cea879957c44ccdb58ca3562735",
+  "finished_revision": "20f28ffa191c4cea879957c44ccdb58ca3562735",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

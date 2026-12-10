@@ -49,6 +49,7 @@ test('Admin link report remains readable and tappable on phone widths', async t 
   for (const width of [360, 390, 430, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     await page.goto(base, { waitUntil: 'load' });
+    await page.locator('details.home-secondary-tool > summary').click();
     await page.locator('#refreshLinkReport').click();
     await page.getByText('Tartalmi linkhibák: 1').waitFor();
     assert.equal(await page.locator('#linkReportFindings li').count(), 4);

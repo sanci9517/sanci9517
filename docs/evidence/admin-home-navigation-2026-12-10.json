@@ -66,18 +66,28 @@
       "canonical_plan_audits": "PASS",
       "twitch_integration": "PASS"
     },
-    "current_exact_sha_ci": "PENDING after runtime commit"
+    "current_exact_sha_ci": {
+      "commit": "20f28ffa191c4cea879957c44ccdb58ca3562735",
+      "editor_core": "FAIL (the breakpoint regression passes; a later Admin link-report browser test tried to click a button inside a collapsed disclosure)",
+      "f0_baseline": "FAIL (separate WEB-013 manual migration allowlist assertion does not include four existing YouTube readiness flags)",
+      "canonical_plan": "PASS",
+      "active_point_audit": "PASS",
+      "production_worker_source_smoke": "PASS",
+      "twitch_integration": "PASS (exact-SHA workflow run 48625800915)"
+    },
+    "link_report_disclosure_regression": "The stale browser test now opens the intended disclosure before clicking; focused local Chromium 1/1 PASS. The test-only correction is part of the current [skip ci] follow-up commit and does not change runtime. The prior exact-SHA hosted Editor Core run remains failed; no hosted rerun is claimed."
   },
   "release": {
     "branch": "v2/foundation",
     "parent_commit": "1753c69b58306cd4043feb8cad9a2391ae0c9ba8",
-    "runtime_commit": "PENDING",
-    "worker_deployment_id": "PENDING",
-    "worker_version_id": "PENDING",
-    "traffic_percent": "PENDING",
-    "health": "PENDING",
-    "live_admin_home_sha256": "PENDING",
-    "ci": "PENDING"
+    "runtime_commit": "20f28ffa191c4cea879957c44ccdb58ca3562735",
+    "worker_deployment_id": "094be904-b3ea-44ef-8bf8-52f498582d39",
+    "worker_version_id": "4b9de5a0-f67e-40b8-be2d-4fe390ea4993",
+    "worker_version_number": 4681,
+    "traffic_percent": 100,
+    "health": "PASS (HTTP 200 in exact-SHA Production Worker source smoke run 48625801027)",
+    "live_admin_home_sha256": "Not directly downloadable: the backing Admin HTML path is intentionally protected and exact-SHA smoke confirms HTTP 410; the authenticated /admin route behavior is covered by Admin browser/source tests.",
+    "ci": "PARTIAL: source smoke, canonical plan, active point, Twitch Integration PASS; Editor Core FAIL on stale disclosure test; F0 FAIL on unrelated YouTube flags. The disclosure test is locally corrected; hosted rerun is skipped for this test/docs-only commit."
   },
   "cost": {
     "new_paid_service_spend_huf": 0,
@@ -88,6 +98,7 @@
   "remaining": [
     "Full Admin route-by-route visual and task walkthrough is still OPEN.",
     "The profile/focus preference feature exists, but multi-tenant, cross-account, and role-revocation acceptance remains required.",
+    "Current runtime exact-SHA CI is not fully green. The Editor Core failure's disclosure test is locally corrected, but no hosted rerun was performed; F0 remains blocked by its separate YouTube readiness flag expectation. Twitch Integration passed.",
     "The Admin redesign is not certified; Visual Editor manual acceptance remains deferred to its own complete acceptance gate."
   ]
 }
