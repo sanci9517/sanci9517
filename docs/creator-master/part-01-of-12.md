@@ -120,7 +120,7 @@ A helyi integrált ellenőrzés 1232/1232 tesztfutás (Editor 718, komponensek 4
 
 **Kötelező termékdöntés:** a teljes funkciókészlet megőrzendő, és új képességekkel bővíthető; az Admin, a publikus weboldal és a Visual Editor azonban nem válhat egyetlen zsúfolt felületté. A funkciók számának növekedése nem jelenthet navigációs vagy kezelési bonyolultságot. A jelen fejezet a már meglévő katalógust kiegészíti, egyetlen korábbi képességet sem vezet ki.
 
-1. **Admin = feladatvégzés.** Az Admin kezdőlapja áttekintést és kontextusos gyorsműveleteket ad, nem teljes funkciólistát. A gyakori feladatok jól megnevezett főmodulokból, azon belül logikus aloldalakról érhetők el. A 49. fejezet marad a kanonikus navigációs forrás; új menüpontot csak indokolt felhasználói feladat és dokumentált modulhatár esetén szabad felvenni.
+1. **Admin = feladatvégzés.** Az Admin kezdőlapja áttekintést és kontextusos gyorsműveleteket ad, nem teljes funkciólistát. A gyakori feladatok jól megnevezett főmodulokból, azon belül logikus aloldalakról érhetők el. A 49.1–49.22 a domainhatárok forrása; a 49.UX az egyetlen kötelező Admin-dizájn és felhasználói navigáció (11 csoport). Minden Admin route-on közvetlen Főoldal elérés, a feladat elvégzésének egyszerűsége elsőbbséget élvez a formai egységességgel szemben. Új menüpontot csak indokolt felhasználói feladat és dokumentált modulhatár esetén szabad felvenni.
 2. **Publikus oldal = látogatói élmény.** A látogató tartalmat, streamet, adásrendet, közösségi és kereskedelmi lehetőségeket lát, kizárólag publikált, jogosult és releváns adatokkal. Adminisztrációs beállítások, OAuth-műveletek, belső diagnosztika és titkok nem jelenhetnek meg.
 3. **Visual Editor = oldalszerkesztés.** Vászon, oldalszerkezet, layout, responsive nézetek, vizuális komponensek, stílus, kötött dinamikus blokkok és előnézet/publikálás tartozik ide. Az Editorban egy tartalom, esemény, termék vagy kapcsolat kiválasztható és megjeleníthető, de annak teljes üzleti életciklusát a saját Admin-modulja kezeli.
 4. **Egy adatgazda, több belépési pont.** A gyorsszerkesztés, kártya, blokk, keresés vagy kontextusmenü ugyanazt a domain API-t, jogosultságot, validációt és auditot használja. Ha egy objektum több helyen módosítható, a változás a cache-invalidation, verziókezelés és konfliktusjelzés szabályai szerint minden érintett nézetben megjelenik.
@@ -880,7 +880,7 @@ A fejlesztés függőségi sorrendben halad. A teljes termékcél végig megmara
 **P1.5 Observability:** structured logs/redaction, health/version, backup/restore runbook, pre/post deploy smoke and rollback.
 
 ### P2 — Admin shell
-**P2.1 Shell:** top bar, sidebar/adaptive navigation, breadcrumbs, profile, public site shortcut, session/logout; desktop/tablet/mobile.  
+**P2.1 Shell:** one Admin design system exclusively per 49.UX; top bar, sidebar/adaptive navigation, breadcrumbs, profile, public site shortcut, session/logout; desktop/tablet/mobile; direct tenant-correct Home link on every authenticated Admin route, including focus/fullscreen modes.  
 **P2.2 Navigation:** 49.UX is the sole presentation map (11 groups / 22 domains); permission visibility, no active placeholders, future capabilities only in separately labelled discovery/help, keyboard/mobile navigation.  
 **P2.3 Shared UI states:** loading/empty/error/success/stale/disabled/dirty/saving, retry/recovery, unsaved guard, dialogs, forms, tables, filters, pagination.  
 **P2.4 Dashboard:** real data, canonical links, stale/error states, mobile/keyboard acceptance.
@@ -903,7 +903,7 @@ A fejlesztés függőségi sorrendben halad. A teljes termékcél végig megmara
 
 ### P5 — Design system
 **P5.1 Tokens:** typed schema, token editor, usage map, preview/diff/rollback.  
-**P5.2 Theme:** colors/type/spacing/layout, responsive defaults, reduced motion, renderer/Editor consistency, contrast.  
+**P5.2 Theme:** colors/type/spacing/layout, responsive defaults, reduced motion, renderer/Editor consistency, contrast within explicit surface scopes. Admin appearance exclusively follows 49.UX; user token preferences are not a second Admin layout or shell. Public/Editor/overlay theme contracts remain separate.  
 **P5.3 Templates:** site/page/section/component distinct types, save/preview/apply/version/compatibility/rollback.  
 **P5.4 Reusable symbols:** master/instance, explicit override/detach, global update preview, usage map, undo/reload consistency.
 
