@@ -2,6 +2,11 @@ export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown
 export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;sectionId?:string;itemId?:string;commentId?:string;fields:string[]};
 export type YoutubeStudioClient = {
  readChannel():Promise<YoutubeStudioResource>;
+ listStreams(pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
+ createStream(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeStudioResource>;
+ bindStream(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ transitionBroadcast(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ revealStreamSetup(id:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{server:string;key:string}>;
  readAnalytics(days:number):Promise<{startDate:string;endDate:string;columns:string[];rows:(string|number)[][]}>;
  listBroadcasts(pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  readOwnedBroadcast(id:string):Promise<YoutubeStudioResource>;
