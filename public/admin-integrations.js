@@ -21,7 +21,7 @@
     connected: "A platformfiók sikeresen csatlakozott.",
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
-    scope: "A szolgáltató nem adta meg az összes szükséges jogosultságot. Az új hozzáférést nem mentettük.",
+    scope: "A platform nem adott meg minden szükséges jogosultságot. Az új hozzáférést nem mentettük.",
     "account-mismatch": "Másik YouTube-csatornát választottál. A meglévő kapcsolatot nem módosítottuk; válaszd a korábban csatlakoztatott csatornát.",
     "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt AutoMod-, Shield Mode-, figyelmeztetési, statisztikai, chatlista-, chatbeállítási, moderátor- és VIP-kezelési, szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     "permission-mismatch": "A Twitch a választottól eltérő engedélyeket adott. A meglévő kapcsolat nem lett lecserélve; ellenőrizd a jogosultságokat.",
