@@ -242,15 +242,22 @@ export default {
       }
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
-      if (!communityEnabled(env,siteId) || await communityAdminAccess(request,env,siteId) instanceof Response) {
-        return env.ASSETS.fetch(assetRequest("/admin-home.html", request));
-      }
+      const showCommunity=communityEnabled(env,siteId)&&!(await communityAdminAccess(request,env,siteId) instanceof Response);
+      const showYoutube=youtubeStudioReadAllowed(env,siteId)&&!(await requireSiteAdminAccess(request,env,siteId) instanceof Response);
       const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
-      return new HTMLRewriter().on('[data-community-module]', {
+      if(!showCommunity&&!showYoutube)return page;
+      const rewrite=new HTMLRewriter();
+      if(showCommunity)rewrite.on('[data-community-module]', {
         element(element) {
           element.replace('<a class="nav-item" href="/admin/community" data-nav-label="Közösség közös játék nyereményjáték"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Admin</span></a>',{html:true});
         }
-      }).transform(page);
+      });
+      if(showYoutube)rewrite.on('a.nav-item[href="/admin/twitch"]',{
+        element(element){
+          element.after('<a class="nav-item" href="/admin/youtube" data-nav-label="YouTube Management videók csatorna lejátszási listák megjelenés"><span class="nav-icon" aria-hidden="true">▶</span><span class="nav-text">YouTube Management</span><span class="nav-tag">Admin</span></a>',{html:true});
+        }
+      });
+      return rewrite.transform(page);
     }
     if (pathname === "/admin/community") {
       const access=await communityAdminAccess(request,env,siteId);
