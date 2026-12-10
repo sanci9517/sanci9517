@@ -174,7 +174,7 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
       if(!object(current.status)||!privacy(current.status.privacyStatus))fail("YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE");
       parts.push("status");body.status={...pick(current.status,["privacyStatus","podcastStatus"]),privacyStatus:changes.privacyStatus};
     }
-    await beforeWrite({operation:"playlist.update",channelId,fields:Object.keys(changes)});
+    await beforeWrite({operation:"playlist.update",channelId,playlistId:id,fields:Object.keys(changes)});
     const result=await request("playlists",{part:parts.join(",")},"PUT",body,{"if-match":etag});
     if(result.id!==id||body.snippet&&result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return result;
@@ -193,7 +193,7 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     const etag=confirmation(confirm);await readChannel();const current=await readOwnedPlaylist(id);
     if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
     await readOwnedVideo(videoId);
-    await beforeWrite({operation:"playlist.video.add",channelId,videoId,fields:["playlistId"]});
+    await beforeWrite({operation:"playlist.video.add",channelId,playlistId:id,videoId,fields:["playlistId"]});
     const result=await request("playlistItems",{part:"snippet"},"POST",{snippet:{playlistId:id,resourceId:{kind:"youtube#video",videoId}}});
     if(!result.id||result.snippet?.playlistId!==id||result.snippet?.resourceId?.videoId!==videoId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return result;
