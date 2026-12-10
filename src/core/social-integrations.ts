@@ -3,6 +3,7 @@ import { decryptIntegrationToken, encryptIntegrationToken, hashIntegrationOAuthS
 
 export type SocialProvider = "youtube" | "tiktok";
 export const YOUTUBE_MANAGEMENT_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
+export const YOUTUBE_ANALYTICS_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly";
 const STATE_TTL_SECONDS = 600;
 const REFRESH_LOCK_SECONDS = 45;
 const REFRESH_WAIT_MS = 150;
@@ -55,11 +56,13 @@ function randomState(): string {
 
 export async function createSocialAuthorizationUrl(request: Request, env: Env, provider: SocialProvider, userId: string, siteId: string): Promise<string> {
   if (!isSocialProviderConfigured(provider, env)) throw new Error("INTEGRATION_NOT_CONFIGURED");
-  const management = provider === "youtube" && new URL(request.url).searchParams.get("management") === "1";
+  const query = new URL(request.url).searchParams;
+  const management = provider === "youtube" && query.get("management") === "1";
+  const analytics = management && query.get("analytics") === "1";
   const previous = management ? await readConnection(env, provider, siteId) : null;
   if (management && (!previous || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
   // Bind the existing connection identity to the one-use OAuth state without a new schema.
-  const stateId = previous ? `youtube-management:${previous.id}:${crypto.randomUUID()}` : crypto.randomUUID();
+  const stateId = previous ? `${analytics?"youtube-analytics":"youtube-management"}:${previous.id}:${crypto.randomUUID()}` : crypto.randomUUID();
   const state = randomState();
   const stateHash = await hashIntegrationOAuthState(state);
   const expiresAt = new Date(Date.now() + STATE_TTL_SECONDS * 1000).toISOString();
@@ -77,6 +80,7 @@ export async function createSocialAuthorizationUrl(request: Request, env: Env, p
     // An explicitly selected management reconnect requests additional consent; ordinary read-only connections remain unchanged.
     const scopes = getSocialProviderScopes(provider, env);
     if (management) scopes.push(YOUTUBE_MANAGEMENT_SCOPE);
+    if (analytics) scopes.push(YOUTUBE_ANALYTICS_SCOPE);
     url.searchParams.set("scope", scopes.join(" "));
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("include_granted_scopes", "true");
@@ -170,10 +174,11 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
   if (!SOCIAL_PROVIDER_SCOPES[provider].baseline.every(scope => scopes.includes(scope))) {
     throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   }
-  const managementId = provider === "youtube" && stateRow.id.startsWith("youtube-management:") ? stateRow.id.split(":")[1] : null;
+  const analyticsUpgrade = provider === "youtube" && stateRow.id.startsWith("youtube-analytics:");
+  const managementId = provider === "youtube" && (analyticsUpgrade || stateRow.id.startsWith("youtube-management:")) ? stateRow.id.split(":")[1] : null;
   const previous = managementId ? await readConnection(env, provider, siteId) : null;
   if (managementId && (!previous || previous.id !== managementId || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_OAUTH_STATE_INVALID");
-  if (previous && (!scopes.includes(YOUTUBE_MANAGEMENT_SCOPE) || !normalizeScopes(JSON.parse(previous.scopesJson)).every(scope => scopes.includes(scope)))) throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
+  if (previous && (!scopes.includes(YOUTUBE_MANAGEMENT_SCOPE) || analyticsUpgrade && !scopes.includes(YOUTUBE_ANALYTICS_SCOPE) || !normalizeScopes(JSON.parse(previous.scopesJson)).every(scope => scopes.includes(scope)))) throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   const profile = await fetchProfile(provider, tokens.access_token!);
   if (previous && profile.id !== previous.accountId) throw new Error("INTEGRATION_ACCOUNT_MISMATCH");
   const access = await encryptIntegrationToken(env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!, tokens.access_token!);
