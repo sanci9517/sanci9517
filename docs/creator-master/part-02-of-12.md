@@ -2603,6 +2603,19 @@ A 24. fejezet aktuális **396 egyedi ID-jának mind a 30 prefixcsaládját** a 4
 
 ### 49.UX.2 — Kötelező versenytársi benchmark és döntés
 
+**2026-12-10, felhasználói jelzésekkel finomított kattintható terv (DESIGN ONLY / REVIEW DRAFT):** az aktuális bemutató egy rendszerben, 9 modulcsoportban mutat be 50 címezhető nézetet. Nem jelent új dizájnváltozatot, API-paritást vagy jóváhagyott implementációt. A 22 domain és 396 követelmény továbbra is a terv teljes leltára; az ennél kisebb képernyőszám nem von össze feladatokat egyetlen végtelen oldalba. A korábbi egyszerű kattintható minta már csak előzmény, nem párhuzamos célterv.
+
+| Felhasználói jelzés vagy dokumentált súrlódás | Következmény a tervben |
+| --- | --- |
+| [Shopify közösségi jelzés](https://community.shopify.com/t/product-tab/581815): eltűnő sorrend vagy nézet visszatéréskor. | Munkaterületenként mentett szűrés, rendezés, oszloplista és sűrűség; visszalépés megtartja a nézetet. |
+| [NightDev támogatási szál](https://community.nightdev.com/t/timers-arent-working/1534651011749117954): a parancs működik, de az időzítő nem fut le. | A listán szerepel a hiányzó előfeltétel. Próba, napló és csatornaengedélyek külön nézet; valós küldés nélküli válaszminta. |
+| [YouTube mobilos visszajelzés](https://www.reddit.com/r/youtube/comments/1cughu8): alkotói opciók helye vagy elérhetősége nem egyértelmű. | Külön videótartalom és arculat; helyben el nem végezhető művelet mellett a szolgáltatói útvonal vagy hiányzó engedély látható. |
+| [Twitch UserVoice](https://twitch.uservoice.com/forums/933484-creator-dashboard-stream-manager?category_id=405846&status_id=1541886) és [Buffer időzóna-súgó](https://support.buffer.com/en-us/articles/setting-up-your-timezones-and-posting-schedules-P4iSag90Fl). | Rendezhető adáspanelek és fix csatornaválasztó; a naptár heti/listanézetében mindig látható a megjelenített időzóna. |
+| [Webflow CMS kiadási minta](https://webflow.com/updates/cms-draft-publishing-improvements). | Külön mentés, eszköz-előnézet és kiadás. Közzététel előtt egyértelmű cél: kiválasztott oldal vagy teljes webhely. A testreszabás nem módosítja a Visual Editort. |
+
+A jelzések egyedi tapasztalatok, nem reprezentatív minta. A SANCI streamer és a Fénykert fotós előnézet ugyanazt a kezelőfelületet használja, külön mintaadatokkal és menükkel. Az előnézetben nincs bejelentkezés a szolgáltatókhoz, fizetés, botküldés vagy éles webhelymódosítás. Böngészőben ellenőrizve: 50 nézet betölt, működik a platformszűrő, a botszimuláció, az oldalcím mobilméretű előnézete és a munkaterület-váltás.
+
+
 Nyilvános, elsődlegesen hivatalos termékdokumentációk ellenőrzése: 2026-12-09. Reprezentatív, funkciónkénti benchmark, nem valamennyi piaci szereplő belépett, fizetős vagy kísérleti felületének teljes auditja. A referenciák képesség- és UX-minták; nem másolunk logót, brandet, képernyőt vagy zárt kódot, és nem ígérünk API-paritást pusztán a natív UI alapján.
 
 | Terület / referencia | Dokumentált minta | Saját Admin kötelező iránya |
