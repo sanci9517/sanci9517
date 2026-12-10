@@ -249,6 +249,10 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
   const provider = providerParam;
   const access = await authorize(request, env, siteId);
   if (access instanceof Response) return access;
+  if (action === "studio") {
+    if (provider !== "youtube") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    return (await import("./youtube-studio.ts")).youtubeStudioRoute(request, env, siteId);
+  }
   if ((TWITCH_EXTRA_ROUTES as readonly string[]).includes(action)) {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     return twitchExtraRoute(request, env, access, action as TwitchExtraRoute, readBoundedJson);
