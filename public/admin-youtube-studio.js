@@ -5,7 +5,7 @@
   const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=String(txt);if(cls)node.className=cls;return node};
   const button=(txt,fn,cls)=>{const b=el("button",txt,cls);b.type="button";b.addEventListener("click",fn);return b};
   const workspace=$("workspace"),notice=$("notice"),tabs=$("tabs");
-  const errors={YOUTUBE_STUDIO_STREAM_NOT_OWNED:"Ez a bemenet nem a saját csatornádhoz tartozik.",YOUTUBE_STUDIO_STREAM_NOT_IDLE:"A bemenet nem nyugalmi állapotú. Állítsd le az OBS kimenetét, majd frissíts.",YOUTUBE_STUDIO_STREAM_NOT_ACTIVE:"A YouTube még nem érzékel megfelelő aktív jelet az OBS felől.",YOUTUBE_STUDIO_INVALID_TRANSITION:"Az adás jelenlegi állapota vagy automatikus indítása nem teszi lehetővé ezt a műveletet.",YOUTUBE_STUDIO_STREAM_SETUP_UNAVAILABLE:"A biztonságos RTMPS beállítás nem elérhető. Használd a YouTube Studio felületét.",YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED:"Az analitikai olvasási engedély még hiányzik.",YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE:"A Google nem ad hozzáférést az analitikához. Ellenőrizd az Analytics API aktiválását és a jogosultságot.",YOUTUBE_STUDIO_BROADCAST_NOT_OWNED:"Ez az adás nem tartozik a saját csatornádhoz.",YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE:"Csak jövőbeli, még el nem indított ütemezett adás szerkeszthető.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:"Négyzetes listaborítót válassz.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:"A borítókép már nem tartozik ehhez a listához.",YOUTUBE_STUDIO_CAPTION_FILE_INVALID:"Legfeljebb 2 MiB-os, időzített UTF-8 SRT vagy VTT felirat szükséges.",YOUTUBE_STUDIO_CAPTION_NOT_OWNED:"A felirat nem érhető el ezen a saját videón.",YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:"Ez a felirattípus nem módosítható.",YOUTUBE_STUDIO_BULK_LIMIT:"Legalább egy videó új mezője túllépi a YouTube korlátait. Rövidítsd a módosítást.",YOUTUBE_STUDIO_COMMENT_NOT_OWNED:"Ez a hozzászólás nem érhető el a saját videóidon.",YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:"A YouTube ezen a hozzászóláson nem enged válaszolni.",YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:"Előbb állítsd be és mentsd az eredeti tartalom nyelvét.",YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:"Négyzetes, 150–1920 képpontos vízjel szükséges.",YOUTUBE_STUDIO_SECTION_NOT_OWNED:"A szekció már nem található a saját csatornádon.",YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:"A kezdőlapra csak saját nyilvános lejátszási lista helyezhető.",YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:"A videó nem található a kiválasztott saját lejátszási listában.",YOUTUBE_STUDIO_READ_UNAVAILABLE:"A YouTube adatlekérése átmenetileg nem sikerült. Próbáld meg a Frissítés gombbal.",YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
+  const errors={YOUTUBE_STUDIO_UPLOAD_INVALID:"A feltöltési munkamenet vagy a fájlrész nem érvényes.",YOUTUBE_STUDIO_UPLOAD_EXPIRED:"A feltöltési munkamenet lejárt vagy a kapcsolat megváltozott. Ellenőrizd a YouTube-on a videót, mielőtt új feltöltést indítasz.",YOUTUBE_STUDIO_UPLOAD_INTERRUPTED:"A kapcsolat megszakadt. A Folytatás gomb a YouTube által visszaigazolt pozíciótól indul.",YOUTUBE_STUDIO_STREAM_NOT_OWNED:"Ez a bemenet nem a saját csatornádhoz tartozik.",YOUTUBE_STUDIO_STREAM_NOT_IDLE:"A bemenet nem nyugalmi állapotú. Állítsd le az OBS kimenetét, majd frissíts.",YOUTUBE_STUDIO_STREAM_NOT_ACTIVE:"A YouTube még nem érzékel megfelelő aktív jelet az OBS felől.",YOUTUBE_STUDIO_INVALID_TRANSITION:"Az adás jelenlegi állapota vagy automatikus indítása nem teszi lehetővé ezt a műveletet.",YOUTUBE_STUDIO_STREAM_SETUP_UNAVAILABLE:"A biztonságos RTMPS beállítás nem elérhető. Használd a YouTube Studio felületét.",YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED:"Az analitikai olvasási engedély még hiányzik.",YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE:"A Google nem ad hozzáférést az analitikához. Ellenőrizd az Analytics API aktiválását és a jogosultságot.",YOUTUBE_STUDIO_BROADCAST_NOT_OWNED:"Ez az adás nem tartozik a saját csatornádhoz.",YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE:"Csak jövőbeli, még el nem indított ütemezett adás szerkeszthető.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:"Négyzetes listaborítót válassz.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:"A borítókép már nem tartozik ehhez a listához.",YOUTUBE_STUDIO_CAPTION_FILE_INVALID:"Legfeljebb 2 MiB-os, időzített UTF-8 SRT vagy VTT felirat szükséges.",YOUTUBE_STUDIO_CAPTION_NOT_OWNED:"A felirat nem érhető el ezen a saját videón.",YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:"Ez a felirattípus nem módosítható.",YOUTUBE_STUDIO_BULK_LIMIT:"Legalább egy videó új mezője túllépi a YouTube korlátait. Rövidítsd a módosítást.",YOUTUBE_STUDIO_COMMENT_NOT_OWNED:"Ez a hozzászólás nem érhető el a saját videóidon.",YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:"A YouTube ezen a hozzászóláson nem enged válaszolni.",YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:"Előbb állítsd be és mentsd az eredeti tartalom nyelvét.",YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:"Négyzetes, 150–1920 képpontos vízjel szükséges.",YOUTUBE_STUDIO_SECTION_NOT_OWNED:"A szekció már nem található a saját csatornádon.",YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:"A kezdőlapra csak saját nyilvános lejátszási lista helyezhető.",YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:"A videó nem található a kiválasztott saját lejátszási listában.",YOUTUBE_STUDIO_READ_UNAVAILABLE:"A YouTube adatlekérése átmenetileg nem sikerült. Próbáld meg a Frissítés gombbal.",YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
   let channel=null,canEdit=false,canAnalytics=false,canUpgradeAnalytics=false,busy=false,tab="channel";
   const panel=(title)=>{const node=el("section",undefined,"panel");node.append(el("h2",title));workspace.append(node);return node};
   const message=(txt,error=false)=>{notice.textContent=txt;notice.dataset.error=String(error)};
@@ -456,11 +456,76 @@
     broadcastForm(panel("Új ütemezett adás"),null);
     const inputs=panel("OBS-bemenetek"),list=el("section");inputs.append(button("Bemenetek betöltése / frissítése",()=>run(()=>renderStreamList(list))),list);streamCreateForm(inputs);
   }
+
+  let uploadTask=null;
+  function renderUpload(){
+    const p=panel("Videófeltöltés");
+    p.append(el("p","Legfeljebb 16 GiB. A feltöltés privát videóként, értesítés nélkül indul; a láthatóság később módosítható. A fájl közvetlenül részletekben jut el a YouTube-hoz. Megszakításkor ezen a megnyitott oldalon folytatható; ne zárd be és ne töltsd újra az oldalt.","muted"));
+    const status=el("p",""),progress=el("progress"),actions=el("div",undefined,"actions");progress.max=100;progress.value=0;progress.setAttribute("aria-label","Feltöltési előrehaladás");p.append(progress,status,actions);
+    const update=(text)=>{status.textContent=text;progress.value=uploadTask?Math.min(100,100*uploadTask.offset/uploadTask.file.size):0};
+    const continueButton=button("Folytatás / állapot ellenőrzése",()=>{if(!busy&&canEdit&&uploadTask)run(transfer)},"primary");
+    const pause=button("Szünet a következő rész után",()=>{if(uploadTask){uploadTask.pause=true;pause.disabled=true;update("Szüneteltetés a folyamatban lévő rész után…")}});pause.disabled=true;
+    const discard=button("Helyi munkamenet elfelejtése",()=>{if(busy||!uploadTask||!window.confirm("Elfelejted a helyi feltöltési munkamenetet? Ez nem töröl YouTube-videót; a feltöltés folytatása elveszik."))return;uploadTask=null;renderUploadFresh()});
+    const renderUploadFresh=()=>{workspace.replaceChildren();renderUpload()};
+    actions.append(continueButton,pause,discard);
+    function enableControl(node,value){node.disabled=!value;if("priorDisabled" in node.dataset)node.dataset.priorDisabled=String(!value);}
+    const settle=()=>{enableControl(continueButton,!!uploadTask&&canEdit);enableControl(discard,!!uploadTask);enableControl(pause,false)};
+    const apply=(data)=>{
+      if(!Number.isSafeInteger(data?.nextOffset)||data.nextOffset<0||data.nextOffset>uploadTask.file.size||data.complete!==true&&data.nextOffset===uploadTask.file.size)throw Error("YOUTUBE_STUDIO_UPLOAD_INTERRUPTED");
+      uploadTask.offset=data.nextOffset;
+      if(data.complete===true){
+        if(!/^[A-Za-z0-9_-]{11}$/.test(data.videoId||"")||data.nextOffset!==uploadTask.file.size)throw Error("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+        progress.value=100;status.textContent="Feltöltés visszaigazolva. Privát videó: "+data.videoId+". A feldolgozás még tarthat.";
+        const link=el("a","Videó megnyitása a YouTube-on");link.href="https://www.youtube.com/watch?v="+data.videoId;link.target="_blank";link.rel="noopener noreferrer";p.append(link);
+        uploadTask=null;message("A YouTube visszaigazolta a feltöltést.");return true;
+      }
+      update((100*uploadTask.offset/uploadTask.file.size).toFixed(1)+"% · "+(uploadTask.offset/1048576).toFixed(1)+" / "+(uploadTask.file.size/1048576).toFixed(1)+" MiB");return false;
+    };
+    async function transfer(){
+      if(!uploadTask||uploadTask.channelId!==channel.id)throw Error("YOUTUBE_STUDIO_ACCESS_CHANGED");
+      const task=uploadTask;task.pause=false;enableControl(pause,true);
+      // Pause remains available during the run, but all other navigation is locked.
+      pause.disabled=false;enableControl(continueButton,false);enableControl(discard,false);
+      try{
+        const data=await api(null,{kind:"upload-status",confirmed:true,expectedChannelId:task.channelId,uploadHandle:task.handle});
+        if(apply(data))return;
+        while(!task.pause&&uploadTask===task){
+          const offset=task.offset,end=Math.min(task.file.size,offset+8*1024*1024);
+          const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/octet-stream","X-Youtube-Action":"upload-chunk","X-Youtube-Channel":task.channelId,"X-Youtube-Confirmed":"true","X-Youtube-Upload-Handle":task.handle,"X-Youtube-Upload-Offset":String(offset)},body:task.file.slice(offset,end)});
+          let result;try{result=await response.json()}catch{throw Error("YOUTUBE_STUDIO_UPLOAD_INTERRUPTED")}
+          if(!response.ok||result?.ok!==true)throw Error(result?.error?.code||"YOUTUBE_STUDIO_UPLOAD_INTERRUPTED");
+          if(apply(result.data))return;
+          if(task.offset<=offset)throw Error("YOUTUBE_STUDIO_UPLOAD_INTERRUPTED");
+        }
+        if(uploadTask===task)update("Szüneteltetve. "+(100*task.offset/task.file.size).toFixed(1)+"%");
+      }catch(cause){if(uploadTask===task)update("Megszakadt. A folytatás előtt a szerver ellenőrzi a YouTube állapotát.");throw cause;}
+      finally{settle();}
+    }
+    if(uploadTask){update("Meglévő feltöltés: "+uploadTask.file.name);settle();return;}
+    settle();
+    const f=el("form"),file=el("input"),title=el("input"),description=el("textarea"),category=el("select"),kids=el("select"),submit=el("button","Privát feltöltés indítása","primary");
+    file.type="file";file.accept="video/*,.mkv,.mp4,.mov,.webm";file.required=true;title.required=true;title.maxLength=100;description.maxLength=5000;
+    for(const [key,name] of [["20","Játékok"],["22","Emberek és blogok"],["24","Szórakozás"],["28","Tudomány és technológia"],["27","Oktatás"],["17","Sport"],["10","Zene"],["1","Film és animáció"]]){const op=el("option",name);op.value=key;category.append(op)}
+    category.required=true;
+    for(const [key,name] of [["","Válassz besorolást"],["false","Nem gyermekeknek készült"],["true","Gyermekeknek készült"]]){const op=el("option",name);op.value=key;kids.append(op)}kids.required=true;
+    for(const [label,node] of [["Videófájl",file],["Cím",title],["Leírás",description],["Kategória",category],["Közönségbesorolás",kids]]){const l=el("label",label);node.disabled=!canEdit;l.append(node);f.append(l)}
+    file.addEventListener("change",()=>{if(!title.value&&file.files?.[0])title.value=file.files[0].name.replace(/\.[^.]+$/,"").slice(0,100)});
+    submit.type="submit";submit.disabled=!canEdit;f.append(submit);p.append(f);
+    f.addEventListener("submit",event=>{event.preventDefault();if(!canEdit||busy||uploadTask)return;const selected=file.files?.[0],mime=selected?.type||"application/octet-stream";
+      if(!selected||!selected.size||selected.size>16*1024*1024*1024||!(/^video\/[a-z0-9.+-]{1,60}$/.test(mime)||mime==="application/octet-stream")||!["true","false"].includes(kids.value)){message("Ellenőrizd a videófájlt és a közönségbesorolást.",true);return}
+      if(!window.confirm("Privát videóként feltöltöd ezt a fájlt a saját YouTube-csatornádra?"))return;
+      run(async()=>{
+        const result=await api(null,{kind:"upload-begin",confirmed:true,expectedChannelId:channel.id,patch:{title:title.value.trim(),description:description.value,categoryId:category.value,selfDeclaredMadeForKids:kids.value==="true",total:selected.size,mime}});
+        if(typeof result?.uploadHandle!=="string"||result.total!==selected.size)throw Error("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+        uploadTask={handle:result.uploadHandle,file:selected,channelId:channel.id,offset:0,pause:false};f.remove();await transfer();
+      });
+    });
+  }
   async function openTab(name){
     if(!channel)await readChannel();tab=name;
     tabs.querySelectorAll("button").forEach(b=>{if(b.dataset.tab===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
     workspace.replaceChildren();
-    if(name==="channel")renderChannel();else if(name==="videos")await renderVideos();else if(name==="playlists")await renderPlaylists();else if(name==="comments")await renderComments();else if(name==="analytics")await renderAnalytics();else if(name==="live")await renderLive();else await renderSections();
+    if(name==="channel")renderChannel();else if(name==="videos")await renderVideos();else if(name==="playlists")await renderPlaylists();else if(name==="comments")await renderComments();else if(name==="analytics")await renderAnalytics();else if(name==="live")await renderLive();else if(name==="upload")renderUpload();else await renderSections();
   }
   tabs.addEventListener("click",event=>{const target=event.target.closest("button[data-tab]");if(target)run(()=>openTab(target.dataset.tab))});
   $("refresh").addEventListener("click",()=>run(async()=>{channel=null;canEdit=false;canAnalytics=false;canUpgradeAnalytics=false;workspace.replaceChildren();await readChannel();await openTab(tab);message("Frissítve.")}));
