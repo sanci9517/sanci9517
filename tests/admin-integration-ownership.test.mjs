@@ -14,9 +14,9 @@ class Element {
 }
 const flatten=node=>[node,...node.childNodes.flatMap(flatten)];
 const identity={connected:true,account:{name:"Sanci"},scopes:["user:write:chat"],accessTokenExpiresAt:"2099-01-01"};
-function render(isTwitchAdmin,provider="twitch",connection=identity,configured=true,schemaReady=true){
+function render(isTwitchAdmin,provider="twitch",connection=identity,configured=true,schemaReady=true,youtubeReady=false){
  const calls=[];
- const ctx={isTwitchAdmin,labels:{twitch:{name:"Twitch"},youtube:{name:"YouTube"},tiktok:{name:"TikTok"}},element:(...args)=>new Element(...args),escapeDate:()=>""};
+ const ctx={isTwitchAdmin,document:{body:{dataset:{youtubeStudioReady:youtubeReady?"enabled":"disabled"}}},labels:{twitch:{name:"Twitch"},youtube:{name:"YouTube"},tiktok:{name:"TikTok"}},element:(...args)=>new Element(...args),escapeDate:()=>""};
  for(const [,name] of source.matchAll(/\b(renderTwitch\w+|renderAutoModReview)\(/g))ctx[name]=(...args)=>calls.push(name);
  const card=vm.runInNewContext(source+";renderProvider",ctx)(provider,configured,schemaReady,connection,["user:write:chat","channel:manage:broadcast"]);
  return {calls,nodes:flatten(card)};
@@ -51,4 +51,11 @@ test("other providers remain connect-only and home links directly to the indepen
  assert.deepEqual(render(false,"youtube").calls,[]);
  assert.deepEqual(render(false,"tiktok").calls,[]);
  assert.match(home,/href="\/admin\/chatbot" data-nav-label="Chatbot Studio/);
+});
+
+test("YouTube management entry follows server readiness and connection state",()=>{
+ const href="/admin/youtube";
+ assert.ok(render(false,"youtube",identity,true,true,true).nodes.some(n=>n.href===href));
+ assert.ok(!render(false,"youtube",identity,true,true,false).nodes.some(n=>n.href===href));
+ assert.ok(!render(false,"youtube",{connected:false},true,true,true).nodes.some(n=>n.href===href));
 });
