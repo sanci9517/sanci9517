@@ -158,15 +158,18 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     // The browser receives a sealed, site/account/session-bound handle, never the upstream upload URI.
     // Routine access-token refresh is allowed; refresh-credential rotation invalidates the handle.
     const handleSecret=secret+":youtube-upload:v1";
-    const uploadBinding={siteId,userId:user.id,sessionHash:actor.sessionHash,accountId:epoch.accountId,connectionId:epoch.id,refreshCipher:epoch.refreshCipher,refreshIv:epoch.refreshIv};
+    const uploadBinding={siteId,userId:user.id,sessionHash:actor.sessionHash,accountId:epoch.accountId,connectionId:epoch.id};
+    const uploadCredential=async()=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(epoch.refreshCipher+"."+epoch.refreshIv))),x=>x.toString(16).padStart(2,"0")).join("");
     const openUpload=async(handle:string):Promise<YoutubeUploadSession>=>{
       let value:unknown;try{const [iv,cipher]=handle.split(".");value=JSON.parse(await decryptIntegrationToken(handleSecret,cipher,iv));}catch{return fail("YOUTUBE_STUDIO_UPLOAD_INVALID");}
-      if(!object(value)||value.version!==1||!object(value.binding)||Object.entries(uploadBinding).some(([k,v])=>(value.binding as Record<string,unknown>)[k]!==v)||typeof value.expiresAt!=="number"||value.expiresAt<=Date.now()||!object(value.upload)||typeof value.upload.location!=="string"||typeof value.upload.total!=="number"||typeof value.upload.mime!=="string")return fail("YOUTUBE_STUDIO_UPLOAD_EXPIRED");
+      if(!object(value)||value.version!==1||!object(value.binding))return fail("YOUTUBE_STUDIO_UPLOAD_INVALID");
+      const binding=value.binding;
+      if(Object.entries(uploadBinding).some(([k,v])=>binding[k]!==v)||value.credential!==await uploadCredential()||typeof value.expiresAt!=="number"||value.expiresAt<=Date.now()||!object(value.upload)||typeof value.upload.location!=="string"||typeof value.upload.total!=="number"||typeof value.upload.mime!=="string")return fail("YOUTUBE_STUDIO_UPLOAD_EXPIRED");
       return {location:value.upload.location,total:value.upload.total,mime:value.upload.mime};
     };
     if(body?.kind==="upload-begin"){
       const upload=await api.beginVideoUpload(body.patch,{confirmed:true});await checkAccess();
-      const sealed=await encryptIntegrationToken(handleSecret,JSON.stringify({version:1,binding:uploadBinding,expiresAt:Date.now()+12*3600000,upload}));
+      const sealed=await encryptIntegrationToken(handleSecret,JSON.stringify({version:1,binding:uploadBinding,credential:await uploadCredential(),expiresAt:Date.now()+12*3600000,upload}));
       await checkAccess();return ok({uploadHandle:sealed.iv+"."+sealed.ciphertext,total:upload.total,nextOffset:0});
     }
     if(body?.kind==="upload-status"){
@@ -200,7 +203,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         kind==="playlist-images"?await api.listPlaylistImages(id):
         kind==="captions"?await api.listCaptions(id):
         kind==="caption-download"?await api.downloadCaption(params.get("videoId")??"",id,params.get("format")??""):
-        kind==="analytics"?await api.readAnalytics(Number(params.get("days"))):
+        kind==="analytics"?await api.readAnalytics(Number(params.get("days")),params.get("report")??undefined):
         kind==="broadcasts"?await api.listBroadcasts(cursor):
         kind==="streams"?await api.listStreams(cursor):
         kind==="broadcast"?{broadcast:await api.readOwnedBroadcast(id)}:await api.listChannelSections();
