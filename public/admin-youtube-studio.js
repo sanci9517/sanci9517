@@ -176,7 +176,7 @@
       const result=await api({kind:"playlists",...(load.dataset.cursor?{cursor:load.dataset.cursor}:{})});
       for(const p of result.items){if(p.status?.privacyStatus!=="public"||[...pick.options].some(o=>o.value===p.id))continue;const op=el("option",p.snippet?.title||p.id);op.value=p.id;pick.append(op)}
       load.dataset.cursor=result.nextPageToken||"";load.textContent=result.nextPageToken?"További listák betöltése":"Listák újratöltése";
-      pick.disabled=!canEdit||pick.options.length<2;add.disabled=pick.disabled;
+      pick.disabled=!canEdit||pick.options.length<2;add.disabled=pick.disabled;if("priorDisabled" in add.dataset)add.dataset.priorDisabled=String(add.disabled);
     }));
     const placeholder=el("option","Válassz listát");placeholder.value="";pick.append(placeholder);pick.disabled=true;add.disabled=true;load.disabled=!canEdit;
     pickLabel.append(pick);pickWrap.append(load,pickLabel,add);const syncPicker=()=>{pickWrap.hidden=!["singlePlaylist","multiplePlaylists"].includes(type.value)};type.addEventListener("change",syncPicker);
