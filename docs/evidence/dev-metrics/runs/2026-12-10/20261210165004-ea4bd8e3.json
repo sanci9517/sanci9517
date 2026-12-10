@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "20261210165004-ea4bd8e3",
+  "task": "49.UX.4-5,49.UX.7-admin-design-system",
+  "trigger": "manual",
+  "started_at": "2026-12-10T16:50:04.000Z",
+  "finished_at": "2026-12-10T17:23:12.000Z",
+  "wall_seconds": 1988,
+  "paused_seconds": 0,
+  "measured_seconds": 1988,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin grafit/szürke/piros közös komponensréteg élesítve; mobilmenü breakpoint-hiba javítva; hosted Admin-nav és production smoke PASS. Teljes Editor Core tovább fut, F0 WEB-013 YouTube flag teszt ettől függetlenül FAIL.",
+  "evidence": [
+    "public/admin-design-system.css",
+    "public/admin-shell.js",
+    "tests/browser/admin-shell.test.js",
+    "docs/evidence/admin-design-system-2026-12-10.json",
+    "ba6bce6bdeb454574b27839c2f3788fbfa1aa1d7",
+    "9ad9f47ba5b097af5de064c3a0568010369eec13",
+    "48601167905",
+    "48601167923",
+    "48601167932"
+  ],
+  "checks": "Admin home/shell contracts, typecheck, plan/canonical/active-cursor checks PASS; Admin browser nav PASS; exact production smoke PASS for HTTP 200 and admin-shell.js. Full Editor Core IN_PROGRESS; F0 FAIL due stale YouTube flag expectation. CSS exact production hash not independently smoke-verified.",
+  "started_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "finished_revision": "9ad9f47ba5b097af5de064c3a0568010369eec13",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
