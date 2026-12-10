@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "admin-redesign-implementation-slice",
-  "status": "CODE_AND_LOCAL_CHECKS_PASS_RELEASE_PENDING",
+  "status": "DEPLOYED_LIVE_VERIFIED_HOSTED_CI_PENDING",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "canonical_item": "49.UX.7",
   "active_editor_cursor_unchanged": "77.44 / WEB-011 -> 77.44.7.D",
@@ -61,11 +61,51 @@
     "public/admin-tenant-twitch.html": "6b6e1f8275f5131dcf6e2e1f077601f4fa1c3caac391de18f2ec6e22c48d6859"
   },
   "release": {
-    "commit": "PENDING",
-    "github_ci": "PENDING",
-    "worker_rollout": "PENDING",
-    "production_health": "PENDING",
-    "live_asset_hash_verification": "PENDING"
+    "commit": "11215d3c7512ae3aaa075f963196da1c007c323b",
+    "branch": "v2/foundation",
+    "github_ci": {
+      "status": "PENDING",
+      "checked_at_utc": "2026-12-10T12:38:36Z",
+      "queued_runs": {
+        "Canonical Creator Platform Plan": 48546358413,
+        "Canonical Plan Active Point Audit": 48546358353,
+        "Editor Core Test": 48546358450,
+        "Twitch Integration Check": 48546358360,
+        "F0 baseline checks": 48546358386,
+        "Production Worker source smoke": 48546358354
+      },
+      "note": "All six exact-SHA workflows were still queued; no hosted CI pass is claimed."
+    },
+    "cloudflare_build": {
+      "id": "8a987092-95f5-4adb-9f2a-2e95f1a3a418",
+      "outcome": "success",
+      "commit_sha": "11215d3c7512ae3aaa075f963196da1c007c323b",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe"
+    },
+    "worker_deployment": {
+      "id": "3fa8454e-b1bf-4004-a3cc-be4c798bb25e",
+      "version_id": "78ab3c51-3615-420e-95a5-257779197549",
+      "traffic_percent": 100
+    },
+    "production_health": {
+      "status": "PASS",
+      "http_status": 200,
+      "url": "/api/health?release=11215d3c7512ae3aaa075f963196da1c007c323b",
+      "checked_at_utc": "2026-12-10T12:38:36Z"
+    },
+    "live_asset_hash_verification": {
+      "status": "PASS",
+      "checked_at_utc": "2026-12-10T12:38:36Z",
+      "exact_hash_assets": {
+        "public/admin-design-system.css": "56a49baaee82d4fdebfcbade6f31f3e3480b73673192d9236a45c7dcef16d840",
+        "public/admin-shell.js": "975c75c85cf85c9a8d26b91e2c343c141a58322d2b72394680a1030417f73bcc"
+      },
+      "auth_gated_html_paths_http_410": 13,
+      "changed_public_assets_checked": 15
+    },
+    "deployment_performed": true,
+    "post_release_docs_push": "PENDING; use [skip ci] after documentation validation to avoid another Worker deployment"
   },
   "ux_acceptance": {
     "status": "OPEN_NOT_CERTIFIED",
