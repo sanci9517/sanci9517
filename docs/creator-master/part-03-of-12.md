@@ -645,7 +645,7 @@ A fejlesztés követése ugyanebben a MASTER-ben történik. Nem hozunk létre m
 A Creator Platformot nem egyetlen nagy szerkesztőbe vagy általános Admin-modulba sűrítjük. A felhasználói élmény egységes lehet, de a funkciók felelőssége, adata, jogosultsága és üzleti logikája külön, érthető modulokban marad.
 
 **Kötelező hierarchia minden képességhez:**
-1. **Főmodul:** a felhasználó által érthető, önálló feladatkör (például Weboldal, Brand Kit, Stream Studio, Kapcsolatok, Tartalomstúdió, Közösség, Commerce, Analitika, Automatizáció, SANCI AI, Fiók és biztonság, Platformbeállítások).
+1. **Főmodul:** a 49.1–49.22 szerinti önálló domain/feladatkör; megjelenítési helyét kizárólag a 49.UX.3 11 csoportja határozza meg. Brand Kit a Weboldal alatt, Stream Studio az Élő adás alatt, AI az Automatizálás alatt; a funkcionális tulajdonos nem automatikusan külön főmenüpont.
 2. **Funkciócsoport:** a főmodulon belül egy összetartozó munkafolyamat (például Weboldal → Oldalak; Navigáció; CMS; Visual Editor; SEO; Publikálás).
 3. **Alfunkció:** egy konkrét, külön megérthető művelet vagy képesség, saját állapotokkal, jogosultságokkal és hibakezeléssel, ahol szükséges.
 4. **Elfogadási feltétel:** ellenőrizhető viselkedés, teszt és bizonyíték, amely megmutatja, mikor tekinthető az alfunkció késznek.
@@ -686,7 +686,8 @@ A dokumentum hosszú, mert egyszerre őrzi a felhasználói funkciókat, a rész
 | 14., 25., 26. | Stabil ID-khez tartozó státuszmezők és funkciószintű követés | A funkciók többszörös, külön státuszú megvalósításának engedélyezése |
 | 24. | Stabil funkcióazonosító-jegyzék; minden azonosító egyszer szerepel, a modulhelyét a 49. fejezet határozza meg | A felhasználói menü második példányának fenntartása |
 | 38. | Visual Editor EDT részletes specifikációja és tesztkatalógusa | A platform minden funkciójának Editorba zsúfolása |
-| 46. és 49. | Admin információs architektúra, majd a kanonikus felhasználói modul-/menütérkép | Domain/adatgazda megváltoztatása pusztán a UI elhelyezése miatt |
+| 46. és 49.1–49.22. | Admin információs architektúra és domainhatárok | Önálló párhuzamos Admin-dizájn vagy menütérkép; domain/adatgazda megváltoztatása pusztán a UI elhelyezése miatt |
+| 49.UX | Egyetlen hatályos Admin-dizájn és navigáció: 11 csoport, feladatspecifikus layout, kötelező Főoldal, UX elfogadás | API-, RBAC-, adat-, fázis- vagy Editor-szerződés felülírása |
 | 50., 58.–62. | Keresztmodulú minőségi, biztonsági, üzemeltetési és platformkövetelmények | Ugyanazon képesség önálló második implementációja |
 | 54. | Teljes termékcél lefedettségi/review checklist | A 49. fejezetet felülíró második modulhierarchia vagy önálló státuszforrás |
 | 55. | A funkciók felhasználói prioritási döntési szabályai | Funkció törlése explicit döntés nélkül |
