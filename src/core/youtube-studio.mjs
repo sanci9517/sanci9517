@@ -471,6 +471,60 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
     validCaptionFile(bytes);await checkAccess();return {format,text:new TextDecoder("utf-8",{fatal:true}).decode(bytes)};
   }
+
+  const ANALYTICS="https://www.googleapis.com/auth/yt-analytics.readonly";
+  async function readAnalytics(days){
+    if(!scopes.includes(ANALYTICS))fail("YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED");
+    if(![7,28,90].includes(days))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await readChannel();await checkAccess();
+    const day=86400000,today=new Date();today.setUTCHours(0,0,0,0);
+    const endDate=new Date(today.getTime()-day).toISOString().slice(0,10),startDate=new Date(today.getTime()-day*days).toISOString().slice(0,10);
+    const columns=["day","views","estimatedMinutesWatched","averageViewDuration","subscribersGained","subscribersLost"];
+    const params={ids:"channel=="+channelId,startDate,endDate,metrics:columns.slice(1).join(","),dimensions:"day",sort:"day"};
+    const query=Object.entries(params).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
+    let response;try{response=await fetchImpl("https://youtubeanalytics.googleapis.com/v2/reports?"+query,{method:"GET",headers:{authorization:"Bearer "+accessToken},redirect:"error",signal:AbortSignal.timeout(15000)});}catch{fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");}
+    if(response.status===401)fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
+    if(response.status===403)fail("YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE");
+    if(response.status===429)fail("YOUTUBE_STUDIO_RATE_LIMITED");
+    if(!response.ok)fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    let result;try{result=await response.json();}catch{fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");}
+    await checkAccess();
+    if(!Array.isArray(result?.columnHeaders)||JSON.stringify(result.columnHeaders.map(h=>h.name))!==JSON.stringify(columns)||result.rows!==undefined&&(!Array.isArray(result.rows)||result.rows.length>days))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    const rows=result.rows??[];
+    if(rows.some(row=>!Array.isArray(row)||row.length!==columns.length||typeof row[0]!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row[0])||row[0]<startDate||row[0]>endDate||row.slice(1).some(n=>typeof n!=="number"||!Number.isFinite(n)||n<0)))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    return {startDate,endDate,columns,rows};
+  }
+  async function listBroadcasts(pageToken){
+    const token=cursor(pageToken);await readChannel();
+    const data=page(await request("liveBroadcasts",{part:"snippet,status",mine:"true",broadcastType:"all",maxResults:"25",...token}));
+    return {...data,items:data.items.filter(x=>validVideo(x?.id)&&x.snippet?.channelId===channelId)};
+  }
+  async function readOwnedBroadcast(id){
+    if(!validVideo(id))fail("YOUTUBE_STUDIO_INVALID_VIDEO_ID");
+    const {items}=await request("liveBroadcasts",{part:"snippet,status",id});
+    if(!Array.isArray(items)||items.length!==1||items[0]?.id!==id||items[0]?.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_BROADCAST_NOT_OWNED");
+    return items[0];
+  }
+  const futureTime=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(v)&&Number.isFinite(Date.parse(v))&&Date.parse(v)>Date.now()+60000;
+  async function createBroadcast(patch,confirm){
+    requireWrite();if(confirm?.confirmed!==true)fail("YOUTUBE_STUDIO_CONFIRMATION_REQUIRED");
+    const changes=validatePatch(patch,{title:v=>text(v,100,false),description:v=>text(v,5000)&&new TextEncoder().encode(v).length<=5000,scheduledStartTime:futureTime,privacyStatus:privacy,selfDeclaredMadeForKids:bool});
+    if(!["title","scheduledStartTime","privacyStatus","selfDeclaredMadeForKids"].every(k=>own(changes,k)))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await readChannel();await beforeWrite({operation:"broadcast.schedule.create",channelId,fields:Object.keys(changes)});
+    const result=await request("liveBroadcasts",{part:"snippet,status"},"POST",{snippet:pick(changes,["title","description","scheduledStartTime"]),status:pick(changes,["privacyStatus","selfDeclaredMadeForKids"])});
+    if(!validVideo(result.id)||result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");return result;
+  }
+  async function updateBroadcast(id,patch,confirm){
+    const etag=confirmation(confirm),changes=validatePatch(patch,{title:v=>text(v,100,false),description:v=>text(v,5000)&&new TextEncoder().encode(v).length<=5000,scheduledStartTime:futureTime});
+    await readChannel();const current=await readOwnedBroadcast(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    if(!["created","ready"].includes(current.status?.lifeCycleStatus)||!futureTime(current.snippet?.scheduledStartTime))fail("YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE");
+    const snippet={...pick(current.snippet,["title","description","scheduledStartTime","scheduledEndTime"]),...changes};
+    if(!text(snippet.title,100,false)||!futureTime(snippet.scheduledStartTime)||snippet.scheduledEndTime&&Date.parse(snippet.scheduledEndTime)<=Date.parse(snippet.scheduledStartTime))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await beforeWrite({operation:"broadcast.schedule.update",channelId,videoId:id,fields:Object.keys(changes)});
+    const result=await request("liveBroadcasts",{part:"snippet"},"PUT",{id,snippet},{"if-match":etag});
+    if(result.id!==id||result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");return result;
+  }
   function validateImage(bytes,mime,max,banner=false){
     if(!(bytes instanceof Uint8Array)||bytes.length<24||bytes.length>max||!["image/png","image/jpeg"].includes(mime))fail("YOUTUBE_STUDIO_IMAGE_INVALID");
     let width=0,height=0;
@@ -538,5 +592,5 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(typeof result.url!=="string"||!/^https:\/\/[^ ]+$/u.test(result.url))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return {accepted:true,...dimensions};
   }
-  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,createChannelSection,updateChannelSection,deleteChannelSection,changePlaylistItem,listCommentThreads,listCommentReplies,changeCommentThread,changeLocalization,setWatermark,unsetWatermark,listPlaylistImages,setPlaylistImage,removePlaylistImage,listCaptions,uploadCaption,changeCaption,downloadCaption,setThumbnail,setChannelBanner});
+  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,createChannelSection,updateChannelSection,deleteChannelSection,changePlaylistItem,listCommentThreads,listCommentReplies,changeCommentThread,changeLocalization,setWatermark,unsetWatermark,listPlaylistImages,setPlaylistImage,removePlaylistImage,listCaptions,uploadCaption,changeCaption,downloadCaption,readAnalytics,listBroadcasts,readOwnedBroadcast,createBroadcast,updateBroadcast,setThumbnail,setChannelBanner});
 }
