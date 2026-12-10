@@ -5,7 +5,7 @@
   const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=String(txt);if(cls)node.className=cls;return node};
   const button=(txt,fn,cls)=>{const b=el("button",txt,cls);b.type="button";b.addEventListener("click",fn);return b};
   const workspace=$("workspace"),notice=$("notice"),tabs=$("tabs");
-  const errors={YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
+  const errors={YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
   let channel=null,canEdit=false,busy=false,tab="channel";
   const panel=(title)=>{const node=el("section",undefined,"panel");node.append(el("h2",title));workspace.append(node);return node};
   const message=(txt,error=false)=>{notice.textContent=txt;notice.dataset.error=String(error)};
@@ -84,18 +84,39 @@
   function row(parent,title,sub,action){
     const item=el("article",undefined,"row"),details=el("div");details.append(el("h3",title),el("p",sub));item.append(details);if(action)item.append(action);parent.append(item);
   }
+  function imageForm(parent,title,kind,resource,videoId){
+    const form=el("form"),label=el("label",title),input=el("input"),note=el("p",kind==="banner"?"JPEG vagy PNG, legalább 2048 × 1152, 16:9, legfeljebb 6 MiB.":"JPEG vagy PNG, legfeljebb 2 MiB. A csatorna és a videó YouTube-jogosultságait a szolgáltató ellenőrzi.","muted");
+    const save=el("button",kind==="banner"?"Borítókép feltöltése":"Bélyegkép feltöltése","primary");
+    input.type="file";input.accept="image/png,image/jpeg";input.required=true;input.disabled=!canEdit;save.type="submit";save.disabled=!canEdit;label.append(input);form.append(label,note,save);parent.append(form);
+    form.addEventListener("submit",event=>{
+      event.preventDefault();if(!canEdit||busy||!channel?.id||!resource?.etag)return;
+      const file=input.files?.[0],max=(kind==="banner"?6:2)*1024*1024;
+      if(!file||!["image/png","image/jpeg"].includes(file.type)||file.size>max){message("Nem támogatott képformátum vagy túl nagy fájl.",true);return}
+      if(!window.confirm("Megerősíted a(z) "+title+" cseréjét a kiválasztott saját csatornán?"))return;
+      run(async()=>{
+        const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":file.type,"X-Youtube-Action":kind,"X-Youtube-Channel":channel.id,"X-Youtube-Etag":resource.etag,"X-Youtube-Confirmed":"true",...(videoId?{"X-Youtube-Video":videoId}:{})},body:file});
+        let data;try{data=await response.json()}catch{throw Error("YOUTUBE_STUDIO_WRITE_UNCONFIRMED")}
+        if(!response.ok||data?.ok!==true||data?.data?.accepted!==true)throw Error(data?.error?.code||"YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+        workspace.replaceChildren();
+        try{await readChannel();if(videoId)await editVideo(videoId);else await openTab(tab);message("A YouTube visszaigazolta a képfeltöltést. A megjelenés frissülése késhet.")}
+        catch{message("A képfeltöltés visszaigazolt, de a frissített állapot nem tölthető be. Ellenőrizd a YouTube Studio felületén.",true)}
+      });
+    });
+  }
   function renderChannel(){
     const p=panel("Csatorna alapadatai");
     p.append(el("p","A csatornanevet, profillogót és @azonosítót a hivatalos YouTube Studio felületén lehet módosítani.","muted"));
     const brand=channel.brandingSettings?.channel;
     if(brand)form(p,"Csatorna arculati adatai",brandFields,brand,patch=>mutation("channel",channel,patch));
     else p.append(el("p","A csatorna arculati beállításai nem elérhetők."));
+    const banner=panel("Csatornaborítókép");imageForm(banner,"Csatornaborítókép","banner",channel);
   }
   async function editVideo(id){
     const {video}=await api({kind:"video",id});workspace.replaceChildren();
     const p=panel(video.snippet?.title||"Videó");
     p.append(button("← Videók",()=>run(()=>openTab("videos"))));
     if(video.snippet)form(p,"Videó adatai",metadataFields,video.snippet,patch=>mutation("video",video,patch,{videoId:id}));
+    const thumb=panel("Videó bélyegképe");imageForm(thumb,"Videó bélyegképe","thumbnail",video,id);
     const status=panel("Közzététel és besorolás");
     if(video.status)form(status,"Videó közzétételi beállításai",statusFields,video.status,patch=>mutation("video-status",video,patch,{videoId:id}));
   }
@@ -131,7 +152,7 @@
   }
   async function renderSections(){
     const data=await api({kind:"channel-sections"});const p=panel("Csatornaoldal szekciói");
-    p.append(el("p","A szekciók lekérhetők, szerkesztésük még nincs aktiválva. A borítókép, profilkép, csatornanév és egyéb Studio-funkciók kezeléséhez használd a fenti YouTube Studio hivatkozást.","muted"));
+    p.append(el("p","A szekciók lekérhetők, szerkesztésük még nincs aktiválva. A borítókép a Csatorna fülön tölthető fel; a profilkép és csatornanév kezeléséhez használd a fenti YouTube Studio hivatkozást.","muted"));
     for(const s of data.items)row(p,s.snippet?.title||s.snippet?.type||"Szekció","Sorrend: "+(s.snippet?.position??"–"));
   }
   async function openTab(name){
