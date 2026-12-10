@@ -324,11 +324,11 @@
     "src/core/twitch-channel-schedule.ts": "152d84fc1ed5ebb44f55eb9931faaeacb40f54d3c99bc73cde52c931e4b48cf6",
     "src/core/twitch-chat-actions.ts": "0c7e2f448381cc81f7bdc0896b7a145a91887f3a155162a764178eebfb7a56bf",
     "src/core/twitch-chat-announcement.ts": "6f46b2e3bd62b7ee08060e80b85d529e184d69995c8a437704c9f2e91a4d893a",
-    "src/core/twitch-chat-message.ts": "c44879826736c2af72280b82d0f5fa2b8a746a47dffadc7b3681fc61adf4c328",
+    "src/core/twitch-chat-message.ts": "36c2cb7d5145c7a568376b628a8e12401453ecebee9eb186e0605fbb79a28959",
     "src/core/twitch-chat-settings.ts": "cc78956364fe53aa3ea4a9e55b5faaed9acc0d2037af294c7b6b6040f470f83a",
     "src/core/twitch-chatbot-eventsub.ts": "83854ae6d913149dbd74f76adbf0428c1180b945e9571638239b5f896707b37c",
     "src/core/twitch-chatbot-oauth.ts": "fe4825020fa3393fbd55bb369d6291ae788d9f7ade9b1b0c484c31195403fa63",
-    "src/core/twitch-chatbot-sender.ts": "45eafeebe86f86d12acf5093f9df9a068c0150adcb9c2062f0bb4ae1c7775a7d",
+    "src/core/twitch-chatbot-sender.ts": "c8d41fddb3ad423cef52ec719c5dd573a2b6e57d9dd0ebc51edcc80c8559bafc",
     "src/core/twitch-chatters.ts": "7cdf17f0cae8ae943698440dd0537ec97863c36effb646d09fa80234f3dc9667",
     "src/core/twitch-clips.ts": "c757da3bc8c1f19688210f6ef0012a542956085b9be4f1f93f6a167ea4a6fca1",
     "src/core/twitch-commercial.ts": "d0e39bc6d4114a8d2bc7ada0d71d1126824543806c6782c399190fde7899bb1a",
@@ -12041,7 +12041,8 @@
         "tests/twitch-managed-bot-community-lifecycle.test.mjs",
         "tests/twitch-tenant-account-catalog.test.mjs",
         "tests/twitch-managed-bot-moderation-delete.test.mjs",
-        "tests/twitch-managed-bot-moderation-delete-worker.test.mjs"
+        "tests/twitch-managed-bot-moderation-delete-worker.test.mjs",
+        "tests/twitch-chat-transport-hardening.test.mjs"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.",

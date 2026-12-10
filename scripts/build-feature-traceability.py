@@ -340,6 +340,9 @@ EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-community-lifecycle.ts
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-community-lifecycle.test.mjs','tests/twitch-tenant-account-catalog.test.mjs','tests/twitch-managed-bot-moderation-delete.test.mjs','tests/twitch-managed-bot-moderation-delete-worker.test.mjs']
 
 
+# Shared Twitch chat transport regression coverage.
+EXACT_TESTS['INT-011'] += ['tests/twitch-chat-transport-hardening.test.mjs']
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],
