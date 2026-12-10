@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "kind": "admin-redesign-bugfix-release",
+  "status": "DEPLOYED_LIVE_VERIFIED_HOSTED_CI_PENDING",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "canonical_item": "49.UX.7",
+  "active_editor_cursor_unchanged": "77.44 / WEB-011 -> 77.44.7.D",
+  "base_branch": "v2/foundation",
+  "base_sha": "13b7079ec5587b1d0ae38997a3f32ea5d4e6cc61",
+  "runtime_commit": "1f826003f0d6fa507db711c255c4d0898915e1ac",
+  "scope": {
+    "included": [
+      "Admin-only shared graphite/grey/red tokens",
+      "Home palette now inherits the shared tokens in dark and light modes",
+      "Primary CTA foreground contrast and theme-color metadata match their palette",
+      "Mobile search position owned by one shared fixed-position rule; page CSS only controls visibility and input height",
+      "Routed Admin modules inherit common surface and accent aliases; integration cards and primary action use neutral/red tokens"
+    ],
+    "excluded": [
+      "Visual Editor files, assets, route behavior, canvas, and Save/Publish",
+      "Public website rendering",
+      "Twitch provider colors and API option colors",
+      "Database schema/data and R2 objects"
+    ]
+  },
+  "checks": {
+    "npm run typecheck": "PASS",
+    "node tests/admin-home-contract.test.js": "PASS; 18/18",
+    "node tests/admin-shell-contract.test.js": "PASS; 3/3",
+    "CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/browser/admin-shell.test.js": "PASS; mobile/desktop/roles 2/2 (after browser sandbox permission)",
+    "python3 scripts/plan_contract.py": "PASS; 13 master files, 396 IDs; functional acceptance NOT_CERTIFIED",
+    "python3 scripts/check-canonical-plan.py": "PASS",
+    "python3 scripts/audit-active-plan-point.py": "PASS; cursor unchanged",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 source mappings",
+    "git diff --check": "PASS",
+    "production D1 preflight": {
+      "sql": "SELECT name FROM d1_migrations ORDER BY name",
+      "rows_read": 73,
+      "rows_written": 0,
+      "changes": 0
+    },
+    "npx wrangler deploy --dry-run": {
+      "version": "4.130.0",
+      "exit_code": 0,
+      "assets_read": 532,
+      "deployment_performed": false,
+      "note": "Wrangler printed a non-fatal read-only log-file EROFS warning; dry-run completed exit 0."
+    },
+    "npm run deploy:safe": "PASS; web013 migration safety gate and deploy; no D1 migration replay"
+  },
+  "changed_public_asset_sha256": {
+    "public/admin-chatbot.html": "8b4cce11443ff442991a67b12fe29bc95bd7faf46089482345955eed5c69cabe",
+    "public/admin-community.html": "1b7a1341a2e42f42b1be604681aceda6ed4e8ed64e7c90a87f79166fe0772099",
+    "public/admin-design-system.css": "dca19a07ed494059cd56c33796069c44608b4abc351c2b3c3ef5fac626887ca1",
+    "public/admin-design.html": "9f8f7a61712972b4701111d4108eccfcbf04a7e885b38d3080fefa967b4aa06c",
+    "public/admin-forms.html": "36dfe01f4e0630484434d070decee30341d455f143e269c495c7357d86d41e52",
+    "public/admin-home.html": "8086cfd7f754317f6e4adb8bdeac1e5da46d888a528da7afa11c039a8b25c75f",
+    "public/admin-integrations.html": "20f981f8b7ef591843ad3062cd97c8629ac846b56632aa11f00d785b355642b9",
+    "public/admin-login.html": "940242479d81e38589ac6b63b185434d372f9ec6255d9eb9acc029396a7c0a40",
+    "public/admin-media.html": "a7a5134e7cd14661fcfa2c0330e105949c86dc608a936d13b690d6b1b4ab190d",
+    "public/admin-schedule.html": "33312be5c116c2ad996d6e4050217043da15b06c370a01916caeacdd98e05c9f",
+    "public/admin-shell.css": "cb3fd7e6bf4cf28c4ba7108f7f26e7c2b3a6fcd5b40edfd0fc61f495fc0f5a77",
+    "public/admin-shell.js": "596aa9897bece7e0a5c1a4122a03944efd7bb6045efeee462631c55ccab0ce58",
+    "public/admin-tenant-chatbot.html": "1dd779850de1a2874dc2d74849a3a15fb617d0562625ab20923cd839e39ee04c",
+    "public/admin-tenant-home.html": "9eee8cc086e9100081d12d3dbd7d03fc7fffc2910c3b05d62e26cba4bd95b6ee",
+    "public/admin-tenant-twitch.html": "6434ce1495d2b6d7e1f862527629bc81218cc362d881a0d0c2671485c823b92f",
+    "public/admin-youtube-studio.html": "8ef00df99a71872b8517d230b6bee1995fbda48af0ae2935f734ef0ee9b75128"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "commit": "1f826003f0d6fa507db711c255c4d0898915e1ac",
+    "commit_url": "https://github.com/sanci9517/sanci9517/commit/1f826003f0d6fa507db711c255c4d0898915e1ac",
+    "worker_deployment": {
+      "id": "c5be470c-4b43-4dc8-9d52-4f64c9f5bf5e",
+      "version_id": "e214d851-55cf-4044-882f-28c295ce378f",
+      "traffic_percent": 100,
+      "uploaded_changed_asset_count": 16
+    },
+    "production_health": {
+      "status": "PASS",
+      "http_status": 200,
+      "url": "/api/health?release=1f826003f0d6fa507db711c255c4d0898915e1ac",
+      "checked_at_utc": "2026-12-10T13:14:00Z"
+    },
+    "live_asset_hash_verification": {
+      "status": "PASS",
+      "checked_at_utc": "2026-12-10T13:14:00Z",
+      "exact_hash_assets": {
+        "public/admin-design-system.css": "dca19a07ed494059cd56c33796069c44608b4abc351c2b3c3ef5fac626887ca1",
+        "public/admin-shell.css": "cb3fd7e6bf4cf28c4ba7108f7f26e7c2b3a6fcd5b40edfd0fc61f495fc0f5a77",
+        "public/admin-shell.js": "596aa9897bece7e0a5c1a4122a03944efd7bb6045efeee462631c55ccab0ce58"
+      },
+      "auth_gated_html_paths_http_410": 13,
+      "changed_public_assets_checked": 16
+    },
+    "github_ci": {
+      "status": "PENDING",
+      "checked_at_utc": "2026-12-10T13:17:00Z",
+      "queued_runs": {
+        "Editor Core Test": 48553528593,
+        "Production Worker source smoke": 48553528526,
+        "Twitch Integration Check": 48553528596,
+        "F0 baseline checks": 48553528575
+      },
+      "note": "All four exact-SHA push workflows were queued; no hosted CI pass is claimed."
+    },
+    "deployment_performed": true,
+    "post_release_docs_push": {
+      "planned": true,
+      "skip_ci": true,
+      "not_yet_pushed": true,
+      "redundant_worker_deploy": false
+    }
+  },
+  "ux_acceptance": {
+    "status": "OPEN_NOT_CERTIFIED",
+    "not_yet_verified": [
+      "authenticated route and tenant matrix",
+      "320/390/768/1366/1920 CSS px and tablet landscape",
+      "200% zoom and low-end Android",
+      "WCAG 2.2 AA measurements across all states",
+      "two-tenant manual UX acceptance"
+    ]
+  },
+  "cost": "0 Ft new spend; no new dependencies, migrations, data writes, or R2 operations"
+}

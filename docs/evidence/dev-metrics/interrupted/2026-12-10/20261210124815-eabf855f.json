@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261210124815-eabf855f",
+  "task": "49.UX.7-admin-design",
+  "trigger": "manual",
+  "started_at": "2026-12-10T12:48:15.564Z",
+  "abandoned_at": "2026-12-10T13:06:18.475Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "previous Admin design run was interrupted before completion; elapsed active time is not reliable",
+  "started_revision": "13b7079ec5587b1d0ae38997a3f32ea5d4e6cc61",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

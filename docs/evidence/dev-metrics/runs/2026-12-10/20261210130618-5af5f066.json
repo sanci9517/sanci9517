@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210130618-5af5f066",
+  "task": "49.UX.7-admin-design",
+  "trigger": "manual",
+  "started_at": "2026-12-10T13:06:18.541Z",
+  "finished_at": "2026-12-10T13:16:10.983Z",
+  "wall_seconds": 592,
+  "paused_seconds": 0,
+  "measured_seconds": 592,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed the Admin red/graphite token cascade and released the repair; contract and browser checks pass, hosted exact-SHA CI is pending and manual route UX acceptance remains open.",
+  "evidence": [
+    "docs/evidence/admin-design-system-2026-12-10-repair.json"
+  ],
+  "checks": "Home 18/18; shell contract 3/3; Chromium 2/2; typecheck; plan gates 396/396; D1 SELECT preflight; Wrangler dry-run and safe deploy; production health/hash/100% traffic",
+  "started_revision": "13b7079ec5587b1d0ae38997a3f32ea5d4e6cc61",
+  "finished_revision": "1f826003f0d6fa507db711c255c4d0898915e1ac",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
