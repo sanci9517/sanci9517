@@ -85,7 +85,7 @@
       "editor_core": "FAIL — typecheck, editor core tests and Admin navigation/mobile tests passed; Forms schema/route regression failed. CI output identifies existing Twitch broadcast/schedule assertions (400 vs expected 403; TWITCH_SCHEDULE_STARTED).",
       "f0_baseline": "FAIL on runtime SHA — stale WEB-013 exact-config assertion omitted four already-present YouTube vars and expected migration 0073 instead of current 0075. The focused local contract test now passes after correcting the expectation; no CI rerun was started.",
       "twitch_integration": "FAIL on runtime SHA — most steps passed; two focused mobile fixtures rejected the shared-shell /api/auth/session request. The fixtures were updated test-only and the two corresponding local Chromium tests pass 2/2; no CI rerun was started.",
-      "production_source_smoke": "Still in progress at 2026-12-10 20:11 UTC; direct production health HTTP 200 and live asset SHA-256 checks already passed."
+      "production_source_smoke": "FAIL — GitHub run 48634905370 exhausted 35 retries. Its generic ?release=SHA fetch returned stale Admin-shell bytes instead of the versioned ?v= cache-keyed bytes; it also attempted raw public/admin-design.html, which correctly returns 410 because Admin HTML is auth-gated. Direct production versioned asset SHA-256 checks and health HTTP 200 were verified separately; this workflow failure is not counted as a production-source PASS."
     },
     "test_only_followup": "Pushed as [skip ci] commit 9ebdc11d9f055e0ea0f41563e4f8c3638033d357; tests and documentation only. It intentionally triggered no Worker deployment.",
     "manual_owner_acceptance": "OPEN"
