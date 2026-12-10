@@ -111,7 +111,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         next.refreshLock!==null||Date.parse(next.expiresAt)<=Date.now())fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
     };
     const api=createYoutubeStudioClient({accessToken:token,channelId:epoch.accountId,scopes,fetchImpl:fetch,checkAccess,beforeWrite:async intent=>{
-      await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{})})]);}
+      await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{}),...(intent.playlistId?{playlistId:intent.playlistId}:{})})]);}
       catch{fail("YOUTUBE_STUDIO_AUDIT_UNAVAILABLE");}await checkAccess();
     }});
     if(!body){
