@@ -12,6 +12,7 @@ const adminScheduleRoute = readFileSync(new URL("../src/routes/admin/schedule.ts
 const scheduleAccess = readFileSync(new URL("../src/core/auth/schedule-editor-access.ts", import.meta.url), "utf8");
 const pageLifecycleAccess = readFileSync(new URL('../src/core/auth/page-lifecycle-access.ts', import.meta.url), 'utf8');
 const adminEditorRoute = readFileSync(new URL("../src/routes/admin/editor.ts", import.meta.url), "utf8");
+const adminUiPreferencesRoute = readFileSync(new URL("../src/routes/admin/ui-preferences.ts", import.meta.url), "utf8");
 const luminance = hex => {
   const rgb = hex.slice(1).match(/.{2}/g).map(value => parseInt(value, 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
   return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
@@ -85,7 +86,8 @@ test("dashboard reads real canonical APIs instead of hard-coded creator metrics"
     "/api/auth/session",
     "/api/admin/settings",
     "/api/admin/pages?meta=1",
-    "/api/admin/schedule"
+    "/api/admin/schedule",
+    "/api/admin/ui-preferences"
   ]) {
     assert.ok(dashboard.includes(endpoint), `missing dashboard data source: ${endpoint}`);
   }
@@ -95,6 +97,8 @@ test("dashboard reads real canonical APIs instead of hard-coded creator metrics"
   assert.doesNotMatch(dashboard, /\/api\/integrations\/twitch\/connection|twitchResult/,
     "the general dashboard must not call the admin-only integration API or show a false provider failure to editors/viewers");
   assert.match(dashboard, /Twitch, YouTube és TikTok kapcsolatokat az Integrációk oldalon/);
+  assert.match(worker, /if \(pathname === "\/api\/admin\/ui-preferences"\) return adminUiPreferencesRoute\(request, env, siteId\)/);
+  assert.match(adminUiPreferencesRoute, /requireSiteGrant\(request, env, siteId, "viewer"\)/);
 });
 
 test("dashboard routes its Forms capability to the authenticated submission inbox", () => {
@@ -175,7 +179,8 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   assert.match(dashboard, /A „Tervezett” és „Későbbi” elemek nem aktív funkciók/);
   assert.match(dashboard, /<header class="topbar">[\s\S]*?id="mobileMenu"[\s\S]*?id="mobileSearch"[\s\S]*?<\/header>/);
   assert.doesNotMatch(dashboard, /home-mobile-bar|<nav[^>]*aria-label="Gyors navigáció"/);
-  assert.match(dashboard, /href="\/admin\/schedule"[\s\S]*?<strong>Adásrend<\/strong>/);
+  assert.match(dashboard, /\{ id:"live", title:"Élő adás és adásrend", href:"\/admin\/schedule"/,
+    "the personalized tile catalog keeps the canonical schedule route as its destination");
 });
 
 test("dashboard uses task-first alignment and the shared graphite/red/grey design system", () => {
@@ -283,7 +288,14 @@ test("Admin home uses the full Creator Control Center redesign with operational 
     "id=\"welcomeName\"",
     "id=\"heroSystemState\"",
     "id=\"platformCapabilities\"",
-    "workspace-card-muted",
+    "home-preference-panel",
+    "Kezdő",
+    "Haladó",
+    "Profi",
+    "workspaceGrid",
+    "workspace-card-primary",
+    "focusModules",
+    "home-experience",
     "mobile-search",
     "prefers-reduced-motion:reduce"
   ]) {
@@ -294,4 +306,9 @@ test("Admin home uses the full Creator Control Center redesign with operational 
   assert.match(dashboard, /if \(\$\("welcomeName"\)\) \$\("welcomeName"\)\.textContent/);
   assert.match(dashboard, /id="heroSystemState"/);
   assert.equal((dashboard.match(/class="capability-card"/g) || []).length, 24);
+  assert.match(dashboard, /api\("\/api\/admin\/ui-preferences"\)/);
+  assert.match(dashboard, /ownerUserId:userId, baseRevision:homePreferences.revision/);
+  assert.match(dashboard, /A nézet a főoldali kártyákat és az információ sűrűségét szabja testre\. Nem változtatja meg a funkciókat, a menüt vagy a jogosultságokat\./);
+  assert.match(dashboard, /@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(dashboard, /<details class="home-secondary-tool">/);
 });

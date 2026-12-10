@@ -573,6 +573,40 @@
     @media (max-width:600px) {
       #refreshLinkReport { width:100%; min-height:44px; margin-top:12px; }
     }
+    .home-preference-panel,.home-secondary-tool { margin:0 0 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+    .home-preference-panel>summary,.home-secondary-tool>summary { min-height:46px; padding:14px 16px; color:var(--text); font-size:11px; font-weight:750; cursor:pointer; }
+    .home-preference-panel[open]>summary,.home-secondary-tool[open]>summary { border-bottom:1px solid var(--line); }
+    .home-preference-body { display:grid; gap:15px; padding:16px; }
+    .home-preference-body>p { margin:0; color:var(--muted); font-size:11px; line-height:1.55; }
+    .home-preference-body fieldset { min-width:0; margin:0; padding:0; border:0; }
+    .home-preference-body legend { margin-bottom:9px; color:var(--text); font-size:11px; font-weight:750; }
+    .home-experience-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+    .home-experience-options label { display:flex; align-items:flex-start; gap:9px; min-width:0; padding:12px; border:1px solid var(--line); border-radius:11px; background:var(--surface-raised); cursor:pointer; }
+    .home-experience-options input,.home-focus-options input { width:18px; height:18px; flex:0 0 auto; margin:1px 0 0; accent-color:var(--accent-strong); }
+    .home-experience-options label:has(input:checked) { border-color:var(--accent-strong); box-shadow:inset 0 0 0 1px var(--accent-strong); }
+    .home-experience-options strong,.home-experience-options small { display:block; }
+    .home-experience-options strong { color:var(--text); font-size:11px; }
+    .home-experience-options small { margin-top:4px; color:var(--muted); font-size:10px; line-height:1.4; }
+    .home-focus-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+    .home-focus-options label { display:flex; align-items:center; gap:8px; min-height:42px; padding:8px 10px; border:1px solid var(--line); border-radius:9px; color:var(--text); font-size:10px; cursor:pointer; }
+    .home-preference-actions { display:flex; flex-wrap:wrap; gap:8px; }
+    .home-preference-status { min-height:1.4em; }
+    .home-preference-status[data-state="error"] { color:var(--danger,#f28a92); }
+    .home-preference-status[data-state="success"] { color:var(--success,#72d6ae); }
+    .home-secondary-tool { margin-top:25px; }
+    .workspace-grid[aria-busy="true"] { min-height:110px; }
+    body[data-home-experience="beginner"] .workspace-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    body[data-home-experience="advanced"] .workspace-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    body[data-home-experience="pro"] .workspace-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+    body[data-home-experience="pro"] .workspace-card { min-height:170px; padding:14px; }
+    body[data-home-experience="beginner"] .workspace-card { min-height:185px; }
+    .home-workspace-guidance { margin:-5px 0 12px; color:var(--muted); font-size:12px; line-height:1.55; }
+    body[data-home-experience="pro"] .workspace-card p { margin:7px 0; font-size:10px; }
+    .workspace-empty { grid-column:1/-1; }
+    @media(max-width:980px) { .home-experience-options { grid-template-columns:1fr; } .home-focus-options { grid-template-columns:repeat(2,minmax(0,1fr)); } body[data-home-experience="pro"] .workspace-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:600px) { .home-focus-options { grid-template-columns:1fr; } body[data-home-experience="beginner"] .workspace-grid,body[data-home-experience="advanced"] .workspace-grid,body[data-home-experience="pro"] .workspace-grid { grid-template-columns:1fr; } .home-preference-actions>* { width:100%; min-height:44px; } }
+    @media(prefers-reduced-motion:no-preference) { .home-preference-panel,.home-secondary-tool { transition:border-color .16s ease; } .home-preference-panel:hover,.home-secondary-tool:hover { border-color:var(--line-strong); } }
+    @media(prefers-reduced-motion:reduce) { .home-preference-panel,.home-secondary-tool,.home-experience-options label { transition:none; } }
 
   </style>
   <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-4">
@@ -709,23 +743,39 @@
             <div><h2 id="workspaceTitle">Indítsd el a munkát</h2><p>Az elérhető eszközök most, a következő lépések egyértelmű státusszal.</p></div>
             <a class="section-link" href="#platformCapabilities">Teljes funkciótérkép <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="workspace-grid">
-            <a class="workspace-card workspace-card-primary" href="/admin/editor">
-              <span class="workspace-card-icon">✳</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
-              <strong>Visual Editor v2</strong><p>Oldalak, rétegek, vászon és tartalmi struktúra egy szerkesztőben.</p><span class="workspace-card-link">Szerkesztő megnyitása <b>↗</b></span>
-            </a>
-            <a class="workspace-card" href="/admin/schedule">
-              <span class="workspace-card-icon">◷</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
-              <strong>Adásrend</strong><p>Időpontok és események kezelése a saját naptáradban.</p><span class="workspace-card-link">Adásrend megnyitása <b>↗</b></span>
-            </a>
-            <a class="workspace-card" href="/" target="_blank" rel="noopener noreferrer">
-              <span class="workspace-card-icon">↗</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
-              <strong>Publikus webhely</strong><p>Ellenőrizd a látogatói nézetet a szerkesztőfelülettől külön.</p><span class="workspace-card-link">Webhely megtekintése <b>↗</b></span>
-            </a>
-            <article class="workspace-card workspace-card-muted">
-              <span class="workspace-card-icon">▤</span><span class="workspace-card-state state-planned">TERVEZETT</span>
-              <strong>Média- és erőforráskönyvtár</strong><p>Fájlok, képek és médiák központi kezelése — fejlesztés alatt álló termékterület.</p><span class="workspace-card-link">A fejlesztési sorrendben szerepel <b>→</b></span>
-            </article>
+          <details class="home-preference-panel" id="homePreferencePanel">
+            <summary>Állítsd be a saját kezdőlapodat</summary>
+            <div class="home-preference-body">
+              <p>A nézet a főoldali kártyákat és az információ sűrűségét szabja testre. Nem változtatja meg a funkciókat, a menüt vagy a jogosultságokat.</p>
+              <fieldset>
+                <legend>Milyen részletes nézetet szeretnél?</legend>
+                <div class="home-experience-options">
+                  <label><input type="radio" name="homeExperience" value="beginner"><span><strong>Kezdő</strong><small>Kevesebb, nagyobb csempe és rövid segítség.</small></span></label>
+                  <label><input type="radio" name="homeExperience" value="advanced"><span><strong>Haladó</strong><small>Több munkaterület és áttekintő információ.</small></span></label>
+                  <label><input type="radio" name="homeExperience" value="pro"><span><strong>Profi</strong><small>Sűrűbb, gyors áttekintés és közvetlen munkacsempék.</small></span></label>
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Mely munkaterületek jelenjenek meg kiemelten?</legend>
+                <div class="home-focus-options">
+                  <label><input type="checkbox" value="website" data-home-focus-option> Weboldal</label>
+                  <label><input type="checkbox" value="live" data-home-focus-option> Élő adás és adásrend</label>
+                  <label><input type="checkbox" value="integrations" data-home-focus-option> Integrációk</label>
+                  <label><input type="checkbox" value="chatbot" data-home-focus-option> Chatbot</label>
+                  <label><input type="checkbox" value="community" data-home-focus-option> Közösség</label>
+                  <label><input type="checkbox" value="media" data-home-focus-option> Médiatár</label>
+                  <label><input type="checkbox" value="brand" data-home-focus-option> Brand Kit</label>
+                  <label><input type="checkbox" value="youtube" data-home-focus-option> YouTube Studio</label>
+                  <label><input type="checkbox" value="public-site" data-home-focus-option> Publikus webhely</label>
+                </div>
+              </fieldset>
+              <div class="home-preference-actions"><button class="btn primary" id="saveHomePreferences" type="button" disabled>Beállítások mentése</button><button class="small-btn" id="resetHomePreferences" type="button" disabled>Alapnézet visszaállítása</button></div>
+              <p class="home-preference-status" id="homePreferenceStatus" role="status" aria-live="polite">Személyes beállítások betöltése…</p>
+            </div>
+          </details>
+          <p class="home-workspace-guidance" id="homeWorkspaceGuidance" hidden>Válassz egy kiemelt munkaterületet. A teljes menü és minden jogosult funkció bármikor elérhető marad.</p>
+          <div class="workspace-grid" id="workspaceGrid" aria-live="polite" aria-busy="true">
+            <div class="empty-state"><strong>Munkaterületek betöltése…</strong><p>A rendszer a jogosult, kiemelt modulokat ellenőrzi.</p></div>
           </div>
         </section>
 
@@ -777,7 +827,7 @@
 <p class="capability-disclaimer">A „Tervezett” és „Későbbi” elemek nem aktív funkciók. A képességek csak a hozzájuk tartozó fejlesztési, tesztelési, biztonsági és elfogadási kapuk után aktiválhatók. A MASTER részletes specifikációi maradnak a teljes scope forrásai.</p></div></details></section>
 
         <footer class="footer-note"><span>Sanci9517 Creator Control Center</span><span>Adatfrissítés: <span id="footerUpdated">—</span></span></footer>
-      <section class="panel" aria-labelledby="linkReportTitle" style="margin-top:24px"><div class="panel-header"><div><h2 id="linkReportTitle">Webhely · SEO és linkellenőrzés</h2><p>A publikált navigáció és oldaltartalom belső hivatkozásainak ellenőrzése. Az átirányított régi címek külön jelennek meg.</p></div><button class="btn" type="button" id="refreshLinkReport">Linkek ellenőrzése</button></div><p id="linkReportStatus" role="status" aria-live="polite">Az ellenőrzés indításához nyomd meg a gombot.</p><ul id="linkReportFindings"></ul></section></main>
+      <details class="home-secondary-tool"><summary>Webhely · SEO és linkellenőrzés</summary><section class="panel" aria-labelledby="linkReportTitle"><div class="panel-header"><div><h2 id="linkReportTitle">Belső hivatkozások ellenőrzése</h2><p>A publikált navigáció és oldaltartalom belső hivatkozásainak ellenőrzése. Az átirányított régi címek külön jelennek meg.</p></div><button class="btn" type="button" id="refreshLinkReport">Linkek ellenőrzése</button></div><p id="linkReportStatus" role="status" aria-live="polite">Az ellenőrzés indításához nyomd meg a gombot.</p><ul id="linkReportFindings"></ul></section></details></main>
 
     </div>
   </div>
@@ -821,7 +871,9 @@
           window.location.replace("/admin/login");
           throw new Error("A munkamenet lejárt.");
         }
-        throw new Error(payload?.error?.message || "Az adat nem tölthető be.");
+        const failure = new Error(payload?.error?.message || "Az adat nem tölthető be.");
+        failure.code = code || "REQUEST_FAILED";
+        throw failure;
       }
       return payload?.data ?? payload;
     }
@@ -884,9 +936,10 @@
         api("/api/auth/session"),
         api("/api/admin/settings"),
         api("/api/admin/pages?meta=1"),
-        api("/api/admin/schedule")
+        api("/api/admin/schedule"),
+        api("/api/admin/ui-preferences")
       ]);
-      const [sessionResult, settingsResult, pagesResult, scheduleResult] = results;
+      const [sessionResult, settingsResult, pagesResult, scheduleResult, preferencesResult] = results;
       if (sessionResult.status === "rejected") {
         $("refresh").disabled = false;
         $("lastUpdated").textContent = "Nem frissült";
@@ -899,6 +952,7 @@
         return;
       }
       const user = session.user || {};
+      window.__adminSessionUserId = typeof user.id === "string" ? user.id : "";
       const name = user.displayName || user.email || "Felhasználó";
       $("userName").textContent = name;
       if ($("welcomeName")) $("welcomeName").textContent = (user.displayName || "alkotó").split(/\s+/)[0];
@@ -942,6 +996,20 @@
         $("scheduleMetric").textContent = "—";
         $("scheduleNote").textContent = "Az adásrend nem tölthető be.";
         $("nextSchedule").textContent = "Az adásrend lekérése sikertelen. Nyisd meg az Adásrend oldalt, vagy próbáld újra a frissítést.";
+      }
+      if (preferencesResult.status === "fulfilled") {
+        hydrateHomePreferences(preferencesResult.value, user);
+      } else {
+        homePreferences = null;
+        homePreferencesOwner = "";
+        setHomePreferenceAvailability(false);
+        previewHomePreferences(HOME_DEFAULT_PREFERENCES, user);
+        for (const input of document.querySelectorAll("[data-home-focus-option]")) {
+          const module = HOME_MODULES.find(item => item.id === input.value);
+          const label = input.closest("label");
+          if (label && module) label.hidden = !canShowHomeModule(module, user);
+        }
+        setHomePreferenceStatus("A személyes nézet nem tölthető be, ezért most csak az alapnézet látható. Mentés nem történik.", "error");
       }
       const updated = safeDate(new Date(), { hour: "2-digit", minute: "2-digit" });
       $("lastUpdated").textContent = "Frissítve " + updated;
@@ -1003,6 +1071,165 @@
         mobileSearch.focus();
       }
     }
+    const HOME_MODULES = [
+      { id:"website", title:"Weboldal és oldalak", href:"/admin/editor", icon:"▧", description:"Oldalak és tartalom kezelése a meglévő szerkesztési munkafolyamatban.", action:"Weboldal megnyitása" },
+      { id:"live", title:"Élő adás és adásrend", href:"/admin/schedule", icon:"◷", description:"A saját eseményeid és a következő közvetítés áttekintése.", action:"Adásrend megnyitása" },
+      { id:"integrations", title:"Integrációk", href:"/admin/integrations", icon:"⛓", description:"Csatlakoztatott szolgáltatók, hozzáférések és kapcsolatállapotok.", action:"Kapcsolatok kezelése", adminOnly:true },
+      { id:"chatbot", title:"Chatbot Studio", href:"/admin/chatbot", icon:"◉", description:"Parancsok, időzítők és a bothoz tartozó közösségi eszközök.", action:"Chatbot megnyitása", adminOnly:true },
+      { id:"community", title:"Közösség", href:"/admin/community", icon:"◎", description:"A jelenleg elérhető közösségi és részvételi eszközök.", action:"Közösség megnyitása", adminOnly:true },
+      { id:"media", title:"Médiatár", href:"/admin/media", icon:"▤", description:"A webhelyhez tartozó képek, fájlok és médiák kezelése.", action:"Médiatár megnyitása" },
+      { id:"brand", title:"Brand Kit", href:"/admin/design", icon:"✳", description:"A webhely arculati beállításai és közös stílusai.", action:"Brand Kit megnyitása", adminOnly:true },
+      { id:"forms", title:"Űrlapok", href:"/admin/forms", icon:"⌑", description:"A webhely űrlapjainak és beérkezett beküldéseinek kezelése.", action:"Űrlapok megnyitása" },
+      { id:"youtube", title:"YouTube Studio", href:"/admin/youtube", icon:"▶", description:"A csatlakoztatott csatorna engedélyezett kezelőfelülete.", action:"YouTube Studio megnyitása", adminOnly:true },
+      { id:"public-site", title:"Publikus webhely", href:"/", icon:"↗", description:"Ellenőrizd a nyilvános látogatói nézetet új lapon.", action:"Webhely megtekintése", external:true }
+    ];
+    const HOME_DEFAULT_PREFERENCES = { experience:"beginner", focusModules:["website","live","integrations"], revision:0 };
+    let homePreferences = null;
+    let homePreferencesOwner = "";
+    let homePreferencesLoading = true;
+    function setHomePreferenceStatus(message, state="info") {
+      const status = $("homePreferenceStatus");
+      if (!status) return;
+      status.textContent = message;
+      status.dataset.state = state;
+    }
+    function currentHomeDraft() {
+      return {
+        experience: document.querySelector('input[name="homeExperience"]:checked')?.value || "beginner",
+        focusModules: [...document.querySelectorAll("[data-home-focus-option]:checked")].map(input => input.value)
+      };
+    }
+    function canShowHomeModule(module, user) {
+      if (module.external) return true;
+      const navigationHrefs = new Set([...document.querySelectorAll("#sidebar .nav-item[href]")].map(link => link.getAttribute("href")));
+      if (module.adminOnly && user?.role !== "admin") return false;
+      if (module.id === "forms") return user?.role === "admin" || user?.role === "editor";
+      return navigationHrefs.has(module.href);
+    }
+    function renderHomeWorkspaces(preferences, user) {
+      const grid = $("workspaceGrid");
+      if (!grid) return;
+      grid.replaceChildren();
+      grid.setAttribute("aria-busy", "false");
+      const focus = new Set(Array.isArray(preferences?.focusModules) ? preferences.focusModules : HOME_DEFAULT_PREFERENCES.focusModules);
+      const modules = HOME_MODULES.filter(module => focus.has(module.id) && canShowHomeModule(module, user));
+      if (!modules.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state workspace-empty";
+        const title = document.createElement("strong");
+        title.textContent = "Nincs kiemelt, most elérhető munkaterület";
+        const copy = document.createElement("p");
+        copy.textContent = "Válassz elérhető csempéket a saját kezdőlapod beállításaiban. A teljes menü és a hozzáféréseid változatlanok maradnak.";
+        empty.append(title, copy);
+        grid.append(empty);
+        return;
+      }
+      for (const [index, module] of modules.entries()) {
+        const card = document.createElement("a");
+        card.className = `workspace-card${module.id === "website" && index === 0 ? " workspace-card-primary" : ""}`;
+        card.href = module.href;
+        card.dataset.homeDomain = module.id;
+        if (module.external) { card.target = "_blank"; card.rel = "noopener noreferrer"; }
+        const icon = document.createElement("span");
+        icon.className = "workspace-card-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = module.icon;
+        const state = document.createElement("span");
+        state.className = "workspace-card-state state-ready";
+        state.textContent = "ELÉRHETŐ";
+        const title = document.createElement("strong");
+        title.textContent = module.title;
+        const description = document.createElement("p");
+        description.textContent = module.description;
+        const action = document.createElement("span");
+        action.className = "workspace-card-link";
+        action.textContent = module.action;
+        const arrow = document.createElement("b");
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "↗";
+        action.append(arrow);
+        card.append(icon, state, title, description, action);
+        grid.append(card);
+      }
+    }
+    function previewHomePreferences(preferences, user) {
+      document.body.dataset.homeExperience = preferences.experience;
+      $("homeWorkspaceGuidance").hidden = preferences.experience !== "beginner";
+      renderHomeWorkspaces(preferences, user);
+    }
+    function setHomePreferenceControls(preferences) {
+      const selectedModules = new Set(preferences.focusModules);
+      document.querySelectorAll('input[name="homeExperience"]').forEach(input => { input.checked = input.value === preferences.experience; });
+      document.querySelectorAll("[data-home-focus-option]").forEach(input => { input.checked = selectedModules.has(input.value); });
+    }
+    function setHomePreferenceAvailability(available) {
+      document.querySelectorAll('input[name="homeExperience"],[data-home-focus-option],#resetHomePreferences').forEach(input => { input.disabled = !available; });
+      $("saveHomePreferences").disabled = !available;
+      homePreferencesLoading = !available;
+    }
+    function hydrateHomePreferences(data, user) {
+      for (const input of document.querySelectorAll("[data-home-focus-option]")) {
+        const module = HOME_MODULES.find(item => item.id === input.value);
+        const label = input.closest("label");
+        if (label && module) label.hidden = !canShowHomeModule(module, user);
+      }
+      if (!data || !user?.id || data.ownerUserId !== user.id) {
+        homePreferences = null;
+        homePreferencesOwner = "";
+        setHomePreferenceAvailability(false);
+        setHomePreferenceStatus("A személyes kezdőlap-beállítások tulajdonosa nem igazolható. Frissítsd az oldalt; a beállításokat nem mentjük másik fiókhoz.", "error");
+        previewHomePreferences(HOME_DEFAULT_PREFERENCES, user);
+        return;
+      }
+      homePreferences = { experience:data.experience, focusModules:[...data.focusModules], revision:data.revision };
+      homePreferencesOwner = data.ownerUserId;
+      setHomePreferenceControls(homePreferences);
+      setHomePreferenceAvailability(true);
+      previewHomePreferences(homePreferences, user);
+      setHomePreferenceStatus("A kezdőlap a fiókodhoz és ehhez a webhelyhez van mentve.", "success");
+    }
+    for (const input of document.querySelectorAll('input[name="homeExperience"],[data-home-focus-option]')) {
+      input.addEventListener("change", () => {
+        const draft = currentHomeDraft();
+        previewHomePreferences(draft, { role:$("userRole").textContent });
+        const selected = homePreferences && draft.experience === homePreferences.experience && draft.focusModules.length === homePreferences.focusModules.length && draft.focusModules.every(id => homePreferences.focusModules.includes(id));
+        setHomePreferenceStatus(selected ? "A mentett nézetet látod." : "Előnézet: a változtatásokat a mentés gombbal őrizheted meg.", selected ? "success" : "info");
+      });
+    }
+    $("resetHomePreferences").addEventListener("click", () => {
+      const reset = { ...HOME_DEFAULT_PREFERENCES, focusModules:[...HOME_DEFAULT_PREFERENCES.focusModules] };
+      setHomePreferenceControls(reset);
+      previewHomePreferences(reset, { role:$("userRole").textContent });
+      setHomePreferenceStatus("Az alapnézet előnézetben látható. Mentéssel kerül a fiókodhoz.", "info");
+    });
+    $("saveHomePreferences").addEventListener("click", async () => {
+      const userId = homePreferencesOwner;
+      const draft = currentHomeDraft();
+      if (!userId || !homePreferences || homePreferencesLoading) return;
+      if (!draft.focusModules.length) {
+        setHomePreferenceStatus("Jelölj ki legalább egy főoldali munkaterületet.", "error");
+        document.querySelector("[data-home-focus-option]")?.focus();
+        return;
+      }
+      setHomePreferenceAvailability(false);
+      setHomePreferenceStatus("A személyes nézet mentése folyamatban…");
+      try {
+        const saved = await api("/api/admin/ui-preferences", { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ ownerUserId:userId, baseRevision:homePreferences.revision, ...draft }) });
+        const currentUser = window.__adminSessionUserId;
+        if (currentUser && currentUser !== saved.ownerUserId) throw new Error("A bejelentkezett fiók megváltozott; a mentést megszakítottuk.");
+        hydrateHomePreferences(saved, { id:saved.ownerUserId, role:$("userRole").textContent });
+        $("homePreferencePanel").open = false;
+        setHomePreferenceStatus("A saját kezdőlapnézeted mentve.", "success");
+      } catch (failure) {
+        setHomePreferenceAvailability(true);
+        if (failure?.code === "PREFERENCES_CONFLICT") {
+          setHomePreferenceAvailability(false);
+          setHomePreferenceStatus("A nézetet egy másik munkamenet módosította. Frissítsd a kezdőlapot, és az új állapot betöltése után próbáld újra.", "error");
+        } else {
+          setHomePreferenceStatus(failure?.message || "A mentés nem sikerült. A változtatásokat nem jelezzük mentettként.", "error");
+        }
+      }
+    });
     mobileSearch.addEventListener("click", () => {
       const open = !searchWrap.classList.contains("mobile-search-open");
       searchWrap.classList.toggle("mobile-search-open", open);
@@ -1052,6 +1279,7 @@
       $("capabilityEmpty").hidden = !query || matches > 0;
       $("capabilityEmpty").textContent = query && matches === 0 ? "Nincs a keresésnek megfelelő munkaterület." : `${matches} munkaterület található.`;
     });
+    setHomePreferenceAvailability(false);
     loadDashboard();
   </script>
 </body>

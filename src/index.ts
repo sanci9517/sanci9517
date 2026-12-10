@@ -54,6 +54,7 @@ import { maintainCommunityRetention } from "./core/community-participation";
 import { adminPagesRoute } from "./routes/admin/pages";
 import { adminEditorRoute } from "./routes/admin/editor";
 import { editorPreferencesRoute } from "./routes/admin/editor-preferences";
+import { adminUiPreferencesRoute } from "./routes/admin/ui-preferences";
 import { adminEditorComponentsRoute } from "./routes/admin/editor-components";
 import { adminEditorTemplatesRoute } from "./routes/admin/editor-templates";
 import { adminMediaRoute, publishedMediaRoute } from "./routes/admin/media";
@@ -175,6 +176,7 @@ export default {
     if (pathname === "/admin/design") { const user=await presentationAccess(request,env,siteId);if(user instanceof Response)return user.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):user;return env.ASSETS.fetch(assetRequest("/admin-design.html",request)); }
     if(pathname==="/api/admin/twitch-public-counters")return twitchPublicCountersAllowed(env,siteId)?adminTwitchPublicCountersRoute(request,env,siteId):new Response(null,{status:403,headers:{"Cache-Control":"no-store"}});
     if (pathname === "/api/admin/settings") return adminSettingsRoute(request, env, siteId, site.siteName);
+    if (pathname === "/api/admin/ui-preferences") return adminUiPreferencesRoute(request, env, siteId);
     if (pathname === "/api/admin/forms") return adminFormsRoute(request, env, siteId);
     if (pathname === "/api/admin/form-uploads") return adminFormUploadRoute(request, env, siteId);
     if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env, siteId);

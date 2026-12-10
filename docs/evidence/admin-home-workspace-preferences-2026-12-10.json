@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "task": "49.UX.5-7 / Admin Home preferences",
+  "status": "D1_APPLIED_RUNTIME_RELEASE_PENDING",
+  "scope": {
+    "included": [
+      "Admin-only graphite/red/grey design system",
+      "user+site scoped home tile and density preferences",
+      "Kezdő/Haladó/Profi density",
+      "reduced-motion behavior"
+    ],
+    "excluded": [
+      "Visual Editor",
+      "public website",
+      "tenant permission and feature-entitlement changes"
+    ]
+  },
+  "migration": {
+    "name": "0075_admin_ui_preferences.sql",
+    "path": "scripts/pending/0075_admin_ui_preferences.sql",
+    "sha256": "28b2413beff80b0d1a1f45a9737e6d0af1abda8aae408dee19567384ec6398b4",
+    "mode": "manual-only, hash-pinned; not in automatic migrations",
+    "ddl": "CREATE TABLE + CREATE INDEX; additive only",
+    "ledger": "recorded after exact schema/ledger guard"
+  },
+  "production_d1": {
+    "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "database_name": "sanci9517-db",
+    "preflight": {
+      "interface": "Cloudflare D1 Studio read-only / Cloudflare D1 Query API SELECT",
+      "migrations_before": 73,
+      "latest_migration_before": "0073_editor_component_revision_history.sql",
+      "user_rows": 1,
+      "site_rows": 1,
+      "target_table_before": false,
+      "dependency_tables_present": [
+        "users",
+        "sites",
+        "sessions",
+        "site_memberships",
+        "site_domains"
+      ],
+      "rows_written": 0,
+      "changed_db": false
+    },
+    "schema_apply": {
+      "interface": "Cloudflare D1 Query API",
+      "statement_scope": "exact additive CREATE TABLE and CREATE INDEX only",
+      "table_ddl_rows_written": 3,
+      "index_ddl_rows_written": 1,
+      "changed_db": true
+    },
+    "ledger_apply": {
+      "statement_scope": "one conditional INSERT of the exact 0075 name; required 73-row baseline, exact table/index constraints and clean FK check",
+      "changes": 1,
+      "rows_written": 3,
+      "changed_db": true
+    },
+    "postflight": {
+      "interface": "Cloudflare D1 Studio read-only SELECT",
+      "migration_ledger_rows": 74,
+      "migration_recorded": true,
+      "table_present": true,
+      "index_present": true,
+      "preference_rows": 0,
+      "foreign_key_violations": 0,
+      "quick_check": "ok",
+      "rows_written": 0,
+      "changed_db": false
+    },
+    "free_quota_check": {
+      "source": "Cloudflare D1 Insights /accounts/{account_id}/d1/insights/databases",
+      "window_utc": "2026-12-10T00:00:00Z/2026-12-10T18:20:00Z",
+      "rows_read": 478670,
+      "free_rows_read_per_day": 5000000,
+      "rows_written": 3133,
+      "free_rows_written_per_day": 100000,
+      "within_included_daily_quota": true,
+      "billing_api": "unavailable to this connection (HTTP 403); no paid service or upgrade used"
+    },
+    "r2": "not accessed",
+    "fresh_release_preflight": {
+      "interface": "Cloudflare D1 Query API SELECT only",
+      "ledger_rows": 74,
+      "migration_0075_rows": 1,
+      "preference_rows": 0,
+      "foreign_key_violations": 0,
+      "quick_check": "ok",
+      "rows_read": 3724,
+      "rows_written": 0,
+      "changed_db": false
+    }
+  },
+  "checks": {
+    "admin_home_unit_contract_migration_route": "PASS (21 assertions/test cases plus 2 route tests)",
+    "admin_home_chromium": "PASS (2/2 on system Chromium; sandboxed Chromium SIGTRAP retried with approved process permissions)",
+    "admin_shell_contract": "PASS (4/4)",
+    "admin_shell_chromium": "PASS (2/2; mobile and desktop role routes)",
+    "typecheck": "PASS",
+    "migration_safety_gate": "PASS; 0075 manual only and excluded from automatic replay",
+    "canonical_plan": "PASS (13 source docs, 396 mappings)",
+    "plan_contract": "PASS",
+    "traceability": "PASS (396/396)",
+    "active_point": "PASS accounting only; 77.44.7.D remains OPEN / NOT CERTIFIED",
+    "git_diff_check": "PASS",
+    "admin_shell_browser": "PASS (2/2 Chromium; dynamic accessible-name test locator stabilized to a persistent control selector)",
+    "wrangler_dry_run": "PASS (deploy:safe migration gate + Wrangler 4.130.0; 532 assets, 3094.67 KiB / gzip 662.92 KiB; deployment not performed; non-fatal read-only log-path EROFS warning)"
+  },
+  "release": {
+    "remote_branch": "v2/foundation",
+    "runtime_commit": "PENDING",
+    "hosted_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "health_and_asset_hashes": "PENDING",
+    "manual_owner_acceptance": "OPEN",
+    "local_release_gates": "PASS; push and hosted CI/deployment still pending"
+  },
+  "created_at": "2026-12-10T18:33:55Z",
+  "cost": "0 Ft new service spend; observed D1 operations remained inside included daily quota"
+}

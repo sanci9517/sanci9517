@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210182603-2ac7707b",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-10T18:26:03.326Z",
+  "finished_at": "2026-12-10T18:33:55.442Z",
+  "wall_seconds": 472,
+  "paused_seconds": 0,
+  "measured_seconds": 472,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Admin Home feladatmód és szerveroldali csempék ellenőrizve; teljes Admin-redesign továbbra nyitott, release-folyamat következik.",
+  "evidence": [
+    "docs/evidence/admin-home-workspace-preferences-2026-12-10.json"
+  ],
+  "checks": "admin-home unit/route PASS; Admin Home Chromium 2/2; Admin shell contract 4/4; Admin shell Chromium 2/2; typecheck PASS; migration gate/chain PASS; canonical/plan/traceability 396 PASS; dry-run 532 assets PASS; production D1 SELECT postflight PASS",
+  "started_revision": "33d6b3cbd1d60d611ac62ef77f23844e80956514",
+  "finished_revision": "33d6b3cbd1d60d611ac62ef77f23844e80956514",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

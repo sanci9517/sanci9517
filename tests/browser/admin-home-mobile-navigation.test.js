@@ -20,8 +20,9 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
     const url = new URL(request.url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/admin') return route.fulfill({status: 200, contentType: 'text/html', body: await readPublic('admin-home.html')});
-    if (url.pathname === '/api/auth/session') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({authenticated: true, user: {displayName: 'Creator', role: 'admin'}})});
+    if (url.pathname === '/api/auth/session') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({authenticated: true, user: {id:'admin-user', displayName: 'Creator', role: 'admin'}})});
     if (url.pathname === '/api/admin/settings') return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({siteName: 'Creator site', tagline: 'Creator workspace'})});
+    if (url.pathname === '/api/admin/ui-preferences') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{ownerUserId:'admin-user',experience:'beginner',focusModules:['website','live'],revision:0}})});
     if (url.pathname === '/api/admin/pages' || url.pathname === '/api/admin/schedule') return route.fulfill({status: 200, contentType: 'application/json', body: '[]'});
     const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '');
     if (relative && !relative.split('/').includes('..')) {
@@ -50,11 +51,11 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.equal(await page.locator('.main-content').evaluate(el => el.inert), true, 'background content is hidden from keyboard and assistive-technology navigation');
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden', 'open navigation prevents background scrolling');
   const firstSidebarLink = page.locator('#sidebar a[href]').first();
-  const lastSidebarLink = page.locator('#sidebar a[href]').last();
+  const lastSidebarAction = page.locator('#sidebar a[href], #sidebar button:not(:disabled)').last();
   await firstSidebarLink.waitFor();
   await page.waitForFunction(() => document.querySelector('#sidebar a[href]') === document.activeElement);
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await lastSidebarLink.evaluate(el => el === document.activeElement), true, 'Shift+Tab wraps to the last sidebar action');
+  assert.equal(await lastSidebarAction.evaluate(el => el === document.activeElement), true, 'Shift+Tab wraps to the last sidebar action');
   await page.keyboard.press('Tab');
   assert.equal(await firstSidebarLink.evaluate(el => el === document.activeElement), true, 'Tab wraps back to the first sidebar link');
   await page.keyboard.press('Escape');
@@ -88,4 +89,52 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), false, 'desktop navigation stays available');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
+});
+
+test('Admin home lets an account choose a work level and focused tiles without changing access or writing browser storage', async t => {
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page = await browser.newPage({viewport:{width:1366,height:900}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  let saved={ownerUserId:'admin-user',experience:'beginner',focusModules:['website','live'],revision:0};
+  const writes=[];
+  await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/admin')return route.fulfill({status:200,contentType:'text/html',body:await readPublic('admin-home.html')});
+    if(url.pathname==='/api/auth/session')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({authenticated:true,user:{id:'admin-user',displayName:'Creator',role:'admin'}})});
+    if(url.pathname==='/api/admin/settings')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({siteName:'Creator site',tagline:'Creator workspace'})});
+    if(url.pathname==='/api/admin/pages'||url.pathname==='/api/admin/schedule')return route.fulfill({status:200,contentType:'application/json',body:'[]'});
+    if(url.pathname==='/api/admin/ui-preferences'){
+      if(request.method()==='PUT'){
+        const body=request.postDataJSON();writes.push(body);saved={...saved,experience:body.experience,focusModules:body.focusModules,revision:saved.revision+1};
+      }
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:saved})});
+    }
+    const relative=decodeURIComponent(url.pathname).replace(/^\/+/, '');
+    if(relative&&!relative.split('/').includes('..')){try{return route.fulfill({status:200,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:await readPublic(relative)});}catch{}}
+    return route.fulfill({status:204,body:''});
+  });
+  await page.goto(origin+'/admin');
+  await page.waitForFunction(()=>document.querySelectorAll('#workspaceGrid [data-home-domain]').length===2);
+  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'beginner');
+  assert.equal(await page.locator('#workspaceGrid [data-home-domain="website"]').count(),1);
+  assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),true,'beginner mode shows its short usage hint');
+  assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'beginner mode uses larger, less dense tiles');
+  await page.locator('#homePreferencePanel > summary').click();
+  await page.getByLabel(/Profi/).check();
+  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'pro');
+  assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),false);
+  assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4,'pro mode packs more shortcuts into the same row');
+  await page.getByLabel(/Haladó/).check();
+  await page.getByLabel('Integrációk', {exact:true}).check();
+  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'advanced');
+  assert.equal(await page.locator('#workspaceGrid [data-home-domain="integrations"]').count(),1);
+  await page.getByRole('button',{name:'Beállítások mentése'}).click();
+  await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('mentve'));
+  assert.deepEqual(writes[0],{ownerUserId:'admin-user',baseRevision:0,experience:'advanced',focusModules:['website','live','integrations']});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('sanci-admin-ui-preferences')),null,'saved UI preferences stay server-side');
+  assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').count(),1,'focus selection leaves the full authorized navigation available');
+  assert.deepEqual(errors,[]);
 });

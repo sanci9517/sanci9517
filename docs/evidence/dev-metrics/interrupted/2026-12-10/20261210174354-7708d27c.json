@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261210174354-7708d27c",
+  "task": "49.UX.6",
+  "trigger": "manual",
+  "started_at": "2026-12-10T17:43:54.546Z",
+  "abandoned_at": "2026-12-10T18:26:03.276Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session resumed after interruption; exact prior completion time is unknown. The validated Home preferences slice continues in the current work block.",
+  "started_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

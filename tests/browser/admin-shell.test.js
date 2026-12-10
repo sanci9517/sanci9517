@@ -47,6 +47,7 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(primaryColors.color, 'rgb(255, 255, 255)');
   assert.equal(await page.locator('body > header:not(.admin-shell-bar)').count(),0);
   for (const id of ['save','publish','logout']) assert.equal(await page.locator(`.admin-shell-actions #${id}`).count(),1);
+  const menuToggle = page.locator('.admin-menu-toggle');
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
   assert.equal(await page.locator('#adminSidebar').getAttribute('inert'),null);
   assert.equal(await page.locator('main').evaluate(el=>el.inert),true);
@@ -59,11 +60,10 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   await page.keyboard.press('Tab');
   assert.equal(await page.locator('.admin-brand').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Escape');
-  assert.equal(await page.getByRole('button',{name:'Navigáció megnyitása'}).getAttribute('aria-expanded'),'false');
+  assert.equal(await menuToggle.getAttribute('aria-expanded'),'false');
   assert.equal(await page.locator('main').evaluate(el=>el.inert),false);
   assert.equal(await page.locator('.admin-shell-bar').evaluate(el=>el.inert),false);
   assert.equal(await page.locator('.admin-skip-link').evaluate(el=>el.inert),false);
-  const menuToggle=page.getByRole('button',{name:'Navigáció megnyitása'});
   assert.equal(await menuToggle.evaluate(el=>el===document.activeElement),true);
   await menuToggle.click();
   await page.locator('.admin-brand').evaluate(el=>el.focus());
