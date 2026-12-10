@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "task": "Admin mobile navigation — remove bottom menu bar and keep menu/search in top toolbar",
+  "date": "2026-12-10",
+  "branch": "v2/foundation",
+  "baseCommit": "8086dd0a685c7c1b62565f66627b74aec73edd84",
+  "runtimeCommit": "c7ae0aeac32597d4ceadaeb2b79b359eca6bf336",
+  "changedRuntimeFiles": [
+    "public/admin-shell.js",
+    "public/admin-design-system.css",
+    "public/admin-home.html",
+    "public/admin-chatbot.html",
+    "public/admin-community.html",
+    "public/admin-design.html",
+    "public/admin-forms.html",
+    "public/admin-integrations.html",
+    "public/admin-login.html",
+    "public/admin-media.html",
+    "public/admin-schedule.html",
+    "public/admin-tenant-chatbot.html",
+    "public/admin-tenant-home.html",
+    "public/admin-tenant-twitch.html",
+    "public/admin-youtube-studio.html"
+  ],
+  "visualEditorChanged": false,
+  "behavior": {
+    "bottomBarsRemoved": [
+      ".admin-mobile-bar",
+      ".home-mobile-bar"
+    ],
+    "mobileMenu": "sticky shared shell header",
+    "homeMenu": "topbar",
+    "homeSearch": "topbar; compact search opens below topbar; tablet keeps inline input",
+    "escapeRestoresFocus": true
+  },
+  "checks": {
+    "adminHomeContract": "18/18 PASS",
+    "adminShellContract": "3/3 PASS",
+    "adminAccessContract": "3/3 PASS",
+    "chromiumAdminShell": "2/2 PASS; mobile/tablet/desktop and role routes",
+    "chromiumAdminHome": "1/1 PASS; mobile/tablet search and menu",
+    "typecheck": "PASS",
+    "migrationSafetyGate": "PASS",
+    "planContract": "PASS; 13 files / 396 mappings; NOT CERTIFIED functionally",
+    "activePointAudit": "PASS; cursor unchanged; functional acceptance NOT CERTIFIED",
+    "featureTraceability": "396/396 PASS",
+    "diffCheck": "PASS",
+    "wranglerDryRun": "PASS; Wrangler 4.130.0; 532 assets; 3085.75 KiB / 661.64 KiB gzip"
+  },
+  "productionD1Preflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rowsRead": 73,
+    "rowsWritten": 0
+  },
+  "deployment": {
+    "method": "npm run deploy:safe",
+    "migrationGate": "PASS; no D1 migration applied",
+    "deploymentId": "23d20ae5-7b48-4b16-b748-0e0df642b265",
+    "workerVersionId": "83046b79-5756-4f86-89bd-e84c69095b37",
+    "trafficPercent": 100,
+    "health": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "assetSha256": {
+      "/admin-design-system.css": "b9ca2d66e7cd10c20860533eb43c8aedade04fe2e4d958c931f9fdeacf57e47b",
+      "/admin-shell.js": "855b010ab9d82a8d3baf2685e187cea1ef82f6d93342d020d76f983232cd64cd"
+    },
+    "concurrentCloudflareDeployment": {
+      "id": "6d78401b-61fc-43ef-a362-61cbc113d837",
+      "versionId": "2f29b81e-f3a0-4781-bab6-cee9edfbb13e",
+      "trafficPercent": 100,
+      "note": "appeared after push before deploy:safe; exact trigger is not exposed by deployment metadata"
+    }
+  },
+  "githubCi": {
+    "sourceCommit": "c7ae0aeac32597d4ceadaeb2b79b359eca6bf336",
+    "status": "QUEUED at evidence capture; not claimed PASS",
+    "runs": {
+      "Editor Core": 48564158698,
+      "Twitch Integration": 48564159480,
+      "F0 baseline": 48564158836,
+      "Production Worker source smoke": 48564159014,
+      "Canonical Plan": 48564158691,
+      "Canonical Plan Active Point Audit": 48564158783
+    }
+  },
+  "cost": "0 Ft; no paid services or new dependencies",
+  "limitations": [
+    "Full Admin UX/manual login acceptance remains open",
+    "Visual Editor acceptance remains separate and open",
+    "Hosted CI runs were queued, not completed at evidence capture"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210140405-bb2e7480",
+  "task": "49.UX.7-admin-mobile-navigation",
+  "trigger": "manual",
+  "started_at": "2026-12-10T14:04:05.952Z",
+  "finished_at": "2026-12-10T14:12:03.315Z",
+  "wall_seconds": 477,
+  "paused_seconds": 0,
+  "measured_seconds": 477,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Removed the fixed bottom Admin navigation; verified mobile/tablet top-toolbar controls, released exact-source Worker and recorded CI pending.",
+  "evidence": [
+    "docs/evidence/admin-mobile-navigation-2026-12-10.json"
+  ],
+  "checks": "Chromium Home 1/1; shell 2/2; contracts; typecheck; migration gate; canonical plan; exact-SHA live health and asset hashes",
+  "started_revision": "8086dd0a685c7c1b62565f66627b74aec73edd84",
+  "finished_revision": "c7ae0aeac32597d4ceadaeb2b79b359eca6bf336",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
