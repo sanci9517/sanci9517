@@ -8,6 +8,7 @@ import { decryptIntegrationToken } from "../../core/integration-crypto.ts";
 import { auditStatement } from "../../core/audit.ts";
 import { createYoutubeStudioClient } from "../../core/youtube-studio.mjs";
 import { error, ok } from "../../core/response.ts";
+import { youtubeStudioReadAllowed, youtubeStudioWriteAllowed } from "../../core/tenant-admin-boundary.ts";
 
 type StudioEnv = Env & { YOUTUBE_STUDIO_READY?: string; YOUTUBE_STUDIO_WRITE_READY?: string };
 type Epoch = { id:string; accountId:string; scopesJson:string; cipher:string; iv:string; refreshCipher:string; refreshIv:string; expiresAt:string; refreshLock:string|null; status:string };
@@ -46,10 +47,10 @@ function mapFailure(cause:unknown):Response{
 /** Candidate only until both deployment readiness and exact route admission are enabled.
  * Site and actor come from Worker ingress, not a caller-supplied tenant id. */
 export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:string):Promise<Response>{
-  if(env.YOUTUBE_STUDIO_READY!=="enabled")return error("YOUTUBE_STUDIO_DISABLED",503);
+  if(!youtubeStudioReadAllowed(env,siteId))return error("YOUTUBE_STUDIO_DISABLED",503);
   if(!["GET","POST"].includes(request.method))return error("METHOD_NOT_ALLOWED",405);
   const write=request.method==="POST",url=new URL(request.url);
-  if(write&&(env.YOUTUBE_STUDIO_WRITE_READY!=="enabled"))return error("YOUTUBE_STUDIO_DISABLED",503);
+  if(write&&!youtubeStudioWriteAllowed(env,siteId))return error("YOUTUBE_STUDIO_DISABLED",503);
   if(write&&(url.search||url.protocol!=="https:"||request.headers.get("origin")!==url.origin||
     ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
     !/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
@@ -59,7 +60,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",secret=env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY,clientId=env.YOUTUBE_CLIENT_ID,clientSecret=env.YOUTUBE_CLIENT_SECRET;
     if(!secret||!clientId||!clientSecret||!membership&&siteId!==DEFAULT_SITE_ID)return error("YOUTUBE_STUDIO_UNAVAILABLE",503);
     const readEpoch=async():Promise<Epoch>=>{
-      if(env.YOUTUBE_STUDIO_READY!=="enabled"||write&&env.YOUTUBE_STUDIO_WRITE_READY!=="enabled"||
+      if(!youtubeStudioReadAllowed(env,siteId)||write&&!youtubeStudioWriteAllowed(env,siteId)||
         (env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership||env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!==secret||env.YOUTUBE_CLIENT_ID!==clientId||env.YOUTUBE_CLIENT_SECRET!==clientSecret)fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
       const host=actor.host,actual=resolvedRequestSite(request,env),current=requestHostSiteBinding(request,env);
       if(host&&(!current||current.siteId!==siteId||current.hostname!==host.hostname||current.requiresVerifiedDomain!==host.requiresVerifiedDomain)||
@@ -116,7 +117,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     if(!body){
       const kind=params.get("kind");
       const cursor=params.get("cursor")??undefined,id=params.get("id")??"";
-      const data=kind==="channel"?{channel:await api.readChannel(),canEdit:env.YOUTUBE_STUDIO_WRITE_READY==="enabled"&&scopes.includes(WRITE_SCOPE)}:
+      const data=kind==="channel"?{channel:await api.readChannel(),canEdit:youtubeStudioWriteAllowed(env,siteId)&&scopes.includes(WRITE_SCOPE)}:
         kind==="videos"?await api.listVideos(cursor):
         kind==="video"?{video:await api.readOwnedVideo(id)}:
         kind==="playlists"?await api.listPlaylists(cursor):
