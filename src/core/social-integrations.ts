@@ -2,6 +2,7 @@ import type { Env } from "../types/env.ts";
 import { decryptIntegrationToken, encryptIntegrationToken, hashIntegrationOAuthState } from "./integration-crypto.ts";
 
 export type SocialProvider = "youtube" | "tiktok";
+export const YOUTUBE_MANAGEMENT_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 const STATE_TTL_SECONDS = 600;
 const REFRESH_LOCK_SECONDS = 45;
 const REFRESH_WAIT_MS = 150;
@@ -68,7 +69,10 @@ export async function createSocialAuthorizationUrl(request: Request, env: Env, p
   url.searchParams.set("state", state);
   if (provider === "youtube") {
     url.searchParams.set("client_id", env.YOUTUBE_CLIENT_ID!);
-    url.searchParams.set("scope", getSocialProviderScopes(provider, env).join(" "));
+    // An explicitly selected management reconnect requests additional consent; ordinary read-only connections remain unchanged.
+    const scopes = getSocialProviderScopes(provider, env);
+    if (new URL(request.url).searchParams.get("management") === "1") scopes.push(YOUTUBE_MANAGEMENT_SCOPE);
+    url.searchParams.set("scope", scopes.join(" "));
     url.searchParams.set("access_type", "offline");
     url.searchParams.set("include_granted_scopes", "true");
     url.searchParams.set("prompt", "consent");
