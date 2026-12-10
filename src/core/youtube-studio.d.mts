@@ -12,7 +12,7 @@ export type YoutubeStudioClient = {
  bindStream(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
  transitionBroadcast(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
  revealStreamSetup(id:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{server:string;key:string}>;
- readAnalytics(days:number):Promise<{startDate:string;endDate:string;columns:string[];rows:(string|number)[][]}>;
+ readAnalytics(days:number,report?:string):Promise<{startDate:string;endDate:string;columns:string[];rows:(string|number)[][];report:string;labels:Record<string,string>}>;
  listBroadcasts(pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  readOwnedBroadcast(id:string):Promise<YoutubeStudioResource>;
  createBroadcast(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeStudioResource>;
