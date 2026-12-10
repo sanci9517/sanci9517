@@ -40,6 +40,10 @@
   ],
   "vars": {
     "SITE_MEMBERSHIP_ENFORCEMENT": "enabled",
+    "YOUTUBE_STUDIO_READY": "enabled",
+    "YOUTUBE_STUDIO_WRITE_READY": "disabled",
+    "YOUTUBE_TENANT_STUDIO_READY": "disabled",
+    "YOUTUBE_TENANT_STUDIO_WRITE_READY": "disabled",
     "SITE_SCOPED_SETTINGS_ENABLED": "enabled",
     "TWITCH_EVENTSUB_DELIVERY_READY": "enabled",
     "TWITCH_AUTOMOD_REVIEW_ENABLED": "enabled",
