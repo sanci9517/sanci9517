@@ -1,0 +1,118 @@
+import type { Env } from "../../types/env.ts";
+import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
+import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
+import { requestHostSiteBinding, resolvedRequestSite } from "../../core/site-domain.ts";
+import { DEFAULT_SITE_ID } from "../../core/site-context.ts";
+import { getValidSocialProviderAccessToken } from "../../core/social-integrations.ts";
+import { decryptIntegrationToken } from "../../core/integration-crypto.ts";
+import { auditStatement } from "../../core/audit.ts";
+import { createYoutubeStudioClient } from "../../core/youtube-studio.mjs";
+import { error, ok } from "../../core/response.ts";
+
+type StudioEnv = Env & { YOUTUBE_STUDIO_READY?: string; YOUTUBE_STUDIO_WRITE_READY?: string };
+type Epoch = { id:string; accountId:string; scopesJson:string; cipher:string; iv:string; refreshCipher:string; refreshIv:string; expiresAt:string; refreshLock:string|null; status:string };
+const own = (value:object,key:string) => Object.prototype.hasOwnProperty.call(value,key);
+const object = (value:unknown):value is Record<string,unknown> => !!value && typeof value==="object" && !Array.isArray(value);
+const fail=(code:string):never=>{throw new Error(code);};
+const READ_SCOPE="https://www.googleapis.com/auth/youtube.readonly";
+const WRITE_SCOPE="https://www.googleapis.com/auth/youtube.force-ssl";
+
+async function boundedBody(request:Request):Promise<Record<string,unknown>>{
+  if(!request.body || Number(request.headers.get("content-length")||0)>16384) fail("YOUTUBE_STUDIO_INVALID_REQUEST");
+  const reader=request.body!.getReader(),chunks:Uint8Array[]=[];let total=0;
+  try {
+    for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16384){await reader.cancel();fail("YOUTUBE_STUDIO_INVALID_REQUEST");}chunks.push(value);}
+    const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    const result:unknown=JSON.parse(new TextDecoder().decode(bytes));if(!object(result))return fail("YOUTUBE_STUDIO_INVALID_REQUEST");return result;
+  }catch{return fail("YOUTUBE_STUDIO_INVALID_REQUEST");}finally{reader.releaseLock();}
+}
+
+function mapFailure(cause:unknown):Response{
+  const code=cause instanceof Error?cause.message:"";
+  const statuses:Record<string,number>={
+    YOUTUBE_STUDIO_INVALID_REQUEST:400,YOUTUBE_STUDIO_INVALID_PATCH:400,YOUTUBE_STUDIO_INVALID_VIDEO_ID:400,
+    YOUTUBE_STUDIO_INVALID_CURSOR:400,YOUTUBE_STUDIO_CONFIRMATION_REQUIRED:400,YOUTUBE_STUDIO_TRAILER_NOT_VISIBLE:400,
+    YOUTUBE_STUDIO_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:403,
+    YOUTUBE_STUDIO_ACCESS_CHANGED:409,YOUTUBE_STUDIO_CHANNEL_MISMATCH:409,YOUTUBE_STUDIO_STALE_RESOURCE:409,
+    YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
+    YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:401,INTEGRATION_REAUTHORIZATION_REQUIRED:401,INTEGRATION_SCOPES_INSUFFICIENT:401,
+    YOUTUBE_STUDIO_RATE_LIMITED:429,YOUTUBE_STUDIO_PROVIDER_REJECTED:422,YOUTUBE_STUDIO_WRITE_UNCONFIRMED:502,
+    YOUTUBE_STUDIO_READ_UNAVAILABLE:502,YOUTUBE_STUDIO_AUDIT_UNAVAILABLE:503,YOUTUBE_STUDIO_DISABLED:503,INTEGRATION_REFRESH_BUSY:409
+  };
+  return own(statuses,code)?error(code,statuses[code]):error("YOUTUBE_STUDIO_UNAVAILABLE",502);
+}
+
+/** Candidate only until both deployment readiness and exact route admission are enabled.
+ * Site and actor come from Worker ingress, not a caller-supplied tenant id. */
+export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:string):Promise<Response>{
+  if(env.YOUTUBE_STUDIO_READY!=="enabled")return error("YOUTUBE_STUDIO_DISABLED",503);
+  if(!["GET","POST"].includes(request.method))return error("METHOD_NOT_ALLOWED",405);
+  const write=request.method==="POST",url=new URL(request.url);
+  if(write&&(env.YOUTUBE_STUDIO_WRITE_READY!=="enabled"))return error("YOUTUBE_STUDIO_DISABLED",503);
+  if(write&&(url.search||url.protocol!=="https:"||request.headers.get("origin")!==url.origin||
+    ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
+    !/^application\/json(?:;|$)/i.test(request.headers.get("content-type")||"")))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
+  try{
+    const actor=await managedLifecycleActor(request,env,siteId,user.id,true);if(!actor)return error("UNAUTHORIZED",401);
+    const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",secret=env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY,clientId=env.YOUTUBE_CLIENT_ID,clientSecret=env.YOUTUBE_CLIENT_SECRET;
+    if(!secret||!clientId||!clientSecret||!membership&&siteId!==DEFAULT_SITE_ID)return error("YOUTUBE_STUDIO_UNAVAILABLE",503);
+    const readEpoch=async():Promise<Epoch>=>{
+      if(env.YOUTUBE_STUDIO_READY!=="enabled"||write&&env.YOUTUBE_STUDIO_WRITE_READY!=="enabled"||
+        (env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership||env.INTEGRATIONS_TOKEN_ENCRYPTION_KEY!==secret||env.YOUTUBE_CLIENT_ID!==clientId||env.YOUTUBE_CLIENT_SECRET!==clientSecret)fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
+      const host=actor.host,actual=resolvedRequestSite(request,env),current=requestHostSiteBinding(request,env);
+      if(host&&(!current||current.siteId!==siteId||current.hostname!==host.hostname||current.requiresVerifiedDomain!==host.requiresVerifiedDomain)||
+        actual&&actual.siteId!==siteId||!host&&(actual||siteId!==DEFAULT_SITE_ID))fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
+      const grant=membership?managedLifecycleActorFence(siteId,actor,Date.now()):{
+        sql:"EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin' JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)",
+        values:[siteId,actor.sessionHash,user.id,new Date().toISOString()]
+      };
+      const hostSql=host?.requiresVerifiedDomain?" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)":"";
+      const hostValues=host?.requiresVerifiedDomain?[host.hostname,siteId]:[];
+      const row=await env.DB.prepare("SELECT id,account_id AS accountId,scopes_json AS scopesJson,access_token_ciphertext AS cipher,access_token_iv AS iv,refresh_token_ciphertext AS refreshCipher,refresh_token_iv AS refreshIv,access_token_expires_at AS expiresAt,refresh_lock_token AS refreshLock,status FROM social_provider_connections WHERE site_id=? AND provider='youtube' AND ("+grant.sql+")"+hostSql).bind(siteId,...grant.values,...hostValues).first<Epoch>();
+      if(!row)return fail("YOUTUBE_STUDIO_CONNECTION_NOT_FOUND");
+      if(row.status!=="connected")return fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
+      return row;
+    };
+    const scopeList=(row:Epoch):string[]=>{
+      const scopes:unknown=JSON.parse(row.scopesJson);
+      if(!Array.isArray(scopes)||!scopes.every(x=>typeof x==="string")||!scopes.includes(READ_SCOPE)||write&&!scopes.includes(WRITE_SCOPE))return fail(write?"YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED":"YOUTUBE_STUDIO_SCOPE_REQUIRED");
+      return scopes;
+    };
+    let body:Record<string,unknown>|null=null;
+    const params=url.searchParams;
+    if(write){
+      body=await boundedBody(request);
+      if(Object.keys(body).some(k=>!["kind","videoId","patch","confirmed","expectedEtag","expectedChannelId"].includes(k))||
+        body.confirmed!==true||typeof body.expectedEtag!=="string"||!body.expectedEtag||typeof body.expectedChannelId!=="string"||!object(body.patch)||
+        (body.kind!=="video"&&body.kind!=="channel")||body.kind==="video"&&typeof body.videoId!=="string"||body.kind==="channel"&&own(body,"videoId"))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+    }else{
+      const kind=params.get("kind"),allowed=kind==="videos"?["kind","cursor"]:kind==="video"?["kind","id"]:kind==="channel"?["kind"]:[];
+      if(!allowed.length||Array.from(params.keys()).some(k=>!allowed.includes(k)||params.getAll(k).length!==1)||kind==="video"&&!params.get("id"))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+    }
+    const original=await readEpoch();scopeList(original);
+    if(body&&body.expectedChannelId!==original.accountId)return error("YOUTUBE_STUDIO_CHANNEL_MISMATCH",409);
+    const token=await getValidSocialProviderAccessToken(env,"youtube",siteId);
+    const epoch=await readEpoch(),scopes=scopeList(epoch);
+    if(epoch.id!==original.id||epoch.accountId!==original.accountId||epoch.refreshLock!==null||Date.parse(epoch.expiresAt)<=Date.now()||
+       await decryptIntegrationToken(secret,epoch.cipher,epoch.iv)!==token)return error("YOUTUBE_STUDIO_ACCESS_CHANGED",409);
+    const checkAccess=async()=>{
+      const next=await readEpoch();scopeList(next);
+      if(next.id!==epoch.id||next.accountId!==epoch.accountId||next.scopesJson!==epoch.scopesJson||next.cipher!==epoch.cipher||
+        next.iv!==epoch.iv||next.refreshCipher!==epoch.refreshCipher||next.refreshIv!==epoch.refreshIv||next.expiresAt!==epoch.expiresAt||
+        next.refreshLock!==null||Date.parse(next.expiresAt)<=Date.now())fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
+    };
+    const api=createYoutubeStudioClient({accessToken:token,channelId:epoch.accountId,scopes,fetchImpl:fetch,checkAccess,beforeWrite:async intent=>{
+      await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{})})]);}
+      catch{fail("YOUTUBE_STUDIO_AUDIT_UNAVAILABLE");}await checkAccess();
+    }});
+    if(!body){
+      const kind=params.get("kind");
+      const data=kind==="channel"?{channel:await api.readChannel(),canEdit:env.YOUTUBE_STUDIO_WRITE_READY==="enabled"&&scopes.includes(WRITE_SCOPE)}:kind==="videos"?await api.listVideos(params.get("cursor")??undefined):{video:await api.readOwnedVideo(params.get("id")!)};
+      await checkAccess();return ok(data);
+    }
+    const confirmation={confirmed:true,expectedEtag:body.expectedEtag as string};
+    const result=body.kind==="video"?await api.updateVideoMetadata(body.videoId as string,body.patch,confirmation):await api.updateChannelBranding(body.patch,confirmation);
+    await checkAccess();return ok({resource:result});
+  }catch(cause){return mapFailure(cause);}
+}
