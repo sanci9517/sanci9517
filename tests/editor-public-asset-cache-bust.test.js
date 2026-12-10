@@ -36,7 +36,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261209-editor-d06-short-viewport-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261210-editor-dock-rail-compact-v1"/,
     'the deployed HTML must request the refreshed short-viewport Editor controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -46,6 +46,9 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
+  assert.match(css,/--tool-rail-width:\s*60px/,'the refreshed Editor CSS must use the compact desktop rail width');
+  assert.match(css,/--tool-rail-hit-size:\s*48px/,'the compact desktop rail preserves accessible tool hit targets');
+
   const recoveryVersion='20261208-editor-d-function-v3';
   const editorEntryVersion='20261208-editor-d-function-v3';
   const editorScriptVersion='20261208-editor-d-function-v3';

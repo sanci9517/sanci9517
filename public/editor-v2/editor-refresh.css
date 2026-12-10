@@ -7,6 +7,8 @@
   --editor-surface: #111a26;
   --editor-raised: #182637;
   --editor-line: #34465d;
+  --tool-rail-width: 60px;
+  --tool-rail-hit-size: 48px;
 }
 button, input, select, textarea { font-size: 14px; line-height: 1.35; }
 button { min-width: 0; }
@@ -52,16 +54,16 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .node-clipboard-menu[open] { display: grid; gap: 6px; }
 .mobile-backdrop, .mobile-bottom-bar { display: none; }
 .mobile-multiselect-bar[hidden] { display: none !important; }
-.workspace, .workspace.left-open, .workspace.right-open, .workspace.left-open.right-open { min-width: 0; grid-template-columns: 76px minmax(0,1fr) 0; }
+.workspace, .workspace.left-open, .workspace.right-open, .workspace.left-open.right-open { min-width: 0; grid-template-columns: var(--tool-rail-width) minmax(0,1fr) 0; }
 .workspace.left-open { grid-template-columns: minmax(250px,var(--left-dock-width)) minmax(0,1fr) 0; }
-.workspace.right-open { grid-template-columns: 76px minmax(0,1fr) minmax(260px,var(--right-dock-width)); }
+.workspace.right-open { grid-template-columns: var(--tool-rail-width) minmax(0,1fr) minmax(260px,var(--right-dock-width)); }
 .workspace.left-open.right-open { grid-template-columns: minmax(250px,var(--left-dock-width)) minmax(0,1fr) minmax(260px,var(--right-dock-width)); }
 .left-dock { grid-column: 1; grid-row: 1; }
 .canvas-area { grid-column: 2; grid-row: 1; }
-.tool-rail { flex-basis: 76px; width: 76px; gap: 6px; padding: 10px 6px; }
-.rail-btn { width: 64px; height: 64px; min-height: 64px; gap: 5px; border-radius: 10px; }
+.tool-rail { flex-basis: var(--tool-rail-width); width: var(--tool-rail-width); gap: 4px; padding: 8px 5px; }
+.rail-btn { width: var(--tool-rail-hit-size); height: 52px; min-height: var(--tool-rail-hit-size); gap: 3px; padding: 2px 1px; border-radius: 10px; }
 .rail-btn span { font-size: 20px; }
-.rail-btn small { font-size: 11px; line-height: 1.15; }
+.rail-btn small { max-width: 100%; font-size: 9px; line-height: 1.05; overflow-wrap: anywhere; text-align: center; }
 .dock { background: var(--editor-surface); }
 .left-dock:not(.closed) .side-panel { height: 100%; min-height: 0; }
 .left-dock:not(.closed) .dock-content { flex: 1 1 0; height: auto; min-height: 0; }
@@ -362,10 +364,10 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 @media (min-width: 1025px) {
   .workspace.right-open,
   .workspace.left-open.right-open {
-    grid-template-columns: var(--left-track, 76px) minmax(0, 1fr) minmax(0, var(--right-dock-width));
+    grid-template-columns: var(--left-track, var(--tool-rail-width)) minmax(0, 1fr) minmax(0, var(--right-dock-width));
   }
   .workspace.left-open.right-open { --left-track: minmax(0, var(--left-dock-width)); }
-  .workspace.right-open:not(.left-open) { --left-track: 76px; }
+  .workspace.right-open:not(.left-open) { --left-track: var(--tool-rail-width); }
 }
 .right-dock {
   min-width: 0;
@@ -826,7 +828,7 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
   .workspace.left-open,
   .workspace.right-open,
   .workspace.left-open.right-open {
-    --left-track:76px;
+    --left-track:var(--tool-rail-width);
     --right-track:0px;
     grid-template-columns:var(--left-track) minmax(0,1fr) var(--right-track);
     grid-template-areas:"left canvas right";

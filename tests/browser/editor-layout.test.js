@@ -168,6 +168,23 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
     await page.locator('#pageSelect').evaluate(el=>{el.innerHTML='<option>Rendkívül hosszú magyar oldalcím és állapotjelzés</option>'});
     await page.locator('#saveStatus').evaluate(el=>{el.textContent='A mentés folyamatban, kérjük várj a visszajelzésre'});
     await audit(page,`${width}px/${zoom*100}% closed`);
+    if(effective>=1025){
+      const rail=await page.locator('.tool-rail').evaluate(el=>({
+        width:el.getBoundingClientRect().width,
+        buttons:[...el.querySelectorAll('.rail-btn')].map(button=>{
+          const rect=button.getBoundingClientRect(),label=button.querySelector('small');
+          return {width:rect.width,height:rect.height,title:button.title,label:label?.textContent.trim(),
+            labelWidth:label?.getBoundingClientRect().width,labelScrollWidth:label?.scrollWidth};
+        })
+      }));
+      assert.equal(rail.width,60,width+'px desktop tool rail matches the compact 60px design token: '+JSON.stringify(rail));
+      assert.equal(rail.buttons.length,5,width+'px desktop keeps all five editor tools');
+      for(const button of rail.buttons){
+        assert.ok(button.width>=44&&button.height>=44,width+'px tool target remains at least 44px: '+JSON.stringify(button));
+        assert.ok(button.label,width+'px tab keeps its visible accessible label: '+JSON.stringify(button));
+        assert.ok(button.labelScrollWidth<=button.labelWidth+1,width+'px tool label fits inside its compact target: '+JSON.stringify(button));
+      }
+    }
     if(zoom===1&&[1920,390,320].includes(width)){
       await page.locator('#canvasAlignmentMenu').click();
       await page.waitForFunction(()=>document.querySelector('.canvas-alignment-menu')?.open&&document.querySelector('.canvas-alignment-popover')?.style.position==='fixed');

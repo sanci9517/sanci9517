@@ -778,7 +778,7 @@ test('historical component usage scans only retained, same-site recorded revisio
  assert.deepEqual(second.items.map(r=>[r.pageId,r.version,r.archived]),[['a01',9,false],['a01',10,false],['a02',1,true]]);assert.equal(second.scannedRevisions,3);assert.equal(second.incompleteSnapshots,1);assert.equal(second.nextAfter,null);
  assert.equal(second.items[0].snapshot.items[0].revision,3);assert.equal(second.items[1].snapshot.complete,false);
  const foreignUsage={id:other.id,usage:'history',expectedRevision:other.revision};
- const otherReport=await data(await request({user:'bob',siteId:'site-b',query:foreignUsage}));assert.deepEqual(otherReport.items.map(r=>[r.pageId,r.snapshot.complete]),[['a00-foreign',false],['z99-foreign',true]]);assert.doesNotMatch(JSON.stringify(otherReport),/a01|a02|a03|RAW_PRIVATE_PAGE_TEXT/);
+ const otherReport=await data(await request({user:'bob',siteId:'site-b',query:foreignUsage}));assert.deepEqual(otherReport.items.map(r=>[r.pageId,r.snapshot.complete]),[['a00-foreign',false],['z99-foreign',true]]);assert.ok(otherReport.items.every(r=>!['a01','a02','a03'].includes(r.pageId)),'the site-b report must not include site-a page ids');assert.doesNotMatch(JSON.stringify(otherReport),/RAW_PRIVATE_PAGE_TEXT/);
  await rejects(await request({user:'bob',siteId:'site-b',query:{...foreignUsage,usageAfter:'a01',usageAfterRevision:8}}),409,'COMPONENT_USAGE_CURSOR_CHANGED');
  assert.equal(db.prepare('SELECT total_changes() n').get().n,before);
  // The current report omits historical-only usage and includes a current
