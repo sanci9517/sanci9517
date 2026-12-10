@@ -103,6 +103,9 @@
       });
     });
   }
+  function actionDelete(parent,label,confirmText,fn){
+    const b=button(label,()=>{if(!canEdit||busy||!window.confirm(confirmText))return;run(fn)},"danger");b.disabled=!canEdit;parent.append(b);
+  }
   function renderChannel(){
     const p=panel("Csatorna alapadatai");
     p.append(el("p","A csatornanevet, profillogót és @azonosítót a hivatalos YouTube Studio felületén lehet módosítani.","muted"));
@@ -129,7 +132,15 @@
   async function renderPlaylistItems(id,cursor){
     const data=await api({kind:"playlist-items",id,...(cursor?{cursor}:{})});
     const p=panel("Lista videói");
-    for(const item of data.items)row(p,item.snippet?.title||item.contentDetails?.videoId||item.id,"Sorrend: "+(item.snippet?.position??"–"));
+    for(const item of data.items){
+      const entry=el("section");p.append(entry);row(entry,item.snippet?.title||item.contentDetails?.videoId||item.id,"Sorrend: "+(Number.isInteger(item.snippet?.position)?item.snippet.position+1:"–"));
+      if(item.etag&&Number.isInteger(item.snippet?.position)){
+        const f=el("form"),label=el("label","Új hely (1-től)"),input=el("input"),save=el("button","Áthelyezés","primary");
+        input.type="number";input.min="1";input.max="5001";input.required=true;input.value=String(item.snippet.position+1);input.disabled=!canEdit;save.type="submit";save.disabled=!canEdit;label.append(input);f.append(label,save);entry.append(f);
+        f.addEventListener("submit",event=>{event.preventDefault();if(!canEdit||busy||!window.confirm("Áthelyezed ezt a videót a listán belül?"))return;run(async()=>{await mutation("playlist-item-move",item,{position:Number(input.value)-1},{playlistId:id,itemId:item.id});await editPlaylist(id);message("Sorrend frissítve.")})});
+        actionDelete(entry,"Eltávolítás a listából","Eltávolítod a videót ebből a listából? A YouTube-videó megmarad.",async()=>{await mutation("playlist-item-remove",item,null,{playlistId:id,itemId:item.id});await editPlaylist(id);message("A listaelem eltávolítva.")});
+      }
+    }
     if(data.nextPageToken)p.append(button("További videók",()=>run(()=>renderPlaylistItems(id,data.nextPageToken))));
   }
   async function editPlaylist(id){
@@ -150,10 +161,27 @@
     if(data.nextPageToken)p.append(button("Következő oldal",()=>run(async()=>{workspace.replaceChildren();await renderPlaylists(data.nextPageToken)})));
     const create=panel("Új lejátszási lista");form(create,"Új lista",playlistFields,{privacyStatus:"private"},patch=>mutation("playlist-create",null,patch),{create:true});
   }
+  const sectionTypes=[["recentUploads","Legújabb videók"],["popularUploads","Népszerű videók"],["singlePlaylist","Egy lejátszási lista"],["multiplePlaylists","Több lejátszási lista"]];
+  function sectionForm(parent,section){
+    const f=el("form"),typeLabel=el("label","Szekció típusa"),type=el("select"),titleLabel=el("label","Cím (több lista esetén)"),title=el("input"),positionLabel=el("label","Hely (1-től)"),position=el("input"),listLabel=el("label","Saját nyilvános listák azonosítói, soronként egy"),lists=el("textarea"),save=el("button",section?"Szekció mentése":"Szekció létrehozása","primary");
+    for(const [key,name] of sectionTypes){const op=el("option",name);op.value=key;type.append(op)}
+    type.value=section?.snippet?.type||"recentUploads";title.value=section?.snippet?.title||"";title.maxLength=100;position.type="number";position.min="1";position.max="13";position.required=true;position.value=String((section?.snippet?.position??0)+1);lists.value=(section?.contentDetails?.playlists||[]).join("\n");
+    type.disabled=!canEdit||!!section;position.disabled=!canEdit;save.disabled=!canEdit;save.type="submit";
+    const visibility=()=>{const multi=type.value==="multiplePlaylists",uses=multi||type.value==="singlePlaylist";titleLabel.hidden=!multi;listLabel.hidden=!uses;title.required=multi;lists.required=uses;title.disabled=!canEdit||!multi;lists.disabled=!canEdit||!uses;};type.addEventListener("change",visibility);
+    typeLabel.append(type);titleLabel.append(title);positionLabel.append(position);listLabel.append(lists);f.append(typeLabel,titleLabel,positionLabel,listLabel,save);parent.append(f);visibility();
+    f.addEventListener("submit",event=>{event.preventDefault();if(!canEdit||busy||!window.confirm("Mented a csatorna kezdőlapjának ezt a szekcióját?"))return;const patch={position:Number(position.value)-1,...(!section?{type:type.value}:{}),...(type.value==="multiplePlaylists"?{title:title.value.trim()}:{}),...(["singlePlaylist","multiplePlaylists"].includes(type.value)?{playlists:lists.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)}:{})};run(async()=>{await mutation(section?"section-update":"section-create",section,patch,section?{sectionId:section.id}:{});await openTab("sections");message("Szekció mentve.")})});
+  }
   async function renderSections(){
     const data=await api({kind:"channel-sections"});const p=panel("Csatornaoldal szekciói");
-    p.append(el("p","A szekciók lekérhetők, szerkesztésük még nincs aktiválva. A borítókép a Csatorna fülön tölthető fel; a profilkép és csatornanév kezeléséhez használd a fenti YouTube Studio hivatkozást.","muted"));
-    for(const s of data.items)row(p,s.snippet?.title||s.snippet?.type||"Szekció","Sorrend: "+(s.snippet?.position??"–"));
+    p.append(el("p","A csatorna kezdőlapjának sorrendje és videólistái. A profilkép, @azonosító és csatornanév a hivatalos YouTube Studio felületén kezelhető.","muted"));
+    for(const s of [...data.items].sort((a,b)=>(a.snippet?.position??0)-(b.snippet?.position??0))){
+      const entry=el("section");p.append(entry);row(entry,s.snippet?.title||sectionTypes.find(x=>x[0]===s.snippet?.type)?.[1]||s.snippet?.type||"Szekció","Sorrend: "+(Number.isInteger(s.snippet?.position)?s.snippet.position+1:"–"));
+      if(!s.etag)continue;
+      if(sectionTypes.some(x=>x[0]===s.snippet?.type))sectionForm(entry,s);
+      else entry.append(el("p","Ez a szekciótípus a saját szerkesztőben nem módosítható.","muted"));
+      actionDelete(entry,"Szekció eltávolítása","Eltávolítod ezt a kezdőlapi szekciót? A videók és lejátszási listák megmaradnak.",async()=>{await mutation("section-delete",s,null,{sectionId:s.id});await openTab("sections");message("Szekció eltávolítva.")});
+    }
+    sectionForm(panel("Új kezdőlapi szekció"),null);
   }
   async function openTab(name){
     if(!channel)await readChannel();tab=name;
