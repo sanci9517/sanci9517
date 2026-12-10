@@ -8,7 +8,7 @@ import { decryptIntegrationToken } from "../../core/integration-crypto.ts";
 import { auditStatement } from "../../core/audit.ts";
 import { createYoutubeStudioClient } from "../../core/youtube-studio.mjs";
 import { error, ok } from "../../core/response.ts";
-import { youtubeStudioReadAllowed, youtubeStudioWriteAllowed } from "../../core/tenant-admin-boundary.ts";
+import { youtubeStudioReadAllowed, youtubeStudioWriteAllowed, youtubeStudioQueryAllowed } from "../../core/tenant-admin-boundary.ts";
 
 type StudioEnv = Env & { YOUTUBE_STUDIO_READY?: string; YOUTUBE_STUDIO_WRITE_READY?: string };
 type Epoch = { id:string; accountId:string; scopesJson:string; cipher:string; iv:string; refreshCipher:string; refreshIv:string; expiresAt:string; refreshLock:string|null; status:string };
@@ -130,8 +130,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         fields.includes("sectionId")&&typeof body.sectionId!=="string"||
         fields.includes("itemId")&&typeof body.itemId!=="string"||fields.includes("threadId")&&typeof body.threadId!=="string")return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }else{
-      const kind=params.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:kind==="playlist-images"||kind==="captions"?["kind","id"]:kind==="caption-download"?["kind","id","videoId","format"]:[];
-      if(!allowed.length||Array.from(params.keys()).some(k=>!allowed.includes(k)||params.getAll(k).length!==1)||allowed.includes("id")&&!params.get("id"))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+      if(!youtubeStudioQueryAllowed(params))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }
     const original=await readEpoch();scopeList(original);
     if((body&&body.expectedChannelId!==original.accountId)||(media&&media.expectedChannelId!==original.accountId))return error("YOUTUBE_STUDIO_CHANNEL_MISMATCH",409);
