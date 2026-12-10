@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "task": "49.UX.5/6/8/9 — Admin task-specific workspaces and user-scoped experience profiles",
+  "status": "PARTIAL / OPEN / NOT_CERTIFIED",
+  "design_review": {
+    "canonical_source": "docs/creator-master/part-02-of-12.md §49.UX.2/5/8/9",
+    "reference_patterns_reviewed": [
+      "Shopify saved views and task lists",
+      "Wix, WordPress and Webflow task-oriented administration",
+      "Twitch and YouTube Studio platform workspaces",
+      "StreamElements, Nightbot, Buffer and Metricool domain-specific workflows",
+      "Nielsen Norman Group complex-application usability heuristics"
+    ],
+    "implementation_note": "Existing route-specific tabs, grids and workspaces were inspected and retained; no third-party source code or dependency was copied/adopted."
+  },
+  "scope": {
+    "included": [
+      "Authenticated Admin subpages expose a Kezdő/Haladó/Pro selector in the shared top shell.",
+      "The selector loads /api/auth/session before /api/admin/ui-preferences, uses no-store, and verifies ownerUserId before applying a profile.",
+      "Revisioned same-origin PUT preserves focusModules; stale conflict adopts the latest same-owner preference without retry; account/tenant change fails closed.",
+      "Profiles alter shared workspace width, interface text size and line-height only; routes, navigation, capabilities, permissions and security states remain available.",
+      "Subtle Admin shell entry animation and task-card hover transitions are reduced-motion-aware; hover transform is limited to fine pointer devices.",
+      "Existing task-specific Home tiles, Media tabs, Integrations provider view, Twitch/YouTube workspaces, Chatbot workspaces and schedule layouts remain the route owners.",
+      "Chatbot Studio legacy nested cards and flow graph are normalized to the shared graphite/red Admin tokens while keeping semantic warning/success states."
+    ],
+    "excluded": [
+      "Visual Editor route, public/editor-v2 files, Editor styles, Editor API and Editor behavior",
+      "Public website and public-site API",
+      "Preference API, D1 schema/data, tenant permissions, provider capabilities and domain behavior",
+      "Full route-by-route onboarding/help copy and all viewport/two-tenant manual acceptance"
+    ]
+  },
+  "checks": {
+    "npm_run_test_admin_shell": "PASS — 4/4 Admin shell contract assertions; 5/5 Chromium tests; real computed dark/light Chatbot palette, 320/390/768/1366/1920 px overflow, 44 px profile control, reduced-motion, owner/revision/conflict/account-change and Visual Editor exclusion.",
+    "npm_run_test_admin_home": "PASS — 2/2 home and preference-migration contract files; 1/1 site-scoped preference route test.",
+    "npm_run_typecheck": "PASS — tsc --noEmit.",
+    "canonical_plan": "PASS — 13 parts, current cursor 77.44 / WEB-011 → 77.44.7.D, 396 IDs; functional acceptance NOT CERTIFIED",
+    "active_plan_and_traceability": "PASS — active point unchanged; source crosswalk regenerated and checked; acceptance NOT CERTIFIED",
+    "migration_safety_gate": "PASS — npm run test:web013:migration-gate completed earlier in this same implementation batch; no migration/schema/data operation is part of the release.",
+    "production_d1_preflight": {
+      "interface": "Cloudflare D1 Studio read-only queries",
+      "database": "sanci9517-db",
+      "scope": "Existing admin_ui_preferences and d1_migrations schema, UI preference row count, and latest migration entries.",
+      "steps": [
+        {
+          "query": "sqlite_schema SELECT for admin_ui_preferences and d1_migrations",
+          "rows_read": 534,
+          "rows_written": 0
+        },
+        {
+          "query": "SELECT COUNT(*) FROM admin_ui_preferences",
+          "rows_read": 0,
+          "rows_written": 0,
+          "preference_rows": 0
+        },
+        {
+          "query": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 3",
+          "rows_read": 3,
+          "rows_written": 0,
+          "latest": "0075_admin_ui_preferences.sql"
+        }
+      ],
+      "total_rows_read": 537,
+      "rows_written": 0,
+      "changed_db": false,
+      "migration": "none"
+    },
+    "wrangler_deploy_dry_run": "PASS — Wrangler 4.130.0; 533 public files; 3094.67 KiB / 662.92 KiB gzip; XDG_CONFIG_HOME=/tmp/sanci-wrangler-xdg; exit 0; no deployment.",
+    "diff_check": "PASS",
+    "visual_editor_scope_check": "PASS — no public/editor-v2 source file changed; shared shell early-exits for /admin/editor",
+    "admin_palette_browser_assertions": "PASS — dark: panel #1c1f26, flow surface #17191f, red trigger #ff7b83; light: panel #ffffff, flow surface #fafafd, red trigger #a51e2b; 5 target viewport widths without horizontal overflow.",
+    "web013_live_activation_contract_after_test_fix": "PASS — direct Node test: 2/2; four current YouTube readiness vars are included, latest applied manual migration 0075 is asserted, and 0073 editor history remains hash-pinned.",
+    "twitch_tenant_management_browser_fixture_after_shell_change": "PASS — two targeted real mobile Chromium tests passed after fixtures supplied same-origin authenticated session and owner-scoped UI preference responses for the newly loaded shared shell.",
+    "web013_full_suite": "INCOMPLETE — npm run test:web013 was started but interrupted after it remained active for more than five minutes; targeted live-activation contract test passed 2/2."
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "runtime_commit": "2b6cd3aa3d1a3d76c7db8b5f2a539c53bb19280f",
+    "runtime_parent": "598dd098961a482ed3e68c101e6403e1c3fb9c76",
+    "deployment_id": "0d7958c1-5732-4da9-ae58-d4f569456729",
+    "worker_version": "5726a036-a1a9-44a8-87ff-d3ba7c1c0575",
+    "worker_traffic": "100%",
+    "health_and_asset_hashes": "PASS — exact runtime SHA health HTTP 200; admin-shell.js, admin-shell.css and admin-design-system.css live SHA-256 values match the source commit.",
+    "hosted_ci": {
+      "editor_core": "FAIL — typecheck, editor core tests and Admin navigation/mobile tests passed; Forms schema/route regression failed. CI output identifies existing Twitch broadcast/schedule assertions (400 vs expected 403; TWITCH_SCHEDULE_STARTED).",
+      "f0_baseline": "FAIL on runtime SHA — stale WEB-013 exact-config assertion omitted four already-present YouTube vars and expected migration 0073 instead of current 0075. The focused local contract test now passes after correcting the expectation; no CI rerun was started.",
+      "twitch_integration": "FAIL on runtime SHA — most steps passed; two focused mobile fixtures rejected the shared-shell /api/auth/session request. The fixtures were updated test-only and the two corresponding local Chromium tests pass 2/2; no CI rerun was started.",
+      "production_source_smoke": "IN_PROGRESS at last check; Cloudflare deployment and direct health/asset checks already verified."
+    },
+    "test_only_followup": "Test-only changes are documented and ready for a normal fast-forward [skip ci] push; no runtime source changed and no Worker redeploy is required.",
+    "manual_owner_acceptance": "OPEN"
+  },
+  "cost": "0 Ft new paid services or dependencies; no D1 writes, migrations or R2 operations"
+}
