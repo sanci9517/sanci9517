@@ -105,7 +105,13 @@
       "changed_public_assets_checked": 15
     },
     "deployment_performed": true,
-    "post_release_docs_push": "PENDING; use [skip ci] after documentation validation to avoid another Worker deployment"
+    "post_release_docs_push": {
+      "commit": "9f026518943371cc959574a9897955939936f20a",
+      "skip_ci": true,
+      "github_workflows_started": false,
+      "redundant_worker_deploy": false,
+      "verified_at_utc": "2026-12-10T12:42:03Z"
+    }
   },
   "ux_acceptance": {
     "status": "OPEN_NOT_CERTIFIED",
