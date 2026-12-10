@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hu">
+<html lang="hu" class="admin-home-ready">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -574,6 +574,7 @@
     }
 
   </style>
+  <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-1">
 </head>
 <body>
   <div class="app-shell">
@@ -623,11 +624,9 @@
     <div class="mobile-backdrop" id="mobileBackdrop" aria-hidden="true"></div>
     <div class="main-shell">
       <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Navigáció megnyitása" aria-expanded="false">☰</button>
-        <div class="breadcrumbs"><small>Sanci9517 / Creator Center</small><strong>Kezdőlap</strong></div>
+                <div class="breadcrumbs"><small>Sanci9517 / Creator Center</small><strong>Kezdőlap</strong></div>
         <label class="search-wrap" id="searchWrap"><span aria-hidden="true">⌕</span><input class="menu-search" id="menuSearch" type="search" placeholder="Funkció keresése…" aria-label="Funkció keresése"></label>
         <div class="top-actions">
-          <button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés">⌕</button>
           <button class="icon-action" id="refresh" type="button" aria-label="Adatok frissítése" title="Adatok frissítése">↻</button>
           <button class="theme-toggle" id="themeToggle" type="button" aria-label="Világos téma bekapcsolása" title="Téma váltása"><span aria-hidden="true" id="themeIcon">☼</span><span class="theme-toggle-label" id="themeLabel">Világos mód</span></button>
           <a class="icon-action" href="/" target="_blank" rel="noopener noreferrer" aria-label="Publikus webhely megnyitása" title="Publikus webhely megnyitása">↗</a>
@@ -637,19 +636,14 @@
         <section class="hero-panel" aria-labelledby="pageTitle">
           <div class="hero-copy">
             <div class="eyebrow"><span class="live-indicator"></span> CREATOR CONTROL CENTER <span class="hero-date">SANCI9517 · VEZÉRLŐPULT</span></div>
-            <h1 id="pageTitle">Szia, <span id="welcomeName">alkotó</span>.<br><span class="hero-gradient">Építs valami emlékezeteset.</span></h1>
-            <p class="intro">A webhelyed, a tartalmaid és a streammunkafolyamataid egy központból. Itt látod, mi működik most, és innen indíthatod a következő feladatot.</p>
+            <h1 id="pageTitle">Szia, <span id="welcomeName">alkotó</span>.<br><span class="hero-gradient">Folytasd a munkát.</span></h1>
+            <p class="intro">A mai webhely- és adásrendadatok itt jelennek meg. Innen egy lépéssel eléred a következő feladatot.</p>
             <div class="welcome-actions">
               <a class="btn btn-primary" href="/admin/editor"><span aria-hidden="true">✳</span> Megnyitom az Editort <span aria-hidden="true">↗</span></a>
               <a class="btn hero-secondary" href="/" target="_blank" rel="noopener noreferrer">Publikus oldal megtekintése</a>
             </div>
           </div>
-          <div class="hero-art" aria-hidden="true">
-            <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
-            <div class="hero-core"><span class="hero-core-mark">S</span><span class="hero-core-caption">CREATOR<br>MODE</span></div>
-            <div class="hero-float float-top"><span class="float-icon">✦</span><span><strong>Alkotói központ</strong><small>Minden egy helyen</small></span></div>
-            <div class="hero-float float-bottom"><span class="float-pulse"></span><span><strong>Rendszerállapot</strong><small id="heroSystemState">Adatok ellenőrzése…</small></span></div>
-          </div>
+          <aside class="hero-art" aria-label="Munkaterület állapota"><div class="hero-status-panel" role="status"><span class="hero-status-icon" aria-hidden="true">◎</span><span><strong>Rendszerállapot</strong><small id="heroSystemState">Adatok ellenőrzése…</small></span></div></aside>
         </section>
 
         <div class="section-heading section-heading-tight">
@@ -717,9 +711,9 @@
               <span class="workspace-card-icon">✳</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
               <strong>Visual Editor v2</strong><p>Oldalak, rétegek, vászon és tartalmi struktúra egy szerkesztőben.</p><span class="workspace-card-link">Szerkesztő megnyitása <b>↗</b></span>
             </a>
-            <a class="workspace-card" href="/admin/editor">
+            <a class="workspace-card" href="/admin/schedule">
               <span class="workspace-card-icon">◷</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
-              <strong>Adásrend és oldalak</strong><p>Az adásrend és az oldalstruktúra a canonical Editor felületén kezelhető.</p><span class="workspace-card-link">Munkaterület megnyitása <b>↗</b></span>
+              <strong>Adásrend</strong><p>Időpontok és események kezelése a saját naptáradban.</p><span class="workspace-card-link">Adásrend megnyitása <b>↗</b></span>
             </a>
             <a class="workspace-card" href="/" target="_blank" rel="noopener noreferrer">
               <span class="workspace-card-icon">↗</span><span class="workspace-card-state state-ready">ELÉRHETŐ</span>
@@ -743,14 +737,14 @@
           </article>
           <article class="panel quick-panel" aria-label="Gyors műveletek">
             <div class="panel-header"><div><span class="panel-kicker">GYORS ELÉRÉS</span><h2>Gyors műveletek</h2><p>Ugorj egyből a fontos feladatokhoz.</p></div></div>
-            <a class="quick-link" href="/admin/editor"><span class="quick-link-icon">✎</span><span><strong>Oldal szerkesztése</strong><small>Editor v2 · Oldalak és tartalom</small></span><b>↗</b></a>
-            <a class="quick-link" href="/admin/editor"><span class="quick-link-icon">◷</span><span><strong>Adásrend frissítése</strong><small>Editor v2 · Schedule</small></span><b>↗</b></a>
+            <a class="quick-link" href="/admin/editor"><span class="quick-link-icon">✎</span><span><strong>Oldal szerkesztése</strong><small>Visual Editor · Oldalak és tartalom</small></span><b>↗</b></a>
+            <a class="quick-link" href="/admin/schedule"><span class="quick-link-icon">◷</span><span><strong>Adásrend frissítése</strong><small>Adásrend · Saját naptár</small></span><b>↗</b></a>
             <a class="quick-link" href="/" target="_blank" rel="noopener noreferrer"><span class="quick-link-icon">◎</span><span><strong>Publikus oldal ellenőrzése</strong><small>Látogatói nézet új lapon</small></span><b>↗</b></a>
             <div class="system-note"><span class="system-note-dot"></span><span><strong>Átlátható készültség</strong><small>A tervezett modulokat nem tüntetjük fel kész funkcióként.</small></span></div>
           </article>
         </section>
 
-        <section class="platform-capabilities" id="platformCapabilities" aria-labelledby="capabilityTitle"><div class="capability-hero"><div class="eyebrow">A teljes termék</div><h2 id="capabilityTitle">Egy alkotói platform. Minden munkafolyamat.</h2><p>A Sanci9517 célja egyetlen összefüggő rendszerben kezelni a weboldalt, a streamet, a tartalmat, a közösséget és az alkotói üzletet. Ez a funkciótérkép a MASTER termékirányát teszi áttekinthetővé, a valós készültségi állapotok elkülönítésével.</p><div class="capability-legend" aria-label="Készültségi jelmagyarázat"><span class="capability-state current"><i></i> Jelenlegi belépési pont</span><span class="capability-state foundation"><i></i> 1.0 alap / részben elérhető</span><span class="capability-state planned"><i></i> Tervezett fázis</span><span class="capability-state later"><i></i> Későbbi Creator OS</span></div></div><div class="capability-group-heading"><div><span class="eyebrow">TELJES KÉPESSÉGTÉRKÉP</span><h3>Creator Platform · 24 munkaterület</h3></div><span>Web · Stream · Közösség · Üzlet · Platform</span></div><div class="capability-grid"><article class="capability-card" data-capability-search="Weboldal és CMS Oldalak, slugok, navigáció, metaadatok, SEO, Open Graph, sitemap és reszponzív publikus oldalak. Weboldal CMS oldalak navigáció SEO Open Graph sitemap"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▧</span><span class="capability-state current"><i></i>Aktív belépési pont</span></div><h3>Weboldal és CMS</h3><ul><li>Oldalak</li><li>slugok</li><li>navigáció</li><li>metaadatok</li><li>SEO</li><li>Open Graph</li><li>sitemap és reszponzív publikus oldalak</li></ul><a class="capability-cta" href="/admin/editor">Munkaterület megnyitása <span aria-hidden="true">↗</span></a></article>
+        <section class="platform-capabilities" id="platformCapabilities" aria-label="Teljes platform funkciótérkép"><details class="capability-directory" id="capabilityDirectory"><summary aria-controls="capabilityDirectoryBody"><span class="capability-summary-copy"><strong>Teljes képességtérkép</strong><small>A 24 terület és a valós készültségi állapotok</small></span><span class="capability-summary-count">24 munkaterület</span></summary><div class="capability-directory-body" id="capabilityDirectoryBody"><div class="capability-hero"><div class="eyebrow">A teljes termék</div><h2 id="capabilityTitle">Egy alkotói platform. Minden munkafolyamat.</h2><p>A Sanci9517 célja egyetlen összefüggő rendszerben kezelni a weboldalt, a streamet, a tartalmat, a közösséget és az alkotói üzletet. Ez a funkciótérkép a MASTER termékirányát teszi áttekinthetővé, a valós készültségi állapotok elkülönítésével.</p><div class="capability-legend" aria-label="Készültségi jelmagyarázat"><span class="capability-state current"><i></i> Jelenlegi belépési pont</span><span class="capability-state foundation"><i></i> 1.0 alap / részben elérhető</span><span class="capability-state planned"><i></i> Tervezett fázis</span><span class="capability-state later"><i></i> Későbbi Creator OS</span></div></div><div class="capability-group-heading"><div><span class="eyebrow">TELJES KÉPESSÉGTÉRKÉP</span><h3>Creator Platform · 24 munkaterület</h3></div><span>Web · Stream · Közösség · Üzlet · Platform</span></div><p id="capabilityEmpty" class="capability-empty" role="status" aria-live="polite" hidden></p><div class="capability-grid"><article class="capability-card" data-capability-search="Weboldal és CMS Oldalak, slugok, navigáció, metaadatok, SEO, Open Graph, sitemap és reszponzív publikus oldalak. Weboldal CMS oldalak navigáció SEO Open Graph sitemap"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▧</span><span class="capability-state current"><i></i>Aktív belépési pont</span></div><h3>Weboldal és CMS</h3><ul><li>Oldalak</li><li>slugok</li><li>navigáció</li><li>metaadatok</li><li>SEO</li><li>Open Graph</li><li>sitemap és reszponzív publikus oldalak</li></ul><a class="capability-cta" href="/admin/editor">Munkaterület megnyitása <span aria-hidden="true">↗</span></a></article>
 <article class="capability-card" data-capability-search="Visual Editor v2 Vászon, rétegek, Inspector, komponensek, responsive nézet, undo/redo, draft, preview, publish és rollback. Visual Editor vászon rétegek Inspector responsive draft publish rollback"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">✳</span><span class="capability-state foundation"><i></i>1.0 alap</span></div><h3>Visual Editor v2</h3><ul><li>Vászon</li><li>rétegek</li><li>Inspector</li><li>komponensek</li><li>responsive nézet</li><li>undo/redo</li><li>draft</li><li>preview</li><li>publish és rollback</li></ul><a class="capability-cta" href="/admin/editor">Munkaterület megnyitása <span aria-hidden="true">↗</span></a></article>
 <article class="capability-card" data-capability-search="Design Studio Design tokenek, színek, tipográfia, theme editor, sablonok, szekciókönyvtár és újrafelhasználható komponensek. Design Studio theme sablon komponens"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">◈</span><span class="capability-state foundation"><i></i>Közös stílusok elérhetők</span></div><h3>Design Studio</h3><ul><li>Design tokenek</li><li>színek</li><li>tipográfia</li><li>theme editor</li><li>sablonok</li><li>szekciókönyvtár és újrafelhasználható komponensek</li></ul><a class="capability-cta" href="/admin/design">Közös webhelystílusok</a></article>
 <article class="capability-card" data-capability-search="Média- és erőforráskönyvtár R2 fájltárolás, D1 metaadat, képek, videók, mappák, keresés, szűrés, előnézet és Editor médiaválasztó. media resource R2 asset fájlok"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▤</span><span class="capability-state foundation"><i></i>1.0 alap + bővítés</span></div><h3>Média- és erőforráskönyvtár</h3><ul><li>R2 fájltárolás</li><li>D1 metaadat</li><li>képek</li><li>videók</li><li>mappák</li><li>keresés</li><li>szűrés</li><li>előnézet és Editor médiaválasztó</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
@@ -777,13 +771,14 @@
 <article class="capability-card" data-capability-search="release publishing draft preview publish revision history rollback import export public isolation"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">⇄</span><span class="capability-state foundation"><i></i> 1.0 alap + bővítés</span></div><h3>Publikálás és verziókezelés</h3><ul><li>Draft, preview és explicit publish</li><li>Publikus és szerkesztési állapotok elkülönítése</li><li>Revízióelőzmény, összehasonlítás és rollback</li><li>Backup és helyreállítási folyamatok</li><li>Import/export szerződések és validáció</li><li>Publikálási hibák, újrapróbálás és auditnyom</li></ul><a class="capability-cta" href="/admin/editor">Editor munkafolyamat <span aria-hidden="true">↗</span></a></article>
 <article class="capability-card" data-capability-search="content models reusable blocks components templates collections editor data schemas developer extension"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▦</span><span class="capability-state planned"><i></i> Fázisonként</span></div><h3>Tartalommodellek és bővíthető blokkok</h3><ul><li>Újrafelhasználható szekciók és komponensek</li><li>Tartalmi gyűjtemények és mezősémák</li><li>Widgetek, embedek és engedélyezett adatforrások</li><li>Komponenskonfiguráció és verziókompatibilitás</li><li>Biztonságos bővítési határok és validáció</li><li>Újrahasznosítás a publikus webhely és Editor között</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
 </div>
-<p class="capability-disclaimer">A „Tervezett” és „Későbbi” elemek nem aktív funkciók. A képességek csak a hozzájuk tartozó fejlesztési, tesztelési, biztonsági és elfogadási kapuk után aktiválhatók. A MASTER részletes specifikációi maradnak a teljes scope forrásai.</p></section>
+<p class="capability-disclaimer">A „Tervezett” és „Későbbi” elemek nem aktív funkciók. A képességek csak a hozzájuk tartozó fejlesztési, tesztelési, biztonsági és elfogadási kapuk után aktiválhatók. A MASTER részletes specifikációi maradnak a teljes scope forrásai.</p></div></details></section>
 
         <footer class="footer-note"><span>Sanci9517 Creator Control Center</span><span>Adatfrissítés: <span id="footerUpdated">—</span></span></footer>
       <section class="panel" aria-labelledby="linkReportTitle" style="margin-top:24px"><div class="panel-header"><div><h2 id="linkReportTitle">Webhely · SEO és linkellenőrzés</h2><p>A publikált navigáció és oldaltartalom belső hivatkozásainak ellenőrzése. Az átirányított régi címek külön jelennek meg.</p></div><button class="btn" type="button" id="refreshLinkReport">Linkek ellenőrzése</button></div><p id="linkReportStatus" role="status" aria-live="polite">Az ellenőrzés indításához nyomd meg a gombot.</p><ul id="linkReportFindings"></ul></section></main>
 
     </div>
   </div>
+  <nav class="home-mobile-bar" aria-label="Gyors navigáció"><a href="/admin" aria-current="page"><span aria-hidden="true">⌂</span><span>Főoldal</span></a><button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés"><span aria-hidden="true">⌕</span><span>Keresés</span></button><button class="mobile-menu" id="mobileMenu" type="button" aria-label="Navigáció megnyitása" aria-controls="sidebar" aria-expanded="false"><span aria-hidden="true">☰</span><span>Menü</span></button></nav>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script src="/assets/admin-link-report.js?v=20261017-3" defer></script>
   <script>
@@ -796,7 +791,7 @@
       $("themeToggle").title = selected === "dark" ? "Világos téma bekapcsolása" : "Sötét téma bekapcsolása";
       $("themeIcon").textContent = selected === "dark" ? "☼" : "☾";
       $("themeLabel").textContent = selected === "dark" ? "Világos mód" : "Sötét mód";
-      $("themeColorMeta").content = selected === "dark" ? "#100d18" : "#f7f5fa";
+      $("themeColorMeta").content = selected === "dark" ? "#101216" : "#f5f5f8";
     }
     let savedTheme = "dark";
     try { savedTheme = localStorage.getItem("sanci9517-admin-theme") || "dark"; } catch {}
@@ -874,8 +869,8 @@
       copy.append(title, details);
       const link = document.createElement("a");
       link.className = "small-btn";
-      link.href = "/admin/editor";
-      link.textContent = "Megnyitás";
+      link.href = "/admin/schedule";
+      link.textContent = "Adásrend megnyitása";
       row.append(tile, copy, link);
       host.append(row);
     }
@@ -944,7 +939,7 @@
       } else {
         $("scheduleMetric").textContent = "—";
         $("scheduleNote").textContent = "Az adásrend nem tölthető be.";
-        $("nextSchedule").textContent = "Az adásrend lekérése sikertelen. Nyisd meg az Editort, vagy próbáld újra a frissítést.";
+        $("nextSchedule").textContent = "Az adásrend lekérése sikertelen. Nyisd meg az Adásrend oldalt, vagy próbáld újra a frissítést.";
       }
       const updated = safeDate(new Date(), { hour: "2-digit", minute: "2-digit" });
       $("lastUpdated").textContent = "Frissítve " + updated;
@@ -1002,16 +997,27 @@
         closeMobileSearch(true);
       }
     });
+    document.querySelectorAll('a[href="#platformCapabilities"]').forEach((link) => {
+      link.addEventListener("click", () => { $("capabilityDirectory").open = true; });
+    });
     $("menuSearch").addEventListener("input", (event) => {
       const query = event.target.value.trim().toLocaleLowerCase("hu-HU");
       document.querySelectorAll("[data-nav-label]").forEach((item) => {
         const matches = !query || item.dataset.navLabel.toLocaleLowerCase("hu-HU").includes(query);
         item.hidden = !matches;
       });
-      document.querySelectorAll("[data-capability-search]").forEach((item) => {
+      const directory = $("capabilityDirectory");
+      const capabilityCards = [...document.querySelectorAll("[data-capability-search]")];
+      let matches = 0;
+      capabilityCards.forEach((item) => {
         const searchable = (item.dataset.capabilitySearch + " " + item.textContent).toLocaleLowerCase("hu-HU");
-        item.hidden = Boolean(query) && !searchable.includes(query);
+        const match = !query || searchable.includes(query);
+        item.hidden = !match;
+        if (match) matches += 1;
       });
+      if (query) directory.open = true;
+      $("capabilityEmpty").hidden = !query || matches > 0;
+      $("capabilityEmpty").textContent = query && matches === 0 ? "Nincs a keresésnek megfelelő munkaterület." : `${matches} munkaterület található.`;
     });
     loadDashboard();
   </script>

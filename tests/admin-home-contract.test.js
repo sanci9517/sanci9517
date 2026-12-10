@@ -4,6 +4,7 @@ import test from "node:test";
 
 const worker = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const dashboard = readFileSync(new URL("../public/admin-home.html", import.meta.url), "utf8");
+const adminDesignSystem = readFileSync(new URL("../public/admin-design-system.css", import.meta.url), "utf8");
 const loginPage = readFileSync(new URL("../public/admin-login.html", import.meta.url), "utf8");
 const adminSettingsRoute = readFileSync(new URL("../src/routes/admin/settings.ts", import.meta.url), "utf8");
 const adminPagesRoute = readFileSync(new URL("../src/routes/admin/pages.ts", import.meta.url), "utf8");
@@ -100,7 +101,8 @@ test("dashboard offers a purple-accented light/dark theme toggle", () => {
   assert.match(dashboard, /id="themeToggle"/);
   assert.match(dashboard, /data-theme="light"/);
   assert.match(dashboard, /sanci9517-admin-theme/);
-  assert.match(dashboard, /--accent: #c5a0ff/);
+  assert.match(adminDesignSystem, /--admin-accent: #9480ee/);
+  assert.match(adminDesignSystem, /html\.admin-home-ready\[data-theme="light"\]/);
 });
 
 test("dashboard keeps planned Creator OS areas discoverable", () => {
@@ -134,6 +136,10 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   assert.match(dashboard, /Adásrend frissítése/);
   assert.match(dashboard, /Publikus oldal ellenőrzése/);
   assert.match(dashboard, /id="platformCapabilities"/);
+  assert.match(dashboard, /<details class="capability-directory" id="capabilityDirectory">/);
+  assert.match(dashboard, /id="capabilityEmpty"/);
+  assert.match(dashboard, /if \(query\) directory\.open = true/);
+  assert.match(dashboard, /capabilityCards\.forEach/);
   assert.match(dashboard, /href="#platformCapabilities">Teljes funkciótérkép <span/);
   assert.match(dashboard, /Egy alkotói platform\. Minden munkafolyamat/);
   assert.equal((dashboard.match(/class="capability-card"/g) || []).length, 24);
@@ -142,15 +148,17 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   }
   assert.doesNotMatch(dashboard, /class="catalog-card"/);
   assert.match(dashboard, /A „Tervezett” és „Későbbi” elemek nem aktív funkciók/);
+  assert.match(dashboard, /home-mobile-bar[\s\S]*?Főoldal[\s\S]*?Keresés[\s\S]*?Menü/);
+  assert.match(dashboard, /href="\/admin\/schedule"[\s\S]*?<strong>Adásrend<\/strong>/);
 });
 
-test("dashboard centers all action controls on both axes and preserves readable navigation", () => {
-  assert.match(dashboard, /\.welcome-row \{ flex-direction: column; align-items: center; text-align: center; \}/);
-  assert.match(dashboard, /\.section-heading \{ justify-content: center; text-align: center; \}/);
-  assert.match(dashboard, /\.metric-card \{ text-align: center; \}/);
-  assert.match(dashboard, /\.action-card \{ align-items: center; flex-direction: column; text-align: center; \}/);
-  assert.match(dashboard, /\.module-list \.module-card \{ text-align: left; \}/);
-  assert.match(dashboard, /\.module-copy \{ text-align: left; \}/);
+test("dashboard uses task-first alignment and the shared graphite/lilac design system", () => {
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.section-heading \{ justify-content: space-between; text-align: left; \}/);
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.metric-card \{ text-align: left;/);
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.panel-header \{ align-items: flex-start; flex-direction: row; text-align: left; \}/);
+  for (const token of ["--admin-bg: #101216", "--admin-surface: #1c1f26", "--admin-raised: #252832", "--admin-border: #343843", "--admin-text: #f4f4f7", "--admin-muted: #a8abb6", "--admin-accent: #9480ee"]) {
+    assert.ok(adminDesignSystem.includes(token), `missing design token ${token}`);
+  }
   assert.match(dashboard, /\.btn,\.small-btn,\.logout,\.icon-action,\.theme-toggle,\.action-copy a,\.capability-cta \{ display:inline-flex; align-items:center; justify-content:center/);
   assert.match(dashboard, /\.nav-item \{ justify-content:flex-start; text-align:left; \}/);
   assert.match(dashboard, /document\.querySelectorAll\("\[data-capability-search\]"\)/);
@@ -175,7 +183,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-1", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -226,7 +234,7 @@ test("closing mobile navigation with Escape or backdrop restores toggle focus", 
 test("Admin home uses the full Creator Control Center redesign with operational and planned areas separated", () => {
   for (const fragment of [
     "hero-panel",
-    "Építs valami emlékezeteset.",
+    "Folytasd a munkát.",
     "Mai áttekintés",
     "Indítsd el a munkát",
     "Következő adás",
@@ -235,7 +243,7 @@ test("Admin home uses the full Creator Control Center redesign with operational 
     "id=\"heroSystemState\"",
     "id=\"platformCapabilities\"",
     "workspace-card-muted",
-    "F0.1 full Admin Home redesign",
+    "home-mobile-bar",
     "prefers-reduced-motion:reduce"
   ]) {
     assert.ok(dashboard.includes(fragment), "missing full Admin redesign feature: " + fragment);

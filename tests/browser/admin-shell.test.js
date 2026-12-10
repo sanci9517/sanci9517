@@ -15,8 +15,8 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
   await page.route('**/*', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (new URL(request.url()).origin !== origin) return route.abort();
-    if (path === '/admin-shell.js' || path === '/admin-shell.css') {
-      const file = path.endsWith('.js') ? 'public/admin-shell.js' : 'public/admin-shell.css';
+    if (path === '/admin-shell.js' || path === '/admin-shell.css' || path === '/admin-design-system.css') {
+      const file = path === '/admin-shell.js' ? 'public/admin-shell.js' : path === '/admin-shell.css' ? 'public/admin-shell.css' : 'public/admin-design-system.css';
       return route.fulfill({status:200,contentType:path.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(file,root),'utf8')});
     }
     if (path === '/fixture') return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>history.replaceState(null,'',${JSON.stringify(url)});window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id).addEventListener('click',()=>window.actions.push(id))})</script></head><body><header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header><main id="main" data-site-role="${role}"><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p></section></main><script src="/admin-shell.js" defer></script></body></html>`});
@@ -32,6 +32,9 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').count(),1);
   assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').getAttribute('href'),'/admin/twitch');
   assert.equal(await page.locator('.admin-breadcrumb strong').textContent(),'Twitch Management');
+  assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/admin');
+  assert.equal(await page.locator('.admin-mobile-bar a').getAttribute('href'),'/admin');
+  assert.equal(await page.locator('.admin-mobile-bar').isVisible(),true);
   assert.equal(await page.locator('body > header:not(.admin-shell-bar)').count(),0);
   for (const id of ['save','publish','logout']) assert.equal(await page.locator(`.admin-shell-actions #${id}`).count(),1);
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
@@ -57,13 +60,14 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   const desktop=await openShell(t,{width:1280,role:'admin',url:'/admin/forms'});
   assert.equal(await desktop.page.locator('#adminSidebar').isVisible(),true);
   assert.equal(await desktop.page.locator('.admin-menu-toggle').isVisible(),false);
+  assert.equal(await desktop.page.locator('.admin-mobile-bar').isVisible(),false);
   assert.equal(await desktop.page.locator('.admin-nav-group a[aria-current="page"]').getAttribute('href'),'/admin/forms');
   assert.equal(await desktop.page.locator('.admin-breadcrumb strong').textContent(),'Űrlapbeküldések');
   assert.deepEqual(desktop.errors,[]);
   const viewer=await openShell(t,{role:'viewer'});
-  assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Vezérlőpult']);
+  assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(viewer.errors,[]);
   const editor=await openShell(t,{role:'editor'});
-  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Vezérlőpult','Visual Editor','Médiatár','Űrlapok','Adásrend']);
+  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Visual Editor','Médiatár','Űrlapok','Adásrend']);
   assert.deepEqual(editor.errors,[]);
 });

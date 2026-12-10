@@ -1,20 +1,34 @@
 (() => {
   "use strict";
 
-  // The dashboard already owns a complete shell. Specialized editor canvases
-  // stay focused; this shell is for the authenticated Admin sub-workspaces.
+  // The dashboard already owns a complete shell. The Visual Editor is a
+  // focused canvas and deliberately stays outside this Admin redesign.
+  const route = location.pathname.replace(/\/$/u, "") || "/";
+  if (route === "/admin/editor" || route.startsWith("/admin/editor/")) return;
   if (document.querySelector(".app-shell > .sidebar") || document.body.classList.contains("admin-shell-ready")) return;
 
   const main = document.querySelector("main");
   if (!main) return;
 
+  const designSystem = document.createElement("link");
+  designSystem.rel = "stylesheet";
+  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-1";
+  document.head.append(designSystem);
+
   const groups = [
-    { title: "Kezdőlap", links: [["Vezérlőpult", "/admin"]] },
+    { title: "Áttekintés", links: [["Főoldal", "/admin"]] },
     { title: "Weboldal", links: [["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
-    { title: "Élő tartalom", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"], ["Chatbot Studio", "/admin/chatbot"]] },
-    { title: "Közösség és kapcsolatok", links: [["Közösség", "/admin/community"], ["Integrációk", "/admin/integrations"]] },
+    { title: "Tartalom", links: [["YouTube Management", "/admin/youtube"]] },
+    { title: "Élő adás", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
+    { title: "Chatbot", links: [["Chatbot Studio", "/admin/chatbot"]] },
+    { title: "Közösség", links: [["Közösség", "/admin/community"]] },
+    { title: "Üzlet", links: [] },
+    { title: "Analitika", links: [] },
+    { title: "Automatizálás", links: [] },
+    { title: "Integrációk", links: [["Integrációk", "/admin/integrations"]] },
+    { title: "Beállítások", links: [] },
   ];
-  const path = location.pathname.replace(/\/$/u, "") || "/";
+  const path = route;
   const activePath = path === "/admin/integrations" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
   const label = activePath === "/admin/twitch"
     ? "Twitch Management"
@@ -105,8 +119,10 @@
   menuButton.setAttribute("aria-expanded", "false");
   const breadcrumb = document.createElement("div");
   breadcrumb.className = "admin-breadcrumb";
-  const crumbRoot = document.createElement("span");
-  crumbRoot.textContent = "Creator Platform";
+  const crumbRoot = document.createElement("a");
+  crumbRoot.href = "/admin";
+  crumbRoot.textContent = "Főoldal";
+  crumbRoot.setAttribute("aria-label", "Vissza a jogosult munkaterület főoldalára");
   const crumbCurrent = document.createElement("strong");
   crumbCurrent.textContent = label;
   crumbCurrent.setAttribute("aria-current", "page");
@@ -114,6 +130,20 @@
   const actions = document.createElement("div");
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
+
+  const mobileBar = document.createElement("nav");
+  mobileBar.className = "admin-mobile-bar";
+  mobileBar.setAttribute("aria-label", "Gyors navigáció");
+  const mobileHome = document.createElement("a");
+  mobileHome.href = "/admin";
+  mobileHome.className = "admin-mobile-home";
+  mobileHome.setAttribute("aria-label", "Vissza a jogosult munkaterület főoldalára");
+  mobileHome.innerHTML = '<span aria-hidden="true">⌂</span><span>Főoldal</span>';
+  const mobileMenu = document.createElement("button");
+  mobileMenu.type = "button";
+  mobileMenu.className = "admin-mobile-menu";
+  mobileMenu.innerHTML = '<span aria-hidden="true">☰</span><span>Menü</span>';
+  mobileBar.append(mobileHome, mobileMenu);
 
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
@@ -124,6 +154,7 @@
   }
   document.body.prepend(aside, backdrop, bar);
   document.body.classList.add("admin-shell-ready");
+  document.body.append(mobileBar);
 
   const setOpen = (open) => {
     aside.classList.toggle("is-open", open);
@@ -142,6 +173,7 @@
       });
     }
   });
+  mobileMenu.addEventListener("click", () => menuButton.click());
   backdrop.addEventListener("click", () => { setOpen(false); menuButton.focus(); });
   aside.addEventListener("click", (event) => {
     if (event.target.closest("a")) setOpen(false);

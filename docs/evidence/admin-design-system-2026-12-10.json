@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "kind": "admin-redesign-implementation-slice",
+  "status": "CODE_AND_LOCAL_CHECKS_PASS_RELEASE_PENDING",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "canonical_item": "49.UX.7",
+  "active_editor_cursor_unchanged": "77.44 / WEB-011 -> 77.44.7.D",
+  "base_branch": "v2/foundation",
+  "base_sha": "70864e64adc8d176d8dd68ce4d26165bf64088f7",
+  "scope": {
+    "included": [
+      "Admin-only graphite/lilac tokens and shared component treatment",
+      "Task-first Admin Home with a collapsible and searchable 24-area capability map",
+      "11-category navigation registry showing only existing authorized routes",
+      "Persistent Home breadcrumb and mobile Home/menu navigation",
+      "YouTube Management route added to the shared Admin shell"
+    ],
+    "excluded": [
+      "Visual Editor files, assets, route behavior, canvas, and Save/Publish behavior",
+      "Public website design and rendering",
+      "Database schema, D1 data, and R2 objects"
+    ]
+  },
+  "checks": {
+    "npm run typecheck": "PASS",
+    "npm run test:admin-home": "PASS",
+    "npm run test:admin-access": "PASS",
+    "npm run test:admin-shell": "PASS; contract 2/2 and Chromium browser 2/2",
+    "python3 scripts/plan_contract.py": "PASS; 396/396 source mappings; functional acceptance remains NOT_CERTIFIED",
+    "python3 scripts/check-canonical-plan.py": "PASS",
+    "python3 scripts/audit-active-plan-point.py": "PASS; active cursor unchanged",
+    "git diff --check": "PASS",
+    "production D1 preflight": {
+      "query": "SELECT name FROM d1_migrations ORDER BY name;",
+      "rows_read": 73,
+      "rows_written": 0,
+      "changes": 0
+    },
+    "npx wrangler deploy --dry-run": {
+      "wrangler_version": "4.130.0",
+      "exit_code": 0,
+      "assets_read": 532,
+      "deployment_performed": false
+    }
+  },
+  "changed_public_asset_sha256": {
+    "public/admin-design-system.css": "56a49baaee82d4fdebfcbade6f31f3e3480b73673192d9236a45c7dcef16d840",
+    "public/admin-shell.js": "975c75c85cf85c9a8d26b91e2c343c141a58322d2b72394680a1030417f73bcc",
+    "public/admin-home.html": "5334017307825d0d3b0efdfdae09fede32d5df87ebef7cc258e25a9033d27f79",
+    "public/admin-login.html": "86089b3b3a6233d11d5e85e061ad0f7e76394fa5d18185d861588374939ee09d",
+    "public/admin-youtube-studio.html": "5b66430e61b66b732e0c3b3f6bb98e72c581e12f037b98da06060a30255e833b",
+    "public/admin-chatbot.html": "6242b0a1bd5d877e624322f33516ab99afa0a180d31cd90ed4b5b17f789a453a",
+    "public/admin-community.html": "99dc3ca1c95941fe59445977a9595c8ee1b12bd13d324ad769c89b05b93055fe",
+    "public/admin-design.html": "aeedb4be34aa2a2bee2068c12f0fe476f4bb6ff1430d435eda0b3412aa377e9b",
+    "public/admin-forms.html": "10f144080129272e475b1a58813e20e5bff47b7e8701af4f223629a7184714d1",
+    "public/admin-integrations.html": "a98def16c8c6d8e80a3304b0182b3f52f3a9a0ac656b5cf64e3d56160b93ebfc",
+    "public/admin-media.html": "f2b8f332a803638ee473ecb5e3d44309ad90b393ad10f57996c2ce8aa190e1ac",
+    "public/admin-schedule.html": "63614ed7e6b1d938f397b83facb8ad140bb2269ce25adce5326277f45eedb59a",
+    "public/admin-tenant-chatbot.html": "0c25c980990a5213035acaf75b49ae231361452ee8b6af49608029abb5d8cc3b",
+    "public/admin-tenant-home.html": "557c02ffd95016a467283618d278db76ab784c37322fa2a434027cff37029a5c",
+    "public/admin-tenant-twitch.html": "6b6e1f8275f5131dcf6e2e1f077601f4fa1c3caac391de18f2ec6e22c48d6859"
+  },
+  "release": {
+    "commit": "PENDING",
+    "github_ci": "PENDING",
+    "worker_rollout": "PENDING",
+    "production_health": "PENDING",
+    "live_asset_hash_verification": "PENDING"
+  },
+  "ux_acceptance": {
+    "status": "OPEN_NOT_CERTIFIED",
+    "not_yet_verified": [
+      "320/390/768/1366/1920 CSS-pixel route matrix",
+      "tablet landscape and 200% zoom",
+      "WCAG 2.2 AA contrast measurements across all states",
+      "all existing Admin route and tenant/role journeys",
+      "two-tenant manual UX acceptance and authenticated visual audit"
+    ]
+  },
+  "cost": "0 Ft new spend; no new dependencies, migrations, data writes, or R2 operations"
+}
