@@ -1,5 +1,5 @@
 export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown};
-export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;fields:string[]};
+export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;fields:string[]};
 export type YoutubeStudioClient = {
  readChannel():Promise<YoutubeStudioResource>;
  readOwnedVideo(id:string):Promise<YoutubeStudioResource>;
