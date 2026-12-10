@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "task": "49.UX.5 / Admin media task-specific workspaces",
+  "status": "PARTIAL / OPEN / NOT_CERTIFIED",
+  "scope": {
+    "included": [
+      "Admin media route: library, upload, retention requests and read-only integrity audit as separate task tabs",
+      "Graphite/grey/red Admin palette and reduced-motion behavior",
+      "Deep link and browser back/forward preservation",
+      "Keyboard-accessible tabs with responsive desktop/tablet/mobile layouts"
+    ],
+    "excluded": [
+      "Visual Editor and editor-v2",
+      "Public website UX",
+      "Media API, D1 schema/data, R2 objects, and tenant permission behavior",
+      "Unimplemented beginner/advanced/pro profiles and selectable workspace focus presets"
+    ]
+  },
+  "checks": {
+    "media_domain_tests": "PASS (7/7)",
+    "media_organization_browser": "PASS (1/1 Chromium; existing behavior retained)",
+    "media_workspace_browser": "PASS (1/1 Chromium; 320/390/768/1366/1920px, reduced motion, keyboard, focus, history)",
+    "worker_source_smoke": "PASS",
+    "typecheck": "PASS",
+    "web013_migration_gate": "PASS",
+    "diff_check_after_final_edits": "PASS",
+    "canonical_plan_and_traceability": "PASS (13 parts / 396 mappings; active point unchanged; functional acceptance NOT certified)",
+    "wrangler_deploy_dry_run": "PASS (deploy:safe migration gate + Wrangler 4.130.0; 533 assets, 3094.67 KiB / gzip 662.92 KiB; deployment not performed; non-fatal read-only log-path EROFS warning)",
+    "production_d1_preflight": {
+      "database": "sanci9517-db",
+      "interface": "Cloudflare D1 Studio read-only query",
+      "query_scope": "latest 3 migration ledger rows",
+      "rows_read": 3,
+      "rows_written": 0,
+      "changed_db": false,
+      "latest_migration": "0075_admin_ui_preferences.sql"
+    },
+    "browser_harness": "Approved local Chromium launch was required; sandbox default exited SIGTRAP before test assertions."
+  },
+  "release": {
+    "remote_branch": "v2/foundation",
+    "remote_head_before_push": "d1686e78c3c72af956b021fd0141065b2cecf031",
+    "runtime_commit": "PENDING",
+    "hosted_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "worker_traffic": "PENDING",
+    "health_and_asset_hashes": "PENDING",
+    "manual_owner_acceptance": "OPEN"
+  },
+  "cost": "0 Ft new service spend; no D1 writes or R2 operations"
+}

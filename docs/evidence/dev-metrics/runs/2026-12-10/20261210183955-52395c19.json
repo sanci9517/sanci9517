@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210183955-52395c19",
+  "task": "49.UX.5-9_Admin_Chatbot_Studio",
+  "trigger": "manual",
+  "started_at": "2026-12-10T18:39:55.902Z",
+  "finished_at": "2026-12-10T19:02:31.710Z",
+  "wall_seconds": 1356,
+  "paused_seconds": 0,
+  "measured_seconds": 1356,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin média négy rövid, hozzáférhető munkanézete elkészült és lokálisan tesztelve; redesign-spec és fókuszprofilok kiegészítve, kiadás még függőben.",
+  "evidence": [
+    "docs/evidence/admin-media-workspace-2026-12-10.json"
+  ],
+  "checks": "Media domain 7/7; admin media browser 2/2; source smoke, typecheck, admin access, plan 396/396, migration gate, safe dry-run PASS; runtime push/CI/rollout pending.",
+  "started_revision": "d1686e78c3c72af956b021fd0141065b2cecf031",
+  "finished_revision": "d1686e78c3c72af956b021fd0141065b2cecf031",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -50,6 +50,7 @@ test('production source smoke does not fetch authentication-gated Admin HTML thr
     assert.ok(!sources.includes(path), `${path} is available only through its authenticated Admin route`);
   }
   assert.ok(sources.includes('public/assets/admin-media.js'));
+  assert.ok(sources.includes('public/assets/admin-media-workspace.js'));
   assert.ok(sources.includes('public/assets/admin-media-integrity.js'));
   assert.ok(sources.includes('public/assets/admin-forms.js'), 'the browser-loadable Admin Forms behavior is verified byte-for-byte');
   assert.match(workflow, /Admin HTML entry points are deliberately served only by authenticated \/admin\/\* routes/u);
