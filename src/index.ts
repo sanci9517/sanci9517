@@ -1,4 +1,4 @@
-import {isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementExtraReadAllowed,twitchTenantManagementPinnedWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,twitchTenantAutoModReviewAllowed} from "./core/tenant-admin-boundary";
+import {isYoutubeStudioStatic,youtubeStudioReadAllowed,isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementExtraReadAllowed,twitchTenantManagementPinnedWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,twitchTenantAutoModReviewAllowed} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
 import {runManagedTenantTimers,maintainManagedTenantRetention} from "./core/twitch-managed-bot-tenant-cron";
 import {tenantTwitchOAuthSelectionAllowed} from "./core/twitch-tenant-oauth-policy";
@@ -162,6 +162,7 @@ export default {
     try{tenantDenial=await enforceAdminTenantGate(request, env, siteId, pathname);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503}));throw cause;}
     if (tenantDenial) return previewFailure(tenantDenial);
     if(siteId!==getCanonicalSiteContext().siteId&&isManagedChatbotStatic(pathname,request.method))return env.ASSETS.fetch(request);
+    if(isYoutubeStudioStatic(pathname,request.method)&&youtubeStudioReadAllowed(env,siteId))return env.ASSETS.fetch(request);
     if (pathname === "/sitemap.xml") return sitemapRoute(request, env, siteId);
     if (pathname === "/robots.txt") return robotsRoute(request);
     if (pathname === "/api/db-health") return dbHealthRoute(env);
@@ -288,6 +289,14 @@ export default {
       const headers = new Headers(page.headers);headers.set("Cache-Control", "private, no-store");headers.set("X-Robots-Tag", "noindex, nofollow");
       return new Response(page.body, {status:page.status,headers});
     }
+    if(pathname==="/admin/youtube"){
+      if(request.method!=="GET")return new Response(null,{status:405});
+      if(!youtubeStudioReadAllowed(env,siteId))return new Response("YouTube Management is not yet available",{status:503,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
+      const access=await requireSiteAdminAccess(request,env,siteId);
+      if(access instanceof Response)return access.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):access;
+      const page=await tenantAdminAsset(request,env,"/admin-youtube-studio.html");
+      return tenantAdminHtml(page,html=>html);
+    }
     if (pathname === "/admin/integrations" || pathname === "/admin/twitch") {
       const access = await requireSiteAdminAccess(request, env, siteId);
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
@@ -315,6 +324,7 @@ export default {
     // let the new tenant admin backing template bypass its authenticated route.
     let decodedBackingPath=pathname;
     try{decodedBackingPath=decodeURIComponent(pathname);}catch{/* invalid encodings cannot match */}
+    if(/^\/admin-youtube-studio(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     if(/^\/admin-tenant-(?:home|chatbot|twitch)(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     // Retired entry points must not expose the backing HTML assets directly.
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-tenant-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
