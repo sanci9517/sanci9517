@@ -23,3 +23,11 @@ VE-08/I18N-01: teljes lokalizáció/SEO; AUTH-03, TPL-05, TEN-01–10: elkülön
 
 ## Kiadási kapu
 Nincs új teljes checkout, Node/Chromium teszt vagy Cloudflare readback ebben a körben. A négy kódjavítás célzott böngészős regresszióra vár; a QA-18 egyetlen sora sem lett PASS-ra átírva. A REL-06, 77.44.7.D, D-06 és teljes Editor OPEN / NOT CERTIFIED. A javítások nem módosítanak adatbázist, tenant-határokat vagy publikációs jogosultságot.
+
+
+## Második javítási blokk — 2026-12-10
+- W8-01: szöveges felhívás szüneteltetve natív vízszintes görgetésre vált; két valódi billentyűzetes görgetőgomb, folytatáskor visszaállítás, díszítő ismétlés leválasztva. A böngészős fixture bővült. Logós mód változatlan.
+- W12-01: 280px alatt tördelhető fejléc, zsugorodó márka, nem zsugorodó Menü gomb; asztali megjelenés változatlan.
+- W15-01: a saját sötét alapfelületű legacy Adásrend világos alapértelmezett előtérszínt kap; explicit háttér/szín megmarad. Egyedi színek kontrasztját és v139/v140-et külön kell ellenőrizni.
+- W2-04: az Inspector három érintett mezőjének súgója pontosan megadja az egysoros vágás, sortörés és többsoros korlát prioritását. Meglévő stílusértékeket nem módosít.
+- Az adc84474 Editor Core bukása a Twitch broadcast és channel schedule lejárt 2026-12-10 dátum-fixture-jeiből származott; a WEB-013 hibája a korábbi renderer cache-token elvárása. Tesztadat és elvárás javítva, jogosultsági kapuk változatlanok. A W13-01 és W2-03 okát ez a kör nem igazolta; OPEN. Az új regressziók futása és a production deploy/readback külön igazolandó. Egyetlen eredeti kézi QA sor sem kap új PASS-t.

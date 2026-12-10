@@ -2146,7 +2146,8 @@ function renderRegistryInspector(node,mode='primary'){
         if(property.responsive)return command(property.command,{nodeId:node.id,device,patch:{[key]:value}},{typingGroup});
         return command(property.command,{nodeId:node.id,patch:{[key]:value}},{typingGroup});
       };
-      const control=propertyInput({...property,disabled:isNodeEffectivelyLocked(page(),node)},label,current,apply);
+      const overflowHelp={'typography.whiteSpace':'A sortörést az aktív egysoros levágás vagy a sorkorlát felülírja. A normál tördeléshez állítsd vissza a levágást és a sorkorlátot.','typography.textOverflow':'A Clip és az Ellipsis egysoros megjelenítést kényszerít (nowrap), ha nincs többsoros sorkorlát. A tárolt teljes szöveg nem változik.','typography.lineClamp':'Az 1 sor egysoros levágást, a 2 vagy több sor normál tördelésű többsoros korlátot jelent; a sorkorlát elsőbbséget élvez.'};
+      const control=propertyInput({...property,help:overflowHelp[property.id]||property.help,disabled:isNodeEffectivelyLocked(page(),node)},label,current,apply);
       if(property.responsive){
         const origin=describeResponsiveOrigin(node.responsive,key,device,{
           hasBaseStyle:node.style?.[key]!==undefined&&node.style?.[key]!==null

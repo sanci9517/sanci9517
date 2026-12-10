@@ -362,8 +362,18 @@ test('all eight creator widgets are insertable and editable, with media picker, 
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
     assert.match(await toggle.textContent(),/Sáv folytatása/);
     assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+    const manual=strip.getByRole('group',{name:'Szponzorsáv kézi görgetése'}),viewport=strip.locator('.creator-invitation-window');
+    assert.equal(await manual.isVisible(),true);
+    assert.equal(await viewport.evaluate(el=>getComputedStyle(el).overflowX),'auto');
+    assert.ok(await viewport.evaluate(el=>el.scrollWidth>el.clientWidth));
+    await manual.getByRole('button',{name:'Sáv jobbra'}).click();
+    assert.ok(await viewport.evaluate(el=>el.scrollLeft>0),'paused strip scrolls manually');
+    await manual.getByRole('button',{name:'Sáv balra'}).click();
+    assert.equal(await viewport.evaluate(el=>el.scrollLeft),0);
     if(touch)await toggle.tap();else await toggle.press('Enter');
     assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert.equal(await manual.isHidden(),true);
+    await tab.mouse.move(0,0);
     assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
     await tab.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');

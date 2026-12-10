@@ -107,7 +107,8 @@ test('Twitch schedule create, edit, delete, and vacation writes use one explicit
   await assert.rejects(updateTwitchScheduleVacation({ ...input, vacation: { enabled: false }, fetchImpl: async () => Response.redirect('https://elsewhere.test') }), { message: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' });
 });
 
-test('one-off reschedule and recurring cancellation re-read Twitch state before mutation', async () => {
+test('one-off reschedule and recurring cancellation re-read Twitch state before mutation', async t => {
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-09T12:00:00Z'));
   const calls = [];
   const fetchImpl = async (target, init) => {
     const url = new URL(String(target)); calls.push({ url, init });

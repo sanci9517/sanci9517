@@ -6225,3 +6225,8 @@ A médiatár hosszú munkalapja négy külön, hozzáférhető fülre váltott: 
 ### 2026-12-10 — 77.44.7.D / D-06 — QA-18 kézi funkcionális teszt visszacsatolása
 
 A tulajdonosi 41 oldalas tesztfüzet összesítése 379 sor (312 PASS / 11 FAIL / 34 részleges / 22 blokkolt). A [QA-18 hibajegyzék, kódjavítások és tételes visszatesztelési kapuk](evidence/editor-manual-qa18-remediation-2026-12-10.md) a kanonikus terv e pontjához tartoznak. W2-01, W4-01, W2-02 és W3-01 célzott forrásjavítás; W2-03/04, W8-01, W12-01, W13-01, W15-01 OPEN. A teljes 34 részleges és 22 blokkolt ellenőrzést külön előfeltételekkel kell végrehajtani. Nem minősített; nincs új igazolt kézi PASS, futtatott CI vagy production readback. A kurzor változatlan: 77.44.7.D; D-06, D-blokk és teljes Editor OPEN / NOT CERTIFIED. A Save ≠ Publish és kétfelhasználós elkülönítés továbbra is kötelező.
+
+
+### 2026-12-10 — 77.44.7.D / D-06 — QA-18 második forrásjavítási blokk
+
+W8-01, W12-01, W15-01, W2-04 célzott forrásjavítás, továbbá az előző exact-SHA Editor Core és F0 bukásának dátum-fixture/cache-token javítása. A [QA-18 hibajegyzék és visszatesztelési napló](evidence/editor-manual-qa18-remediation-2026-12-10.md) megőrzi az eredeti eredményeket, tartalmazza a korlátokat. W13-01 és W2-03 OPEN; a négy új javítás futtatott böngészős és production acceptance még nincs igazolva. 77.44.7.D, D-06 és teljes Editor OPEN / NOT CERTIFIED.
