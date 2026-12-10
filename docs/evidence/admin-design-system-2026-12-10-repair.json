@@ -71,10 +71,26 @@
     "commit": "1f826003f0d6fa507db711c255c4d0898915e1ac",
     "commit_url": "https://github.com/sanci9517/sanci9517/commit/1f826003f0d6fa507db711c255c4d0898915e1ac",
     "worker_deployment": {
-      "id": "c5be470c-4b43-4dc8-9d52-4f64c9f5bf5e",
-      "version_id": "e214d851-55cf-4044-882f-28c295ce378f",
+      "id": "6d093625-69a6-4df6-bb32-d7804bb113a2",
+      "version_id": "03b62d0a-0881-405f-84ff-9f734dcd6808",
       "traffic_percent": 100,
-      "uploaded_changed_asset_count": 16
+      "deployments_observed": [
+        {
+          "id": "c5be470c-4b43-4dc8-9d52-4f64c9f5bf5e",
+          "version_id": "e214d851-55cf-4044-882f-28c295ce378f",
+          "traffic_percent": 100,
+          "created_on": "2026-12-10T13:13:14.683220Z",
+          "origin": "deploy:safe Wrangler"
+        },
+        {
+          "id": "6d093625-69a6-4df6-bb32-d7804bb113a2",
+          "version_id": "03b62d0a-0881-405f-84ff-9f734dcd6808",
+          "traffic_percent": 100,
+          "created_on": "2026-12-10T13:13:45.750231Z",
+          "origin": "Cloudflare API reports Wrangler; trigger cannot be distinguished from available metadata"
+        }
+      ],
+      "note": "The later 100% version is the current live deployment; exact public CSS/JS hashes and health were verified after it."
     },
     "production_health": {
       "status": "PASS",
@@ -95,7 +111,7 @@
     },
     "github_ci": {
       "status": "PENDING",
-      "checked_at_utc": "2026-12-10T13:17:00Z",
+      "checked_at_utc": "2026-12-10T13:19:42Z",
       "queued_runs": {
         "Editor Core Test": 48553528593,
         "Production Worker source smoke": 48553528526,
@@ -106,10 +122,11 @@
     },
     "deployment_performed": true,
     "post_release_docs_push": {
-      "planned": true,
+      "previous_docs_commit": "120fcb01",
       "skip_ci": true,
-      "not_yet_pushed": true,
-      "redundant_worker_deploy": false
+      "github_workflows_started": false,
+      "redundant_worker_deploy": false,
+      "verified_at_utc": "2026-12-10T13:19:42Z"
     }
   },
   "ux_acceptance": {
