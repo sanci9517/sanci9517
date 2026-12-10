@@ -176,7 +176,9 @@ A tervben már felülvizsgált minták a következő döntésekhez szolgálnak a
 | Analitika | Webhely, platform, tartalom, adás, bevétel és jelentés | Időtáv/szűrő fölötti grafikon és összehasonlítható táblázat | 49.13 |
 | Automatizálás | Workflow, esemény, ütemezés, futások, AI-asszisztens | Trigger → feltétel → jóváhagyás/művelet gráf és futási napló | 49.14–15 |
 | Integrációk | OAuth-kapcsolat, szolgáltató, scope/role, állapot, reconnect/disconnect | Provider-fülek és jogosultság-kártyák; csak kapcsolatgazda | 49.7; nincs második provider-szerkesztő |
-| Beállítások | Profil, workspace/csapat, jogosultság, megjelenés, nyelv, biztonság/adatkezelés, haladó API/marketplace ha kész | Rövid, szekciózott űrlapok; ritka opciók összecsukva | 49.19–22; a 49.20–21 a fázisukig nem aktív funkció |Az integrációs központ nem másolja át a Twitch/YouTube/TikTok/Kick műveleti felületet: az üzenet a Chatbot/Közösség, a streamvezérlés az Élő adás, a videó a Tartalom, az OAuth és scope az Integrációk egyetlen tulajdonosa. A context-link ugyanazt a kanonikus funkciót nyitja meg; a hiányzó jogosultság/unsupported állapot sosem látszik aktív gombnak.
+| Beállítások | Profil, workspace/csapat, jogosultság, megjelenés, nyelv, biztonság/adatkezelés, haladó API/marketplace ha kész | Rövid, szekciózott űrlapok; ritka opciók összecsukva | 49.19–22; a 49.20–21 a fázisukig nem aktív funkció |
+
+Az integrációs központ nem másolja át a Twitch/YouTube/TikTok/Kick műveleti felületet: az üzenet a Chatbot/Közösség, a streamvezérlés az Élő adás, a videó a Tartalom, az OAuth és scope az Integrációk egyetlen tulajdonosa. A context-link ugyanazt a kanonikus funkciót nyitja meg; a hiányzó jogosultság/unsupported állapot sosem látszik aktív gombnak.
 
 ### A teljes termék nézetei és feladatútvonalai
 
