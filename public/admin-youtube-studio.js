@@ -5,7 +5,7 @@
   const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=String(txt);if(cls)node.className=cls;return node};
   const button=(txt,fn,cls)=>{const b=el("button",txt,cls);b.type="button";b.addEventListener("click",fn);return b};
   const workspace=$("workspace"),notice=$("notice"),tabs=$("tabs");
-  const errors={YOUTUBE_STUDIO_BULK_LIMIT:"Legalább egy videó új mezője túllépi a YouTube korlátait. Rövidítsd a módosítást.",YOUTUBE_STUDIO_COMMENT_NOT_OWNED:"Ez a hozzászólás nem érhető el a saját videóidon.",YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:"A YouTube ezen a hozzászóláson nem enged válaszolni.",YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:"Előbb állítsd be és mentsd az eredeti tartalom nyelvét.",YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:"Négyzetes, 150–1920 képpontos vízjel szükséges.",YOUTUBE_STUDIO_SECTION_NOT_OWNED:"A szekció már nem található a saját csatornádon.",YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:"A kezdőlapra csak saját nyilvános lejátszási lista helyezhető.",YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:"A videó nem található a kiválasztott saját lejátszási listában.",YOUTUBE_STUDIO_READ_UNAVAILABLE:"A YouTube adatlekérése átmenetileg nem sikerült. Próbáld meg a Frissítés gombbal.",YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
+  const errors={YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:"Négyzetes listaborítót válassz.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:"A borítókép már nem tartozik ehhez a listához.",YOUTUBE_STUDIO_CAPTION_FILE_INVALID:"Legfeljebb 2 MiB-os, időzített UTF-8 SRT vagy VTT felirat szükséges.",YOUTUBE_STUDIO_CAPTION_NOT_OWNED:"A felirat nem érhető el ezen a saját videón.",YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:"Ez a felirattípus nem módosítható.",YOUTUBE_STUDIO_BULK_LIMIT:"Legalább egy videó új mezője túllépi a YouTube korlátait. Rövidítsd a módosítást.",YOUTUBE_STUDIO_COMMENT_NOT_OWNED:"Ez a hozzászólás nem érhető el a saját videóidon.",YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:"A YouTube ezen a hozzászóláson nem enged válaszolni.",YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:"Előbb állítsd be és mentsd az eredeti tartalom nyelvét.",YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:"Négyzetes, 150–1920 képpontos vízjel szükséges.",YOUTUBE_STUDIO_SECTION_NOT_OWNED:"A szekció már nem található a saját csatornádon.",YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:"A kezdőlapra csak saját nyilvános lejátszási lista helyezhető.",YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:"A videó nem található a kiválasztott saját lejátszási listában.",YOUTUBE_STUDIO_READ_UNAVAILABLE:"A YouTube adatlekérése átmenetileg nem sikerült. Próbáld meg a Frissítés gombbal.",YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
   let channel=null,canEdit=false,busy=false,tab="channel";
   const panel=(title)=>{const node=el("section",undefined,"panel");node.append(el("h2",title));workspace.append(node);return node};
   const message=(txt,error=false)=>{notice.textContent=txt;notice.dataset.error=String(error)};
@@ -143,6 +143,52 @@
     actionDelete(watermark,"Vízjel eltávolítása","Eltávolítod a csatorna jelenlegi vízjelét minden érintett videóról?",async()=>{await mutation("watermark-unset",channel,null);await readChannel();await openTab("channel");message("Vízjel eltávolítva.")});
     localizationPanel("channel",channel,{},async()=>{await readChannel();await openTab("channel")});
   }
+
+  async function mediaMutation(kind,resource,file,headers){
+    if(!canEdit||!channel?.id||!resource?.etag)throw Error("YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED");
+    const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":kind.startsWith("caption-")?"text/plain":file.type,"X-Youtube-Action":kind,"X-Youtube-Channel":channel.id,"X-Youtube-Etag":resource.etag,"X-Youtube-Confirmed":"true",...headers},body:file});
+    let data;try{data=await response.json()}catch{throw Error("YOUTUBE_STUDIO_WRITE_UNCONFIRMED")}
+    if(!response.ok||data?.ok!==true||data?.data?.accepted!==true)throw Error(data?.error?.code||"YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return data.data;
+  }
+  function playlistImagePanel(playlist){
+    const p=panel("Lejátszási lista borítóképe"),content=el("section");p.append(el("p","Saját négyzetes PNG vagy JPEG, legfeljebb 2 MiB. A jelenlegi borító ellenőrzése után cserélhető.","muted"),content);
+    p.append(button("Borító beállításainak betöltése",()=>run(async()=>{
+      const data=await api({kind:"playlist-images",id:playlist.id});content.replaceChildren();
+      if(data.items.length>1){content.append(el("p","Több borító érkezett. Az egyértelmű cél érdekében használd a YouTube Studio felületét."));return}
+      const existing=data.items[0];
+      if(existing)row(content,"Egyéni borító",(existing.snippet?.width??"–")+" × "+(existing.snippet?.height??"–"));else content.append(el("p","Nincs saját borító."));
+      const f=el("form"),input=el("input"),label=el("label","Új borítókép"),save=el("button",existing?"Borító cseréje":"Borító hozzáadása","primary");
+      input.type="file";input.accept="image/png,image/jpeg";input.required=true;input.disabled=!canEdit;save.type="submit";save.disabled=!canEdit;label.append(input);f.append(label,save);content.append(f);
+      f.addEventListener("submit",event=>{event.preventDefault();const file=input.files?.[0];if(!canEdit||busy||!file)return;if(file.size>2*1024*1024||!["image/png","image/jpeg"].includes(file.type)){message("A kép mérete vagy formátuma nem megfelelő.",true);return}if(!window.confirm("Mented a kiválasztott lista új borítóképét?"))return;run(async()=>{await mediaMutation("playlist-image",playlist,file,{"X-Youtube-Playlist":playlist.id,...(existing?{"X-Youtube-Item":existing.id}:{})});await editPlaylist(playlist.id);message("Borítókép mentve.")})});
+      if(existing)actionDelete(content,"Saját borító eltávolítása","Eltávolítod a lista saját borítóképét?",async()=>{await mutation("playlist-image-delete",playlist,null,{playlistId:playlist.id,itemId:existing.id});await editPlaylist(playlist.id);message("Borítókép eltávolítva.")});
+    })));
+  }
+  function captionPanel(video){
+    const p=panel("Feliratok"),content=el("section");p.append(el("p","Időzített UTF-8 SRT vagy VTT, legfeljebb 2 MiB. Új felirat alapértelmezésben piszkozat. Automatikus feliratok csak megtekinthetők, ha elérhetők.","muted"),content);
+    const refresh=async()=>{const {items}=await api({kind:"captions",id:video.id});content.replaceChildren();
+      for(const track of items){
+        const s=track.snippet||{},entry=el("section");content.append(entry);row(entry,(s.language||"–")+" · "+(s.name||"Felirat"),(s.status||"–")+" · "+(s.isDraft?"Piszkozat":"Közzétett")+" · "+(s.trackKind||"–"));
+        for(const format of ["srt","vtt"])entry.append(button(format.toUpperCase()+" letöltése",()=>run(async()=>{
+          const data=await api({kind:"caption-download",id:track.id,videoId:video.id,format});
+          if(typeof data.text!=="string"||data.format!==format)throw Error("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+          const url=URL.createObjectURL(new Blob([data.text],{type:"text/plain;charset=utf-8"})),a=el("a");a.href=url;a.download=video.id+"."+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        })));
+        if(track.etag&&s.trackKind==="standard"){
+          const replaceForm=el("form"),input=el("input"),label=el("label","Feliratfájl cseréje"),save=el("button","Felirat cseréje","primary");input.type="file";input.accept=".srt,.vtt";input.required=true;input.disabled=!canEdit;save.type="submit";save.disabled=!canEdit;label.append(input);replaceForm.append(label,save);entry.append(replaceForm);
+          replaceForm.addEventListener("submit",event=>{event.preventDefault();const file=input.files?.[0];if(!file||!canEdit||busy)return;if(file.size>2*1024*1024){message("A felirat túl nagy.",true);return}if(!window.confirm("Lecseréled ezt a feliratfájlt?"))return;run(async()=>{await mediaMutation("caption-replace",track,file,{"X-Youtube-Video":video.id,"X-Youtube-Item":track.id});await refresh();message("Feliratcsere visszaigazolva.")})});
+          const draft=button(s.isDraft?"Felirat közzététele":"Visszavonás piszkozatba",()=>{if(!canEdit||busy||!window.confirm("Módosítod a felirat közzétételi állapotát?"))return;run(async()=>{await mutation("caption-status",track,{isDraft:!s.isDraft},{videoId:video.id,itemId:track.id});await refresh();message("Felirat állapota frissítve.")})});draft.disabled=!canEdit;entry.append(draft);
+          actionDelete(entry,"Felirat törlése","Végleg törlöd ezt a feliratsávot?",async()=>{await mutation("caption-delete",track,null,{videoId:video.id,itemId:track.id});await refresh();message("Felirat törölve.")});
+        }
+      }
+      if(!items.length)content.append(el("p","Nincs elérhető felirat."));
+      const f=el("form"),language=el("input"),name=el("input"),file=el("input"),draft=el("input"),submit=el("button","Új felirat feltöltése","primary");
+      language.required=true;language.pattern="[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}";language.value=video.snippet?.defaultLanguage||"hu";name.maxLength=150;file.type="file";file.accept=".srt,.vtt";file.required=true;draft.type="checkbox";draft.checked=true;
+      for(const [label,node] of [["Nyelvkód",language],["Felirat neve",name],["Időzített feliratfájl",file],["Piszkozat",draft]]){const l=el("label",label,node===draft?"check":undefined);node.disabled=!canEdit;l.append(node);f.append(l)}submit.type="submit";submit.disabled=!canEdit;f.append(submit);content.append(f);
+      f.addEventListener("submit",event=>{event.preventDefault();const selected=file.files?.[0];if(!canEdit||busy||!selected)return;if(selected.size>2*1024*1024){message("A felirat túl nagy.",true);return}if(!window.confirm("Feltöltöd ezt a feliratot a kiválasztott videóhoz?"))return;run(async()=>{await mediaMutation("caption-create",video,selected,{"X-Youtube-Video":video.id,"X-Youtube-Caption-Language":language.value.trim(),"X-Youtube-Caption-Name":encodeURIComponent(name.value),"X-Youtube-Caption-Draft":String(draft.checked)});await refresh();message("Felirat feltöltve; a feldolgozás késhet.")})});
+    };
+    p.append(button("Feliratok betöltése",()=>run(refresh)));
+  }
   async function editVideo(id){
     const {video}=await api({kind:"video",id});workspace.replaceChildren();
     const p=panel(video.snippet?.title||"Videó");
@@ -150,6 +196,7 @@
     if(video.snippet)form(p,"Videó adatai",metadataFields,video.snippet,patch=>mutation("video",video,patch,{videoId:id}));
     localizationPanel("video",video,{videoId:id},()=>editVideo(id));
     const thumb=panel("Videó bélyegképe");imageForm(thumb,"Videó bélyegképe","thumbnail",video,id);
+    captionPanel(video);
     const status=panel("Közzététel és besorolás");
     if(video.status)form(status,"Videó közzétételi beállításai",statusFields,video.status,patch=>mutation("video-status",video,patch,{videoId:id}));
   }
@@ -238,6 +285,7 @@
     p.append(button("← Listák",()=>run(()=>openTab("playlists"))));
     form(p,"Lejátszási lista adatai",playlistFields,{...playlist.snippet,privacyStatus:playlist.status?.privacyStatus},patch=>mutation("playlist",playlist,patch,{playlistId:id}));
     localizationPanel("playlist",playlist,{playlistId:id},()=>editPlaylist(id));
+    playlistImagePanel(playlist);
     const add=panel("Saját videó hozzáadása");const f=el("form"),label=el("label","Videóazonosító"),input=el("input"),submit=el("button","Hozzáadás","primary");
     input.required=true;input.pattern="[A-Za-z0-9_-]{11}";input.maxLength=11;input.disabled=!canEdit;submit.type="submit";submit.disabled=!canEdit;label.append(input);f.append(label,submit);add.append(f);
     f.addEventListener("submit",event=>{event.preventDefault();if(busy||!canEdit||!window.confirm("Hozzáadod ezt a saját videót a kiválasztott listához?"))return;run(async()=>{await mutation("playlist-add-video",playlist,null,{playlistId:id,videoId:input.value});await editPlaylist(id);message("Videó hozzáadva.")})});
