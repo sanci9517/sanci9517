@@ -48,6 +48,7 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
       if(response.status===412)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
       fail("YOUTUBE_STUDIO_PROVIDER_REJECTED");
     }
+    if(method==="DELETE"&&response.status===204){await checkAccess();return {accepted:true};}
     let data;
     try{data=await response.json();}catch{fail(method==="GET"?"YOUTUBE_STUDIO_READ_UNAVAILABLE":"YOUTUBE_STUDIO_WRITE_UNCONFIRMED");}
     await checkAccess();
@@ -203,6 +204,76 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     const data=page(await request("channelSections",{part:"snippet,contentDetails",mine:"true"}));
     return {items:data.items.filter(p=>p?.snippet?.channelId===channelId)};
   }
+
+  const sectionTypes=["recentUploads","popularUploads","singlePlaylist","multiplePlaylists"];
+  const validResourceId=id=>typeof id==="string"&&/^[A-Za-z0-9_.-]{1,256}$/.test(id);
+  const position=v=>Number.isSafeInteger(v)&&v>=0&&v<=5000;
+  async function sectionBody(patch,current){
+    const changes=validatePatch(patch,{type:v=>sectionTypes.includes(v),title:v=>text(v,100),position,playlists:v=>Array.isArray(v)&&v.length<=50&&v.every(validPlaylist)&&new Set(v).size===v.length});
+    const type=changes.type??current?.snippet?.type,pos=changes.position??current?.snippet?.position,title=changes.title??current?.snippet?.title??"",playlists=changes.playlists??current?.contentDetails?.playlists??[];
+    if(!sectionTypes.includes(type)||!position(pos)||pos>12)fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    const snippet={type,position:pos},body={snippet};
+    if(type==="multiplePlaylists"){if(!text(title,100,false))fail("YOUTUBE_STUDIO_INVALID_PATCH");snippet.title=title;}
+    else if(own(changes,"title"))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    if(["singlePlaylist","multiplePlaylists"].includes(type)){
+      if(!Array.isArray(playlists)||!playlists.length||playlists.length>50||!playlists.every(validPlaylist)||new Set(playlists).size!==playlists.length||type==="singlePlaylist"&&playlists.length!==1)fail("YOUTUBE_STUDIO_INVALID_PATCH");
+      for(const id of playlists){const p=await readOwnedPlaylist(id);if(p.status?.privacyStatus!=="public")fail("YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC");}
+      body.contentDetails={playlists};
+    }else if(own(changes,"playlists"))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    return {body,fields:Object.keys(changes)};
+  }
+  async function ownedSection(id){
+    if(!validResourceId(id))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    const {items}=await listChannelSections(),found=items.filter(s=>s.id===id);
+    if(found.length!==1)fail("YOUTUBE_STUDIO_SECTION_NOT_OWNED");
+    return found[0];
+  }
+  async function createChannelSection(patch,confirm){
+    requireWrite();if(confirm?.confirmed!==true)fail("YOUTUBE_STUDIO_CONFIRMATION_REQUIRED");
+    await readChannel();const {body,fields}=await sectionBody(patch);
+    await beforeWrite({operation:"channel.section.create",channelId,fields});
+    const result=await request("channelSections",{part:body.contentDetails?"snippet,contentDetails":"snippet"},"POST",body);
+    if(!validResourceId(result.id)||result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function updateChannelSection(id,patch,confirm){
+    const etag=confirmation(confirm),current=await ownedSection(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    if(!sectionTypes.includes(current.snippet?.type)||own(patch??{},"type")&&patch.type!==current.snippet.type)fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    const {body,fields}=await sectionBody(patch,current);
+    await beforeWrite({operation:"channel.section.update",channelId,sectionId:id,fields});
+    const result=await request("channelSections",{part:body.contentDetails?"snippet,contentDetails":"snippet"},"PUT",{id,...body},{"if-match":etag});
+    if(result.id!==id||result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function deleteChannelSection(id,confirm){
+    const etag=confirmation(confirm),current=await ownedSection(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    await beforeWrite({operation:"channel.section.delete",channelId,sectionId:id,fields:["section"]});
+    const result=await request("channelSections",{id},"DELETE",undefined,{"if-match":etag});
+    if(result.accepted!==true)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {id,accepted:true};
+  }
+  async function changePlaylistItem(playlistId,itemId,patch,confirm,remove=false){
+    const etag=confirmation(confirm);
+    if(!validResourceId(itemId))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await readChannel();const playlist=await readOwnedPlaylist(playlistId);
+    const {items}=await request("playlistItems",{part:"snippet,contentDetails",id:itemId});
+    if(!Array.isArray(items)||items.length!==1||items[0]?.id!==itemId||items[0]?.snippet?.playlistId!==playlistId)fail("YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED");
+    const item=items[0];if(item.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    if(remove){
+      await beforeWrite({operation:"playlist.item.remove",channelId,playlistId,itemId,fields:["membership"]});
+      const result=await request("playlistItems",{id:itemId},"DELETE",undefined,{"if-match":etag});
+      if(result.accepted!==true)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+      return {id:itemId,accepted:true};
+    }
+    const changes=validatePatch(patch,{position}),count=playlist.contentDetails?.itemCount;
+    if(!Number.isSafeInteger(count)||changes.position>=count||item.snippet?.resourceId?.kind!=="youtube#video"||!validVideo(item.snippet.resourceId.videoId))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await beforeWrite({operation:"playlist.item.move",channelId,playlistId,itemId,fields:["position"]});
+    const result=await request("playlistItems",{part:"snippet"},"PUT",{id:itemId,snippet:{playlistId,resourceId:{kind:"youtube#video",videoId:item.snippet.resourceId.videoId},position:changes.position}},{"if-match":etag});
+    if(result.id!==itemId||result.snippet?.playlistId!==playlistId||result.snippet?.position!==changes.position)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
   function validateImage(bytes,mime,max,banner=false){
     if(!(bytes instanceof Uint8Array)||bytes.length<24||bytes.length>max||!["image/png","image/jpeg"].includes(mime))fail("YOUTUBE_STUDIO_IMAGE_INVALID");
     let width=0,height=0;
@@ -270,5 +341,5 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(typeof result.url!=="string"||!/^https:\/\/[^ ]+$/u.test(result.url))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return {accepted:true,...dimensions};
   }
-  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,setThumbnail,setChannelBanner});
+  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,createChannelSection,updateChannelSection,deleteChannelSection,changePlaylistItem,setThumbnail,setChannelBanner});
 }
