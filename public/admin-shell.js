@@ -141,8 +141,9 @@
   document.body.prepend(aside, backdrop, bar);
   document.body.classList.add("admin-shell-ready");
 
+  const mobileViewport = window.matchMedia("(max-width: 900px)");
   const setOpen = (open) => {
-    const mobile = window.matchMedia("(max-width: 900px)").matches;
+    const mobile = mobileViewport.matches;
     aside.classList.toggle("is-open", open);
     backdrop.classList.toggle("is-visible", open);
     menuButton.setAttribute("aria-expanded", String(open));
@@ -170,7 +171,7 @@
   });
   document.addEventListener("keydown", (event) => {
     const open = menuButton.getAttribute("aria-expanded") === "true";
-    const mobile = window.matchMedia("(max-width: 900px)").matches;
+    const mobile = mobileViewport.matches;
     if (event.key === "Escape" && open) {
       setOpen(false);
       menuButton.focus();
@@ -188,5 +189,14 @@
     }
   });
   window.addEventListener("resize", () => setOpen(false), {passive:true});
+  const closeDrawerOnDesktop = (event) => {
+    if (!event.matches && menuButton.getAttribute("aria-expanded") === "true") setOpen(false);
+  };
+  if (typeof mobileViewport.addEventListener === "function") {
+    mobileViewport.addEventListener("change", closeDrawerOnDesktop);
+  } else {
+    // Safari versions before MediaQueryList.addEventListener use addListener.
+    mobileViewport.addListener(closeDrawerOnDesktop);
+  }
   setOpen(false);
 })();

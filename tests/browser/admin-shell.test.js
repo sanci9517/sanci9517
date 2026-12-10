@@ -96,6 +96,7 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.equal(await tablet.page.locator('.admin-menu-toggle').getAttribute('aria-expanded'),'true');
   assert.equal(await tablet.page.locator('main').evaluate(el=>el.inert),true);
   await tablet.page.setViewportSize({width:1280,height:844});
+  await tablet.page.waitForFunction(()=>document.querySelector('.admin-menu-toggle')?.getAttribute('aria-expanded')==='false');
   assert.equal(await tablet.page.locator('.admin-menu-toggle').getAttribute('aria-expanded'),'false');
   assert.equal(await tablet.page.locator('main').evaluate(el=>el.inert),false);
   assert.equal(await tablet.page.locator('.admin-shell-bar').evaluate(el=>el.inert),false);
