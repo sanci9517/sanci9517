@@ -48,6 +48,18 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
   assert.match(css,/--tool-rail-width:\s*60px/,'the refreshed Editor CSS must use the compact desktop rail width');
   assert.match(css,/--tool-rail-hit-size:\s*48px/,'the compact desktop rail preserves accessible tool hit targets');
+  assert.match(html,/href="\/editor-v2\/workspace-color-mode\.css\?v=20261210-workspace-color-mode-v1"/,
+    'the Editor requests the cache-busted light/dark/system appearance module');
+  const colorModeCss=await readFile(resolve(root,'workspace-color-mode.css'),'utf8');
+  assert.match(colorModeCss,/@media \(prefers-color-scheme: light\)/,
+    'system mode follows the operating-system color preference');
+  assert.match(colorModeCss,/color-scheme:\s*light/,'native Editor controls follow the selected color mode');
+  assert.match(colorModeCss,/\.editor-app\[data-workspace-color-mode="light"\] \.canvas-toolbar,/u,
+    'native light color-scheme is applied to the Editor canvas toolbar');
+  assert.match(colorModeCss,/button:not\(\.page-canvas \*\)/u,
+    'chrome controls receive light styling while authored page controls are explicitly excluded');
+  assert.doesNotMatch(colorModeCss,/\.editor-app\[data-workspace-color-mode="(?:light|system)"\]\s*\{\s*color-scheme/u,
+    'the inherited page canvas never receives the Editor chrome color-scheme');
 
   const recoveryVersion='20261208-editor-d-function-v3';
   const editorEntryVersion='20261208-editor-d-function-v3';

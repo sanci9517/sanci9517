@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210080057-386f1416",
+  "task": "77.44.6.1",
+  "trigger": "manual",
+  "started_at": "2026-12-10T08:00:57.088Z",
+  "finished_at": "2026-12-10T08:30:55.752Z",
+  "wall_seconds": 1799,
+  "paused_seconds": 0,
+  "measured_seconds": 1799,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-036 light/dark/system Editor chrome preference implemented; full 97-test workspace browser matrix and focused suites pass; overall editor, 38.3.C, active D-06 and hosted release remain open.",
+  "evidence": [
+    "docs/evidence/visual-editor-color-mode-38.3-c-2026-12-10.json"
+  ],
+  "checks": "97/97 Chromium workspace; 15/15 workspace unit; 27/27 preferences route; 19/19 cache-bust; targeted Chromium; typecheck; 396 traceability; canonical plan; D1 SELECT preflight; Wrangler dry-run",
+  "started_revision": "993c7817358c0c4e8f04ba130f158fdf3a778b59",
+  "finished_revision": "993c7817358c0c4e8f04ba130f158fdf3a778b59",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

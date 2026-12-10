@@ -315,7 +315,7 @@ test('personal workspace theme, density and panel layout persist locally without
   assert.equal(await page.locator('#rightDock').getAttribute('aria-hidden'),'false');
   assert.deepEqual(writes,[],'presentation settings do not Save or Publish the page');
   const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),WORKSPACE_PREFERENCES_KEY);
-  assert.deepEqual(saved,{version:2,layout:'inspector',theme:'aurora',density:'compact',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
+  assert.deepEqual(saved,{version:2,layout:'inspector',theme:'aurora',colorMode:'dark',density:'compact',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
   await page.locator('#closeWorkspaceAppearance').click();
   assert.equal(await dialog.isVisible(),false);
   await page.waitForFunction(()=>document.activeElement?.id==='openWorkspaceAppearance');
@@ -359,6 +359,58 @@ test('five selectable editor designs visibly differ, persist and never alter pag
   await openPreferences(page);
   assert.equal(await page.locator('#workspaceTheme').inputValue(),'cinder','the selected workbench design survives reload');
   assert.deepEqual(writes,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('workspace color mode syncs per account without changing authored canvas styles or Save/Publish state',async t=>{
+  const documentWithAuthoredButton=publishableDocument();
+  const authoredState=createEditorState(documentWithAuthoredButton),authoredRootId=activePage(authoredState).rootId;
+  execute(authoredState,{type:'element.add',payload:{type:NODE_TYPES.BUTTON,parentId:authoredRootId,props:{text:'Oldal saját gombja'}}});
+  const editor=await openEditor(t,{accountUser:'appearance-a',initialDocument:authoredState.document});
+  const {page,writes,errors}=editor;
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
+  const authoredBefore=await page.locator('.page-canvas .node-content').first().evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor}));
+  const authoredButton=page.locator('.page-canvas button').first();
+  await authoredButton.focus();
+  const authoredButtonBefore=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,outline:getComputedStyle(element).outlineColor,colorScheme:getComputedStyle(element).colorScheme}));
+  await openPreferences(page);
+  await page.locator('#workspaceColorMode').selectOption('light');
+  assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-color-mode'),'light');
+  assert.equal(await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(241, 243, 246)');
+  assert.equal(await page.locator('.canvas-toolbar button').first().evaluate(element=>getComputedStyle(element).colorScheme),'light','the Editor canvas toolbar receives native light controls');
+  await page.waitForFunction(async()=>{
+    const response=await fetch('/api/admin/editor/preferences',{cache:'no-store'}).then(result=>result.json());
+    return response.data?.workspace?.appearance?.colorMode==='light';
+  });
+  const authoredAfter=await page.locator('.page-canvas .node-content').first().evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor}));
+  assert.deepEqual(authoredAfter,authoredBefore,'Editor shell colors never rewrite authored page presentation');
+  await authoredButton.focus();
+  const authoredButtonAfter=await authoredButton.evaluate(element=>({style:element.getAttribute('style'),color:getComputedStyle(element).color,background:getComputedStyle(element).backgroundColor,outline:getComputedStyle(element).outlineColor,colorScheme:getComputedStyle(element).colorScheme}));
+  assert.deepEqual(authoredButtonAfter,authoredButtonBefore,'Editor theme does not recolor authored controls or inherited native color scheme');
+
+  editor.switchAccountUser('appearance-b');
+  await page.reload({waitUntil:'load'});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
+  assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-color-mode'),'dark','a second account gets its own default');
+  await openPreferences(page);
+  await page.locator('#workspaceColorMode').selectOption('system');
+  await page.waitForFunction(async()=>{
+    const response=await fetch('/api/admin/editor/preferences',{cache:'no-store'}).then(result=>result.json());
+    return response.data?.workspace?.appearance?.colorMode==='system';
+  });
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('sanci-editor-workspace-preferences-v2:user:appearance-b'))?.colorMode),'system','a different account saves its own system-following preference');
+  await page.emulateMedia({colorScheme:'light'});
+  const systemLight=await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor);
+  assert.equal(systemLight,'rgb(241, 243, 246)','system mode follows a light operating-system preference');
+  await page.emulateMedia({colorScheme:'dark'});
+  const systemDark=await page.locator('.topbar').evaluate(element=>getComputedStyle(element).backgroundColor);
+  assert.notEqual(systemDark,systemLight,'system mode reacts when the operating-system preference changes');
+
+  editor.switchAccountUser('appearance-a');
+  await page.reload({waitUntil:'load'});
+  await page.waitForFunction(()=>document.documentElement.dataset.editorBoot==='ready');
+  assert.equal(await page.locator('.editor-app').getAttribute('data-workspace-color-mode'),'light','account A restores its own appearance after switching back');
+  assert.deepEqual(writes,[],'changing Editor chrome never saves or publishes the page');
   assert.deepEqual(errors,[]);
 });
 
@@ -1822,7 +1874,7 @@ test('dropping a dock from a tab group onto the canvas edge separates and reorde
   assert.match(result.announcement,/Beállítások panel külön dokkolóként a vászon elé került.*vászon fedetlen/iu);
   assert.equal(result.previewCleared,true);
   assert.equal(result.dragFinished,true);
-  assert.deepEqual(result.saved,{version:2,layout:'balanced',theme:'graphite',density:'comfortable',accent:'#5b8cff',dockOrder:'left-right-canvas',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
+  assert.deepEqual(result.saved,{version:2,layout:'balanced',theme:'graphite',colorMode:'dark',density:'comfortable',accent:'#5b8cff',dockOrder:'left-right-canvas',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
 
   await openPreferences(page);
   assert.equal(await page.locator('#undoWorkspaceLayout').isEnabled(),true,'ungrouping and reordering share one workspace history entry');

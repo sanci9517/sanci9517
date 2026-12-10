@@ -9,7 +9,7 @@ function storage(initial={}){
 
 test('workspace preferences are versioned, separate from page content and tolerate malformed local storage',()=>{
   const current=storage({[LEGACY_WORKSPACE_PREFERENCES_KEY]:JSON.stringify({version:1,layout:'inspector',theme:'aurora',density:'compact',accent:'#00a7c8'})});
-  assert.deepEqual(readWorkspacePreferences(current),{version:2,layout:'inspector',theme:'aurora',density:'compact',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
+  assert.deepEqual(readWorkspacePreferences(current),{version:2,layout:'inspector',theme:'aurora',colorMode:'dark',density:'compact',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
   assert.deepEqual(readWorkspacePreferences(storage({[WORKSPACE_PREFERENCES_KEY]:'{broken'})),WORKSPACE_PREFERENCE_DEFAULTS);
   assert.deepEqual(normalizeWorkspacePreferences({layout:'unexpected',theme:'url(javascript:alert(1))',density:'tiny',accent:'red'}),WORKSPACE_PREFERENCE_DEFAULTS);
   assert.deepEqual([...current.values.keys()],[LEGACY_WORKSPACE_PREFERENCES_KEY],'legacy presentation data remains intact while the next edit can migrate it');
@@ -82,7 +82,7 @@ test('dock position and saved profiles are bounded, inert data and safe to resto
   ]});
   assert.equal(normalized.version,2);
   assert.equal(normalized.dockOrder,'right-canvas-left');
-  assert.deepEqual(normalized.profiles,[{id:'profile-one',name:'Creator',createdAt:0,appearance:{layout:'balanced',theme:'aurora',density:'comfortable',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}}},dock:{leftOpen:true,rightOpen:true,leftTab:'layers',leftTabOrder:DEFAULT_LEFT_TAB_ORDER,inspectorTab:'advanced',panelActive:'left',leftWidth:460,rightWidth:290}}]);
+  assert.deepEqual(normalized.profiles,[{id:'profile-one',name:'Creator',createdAt:0,appearance:{layout:'balanced',theme:'aurora',colorMode:'dark',density:'comfortable',accent:'#00a7c8',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}}},dock:{leftOpen:true,rightOpen:true,leftTab:'layers',leftTabOrder:DEFAULT_LEFT_TAB_ORDER,inspectorTab:'advanced',panelActive:'left',leftWidth:460,rightWidth:290}}]);
   assert.equal('customCss' in normalized.profiles[0],false);
   assert.equal('script' in normalized.profiles[0],false);
   assert.equal(normalizeWorkspacePreferences({dockOrder:'left-center-right'}).dockOrder,'left-canvas-right','unknown docking expressions cannot reach CSS');
@@ -163,7 +163,7 @@ test('workspace profile transfer serializes only allowlisted data and rejects ma
   const raw=serializeWorkspaceProfile({id:'profile-original',name:'  Tervezői nézet  ',createdAt:123,appearance:{layout:'balanced',theme:'aurora',density:'compact',accent:'#00a7c8',dockOrder:'right-left-canvas'},dock:{leftOpen:true,rightOpen:true,leftTab:'layers',inspectorTab:'content',leftWidth:350,rightWidth:400},customCss:'body{display:none}',script:'alert(1)'});
   const transfer=JSON.parse(raw);
   assert.deepEqual(Object.keys(transfer).sort(),['kind','profile','version']);
-  assert.deepEqual(transfer.profile,{id:'profile-original',name:'Tervezői nézet',createdAt:123,appearance:{layout:'balanced',theme:'aurora',density:'compact',accent:'#00a7c8',dockOrder:'right-left-canvas',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}}},dock:{leftOpen:true,rightOpen:true,leftTab:'layers',leftTabOrder:DEFAULT_LEFT_TAB_ORDER,inspectorTab:'content',panelActive:'left',leftWidth:350,rightWidth:400}});
+  assert.deepEqual(transfer.profile,{id:'profile-original',name:'Tervezői nézet',createdAt:123,appearance:{layout:'balanced',theme:'aurora',colorMode:'dark',density:'compact',accent:'#00a7c8',dockOrder:'right-left-canvas',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}}},dock:{leftOpen:true,rightOpen:true,leftTab:'layers',leftTabOrder:DEFAULT_LEFT_TAB_ORDER,inspectorTab:'content',panelActive:'left',leftWidth:350,rightWidth:400}});
   assert.equal(parseWorkspaceProfileTransfer(raw).name,'Tervezői nézet');
   assert.equal(parseWorkspaceProfileTransfer('{broken'),null);
   assert.equal(parseWorkspaceProfileTransfer(JSON.stringify({...transfer,version:999})),null);
@@ -177,6 +177,25 @@ test('custom accent accepts visible hex colors and rejects malformed or low-cont
   assert.equal(isAccessibleWorkspaceAccent('#111111'),false);
   assert.equal(isAccessibleWorkspaceAccent('red'),false);
   assert.equal(isAccessibleWorkspaceAccent('url(javascript:alert(1))'),false);
+});
+
+test('workspace color mode is allowlisted, persisted, applied to the editor shell and portable with profiles',()=>{
+  for(const colorMode of ['dark','light','system'])assert.equal(normalizeWorkspacePreferences({colorMode}).colorMode,colorMode);
+  assert.equal(normalizeWorkspacePreferences({colorMode:'auto'}).colorMode,'dark');
+  const saved=storage();
+  const listeners={};
+  const colorMode={value:'',addEventListener:(type,listener)=>{listeners[type]=listener}};
+  const root={dataset:{},style:{setProperty(){}}};
+  const documentRef={querySelector:selector=>selector==='#workspaceColorMode'?colorMode:null,defaultView:{localStorage:saved,addEventListener(){},removeEventListener(){}}};
+  const appearance=mountWorkspaceAppearance({documentRef,root});
+  assert.equal(root.dataset.workspaceColorMode,'dark');
+  colorMode.value='light';listeners.change();
+  assert.equal(root.dataset.workspaceColorMode,'light');
+  assert.equal(JSON.parse(saved.values.get(WORKSPACE_PREFERENCES_KEY)).colorMode,'light');
+  const profile=normalizeWorkspacePreferences({profiles:[{id:'profile-light',name:'Világos',appearance:{colorMode:'light'}}]}).profiles[0];
+  assert.equal(profile.appearance.colorMode,'light');
+  assert.equal(parseWorkspaceProfileTransfer(serializeWorkspaceProfile(profile)).appearance.colorMode,'light');
+  appearance.destroy();
 });
 
 test('a privacy-blocked local storage getter never prevents the Editor shell from mounting',()=>{

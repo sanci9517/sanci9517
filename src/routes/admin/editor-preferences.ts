@@ -22,6 +22,7 @@ const INSPECTOR_TABS = ["design", "content", "advanced"] as const;
 const DOCK_ORDERS = ["left-canvas-right", "canvas-left-right", "left-right-canvas", "right-left-canvas", "right-canvas-left", "canvas-right-left"] as const;
 const LAYOUTS = ["balanced", "canvas", "inspector", "custom"] as const;
 const THEMES = ["graphite", "aurora", "ocean", "sage", "cinder"] as const;
+const COLOR_MODES = ["dark", "light", "system"] as const;
 const PANEL_MODES = ["separate", "tabbed", "floating"] as const;
 const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DOCK_TREE_ID = /^[a-z][a-z\d-]{0,63}$/iu;
@@ -116,6 +117,7 @@ function normalizeWorkspace(value: unknown): WorkspacePreferences | null {
   const viewport = value.viewport;
   const layout = LAYOUTS.includes(appearance.layout as typeof LAYOUTS[number]) ? appearance.layout : "canvas";
   const theme = THEMES.includes(appearance.theme as typeof THEMES[number]) ? appearance.theme : "graphite";
+  const colorMode = COLOR_MODES.includes(appearance.colorMode as typeof COLOR_MODES[number]) ? appearance.colorMode : "dark";
   const density = appearance.density === "compact" ? "compact" : "comfortable";
   const accent = typeof appearance.accent === "string" && HEX_COLOR.test(appearance.accent) ? appearance.accent.toLowerCase() : "#5b8cff";
   const dockOrder = DOCK_ORDERS.includes(appearance.dockOrder as typeof DOCK_ORDERS[number]) ? appearance.dockOrder : "left-canvas-right";
@@ -124,7 +126,7 @@ function normalizeWorkspace(value: unknown): WorkspacePreferences | null {
   const floating = isRecord(appearance.floatingPosition) ? appearance.floatingPosition : {};
   const floatingSide = (side: "left" | "right") => isRecord(floating[side]) ? floating[side] as Record<string, unknown> : {};
   const appearanceValue: Record<string, unknown> = {
-    layout, theme, density, accent, dockOrder, panelMode, panelSide,
+    layout, theme, colorMode, density, accent, dockOrder, panelMode, panelSide,
     floatingPosition: {
       left: { x: Math.round(clampNumber(floatingSide("left").x, 0, 600, 0)), y: Math.round(clampNumber(floatingSide("left").y, 0, 600, 0)) },
       right: { x: Math.round(clampNumber(floatingSide("right").x, 0, 600, 0)), y: Math.round(clampNumber(floatingSide("right").y, 0, 600, 0)) }
@@ -161,11 +163,12 @@ function normalizeWorkspace(value: unknown): WorkspacePreferences | null {
 function validWorkspaceInput(value: unknown): boolean {
   if (!isRecord(value) || value.version !== 1 || !isRecord(value.appearance) || !isRecord(value.dock) || !isRecord(value.viewport)) return false;
   if (Object.keys(value).some(key => !["version", "appearance", "dock", "viewport"].includes(key))) return false;
-  if (Object.keys(value.appearance).some(key => !["version", "layout", "theme", "density", "accent", "dockOrder", "panelMode", "panelSide", "floatingPosition", "dockTree", "profiles"].includes(key))) return false;
+  if (Object.keys(value.appearance).some(key => !["version", "layout", "theme", "colorMode", "density", "accent", "dockOrder", "panelMode", "panelSide", "floatingPosition", "dockTree", "profiles"].includes(key))) return false;
   if (Object.keys(value.dock).some(key => !["leftOpen", "rightOpen", "leftTab", "leftTabOrder", "inspectorTab", "panelActive", "leftWidth", "rightWidth"].includes(key))) return false;
   if (Object.keys(value.viewport).some(key => !["device", "zoom", "widths"].includes(key))) return false;
   if (value.appearance.layout != null && !LAYOUTS.includes(value.appearance.layout as typeof LAYOUTS[number])) return false;
   if (value.appearance.theme != null && !THEMES.includes(value.appearance.theme as typeof THEMES[number])) return false;
+  if (value.appearance.colorMode != null && !COLOR_MODES.includes(value.appearance.colorMode as typeof COLOR_MODES[number])) return false;
   if (value.appearance.density != null && !["comfortable", "compact"].includes(String(value.appearance.density))) return false;
   if (value.appearance.dockOrder != null && !DOCK_ORDERS.includes(value.appearance.dockOrder as typeof DOCK_ORDERS[number])) return false;
   if (value.appearance.panelMode != null && !PANEL_MODES.includes(value.appearance.panelMode as typeof PANEL_MODES[number])) return false;

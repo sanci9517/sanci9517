@@ -2,9 +2,10 @@ import {createWorkspaceDockTree,normalizeWorkspaceDockTree} from './workspace-do
 import {workspacePreferenceStorageKey} from './workspace-preference-storage.js';
 export const WORKSPACE_PREFERENCES_KEY='sanci-editor-workspace-preferences-v2';
 export const LEGACY_WORKSPACE_PREFERENCES_KEY='sanci-editor-workspace-preferences-v1';
-export const WORKSPACE_PREFERENCE_DEFAULTS=Object.freeze({version:2,layout:'canvas',theme:'graphite',density:'comfortable',accent:'#5b8cff',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
+export const WORKSPACE_PREFERENCE_DEFAULTS=Object.freeze({version:2,layout:'canvas',theme:'graphite',colorMode:'dark',density:'comfortable',accent:'#5b8cff',dockOrder:'left-canvas-right',panelMode:'separate',panelSide:'right',floatingPosition:{left:{x:0,y:0},right:{x:0,y:0}},profiles:[]});
 const layouts=new Set(['balanced','canvas','inspector','custom']);
 const themes=new Set(['graphite','aurora','ocean','sage','cinder']);
+const colorModes=new Set(['dark','light','system']);
 const densities=new Set(['comfortable','compact']);
 const dockOrders=new Set(['left-canvas-right','canvas-left-right','left-right-canvas','right-left-canvas','right-canvas-left','canvas-right-left']);
 const panelModes=new Set(['separate','tabbed','floating']);
@@ -52,6 +53,7 @@ function normalizeVisualPreferences(input={}){
   const normalized={
     layout:layouts.has(input.layout)?input.layout:WORKSPACE_PREFERENCE_DEFAULTS.layout,
     theme:themes.has(input.theme)?input.theme:WORKSPACE_PREFERENCE_DEFAULTS.theme,
+    colorMode:colorModes.has(input.colorMode)?input.colorMode:WORKSPACE_PREFERENCE_DEFAULTS.colorMode,
     density:densities.has(input.density)?input.density:WORKSPACE_PREFERENCE_DEFAULTS.density,
     accent:isAccessibleWorkspaceAccent(input.accent)?input.accent.toLowerCase():WORKSPACE_PREFERENCE_DEFAULTS.accent,
     dockOrder:dockOrders.has(input.dockOrder)?input.dockOrder:WORKSPACE_PREFERENCE_DEFAULTS.dockOrder,
@@ -151,6 +153,7 @@ export function readWorkspacePreferences(storage,currentKey=WORKSPACE_PREFERENCE
 export function applyWorkspacePreferences(root,preferences){
   const value=normalizeWorkspacePreferences(preferences);
   root.dataset.workspaceTheme=value.theme;
+  root.dataset.workspaceColorMode=value.colorMode;
   root.dataset.workspaceDensity=value.density;
   root.dataset.workspaceDockOrder=value.dockOrder;
   root.dataset.workspacePanelMode=value.panelMode;
@@ -192,6 +195,7 @@ export function mountWorkspaceAppearance({documentRef=globalThis.document,root=d
     panelMode:documentRef.querySelector('#workspacePanelMode'),
     panelSide:documentRef.querySelector('#workspacePanelSide'),
     theme:documentRef.querySelector('#workspaceTheme'),
+    colorMode:documentRef.querySelector('#workspaceColorMode'),
     density:documentRef.querySelector('#workspaceDensity'),
     accent:documentRef.querySelector('#workspaceAccent'),
     leftTool:documentRef.querySelector('#workspaceLeftTool'),
@@ -277,7 +281,7 @@ export function mountWorkspaceAppearance({documentRef=globalThis.document,root=d
   const paint=()=>{
     applyWorkspacePreferences(root,value);
     try{onDockTreeChange(value.dockTree||null)}catch{}
-    for(const key of ['layout','dockOrder','panelMode','panelSide','theme','density','accent'])if(fields[key])fields[key].value=value[key];
+    for(const key of ['layout','dockOrder','panelMode','panelSide','theme','colorMode','density','accent'])if(fields[key])fields[key].value=value[key];
     if(fields.panelSide)fields.panelSide.disabled=value.panelMode==='separate';
     if(enableDockTreeButton)enableDockTreeButton.disabled=Boolean(value.dockTree);
     if(classicDockLayoutButton)classicDockLayoutButton.disabled=!value.dockTree;
@@ -483,6 +487,7 @@ export function mountWorkspaceAppearance({documentRef=globalThis.document,root=d
   });
   fields.leftTool?.addEventListener('change',renderLeftToolOrder);
   fields.theme?.addEventListener('change',()=>updateVisual('theme',fields.theme.value));
+  fields.colorMode?.addEventListener('change',()=>updateVisual('colorMode',fields.colorMode.value));
   fields.density?.addEventListener('change',()=>updateVisual('density',fields.density.value));
   fields.accent?.addEventListener('input',()=>updateVisual('accent',fields.accent.value));
   enableDockTreeButton?.addEventListener('click',enableDockTree);

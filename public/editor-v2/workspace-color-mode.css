@@ -1,0 +1,200 @@
+/* Editor chrome appearance only. Authored .page-canvas content is deliberately excluded. */
+.editor-app[data-workspace-color-mode="dark"] .topbar,
+.editor-app[data-workspace-color-mode="dark"] .tool-rail,
+.editor-app[data-workspace-color-mode="dark"] .mobile-bottom-bar,
+.editor-app[data-workspace-color-mode="dark"] .dock,
+.editor-app[data-workspace-color-mode="dark"] .canvas-toolbar,
+.editor-app[data-workspace-color-mode="dark"] .statusbar,
+.editor-app[data-workspace-color-mode="dark"] > dialog { color-scheme: dark; }
+.editor-app[data-workspace-color-mode="light"] .topbar,
+.editor-app[data-workspace-color-mode="light"] .tool-rail,
+.editor-app[data-workspace-color-mode="light"] .mobile-bottom-bar,
+.editor-app[data-workspace-color-mode="light"] .dock,
+.editor-app[data-workspace-color-mode="light"] .canvas-toolbar,
+.editor-app[data-workspace-color-mode="light"] .statusbar,
+.editor-app[data-workspace-color-mode="light"] > dialog { color-scheme: light; }
+.editor-app[data-workspace-color-mode="system"] .topbar,
+.editor-app[data-workspace-color-mode="system"] .tool-rail,
+.editor-app[data-workspace-color-mode="system"] .mobile-bottom-bar,
+.editor-app[data-workspace-color-mode="system"] .dock,
+.editor-app[data-workspace-color-mode="system"] .canvas-toolbar,
+.editor-app[data-workspace-color-mode="system"] .statusbar,
+.editor-app[data-workspace-color-mode="system"] > dialog { color-scheme: dark; }
+
+.editor-app[data-workspace-color-mode="light"] {
+  --bg: #f1f3f6;
+  --panel: #ffffff;
+  --panel2: #f7f8fa;
+  --line: #d3d8e1;
+  --text: #232733;
+  --muted: #596171;
+  --editor-surface: #ffffff;
+  --editor-raised: #f7f8fb;
+  --editor-line: #d3d8e1;
+  --editor-text: #232733;
+  --editor-muted: #596171;
+  --workspace-dialog-surface: #ffffff;
+  --workspace-dialog-raised: #f2f4f7;
+  --workspace-dialog-control: #ffffff;
+  --workspace-dialog-line: #c8ced8;
+  --workspace-dialog-text: #242834;
+  --workspace-dialog-muted: #596171;
+  --workspace-chrome: #f1f3f6;
+  --workspace-control: #ffffff;
+  --workspace-raised: #f7f8fb;
+  --workspace-border: #c8ced8;
+}
+
+.editor-app[data-workspace-color-mode="light"] .topbar,
+.editor-app[data-workspace-color-mode="light"] .tool-rail,
+.editor-app[data-workspace-color-mode="light"] .mobile-bottom-bar,
+.editor-app[data-workspace-color-mode="light"] .dock,
+.editor-app[data-workspace-color-mode="light"] .dock-heading,
+.editor-app[data-workspace-color-mode="light"] .dock-content,
+.editor-app[data-workspace-color-mode="light"] .right-dock .dock-content,
+.editor-app[data-workspace-color-mode="light"] .statusbar {
+  background-color: var(--workspace-chrome);
+  color: var(--text);
+}
+
+.editor-app[data-workspace-color-mode="light"] .canvas-area {
+  background-color: #e7eaf0;
+  color: var(--text);
+}
+
+.editor-app[data-workspace-color-mode="light"] .page-row,
+.editor-app[data-workspace-color-mode="light"] .element,
+.editor-app[data-workspace-color-mode="light"] .layer-row,
+.editor-app[data-workspace-color-mode="light"] .element-favorite-row,
+.editor-app[data-workspace-color-mode="light"] .workspace-panel-group-tabs,
+.editor-app[data-workspace-color-mode="light"] .more-actions-menu,
+.editor-app[data-workspace-color-mode="light"] .node-clipboard-menu,
+.editor-app[data-workspace-color-mode="light"] .canvas-alignment-popover,
+.editor-app[data-workspace-color-mode="light"] .workspace-appearance-dialog,
+.editor-app[data-workspace-color-mode="light"] .command-palette-dialog,
+.editor-app[data-workspace-color-mode="light"] .new-page-dialog,
+.editor-app[data-workspace-color-mode="light"] .design-audit-dialog {
+  background-color: var(--panel);
+  border-color: var(--workspace-border);
+  color: var(--text);
+}
+
+.editor-app[data-workspace-color-mode="light"] button:not(.page-canvas *):not(.primary-btn):not(.publish-btn):not(.danger-action),
+.editor-app[data-workspace-color-mode="light"] input:not(.page-canvas *),
+.editor-app[data-workspace-color-mode="light"] select:not(.page-canvas *),
+.editor-app[data-workspace-color-mode="light"] textarea:not(.page-canvas *),
+.editor-app[data-workspace-color-mode="light"] summary:not(.page-canvas *) {
+  border-color: var(--workspace-border);
+  background-color: var(--workspace-control);
+  color: var(--text);
+}
+
+.editor-app[data-workspace-color-mode="light"] button:disabled:not(.page-canvas *) {
+  color: #777f8c;
+}
+
+.editor-app[data-workspace-color-mode="light"] .rail-btn[aria-selected="true"],
+.editor-app[data-workspace-color-mode="light"] .device-btn[aria-pressed="true"],
+.editor-app[data-workspace-color-mode="light"] .workspace-panel-group-tabs button[aria-selected="true"],
+.editor-app[data-workspace-color-mode="light"] .inspector-tabs button[aria-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 15%, white);
+  border-color: var(--accent);
+  color: #202638;
+}
+
+.editor-app[data-workspace-color-mode="light"] > dialog::backdrop {
+  background: rgb(25 31 43 / 42%);
+}
+
+.editor-app[data-workspace-color-mode="light"] :focus-visible:not(.page-canvas *) {
+  outline-color: var(--accent);
+}
+
+.editor-app[data-workspace-color-mode="light"] .dock-heading,
+.editor-app[data-workspace-color-mode="light"] .page-row,
+.editor-app[data-workspace-color-mode="light"] .layer-row,
+.editor-app[data-workspace-color-mode="light"] .element-row,
+.editor-app[data-workspace-color-mode="light"] .field,
+.editor-app[data-workspace-color-mode="light"] .workspace-appearance-actions {
+  border-color: var(--workspace-border);
+}
+
+@media (prefers-color-scheme: light) {
+  .editor-app[data-workspace-color-mode="system"] .topbar,
+  .editor-app[data-workspace-color-mode="system"] .tool-rail,
+  .editor-app[data-workspace-color-mode="system"] .mobile-bottom-bar,
+  .editor-app[data-workspace-color-mode="system"] .dock,
+  .editor-app[data-workspace-color-mode="system"] .canvas-toolbar,
+  .editor-app[data-workspace-color-mode="system"] .statusbar,
+  .editor-app[data-workspace-color-mode="system"] > dialog { color-scheme: light; }
+  .editor-app[data-workspace-color-mode="system"] {
+    --bg: #f1f3f6;
+    --panel: #ffffff;
+    --panel2: #f7f8fa;
+    --line: #d3d8e1;
+    --text: #232733;
+    --muted: #596171;
+    --editor-surface: #ffffff;
+    --editor-raised: #f7f8fb;
+    --editor-line: #d3d8e1;
+    --editor-text: #232733;
+    --editor-muted: #596171;
+    --workspace-dialog-surface: #ffffff;
+    --workspace-dialog-raised: #f2f4f7;
+    --workspace-dialog-control: #ffffff;
+    --workspace-dialog-line: #c8ced8;
+    --workspace-dialog-text: #242834;
+    --workspace-dialog-muted: #596171;
+    --workspace-chrome: #f1f3f6;
+    --workspace-control: #ffffff;
+    --workspace-raised: #f7f8fb;
+    --workspace-border: #c8ced8;
+  }
+  .editor-app[data-workspace-color-mode="system"] .topbar,
+  .editor-app[data-workspace-color-mode="system"] .tool-rail,
+  .editor-app[data-workspace-color-mode="system"] .mobile-bottom-bar,
+  .editor-app[data-workspace-color-mode="system"] .dock,
+  .editor-app[data-workspace-color-mode="system"] .dock-heading,
+  .editor-app[data-workspace-color-mode="system"] .dock-content,
+  .editor-app[data-workspace-color-mode="system"] .right-dock .dock-content,
+  .editor-app[data-workspace-color-mode="system"] .statusbar { background-color: var(--workspace-chrome); color: var(--text); }
+  .editor-app[data-workspace-color-mode="system"] .canvas-area { background-color: #e7eaf0; color: var(--text); }
+  .editor-app[data-workspace-color-mode="system"] .page-row,
+  .editor-app[data-workspace-color-mode="system"] .element,
+  .editor-app[data-workspace-color-mode="system"] .layer-row,
+  .editor-app[data-workspace-color-mode="system"] .element-favorite-row,
+  .editor-app[data-workspace-color-mode="system"] .workspace-panel-group-tabs,
+  .editor-app[data-workspace-color-mode="system"] .more-actions-menu,
+  .editor-app[data-workspace-color-mode="system"] .node-clipboard-menu,
+  .editor-app[data-workspace-color-mode="system"] .canvas-alignment-popover,
+  .editor-app[data-workspace-color-mode="system"] .workspace-appearance-dialog,
+  .editor-app[data-workspace-color-mode="system"] .command-palette-dialog,
+  .editor-app[data-workspace-color-mode="system"] .new-page-dialog,
+  .editor-app[data-workspace-color-mode="system"] .design-audit-dialog { background-color: var(--panel); border-color: var(--workspace-border); color: var(--text); }
+  .editor-app[data-workspace-color-mode="system"] button:not(.page-canvas *):not(.primary-btn):not(.publish-btn):not(.danger-action),
+  .editor-app[data-workspace-color-mode="system"] input:not(.page-canvas *),
+  .editor-app[data-workspace-color-mode="system"] select:not(.page-canvas *),
+  .editor-app[data-workspace-color-mode="system"] textarea:not(.page-canvas *),
+  .editor-app[data-workspace-color-mode="system"] summary:not(.page-canvas *) { border-color: var(--workspace-border); background-color: var(--workspace-control); color: var(--text); }
+  .editor-app[data-workspace-color-mode="system"] button:disabled:not(.page-canvas *) { color: #777f8c; }
+  .editor-app[data-workspace-color-mode="system"] .rail-btn[aria-selected="true"],
+  .editor-app[data-workspace-color-mode="system"] .device-btn[aria-pressed="true"],
+  .editor-app[data-workspace-color-mode="system"] .workspace-panel-group-tabs button[aria-selected="true"],
+  .editor-app[data-workspace-color-mode="system"] .inspector-tabs button[aria-selected="true"] { background-color: color-mix(in srgb, var(--accent) 15%, white); border-color: var(--accent); color: #202638; }
+  .editor-app[data-workspace-color-mode="system"] > dialog::backdrop { background: rgb(25 31 43 / 42%); }
+  .editor-app[data-workspace-color-mode="system"] :focus-visible:not(.page-canvas *) { outline-color: var(--accent); }
+  .editor-app[data-workspace-color-mode="system"] .dock-heading,
+  .editor-app[data-workspace-color-mode="system"] .page-row,
+  .editor-app[data-workspace-color-mode="system"] .layer-row,
+  .editor-app[data-workspace-color-mode="system"] .element-row,
+  .editor-app[data-workspace-color-mode="system"] .field,
+  .editor-app[data-workspace-color-mode="system"] .workspace-appearance-actions { border-color: var(--workspace-border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-app[data-workspace-color-mode] .topbar,
+  .editor-app[data-workspace-color-mode] .tool-rail,
+  .editor-app[data-workspace-color-mode] .dock,
+  .editor-app[data-workspace-color-mode] .dock-content,
+  .editor-app[data-workspace-color-mode] .canvas-area { scroll-behavior: auto; }
+}

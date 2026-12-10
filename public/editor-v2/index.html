@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/editor-v2/navigation-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/modal-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/creator-widgets.css?v=20261210-invitation-pause-button-v2"><link rel="stylesheet" href="/editor-v2/form-appearance.css?v=20261202-editor-advanced-v1"><link rel="stylesheet" href="/editor-v2/live-content.css?v=20261202-persistent-components-v1">
 <link rel="stylesheet" href="/editor-v2/editor-templates.css?v=20261208-edt041-template-preferences-v1"><link rel="stylesheet" href="/editor-v2/selection-breadcrumb.css?v=20261202-editor-feature-batch-v1">
 <link rel="stylesheet" href="/editor-v2/component-library.css?v=20261208-editor-d-function-v3">
+<link rel="stylesheet" href="/editor-v2/workspace-color-mode.css?v=20261210-workspace-color-mode-v1">
 </head>
 <body>
 <div id="app" class="editor-app">
@@ -92,6 +93,7 @@
       <label for="workspaceLeftTool">Bal oldali eszköz sorrendje<select id="workspaceLeftTool"><option value="pages">1. Oldalak</option><option value="elements">2. Elemek</option><option value="layers">3. Rétegek</option><option value="schedule">4. Adásrend</option><option value="navigation">5. Navigáció</option></select><small>Válaszd ki az eszközt, majd helyezd előrébb vagy hátrébb. A fülbillentyűk és a mobilos érintés is az új sorrendet követi.</small></label>
       <div class="workspace-left-tools-move" role="group" aria-label="Kiválasztott bal oldali eszköz áthelyezése"><button id="moveWorkspaceLeftToolUp" type="button" aria-label="Kiválasztott eszköz áthelyezése előrébb">Előrébb</button><button id="moveWorkspaceLeftToolDown" type="button" aria-label="Kiválasztott eszköz áthelyezése hátrébb">Hátrébb</button></div>
       <label for="workspaceTheme">Felületi stílus<select id="workspaceTheme"><option value="graphite">Grafit — visszafogott és fókuszált</option><option value="aurora">Aurora — lila-kék alkotói tér</option><option value="ocean">Óceán — hűvös kék és türkiz</option><option value="sage">Zsálya — természetes zöld árnyalatok</option><option value="cinder">Parázs — meleg bronz és grafit</option></select><small>Csak a szerkesztő felületét változtatja meg; az oldal tartalmát, mentését és publikálását nem.</small></label>
+      <label for="workspaceColorMode">Világos vagy sötét felület<select id="workspaceColorMode"><option value="dark">Sötét</option><option value="light">Világos</option><option value="system">A rendszer beállításának követése</option></select><small>Csak a szerkesztő kezelőfelületét érinti; a vásznon készülő oldal színeit nem változtatja meg.</small></label>
       <label for="workspaceDensity">Felületi térköz<select id="workspaceDensity"><option value="comfortable">Kényelmes — több levegő</option><option value="compact">Tömör — több eszköz egyszerre</option></select><small>Telefonon az érintéshez szükséges gombméret akkor sem csökken.</small></label>
       <label for="workspaceAccent">Hangsúlyszín<input id="workspaceAccent" type="color" value="#5b8cff"><small>A rendszer csak jól látható, akadálymentes hangsúlyszínt fogad el.</small></label>
     </div>

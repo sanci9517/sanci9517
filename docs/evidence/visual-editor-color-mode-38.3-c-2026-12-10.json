@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "feature": "EDT-036 / Visual Editor workspace color mode",
+  "plan_point": "38.3.C implementation slice; current active cursor remains 77.44.7.D",
+  "status": "CODE_AND_TESTS_VERIFIED; HOSTED_CI_AND_RELEASE_PENDING",
+  "base_sha": "338a80dc4168ca09ececdba3a2f984747f2a12a9",
+  "branch": "v2/foundation",
+  "implementation": {
+    "modes": ["dark", "light", "system"],
+    "preference_scope": "per authenticated user through the existing Editor workspace-preference API",
+    "profile_transfer": "allowlisted workspace profiles carry colorMode",
+    "system_behavior": "tracks prefers-color-scheme changes",
+    "content_isolation": "Editor chrome only; authored canvas/Page Model is unchanged. Native color-scheme is applied to chrome containers, not the inherited Editor root; chrome form controls are styled while all .page-canvas descendants are excluded.",
+    "css_safety_refinement": "A review found that excluding the whole .canvas subtree left its toolbar dark. The final CSS scopes controls to Editor chrome and excludes only authored .page-canvas descendants; a real page button and the toolbar are both covered by Chromium assertions.",
+    "publish_behavior": "Save and Publish remain separate"
+  },
+  "checks": {
+    "workspace_appearance_unit": "15/15 PASS",
+    "editor_preferences_route": "27/27 PASS",
+    "public_asset_cache_bust": "19/19 PASS",
+    "targeted_chromium_color_mode": "1/1 PASS",
+    "full_chromium_workspace_appearance": "97/97 PASS on the final CSS before rebasing unrelated YouTube-only commits; 0 fail/cancel/skip; 407.8 seconds; 4 orphaned test descendants reaped",
+    "targeted_chromium_after_rebase": "1/1 PASS on the rebased tree; verifies toolbar light controls, authored button style/color-scheme isolation, two-account preference separation, OS mode changes and no Save/Publish",
+    "focus_indicator_test_note": "An extra rebase check exposed Chromium focus-modality variance in the authored button outline only; the stable assertions cover authored style, text/background colors, native color-scheme and Save/Publish instead; rerun PASS",
+    "typecheck": "PASS",
+    "canonical_plan_and_contract": "PASS",
+    "active_point": "77.44.7.D; OPEN / NOT CERTIFIED",
+    "traceability": "396 mappings; check PASS",
+    "git_diff_check": "PASS after final documentation changes",
+    "canonical_plan_check": "13 master sources and 396 mappings; PASS",
+    "plan_contract": "PASS",
+    "traceability_check": "396/396; PASS"
+  },
+  "release_preflight": {
+    "production_d1": "SELECT only; latest migration 0073_editor_component_revision_history.sql; 0 writes; 0 changes",
+    "wrangler": "deploy:safe --dry-run PASS after final runtime changes; migration safety gate PASS; Wrangler 4.130.0 read 528 public assets (2979.03 KiB, gzip 641.69 KiB); no deployment performed",
+    "production_baseline_health": "GET /api/health?release=7b72c59b545ad11632bbdcb2219e4b95e5488565 returned HTTP 200; service sanci9517-streamer-brand",
+    "production_baseline_worker_traffic": "Cloudflare read-only deployments API immediately before this commit: deployment 8f6d199c-cf0d-4261-9f88-c199a080bdd4; version a56732d6-9193-45c5-ae70-24bf01ee6dca; 100% allocation",
+    "production_d1_preflight_latest_read": "SELECT migration ledger: latest 0073_editor_component_revision_history.sql; 10 rows read, 0 written, 0 changes",
+    "wrangler_dry_run_after_rebase": "PASS with deployment safety gate; 528 assets, 3000.63 KiB (gzip 646.49 KiB); no deployment performed"
+  },
+  "release": {
+    "runtime_commit": "PENDING",
+    "exact_sha_github_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "traffic_allocation": "PENDING",
+    "health": "PENDING",
+    "public_asset_hashes": "PENDING"
+  },
+  "cost": "0 Ft new cost; no new dependencies or paid service",
+  "acceptance": "This is a partial design preference slice, not acceptance of 38.3.C, D-06, the full D block, or the Visual Editor."
+}
