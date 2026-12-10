@@ -12,7 +12,7 @@
 
   const designSystem = document.createElement("link");
   designSystem.rel = "stylesheet";
-  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-4";
+  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-6";
   document.head.append(designSystem);
 
   const groups = [
@@ -131,6 +131,30 @@
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
 
+  // Experience is a presentation preference only. The server resolves the
+  // current tenant from this request's host/session; never persist it locally.
+  const experienceLabel = document.createElement("label");
+  experienceLabel.className = "admin-experience-control";
+  const experienceCaption = document.createElement("span");
+  experienceCaption.textContent = "Felület";
+  const experienceSelect = document.createElement("select");
+  experienceSelect.id = "adminExperience";
+  experienceSelect.setAttribute("aria-label", "Adminfelület részletessége");
+  experienceSelect.disabled = true;
+  for (const [value, text] of [["beginner", "Kezdő"], ["advanced", "Haladó"], ["pro", "Pro"]]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = text;
+    experienceSelect.append(option);
+  }
+  const experienceStatus = document.createElement("span");
+  experienceStatus.className = "admin-experience-status";
+  experienceStatus.setAttribute("role", "status");
+  experienceStatus.setAttribute("aria-live", "polite");
+  experienceStatus.textContent = "Nézet betöltése…";
+  experienceLabel.append(experienceCaption, experienceSelect);
+  actions.append(experienceLabel, experienceStatus);
+
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
   for (const oldHeader of [...document.querySelectorAll("body > header")]) {
@@ -199,4 +223,119 @@
     mobileViewport.addListener(closeDrawerOnDesktop);
   }
   setOpen(false);
+
+  const experienceLevels = new Set(["beginner", "advanced", "pro"]);
+  let preferences = null;
+  const readJson = async (response) => {
+    const result = await response.json().catch(() => null);
+    if (response.status === 401) {
+      location.replace("/admin/login");
+      throw new Error("A munkamenet lejárt.");
+    }
+    return result;
+  };
+  const applyExperience = (experience) => {
+    if (!experienceLevels.has(experience)) return false;
+    document.body.dataset.adminExperience = experience;
+    experienceSelect.value = experience;
+    return true;
+  };
+  const loadExperience = async () => {
+    try {
+      const sessionResponse = await fetch("/api/auth/session", {
+        credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
+      });
+      const session = await readJson(sessionResponse);
+      const ownerUserId = session?.ok === true && session.data?.authenticated === true
+        ? session.data.user?.id
+        : null;
+      if (typeof ownerUserId !== "string" || !ownerUserId) {
+        location.replace("/admin/login");
+        throw new Error("A munkamenet nem igazolható.");
+      }
+
+      const preferenceResponse = await fetch("/api/admin/ui-preferences", {
+        credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
+      });
+      const preferenceResult = await readJson(preferenceResponse);
+      const data = preferenceResult?.data;
+      if (!preferenceResponse.ok || preferenceResult?.ok !== true || data?.ownerUserId !== ownerUserId) {
+        throw new Error("A személyes nézet nem igazolható ehhez a munkaterülethez.");
+      }
+      if (!experienceLevels.has(data.experience) || !Array.isArray(data.focusModules) ||
+          !Number.isSafeInteger(data.revision) || data.revision < 0) {
+        throw new Error("A mentett felületbeállítás érvénytelen.");
+      }
+      preferences = { ownerUserId, experience: data.experience, focusModules: [...data.focusModules], revision: data.revision };
+      applyExperience(preferences.experience);
+      experienceSelect.disabled = false;
+      experienceStatus.classList.remove("is-visible");
+      experienceStatus.textContent = "A megjelenés változik; minden jogosult funkció elérhető marad.";
+    } catch (error) {
+      experienceSelect.disabled = true;
+      experienceStatus.classList.add("is-visible");
+      experienceStatus.textContent = error instanceof Error
+        ? error.message
+        : "A személyes nézet most nem tölthető be.";
+    }
+  };
+  experienceSelect.addEventListener("change", async () => {
+    const nextExperience = experienceSelect.value;
+    if (!preferences || !experienceLevels.has(nextExperience)) return;
+    experienceSelect.disabled = true;
+    experienceStatus.textContent = "Nézet mentése…";
+    try {
+      const response = await fetch("/api/admin/ui-preferences", {
+        method: "PUT",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Accept: "application/json", "Content-Type": "application/json", Origin: location.origin },
+        body: JSON.stringify({
+          ownerUserId: preferences.ownerUserId,
+          baseRevision: preferences.revision,
+          experience: nextExperience,
+          focusModules: preferences.focusModules
+        })
+      });
+      const result = await readJson(response);
+      if (!response.ok || result?.ok !== true || result.data?.ownerUserId !== preferences.ownerUserId) {
+        if (response.status === 409 && (result?.error?.code === "PREFERENCES_OWNER_CHANGED" ||
+            (result?.data?.ownerUserId && result.data.ownerUserId !== preferences.ownerUserId))) {
+          preferences = null;
+          delete document.body.dataset.adminExperience;
+          experienceStatus.classList.add("is-visible");
+          experienceStatus.textContent = "A fiók vagy a munkaterület közben megváltozott. Töltsd újra az oldalt a saját nézeted betöltéséhez.";
+          return;
+        }
+        if (response.status === 409 && result?.data?.ownerUserId === preferences.ownerUserId &&
+            experienceLevels.has(result.data.experience) && Array.isArray(result.data.focusModules) &&
+            Number.isSafeInteger(result.data.revision)) {
+          preferences = { ...preferences, experience: result.data.experience,
+            focusModules: [...result.data.focusModules], revision: result.data.revision };
+          applyExperience(preferences.experience);
+          experienceStatus.classList.add("is-visible");
+          experienceStatus.textContent = "A nézet közben egy másik munkamenetben megváltozott. A legfrissebb beállítás látható; ellenőrizd, mielőtt újra váltasz.";
+        } else {
+          throw new Error(result?.error?.message || "A nézet nem menthető.");
+        }
+        return;
+      }
+      if (!experienceLevels.has(result.data.experience) || !Array.isArray(result.data.focusModules) ||
+          !Number.isSafeInteger(result.data.revision)) {
+        throw new Error("A szerver érvénytelen nézetbeállítást adott vissza.");
+      }
+      preferences = { ...preferences, experience: result.data.experience,
+        focusModules: [...result.data.focusModules], revision: result.data.revision };
+      applyExperience(preferences.experience);
+      experienceStatus.classList.remove("is-visible");
+      experienceStatus.textContent = "Nézet mentve ehhez a munkaterülethez.";
+    } catch (error) {
+      if (preferences) applyExperience(preferences.experience);
+      experienceStatus.classList.add("is-visible");
+      experienceStatus.textContent = error instanceof Error ? error.message : "A nézet nem menthető.";
+    } finally {
+      experienceSelect.disabled = preferences === null;
+    }
+  });
+  void loadExperience();
 })();

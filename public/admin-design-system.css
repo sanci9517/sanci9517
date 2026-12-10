@@ -333,7 +333,67 @@ body.admin-shell-ready {
   scrollbar-color: var(--admin-border-strong) var(--admin-bg);
   scrollbar-width: thin;
 }
+body.admin-shell-ready main { max-width: var(--admin-content-width); line-height: var(--admin-copy-leading); font-size: var(--admin-interface-size); }
+@keyframes admin-workspace-arrive {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+body.admin-shell-ready .admin-shell-bar { animation: admin-workspace-arrive .2s ease-out both; }
+body.admin-shell-ready main { animation: admin-workspace-arrive .24s ease-out both; }
+body.admin-shell-ready :is(.provider-card, .bot-card, .workspace-card, .quick-link, .metric-card) {
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.admin-shell-ready :is(.provider-card, .bot-card, .workspace-card, .quick-link, .metric-card):hover {
+    border-color: color-mix(in srgb, var(--admin-accent) 48%, var(--admin-border));
+    transform: translateY(-1px);
+  }
+}
 body.admin-shell-ready main :is(h1, h2, h3, h4) { text-wrap: pretty; }
+
+/* Keep Chatbot Studio's task-specific workspaces on the shared Admin palette. */
+body.admin-shell-ready :is(.setup-checks, .setup-kit, .setup-managed, .setup-private, .timer-library, .moderation-library, .command-variables, .command-bulk, .config-compare, .config-compare-card, .timer-day, .timer-agenda-other, .timer-agenda-item, .moderation-preset-row, .managed-overview-card, .beginner-step, .beginner-status) {
+  border-color: var(--admin-border);
+  background: var(--admin-surface-soft);
+  color: var(--admin-text);
+}
+body.admin-shell-ready :is(.setup-managed .managed-label, .beginner-preset-grid button, .command-library-chip, .command-library-links a) {
+  border-color: var(--admin-border-strong);
+  background: var(--admin-raised);
+  color: var(--admin-text);
+}
+body.admin-shell-ready :is(.command-card:has(.command-select-item:checked), .cb-flow-node.cb-flow-selected) {
+  outline-color: var(--admin-accent-strong);
+}
+body.admin-shell-ready input:is([type="checkbox"], [type="radio"]) { accent-color: var(--admin-accent-fill); }
+body.admin-shell-ready #chatbot-flow-editor {
+  --cb-surface: var(--admin-surface);
+  --cb-line: var(--admin-border);
+  --cb-dim: var(--admin-muted);
+  --cb-accent: var(--admin-accent);
+}
+body.admin-shell-ready #chatbot-flow-editor :is(.cb-flow-stage, .cb-flow-inspector, .cb-flow-quick, .cb-flow-faq) {
+  border-color: var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text);
+}
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-graph {
+  background-color: var(--admin-bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--admin-border-strong) 65%, transparent) 1px, transparent 1px);
+}
+body.admin-shell-ready #chatbot-flow-editor :is(.cb-flow-trigger, .cb-flow-node, .cb-flow-node-select, .cb-flow-connection, .cb-flow-branches li, .cb-flow-faq-card) {
+  border-color: var(--admin-border-strong);
+  background: var(--admin-surface-soft);
+  color: var(--admin-text);
+}
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-stage button.cb-flow-trigger { border: 1px solid var(--admin-accent); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-node { border-left-color: var(--admin-accent); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-node-condition { border-left-color: var(--admin-warning); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-node-stop { border-left-color: var(--admin-danger); }
+body.admin-shell-ready #chatbot-flow-editor :is(.cb-flow-kicker, .cb-flow-inspector-kicker, .cb-flow-branches, .cb-flow-node-summary) { color: var(--admin-muted); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-entry-arrow { background: var(--admin-surface); color: var(--admin-muted); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-wire-positive { stroke: var(--admin-accent); }
+body.admin-shell-ready #chatbot-flow-editor .cb-flow-faq :is(input, select, textarea):focus-visible { outline-color: var(--admin-focus); }
 body.admin-shell-ready main > :is(.intro, .hero) {
   margin-bottom: 24px;
   padding-bottom: 20px;

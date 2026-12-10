@@ -26,6 +26,9 @@ body.admin-shell-ready {
   padding-left: var(--admin-nav-width);
   min-width: 320px;
   min-height: 100vh;
+  --admin-content-width: 1440px;
+  --admin-copy-leading: 1.55;
+  --admin-interface-size: 15px;
   background: var(--admin-bg);
   color: var(--admin-text);
   font: 15px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -98,10 +101,17 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-shell-actions button { padding: 8px 12px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); font-weight: 700; }
 .admin-shell-actions button:hover:not(:disabled) { border-color: #ff969d; }
 .admin-shell-actions button:disabled { opacity: .58; }
+.admin-experience-control { display: grid; min-width: 190px; grid-template-columns: auto minmax(105px, 1fr); align-items: center; gap: 8px; color: var(--admin-muted); font-size: 12px; font-weight: 700; }
+.admin-experience-control select { min-width: 0; min-height: 44px; padding: 7px 30px 7px 10px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); }
+.admin-experience-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.admin-experience-status.is-visible { position: static; width: auto; height: auto; max-width: 260px; overflow: visible; clip: auto; white-space: normal; color: var(--admin-warning); font-size: 11px; line-height: 1.35; }
 .admin-shell-actions #logout { border-color: #69363b; color: #ffe5e6; }
 .admin-menu-toggle { display: none; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--admin-border-strong); border-radius: 11px; background: var(--admin-surface-raised); color: var(--admin-text); font-size: 19px; }
 .admin-backdrop { display: none; }
-body.admin-shell-ready main { max-width: 1440px; margin-inline: auto; padding: 26px clamp(16px, 3vw, 36px) 56px; }
+body.admin-shell-ready main { max-width: var(--admin-content-width); margin-inline: auto; padding: 26px clamp(16px, 3vw, 36px) 56px; line-height: var(--admin-copy-leading); font-size: var(--admin-interface-size); }
+body.admin-shell-ready[data-admin-experience="beginner"] { --admin-content-width: 1240px; --admin-copy-leading: 1.65; --admin-interface-size: 16px; }
+body.admin-shell-ready[data-admin-experience="advanced"] { --admin-content-width: 1440px; --admin-copy-leading: 1.55; --admin-interface-size: 15px; }
+body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 1600px; --admin-copy-leading: 1.48; --admin-interface-size: 14px; }
 
 @media (max-width: 900px) {
   body.admin-shell-ready { padding-left: 0; }
@@ -114,6 +124,7 @@ body.admin-shell-ready main { max-width: 1440px; margin-inline: auto; padding: 2
   .admin-breadcrumb span::after { margin-left: 7px; }
   .admin-shell-actions { gap: 6px; }
   .admin-shell-actions :is(button, a) { min-height: 44px !important; padding: 7px 10px; font-size: 12px; }
+  .admin-experience-control { flex: 1 1 150px; }
   body.admin-shell-ready main { padding: 22px 16px 42px; }
   body.admin-nav-open { overflow: hidden; }
 }
@@ -122,8 +133,11 @@ body.admin-shell-ready main { max-width: 1440px; margin-inline: auto; padding: 2
   .admin-menu-toggle { min-height: 42px; }
   .admin-breadcrumb { min-height: 42px; align-items: center; }
   .admin-shell-actions { width: 100%; justify-content: flex-start; padding-left: 52px; }
+  .admin-experience-control { width: min(100%, 260px); }
   body.admin-shell-ready main { padding: 18px 12px 36px; }
+  .admin-experience-control { flex: 1 1 150px; }
+  .admin-experience-control select { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .admin-sidebar, .admin-nav-group a, .admin-skip-link { transition: none !important; }
+  .admin-sidebar, .admin-nav-group a, .admin-skip-link, .admin-experience-control select { transition: none !important; }
 }

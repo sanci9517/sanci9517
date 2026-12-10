@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261210-admin-shell-v3/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-shell-v4/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261210-admin-shell-v4/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-shell-v5/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -43,6 +43,12 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /event\.key === "Tab"[\s\S]*?aside\.contains\(document\.activeElement\)/u);
   assert.match(shell, /main\.inert = mobile && open;[\s\S]*?bar\.inert = mobile && open;[\s\S]*?skip\.inert = mobile && open;/u,
     'the mobile drawer hides all background controls from keyboard and assistive-technology navigation');
+  assert.match(shell, /\/api\/auth\/session[\s\S]*?\/api\/admin\/ui-preferences/u, 'profile loads authenticated identity before the tenant-scoped preference');
+  assert.match(shell, /data\?\.ownerUserId !== ownerUserId/u, 'profile fails closed on identity mismatch');
+  assert.match(shell, /baseRevision: preferences\.revision,[\s\S]*?focusModules: preferences\.focusModules/u, 'profile update preserves the revisioned focus set');
+  assert.doesNotMatch(shell, /localStorage|sessionStorage/u, 'preferences remain server-backed');
+  assert.match(shell, /if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u,
+    'the complete Visual Editor route bypasses profile injection');
 });
 
 test('all routed Admin modules inherit the graphite/red palette while the Visual Editor keeps its own workspace', async () => {
@@ -69,7 +75,7 @@ test('shared Admin design system provides accessible controls, compact data tabl
   assert.match(design, /body\.admin-shell-ready tbody tr \+ tr\s*\{[^}]*border-top: 1px solid var\(--admin-border\)/u);
   assert.match(design, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*body\.admin-shell-ready/su);
   assert.match(design, /@media \(forced-colors: active\)\s*\{\s*body\.admin-shell-ready/su);
-  assert.match(shell, /designSystem\.href = "\/admin-design-system\.css\?v=20261210-admin-redesign-4"/u);
+  assert.match(shell, /designSystem\.href = "\/admin-design-system\.css\?v=20261210-admin-redesign-6"/u);
   assert.doesNotMatch(shell, /admin-mobile-bar|admin-bottom-nav/u);
   assert.doesNotMatch(editor, /admin-design-system\.css|admin-shell\.css|admin-shell\.js/u);
 });
