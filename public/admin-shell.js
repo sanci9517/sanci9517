@@ -142,12 +142,18 @@
   document.body.classList.add("admin-shell-ready");
 
   const setOpen = (open) => {
+    const mobile = window.matchMedia("(max-width: 900px)").matches;
     aside.classList.toggle("is-open", open);
     backdrop.classList.toggle("is-visible", open);
     menuButton.setAttribute("aria-expanded", String(open));
     menuButton.setAttribute("aria-label", open ? "Navigáció bezárása" : "Navigáció megnyitása");
     document.body.classList.toggle("admin-nav-open", open);
-    aside.inert = window.matchMedia("(max-width: 900px)").matches && !open;
+    aside.inert = mobile && !open;
+    // The drawer is the active mobile layer. Hide the page, header actions,
+    // and skip link from keyboard and assistive-technology navigation until it closes.
+    main.inert = mobile && open;
+    bar.inert = mobile && open;
+    skip.inert = mobile && open;
   };
   menuButton.addEventListener("click", () => {
     const open = menuButton.getAttribute("aria-expanded") !== "true";

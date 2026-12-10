@@ -10,7 +10,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   for (const page of pages) {
     const html = await read(`public/${page}`);
     assert.match(html, /\/admin-shell\.css\?v=20261210-admin-shell-v3/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-redesign-3/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-shell-v4/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -41,6 +41,8 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /aria-current/u);
   assert.match(shell, /Escape/u);
   assert.match(shell, /event\.key === "Tab"[\s\S]*?aside\.contains\(document\.activeElement\)/u);
+  assert.match(shell, /main\.inert = mobile && open;[\s\S]*?bar\.inert = mobile && open;[\s\S]*?skip\.inert = mobile && open;/u,
+    'the mobile drawer hides all background controls from keyboard and assistive-technology navigation');
 });
 
 test('all routed Admin modules inherit the graphite/red palette while the Visual Editor keeps its own workspace', async () => {
