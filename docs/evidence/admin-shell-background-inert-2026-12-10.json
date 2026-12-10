@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "date": "2026-12-10",
+  "scope": "Admin shared mobile drawer background accessibility; Visual Editor excluded",
+  "canonical_plan": {
+    "active_cursor": "77.44 / WEB-011 -> 77.44.7.D",
+    "functional_acceptance": "NOT_CERTIFIED",
+    "note": "This Admin UX slice does not advance or certify the Visual Editor cursor."
+  },
+  "implementation": {
+    "runtime_commit": "6827edf4d52b35e8a1a9cdb92d1c0c7b2b37524a",
+    "branch": "v2/foundation",
+    "parent": "674f729bf53528b7c4c68c0f32ccb21ef000a2d9",
+    "files_changed": [
+      "public/admin-shell.js",
+      "public/admin-chatbot.html",
+      "public/admin-community.html",
+      "public/admin-design.html",
+      "public/admin-forms.html",
+      "public/admin-integrations.html",
+      "public/admin-media.html",
+      "public/admin-schedule.html",
+      "public/admin-tenant-chatbot.html",
+      "public/admin-tenant-home.html",
+      "public/admin-tenant-twitch.html",
+      "public/admin-youtube-studio.html",
+      "tests/admin-shell-contract.test.js",
+      "tests/browser/admin-shell.test.js"
+    ],
+    "behavior": "On mobile, opening the shared drawer now makes main content, the top action bar and skip link inert while the drawer is active; closing, Escape/backdrop dismissal and resize back to desktop restore background interaction. Shared shell script cache key bumped to admin-shell-v4 on routed Admin pages.",
+    "visual_editor_files_changed": false,
+    "added_dependencies": [],
+    "d1_writes": 0,
+    "r2_operations": 0,
+    "new_cost": "0 Ft"
+  },
+  "checks": {
+    "node --check public/admin-shell.js": "PASS",
+    "node --check tests/browser/admin-shell.test.js": "PASS",
+    "node tests/admin-shell-contract.test.js": "PASS; 3/3",
+    "npm run test:admin-home": "PASS; 1 test case",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS; 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS; one complete 13-file master, one cursor, 396 mappings; functional acceptance NOT certified",
+    "python3 scripts/audit-active-plan-point.py": "PASS; cursor remains 77.44 / WEB-011 -> 77.44.7.D",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396 mappings",
+    "git diff --check": "PASS",
+    "node --test tests/browser/admin-shell.test.js": "BLOCKED before assertions; Chromium process exits 1 under this sandbox. Chromium startup diagnostic from the same environment reports Crashpad setsockopt Operation not permitted / SIGTRAP; browser behavior is not claimed as locally verified.",
+    "npx --no-install wrangler deploy --dry-run --outdir /tmp/sanci-admin-shell-dry-run": "PASS; exit 0; Wrangler 4.130.0; 532 assets, 3085.75 KiB total / 661.64 KiB gzip; non-fatal read-only Wrangler log EROFS warning"
+  },
+  "production_preflight": {
+    "d1_query": "SELECT name FROM d1_migrations ORDER BY name;",
+    "database": "sanci9517-db",
+    "migration_rows_read": 73,
+    "rows_written": 0,
+    "changes": 0,
+    "r2": "No operation"
+  },
+  "release": {
+    "worker": "sanci9517-streamer-brand",
+    "deployment_id": "ad2d33c0-8011-4e63-8bf5-fcf3a4e2f4fa",
+    "version_id": "336bcc34-051c-467d-849a-e1fa93edb8b7",
+    "version_number": 4676,
+    "traffic_percentage": 100,
+    "deployment_time": "2026-12-10T16:26:38.307093Z",
+    "association": "Cloudflare API shows version 4676 at 100% immediately after deploy:safe ran its migration gate. The CLI then exited 1 with proxy fetch failure; API confirms live rollout but does not independently bind the version to the Git SHA.",
+    "health": "NOT_VERIFIED; direct curl blocked because the configured proxy on port 8080 refused the connection.",
+    "public_asset_hash": "NOT_VERIFIED directly; exact-SHA Production Worker source smoke workflow is queued.",
+    "exact_sha_smoke_workflow": {
+      "run_id": 48592611056,
+      "commit": "6827edf4d52b35e8a1a9cdb92d1c0c7b2b37524a",
+      "status_at_recording": "QUEUED"
+    },
+    "other_exact_sha_workflows": {
+      "Editor Core Test": { "run_id": 48592611014, "status_at_recording": "QUEUED" },
+      "F0 baseline checks": { "run_id": 48592610912, "status_at_recording": "QUEUED" },
+      "Twitch Integration Check": { "run_id": 48592610894, "status_at_recording": "QUEUED" }
+    }
+  },
+  "limitations": [
+    "No locally completed Chromium browser acceptance because browser startup is blocked in this sandbox.",
+    "Production health and public asset hashes are pending the exact-SHA hosted smoke workflow.",
+    "This is a focused shared-shell accessibility fix, not completion of the full Admin redesign or the Visual Editor."
+  ]
+}

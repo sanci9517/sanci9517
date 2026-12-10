@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261210162759-a25874ea",
+  "task": "49.UX.7-admin-shell-mobile-accessibility",
+  "trigger": "manual",
+  "started_at": "2026-12-10T16:27:59.757Z",
+  "finished_at": "2026-12-10T16:29:21.358Z",
+  "wall_seconds": 82,
+  "paused_seconds": 0,
+  "measured_seconds": 82,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin mobil közös shellben háttér-inert javítás lefejlesztve és v2/foundation ágra kiadva; tesztkapuk PASS, böngésző és éles exact-SHA smoke még blokkolt/függőben.",
+  "evidence": [
+    "docs/evidence/admin-shell-background-inert-2026-12-10.json",
+    "6827edf4d52b35e8a1a9cdb92d1c0c7b2b37524a",
+    "48592611056"
+  ],
+  "checks": "shell contract 3/3, typecheck és tervellenőrzések PASS; Chromium blocked; exact-SHA production smoke QUEUED",
+  "started_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "finished_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

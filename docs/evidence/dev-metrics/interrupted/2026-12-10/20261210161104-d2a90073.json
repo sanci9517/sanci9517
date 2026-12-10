@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261210161104-d2a90073",
+  "task": "49.UX.7-admin-shell-mobile-accessibility",
+  "trigger": "manual",
+  "started_at": "2026-12-10T16:11:04.149Z",
+  "abandoned_at": "2026-12-10T16:27:59.699Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Munkamenet átadása után nem igazolható a korábbi aktív idő; a kódváltozás és ellenőrzés folytatódik, az eltelt időt nem számítjuk.",
+  "started_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
