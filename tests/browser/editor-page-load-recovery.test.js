@@ -87,6 +87,11 @@ test('failed page selection restores the active page and draft, then retries wit
     assert.equal(await editor.locator('#pageSelect').inputValue(),'page-a',`attempt ${attempt}: the page selector returns to active page A`);
     assert.equal(requests.some(request=>request.method==='POST'),false,'page-load failure must not Save or Publish the draft');
   };
+  cancelNextConfirm=true;
+  await editor.locator('#pageSelect').selectOption(pageB.id);
+  await editor.waitForFunction(()=>document.querySelector('#pageSelect')?.value==='page-a');
+  assert.equal(await textField.inputValue(),'A nem mentett helyi piszkozata');
+  assert.equal(requests.filter(request=>request.id===pageB.id).length,0,'cancel does not load the target');
   await editor.locator('#pageSelect').selectOption(pageB.id);
   await assertActiveDraft('network');
   await editor.locator('#pageSelect').selectOption(pageB.id);
@@ -130,7 +135,7 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,2);
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
-  assert.deepEqual(dialogs,['confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
+  assert.deepEqual(dialogs,['confirm:dismiss','confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
 
   // A mobile multi-selection is scoped to the page whose nodes it contains.

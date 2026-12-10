@@ -6205,3 +6205,8 @@ A médiatár hosszú munkalapja négy külön, hozzáférhető fülre váltott: 
 **Kiadás előtti D1 preflight:** az éles `sanci9517-db` adatbázis `d1_migrations` listáját csak olvasó lekérdezéssel ellenőriztem. 3 sort olvasott, 0 sort írt, `changes=false`; a legutóbbi ledger bejegyzés 0075. A változás nem tartalmaz D1-sémát/adatírást, R2-műveletet vagy külső fizetős szolgáltatást.
 
 **Helyi ellenőrzés:** a médiatár domain suite 7/7 PASS; worker source smoke PASS; TypeScript typecheck PASS; média workspace+organization Chromium 2/2 PASS (a sandbox alapértelmezett futtatása SIGTRAP-pel leállt; a jóváhagyott helyi Chromium futtatás sikeres). A workspace böngészőteszt 320/390/768/1366/1920 px, reduced-motion, billentyűzet, fókusz és előzmény-visszaállítást ellenőrzi. Az aktív fejlesztési kurzor és a 396 feature-ID leltár nem változik. Dry-run, push, hosted CI, Worker rollout/health/hash és tulajdonosi kézi Elfogadás még nincs igazolva; ezért állapot: **PARTIAL / OPEN / NOT CERTIFIED**.
+
+
+### 2026-12-10 — 77.44.7.D / D-06 — QA-18 kézi funkcionális teszt visszacsatolása
+
+A tulajdonosi 41 oldalas tesztfüzet összesítése 379 sor (312 PASS / 11 FAIL / 34 részleges / 22 blokkolt). A [QA-18 hibajegyzék, kódjavítások és tételes visszatesztelési kapuk](evidence/editor-manual-qa18-remediation-2026-12-10.md) a kanonikus terv e pontjához tartoznak. W2-01, W4-01, W2-02 és W3-01 célzott forrásjavítás; W2-03/04, W8-01, W12-01, W13-01, W15-01 OPEN. A teljes 34 részleges és 22 blokkolt ellenőrzést külön előfeltételekkel kell végrehajtani. Nem minősített; nincs új igazolt kézi PASS, futtatott CI vagy production readback. A kurzor változatlan: 77.44.7.D; D-06, D-blokk és teljes Editor OPEN / NOT CERTIFIED. A Save ≠ Publish és kétfelhasználós elkülönítés továbbra is kötelező.

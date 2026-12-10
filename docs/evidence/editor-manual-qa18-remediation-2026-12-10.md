@@ -1,0 +1,25 @@
+# Visual Editor — kézi QA 18. kör, javítási és visszatesztelési napló (2026-12-10)
+
+Forrás: tulajdonosi SANCI_Visual_Editor_tesztfuzet_18_2026-12-10.docx, 41 oldal, privát QA v98–v142. Az eredeti összesítés 379 sor: 312 PASS, 11 FAIL, 34 RÉSZLEGES, 22 BLOCKED. A FAIL tesztsorok nem azonosak az önálló hibajegyekkel. Kiinduló kód: 4173ebdce3ced883a1c631ec927ddf74ebff49cf. A forrásváltozás nem kézi PASS és nem kiadásigazolás.
+
+| Hiba | Állapot | Kötelező visszateszt |
+|---|---|---|
+| W2-01 / P1 — VE-01, LAYER-06 | Kódjavítás: authored Dropdown gyermek az első details panelben mindkét rendereren; üres panel esetén megőrzött fallback. | Search és Gomb, mentés, újranyitás, nyit/zár, asztali/tablet/mobil, Undo/Redo, gyökér és Accordion kontroll. |
+| W4-01 / P1 — Tooltip gyermek | Kódjavítás: a publikus renderer megőrzi a gyermekeket, a tooltip ARIA szerepkörön kívül, mint a vászon. | Szöveg és interaktív gyerek, mentés/újranyitás mindhárom méretben; tooltip hover/fókusz/érintés, Escape. |
+| W3-01 / P2 — PAGE-03 | Kódjavítás: optionok beszúrása után a tényleges oldal ID explicit kiválasztása; bővített browser fixture. | Mégse esetén aktuális oldalnév, URL, kijelölés és mentetlen draft megmarad, nincs mentés vagy publikálás; párhuzamos válaszok. |
+| W2-02 / UX — VE-03, CMP-01, PAL-080 | Kódjavítás: Kiválasztás badge és pontos hozzáférhető név. | Paletta és kedvenc, billentyűzet, kész szekció kiválasztása. |
+| W2-04 / UX — VE-04 | OPEN: clip/ellipsis és nowrap prioritás egyértelmű Inspector súgója; line-clamp kölcsönhatás. | 160px, hosszú szó/mondat, desktop/tablet/mobile, normál/clip/ellipsis/clamp. |
+| W15-01 / P2 — A11Y-04 | OPEN: sötét Adásrendbe ágyazott panel színöröklése; ne írjuk felül az explicit authored színt. | v139/v140 reprodukció, legalább 4.5:1 normál szövegkontraszt, több háttér és nézet. |
+| W8-01 / P2 — SPON-01 | OPEN: szöveges felhívás szünetben kézi görgetés, folytatás; logós mód külön. | 1440/390 CSS px, egér/érintés/billentyűzet, fókusz, CTA, reduced motion. |
+| W12-01 / P3 — A11Y-05 | OPEN: 240/260px menü túlcsordulás; 280/320 kontroll. | Gomb széle a viewporton belül, nincs vízszintes görgetés, Space/Escape/fókusz. |
+| W13-01 / P3 | OPEN: mentés utáni egyszeri preview 409, ok nem igazolt. | Azonnali előnézet aktuális revisionnel, késői válasz, 409 hibaág, frissítés nélkül. |
+| W2-03 — VE-02/CAN-08 | OPEN: 10 geometriai eltérés, nem 10 igazolt termékhiba. | v102 1440px, azonos viewport és snapshot, egyenként ok/osztályozás, fail-closed. |
+
+## Részleges ellenőrzések (34; forrás szerinti státusz megőrzendő)
+SET-03/04, VE-02/05/06/07, AUTH-01/02, PAGE-04, CAN-03/08, PAL-048–055, FORM-E2E-04, WS-03/06, A11Y-01/02/03/06/07, ANIM-01, CAR-02/03, PLAT-02, SEO-01, REL-02/04. A platform embed helyőrző és a privát Carousel kézi indulás nem automatikusan bug: a privacy/reduced-motion szerződés alapján ellenőrizendő. Rácsot szabad pozíciós elemen, timeline nagyítást és képernyőolvasót külön tesztelni. Helyi profil és cache második fiókkal, űrlap paletta hozzárendelt tesztűrlappal; SEO diff valódi publikált és draft verzióval, explicit megerősítés nélkül nincs kiadás.
+
+## Blokkolt ellenőrzések (22)
+VE-08/I18N-01: teljes lokalizáció/SEO; AUTH-03, TPL-05, TEN-01–10: elkülönített fiókok és szerepkörök; PAGE-06/07, REL-03, TPL-04: elkülönített kiadási cél; CAN-12: izolált hálózati hiba; FORM-E2E-01/02/05: elkülönített tesztvégpont. Nincs éles tesztpublikáció, valós form submission vagy OAuth módosítás. Fizikai telefon, rendszer reduced motion és 200% zoom külön kapu.
+
+## Kiadási kapu
+Nincs új teljes checkout, Node/Chromium teszt vagy Cloudflare readback ebben a körben. A négy kódjavítás célzott böngészős regresszióra vár; a QA-18 egyetlen sora sem lett PASS-ra átírva. A REL-06, 77.44.7.D, D-06 és teljes Editor OPEN / NOT CERTIFIED. A javítások nem módosítanak adatbázist, tenant-határokat vagy publikációs jogosultságot.
