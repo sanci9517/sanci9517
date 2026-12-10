@@ -1,6 +1,11 @@
 export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown};
 export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;sectionId?:string;itemId?:string;commentId?:string;fields:string[]};
+export type YoutubeUploadSession = {location:string;total:number;mime:string};
+export type YoutubeUploadResult = {complete:boolean;nextOffset:number;videoId?:string};
 export type YoutubeStudioClient = {
+ beginVideoUpload(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeUploadSession>;
+ readUploadStatus(session:YoutubeUploadSession):Promise<YoutubeUploadResult>;
+ sendUploadChunk(session:YoutubeUploadSession,bytes:Uint8Array,offset:number):Promise<YoutubeUploadResult>;
  readChannel():Promise<YoutubeStudioResource>;
  listStreams(pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  createStream(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeStudioResource>;
