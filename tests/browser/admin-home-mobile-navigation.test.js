@@ -86,6 +86,7 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), true);
   await page.setViewportSize({width: 1280, height: 844});
   assert.equal(await menu.isVisible(), false);
+  await page.waitForFunction(() => !window.matchMedia('(max-width: 900px)').matches && !document.querySelector('#sidebar').inert);
   assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), false, 'desktop navigation stays available');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);

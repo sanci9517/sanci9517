@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "id": "admin-home-navigation-2026-12-10",
+  "task": "49.UX.3-5,49.UX.6-8 / Admin home and responsive navigation",
+  "status": "PARTIAL / OPEN / NOT_CERTIFIED",
+  "scope": {
+    "included": [
+      "Admin Home only: correct navigation state when the viewport crosses the 900px mobile/desktop breakpoint",
+      "Retain the server-scoped beginner/advanced/pro experience and selectable Home focus tiles already present",
+      "Retain the searchable, collapsed full capability directory and Home task tiles",
+      "Graphite/grey/red Admin visual system, top mobile navigation, and reduced-motion behavior"
+    ],
+    "excluded": [
+      "Visual Editor and editor-v2 UI/runtime",
+      "Public website UX",
+      "Changing routes, APIs, roles, data ownership, stored preferences, or Save/Publish semantics"
+    ]
+  },
+  "design_review": {
+    "canonical_source": "docs/creator-master/part-02-of-12.md §49.UX.2-9",
+    "references_reviewed": [
+      "Shopify Admin search and saved views",
+      "Wix Dashboard and workspace-first Home",
+      "WordPress administration screens and roles",
+      "Webflow collection and task-focused list patterns",
+      "Twitch Creator Dashboard and YouTube Studio task separation",
+      "StreamElements/Nightbot chatbot workspaces",
+      "Buffer calendar/list patterns and Metricool analytics",
+      "Nielsen Norman Group usability heuristics"
+    ],
+    "decision": "Keep the graphite/grey/red shell and navigation consistent, while each task workspace uses its own suitable layout. Home remains a tile-based daily work center, its full feature map stays collapsed/searchable, and experience level/focus tiles remain presentation preferences rather than roles or entitlements."
+  },
+  "implementation": {
+    "files": [
+      "public/admin-home.html",
+      "tests/browser/admin-home-mobile-navigation.test.js",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "fix": "Listen to both resize and matchMedia change so desktop navigation cannot remain inert after crossing the breakpoint; retain the mobile drawer's inert/focus behavior.",
+    "admin_home_sha256": "ec99bf3b9ab053093960877d2847e5c2cb9eded78b6fded1a13ed4b93e8dd8e5"
+  },
+  "checks": {
+    "admin_home_browser": "PASS (2/2 Chromium tests; local run with approved executable)",
+    "admin_home_contract": "PASS",
+    "typecheck": "PASS",
+    "worker_source_smoke": "PASS",
+    "admin_access_contract": "PASS",
+    "migration_safety_gate": "PASS",
+    "canonical_plan": "PASS (13 parts; active point 77.44 / WEB-011 → 77.44.7.D; functional acceptance NOT certified)",
+    "feature_traceability": "PASS (396/396 source mappings)",
+    "git_diff_check": "PASS",
+    "wrangler_deploy_dry_run": "PASS (Wrangler 4.130.0; 533 assets; 3094.67 KiB / gzip 662.92 KiB; non-fatal read-only log-path EROFS warning)",
+    "production_d1_preflight": {
+      "database": "sanci9517-db",
+      "mode": "SELECT_ONLY",
+      "rows_read": 3,
+      "rows_written": 0,
+      "changed_db": false,
+      "latest_migration": "0075_admin_ui_preferences.sql"
+    },
+    "prior_exact_sha_ci": {
+      "commit": "1753c69b58306cd4043feb8cad9a2391ae0c9ba8",
+      "editor_core": "FAIL (Admin Home mobile/desktop viewport breakpoint assertion; locally fixed and 2/2 browser tests pass)",
+      "f0_baseline": "FAIL (separate WEB-013 YouTube feature-flag expectation; unrelated to this Admin UI change)",
+      "production_worker_source_smoke": "PASS",
+      "canonical_plan_audits": "PASS",
+      "twitch_integration": "PASS"
+    },
+    "current_exact_sha_ci": "PENDING after runtime commit"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "parent_commit": "1753c69b58306cd4043feb8cad9a2391ae0c9ba8",
+    "runtime_commit": "PENDING",
+    "worker_deployment_id": "PENDING",
+    "worker_version_id": "PENDING",
+    "traffic_percent": "PENDING",
+    "health": "PENDING",
+    "live_admin_home_sha256": "PENDING",
+    "ci": "PENDING"
+  },
+  "cost": {
+    "new_paid_service_spend_huf": 0,
+    "production_d1_writes": 0,
+    "r2_operations": 0,
+    "unverified_free_quota": "GitHub billing/free quota meter not available in this read-only check"
+  },
+  "remaining": [
+    "Full Admin route-by-route visual and task walkthrough is still OPEN.",
+    "The profile/focus preference feature exists, but multi-tenant, cross-account, and role-revocation acceptance remains required.",
+    "The Admin redesign is not certified; Visual Editor manual acceptance remains deferred to its own complete acceptance gate."
+  ]
+}

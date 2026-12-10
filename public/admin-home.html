@@ -1051,14 +1051,20 @@
       }
     });
     backdrop.addEventListener("click", () => closeSidebar(true));
-    window.addEventListener("resize", () => {
+    function syncNavigationViewport() {
       if (!mobileNavigation.matches) closeSidebar(false);
       else {
         const open = sidebar.classList.contains("open");
         sidebar.inert = !open;
         if (mainContent) mainContent.inert = open;
       }
-    }, {passive:true});
+    }
+    window.addEventListener("resize", syncNavigationViewport, {passive:true});
+    if (typeof mobileNavigation.addEventListener === "function") {
+      mobileNavigation.addEventListener("change", syncNavigationViewport);
+    } else {
+      mobileNavigation.addListener(syncNavigationViewport);
+    }
     const searchWrap = $("searchWrap");
     const mobileSearch = $("mobileSearch");
     function closeMobileSearch(restoreFocus = false) {

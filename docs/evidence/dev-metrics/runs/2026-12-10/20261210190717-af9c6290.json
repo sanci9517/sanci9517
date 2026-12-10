@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210190717-af9c6290",
+  "task": "49.UX.3-5",
+  "trigger": "manual",
+  "started_at": "2026-12-10T19:07:17.967Z",
+  "finished_at": "2026-12-10T19:14:14.428Z",
+  "wall_seconds": 416,
+  "paused_seconds": 0,
+  "measured_seconds": 416,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin Home breakpoint race javítva; a task-focused csempés Home és szerveroldali Kezdő/Haladó/Pro fókuszpreferenciák kódja ellenőrizve. A production kiadás előtt áll.",
+  "evidence": [
+    "docs/evidence/admin-home-navigation-2026-12-10.json"
+  ],
+  "checks": "Admin Home Chromium 2/2 PASS; admin-home contracts, typecheck, Worker smoke, admin access, migration gate, plan/traceability, diff-check és Wrangler dry-run PASS; hosted exact-SHA CI és deploy pending.",
+  "started_revision": "1753c69b58306cd4043feb8cad9a2391ae0c9ba8",
+  "finished_revision": "1753c69b58306cd4043feb8cad9a2391ae0c9ba8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
