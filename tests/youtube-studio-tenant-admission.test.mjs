@@ -30,6 +30,8 @@ test("secondary YouTube admission allows only precise routes and query shapes",(
   assert.equal(allow(tenant,route,"GET","kind=video"),false);
   for(const q of ["kind=comments","kind=comments&status=heldForReview&videoId=Abcdefghijk&cursor=next","kind=comment-replies&id=comment-A","kind=playlist-images&id=PLtest","kind=captions&id=Abcdefghijk","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=srt"])assert.equal(allow(tenant,route,"GET",q),true,q);
   for(const q of ["kind=comments&status=rejected","kind=comments&videoId=bad","kind=comments&siteId=site-default","kind=comment-replies","kind=playlist-images","kind=captions","kind=caption-download&id=caption-A&format=vtt","kind=caption-download&id=caption-A&videoId=Abcdefghijk","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=xml","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=srt&format=vtt"])assert.equal(allow(tenant,route,"GET",q),false,q);
+  for(const q of ["kind=analytics&days=7","kind=analytics&days=28","kind=analytics&days=90","kind=broadcasts","kind=broadcasts&cursor=next","kind=broadcast&id=Abcdefghijk"])assert.equal(allow(tenant,route,"GET",q),true,q);
+  for(const q of ["kind=analytics","kind=analytics&days=365","kind=analytics&days=28&ids=foreign","kind=analytics&days=28&days=7","kind=broadcast","kind=broadcasts&siteId=site-default"])assert.equal(allow(tenant,route,"GET",q),false,q);
   assert.equal(allow(tenant,route,"GET","kind=videos&siteId=site-default"),false);
   assert.equal(allow(tenant,route,"GET","kind=videos&kind=channel"),false);
   assert.equal(allow(tenant,route,"GET","kind=channel&cursor=next"),false);
