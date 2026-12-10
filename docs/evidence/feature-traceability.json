@@ -389,7 +389,7 @@
     "src/core/twitch-user-extras.ts": "f115b825b35cdbf3c3f90726b92011a5fc8feff2583bb37b83658074c918e6fe",
     "src/core/youtube-studio.d.mts": "c261532442c78040eefa1c8107498047d21c0a6d576d23e3fc15e77dd734f3dc",
     "src/core/youtube-studio.mjs": "12b2ca05b64f0e7a66363a48f84391fca595394966992b95ffd8b9bbe2656b5e",
-    "src/index.ts": "3adf573e7db04f819a88173af3c4337734ae413eb8ba06f022e53f550a0f5f58",
+    "src/index.ts": "471031b835f878c8102c5fceec9da5d666450bdeb8a0775191d77778f2caa278",
     "src/routes/admin/chatbot.ts": "249db69cf8636f24a2fcc549dad5a66e8cba93f6fcd32d8eee8c6444693f7b18",
     "src/routes/admin/community-participation.ts": "c4c9d262a9e87c0766446ef8cc709ae1bc1a01ffda14e6b0603b0e3c33698e61",
     "src/routes/admin/editor-components.ts": "6cecf591147e9b0510c1143a3db2e9cac2ee766bf83dfe9c9989b2e5b656f165",
@@ -477,7 +477,7 @@
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/web013-live-activation-contract.test.js": "f81166cf747566c20b4160937a8ce270ba7fa70b7f2b47f76f36bb381cdcca59",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
-    "wrangler.jsonc": "26763744d8cbc8551059312e4cdd9df0260013a36c3bef4d185618d77dd160e3"
+    "wrangler.jsonc": "7c85c11a7994bf3275b5deb8e5f835da75341049bf0540104821f0e96658896e"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",
