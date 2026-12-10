@@ -1,5 +1,5 @@
 export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown};
-export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;fields:string[]};
+export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;sectionId?:string;itemId?:string;fields:string[]};
 export type YoutubeStudioClient = {
  readChannel():Promise<YoutubeStudioResource>;
  readOwnedVideo(id:string):Promise<YoutubeStudioResource>;
@@ -15,6 +15,10 @@ export type YoutubeStudioClient = {
  setThumbnail(id:string,bytes:Uint8Array,mime:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
  setChannelBanner(bytes:Uint8Array,mime:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
  listChannelSections():Promise<{items:YoutubeStudioResource[]}>;
+ createChannelSection(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeStudioResource>;
+ updateChannelSection(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ deleteChannelSection(id:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ changePlaylistItem(playlistId:string,itemId:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string},remove?:boolean):Promise<YoutubeStudioResource>;
  updateChannelBranding(patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
 };
 export function createYoutubeStudioClient(input:{accessToken:string;channelId:string;scopes:string[];fetchImpl:typeof fetch;checkAccess:()=>Promise<void>;beforeWrite:(intent:YoutubeStudioIntent)=>Promise<void>}):YoutubeStudioClient;
