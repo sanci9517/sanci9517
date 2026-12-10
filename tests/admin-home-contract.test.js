@@ -20,7 +20,13 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   const editorRouteBlock = worker.slice(editorStart);
   assert.ok(adminRouteBlock.includes("const user = await getAuthenticatedUser(request, env);"));
   assert.ok(adminRouteBlock.includes('if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);'));
-  assert.ok(adminRouteBlock.includes('return env.ASSETS.fetch(assetRequest("/admin-home.html", request));'));
+  const dashboardFetch = adminRouteBlock.indexOf('const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));');
+  assert.ok(dashboardFetch > adminRouteBlock.indexOf('if (!user) return Response.redirect('), "first-site dashboard asset must be served after authentication");
+  assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube)return page;'));
+  assert.ok(adminRouteBlock.includes('return rewrite.transform(page);'));
+  assert.match(adminRouteBlock, /const showYoutube=youtubeStudioReadAllowed\(env,siteId\)&&!\(await requireSiteAdminAccess\(request,env,siteId\) instanceof Response\);/);
+  assert.match(adminRouteBlock, /if\(showYoutube\)rewrite\.on\([\s\S]*?element\.after\('<a class="nav-item" href="\/admin\/youtube"/);
+  assert.match(worker, /if\(pathname==="\/admin\/youtube"\)\{[\s\S]*?youtubeStudioReadAllowed\(env,siteId\)[\s\S]*?requireSiteAdminAccess\(request,env,siteId\)[\s\S]*?tenantAdminAsset\(request,env,"\/admin-youtube-studio\.html"\)/);
   assert.ok(editorRouteBlock.includes("const user = await getAuthenticatedUser(request, env);"));
   assert.ok(editorRouteBlock.includes('if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);'));
   assert.ok(editorRouteBlock.includes('return env.ASSETS.fetch(assetRequest("/editor-v2/index.html", request));'));
