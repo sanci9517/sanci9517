@@ -372,15 +372,25 @@
       if(canUpgradeAnalytics){const a=el("a","Analitikai jogosultság megadása","primary");a.href="/api/integrations/youtube/connect?management=1&analytics=1";p.append(a)}else p.append(el("p","A jogosultság bővítése ennél a webhelynél még nem aktív."));
       return;
     }
-    const content=el("section"),select=el("select"),label=el("label","Időtartam");for(const [days,name] of [[7,"7 nap"],[28,"28 nap"],[90,"90 nap"]]){const op=el("option",name);op.value=String(days);select.append(op)}select.value="28";label.append(select);p.append(label,content);
-    const load=async()=>{const data=await api({kind:"analytics",days:select.value});content.replaceChildren();content.append(el("p",data.startDate+" – "+data.endDate+" · A Google adatfeldolgozása késhet.","muted"));
+    const content=el("section"),select=el("select"),label=el("label","Időtartam"),report=el("select"),reportLabel=el("label","Jelentés");
+    for(const [days,name] of [[7,"7 nap"],[28,"28 nap"],[90,"90 nap"]]){const op=el("option",name);op.value=String(days);select.append(op)}select.value="28";label.append(select);
+    for(const [key,name] of [["daily","Napi áttekintés"],["videos","Top 10 videó nézési idő alapján"],["countries","Országok"],["traffic","Forgalmi források"],["devices","Eszköztípusok"],["subscribed","Feliratkozott / nem feliratkozott"]]){const op=el("option",name);op.value=key;report.append(op)}reportLabel.append(report);p.append(label,reportLabel,content);
+    const headings={day:"Dátum",video:"Videó",country:"Ország",insightTrafficSourceType:"Forgalmi forrás",deviceType:"Eszköz",subscribedStatus:"Feliratkozás",views:"Megtekintés",estimatedMinutesWatched:"Nézett perc",averageViewDuration:"Átlag mp",subscribersGained:"Új feliratkozó",subscribersLost:"Leiratkozó"};
+    const dimensionLabels={SUBSCRIBED:"Feliratkozott",UNSUBSCRIBED:"Nem feliratkozott",MOBILE:"Mobil",DESKTOP:"Számítógép",TABLET:"Tablet",TV:"Televízió",GAME_CONSOLE:"Játékkonzol",YT_SEARCH:"YouTube-keresés",RELATED_VIDEO:"Kapcsolódó videók",EXT_URL:"Külső forrás",SHORTS:"Shorts",SUBSCRIBER:"Feliratkozási felület",NOTIFICATION:"Értesítések"};
+    const load=async()=>{const days=select.value,type=report.value;select.disabled=true;report.disabled=true;try{
+      const data=await api({kind:"analytics",days,report:type});content.replaceChildren();content.append(el("p",data.startDate+" – "+data.endDate+" · A Google adatfeldolgozása késhet; a bontások eltérő összesítéseket adhatnak.","muted"));
       if(!data.rows.length){content.append(el("p","Nincs elérhető adat ebben az időszakban."));return}
-      const totals=[0,0,0,0];for(const row of data.rows){totals[0]+=row[1];totals[1]+=row[2];totals[2]+=row[4];totals[3]+=row[5]}
-      for(const [name,value] of [["Megtekintések",totals[0]],["Nézett órák",(totals[1]/60).toFixed(1)],["Új feliratkozók",totals[2]],["Leiratkozók",totals[3]]])row(content,name,String(value));
-      const table=el("table"),head=el("thead"),tr=el("tr");for(const name of ["Dátum","Megtekintés","Nézett perc","Átlag mp","Új feliratkozó","Leiratkozó"])tr.append(el("th",name));head.append(tr);table.append(head);const tbody=el("tbody");for(const values of data.rows){const tr=el("tr");for(const v of values)tr.append(el("td",v));tbody.append(tr)}table.append(tbody);const scroll=el("div");scroll.style.overflowX="auto";scroll.append(table);content.append(scroll);
-    };
-    select.addEventListener("change",()=>{if(!busy)run(load)});p.append(button("Jelentés frissítése",()=>run(load)));await load();
+      if(type==="daily"){
+        const totals=[0,0,0,0];for(const row of data.rows){totals[0]+=row[1];totals[1]+=row[2];totals[2]+=row[4];totals[3]+=row[5]}
+        for(const [name,value] of [["Megtekintések",totals[0]],["Nézett órák",(totals[1]/60).toFixed(1)],["Új feliratkozók",totals[2]],["Leiratkozók",totals[3]]])row(content,name,String(value));
+      }
+      const display=(value,i)=>i===0?data.labels?.[value]||dimensionLabels[value]||value:value;
+      const table=el("table"),head=el("thead"),tr=el("tr");for(const name of data.columns)tr.append(el("th",headings[name]||name));head.append(tr);table.append(head);const tbody=el("tbody");for(const values of data.rows){const tr=el("tr");for(const [i,v] of values.entries())tr.append(el("td",display(v,i)));tbody.append(tr)}table.append(tbody);const scroll=el("div");scroll.style.overflowX="auto";scroll.append(table);content.append(scroll);
+      const csv=button("CSV exportálása",()=>{const cell=x=>'"'+String(x).replaceAll('"','""').replace(/^[=+@\-]/,"'$&")+'"';const lines=[data.columns.map(cell).join(";"),...data.rows.map(values=>values.map((v,i)=>cell(display(v,i))).join(";"))];const url=URL.createObjectURL(new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="youtube-"+type+"-"+data.endDate+".csv";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)});content.append(csv);
+    }finally{select.disabled=false;report.disabled=false}};
+    for(const control of [select,report])control.addEventListener("change",()=>{if(!busy)run(load)});p.append(button("Jelentés frissítése",()=>run(load)));await load();
   }
+
   function broadcastForm(parent,broadcast){
     const f=el("form"),title=el("input"),description=el("textarea"),start=el("input"),privacy=el("select"),kids=el("select"),save=el("button",broadcast?"Adás módosítása":"Ütemezett adás létrehozása","primary");
     title.required=true;title.maxLength=100;description.maxLength=5000;start.type="datetime-local";start.required=true;
