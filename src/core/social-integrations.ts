@@ -59,7 +59,7 @@ export async function createSocialAuthorizationUrl(request: Request, env: Env, p
   const previous = management ? await readConnection(env, provider, siteId) : null;
   if (management && (!previous || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
   // Bind the existing connection identity to the one-use OAuth state without a new schema.
-  const stateId = previous ? `youtube-management:${previous.id}` : crypto.randomUUID();
+  const stateId = previous ? `youtube-management:${previous.id}:${crypto.randomUUID()}` : crypto.randomUUID();
   const state = randomState();
   const stateHash = await hashIntegrationOAuthState(state);
   const expiresAt = new Date(Date.now() + STATE_TTL_SECONDS * 1000).toISOString();
@@ -170,7 +170,7 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
   if (!SOCIAL_PROVIDER_SCOPES[provider].baseline.every(scope => scopes.includes(scope))) {
     throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
   }
-  const managementId = provider === "youtube" && stateRow.id.startsWith("youtube-management:") ? stateRow.id.slice("youtube-management:".length) : null;
+  const managementId = provider === "youtube" && stateRow.id.startsWith("youtube-management:") ? stateRow.id.split(":")[1] : null;
   const previous = managementId ? await readConnection(env, provider, siteId) : null;
   if (managementId && (!previous || previous.id !== managementId || !["connected","reauthorization_required"].includes(previous.status))) throw new Error("INTEGRATION_OAUTH_STATE_INVALID");
   if (previous && (!scopes.includes(YOUTUBE_MANAGEMENT_SCOPE) || !normalizeScopes(JSON.parse(previous.scopesJson)).every(scope => scopes.includes(scope)))) throw new Error("INTEGRATION_SCOPES_INSUFFICIENT");
