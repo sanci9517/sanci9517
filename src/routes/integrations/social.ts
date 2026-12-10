@@ -66,7 +66,7 @@ async function readBoundedJson(request: Request): Promise<{ ok: true; value: unk
   }
 }
 
-function callbackRedirect(request: Request, provider: Provider, result: "connected" | "denied" | "invalid" | "scope" | "error"): Response {
+function callbackRedirect(request: Request, provider: Provider, result: "connected" | "denied" | "invalid" | "scope" | "account-mismatch" | "error"): Response {
   const target = new URL("/admin/integrations", request.url);
   target.searchParams.set("provider", provider);
   target.searchParams.set("status", result);
@@ -294,6 +294,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         });
       } catch (cause) {
         if (cause instanceof Error && cause.message === "INTEGRATION_SCOPES_INSUFFICIENT") return callbackRedirect(request, provider, "scope");
+        if (cause instanceof Error && cause.message === "INTEGRATION_ACCOUNT_MISMATCH") return callbackRedirect(request, provider, "account-mismatch");
         throw cause;
       }
       await env.DB.batch([auditStatement(env, access.user.id, `integration.${provider}.connect`, "social_provider_connection", `${siteId}:${provider}`, {})]);
