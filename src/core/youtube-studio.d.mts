@@ -2,6 +2,13 @@ export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown
 export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;sectionId?:string;itemId?:string;commentId?:string;fields:string[]};
 export type YoutubeStudioClient = {
  readChannel():Promise<YoutubeStudioResource>;
+ listPlaylistImages(id:string):Promise<{items:YoutubeStudioResource[]}>;
+ setPlaylistImage(id:string,imageId:string,bytes:Uint8Array,mime:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
+ removePlaylistImage(id:string,imageId:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean}>;
+ listCaptions(videoId:string):Promise<{items:YoutubeStudioResource[]}>;
+ uploadCaption(videoId:string,captionId:string,bytes:Uint8Array,options:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;id:string}>;
+ changeCaption(videoId:string,captionId:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string},remove?:boolean):Promise<YoutubeStudioResource>;
+ downloadCaption(videoId:string,captionId:string,format:string):Promise<{format:string;text:string}>;
  listCommentThreads(status?:string,pageToken?:string,videoId?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  listCommentReplies(id:string,pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  changeCommentThread(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
