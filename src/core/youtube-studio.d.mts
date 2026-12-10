@@ -2,6 +2,9 @@ export type YoutubeStudioResource = {id:string;etag?:string;[key:string]:unknown
 export type YoutubeStudioIntent = {operation:string;channelId:string;videoId?:string;playlistId?:string;sectionId?:string;itemId?:string;fields:string[]};
 export type YoutubeStudioClient = {
  readChannel():Promise<YoutubeStudioResource>;
+ changeLocalization(kind:"channel"|"video"|"playlist",id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ setWatermark(bytes:Uint8Array,mime:string,timing:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
+ unsetWatermark(confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean}>;
  readOwnedVideo(id:string):Promise<YoutubeStudioResource>;
  listVideos(pageToken?:string):Promise<{items:YoutubeStudioResource[];nextPageToken:string|null}>;
  updateVideoMetadata(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
