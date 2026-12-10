@@ -21,7 +21,8 @@
     connected: "A platformfiók sikeresen csatlakozott.",
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
-    scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
+    scope: "A szolgáltató nem adta meg az összes szükséges jogosultságot. Az új hozzáférést nem mentettük.",
+    "account-mismatch": "Másik YouTube-csatornát választottál. A meglévő kapcsolatot nem módosítottuk; válaszd a korábban csatlakoztatott csatornát.",
     "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt AutoMod-, Shield Mode-, figyelmeztetési, statisztikai, chatlista-, chatbeállítási, moderátor- és VIP-kezelési, szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     "permission-mismatch": "A Twitch a választottól eltérő engedélyeket adott. A meglévő kapcsolat nem lett lecserélve; ellenőrizd a jogosultságokat.",
     "permission-reduction": "A meglévő engedélyek szűkítése külön visszavonási folyamatot igényel. A kapcsolat változatlan.",
@@ -179,6 +180,20 @@
     }
     if (provider === "twitch" && active && missingTwitchScopes.length) {
       scopes.append(element("p", "card-help", permissionCatalog ? `${missingTwitchScopes.length} opcionális Twitch-jogosultság nincs megadva. Csak az általad használni kívánt funkciókhoz szükséges bővítés.` : `${missingTwitchScopes.length} kért Twitch-jogosultság hiányzik. A pontos engedélyeket a Twitch Management érintett modulfülén látod.`));
+    }
+    if (provider === "youtube") {
+      const managementScope = "https://www.googleapis.com/auth/youtube.force-ssl";
+      const readGranted = granted.includes("https://www.googleapis.com/auth/youtube.readonly");
+      const writeGranted = granted.includes(managementScope);
+      const summary = element("div", "account");
+      summary.append(element("strong", "", "YouTube-jogosultságok"), element("p", "card-help", "Olvasás: " + (readGranted ? "megadva" : "hiányzik") + " · Szerkesztés: " + (writeGranted ? "megadva" : "hiányzik")));
+      if (configured && schemaReady && connection && ["connected","reauthorization_required"].includes(connection.status)) {
+        summary.append(element("p", "card-help", "A Google jóváhagyóoldalán válaszd ugyanazt a YouTube-csatornát. A meglévő kapcsolatot nem kell leválasztani; a szerkesztési engedély csak sikeres jóváhagyás után kerül mentésre."));
+        const upgrade = element("a", "action primary", writeGranted ? "YouTube-jogosultságok újraengedélyezése" : "YouTube-jogosultságok bővítése");
+        upgrade.href = "/api/integrations/youtube/connect?management=1";
+        summary.append(upgrade);
+      }
+      scopes.append(summary);
     }
     card.append(scopes);
 
