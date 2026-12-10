@@ -12,6 +12,8 @@ export type YoutubeStudioClient = {
  updatePlaylist(id:string,patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
  createPlaylist(patch:unknown,confirmation:{confirmed:boolean}):Promise<YoutubeStudioResource>;
  addPlaylistVideo(id:string,videoId:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
+ setThumbnail(id:string,bytes:Uint8Array,mime:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
+ setChannelBanner(bytes:Uint8Array,mime:string,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<{accepted:boolean;width:number;height:number}>;
  listChannelSections():Promise<{items:YoutubeStudioResource[]}>;
  updateChannelBranding(patch:unknown,confirmation:{confirmed:boolean;expectedEtag:string}):Promise<YoutubeStudioResource>;
 };
