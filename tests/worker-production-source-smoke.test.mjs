@@ -53,7 +53,7 @@ test('production source smoke does not fetch authentication-gated Admin HTML thr
   assert.ok(sources.includes('public/assets/admin-media-integrity.js'));
   assert.ok(sources.includes('public/assets/admin-forms.js'), 'the browser-loadable Admin Forms behavior is verified byte-for-byte');
   assert.match(workflow, /Admin HTML entry points are deliberately served only by authenticated \/admin\/\* routes/u);
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\)\\\.html/u);
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u);
   assert.match(workflow, /Verify 410 for auth-gated Admin HTML/u);
   assert.match(workflow, /covered by browser\/auth route tests/u);
 });
@@ -84,7 +84,7 @@ test('production source smoke automatically hashes every added or changed public
     'added and modified public assets are collected from the actual push range'
   );
   assert.match(workflow, /source_files\+=\("\$file"\)/u, 'changed public assets join the source hash set');
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
   assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });
 
@@ -105,7 +105,7 @@ test('production smoke verifies the approved SANCI edition at its public routes'
 test('tenant Admin shells always verify denial and tenant Twitch assets always verify deployed bytes',()=>{
  const denied=workflow.match(/^\s+guarded_admin_assets=\(([^\n]*)\)$/m)?.[1];
  assert.ok(denied);
- for(const path of ['public/admin-media.html','public/admin-tenant-home.html','public/admin-tenant-chatbot.html','public/admin-tenant-twitch.html']){
+ for(const path of ['public/admin-youtube-studio.html','public/admin-media.html','public/admin-tenant-home.html','public/admin-tenant-chatbot.html','public/admin-tenant-twitch.html']){
    assert.ok(denied.includes('"'+path+'"'),path);
    assert.ok(!sources.includes(path),path);
  }
