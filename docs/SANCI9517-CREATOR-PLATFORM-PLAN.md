@@ -164,21 +164,19 @@ A tervben már felülvizsgált minták a következő döntésekhez szolgálnak a
 
 **A 11 csoport és képernyőkompozíció (az eredeti 49.UX.3 és domain-owner határok változatlanok):**
 
-| Navigációs csoport | Felhasználói felületek | Elsődleges vizuális minta |
-|---|---|---|
-| Áttekintés | Dashboard, teendők, aktivitás, értesítés/súgó belépő | 3–6 teendőcsempe, állapotösszefoglaló, legutóbbi munka |
-| Weboldal | Oldalak, navigáció, CMS, sablonok, Brand Kit, Médiatár, űrlapok, SEO/domain/locale; az Editor meglévő linkje | Oldal-/sablonkatalógus és eszközspecifikus részletnézet |
-| Tartalom | Naptár, videók/VOD, klip/Shorts, poszt, draft, publikálás, komment, csatornamegjelenés | Naptár és szűrhető/oldalazott lista, tétel-oldalsáv |
-| Élő adás | Stream Studio, adásrend, provider-művelet, OBS, overlay, riasztás | Élő állapotközpont + külön ütemező és overlay-próba |
-| Chatbot | Parancs, időzítő, automatikus válasz, szabály, esemény, szimulátor, napló | Parancslista/flow-szerkesztő + biztonságos szimulátor |
-| Közösség | Tag, saját hűségpont, jutalom, nyereményjáték, Játéktér, Discord/közönség | Szűrhető tagtábla + külön jutalom/játék munkafülek |
-| Üzlet | Termék, merch, rendelés, digitális termék, támogatás, tagság, szponzor/kampány | Termékkatalógus, rendelési sor, partner-/kampányrészlet |
-| Analitika | Webhely, platform, tartalom, adás, bevétel és jelentés | Időtáv/szűrő fölötti grafikon és összehasonlítható táblázat |
-| Automatizálás | Workflow, esemény, ütemezés, futások, AI-asszisztens | Trigger → feltétel → jóváhagyás/művelet gráf és futási napló |
-| Integrációk | OAuth-kapcsolat, szolgáltató, scope/role, állapot, reconnect/disconnect | Provider-fülek és jogosultság-kártyák; csak kapcsolatgazda |
-| Beállítások | Profil, workspace/csapat, jogosultság, megjelenés, nyelv, biztonság/adatkezelés, haladó API/marketplace ha kész | Rövid, szekciózott űrlapok; ritka opciók összecsukva |
-
-Az integrációs központ nem másolja át a Twitch/YouTube/TikTok/Kick műveleti felületet: az üzenet a Chatbot/Közösség, a streamvezérlés az Élő adás, a videó a Tartalom, az OAuth és scope az Integrációk egyetlen tulajdonosa. A context-link ugyanazt a kanonikus funkciót nyitja meg; a hiányzó jogosultság/unsupported állapot sosem látszik aktív gombnak.
+| Navigációs csoport | Felhasználói felületek | Elsődleges vizuális minta | Kanonikus domain owner |
+|---|---|---|---|
+| Áttekintés | Dashboard, teendők, aktivitás, értesítés/súgó belépő | 3–6 teendőcsempe, állapotösszefoglaló, legutóbbi munka | 49.1; 49.17; a 49.16/49.18 headerből nyílik |
+| Weboldal | Oldalak, navigáció, CMS, sablonok, Brand Kit, Médiatár, űrlapok, SEO/domain/locale; az Editor meglévő linkje | Oldal-/sablonkatalógus és eszközspecifikus részletnézet | 49.2–4 |
+| Tartalom | Naptár, videók/VOD, klip/Shorts, poszt, draft, publikálás, komment, csatornamegjelenés | Naptár és szűrhető/oldalazott lista, tétel-oldalsáv | 49.8; 49.7.B–C provider adapter; 49.2 CMS nem duplikált |
+| Élő adás | Stream Studio, adásrend, provider-művelet, OBS, overlay, riasztás | Élő állapotközpont + külön ütemező és overlay-próba | 49.5–6; provider action 49.7.A–C |
+| Chatbot | Parancs, időzítő, automatikus válasz, szabály, esemény, szimulátor, napló | Parancslista/flow-szerkesztő + biztonságos szimulátor | 49.7.A; 49.14; közösségi adapter 49.9 |
+| Közösség | Tag, saját hűségpont, jutalom, nyereményjáték, Játéktér, Discord/közönség | Szűrhető tagtábla + külön jutalom/játék munkafülek | 49.9; tagsági/entitlement CRUD 49.11-ben |
+| Üzlet | Termék, merch, rendelés, digitális termék, támogatás, tagság, szponzor/kampány | Termékkatalógus, rendelési sor, partner-/kampányrészlet | 49.10–12 |
+| Analitika | Webhely, platform, tartalom, adás, bevétel és jelentés | Időtáv/szűrő fölötti grafikon és összehasonlítható táblázat | 49.13 |
+| Automatizálás | Workflow, esemény, ütemezés, futások, AI-asszisztens | Trigger → feltétel → jóváhagyás/művelet gráf és futási napló | 49.14–15 |
+| Integrációk | OAuth-kapcsolat, szolgáltató, scope/role, állapot, reconnect/disconnect | Provider-fülek és jogosultság-kártyák; csak kapcsolatgazda | 49.7; nincs második provider-szerkesztő |
+| Beállítások | Profil, workspace/csapat, jogosultság, megjelenés, nyelv, biztonság/adatkezelés, haladó API/marketplace ha kész | Rövid, szekciózott űrlapok; ritka opciók összecsukva | 49.19–22; a 49.20–21 a fázisukig nem aktív funkció |Az integrációs központ nem másolja át a Twitch/YouTube/TikTok/Kick műveleti felületet: az üzenet a Chatbot/Közösség, a streamvezérlés az Élő adás, a videó a Tartalom, az OAuth és scope az Integrációk egyetlen tulajdonosa. A context-link ugyanazt a kanonikus funkciót nyitja meg; a hiányzó jogosultság/unsupported állapot sosem látszik aktív gombnak.
 
 ### A teljes termék nézetei és feladatútvonalai
 
