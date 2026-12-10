@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261210093203-0887e28f",
+  "task": "EDT-037",
+  "trigger": "manual",
+  "started_at": "2026-12-10T09:32:03.921Z",
+  "finished_at": "2026-12-10T09:33:47.089Z",
+  "wall_seconds": 103,
+  "paused_seconds": 0,
+  "measured_seconds": 103,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Palette info now opens on hover and closes on pointer leave; focused browser regression and typecheck passed. Broader insertion suite has two unrelated existing assertion failures.",
+  "evidence": [
+    "tests/browser/editor-palette-info-hover.test.js; npm run typecheck; git diff --check; wrangler deploy --dry-run; read-only D1 preflight /tmp/sanci-d1-readonly-preflight.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b19e8fba1011f0ea0610cee82320f33e86d9ac20",
+  "finished_revision": "b19e8fba1011f0ea0610cee82320f33e86d9ac20",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

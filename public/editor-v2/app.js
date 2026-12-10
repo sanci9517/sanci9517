@@ -1033,7 +1033,14 @@ function renderPalette(filter=''){
   const body=document.createElement('div');body.id='element-group-'+groupIndex++;title.setAttribute('aria-controls',body.id);
   for(const[name,type]of matches){
    const resolvedType=type||typeForElement(name),row=document.createElement('div');row.className='element-row';const element=createPaletteElementButton(name,resolvedType,{filter});const capability=getElementCapability(resolvedType);const favorite=createPaletteFavoriteToggle(resolvedType,name,filter);const info=document.createElement('button');info.type='button';info.className='element-info';info.textContent='i';info.title='Mi ez? '+name;info.setAttribute('aria-label','Mi ez? '+name);info.setAttribute('aria-expanded','false');
-   const help=document.createElement('div');help.className='element-description';help.id='element-description-'+descriptionIndex++;help.textContent=(ELEMENT_DESCRIPTIONS[name]||name+' elem hozzáadására szolgál.')+' Inspector: '+capability.inspector+', publikus kimenet: '+capability.public+'.';help.hidden=true;info.setAttribute('aria-controls',help.id);info.onclick=e=>{e.stopPropagation();help.hidden=!help.hidden;info.setAttribute('aria-expanded',String(!help.hidden))};row.append(element,favorite,info,help);body.append(row);
+   const help=document.createElement('div');help.className='element-description';help.id='element-description-'+descriptionIndex++;help.textContent=(ELEMENT_DESCRIPTIONS[name]||name+' elem hozzáadására szolgál.')+' Inspector: '+capability.inspector+', publikus kimenet: '+capability.public+'.';help.hidden=true;info.setAttribute('aria-controls',help.id);
+   const setHelpVisible=visible=>{help.hidden=!visible;info.setAttribute('aria-expanded',String(visible))};
+   info.addEventListener('pointerenter',()=>setHelpVisible(true));
+   info.addEventListener('pointerleave',()=>setHelpVisible(false));
+   info.addEventListener('focus',()=>setHelpVisible(true));
+   info.addEventListener('blur',()=>setHelpVisible(false));
+   info.addEventListener('click',event=>{event.stopPropagation();if(event.detail===0||window.matchMedia?.('(hover: none)').matches)setHelpVisible(help.hidden);else setHelpVisible(true)});
+   row.append(element,favorite,info,help);body.append(row);
   }
   title.onclick=()=>{const collapsed=section.classList.toggle('collapsed');title.setAttribute('aria-expanded',String(!collapsed))};section.append(title,body);root.append(section);
  }
