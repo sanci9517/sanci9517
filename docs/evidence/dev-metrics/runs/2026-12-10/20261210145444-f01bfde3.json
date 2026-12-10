@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261210145444-f01bfde3",
+  "task": "admin-home-mobile-navigation-accessibility",
+  "trigger": "manual",
+  "started_at": "2026-12-10T14:54:44.611Z",
+  "finished_at": "2026-12-10T16:01:56.879Z",
+  "wall_seconds": 4032,
+  "paused_seconds": 0,
+  "measured_seconds": 4032,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin mobil navigáció fókuszkezelés javítva, célzott szerződéses ellenőrzések és éles forrás smoke rendben; helyi Chromium SIGTRAP miatt böngészős elfogadás részleges.",
+  "evidence": [
+    "public/admin-home.html:252b37285063df88c51be20a684f8f4479479e0d4f614c5fcd4adb741224331d",
+    "tests/admin-home-contract.test.js:19/19",
+    "docs/evidence/admin-home-mobile-navigation-accessibility-2026-12-10.json"
+  ],
+  "checks": "typecheck PASS; dry-run PASS; exact-SHA production smoke PASS; Chromium locally BLOCKED",
+  "started_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "finished_revision": "5e50f78de1dfebd9c61830348482ec9bbcda5b13",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

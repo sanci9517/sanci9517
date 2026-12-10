@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "date_utc": "2026-12-10",
+  "scope": "Admin dashboard mobile navigation accessibility; Visual Editor files intentionally untouched",
+  "canonical_plan_status": {
+    "active_cursor": "77.44 / WEB-011 -> 77.44.7.D",
+    "overall_editor_acceptance": "OPEN / NOT CERTIFIED",
+    "note": "This Admin shell fix is supporting accessibility work and does not certify or reorder the Visual Editor plan."
+  },
+  "change": {
+    "commit": "22613ebd9fdc497812487335c0edc84c5e496935",
+    "branch": "v2/foundation",
+    "file": "public/admin-home.html",
+    "behavior": [
+      "A closed mobile sidebar is inert and cannot receive keyboard focus.",
+      "Opening the drawer makes the page content inert, prevents background scrolling, and moves focus to the first sidebar link.",
+      "Tab and Shift+Tab wrap within the open drawer; Escape and backdrop dismissal restore focus to the menu button.",
+      "Crossing to desktop closes the drawer and restores desktop navigation semantics.",
+      "Mobile navigation and search remain in the top toolbar; no fixed bottom menu was added."
+    ],
+    "admin_home_source_sha256": "252b37285063df88c51be20a684f8f4479479e0d4f614c5fcd4adb741224331d",
+    "visual_editor_files_changed": false,
+    "dependencies_added": [],
+    "production_data_mutations": {"d1": false, "r2": false}
+  },
+  "checks": {
+    "node tests/admin-home-contract.test.js": "PASS — 19/19",
+    "node tests/admin-shell-contract.test.js": "PASS — 3/3",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS — 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS — one canonical master, one active cursor, 396 mappings; functional acceptance remains uncertified",
+    "python3 scripts/build-feature-traceability.py --check": "PASS",
+    "python3 scripts/audit-active-plan-point.py": "PASS — cursor 77.44 / WEB-011 -> 77.44.7.D",
+    "inline JavaScript node --check": "PASS",
+    "git diff --check": "PASS",
+    "npx --no-install wrangler deploy --dry-run --outdir /tmp/sanci-admin-dry-run": "PASS — Wrangler 4.130.0; 532 assets; 3085.75 KiB total, 661.64 KiB gzip; non-fatal read-only Wrangler log warning",
+    "local Chromium tests/browser/admin-home-mobile-navigation.test.js": "BLOCKED before assertions — Chromium Crashpad socket setup denied (setsockopt: Operation not permitted), process SIGTRAP; browser behavior is not claimed as locally verified"
+  },
+  "production_preflight": {
+    "d1": {
+      "query": "SELECT name FROM d1_migrations ORDER BY name;",
+      "rows_read": 73,
+      "rows_written": 0,
+      "changes": 0
+    },
+    "r2": "No operations",
+    "cost": "No new paid services or infrastructure; no production data writes"
+  },
+  "release": {
+    "cloudflare_worker": "sanci9517-streamer-brand",
+    "deployment_id": "5b09d226-e727-4497-85f3-f9a037c244c0",
+    "worker_version_id": "4bc3a2c4-b8b3-41d2-8056-7de9eccc30d0",
+    "worker_version_number": 4675,
+    "traffic_percentage": 100,
+    "source": "Wrangler version upload from the exact v2/foundation source commit; Wrangler CLI then reported a network fetch failure, so deployment state was independently checked through the Cloudflare API",
+    "exact_sha_github_production_smoke": {
+      "workflow_run_id": 48572734401,
+      "commit": "22613ebd9fdc497812487335c0edc84c5e496935",
+      "result": "SUCCESS",
+      "health": "GET /api/health HTTP 200",
+      "public_asset_hashes": "All public source paths covered by the workflow matched their exact-source SHA-256 values",
+      "admin_route": "The auth-gated public/admin-home.html returned the expected HTTP 410; the private rendered Admin HTML is not directly hash-verifiable anonymously"
+    },
+    "ci_at_recording": {
+      "F0 baseline checks": "QUEUED",
+      "Editor Core Test": "QUEUED",
+      "Twitch Integration Check": "QUEUED",
+      "Production Worker source smoke": "SUCCESS"
+    }
+  },
+  "next_step": "Allow the already queued exact-SHA F0, Editor Core and Twitch workflows to finish; later run the browser regression in GitHub CI if included, and do not mark the canonical Visual Editor acceptance complete."
+}
