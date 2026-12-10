@@ -228,7 +228,7 @@
       .breadcrumbs strong { font-size: 12px; }
       .search-wrap { display: none; }
       .mobile-search { display: grid; flex: 0 0 auto; }
-      .search-wrap.mobile-search-open { display: block; }
+      .search-wrap.mobile-search-open { position: fixed; inset: calc(70px + env(safe-area-inset-top)) 12px auto; z-index: 45; display: block; width: auto; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 30px rgba(0,0,0,.25); }
       .search-wrap.mobile-search-open .menu-search { height: 44px; }
       .top-actions { margin-left: auto; }
       .icon-action { width: 35px; height: 35px; }
@@ -574,7 +574,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-2">
+  <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-3">
 </head>
 <body>
   <div class="app-shell">
@@ -624,9 +624,11 @@
     <div class="mobile-backdrop" id="mobileBackdrop" aria-hidden="true"></div>
     <div class="main-shell">
       <header class="topbar">
-                <div class="breadcrumbs"><small>Sanci9517 / Creator Center</small><strong>Kezdőlap</strong></div>
+        <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Navigáció megnyitása" aria-controls="sidebar" aria-expanded="false"><span aria-hidden="true">☰</span></button>
+        <div class="breadcrumbs"><small>Sanci9517 / Creator Center</small><strong>Kezdőlap</strong></div>
         <label class="search-wrap" id="searchWrap"><span aria-hidden="true">⌕</span><input class="menu-search" id="menuSearch" type="search" placeholder="Funkció keresése…" aria-label="Funkció keresése"></label>
         <div class="top-actions">
+          <button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés"><span aria-hidden="true">⌕</span></button>
           <button class="icon-action" id="refresh" type="button" aria-label="Adatok frissítése" title="Adatok frissítése">↻</button>
           <button class="theme-toggle" id="themeToggle" type="button" aria-label="Világos téma bekapcsolása" title="Téma váltása"><span aria-hidden="true" id="themeIcon">☼</span><span class="theme-toggle-label" id="themeLabel">Világos mód</span></button>
           <a class="icon-action" href="/" target="_blank" rel="noopener noreferrer" aria-label="Publikus webhely megnyitása" title="Publikus webhely megnyitása">↗</a>
@@ -778,7 +780,6 @@
 
     </div>
   </div>
-  <nav class="home-mobile-bar" aria-label="Gyors navigáció"><a href="/admin" aria-current="page"><span aria-hidden="true">⌂</span><span>Főoldal</span></a><button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés"><span aria-hidden="true">⌕</span><span>Keresés</span></button><button class="mobile-menu" id="mobileMenu" type="button" aria-label="Navigáció megnyitása" aria-controls="sidebar" aria-expanded="false"><span aria-hidden="true">☰</span><span>Menü</span></button></nav>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <script src="/assets/admin-link-report.js?v=20261017-3" defer></script>
   <script>

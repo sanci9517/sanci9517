@@ -12,7 +12,7 @@
 
   const designSystem = document.createElement("link");
   designSystem.rel = "stylesheet";
-  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-2";
+  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-3";
   document.head.append(designSystem);
 
   const groups = [
@@ -131,20 +131,6 @@
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
 
-  const mobileBar = document.createElement("nav");
-  mobileBar.className = "admin-mobile-bar";
-  mobileBar.setAttribute("aria-label", "Gyors navigáció");
-  const mobileHome = document.createElement("a");
-  mobileHome.href = "/admin";
-  mobileHome.className = "admin-mobile-home";
-  mobileHome.setAttribute("aria-label", "Vissza a jogosult munkaterület főoldalára");
-  mobileHome.innerHTML = '<span aria-hidden="true">⌂</span><span>Főoldal</span>';
-  const mobileMenu = document.createElement("button");
-  mobileMenu.type = "button";
-  mobileMenu.className = "admin-mobile-menu";
-  mobileMenu.innerHTML = '<span aria-hidden="true">☰</span><span>Menü</span>';
-  mobileBar.append(mobileHome, mobileMenu);
-
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
   for (const oldHeader of [...document.querySelectorAll("body > header")]) {
@@ -154,7 +140,6 @@
   }
   document.body.prepend(aside, backdrop, bar);
   document.body.classList.add("admin-shell-ready");
-  document.body.append(mobileBar);
 
   const setOpen = (open) => {
     aside.classList.toggle("is-open", open);
@@ -173,7 +158,6 @@
       });
     }
   });
-  mobileMenu.addEventListener("click", () => menuButton.click());
   backdrop.addEventListener("click", () => { setOpen(false); menuButton.focus(); });
   aside.addEventListener("click", (event) => {
     if (event.target.closest("a")) setOpen(false);

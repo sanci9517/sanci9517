@@ -34,8 +34,9 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').getAttribute('href'),'/admin/twitch');
   assert.equal(await page.locator('.admin-breadcrumb strong').textContent(),'Twitch Management');
   assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/admin');
-  assert.equal(await page.locator('.admin-mobile-bar a').getAttribute('href'),'/admin');
-  assert.equal(await page.locator('.admin-mobile-bar').isVisible(),true);
+  assert.equal(await page.locator('.admin-mobile-bar').count(),0);
+  assert.equal(await page.locator('.admin-menu-toggle').isVisible(),true);
+  assert.equal(await page.locator('.admin-menu-toggle').evaluate(el => getComputedStyle(el).position), 'static');
   const primaryColors=await page.locator('#save').evaluate(el=>{
     const fill=getComputedStyle(document.body).getPropertyValue('--admin-accent-fill').trim();
     const rgb=fill.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
@@ -69,10 +70,17 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   const desktop=await openShell(t,{width:1280,role:'admin',url:'/admin/forms'});
   assert.equal(await desktop.page.locator('#adminSidebar').isVisible(),true);
   assert.equal(await desktop.page.locator('.admin-menu-toggle').isVisible(),false);
-  assert.equal(await desktop.page.locator('.admin-mobile-bar').isVisible(),false);
+  assert.equal(await desktop.page.locator('.admin-mobile-bar').count(),0);
   assert.equal(await desktop.page.locator('.admin-nav-group a[aria-current="page"]').getAttribute('href'),'/admin/forms');
   assert.equal(await desktop.page.locator('.admin-breadcrumb strong').textContent(),'Űrlapbeküldések');
   assert.deepEqual(desktop.errors,[]);
+  const tablet=await openShell(t,{width:768,role:'admin',url:'/admin/integrations?provider=twitch'});
+  assert.equal(await tablet.page.locator('.admin-menu-toggle').isVisible(),true);
+  assert.equal(await tablet.page.locator('.admin-mobile-bar').count(),0);
+  await tablet.page.getByRole('button',{name:'Navigáció megnyitása'}).click();
+  assert.equal(await tablet.page.locator('.admin-menu-toggle').getAttribute('aria-expanded'),'true');
+  assert.equal(await tablet.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(tablet.errors,[]);
   const viewer=await openShell(t,{role:'viewer'});
   assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(viewer.errors,[]);

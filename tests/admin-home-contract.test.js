@@ -173,7 +173,8 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   }
   assert.doesNotMatch(dashboard, /class="catalog-card"/);
   assert.match(dashboard, /A „Tervezett” és „Későbbi” elemek nem aktív funkciók/);
-  assert.match(dashboard, /home-mobile-bar[\s\S]*?Főoldal[\s\S]*?Keresés[\s\S]*?Menü/);
+  assert.match(dashboard, /<header class="topbar">[\s\S]*?id="mobileMenu"[\s\S]*?id="mobileSearch"[\s\S]*?<\/header>/);
+  assert.doesNotMatch(dashboard, /home-mobile-bar|<nav[^>]*aria-label="Gyors navigáció"/);
   assert.match(dashboard, /href="\/admin\/schedule"[\s\S]*?<strong>Adásrend<\/strong>/);
 });
 
@@ -188,6 +189,9 @@ test("dashboard uses task-first alignment and the shared graphite/red/grey desig
   assert.match(dashboard, /\.nav-item \{ justify-content:flex-start; text-align:left; \}/);
   assert.match(dashboard, /document\.querySelectorAll\("\[data-capability-search\]"\)/);
   assert.ok(dashboard.includes(".mobile-menu { place-items:center; text-align:center; }"));
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.mobile-search \{ display: grid;/);
+  assert.match(adminDesignSystem, /inset: calc\(70px \+ env\(safe-area-inset-top\)\) 12px auto/);
+  assert.doesNotMatch(adminDesignSystem, /home-mobile-bar|admin-mobile-bar|inset: auto 0 0/);
 });
 
 test("dashboard includes responsive, keyboard and reduced-motion affordances", () => {
@@ -208,7 +212,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-2", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-3", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -268,7 +272,7 @@ test("Admin home uses the full Creator Control Center redesign with operational 
     "id=\"heroSystemState\"",
     "id=\"platformCapabilities\"",
     "workspace-card-muted",
-    "home-mobile-bar",
+    "mobile-search",
     "prefers-reduced-motion:reduce"
   ]) {
     assert.ok(dashboard.includes(fragment), "missing full Admin redesign feature: " + fragment);

@@ -171,7 +171,6 @@ body.admin-shell-ready .action.primary { border-color: var(--admin-accent-fill);
 body.admin-shell-ready .notice { border-color: var(--admin-border-strong); background: var(--admin-raised); color: var(--admin-accent); }
 body.admin-shell-ready .account strong { color: var(--admin-text); }
 
-.admin-mobile-bar { display: none; }
 
 /* Home keeps its own navigation and data sources, but shares the same design tokens. */
 html.admin-home-ready { color-scheme: dark; --bg: var(--admin-bg); --surface: var(--admin-surface); --surface-raised: var(--admin-raised); --surface-soft: var(--admin-surface-soft); --line: var(--admin-border); --line-strong: var(--admin-border-strong); --text: var(--admin-text); --muted: var(--admin-muted); --subtle: var(--admin-subtle); --accent: var(--admin-accent); --accent-strong: var(--admin-accent-strong); --accent-soft: var(--admin-accent-soft); --success: var(--admin-success); --warning: var(--admin-warning); --danger: var(--admin-danger); }
@@ -257,7 +256,6 @@ html.admin-home-ready .status-pill.ok, html.admin-home-ready .capability-state.c
 html.admin-home-ready .status-pill.warn, html.admin-home-ready .capability-state.planned { color: var(--warning); }
 html.admin-home-ready .capability-empty { margin: 16px 0 0; padding: 14px; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--muted); }
 html.admin-home-ready .footer-note { margin-bottom: 12px; }
-html.admin-home-ready .home-mobile-bar { display: none; }
 
 /* Login uses the same component language without the authenticated workspace shell. */
 body.admin-login-ready { display: grid; min-width: 320px; min-height: 100vh; place-items: center; padding: 24px; background: var(--admin-bg); color: var(--admin-text); font: 15px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -274,61 +272,35 @@ body.admin-login-ready #result { min-height: 24px; margin-top: 16px; overflow-wr
 body.admin-shell-ready #tabs { display: flex; overflow-x: auto; flex-wrap: nowrap; margin: 16px 0 22px; padding: 0 0 8px; scrollbar-width: thin; }
 body.admin-shell-ready #tabs button { min-height: 44px; flex: 0 0 auto; border-radius: 10px; background: var(--admin-surface); color: var(--admin-muted); }
 body.admin-shell-ready #tabs button[aria-current="page"] { border-color: var(--admin-accent); background: var(--admin-accent-soft); color: var(--admin-text); }
-body.admin-shell-ready .admin-mobile-bar { display: none; }
-
 @media (max-width: 900px) {
-  body.admin-shell-ready { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   body.admin-shell-ready main { padding-bottom: 34px; }
-  body.admin-shell-ready .admin-mobile-bar {
+  html.admin-home-ready .topbar .search-wrap.mobile-search-open {
     position: fixed;
-    z-index: 65;
-    inset: auto 0 0;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-    border-top: 1px solid var(--admin-border);
-    background: color-mix(in srgb, var(--admin-bg) 96%, transparent);
-    backdrop-filter: blur(16px);
+    z-index: 45;
+    inset: calc(70px + env(safe-area-inset-top)) 12px auto;
+    display: block;
+    width: auto;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 12px 30px rgb(0 0 0 / 25%);
   }
-  body.admin-shell-ready .admin-mobile-bar :is(a, button) {
-    display: flex;
-    min-height: 48px;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    border: 1px solid var(--admin-border);
-    border-radius: 11px;
-    background: var(--admin-surface);
-    color: var(--admin-text);
-    font-weight: 700;
-    text-decoration: none;
-  }
-  body.admin-shell-ready .admin-mobile-bar :is(a, button):hover { border-color: var(--admin-accent); background: var(--admin-accent-soft); }
-  body.admin-shell-ready .admin-mobile-bar [aria-current="page"] { border-color: var(--admin-accent); background: var(--admin-accent-soft); }
-  html.admin-home-ready body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
-  html.admin-home-ready .topbar .search-wrap { display: none; }
-  html.admin-home-ready .topbar .search-wrap.mobile-search-open { position: fixed; inset: auto 12px calc(78px + env(safe-area-inset-bottom)); z-index: 45; display: block; width: auto; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 30px rgb(0 0 0 / 25%); }
-  html.admin-home-ready .home-mobile-bar .mobile-search { display: flex; }
-  html.admin-home-ready .home-mobile-bar .mobile-menu { display: flex; width: auto; height: auto; place-items: center; }
-  html.admin-home-ready .home-mobile-bar {
-    position: fixed;
-    z-index: 40;
-    inset: auto 0 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-    border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 96%, transparent);
-    backdrop-filter: blur(16px);
-  }
-  html.admin-home-ready .home-mobile-bar :is(a, button) { display: flex; min-height: 48px; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-weight: 700; }
-  html.admin-home-ready .home-mobile-bar :is(a, button):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  html.admin-home-ready .home-mobile-bar [aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); }
+  html.admin-home-ready .mobile-search { display: none; }
 }
 
 @media (max-width: 600px) {
+  html.admin-home-ready .topbar { gap: 8px; padding-inline: 10px; }
+  html.admin-home-ready .breadcrumbs { min-width: 0; }
+  html.admin-home-ready .breadcrumbs small { font-size: 9px; }
+  html.admin-home-ready .breadcrumbs strong { font-size: 12px; }
+  html.admin-home-ready .topbar .search-wrap { display: none; }
+  html.admin-home-ready .mobile-search { display: grid; flex: 0 0 auto; }
+  html.admin-home-ready .topbar .search-wrap.mobile-search-open .menu-search { height: 44px; }
+  html.admin-home-ready .top-actions { gap: 5px; }
+  html.admin-home-ready .top-actions .icon-action { width: 35px; height: 35px; }
+  html.admin-home-ready .top-actions .theme-toggle { width: 35px; padding: 0; }
+  html.admin-home-ready .theme-toggle-label { display: none; }
   html.admin-home-ready .hero-panel { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   html.admin-home-ready .hero-art { display: block; }
   html.admin-home-ready .hero-status-panel { min-height: 70px; padding: 13px; }
@@ -352,5 +324,4 @@ body.admin-shell-ready .admin-mobile-bar { display: none; }
 }
 @media (forced-colors: active) {
   body.admin-shell-ready :focus-visible, html.admin-home-ready :focus-visible { outline: 2px solid Highlight; }
-  body.admin-shell-ready .admin-mobile-bar, html.admin-home-ready .home-mobile-bar { border-color: CanvasText; background: Canvas; }
 }
