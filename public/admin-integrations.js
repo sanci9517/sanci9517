@@ -283,6 +283,10 @@
       });
       actions.append(disconnect);
     }
+    if (provider === "youtube" && active && document.body.dataset.youtubeStudioReady === "enabled") {
+      const manage = element("a","action","YouTube Management megnyitása");
+      manage.href="/admin/youtube";actions.append(manage);
+    }
     if (provider === "twitch" && !isTwitchAdmin) {
       const manage = element("a", "action", "Twitch Management megnyitása");
       manage.href = "/admin/twitch";
