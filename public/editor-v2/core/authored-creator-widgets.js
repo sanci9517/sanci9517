@@ -172,9 +172,9 @@ export function creatorWidgetHtml(node,p,{esc,safeHref,id,editor=false,device='d
     const phrase='<span>'+esc(label)+' <b>✦</b></span>';
     const decoration=label&&moving?'<div class="creator-invitation-window" aria-hidden="true"><div class="creator-invitation-rail">'+
       ['',''].map(()=>'<div>'+phrase.repeat(8)+'</div>').join('')+'</div></div>':'';
-    return '<section class="creator-widget creator-sponsor-invitation"'+labeled+' style="--invitation-duration:'+duration+'s;--invitation-direction:'+direction+';--invitation-gap:'+gap+';--invitation-fade:'+fade+'"'+(editor?' data-invitation-editor="1"':'')+'>'+title+decoration+textBlock(p.description)+
-      '<div class="creator-invitation-actions">'+(ctaLink||missing('Adj meg felhívásgombot és hivatkozást.'))+
-      (moving&&!editor?'<label class="creator-invitation-pause"><input type="checkbox"> Sáv megállítása</label>':'')+'</div></section>';
+    const pause=decoration&&!editor?'<div class="creator-invitation-motion-controls"><button type="button" class="creator-invitation-pause" data-invitation-toggle aria-pressed="false" disabled>❚❚ Sáv szüneteltetése</button></div>':'';
+    return '<section class="creator-widget creator-sponsor-invitation"'+labeled+' style="--invitation-duration:'+duration+'s;--invitation-direction:'+direction+';--invitation-gap:'+gap+';--invitation-fade:'+fade+'"'+(editor?' data-invitation-editor="1"':'')+'>'+title+pause+decoration+textBlock(p.description)+
+      '<div class="creator-invitation-actions">'+(ctaLink||missing('Adj meg felhívásgombot és hivatkozást.'))+'</div></section>';
   }
   const items=(Array.isArray(p.items)?p.items:[]).slice(0,40).map(record);
   const desktop=typeof p.columns==='string'||typeof p.columns==='number'?Number(p.columns):NaN;
@@ -415,8 +415,26 @@ function activateSponsorLoop(strip,previous){
  * controllers are retained, detached controllers cleaned up, and explicit
  * visitor pause state persists when a widget's DOM is replaced. Editor canvases
  * are deliberate static previews, not automatic motion surfaces. */
+const invitationButtons=new WeakSet();
+function activateInvitationControls(root){
+  for(const invitation of root.querySelectorAll('.creator-sponsor-invitation:not([data-invitation-editor])')){
+    const button=invitation.querySelector(':scope > .creator-invitation-motion-controls > button[data-invitation-toggle]');
+    if(!button||!invitation.querySelector(':scope > .creator-invitation-window > .creator-invitation-rail'))continue;
+    if(invitationButtons.has(button))continue;
+    invitationButtons.add(button);
+    const paint=paused=>{
+      invitation.toggleAttribute('data-invitation-paused',paused);
+      button.setAttribute('aria-pressed',String(paused));
+      button.textContent=paused?'▶ Sáv folytatása':'❚❚ Sáv szüneteltetése';
+    };
+    button.addEventListener('click',()=>paint(button.getAttribute('aria-pressed')!=='true'));
+    paint(false);button.disabled=false;
+    invitation.setAttribute('data-invitation-ready','');
+  }
+}
 export function activateCreatorWidgets(root){
   if(!root?.querySelectorAll)return;
+  activateInvitationControls(root);
   const previous=sponsorRoots.get(root)||new Map(),current=new Map();
   for(const strip of root.querySelectorAll('.creator-sponsor-strip:not([data-sponsor-editor])')){
     const id=strip.querySelector('.creator-sponsor-viewport')?.id;if(!id)continue;

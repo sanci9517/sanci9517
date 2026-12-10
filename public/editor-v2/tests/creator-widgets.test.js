@@ -129,11 +129,14 @@ test('sponsor invitation is an editable text strip without invented sponsorship 
  const html=h('sponsor',props);
  assert.match(html,/creator-sponsor-invitation/);
  assert.match(html,/aria-hidden="true"/);
- assert.match(html,/Sáv megállítása/);
+ assert.match(html,/<button type="button" class="creator-invitation-pause" data-invitation-toggle aria-pressed="false" disabled>/);
+ assert.match(html,/Sáv szüneteltetése/);
+ assert.ok(html.indexOf('data-invitation-toggle')<html.indexOf('creator-invitation-window'),'control is outside and before the moving rail');
  assert.match(html,/&lt;script&gt;/);
  assert.doesNotMatch(html,/<script>|Szponzorált tartalom|rel="sponsored"|<img/);
  assert.equal(creatorWidgetRenderedImageReference('sponsor',props,'props.items[0].imageAssetId',asset),false);
  assert.equal(getPublicationContentGuidance(node('sponsor',{...props,href:'javascript:alert(1)'}))?.fieldKey,'href');
- assert.doesNotMatch(h('sponsor',props,{editor:true}),/type="checkbox"/);
+ assert.doesNotMatch(h('sponsor',props,{editor:true}),/data-invitation-toggle/);
+ assert.doesNotMatch(h('sponsor',{...props,sponsorLayout:'grid'}),/data-invitation-toggle/);
  assert.match(h('sponsor',{items:[{title:'Tényleges partner',href:'/p/test'}]}),/Szponzorált tartalom/);
 });

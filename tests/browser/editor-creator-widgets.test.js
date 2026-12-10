@@ -31,7 +31,7 @@ test('all eight creator widgets are insertable and editable, with media picker, 
     }
     if(url.pathname==='/api/admin/media'&&url.searchParams.get('id')===id||url.pathname==='/media/'+id){res.setHeader('content-type','image/png');return res.end(png)}
     if(url.pathname==='/api/admin/media'){mediaMimes.push(url.searchParams.get('mime'));return json({ok:true,data:{assets,nextCursor:null}})}
-    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Teszt',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Teszt',content:(url.searchParams.get('preview')==='1'?draft:published).pages[pageId]}});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Teszt'}});
@@ -343,32 +343,36 @@ test('all eight creator widgets are insertable and editable, with media picker, 
     await publicWidget('gamelist').waitFor();assert.equal(await readTracks(publicWidget('gamelist').locator('.creator-widget-grid')),columns);
     assert.ok((await publicButton.boundingBox()).height>=44,'touch-friendly action');
   }
+  // Real full renderer and all page styles, not isolated CSS/markup. Keep
+  // the change in the local fixture only and exercise both preview widths.
+  const invitation={...manySponsorProps,title:'Szponzoráció',sponsorPurpose:'invitation',sponsorLayout:'loop',ctaLabel:'Kapcsolat',href:'/p/contact',sponsorMotionSpeed:'fast'};
+  draft.pages[pageId].nodes[ids.sponsor].props=invitation;
+  const beforePreviewPosts=posts.length;
+  for(const [width,device,touch] of [[1366,'desktop',false],[390,'mobile',true]]){
+    const context=await browser.newContext({viewport:{width,height:900},hasTouch:touch,isMobile:touch,reducedMotion:'no-preference'});
+    const tab=await context.newPage();tab.setDefaultTimeout(12000);
+    await tab.goto(base+'/p/test?preview=1&embed=1&device='+device+'&width='+width+'&height=900');
+    const strip=tab.locator('.creator-sponsor-invitation'),toggle=strip.locator('button[data-invitation-toggle]'),rail=strip.locator('.creator-invitation-rail');
+    await toggle.waitFor({state:'visible'});await strip.scrollIntoViewIfNeeded();await tab.mouse.move(0,0);
+    await tab.waitForFunction(()=>document.querySelector('[data-invitation-toggle]')?.disabled===false);
+    assert.ok((await toggle.boundingBox()).height>=44);
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+    assert.equal(await strip.getByRole('link',{name:'Kapcsolat'}).getAttribute('href'),'/p/contact');
+    if(touch)await toggle.tap();else{await toggle.focus();await toggle.press('Space');}
+    assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+    assert.match(await toggle.textContent(),/Sáv folytatása/);
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationPlayState),'paused');
+    if(touch)await toggle.tap();else await toggle.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationPlayState),'running');
+    await tab.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await toggle.isVisible(),false);
+    await context.close();
+  }
+  assert.equal(posts.length,beforePreviewPosts,'preview checks never persist or publish');
+  assert.equal(published.pages[pageId].nodes[ids.sponsor].props.sponsorPurpose,manySponsorProps.sponsorPurpose);
   await publicButton.click();await viewer.waitForURL(base+'/p/play');
   assert.deepEqual(errors,[]);
 });
 
- test('text invitation pause control is visible, keyboard/touch operable, and resumes with focus retained in private and visitor render',async t=>{
-  const {authoredNodeHtml}=await import('../../public/editor-v2/core/authored-content.js');
-  const css=await readFile(new URL('../../public/editor-v2/creator-widgets.css',import.meta.url),'utf8');
-  const node={id:'invitation-qa',type:'sponsor',metadata:{contentVersion:1},props:{title:'Szponzoráció',sponsorPurpose:'invitation',sponsorLayout:'loop',ctaLabel:'Kapcsolat',href:'/p/contact',sponsorMotionSpeed:'fast'}};
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  t.after(()=>browser.close());
-  for(const [width,preview] of [[1366,false],[390,true]]){
-    const context=await browser.newContext({viewport:{width,height:800},hasTouch:preview,isMobile:preview,reducedMotion:'no-preference'});
-    const tab=await context.newPage();tab.setDefaultTimeout(10000);
-    await tab.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style>'+authoredNodeHtml(node,{preview,device:preview?'mobile':'desktop'}));
-    await tab.mouse.move(0,0);
-    const toggle=tab.getByRole('checkbox',{name:'Sáv megállítása'}),label=tab.locator('.creator-invitation-pause'),rail=tab.locator('.creator-invitation-rail');
-    assert.equal(await toggle.isVisible(),true);assert.ok((await label.boundingBox()).height>=44);
-    assert.equal(await label.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
-    assert.equal(await tab.getByRole('link',{name:'Kapcsolat'}).getAttribute('href'),'/p/contact');
-    const playState=()=>rail.evaluate(el=>getComputedStyle(el).animationPlayState);
-    assert.equal(await playState(),'running');
-    if(preview)await label.tap();else{await toggle.focus();await toggle.press('Space');}
-    assert.equal(await toggle.isChecked(),true);assert.equal(await playState(),'paused');
-    if(preview)await label.tap();else await toggle.press('Space');
-    assert.equal(await toggle.isChecked(),false);assert.equal(await playState(),'running');
-    await tab.emulateMedia({reducedMotion:'reduce'});assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await toggle.isVisible(),false);
-    await context.close();
-  }
- });

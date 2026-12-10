@@ -62,7 +62,12 @@
 /* Invitation banner repeats only decorative text, never invented partner links. */
 .creator-sponsor-invitation{min-width:0;max-width:100%;overflow:hidden}
 .creator-invitation-window{overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 var(--invitation-fade),#000 calc(100% - var(--invitation-fade)),transparent)}
-.creator-invitation-rail{display:flex;width:max-content;max-width:none;gap:0;animation:creator-invitation-loop var(--invitation-duration,24s) linear infinite;animation-direction:var(--invitation-direction,normal)}
+.creator-invitation-rail{display:flex;width:max-content;max-width:none;gap:0;animation:creator-invitation-loop var(--invitation-duration,24s) linear infinite;animation-direction:var(--invitation-direction,normal);animation-play-state:paused}
+.creator-sponsor-invitation[data-invitation-ready] .creator-invitation-rail{animation-play-state:running}
+.creator-invitation-motion-controls{display:flex;justify-content:center;align-items:center;min-width:0;max-width:100%;flex-shrink:0;position:relative;z-index:1}
+.creator-invitation-motion-controls>button.creator-invitation-pause{appearance:none;display:inline-flex;visibility:visible;opacity:1;position:static;background:#172139;color:#fff;border:2px solid #aeb8c8;font-size:clamp(.875rem,2vw,1rem);min-height:44px;max-width:100%;text-align:center}
+.creator-invitation-motion-controls>button.creator-invitation-pause:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+.creator-invitation-motion-controls>button.creator-invitation-pause[aria-pressed=true]{background:#364761}
 .creator-invitation-rail>div{display:flex;flex:none;gap:var(--invitation-gap,12px);padding-inline-end:var(--invitation-gap,12px)}
 .creator-invitation-rail span{white-space:nowrap;display:block;font:italic 700 clamp(1.6rem,4vw,3rem)/1.35 Georgia,serif}
 .creator-invitation-rail b{color:#fa536c}
@@ -71,6 +76,6 @@
 .creator-invitation-pause>input[type=checkbox]{appearance:auto;display:inline-block;position:static;visibility:visible;opacity:1;flex:0 0 20px;width:20px;height:20px;min-width:20px;margin:0;accent-color:currentColor;cursor:pointer}
 .creator-invitation-pause:hover,.creator-invitation-pause:has(input:checked){background:color-mix(in srgb,currentColor 14%,transparent)}
 .creator-invitation-pause:focus-within{outline:2px solid currentColor;outline-offset:2px}
-.creator-sponsor-invitation:has(.creator-invitation-pause input:checked) .creator-invitation-rail,.creator-invitation-window:hover .creator-invitation-rail,.creator-sponsor-invitation:has(.creator-widget-action:focus) .creator-invitation-rail,[data-invitation-editor] .creator-invitation-rail{animation-play-state:paused}
+.creator-sponsor-invitation[data-invitation-ready][data-invitation-paused] .creator-invitation-rail,.creator-sponsor-invitation[data-invitation-ready] .creator-invitation-window:hover .creator-invitation-rail,.creator-sponsor-invitation[data-invitation-ready]:has(.creator-widget-action:focus) .creator-invitation-rail,[data-invitation-editor] .creator-invitation-rail{animation-play-state:paused}
 @keyframes creator-invitation-loop{to{transform:translateX(-50%)}}
-@media(prefers-reduced-motion:reduce){.creator-invitation-rail{animation:none}.creator-invitation-pause{display:none}}
+@media(prefers-reduced-motion:reduce){.creator-invitation-rail{animation:none}.creator-invitation-motion-controls,.creator-invitation-pause{display:none}}
