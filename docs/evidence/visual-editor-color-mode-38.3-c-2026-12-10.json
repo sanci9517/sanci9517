@@ -2,7 +2,7 @@
   "schema": 1,
   "feature": "EDT-036 / Visual Editor workspace color mode",
   "plan_point": "38.3.C implementation slice; current active cursor remains 77.44.7.D",
-  "status": "RUNTIME_4117_EXACT_SOURCE_SMOKE_PASS; CURRENT_COLOR_MODE_ASSET_LIVE_HASH_AND_HEALTH_PASS; DOCS_TEST_FOLLOWUP_12467_PUSHED; NO_REDUNDANT_WORKER_DEPLOY",
+  "status": "RUNTIME_4117_EXACT_SOURCE_SMOKE_PASS; CURRENT_COLOR_MODE_ASSET_LIVE_HASH_AND_HEALTH_PASS; FOLLOWUP_PLAN_AND_INTEGRATION_CONTRACT_REGRESSIONS_FIXED_LOCALLY; HOSTED_CI_NOT_CERTIFIED; NO_REDUNDANT_WORKER_DEPLOY",
   "base_sha": "953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b",
   "branch": "v2/foundation",
   "implementation": {
@@ -36,7 +36,9 @@
     "traceability_check": "396/396; PASS",
     "targeted_chromium_latest_parent": "1/1 PASS on 741f8410466c1ca6933a0690af033c1658481447; later 953 parent change is documentation-only and does not change the test inputs",
     "latest_parent_typecheck": "PASS (npm ci --ignore-scripts --no-audit --no-fund, then npm run typecheck)",
-    "latest_parent_plan_and_traceability": "PASS: canonical plan (13 sources/396 mappings), plan contract, active-point audit, generated source crosswalk 396/396, git diff --check; source-fingerprint refresh at 953 already matches current tree"
+    "latest_parent_plan_and_traceability": "PASS: canonical plan (13 sources/396 mappings), plan contract, active-point audit, generated source crosswalk 396/396, git diff --check; source-fingerprint refresh at 953 already matches current tree",
+    "plan_contract_negative_cases_after_ci_failure": "17/17 PASS on the final local tree after the exact-SHA fixture failed early on a stale source fingerprint; no hosted rerun was dispatched.",
+    "integrations_admin_contract_after_ci_failure": "1/1 PASS after updating the site-admin route allowlist assertion to include the implemented /admin/youtube route; no runtime source changed."
   },
   "release_preflight": {
     "production_d1": "SELECT only; latest migration 0073_editor_component_revision_history.sql; 0 writes; 0 changes",
@@ -53,9 +55,9 @@
     "traffic_allocation": "The observed current Worker version received 100% of traffic. The deployments API does not associate that rolling version record with a Git SHA.",
     "health": "Exact commit 4117d10e238c4741f5b9d18e8703ee65414a17fc: Production Worker source smoke run 48508398782 SUCCESS; /api/health HTTP 200",
     "public_asset_hashes": "Exact source smoke verified all configured public asset hashes; direct GET of workspace-color-mode.css also matched SHA-256 819dfb3b27e80ba960a9cdfcba17406d68b32c116814e7cb7b47056aee3bdba5",
-    "follow_up_commit": "12467de0cd816a842edd88e23b2df7e5ca92ad93; normal fast-forward onto v2/foundation 953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b; documentation/evidence and browser-test assertion only, no runtime source; GitHub returned no workflow runs for this [skip ci] commit.",
-    "current_parent_github_ci": "Rechecked 2026-12-10T09:12:47Z for 953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b: F0 baseline 48511152118 IN_PROGRESS; Editor Core 48511152039 QUEUED; Twitch Integration 48511152034 QUEUED; Canonical Plan 48511152180 QUEUED. No overall CI PASS claim.",
-    "previous_plan_failure_resolution": "The prior 4117d10 exact-SHA canonical-plan and active-point failures were caused by a stale generated test fingerprint and the later concurrent branch movement. The follow-up refreshes evidence against the latest reviewed parent, and local plan/traceability gates pass.",
+    "follow_up_commit": "12467de0cd816a842edd88e23b2df7e5ca92ad93 and b7335daf6d9a2c38492f56b2d96d5b43e5790a65 are normal fast-forward documentation/test follow-ups. A further docs/test-only fix is being prepared to record the observed CI failure causes and local 17/17 plan-contract plus 1/1 integration-contract fixes; no runtime source changes.",
+    "current_parent_github_ci": "Rechecked 2026-12-10T09:18:19Z for 953d9f7b86b4745d2a1097e2d0f7f62f2cd0090b: F0 baseline 48511152118 SUCCESS; Editor Core 48511152039 FAILURE (stale route allowlist assertion); Canonical Plan 48511152180 FAILURE (negative plan-contract cases hit stale source fingerprint before their intended assertion); Twitch Integration 48511152034 IN_PROGRESS. Local targeted regressions now pass on the follow-up tree; no rerun or overall CI PASS is claimed.",
+    "previous_plan_failure_resolution": "Canonical negative-case test failure on 953 was triggered by stale browser-test fingerprint being checked before the fixture’s intended mutation; after the test asset/crosswalk were aligned, tests/plan-contract.test.py passes 17/17 locally. Editor Core failure on 953 was an outdated test allowlist omitting the implemented site-admin /admin/youtube route; tests/integrations-admin-contract.test.js passes 1/1 after correcting that test expectation. Both fixes are test-only, with no hosted rerun requested.",
     "current_production_observation": "Read-only Cloudflare API GET at 2026-12-10T09:06:09.343367Z: deployment 70e95d61-6a9a-4d1f-b85c-080e30a87633, Worker version 1971145c-953c-40de-983a-2e045378cf28, 100% allocation. A second GET after follow-up push returned the same deployment/version/traffic allocation; deployment API has no Git SHA annotation, so no SHA is inferred.",
     "current_production_smoke": "Direct read-only smoke at 2026-12-10T09:07Z: /api/health HTTP 200; live versioned workspace-color-mode.css HTTP 200; live and repository asset SHA-256 match 819dfb3b27e80ba960a9cdfcba17406d68b32c116814e7cb7b47056aee3bdba5.",
     "previous_parent_editor_core_failure": "Exact-SHA Editor Core run 48509696412 on preceding parent 741f841 failed only in tests/integrations-admin-contract.test.js, which expected obsolete admin-integrations.js cache token 20261208-native-eventsub-recovery-v1; the YouTube/integration branch was simultaneously changing that asset. It is unrelated to the workspace color-mode feature and current e340 workflows are queued."

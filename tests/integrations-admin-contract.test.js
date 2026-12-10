@@ -25,8 +25,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
   assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|disconnect-reconcile\|insights\|broadcast\|categories\|markers\|commercial\|ads\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|chat-announcement\|moderation-bans\|moderation-controls\|moderation-blocked-terms\|unban-requests\|channel-roles/);
-  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
-  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
+  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/youtube","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
+  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/youtube","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
   assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 15,
