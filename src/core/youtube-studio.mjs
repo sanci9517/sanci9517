@@ -370,6 +370,107 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(result.accepted!==true)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return {accepted:true};
   }
+
+  async function multipartResource(resource,params,method,metadata,bytes,mime){
+    const boundary="youtube_"+crypto.randomUUID().replaceAll("-","");
+    const encoder=new TextEncoder(),head=encoder.encode("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(metadata)+"\r\n--"+boundary+"\r\nContent-Type: "+mime+"\r\n\r\n"),tail=encoder.encode("\r\n--"+boundary+"--\r\n");
+    const body=new Uint8Array(head.length+bytes.length+tail.length);body.set(head);body.set(bytes,head.length);body.set(tail,head.length+bytes.length);
+    const query=Object.entries({...params,uploadType:"multipart"}).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
+    await checkAccess();let response;
+    try{response=await fetchImpl("https://youtube.googleapis.com/upload/youtube/v3/"+resource+"?"+query,{method,headers:{authorization:"Bearer "+accessToken,"content-type":"multipart/related; boundary="+boundary},body,redirect:"error",signal:AbortSignal.timeout(30000)});}catch{fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");}
+    if(response.status===401)fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
+    if(response.status===403)fail("YOUTUBE_STUDIO_PROVIDER_FORBIDDEN");
+    if(response.status===429)fail("YOUTUBE_STUDIO_RATE_LIMITED");
+    if(response.status>=500)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    if(response.status===409||response.status===412)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    if(!response.ok)fail("YOUTUBE_STUDIO_PROVIDER_REJECTED");
+    let result;try{result=await response.json();}catch{fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");}
+    await checkAccess();if(!object(result))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");return result;
+  }
+  async function listPlaylistImages(id){
+    await readChannel();await readOwnedPlaylist(id);
+    const {items}=await request("playlistImages",{part:"snippet",playlistId:id});
+    if(!Array.isArray(items))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    return {items:items.filter(i=>validResourceId(i?.id)&&i.snippet?.playlistId===id&&i.snippet?.type==="hero")};
+  }
+  async function setPlaylistImage(id,imageId,bytes,mime,confirm){
+    const etag=confirmation(confirm),dimensions=validateImage(bytes,mime,2*1024*1024);
+    if(Math.abs(dimensions.width/dimensions.height-1)>0.05)fail("YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS");
+    await readChannel();const playlist=await readOwnedPlaylist(id);if(playlist.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    const {items}=await listPlaylistImages(id);
+    if(imageId?items.length!==1||items[0].id!==imageId:items.length!==0)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    await beforeWrite({operation:imageId?"playlist.image.update":"playlist.image.insert",channelId,playlistId:id,...(imageId?{itemId:imageId}:{}),fields:["image"]});
+    const result=await multipartResource("playlistImages",imageId?{}:{part:"snippet"},imageId?"PUT":"POST",imageId?{id:imageId}:{snippet:{playlistId:id,type:"hero"}},bytes,mime);
+    if(!validResourceId(result.id)||imageId&&result.id!==imageId||result.snippet&&result.snippet.playlistId!==id)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {accepted:true,...dimensions};
+  }
+  async function removePlaylistImage(id,imageId,confirm){
+    const etag=confirmation(confirm);await readChannel();const playlist=await readOwnedPlaylist(id);if(playlist.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    const {items}=await listPlaylistImages(id);if(!validResourceId(imageId)||items.length!==1||items[0].id!==imageId)fail("YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED");
+    await beforeWrite({operation:"playlist.image.delete",channelId,playlistId:id,itemId:imageId,fields:["image"]});
+    const result=await request("playlistImages",{id:imageId},"DELETE");if(result.accepted!==true)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");return {accepted:true};
+  }
+  async function listCaptions(videoId){
+    requireWrite();await readChannel();await readOwnedVideo(videoId);
+    const {items}=await request("captions",{part:"snippet",videoId});
+    if(!Array.isArray(items))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    return {items:items.filter(x=>validResourceId(x?.id)&&x.snippet?.videoId===videoId)};
+  }
+  async function ownedCaption(videoId,captionId){
+    if(!validResourceId(captionId))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    const {items}=await listCaptions(videoId),found=items.filter(x=>x.id===captionId);
+    if(found.length!==1)fail("YOUTUBE_STUDIO_CAPTION_NOT_OWNED");return found[0];
+  }
+  function validCaptionFile(bytes){
+    if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>2*1024*1024)fail("YOUTUBE_STUDIO_CAPTION_FILE_INVALID");
+    let contents;try{contents=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}catch{fail("YOUTUBE_STUDIO_CAPTION_FILE_INVALID");}
+    const vtt=/^\uFEFF?WEBVTT(?:[ \t]|\r?\n)/.test(contents)&&/\d{2}:\d{2}(?::\d{2})?\.\d{3}\s+-->\s+\d{2}:\d{2}(?::\d{2})?\.\d{3}/.test(contents);
+    const srt=/(?:^|\r?\n)\d+\r?\n\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}/.test(contents);
+    if(contents.includes("\u0000")||!vtt&&!srt)fail("YOUTUBE_STUDIO_CAPTION_FILE_INVALID");
+  }
+  async function uploadCaption(videoId,captionId,bytes,options,confirm){
+    const etag=confirmation(confirm);validCaptionFile(bytes);
+    let meta,operation;
+    if(captionId){
+      const current=await ownedCaption(videoId,captionId);
+      if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+      if(current.snippet?.trackKind!=="standard")fail("YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE");
+      if(!object(options)||Object.keys(options).length!==0)fail("YOUTUBE_STUDIO_INVALID_PATCH");
+      meta={id:captionId};operation="caption.replace";
+    }else{
+      const changes=validatePatch(options,{language,name:v=>text(v,150)&&new TextEncoder().encode(v).length<=150,isDraft:bool});
+      if(!["language","name","isDraft"].every(k=>own(changes,k)))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+      await readChannel();const video=await readOwnedVideo(videoId);if(video.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+      meta={snippet:{videoId,language:changes.language,name:changes.name,isDraft:changes.isDraft}};operation="caption.insert";
+    }
+    await beforeWrite({operation,channelId,videoId,...(captionId?{itemId:captionId}:{}),fields:["captionFile",...(!captionId?["language","name","isDraft"]:[])]});
+    const result=await multipartResource("captions",captionId?{}:{part:"snippet"},captionId?"PUT":"POST",meta,bytes,"application/octet-stream");
+    if(!validResourceId(result.id)||captionId&&result.id!==captionId||result.snippet&&result.snippet.videoId!==videoId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {accepted:true,id:result.id};
+  }
+  async function changeCaption(videoId,captionId,patch,confirm,remove=false){
+    const etag=confirmation(confirm),caption=await ownedCaption(videoId,captionId);
+    if(caption.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    if(caption.snippet?.trackKind!=="standard")fail("YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE");
+    const changes=remove?null:validatePatch(patch,{isDraft:bool});
+    await beforeWrite({operation:remove?"caption.delete":"caption.status.update",channelId,videoId,itemId:captionId,fields:remove?["caption"]:["isDraft"]});
+    const result=remove?await request("captions",{id:captionId},"DELETE"):await request("captions",{part:"snippet"},"PUT",{id:captionId,snippet:{isDraft:changes.isDraft}},{"if-match":etag});
+    if(remove?result.accepted!==true:result.id!==captionId||result.snippet?.videoId!==videoId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {id:captionId,accepted:true};
+  }
+  async function downloadCaption(videoId,captionId,format){
+    if(!["srt","vtt"].includes(format))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await ownedCaption(videoId,captionId);await checkAccess();
+    let response;try{response=await fetchImpl("https://www.googleapis.com/youtube/v3/captions/"+encodeURIComponent(captionId)+"?tfmt="+format,{method:"GET",headers:{authorization:"Bearer "+accessToken},redirect:"error",signal:AbortSignal.timeout(15000)});}catch{fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");}
+    if(response.status===401)fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
+    if(response.status===403)fail("YOUTUBE_STUDIO_PROVIDER_FORBIDDEN");
+    if(response.status===429)fail("YOUTUBE_STUDIO_RATE_LIMITED");
+    if(!response.ok||!response.body)fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    const reader=response.body.getReader(),chunks=[];let total=0;
+    try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>2*1024*1024){await reader.cancel();fail("YOUTUBE_STUDIO_CAPTION_FILE_INVALID");}chunks.push(value);}}finally{reader.releaseLock();}
+    const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    validCaptionFile(bytes);await checkAccess();return {format,text:new TextDecoder("utf-8",{fatal:true}).decode(bytes)};
+  }
   function validateImage(bytes,mime,max,banner=false){
     if(!(bytes instanceof Uint8Array)||bytes.length<24||bytes.length>max||!["image/png","image/jpeg"].includes(mime))fail("YOUTUBE_STUDIO_IMAGE_INVALID");
     let width=0,height=0;
@@ -437,5 +538,5 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(typeof result.url!=="string"||!/^https:\/\/[^ ]+$/u.test(result.url))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return {accepted:true,...dimensions};
   }
-  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,createChannelSection,updateChannelSection,deleteChannelSection,changePlaylistItem,listCommentThreads,listCommentReplies,changeCommentThread,changeLocalization,setWatermark,unsetWatermark,setThumbnail,setChannelBanner});
+  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,createChannelSection,updateChannelSection,deleteChannelSection,changePlaylistItem,listCommentThreads,listCommentReplies,changeCommentThread,changeLocalization,setWatermark,unsetWatermark,listPlaylistImages,setPlaylistImage,removePlaylistImage,listCaptions,uploadCaption,changeCaption,downloadCaption,setThumbnail,setChannelBanner});
 }
