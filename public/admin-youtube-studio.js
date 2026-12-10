@@ -69,9 +69,12 @@
       const patch={};
       for(const {f,get,original} of controls){const value=get();if(create?(f.required||f.name==="privacyStatus"||value!==""&&value!==null):different(value,original))patch[f.name]=value;}
       if(!Object.keys(patch).length){message("Nincs mentendő változás.");return}
-      if(Object.hasOwn(patch,"publishAt")&&patch.publishAt!==null)patch.privacyStatus="private";
+      if(Object.hasOwn(patch,"publishAt")&&patch.publishAt!==null){
+        if((patch.privacyStatus??initial.privacyStatus)!=="private"){message("Időzítéshez előbb válaszd a Privát láthatóságot.",true);return;}
+        patch.privacyStatus="private";
+      }
       if(!window.confirm("Megerősíted a(z) "+title+" módosítását a(z) "+(channel?.snippet?.title||"kapcsolt csatorna")+" fiókon?"))return;
-      run(async()=>{await submit(patch);message("A YouTube visszaigazolta a műveletet. Frissített állapot betöltése…");await openTab(tab);message("Mentés sikeres.")});
+      run(async()=>{await submit(patch);message("A YouTube visszaigazolta a műveletet. Frissített állapot betöltése…");workspace.replaceChildren();try{await readChannel();await openTab(tab);message("Mentés sikeres.")}catch{message("A YouTube visszaigazolta a mentést, de a frissített állapotot nem tudtuk betölteni. Frissítsd az oldalt.",true)}});
     });
   }
   function mutation(kind,resource,patch,extra={}){
