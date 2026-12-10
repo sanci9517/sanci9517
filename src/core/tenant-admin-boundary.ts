@@ -9,7 +9,21 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
 export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_MANAGED_BOT_SCHEMA_READY?:string; TWITCH_MANAGED_BOT_COMMUNITY_LIFECYCLE_READY?:string; TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY?:string; TWITCH_AUTOMOD_REVIEW_ENABLED?:string; TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_PINNED_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
-type Flags=TenantManagementFlags;
+type Flags=TenantManagementFlags & {YOUTUBE_STUDIO_READY?:string;YOUTUBE_STUDIO_WRITE_READY?:string;YOUTUBE_TENANT_STUDIO_READY?:string;YOUTUBE_TENANT_STUDIO_WRITE_READY?:string};
+export function youtubeStudioReadAllowed(env:Flags,siteId:string):boolean{
+ return isSiteId(siteId)&&env.YOUTUBE_STUDIO_READY==="enabled"&&(siteId===DEFAULT_SITE_ID||
+ env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&env.SITE_SCOPED_SETTINGS_ENABLED==="enabled"&&env.YOUTUBE_TENANT_STUDIO_READY==="enabled");
+}
+export function youtubeStudioWriteAllowed(env:Flags,siteId:string):boolean{
+ return youtubeStudioReadAllowed(env,siteId)&&env.YOUTUBE_STUDIO_WRITE_READY==="enabled"&&(siteId===DEFAULT_SITE_ID||env.YOUTUBE_TENANT_STUDIO_WRITE_READY==="enabled");
+}
+export const isYoutubeStudioStatic=(pathname:string,method:string):boolean=>
+ ["/admin-youtube-studio.js","/admin-youtube-studio.css"].includes(pathname)&&["GET","HEAD"].includes(method);
+function youtubeStudioQueryAllowed(query?:URLSearchParams):boolean{
+ if(!query)return false;
+ const kind=query.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:[];
+ return allowed.length>0&&Array.from(query.keys()).every(k=>allowed.includes(k)&&query.getAll(k).length===1)&&(!allowed.includes("id")||!!query.get("id"));
+}
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
 export function twitchTenantManagementReadAllowed(env:Flags,siteId:string):boolean{
@@ -181,6 +195,8 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  // Draft preview and broader editor/provider routes are independently gated;
  // no alternate path, query parameter or client role can enable them.
  return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
+  youtubeStudioReadAllowed(env,siteId)&&(pathname==="/admin/youtube"&&method==="GET"&&(!query||query.size===0)||isYoutubeStudioStatic(pathname,method)||pathname==="/api/integrations/youtube/studio"&&method==="GET"&&youtubeStudioQueryAllowed(query))||
+  youtubeStudioWriteAllowed(env,siteId)&&pathname==="/api/integrations/youtube/studio"&&method==="POST"&&(!query||query.size===0)||
   managedTenantRuntimeAllowed(env,siteId)&&(!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method)||isManagedChatbotStatic(pathname,method))||
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&pathname==="/api/admin/chatbot/community-queue-targets"&&method==="GET"&&(!query||query.size===0)||
   managedTenantRuntimeAllowed(env,siteId)&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&pathname==="/api/admin/chatbot/community-queue-lifecycle"&&["GET","POST"].includes(method)&&(!query||query.size===0)||
