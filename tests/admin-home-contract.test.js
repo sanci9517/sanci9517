@@ -212,7 +212,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-3", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-4", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);

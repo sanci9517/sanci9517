@@ -113,7 +113,7 @@ body.admin-shell-ready :is(.primary, .btn-primary, [data-variant="primary"]) {
   color: var(--admin-accent-foreground);
   font-weight: 750;
 }
-body.admin-shell-ready :is(.danger, [data-variant="destructive"]) { border-color: #78454e; color: var(--admin-danger); }
+body.admin-shell-ready :is(.danger, [data-variant="destructive"]) { border-color: color-mix(in srgb, var(--admin-danger) 42%, var(--admin-border)); background-color: color-mix(in srgb, var(--admin-danger) 12%, var(--admin-surface)); color: var(--admin-danger); }
 body.admin-shell-ready :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   max-width: 100%;
   border: 1px solid var(--admin-border-strong);
@@ -122,7 +122,7 @@ body.admin-shell-ready :is(input:not([type="checkbox"]):not([type="radio"]), sel
   color: var(--admin-text);
 }
 body.admin-shell-ready textarea { min-height: 104px; }
-body.admin-shell-ready :is(.panel, .bot-panel, .setup, .submission, .retention-card, .integrity-audit, .history, .empty, .metric-card, .hero, .hero-panel, .provider-card) {
+body.admin-shell-ready :is(.panel, .bot-panel, .tool-panel, .bot-card, .setup, .submission, .retention-card, .integrity-audit, .history, .empty, .metric-card, .hero, .hero-panel, .provider-card, .data-grid > div, .item-list article) {
   border-color: var(--admin-border);
   border-radius: var(--admin-radius);
   background-color: var(--admin-surface);
@@ -324,4 +324,124 @@ body.admin-shell-ready #tabs button[aria-current="page"] { border-color: var(--a
 }
 @media (forced-colors: active) {
   body.admin-shell-ready :focus-visible, html.admin-home-ready :focus-visible { outline: 2px solid Highlight; }
+}
+
+/* Shared Admin interaction layer: consistent controls without flattening each
+   workspace into the same page layout. The Visual Editor never loads this file. */
+body.admin-shell-ready {
+  accent-color: var(--admin-accent-fill);
+  scrollbar-color: var(--admin-border-strong) var(--admin-bg);
+  scrollbar-width: thin;
+}
+body.admin-shell-ready main :is(h1, h2, h3, h4) { text-wrap: pretty; }
+body.admin-shell-ready main > :is(.intro, .hero) {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--admin-border);
+}
+body.admin-shell-ready main :is(.eyebrow, .panel-kicker) { color: var(--admin-accent-strong); }
+body.admin-shell-ready main :is(p, li, dd, .note, .help, .description) { overflow-wrap: anywhere; }
+body.admin-shell-ready :is(input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]), select, textarea) {
+  padding: 10px 12px;
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+body.admin-shell-ready :is(input, select, textarea)::placeholder { color: var(--admin-subtle); opacity: 1; }
+body.admin-shell-ready :is(input, select, textarea):focus-visible {
+  border-color: var(--admin-accent-strong);
+  box-shadow: 0 0 0 3px var(--admin-accent-soft);
+}
+body.admin-shell-ready :is(input[type="checkbox"], input[type="radio"]) { min-width: 18px; min-height: 18px; }
+body.admin-shell-ready :is(button, input[type="button"], input[type="submit"], a[role="button"]) {
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 650;
+  text-underline-offset: .2em;
+}
+body.admin-shell-ready :is(button, input[type="button"], input[type="submit"]):focus-visible { outline-offset: 3px; }
+body.admin-shell-ready :is(button, input[type="button"], input[type="submit"]):active:not(:disabled) { transform: translateY(1px); }
+body.admin-shell-ready :is(button, input[type="button"], input[type="submit"]):disabled { cursor: not-allowed; }
+body.admin-shell-ready :is(fieldset, .form-section) {
+  min-width: 0;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius);
+}
+body.admin-shell-ready legend { padding-inline: 6px; font-weight: 700; }
+body.admin-shell-ready :is(.bot-actions, .actions, .toolbar, .twitch-toolbar, .form-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav) a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  color: var(--admin-muted);
+  text-decoration: none;
+}
+body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav) a:hover,
+body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav) a:focus-visible {
+  border-color: var(--admin-accent-strong);
+  color: var(--admin-text);
+}
+body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav) a[aria-current="page"] {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent-soft);
+  color: var(--admin-text);
+}
+body.admin-shell-ready :is(.panel, .bot-panel, .tool-panel, .bot-card, .provider-card, .setup, .submission, .history, .empty, .metric-card, .data-grid > div, .item-list article) {
+  color: var(--admin-text);
+}
+body.admin-shell-ready #twitch-management :is(.data-grid > div, .item-list article) {
+  border-color: var(--admin-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-surface-soft);
+}
+body.admin-shell-ready :is(.bot-pill, .scope-list code) { border-color: var(--admin-border); color: var(--admin-accent-strong); }
+body.admin-shell-ready :is(.good, .status-success, [data-state="ready"], [data-state="success"]) { color: var(--admin-success); }
+body.admin-shell-ready :is(.warn, .status-warning, [data-state="warning"]) { color: var(--admin-warning); }
+body.admin-shell-ready :is(.status-error, [data-state="error"]) { color: var(--admin-danger); }
+body.admin-shell-ready :is(.panel-state, .status, .status-message, [role="status"]) { overflow-wrap: anywhere; }
+body.admin-shell-ready :is(table, [role="table"]) { color: var(--admin-text); }
+body.admin-shell-ready table { border-collapse: collapse; }
+body.admin-shell-ready :is(th, td) { padding: .7rem .8rem; vertical-align: top; }
+body.admin-shell-ready th { background: var(--admin-surface-soft); font-weight: 700; text-align: left; }
+body.admin-shell-ready tbody tr + tr { border-top: 1px solid var(--admin-border); }
+body.admin-shell-ready tbody tr:hover { background: color-mix(in srgb, var(--admin-accent-soft) 45%, transparent); }
+body.admin-shell-ready details > summary { cursor: pointer; }
+body.admin-shell-ready details > summary:focus-visible { border-radius: 8px; }
+body.admin-shell-ready :is(.empty-state, .empty, [data-empty-state="true"]) {
+  color: var(--admin-muted);
+}
+body.admin-shell-ready :is(.success, .status-success, [data-kind="success"], [data-kind="ok"]) { color: var(--admin-success); }
+body.admin-shell-ready :is(.warning, .status-warning, [data-kind="warning"]) { color: var(--admin-warning); }
+body.admin-shell-ready :is(.error, .status-error, [data-kind="error"], [role="alert"]) { color: var(--admin-danger); }
+
+@media (max-width: 600px) {
+  body.admin-shell-ready :is(.bot-actions, .actions, .toolbar, .twitch-toolbar, .form-actions) { gap: 8px; }
+  body.admin-shell-ready :is(.bot-actions, .actions, .toolbar, .twitch-toolbar, .form-actions) > :is(button, a[role="button"]) { max-width: 100%; }
+  body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav, [role="tablist"], .tabs, .twitch-tabs) {
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  body.admin-shell-ready :is(.bot-section-nav, .tenant-bot-nav, [role="tablist"], .tabs, .twitch-tabs) > * { scroll-snap-align: start; }
+  body.admin-shell-ready :is(th, td) { padding: .6rem .65rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.admin-shell-ready *, body.admin-shell-ready *::before, body.admin-shell-ready *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+@media (forced-colors: active) {
+  body.admin-shell-ready :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid Highlight; }
+  body.admin-shell-ready :is(button, input, select, textarea, fieldset, .panel, .bot-panel, .tool-panel) { border-color: CanvasText; }
 }

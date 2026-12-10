@@ -55,3 +55,21 @@ test('all routed Admin modules inherit the graphite/red palette while the Visual
   assert.match(design, /--admin-border: #343843/u);
   assert.doesNotMatch(design, /#9480ee|#6f5bc7|#b48cff|#d5b5ff/iu);
 });
+
+test('shared Admin design system provides accessible controls, compact data tables and responsive top tabs without touching the Editor', async () => {
+  const [design, shell, editor] = await Promise.all([
+    read('public/admin-design-system.css'),
+    read('public/admin-shell.js'),
+    read('public/editor-v2/index.html')
+  ]);
+  assert.match(design, /body\.admin-shell-ready :is\(input, select, textarea\):focus-visible\s*\{[^}]*box-shadow: 0 0 0 3px var\(--admin-accent-soft\)/u);
+  assert.match(design, /body\.admin-shell-ready :is\(\.panel, \.bot-panel, \.tool-panel, \.bot-card,[\s\S]*?\.item-list article\)\s*\{/u,
+    'Twitch and chatbot data panels share the Admin surfaces');
+  assert.match(design, /body\.admin-shell-ready :is\(\.bot-section-nav, \.tenant-bot-nav, \[role="tablist"\], \.tabs, \.twitch-tabs\)\s*\{[^}]*overflow-x: auto/su);
+  assert.match(design, /body\.admin-shell-ready tbody tr \+ tr\s*\{[^}]*border-top: 1px solid var\(--admin-border\)/u);
+  assert.match(design, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*body\.admin-shell-ready/su);
+  assert.match(design, /@media \(forced-colors: active\)\s*\{\s*body\.admin-shell-ready/su);
+  assert.match(shell, /designSystem\.href = "\/admin-design-system\.css\?v=20261210-admin-redesign-4"/u);
+  assert.doesNotMatch(shell, /admin-mobile-bar|admin-bottom-nav/u);
+  assert.doesNotMatch(editor, /admin-design-system\.css|admin-shell\.css|admin-shell\.js/u);
+});
