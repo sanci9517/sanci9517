@@ -45,7 +45,7 @@ function mapFailure(cause:unknown):Response{
     YOUTUBE_STUDIO_IMAGE_INVALID:400,YOUTUBE_STUDIO_IMAGE_TOO_LARGE:413,YOUTUBE_STUDIO_BANNER_DIMENSIONS:400,YOUTUBE_STUDIO_INVALID_PLAYLIST_ID:400,YOUTUBE_STUDIO_SCHEDULE_CONFLICT:409,YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:409,YOUTUBE_STUDIO_PLAYLIST_NOT_OWNED:404,
     YOUTUBE_STUDIO_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:403,
     YOUTUBE_STUDIO_ACCESS_CHANGED:409,YOUTUBE_STUDIO_CHANNEL_MISMATCH:409,YOUTUBE_STUDIO_STALE_RESOURCE:409,
-    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_COMMENT_NOT_OWNED:404,YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:409,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
+    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_COMMENT_NOT_OWNED:404,YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:409,YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:400,YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_FILE_INVALID:400,YOUTUBE_STUDIO_CAPTION_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:409,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
     YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:401,INTEGRATION_REAUTHORIZATION_REQUIRED:401,INTEGRATION_SCOPES_INSUFFICIENT:401,
     YOUTUBE_STUDIO_RATE_LIMITED:429,YOUTUBE_STUDIO_PROVIDER_REJECTED:422,YOUTUBE_STUDIO_WRITE_UNCONFIRMED:502,
     YOUTUBE_STUDIO_READ_UNAVAILABLE:502,YOUTUBE_STUDIO_AUDIT_UNAVAILABLE:503,YOUTUBE_STUDIO_DISABLED:503,INTEGRATION_REFRESH_BUSY:409
@@ -60,7 +60,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
   if(!["GET","POST"].includes(request.method))return error("METHOD_NOT_ALLOWED",405);
   const write=request.method==="POST",url=new URL(request.url);
   const mime=(request.headers.get("content-type")||"").toLowerCase();
-  const image=write&&["image/jpeg","image/png"].includes(mime);
+  const image=write&&["image/jpeg","image/png","text/plain"].includes(mime);
   if(write&&!youtubeStudioWriteAllowed(env,siteId))return error("YOUTUBE_STUDIO_DISABLED",503);
   if(write&&(url.search||url.protocol!=="https:"||request.headers.get("origin")!==url.origin||
     ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
@@ -94,10 +94,19 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     };
     let body:Record<string,unknown>|null=null;
     const params=url.searchParams;
-    let media:{kind:string;expectedChannelId:string;expectedEtag:string;videoId:string;timing?:{type:string;offsetMs:number;durationMs?:number}}|null=null;
+    let media:{kind:string;expectedChannelId:string;expectedEtag:string;videoId:string;playlistId:string;itemId:string;captionOptions?:Record<string,unknown>;timing?:{type:string;offsetMs:number;durationMs?:number}}|null=null;
     if(image){
       const kind=request.headers.get("x-youtube-action")||"",expectedChannelId=request.headers.get("x-youtube-channel")||"",expectedEtag=request.headers.get("x-youtube-etag")||"",videoId=request.headers.get("x-youtube-video")||"";
-      if(!["thumbnail","banner","watermark"].includes(kind)||request.headers.get("x-youtube-confirmed")!=="true"||!/^UC[A-Za-z0-9_-]{22}$/.test(expectedChannelId)||!expectedEtag||expectedEtag.length>512||kind==="thumbnail"&&!/^[A-Za-z0-9_-]{11}$/.test(videoId)||kind!=="thumbnail"&&videoId)return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+      const playlistId=request.headers.get("x-youtube-playlist")||"",itemId=request.headers.get("x-youtube-item")||"";
+      const caption=kind==="caption-create"||kind==="caption-replace",needsVideo=kind==="thumbnail"||caption;
+      if(!["thumbnail","banner","watermark","playlist-image","caption-create","caption-replace"].includes(kind)||request.headers.get("x-youtube-confirmed")!=="true"||!/^UC[A-Za-z0-9_-]{22}$/.test(expectedChannelId)||!expectedEtag||expectedEtag.length>512||needsVideo&&!/^[A-Za-z0-9_-]{11}$/.test(videoId)||!needsVideo&&videoId||caption!==(mime==="text/plain")||kind==="playlist-image"&&!/^[A-Za-z0-9_-]{10,128}$/.test(playlistId)||kind!=="playlist-image"&&playlistId||itemId&&!/^[A-Za-z0-9_.-]{1,256}$/.test(itemId)||kind==="caption-replace"&&!itemId||!["playlist-image","caption-replace"].includes(kind)&&itemId)return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+      let captionOptions:Record<string,unknown>|undefined;
+      const language=request.headers.get("x-youtube-caption-language"),name=request.headers.get("x-youtube-caption-name"),draft=request.headers.get("x-youtube-caption-draft");
+      if(kind==="caption-create"){
+        if(language===null||name===null||!["true","false"].includes(draft||"")||name.length>1800)return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+        let decoded:string;try{decoded=decodeURIComponent(name);}catch{return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);}
+        captionOptions={language,name:decoded,isDraft:draft==="true"};
+      }else if(language!==null||name!==null||draft!==null)return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
       let timing:{type:string;offsetMs:number;durationMs?:number}|undefined;
       const mode=request.headers.get("x-youtube-watermark-mode"),offset=request.headers.get("x-youtube-watermark-offset");
       if(kind==="watermark"){
@@ -106,11 +115,11 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         else if(mode==="start"&&offset!==null&&/^\d{1,5}$/.test(offset)&&Number(offset)<=86400)timing={type:"offsetFromStart",offsetMs:Number(offset)*1000};
         else return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
       }else if(mode!==null||offset!==null)return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
-      media={kind,expectedChannelId,expectedEtag,videoId,timing};
+      media={kind,expectedChannelId,expectedEtag,videoId,playlistId,itemId,captionOptions,timing};
     }else if(write){
       body=await boundedBody(request);
       const base=["kind","confirmed","expectedChannelId"],kind=body.kind;
-      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:kind==="comment-action"?["threadId","patch","expectedEtag"]:[];
+      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:kind==="comment-action"?["threadId","patch","expectedEtag"]:kind==="playlist-image-delete"?["playlistId","itemId","expectedEtag"]:kind==="caption-status"?["videoId","itemId","patch","expectedEtag"]:kind==="caption-delete"?["videoId","itemId","expectedEtag"]:[];
       if(!fields.length||Object.keys(body).some(k=>![...base,...fields].includes(k))||
         body.confirmed!==true||typeof body.expectedChannelId!=="string"||!/^UC[A-Za-z0-9_-]{22}$/.test(body.expectedChannelId)||
         fields.some(k=>!own(body!,k))||
@@ -121,7 +130,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         fields.includes("sectionId")&&typeof body.sectionId!=="string"||
         fields.includes("itemId")&&typeof body.itemId!=="string"||fields.includes("threadId")&&typeof body.threadId!=="string")return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }else{
-      const kind=params.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:[];
+      const kind=params.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:kind==="playlist-images"||kind==="captions"?["kind","id"]:kind==="caption-download"?["kind","id","videoId","format"]:[];
       if(!allowed.length||Array.from(params.keys()).some(k=>!allowed.includes(k)||params.getAll(k).length!==1)||allowed.includes("id")&&!params.get("id"))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }
     const original=await readEpoch();scopeList(original);
@@ -144,7 +153,10 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
       const bytes=await boundedImage(request,(media.kind==="banner"?6:media.kind==="watermark"?1:2)*1024*1024);
       await checkAccess();
       const confirmation={confirmed:true,expectedEtag:media.expectedEtag};
-      const result=media.kind==="thumbnail"?await api.setThumbnail(media.videoId,bytes,mime,confirmation):media.kind==="watermark"?await api.setWatermark(bytes,mime,media.timing,confirmation):await api.setChannelBanner(bytes,mime,confirmation);
+      const result=media.kind==="thumbnail"?await api.setThumbnail(media.videoId,bytes,mime,confirmation):media.kind==="watermark"?await api.setWatermark(bytes,mime,media.timing,confirmation):
+        media.kind==="playlist-image"?await api.setPlaylistImage(media.playlistId,media.itemId,bytes,mime,confirmation):
+        media.kind==="caption-create"||media.kind==="caption-replace"?await api.uploadCaption(media.videoId,media.itemId,bytes,media.captionOptions??{},confirmation):
+        await api.setChannelBanner(bytes,mime,confirmation);
       await checkAccess();return ok(result);
     }
     if(!body){
@@ -157,7 +169,10 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         kind==="playlist"?{playlist:await api.readOwnedPlaylist(id)}:
         kind==="playlist-items"?await api.listPlaylistItems(id,cursor):
         kind==="comments"?await api.listCommentThreads(params.get("status")??undefined,cursor,params.get("videoId")??undefined):
-        kind==="comment-replies"?await api.listCommentReplies(id,cursor):await api.listChannelSections();
+        kind==="comment-replies"?await api.listCommentReplies(id,cursor):
+        kind==="playlist-images"?await api.listPlaylistImages(id):
+        kind==="captions"?await api.listCaptions(id):
+        kind==="caption-download"?await api.downloadCaption(params.get("videoId")??"",id,params.get("format")??""):await api.listChannelSections();
       await checkAccess();return ok(data);
     }
     const confirmation={confirmed:true,expectedEtag:body.expectedEtag as string};
@@ -175,6 +190,8 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
       body.kind==="playlist-localization"?await api.changeLocalization("playlist",body.playlistId as string,body.patch,confirmation):
       body.kind==="watermark-unset"?await api.unsetWatermark(confirmation):
       body.kind==="comment-action"?await api.changeCommentThread(body.threadId as string,body.patch,confirmation):
+      body.kind==="playlist-image-delete"?await api.removePlaylistImage(body.playlistId as string,body.itemId as string,confirmation):
+      body.kind==="caption-status"||body.kind==="caption-delete"?await api.changeCaption(body.videoId as string,body.itemId as string,body.patch,confirmation,body.kind==="caption-delete"):
       await api.addPlaylistVideo(body.playlistId as string,body.videoId as string,confirmation);
     await checkAccess();return ok({resource:result});
   }catch(cause){return mapFailure(cause);}
