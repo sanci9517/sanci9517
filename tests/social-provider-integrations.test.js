@@ -409,3 +409,33 @@ test("YouTube management callback preserves existing connection on missing grant
   assert.deepEqual(JSON.parse(updated.values[8]),[read,write]);
   assert.equal(await decryptIntegrationToken(SECRET,updated.values[4],updated.values[5]),"new-access");
 });
+
+test("YouTube analytics upgrade requests additional read scope only on explicit request",async()=>{
+  const read="https://www.googleapis.com/auth/youtube.readonly",write="https://www.googleapis.com/auth/youtube.force-ssl",analytics="https://www.googleapis.com/auth/yt-analytics.readonly";
+  const prior={id:"connection-a",accountId:"channel-a",status:"connected",scopesJson:JSON.stringify([read,write])};
+  const db=d1Fake({allRows:[prior]}),env={...baseEnv(),DB:db};
+  const req=new Request("https://creator.example.test/api/integrations/youtube/connect?management=1&analytics=1");
+  const url=new URL(await createSocialAuthorizationUrl(req,env,"youtube","owner-a","site-a"));
+  assert.equal(url.searchParams.get("scope"),[read,write,analytics].join(" "));
+  const state=db.batches.flat().find(q=>q.sql.includes("INSERT INTO social_provider_oauth_states"));
+  assert.match(state.values[0],/^youtube-analytics:connection-a:[0-9a-f-]+$/);
+  assert.deepEqual(state.values.slice(1,4),["site-a","owner-a","youtube"]);
+  const ordinary=new URL(await createSocialAuthorizationUrl(new Request("https://creator.example.test/api/integrations/youtube/connect?analytics=1"),env,"youtube","owner-a","site-a"));
+  assert.equal(ordinary.searchParams.get("scope"),read);
+});
+test("YouTube analytics callback fails closed when scope or matching channel is missing",async t=>{
+  const original=globalThis.fetch;t.after(()=>{globalThis.fetch=original});
+  const read="https://www.googleapis.com/auth/youtube.readonly",write="https://www.googleapis.com/auth/youtube.force-ssl",analytics="https://www.googleapis.com/auth/yt-analytics.readonly";
+  let scope=read+" "+write,channelId="channel-a",profileCalls=0;
+  globalThis.fetch=async input=>{
+    if(String(input)==="https://oauth2.googleapis.com/token")return Response.json({access_token:"new-access",refresh_token:"new-refresh",expires_in:3600,scope});
+    if(String(input).startsWith("https://www.googleapis.com/youtube/v3/channels?")){profileCalls++;return Response.json({items:[{id:channelId,snippet:{title:"test channel"}}]});}
+    throw Error("unexpected API");
+  };
+  const prior={id:"connection-a",accountId:"channel-a",status:"connected",scopesJson:JSON.stringify([read,write])};
+  const db=d1Fake({stateRow:{id:"youtube-analytics:connection-a:attempt"},allRows:[prior]}),env={...baseEnv(),DB:db},req=new Request("https://creator.example.test/api/integrations/youtube/callback");
+  const finish=()=>completeSocialAuthorization(req,env,"youtube","code","A".repeat(43),"owner-a","site-a");
+  await assert.rejects(finish,/INTEGRATION_SCOPES_INSUFFICIENT/);assert.equal(profileCalls,0);assert.equal(db.writes.length,0);
+  scope=[read,write,analytics].join(" ");channelId="channel-b";await assert.rejects(finish,/INTEGRATION_ACCOUNT_MISMATCH/);assert.equal(db.writes.length,0);
+  channelId="channel-a";await finish();assert.equal(db.writes.length,1);assert.deepEqual(new Set(JSON.parse(db.writes[0].values[8])),new Set([read,write,analytics]));
+});
