@@ -21,8 +21,9 @@ export const isYoutubeStudioStatic=(pathname:string,method:string):boolean=>
  ["/admin-youtube-studio.js","/admin-youtube-studio.css"].includes(pathname)&&["GET","HEAD"].includes(method);
 export function youtubeStudioQueryAllowed(query?:URLSearchParams):boolean{
  if(!query)return false;
- const kind=query.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:kind==="playlist-images"||kind==="captions"?["kind","id"]:kind==="caption-download"?["kind","id","videoId","format"]:[];
+ const kind=query.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:kind==="playlist-images"||kind==="captions"?["kind","id"]:kind==="caption-download"?["kind","id","videoId","format"]:kind==="analytics"?["kind","days"]:kind==="broadcasts"?["kind","cursor"]:kind==="broadcast"?["kind","id"]:[];
  return allowed.length>0&&Array.from(query.keys()).every(k=>allowed.includes(k)&&query.getAll(k).length===1)&&(!allowed.includes("id")||!!query.get("id"))&&
+  (kind!=="analytics"||["7","28","90"].includes(query.get("days")||""))&&
   (kind!=="caption-download"||/^[A-Za-z0-9_-]{11}$/.test(query.get("videoId")||"")&&["srt","vtt"].includes(query.get("format")||""))&&
   (kind!=="comments"||(!query.has("status")||["published","heldForReview"].includes(query.get("status")||""))&&(!query.has("videoId")||/^[A-Za-z0-9_-]{11}$/.test(query.get("videoId")||"")));
 }
