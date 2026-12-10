@@ -45,7 +45,7 @@ function mapFailure(cause:unknown):Response{
     YOUTUBE_STUDIO_IMAGE_INVALID:400,YOUTUBE_STUDIO_IMAGE_TOO_LARGE:413,YOUTUBE_STUDIO_BANNER_DIMENSIONS:400,YOUTUBE_STUDIO_INVALID_PLAYLIST_ID:400,YOUTUBE_STUDIO_SCHEDULE_CONFLICT:409,YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:409,YOUTUBE_STUDIO_PLAYLIST_NOT_OWNED:404,
     YOUTUBE_STUDIO_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:403,
     YOUTUBE_STUDIO_ACCESS_CHANGED:409,YOUTUBE_STUDIO_CHANNEL_MISMATCH:409,YOUTUBE_STUDIO_STALE_RESOURCE:409,
-    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
+    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_COMMENT_NOT_OWNED:404,YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:409,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
     YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:401,INTEGRATION_REAUTHORIZATION_REQUIRED:401,INTEGRATION_SCOPES_INSUFFICIENT:401,
     YOUTUBE_STUDIO_RATE_LIMITED:429,YOUTUBE_STUDIO_PROVIDER_REJECTED:422,YOUTUBE_STUDIO_WRITE_UNCONFIRMED:502,
     YOUTUBE_STUDIO_READ_UNAVAILABLE:502,YOUTUBE_STUDIO_AUDIT_UNAVAILABLE:503,YOUTUBE_STUDIO_DISABLED:503,INTEGRATION_REFRESH_BUSY:409
@@ -110,7 +110,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     }else if(write){
       body=await boundedBody(request);
       const base=["kind","confirmed","expectedChannelId"],kind=body.kind;
-      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:[];
+      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:kind==="comment-action"?["threadId","patch","expectedEtag"]:[];
       if(!fields.length||Object.keys(body).some(k=>![...base,...fields].includes(k))||
         body.confirmed!==true||typeof body.expectedChannelId!=="string"||!/^UC[A-Za-z0-9_-]{22}$/.test(body.expectedChannelId)||
         fields.some(k=>!own(body!,k))||
@@ -119,9 +119,9 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         fields.includes("videoId")&&typeof body.videoId!=="string"||
         fields.includes("playlistId")&&typeof body.playlistId!=="string"||
         fields.includes("sectionId")&&typeof body.sectionId!=="string"||
-        fields.includes("itemId")&&typeof body.itemId!=="string")return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+        fields.includes("itemId")&&typeof body.itemId!=="string"||fields.includes("threadId")&&typeof body.threadId!=="string")return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }else{
-      const kind=params.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:[];
+      const kind=params.get("kind"),allowed=kind==="videos"||kind==="playlists"?["kind","cursor"]:kind==="video"||kind==="playlist"?["kind","id"]:kind==="playlist-items"?["kind","id","cursor"]:kind==="channel"||kind==="channel-sections"?["kind"]:kind==="comments"?["kind","status","cursor","videoId"]:kind==="comment-replies"?["kind","id","cursor"]:[];
       if(!allowed.length||Array.from(params.keys()).some(k=>!allowed.includes(k)||params.getAll(k).length!==1)||allowed.includes("id")&&!params.get("id"))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }
     const original=await readEpoch();scopeList(original);
@@ -137,7 +137,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         next.refreshLock!==null||Date.parse(next.expiresAt)<=Date.now())fail("YOUTUBE_STUDIO_ACCESS_CHANGED");
     };
     const api=createYoutubeStudioClient({accessToken:token,channelId:epoch.accountId,scopes,fetchImpl:fetch,checkAccess,beforeWrite:async intent=>{
-      await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{}),...(intent.playlistId?{playlistId:intent.playlistId}:{}),...(intent.sectionId?{sectionId:intent.sectionId}:{}),...(intent.itemId?{itemId:intent.itemId}:{})})]);}
+      await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{}),...(intent.playlistId?{playlistId:intent.playlistId}:{}),...(intent.sectionId?{sectionId:intent.sectionId}:{}),...(intent.itemId?{itemId:intent.itemId}:{}),...(intent.commentId?{commentId:intent.commentId}:{})})]);}
       catch{fail("YOUTUBE_STUDIO_AUDIT_UNAVAILABLE");}await checkAccess();
     }});
     if(media){
@@ -155,7 +155,9 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         kind==="video"?{video:await api.readOwnedVideo(id)}:
         kind==="playlists"?await api.listPlaylists(cursor):
         kind==="playlist"?{playlist:await api.readOwnedPlaylist(id)}:
-        kind==="playlist-items"?await api.listPlaylistItems(id,cursor):await api.listChannelSections();
+        kind==="playlist-items"?await api.listPlaylistItems(id,cursor):
+        kind==="comments"?await api.listCommentThreads(params.get("status")??undefined,cursor,params.get("videoId")??undefined):
+        kind==="comment-replies"?await api.listCommentReplies(id,cursor):await api.listChannelSections();
       await checkAccess();return ok(data);
     }
     const confirmation={confirmed:true,expectedEtag:body.expectedEtag as string};
@@ -172,6 +174,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
       body.kind==="video-localization"?await api.changeLocalization("video",body.videoId as string,body.patch,confirmation):
       body.kind==="playlist-localization"?await api.changeLocalization("playlist",body.playlistId as string,body.patch,confirmation):
       body.kind==="watermark-unset"?await api.unsetWatermark(confirmation):
+      body.kind==="comment-action"?await api.changeCommentThread(body.threadId as string,body.patch,confirmation):
       await api.addPlaylistVideo(body.playlistId as string,body.videoId as string,confirmation);
     await checkAccess();return ok({resource:result});
   }catch(cause){return mapFailure(cause);}
