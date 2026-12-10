@@ -142,7 +142,7 @@ test("mobile users can open and close the same capability search", () => {
   assert.equal((dashboard.match(/\.search-wrap\.mobile-search-open\s*\{/g) || []).length, 2,
     "page-local rules only control visibility and input height; shared design system owns its fixed mobile position");
   assert.match(dashboard, /mobileSearch\.addEventListener\("click"/);
-  assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
+  assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*if \(navigationOpen\) closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
   assert.match(dashboard, /if \(restoreFocus && wasOpen && window\.matchMedia\("\(max-width: 600px\)"\)\.matches\)\s*\{\s*mobileSearch\.focus\(\);/);
   assert.match(dashboard, /else mobileSearch\.focus\(\);/);
 });
@@ -254,9 +254,21 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
 
 test("closing mobile navigation with Escape or backdrop restores toggle focus", () => {
   assert.match(dashboard, /function closeSidebar\(restoreFocus = false\)/);
-  assert.match(dashboard, /if \(restoreFocus && wasOpen && window\.matchMedia\("\(max-width: 900px\)"\)\.matches\)\s*\{\s*\$\("mobileMenu"\)\.focus\(\);/);
+  assert.match(dashboard, /if \(restoreFocus && wasOpen && mobileNavigation\.matches\) mobileMenu\.focus\(\);/);
   assert.match(dashboard, /backdrop\.addEventListener\("click", \(\) => closeSidebar\(true\)\)/);
-  assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
+  assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*if \(navigationOpen\) closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
+});
+
+test("mobile dashboard sidebar is inert while closed and traps keyboard focus while open", () => {
+  assert.match(dashboard, /sidebar\.inert = mobileNavigation\.matches;/);
+  assert.match(dashboard, /sidebar\.inert = mobileNavigation\.matches && !open;/);
+  assert.match(dashboard, /mainContent\.inert = mobileNavigation\.matches && open;/);
+  assert.match(dashboard, /requestAnimationFrame\(\(\) => sidebar\.querySelector\("a\[href\]:not\(\[hidden\]\)"\)\?\.focus\(\)\)/);
+  assert.match(dashboard, /event\.key === "Tab" && navigationOpen && mobileNavigation\.matches/);
+  assert.match(dashboard, /event\.shiftKey && \(document\.activeElement === first \|\| !sidebar\.contains\(document\.activeElement\)\)/);
+  assert.match(dashboard, /else if \(!event\.shiftKey && \(document\.activeElement === last \|\| !sidebar\.contains\(document\.activeElement\)\)\)/);
+  assert.match(dashboard, /window\.addEventListener\("resize"/);
+  assert.match(dashboard, /body\.home-nav-open \{ overflow: hidden; \}/);
 });
 
 

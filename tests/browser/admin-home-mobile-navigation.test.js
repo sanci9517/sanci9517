@@ -9,7 +9,7 @@ const origin = 'https://admin-home-mobile.test';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const readPublic = file => readFile(path.join(root, 'public', file));
 
-test('mobile Admin home keeps navigation and search in the top toolbar with no fixed bottom menu', async t => {
+test('mobile Admin home keeps navigation at the top and traps focus in its open sidebar', async t => {
   const browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 390, height: 844}});
@@ -40,14 +40,29 @@ test('mobile Admin home keeps navigation and search in the top toolbar with no f
   assert.equal(await menu.isVisible(), true);
   assert.equal(await search.isVisible(), true);
   assert.equal(await menu.evaluate(el => el.closest('.topbar') !== null), true);
+  assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), true, 'closed mobile navigation is removed from keyboard and accessibility navigation');
   assert.equal(await search.evaluate(el => el.closest('.topbar') !== null), true);
   assert.equal(await page.locator('.home-mobile-bar, .admin-mobile-bar').count(), 0);
   assert.equal(await page.locator('.mobile-menu').evaluate(el => getComputedStyle(el).position), 'static');
   await menu.click();
   assert.equal(await page.locator('#sidebar').evaluate(el => el.classList.contains('open')), true);
+  assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), false);
+  assert.equal(await page.locator('.main-content').evaluate(el => el.inert), true, 'background content is hidden from keyboard and assistive-technology navigation');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden', 'open navigation prevents background scrolling');
+  const firstSidebarLink = page.locator('#sidebar a[href]').first();
+  const lastSidebarLink = page.locator('#sidebar a[href]').last();
+  await firstSidebarLink.waitFor();
+  await page.waitForFunction(() => document.querySelector('#sidebar a[href]') === document.activeElement);
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await lastSidebarLink.evaluate(el => el === document.activeElement), true, 'Shift+Tab wraps to the last sidebar action');
+  await page.keyboard.press('Tab');
+  assert.equal(await firstSidebarLink.evaluate(el => el === document.activeElement), true, 'Tab wraps back to the first sidebar link');
   await page.keyboard.press('Escape');
   assert.equal(await menu.getAttribute('aria-expanded'), 'false');
   assert.equal(await menu.evaluate(el => el === document.activeElement), true);
+  assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), true);
+  assert.equal(await page.locator('.main-content').evaluate(el => el.inert), false);
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden');
   await search.click();
   const searchWrap = page.locator('#searchWrap');
   assert.equal(await search.getAttribute('aria-expanded'), 'true');
@@ -67,6 +82,10 @@ test('mobile Admin home keeps navigation and search in the top toolbar with no f
   assert.equal(await search.isVisible(), false);
   assert.equal(await page.locator('#searchWrap').isVisible(), true, 'tablet keeps the inline search field');
   assert.equal(await page.locator('.home-mobile-bar, .admin-mobile-bar').count(), 0);
+  assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), true);
+  await page.setViewportSize({width: 1280, height: 844});
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await page.locator('#sidebar').evaluate(el => el.inert), false, 'desktop navigation stays available');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
 });
