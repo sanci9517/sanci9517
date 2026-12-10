@@ -28,6 +28,8 @@ test("secondary YouTube admission allows only precise routes and query shapes",(
   assert.equal(allow(tenant,route,"GET","kind=channel"),true);
   assert.equal(allow(tenant,route,"GET","kind=playlist-items&id=PLtest&cursor=next"),true);
   assert.equal(allow(tenant,route,"GET","kind=video"),false);
+  for(const q of ["kind=comments","kind=comments&status=heldForReview&videoId=Abcdefghijk&cursor=next","kind=comment-replies&id=comment-A","kind=playlist-images&id=PLtest","kind=captions&id=Abcdefghijk","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=srt"])assert.equal(allow(tenant,route,"GET",q),true,q);
+  for(const q of ["kind=comments&status=rejected","kind=comments&videoId=bad","kind=comments&siteId=site-default","kind=comment-replies","kind=playlist-images","kind=captions","kind=caption-download&id=caption-A&format=vtt","kind=caption-download&id=caption-A&videoId=Abcdefghijk","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=xml","kind=caption-download&id=caption-A&videoId=Abcdefghijk&format=srt&format=vtt"])assert.equal(allow(tenant,route,"GET",q),false,q);
   assert.equal(allow(tenant,route,"GET","kind=videos&siteId=site-default"),false);
   assert.equal(allow(tenant,route,"GET","kind=videos&kind=channel"),false);
   assert.equal(allow(tenant,route,"GET","kind=channel&cursor=next"),false);
