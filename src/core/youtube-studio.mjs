@@ -203,5 +203,72 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     const data=page(await request("channelSections",{part:"snippet,contentDetails",mine:"true"}));
     return {items:data.items.filter(p=>p?.snippet?.channelId===channelId)};
   }
-  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections});
+  function validateImage(bytes,mime,max,banner=false){
+    if(!(bytes instanceof Uint8Array)||bytes.length<24||bytes.length>max||!["image/png","image/jpeg"].includes(mime))fail("YOUTUBE_STUDIO_IMAGE_INVALID");
+    let width=0,height=0;
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(mime==="image/png"){
+      const signature=[137,80,78,71,13,10,26,10];
+      if(!signature.every((b,i)=>bytes[i]===b)||view.getUint32(8)!==13||String.fromCharCode(...bytes.slice(12,16))!=="IHDR")fail("YOUTUBE_STUDIO_IMAGE_INVALID");
+      width=view.getUint32(16);height=view.getUint32(20);
+    }else{
+      if(bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)fail("YOUTUBE_STUDIO_IMAGE_INVALID");
+      for(let p=2;p+4<=bytes.length;){
+        if(bytes[p++]!==255)break;
+        while(p<bytes.length&&bytes[p]===255)p++;
+        const marker=bytes[p++];
+        if(marker===217||marker===218||p+2>bytes.length)break;
+        const size=view.getUint16(p);
+        if(size<2||p+size>bytes.length)break;
+        if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)&&size>=8){
+          height=view.getUint16(p+3);width=view.getUint16(p+5);break;
+        }
+        p+=size;
+      }
+    }
+    if(!width||!height||width>8192||height>8192||width*height>40000000)fail("YOUTUBE_STUDIO_IMAGE_INVALID");
+    if(banner&&(width<2048||height<1152||Math.abs(width/height-16/9)>0.01))fail("YOUTUBE_STUDIO_BANNER_DIMENSIONS");
+    return {width,height};
+  }
+  async function uploadImage(resource,params,bytes,mime){
+    await checkAccess();
+    const query=Object.entries({...params,uploadType:"media"}).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
+    let response;
+    try{response=await fetchImpl("https://youtube.googleapis.com/upload/youtube/v3/"+resource+"?"+query,{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":mime},body:bytes,redirect:"error",signal:AbortSignal.timeout(30000)});}
+    catch{fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");}
+    if(!response.ok){
+      if(response.status>=500)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+      if(response.status===401)fail("YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED");
+      if(response.status===403)fail("YOUTUBE_STUDIO_PROVIDER_FORBIDDEN");
+      if(response.status===429)fail("YOUTUBE_STUDIO_RATE_LIMITED");
+      fail("YOUTUBE_STUDIO_PROVIDER_REJECTED");
+    }
+    let result;try{result=await response.json();}catch{fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");}
+    await checkAccess();
+    if(!object(result))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function setThumbnail(id,bytes,mime,confirm){
+    const etag=confirmation(confirm);
+    const dimensions=validateImage(bytes,mime,2*1024*1024);
+    await readChannel();const video=await readOwnedVideo(id);
+    if(video.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    await beforeWrite({operation:"video.thumbnail.set",channelId,videoId:id,fields:["thumbnail"]});
+    const result=await uploadImage("thumbnails/set",{videoId:id},bytes,mime);
+    if(!Array.isArray(result.items)||!result.items.length)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {accepted:true,...dimensions};
+  }
+  async function setChannelBanner(bytes,mime,confirm){
+    const etag=confirmation(confirm);
+    const dimensions=validateImage(bytes,mime,6*1024*1024,true);
+    const current=await readChannel();
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    await beforeWrite({operation:"channel.banner.set",channelId,fields:["banner"]});
+    // Current channels.update documentation directs clients to the direct banner
+    // media upload; never write brandingSettings.channel simply to set an image.
+    const result=await uploadImage("channelBanners/insert",{},bytes,mime);
+    if(typeof result.url!=="string"||!/^https:\/\/[^ ]+$/u.test(result.url))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return {accepted:true,...dimensions};
+  }
+  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections,setThumbnail,setChannelBanner});
 }
