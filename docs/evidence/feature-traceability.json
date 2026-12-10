@@ -477,7 +477,7 @@
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/web013-live-activation-contract.test.js": "f81166cf747566c20b4160937a8ce270ba7fa70b7f2b47f76f36bb381cdcca59",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
-    "wrangler.jsonc": "7c85c11a7994bf3275b5deb8e5f835da75341049bf0540104821f0e96658896e"
+    "wrangler.jsonc": "80ddc4e38916cdfe2fc436bf398ff18796d188a06021f91f50a79c95e287f314"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",
