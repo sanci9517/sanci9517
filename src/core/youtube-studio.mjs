@@ -112,5 +112,96 @@ export function createYoutubeStudioClient({accessToken, channelId, scopes, fetch
     if(result.id!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
     return result;
   }
-  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding});
+  const privacy=v=>["private","unlisted","public"].includes(v);
+  const bool=v=>typeof v==="boolean";
+  const validPlaylist=id=>typeof id==="string"&&/^[A-Za-z0-9_-]{10,128}$/.test(id);
+  const cursor=value=>{
+    if(value!==undefined&&(typeof value!=="string"||!value||value.length>512||/[\u0000-\u001f]/.test(value)))fail("YOUTUBE_STUDIO_INVALID_CURSOR");
+    return value?{pageToken:value}:{};
+  };
+  const confirmation=value=>{
+    requireWrite();
+    if(value?.confirmed!==true||typeof value.expectedEtag!=="string"||!value.expectedEtag||value.expectedEtag.length>512)fail("YOUTUBE_STUDIO_CONFIRMATION_REQUIRED");
+    return value.expectedEtag;
+  };
+  const page=data=>{
+    if(!Array.isArray(data.items))fail("YOUTUBE_STUDIO_READ_UNAVAILABLE");
+    return {items:data.items,nextPageToken:typeof data.nextPageToken==="string"?data.nextPageToken:null};
+  };
+  async function updateVideoStatus(id,patch,confirm){
+    const etag=confirmation(confirm);
+    const changes=validatePatch(patch,{privacyStatus:privacy,embeddable:bool,publicStatsViewable:bool,license:v=>["youtube","creativeCommon"].includes(v),selfDeclaredMadeForKids:bool,containsSyntheticMedia:bool,publishAt:v=>v===null||typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(v)&&Number.isFinite(Date.parse(v))&&Date.parse(v)>Date.now()+60000});
+    await readChannel();const current=await readOwnedVideo(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    const old=current.status;
+    if(!object(old)||!privacy(old.privacyStatus)||!bool(old.embeddable)||!bool(old.publicStatsViewable)||!["youtube","creativeCommon"].includes(old.license))fail("YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE");
+    const status={...pick(old,["privacyStatus","embeddable","publicStatsViewable","license","selfDeclaredMadeForKids","containsSyntheticMedia","publishAt"]),...changes};
+    if(status.publishAt&&status.privacyStatus!=="private")fail("YOUTUBE_STUDIO_SCHEDULE_CONFLICT");
+    if(own(changes,"publishAt")&&changes.publishAt!==null&&(changes.privacyStatus!=="private"||old.privacyStatus!=="private"))fail("YOUTUBE_STUDIO_SCHEDULE_CONFLICT");
+    if(status.publishAt===null)delete status.publishAt;
+    await beforeWrite({operation:"video.status.update",channelId,videoId:id,fields:Object.keys(changes)});
+    const result=await request("videos",{part:"status"},"PUT",{id,status},{"if-match":etag});
+    if(result.id!==id||!object(result.status))fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function listPlaylists(pageToken){
+    const token=cursor(pageToken);await readChannel();
+    const data=page(await request("playlists",{part:"snippet,status,contentDetails",mine:"true",maxResults:"50",...token}));
+    return {...data,items:data.items.filter(p=>validPlaylist(p?.id)&&p?.snippet?.channelId===channelId)};
+  }
+  async function readOwnedPlaylist(id){
+    if(!validPlaylist(id))fail("YOUTUBE_STUDIO_INVALID_PLAYLIST_ID");
+    const data=await request("playlists",{part:"snippet,status,contentDetails",id});
+    if(!Array.isArray(data.items)||data.items.length!==1||data.items[0]?.id!==id||data.items[0]?.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_PLAYLIST_NOT_OWNED");
+    return data.items[0];
+  }
+  async function listPlaylistItems(id,pageToken){
+    const token=cursor(pageToken);await readChannel();await readOwnedPlaylist(id);
+    const data=page(await request("playlistItems",{part:"snippet,contentDetails,status",playlistId:id,maxResults:"50",...token}));
+    return {...data,items:data.items.filter(p=>p?.snippet?.playlistId===id)};
+  }
+  async function updatePlaylist(id,patch,confirm){
+    const etag=confirmation(confirm),changes=validatePatch(patch,{title:v=>text(v,150,false),description:v=>text(v,5000),defaultLanguage:language,privacyStatus:privacy});
+    await readChannel();const current=await readOwnedPlaylist(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    const parts=[],body={id};
+    if(["title","description","defaultLanguage"].some(k=>own(changes,k))){
+      const snippet={...pick(current.snippet,["title","description","defaultLanguage"]),...pick(changes,["title","description","defaultLanguage"])};
+      if(!text(snippet.title,150,false))fail("YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE");
+      parts.push("snippet");body.snippet=snippet;
+    }
+    if(own(changes,"privacyStatus")){
+      if(!object(current.status)||!privacy(current.status.privacyStatus))fail("YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE");
+      parts.push("status");body.status={...pick(current.status,["privacyStatus","podcastStatus"]),privacyStatus:changes.privacyStatus};
+    }
+    await beforeWrite({operation:"playlist.update",channelId,fields:Object.keys(changes)});
+    const result=await request("playlists",{part:parts.join(",")},"PUT",body,{"if-match":etag});
+    if(result.id!==id||body.snippet&&result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function createPlaylist(patch,confirm){
+    requireWrite();if(confirm?.confirmed!==true)fail("YOUTUBE_STUDIO_CONFIRMATION_REQUIRED");
+    const changes=validatePatch(patch,{title:v=>text(v,150,false),description:v=>text(v,5000),defaultLanguage:language,privacyStatus:privacy});
+    if(!own(changes,"title")||!own(changes,"privacyStatus"))fail("YOUTUBE_STUDIO_INVALID_PATCH");
+    await readChannel();
+    await beforeWrite({operation:"playlist.create",channelId,fields:Object.keys(changes)});
+    const result=await request("playlists",{part:"snippet,status"},"POST",{snippet:pick(changes,["title","description","defaultLanguage"]),status:{privacyStatus:changes.privacyStatus}});
+    if(!validPlaylist(result.id)||result.snippet?.channelId!==channelId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function addPlaylistVideo(id,videoId,confirm){
+    const etag=confirmation(confirm);await readChannel();const current=await readOwnedPlaylist(id);
+    if(current.etag!==etag)fail("YOUTUBE_STUDIO_STALE_RESOURCE");
+    await readOwnedVideo(videoId);
+    await beforeWrite({operation:"playlist.video.add",channelId,videoId,fields:["playlistId"]});
+    const result=await request("playlistItems",{part:"snippet"},"POST",{snippet:{playlistId:id,resourceId:{kind:"youtube#video",videoId}}});
+    if(!result.id||result.snippet?.playlistId!==id||result.snippet?.resourceId?.videoId!==videoId)fail("YOUTUBE_STUDIO_WRITE_UNCONFIRMED");
+    return result;
+  }
+  async function listChannelSections(){
+    await readChannel();
+    const data=page(await request("channelSections",{part:"snippet,contentDetails",mine:"true"}));
+    return {items:data.items.filter(p=>p?.snippet?.channelId===channelId)};
+  }
+  return Object.freeze({readChannel,listVideos,readOwnedVideo,updateVideoMetadata,updateChannelBranding,updateVideoStatus,listPlaylists,readOwnedPlaylist,listPlaylistItems,updatePlaylist,createPlaylist,addPlaylistVideo,listChannelSections});
 }
