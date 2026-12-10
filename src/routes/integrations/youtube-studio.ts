@@ -4,9 +4,9 @@ import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/tw
 import { requestHostSiteBinding, resolvedRequestSite } from "../../core/site-domain.ts";
 import { DEFAULT_SITE_ID } from "../../core/site-context.ts";
 import { getValidSocialProviderAccessToken } from "../../core/social-integrations.ts";
-import { decryptIntegrationToken } from "../../core/integration-crypto.ts";
+import { decryptIntegrationToken, encryptIntegrationToken } from "../../core/integration-crypto.ts";
 import { auditStatement } from "../../core/audit.ts";
-import { createYoutubeStudioClient } from "../../core/youtube-studio.mjs";
+import { createYoutubeStudioClient, type YoutubeUploadSession } from "../../core/youtube-studio.mjs";
 import { error, ok } from "../../core/response.ts";
 import { youtubeStudioReadAllowed, youtubeStudioWriteAllowed, youtubeStudioQueryAllowed } from "../../core/tenant-admin-boundary.ts";
 
@@ -45,7 +45,7 @@ function mapFailure(cause:unknown):Response{
     YOUTUBE_STUDIO_IMAGE_INVALID:400,YOUTUBE_STUDIO_IMAGE_TOO_LARGE:413,YOUTUBE_STUDIO_BANNER_DIMENSIONS:400,YOUTUBE_STUDIO_INVALID_PLAYLIST_ID:400,YOUTUBE_STUDIO_SCHEDULE_CONFLICT:409,YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:409,YOUTUBE_STUDIO_PLAYLIST_NOT_OWNED:404,
     YOUTUBE_STUDIO_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:403,
     YOUTUBE_STUDIO_ACCESS_CHANGED:409,YOUTUBE_STUDIO_CHANNEL_MISMATCH:409,YOUTUBE_STUDIO_STALE_RESOURCE:409,
-    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_COMMENT_NOT_OWNED:404,YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:409,YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:400,YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_FILE_INVALID:400,YOUTUBE_STUDIO_CAPTION_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:409,YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE:403,YOUTUBE_STUDIO_STREAM_NOT_OWNED:404,YOUTUBE_STUDIO_STREAM_NOT_IDLE:409,YOUTUBE_STUDIO_STREAM_NOT_ACTIVE:409,YOUTUBE_STUDIO_INVALID_TRANSITION:409,YOUTUBE_STUDIO_STREAM_SETUP_UNAVAILABLE:409,YOUTUBE_STUDIO_BROADCAST_NOT_OWNED:404,YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE:409,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
+    YOUTUBE_STUDIO_SECTION_NOT_OWNED:404,YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:400,YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:404,YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:400,YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:400,YOUTUBE_STUDIO_COMMENT_NOT_OWNED:404,YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:409,YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:400,YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_FILE_INVALID:400,YOUTUBE_STUDIO_CAPTION_NOT_OWNED:404,YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:409,YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED:403,YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE:403,YOUTUBE_STUDIO_UPLOAD_INVALID:400,YOUTUBE_STUDIO_UPLOAD_EXPIRED:409,YOUTUBE_STUDIO_UPLOAD_INTERRUPTED:502,YOUTUBE_STUDIO_STREAM_NOT_OWNED:404,YOUTUBE_STUDIO_STREAM_NOT_IDLE:409,YOUTUBE_STUDIO_STREAM_NOT_ACTIVE:409,YOUTUBE_STUDIO_INVALID_TRANSITION:409,YOUTUBE_STUDIO_STREAM_SETUP_UNAVAILABLE:409,YOUTUBE_STUDIO_BROADCAST_NOT_OWNED:404,YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE:409,YOUTUBE_STUDIO_VIDEO_NOT_OWNED:404,YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:404,INTEGRATION_CONNECTION_NOT_FOUND:404,
     YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:401,INTEGRATION_REAUTHORIZATION_REQUIRED:401,INTEGRATION_SCOPES_INSUFFICIENT:401,
     YOUTUBE_STUDIO_RATE_LIMITED:429,YOUTUBE_STUDIO_PROVIDER_REJECTED:422,YOUTUBE_STUDIO_WRITE_UNCONFIRMED:502,
     YOUTUBE_STUDIO_READ_UNAVAILABLE:502,YOUTUBE_STUDIO_AUDIT_UNAVAILABLE:503,YOUTUBE_STUDIO_DISABLED:503,INTEGRATION_REFRESH_BUSY:409
@@ -61,10 +61,11 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
   const write=request.method==="POST",url=new URL(request.url);
   const mime=(request.headers.get("content-type")||"").toLowerCase();
   const image=write&&["image/jpeg","image/png","text/plain"].includes(mime);
+  const chunk=write&&mime==="application/octet-stream"&&request.headers.get("x-youtube-action")==="upload-chunk";
   if(write&&!youtubeStudioWriteAllowed(env,siteId))return error("YOUTUBE_STUDIO_DISABLED",503);
   if(write&&(url.search||url.protocol!=="https:"||request.headers.get("origin")!==url.origin||
     ![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
-    !image&&!/^application\/json(?:;|$)/i.test(mime)))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+    !image&&!chunk&&!/^application\/json(?:;|$)/i.test(mime)))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
   const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
   try{
     const actor=await managedLifecycleActor(request,env,siteId,user.id,true);if(!actor)return error("UNAUTHORIZED",401);
@@ -95,7 +96,12 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     let body:Record<string,unknown>|null=null;
     const params=url.searchParams;
     let media:{kind:string;expectedChannelId:string;expectedEtag:string;videoId:string;playlistId:string;itemId:string;captionOptions?:Record<string,unknown>;timing?:{type:string;offsetMs:number;durationMs?:number}}|null=null;
-    if(image){
+    let uploadChunk:{expectedChannelId:string;handle:string;offset:number}|null=null;
+    if(chunk){
+      const expectedChannelId=request.headers.get("x-youtube-channel")||"",handle=request.headers.get("x-youtube-upload-handle")||"",raw=request.headers.get("x-youtube-upload-offset")||"";
+      if(request.headers.get("x-youtube-confirmed")!=="true"||!/^UC[A-Za-z0-9_-]{22}$/.test(expectedChannelId)||!/^[-_A-Za-z0-9]{1,16}\.[-_A-Za-z0-9]{1,4096}$/.test(handle)||!/^\d{1,12}$/.test(raw))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+      uploadChunk={expectedChannelId,handle,offset:Number(raw)};
+    }else if(image){
       const kind=request.headers.get("x-youtube-action")||"",expectedChannelId=request.headers.get("x-youtube-channel")||"",expectedEtag=request.headers.get("x-youtube-etag")||"",videoId=request.headers.get("x-youtube-video")||"";
       const playlistId=request.headers.get("x-youtube-playlist")||"",itemId=request.headers.get("x-youtube-item")||"";
       const caption=kind==="caption-create"||kind==="caption-replace",needsVideo=kind==="thumbnail"||caption;
@@ -119,7 +125,7 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
     }else if(write){
       body=await boundedBody(request);
       const base=["kind","confirmed","expectedChannelId"],kind=body.kind;
-      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:kind==="comment-action"?["threadId","patch","expectedEtag"]:kind==="playlist-image-delete"?["playlistId","itemId","expectedEtag"]:kind==="caption-status"?["videoId","itemId","patch","expectedEtag"]:kind==="caption-delete"?["videoId","itemId","expectedEtag"]:kind==="broadcast-create"?["patch"]:kind==="broadcast-update"||kind==="broadcast-bind"||kind==="broadcast-transition"?["videoId","patch","expectedEtag"]:kind==="stream-create"?["patch"]:kind==="stream-setup"?["itemId","expectedEtag"]:[];
+      const fields=kind==="video"||kind==="video-status"?["videoId","patch","expectedEtag"]:kind==="channel"?["patch","expectedEtag"]:kind==="playlist"?["playlistId","patch","expectedEtag"]:kind==="playlist-create"?["patch"]:kind==="playlist-add-video"?["playlistId","videoId","expectedEtag"]:kind==="section-create"?["patch"]:kind==="section-update"?["sectionId","patch","expectedEtag"]:kind==="section-delete"?["sectionId","expectedEtag"]:kind==="playlist-item-move"?["playlistId","itemId","patch","expectedEtag"]:kind==="playlist-item-remove"?["playlistId","itemId","expectedEtag"]:kind==="channel-localization"?["patch","expectedEtag"]:kind==="video-localization"?["videoId","patch","expectedEtag"]:kind==="playlist-localization"?["playlistId","patch","expectedEtag"]:kind==="watermark-unset"?["expectedEtag"]:kind==="comment-action"?["threadId","patch","expectedEtag"]:kind==="playlist-image-delete"?["playlistId","itemId","expectedEtag"]:kind==="caption-status"?["videoId","itemId","patch","expectedEtag"]:kind==="caption-delete"?["videoId","itemId","expectedEtag"]:kind==="broadcast-create"?["patch"]:kind==="broadcast-update"||kind==="broadcast-bind"||kind==="broadcast-transition"?["videoId","patch","expectedEtag"]:kind==="stream-create"?["patch"]:kind==="stream-setup"?["itemId","expectedEtag"]:kind==="upload-begin"?["patch"]:kind==="upload-status"?["uploadHandle"]:[];
       if(!fields.length||Object.keys(body).some(k=>![...base,...fields].includes(k))||
         body.confirmed!==true||typeof body.expectedChannelId!=="string"||!/^UC[A-Za-z0-9_-]{22}$/.test(body.expectedChannelId)||
         fields.some(k=>!own(body!,k))||
@@ -128,12 +134,12 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
         fields.includes("videoId")&&typeof body.videoId!=="string"||
         fields.includes("playlistId")&&typeof body.playlistId!=="string"||
         fields.includes("sectionId")&&typeof body.sectionId!=="string"||
-        fields.includes("itemId")&&typeof body.itemId!=="string"||fields.includes("threadId")&&typeof body.threadId!=="string")return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
+        fields.includes("itemId")&&typeof body.itemId!=="string"||fields.includes("threadId")&&typeof body.threadId!=="string"||fields.includes("uploadHandle")&&(typeof body.uploadHandle!=="string"||!/^[-_A-Za-z0-9]{1,16}\.[-_A-Za-z0-9]{1,4096}$/.test(body.uploadHandle)))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }else{
       if(!youtubeStudioQueryAllowed(params))return error("YOUTUBE_STUDIO_INVALID_REQUEST",400);
     }
     const original=await readEpoch();scopeList(original);
-    if((body&&body.expectedChannelId!==original.accountId)||(media&&media.expectedChannelId!==original.accountId))return error("YOUTUBE_STUDIO_CHANNEL_MISMATCH",409);
+    if((body&&body.expectedChannelId!==original.accountId)||(media&&media.expectedChannelId!==original.accountId)||(uploadChunk&&uploadChunk.expectedChannelId!==original.accountId))return error("YOUTUBE_STUDIO_CHANNEL_MISMATCH",409);
     const token=await getValidSocialProviderAccessToken(env,"youtube",siteId);
     const epoch=await readEpoch(),scopes=scopeList(epoch);
     if(epoch.id!==original.id||epoch.accountId!==original.accountId||epoch.refreshLock!==null||Date.parse(epoch.expiresAt)<=Date.now()||
@@ -148,6 +154,28 @@ export async function youtubeStudioRoute(request:Request,env:StudioEnv,siteId:st
       await checkAccess();try{await env.DB.batch([auditStatement(env,user.id,"integration.youtube."+intent.operation+"_requested","youtube_channel",siteId+":"+epoch.accountId,{fields:intent.fields,...(intent.videoId?{videoId:intent.videoId}:{}),...(intent.playlistId?{playlistId:intent.playlistId}:{}),...(intent.sectionId?{sectionId:intent.sectionId}:{}),...(intent.itemId?{itemId:intent.itemId}:{}),...(intent.commentId?{commentId:intent.commentId}:{})})]);}
       catch{fail("YOUTUBE_STUDIO_AUDIT_UNAVAILABLE");}await checkAccess();
     }});
+
+    // The browser receives a sealed, site/account/session-bound handle, never the upstream upload URI.
+    // Routine access-token refresh is allowed; refresh-credential rotation invalidates the handle.
+    const handleSecret=secret+":youtube-upload:v1";
+    const uploadBinding={siteId,userId:user.id,sessionHash:actor.sessionHash,accountId:epoch.accountId,connectionId:epoch.id,refreshCipher:epoch.refreshCipher,refreshIv:epoch.refreshIv};
+    const openUpload=async(handle:string):Promise<YoutubeUploadSession>=>{
+      let value:unknown;try{const [iv,cipher]=handle.split(".");value=JSON.parse(await decryptIntegrationToken(handleSecret,cipher,iv));}catch{return fail("YOUTUBE_STUDIO_UPLOAD_INVALID");}
+      if(!object(value)||value.version!==1||!object(value.binding)||Object.entries(uploadBinding).some(([k,v])=>(value.binding as Record<string,unknown>)[k]!==v)||typeof value.expiresAt!=="number"||value.expiresAt<=Date.now()||!object(value.upload)||typeof value.upload.location!=="string"||typeof value.upload.total!=="number"||typeof value.upload.mime!=="string")return fail("YOUTUBE_STUDIO_UPLOAD_EXPIRED");
+      return {location:value.upload.location,total:value.upload.total,mime:value.upload.mime};
+    };
+    if(body?.kind==="upload-begin"){
+      const upload=await api.beginVideoUpload(body.patch,{confirmed:true});await checkAccess();
+      const sealed=await encryptIntegrationToken(handleSecret,JSON.stringify({version:1,binding:uploadBinding,expiresAt:Date.now()+12*3600000,upload}));
+      await checkAccess();return ok({uploadHandle:sealed.iv+"."+sealed.ciphertext,total:upload.total,nextOffset:0});
+    }
+    if(body?.kind==="upload-status"){
+      const upload=await openUpload(body.uploadHandle as string),result=await api.readUploadStatus(upload);await checkAccess();return ok(result);
+    }
+    if(uploadChunk){
+      const upload=await openUpload(uploadChunk.handle),bytes=await boundedImage(request,8*1024*1024);
+      await checkAccess();const result=await api.sendUploadChunk(upload,bytes,uploadChunk.offset);await checkAccess();return ok(result);
+    }
     if(media){
       const bytes=await boundedImage(request,(media.kind==="banner"?6:media.kind==="watermark"?1:2)*1024*1024);
       await checkAccess();
