@@ -67,7 +67,7 @@ export async function readBoundedTwitchChatResponse(response: Response): Promise
       length += value.byteLength;
     }
   } finally { reader.releaseLock(); }
-  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data.subarray(0, length)));
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(data.subarray(0, length)));
 }
 
 function normalizeResult(value: unknown,broadcasterId:string,senderId:string): TwitchChatMessageResult {
