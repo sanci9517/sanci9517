@@ -542,6 +542,10 @@ TEST_GLOBS = {
  'HELP':['tests/browser/editor-ux-p0*'], 'TEAM':['tests/web013-tenant-*.test.js','tests/web013-site-membership*'],
 }
 
+# YouTube management is partial source, not a live-acceptance certificate.
+EXACT_SOURCES['INT-013'] += ['src/core/youtube-studio.mjs','src/core/youtube-studio.d.mts','src/routes/integrations/youtube-studio.ts','public/admin-youtube-studio.html','public/admin-youtube-studio.css','public/admin-youtube-studio.js']
+EXACT_TESTS['INT-013'] = list(dict.fromkeys(EXACT_TESTS['INT-013'] + ['tests/youtube-studio.test.mjs','tests/youtube-studio-expanded.test.mjs','tests/youtube-studio-images.test.mjs','tests/youtube-studio-tenant-admission.test.mjs']))
+
 def build(root=ROOT):
     rows = catalog(root)
     contracts = {}
