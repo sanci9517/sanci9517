@@ -183,23 +183,6 @@ body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 160
   .admin-sidebar, .admin-nav-group a, .admin-nav-disclosure > summary, .admin-nav-disclosure > summary::after, .admin-skip-link, .admin-experience-control select { transition: none !important; }
 }
 
-/* Shortcuts stay inside the current page; they wrap instead of scrolling sideways. */
-body.admin-shell-ready main .admin-related {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
-  width: auto; max-width: 100%; margin: .75rem 0 1rem; padding: 0;
-}
-body.admin-shell-ready main .admin-related > span {
-  color: var(--admin-muted); font-weight: 650; font-size: .79rem; margin-inline-end: .2rem;
-}
-body.admin-shell-ready main .admin-related a {
-  display: inline-flex; align-items: center; min-height: 44px; max-width: 100%;
-  border: 1px solid var(--admin-border); border-radius: .65rem;
-  background: var(--admin-surface); color: var(--admin-text);
-  padding: .35rem .7rem; font-size: .85rem; text-decoration: none; overflow-wrap: anywhere;
-}
-body.admin-shell-ready main .admin-related a:hover {
-  border-color: var(--admin-accent); text-decoration: underline;
-}
 body.admin-shell-ready main :is(#mediaUploadPanel, #edit-title, #inbox, #controls):target {
   scroll-margin-top: 9rem;
 }

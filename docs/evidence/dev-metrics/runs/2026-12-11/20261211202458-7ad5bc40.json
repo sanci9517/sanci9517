@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261211202458-7ad5bc40",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T20:24:58.890Z",
+  "finished_at": "2026-12-11T20:28:03.031Z",
+  "wall_seconds": 184,
+  "paused_seconds": 0,
+  "measured_seconds": 184,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Terv szövegét deduplikáltam: a teljes v3-videó az egyetlen irány, HTML csak egyező kiegészítés. Plan contract PASS; Chromium SIGTRAP, Git proxy elérhetetlen, ezért push/deploy nem történt.",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/creator-master/part-02-of-12.md",
+    "docs/evidence/admin-v3-video-design-2026-12-11.md"
+  ],
+  "checks": "canonical plan, traceability, active cursor, plan contract 17/17, git diff --check PASS; Chromium NOT RUN (SIGTRAP); git ls-remote BLOCKED (proxy 8080)",
+  "started_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "finished_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

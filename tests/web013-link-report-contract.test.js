@@ -5,7 +5,7 @@ import test from "node:test";
 const route = readFileSync(new URL("../src/routes/admin/link-report.ts", import.meta.url), "utf8");
 const htmlHrefs = readFileSync(new URL("../src/core/html-hrefs.ts", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../public/assets/admin-link-report.js", import.meta.url), "utf8");
-const dashboard = readFileSync(new URL("../public/admin-home.html", import.meta.url), "utf8");
+const pagesWorkspace = readFileSync(new URL("../public/admin-pages.html", import.meta.url), "utf8");
 
 test("WEB-013 link report requires editor authorization and never caches private results", () => {
   assert.match(route, /requireScheduleEditorAccess\(request,env,siteId\)/);
@@ -36,7 +36,7 @@ test("WEB-013 checks rich text anchors and explicit link properties", () => {
 });
 
 test("WEB-013 admin report surfaces broken and redirected links separately", () => {
-  assert.match(dashboard, /id="refreshLinkReport"/);
+  assert.match(pagesWorkspace, /id="refreshLinkReport"/);
   assert.match(ui, /contentFindings/);
   assert.match(ui, /redirectedContentLinks/);
   assert.match(ui, /navigationUrlFindings/);

@@ -505,3 +505,10 @@ body.admin-shell-ready :is(.error, .status-error, [data-kind="error"], [role="al
   body.admin-shell-ready :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid Highlight; }
   body.admin-shell-ready :is(button, input, select, textarea, fieldset, .panel, .bot-panel, .tool-panel) { border-color: CanvasText; }
 }
+
+/* The v3 home is a short, read-only overview. Cross-module navigation lives in
+   the shared menu/search, never in task-path, quick-access or capability cards. */
+html.admin-home-ready :is(#homeLayoutShortcut, #homeTaskPaths, .workspace-section, #recentWorkspaces, #platformCapabilities) {
+  display: none !important;
+}
+html.admin-home-ready .v3-secondary .ops-grid { display: none !important; }

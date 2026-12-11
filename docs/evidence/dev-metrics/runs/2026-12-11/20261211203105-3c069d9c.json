@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211203105-3c069d9c",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T20:31:05.275Z",
+  "finished_at": "2026-12-11T20:49:13.421Z",
+  "wall_seconds": 1088,
+  "paused_seconds": 0,
+  "measured_seconds": 1088,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin v3 video design: fixed hidden Home status, normalized Pages permissions and route fixtures, passed focused Admin browser and release checks; full 49.UX remains open.",
+  "evidence": [
+    "docs/evidence/admin-v3-video-design-2026-12-11.md"
+  ],
+  "checks": "Home browser 5/5; shell browser 10/10; profile browser 3/3; WEB-013 browser 1/1; typecheck, canonical plan, migration gate, Wrangler dry-run PASS",
+  "started_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "finished_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

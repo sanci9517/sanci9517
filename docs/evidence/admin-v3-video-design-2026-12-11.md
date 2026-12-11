@@ -1,0 +1,98 @@
+# SANCI Studio Admin v3 teljes videó — vizuális irány és aktuális admin-eltérés
+
+Dátum: 2026-12-11
+Állapot: részleges, nem kiadott
+Kanoni­kus irány: a `docs/SANCI9517-CREATOR-PLATFORM-PLAN.md` Admin-dizájn része és a `docs/creator-master/part-02-of-12.md` 49.UX fejezete. Ez a fájl bizonyíték, nem külön fejlesztési terv.
+
+## Jóváhagyott vizuális referenciák
+
+- Tulajdonosi referenciavideó: `SANCI_Studio_v3_teljes_bemutato.mp4` (2026-12-11-i feltöltés; 1440×944; kb. 8 perc 34 mp; hang nélkül). A videó az egyetlen aktuális vizuális irány, és a teljes Admin-képernyőfolyam referenciája.
+- A `SANCI_Studio_Admin_v3.html` kiegészítő interakciós minta, kizárólag akkor, ha nem mond ellent a videónak.
+- A bemutató tesztadatokat tartalmaz. Műveleti állapotot, jogosultságot és API-funkciót nem igazol.
+- A terv korábbi, e döntéssel ellentétes, még nem elfogadott elrendezési javaslatai nem párhuzamos vizuális irányok. Funkcióazonosítók, tenant-határok, megvalósítási kurzor és elfogadási kapuk változatlanok.
+
+## Videó alapján rögzített vizuális tulajdonságok
+
+- Grafit oldalsáv és modulhierarchia; világos, semleges munkafelület; visszafogott piros elsődleges műveletek.
+- Tömör felső sáv útvonallal/kereséssel, értesítéssel, fiókművelettel és témaváltással.
+- Az adott modul legyen az oldal fő tárgya: lista, naptár vagy állapotnézet vezesse a munkát. A fő művelet a megfelelő nézetben látszódjon.
+- Rövid hozzáadási művelet középre zárt dialógus; a teljes munkanézeten belül maradó űrlap csak összetett feladatnál szükséges.
+- A mobilnézet megőrzi a modul nevét és a fő műveletet, a navigációt fiókoldali panelként, a dialógust pedig a látható képernyőhöz igazítja.
+- Világos és sötét téma ugyanazt a navigációt és komponensrendszert használja; a beállítás a hitelesített felhasználóhoz és aktuális webhelyhez kötött.
+- Modulváltás a jogosultság szerint szűrt közös menüvel (és felső keresővel) történik. Az oldal fő tartalma nem ismétel más modulra mutató kapcsolódó-workspace sávot.
+
+## Megvalósított változás ebben a részleges blokkban
+
+- Az Admin közös shell megszüntette az általános „Kapcsolódó munkaterületek” sávot és a modul fő tartalmán belüli, másik `/admin` route-ra mutató anchorokat. Az ugyanazon modul, oldalon belüli horgony, publikus webhely és jogosultságszűrt menü megmarad.
+- A Főoldal fő nézete rövid, olvasási összesítésre szorítkozik. A státuszok és a következő adás megmaradnak; a keresztnavigációs kártyákat, feladatutakat és capability katalógust a nézet nem mutatja. Az integrációs összegzés csak lekérdez, és státuszcímkét használ, nem másik modulra navigáló linket.
+- Javítva a shell és a Home státuszfrissítése közötti hiba: a shell korábban jogszerűen eltávolította az Integrációk route-linkjeit a főoldali tartalomból, a Home script pedig a törölt link `dataset` mezőjét érte el. A kapcsolatjelvény most nem navigációs elem; az API-ból származó státuszfrissítés megmarad.
+- A belső webhelylink-vizsgáló a Home aljáról az Oldalak modul saját, összecsukható ellenőrző eszközébe került. Az API és az ellenőrző kliens változatlan; a státusz marad csak olvasható.
+- A routed Admin oldalak témaváltója szerveroldali felhasználó–webhely preferenciát használ; a Főoldal már meglévő témaváltója is megmarad. A Visual Editor és a publikus webhely forrásai nem módosultak.
+
+## Ellenőrzések
+
+## Production and branch baseline (read-only, 2026-12-11 19:56 UTC)
+
+- GitHub metadata: repository default branch `v2/foundation`; branch HEAD `12c610ff304b0dc26d26711a9361f596f4811e68`; the active ruleset is `Only v2/foundation development`.
+- Cloudflare Deployments GET: deployment `eeb71fda-5095-40bd-8cb4-fc5dbc652c7c` routes 100% to Worker version `5e8621a2-f56b-4dbb-8d87-4ba473b6acea` (version number 4711; created 2026-12-11 18:44:49–50 UTC). This is the observed live baseline, not the current worktree delta.
+- Cloudflare Worker Version GET did not expose a Git source SHA, so the baseline version cannot be attributed to branch commit `12c610f…` from these API fields alone.
+- Worker health was not verified: the Cloudflare tool denies direct requests outside `api.cloudflare.com`, and direct network access is restricted in this workspace.
+- No branch push or Worker deployment was done for this change.
+
+PASS:
+
+- `node tests/admin-shell-contract.test.js` — 5/5.
+- `node tests/admin-home-contract.test.js` — 20/20.
+- `node tests/web013-link-report-contract.test.js` — 13/13.
+- `node --check public/admin-shell.js`.
+- `node --check public/assets/admin-link-report.js`.
+- `node --check tests/browser/admin-home-mobile-navigation.test.js`.
+- `node --check tests/browser/web013-admin-link-report.test.js`.
+- `git diff --check`.
+- `npm run test:web013:migration-gate` — PASS (static release safety gate; no migration/deploy performed).
+- `XDG_CONFIG_HOME=/tmp/sanci-wrangler-config npx wrangler deploy --dry-run --outdir /tmp/sanci-admin-v3-dry-run` — PASS; Wrangler 4.130.0 read 544 public assets (3116.18 KiB upload, 666.35 KiB gzip) and exited in dry-run mode.
+- `python3 scripts/check-canonical-plan.py` — PASS (13 master files; one cursor; 396 source mappings; acceptance not certified).
+- `python3 scripts/build-feature-traceability.py --check` — PASS (396 mappings current).
+- `python3 scripts/audit-active-plan-point.py` — PASS, cursor remains `77.44 / WEB-011 → 77.44.7.D`; no Editor acceptance claimed.
+- `python3 tests/plan-contract.test.py` — PASS, 17/17.
+
+BLOCKED / NOT VERIFIED:
+
+- Chromium-alapú böngészős Home/320–390 px és linkjelentés-teszt nem futtatható ebben a munkamenetben: `/usr/bin/chromium` indítása `SIGTRAP` hibával leállt. Az indítási napló `crashpad ... Operation not permitted` üzenetet adott; a konténerben 1,141 zombie Chromium folyamat volt. Ez környezeti akadály, nem sikeres böngészős ellenőrzés.
+- A teljes Admin oldalak funkcionális, billentyűzetes és tenant-szintű auditja nem történt meg. Ez a diff nem jelöl késznek 49.UX-et.
+- Push, GitHub exact-SHA CI, Cloudflare Worker deploy, production health és asset-hash ellenőrzés ebben az állapotban nincs igazolva. Az Admin változások élesbe kiadottnak nem tekinthetők.
+
+## Következő kapu
+
+1. A célzott böngészős suite-okat Chromiumot indítani képes tiszta runneren futtatni, beleértve a Home menü/fókusz/tema, 320/390 px megjelenés és az Oldalak linkjelentés-működés tesztjét.
+2. Ezután a változást a v2/foundation pontos fejére normál fast-forwarddal felvinni; runtime release előtt SELECT-only D1 preflight és Wrangler dry-run; majd exact-SHA CI, Cloudflare Worker-verzió/100% rollout, health és módosult Admin assetek hash-egyezése.
+3. E bizonyíték és gate után folytatódik a videóhoz mért, modulonkénti Admin-paritás. A Visual Editor és publikus webhely scope-on kívül marad.
+
+## 2026-12-11 follow-up — plan wording aligned to the sole reference
+
+The canonical plan's opening Admin-design paragraph and the older decision note inside 49.UX.2 now both state the same order: the complete v3 video is the only visual direction; the HTML prototype is supplementary only when consistent with it. The previous HTML-first wording is explicitly historical. The 22 domains, 396 feature IDs, tenant boundaries, active `77.44.7.D` cursor, acceptance gates, and Visual Editor/public-site exclusions are unchanged. Plan consistency checks passed after this text-only correction.
+
+A fresh Cloudflare deployments API GET at approximately 20:14 UTC still showed deployment `eeb71fda-5095-40bd-8cb4-fc5dbc652c7c` with Worker version `5e8621a2-f56b-4dbb-8d87-4ba473b6acea` at 100% traffic. This remains the pre-change baseline; the local Admin delta is not deployed. Local browser capability remains unavailable: this workspace reports 1,065 Chromium processes, and the previous Chromium launch failed with `SIGTRAP`/`crashpad ... Operation not permitted`. No browser result is claimed.
+
+## 2026-12-11 continuation — Chromium blocker rechecked
+
+A canonical Admin design note was deduplicated so its executive statement and detailed acceptance paragraph no longer repeat the same decision. A one-shot Chromium smoke using `--disable-crash-reporter`, `--disable-breakpad`, a dedicated `/tmp` profile and `about:blank` still terminated with `SIGTRAP`; its log reported `crashpad ... setsockopt: Operation not permitted`. Browser-based UI validation remains NOT RUN. The repo's v2/foundation ref remains `12c610ff304b0dc26d26711a9361f596f4811e68`; the active ruleset blocks all branch changes except fast-forward updates to that branch. The current Worker deployment remains version `5e8621a2-f56b-4dbb-8d87-4ba473b6acea` at 100%; this worktree delta is not deployed.
+
+Git delivery recheck: GitHub's authenticated read-only API confirmed `v2/foundation` still at `12c610ff304b0dc26d26711a9361f596f4811e68` and the active branch ruleset still permits only fast-forward updates to that branch. Shell `git ls-remote` cannot reach GitHub because the configured proxy on port 8080 is unavailable. No push was made. The authenticated file-write fallback was not used because it cannot safely transport the complete oversized master-plan source from this workspace; no partial Contents API rewrite was attempted.
+
+## 2026-12-11 browser and role-navigation follow-up
+
+The system Chromium binary runs in the approved test environment. The earlier sandbox SIGTRAP was a runner restriction, not a remaining test blocker. Browser regressions exposed one genuine display defect: a broad Home hide rule included `.v3-tasks`, suppressing the actual draft-status summary. That selector was corrected; the compact task status is visible while cross-module shortcuts, task paths, catalog and duplicate home workspaces stay suppressed. The Pages menu route is now consistently available to the existing `admin`/`editor` route set and absent for `viewer`.
+
+The Pages report browser fixture now visits the real route `/admin/pages` and returns an authenticated Editor with an ID, as required by the shared shell's server-identity check. The Home fixture now answers the actual metadata request `/api/admin/pages?meta=1`. The account-change test waits for the terminal fail-closed status rather than the transient disabled state at request start.
+
+PASS on the final source inputs (individual focused runs):
+
+- `tests/browser/admin-home-mobile-navigation.test.js` — 5/5, including 320/390 px layouts, keyboard/touch search and the compact status summary.
+- `tests/browser/admin-shell.test.js` — 10/10, including the Pages menu role route and the no-duplicate-navigation boundary.
+- `tests/browser/admin-shell-experience.test.js` — 3/3, including user/workspace preference ownership and account-change conflict handling.
+- `tests/browser/web013-admin-link-report.test.js` — 1/1 at 360, 390, 430 and 1280 px.
+- `npm run test:admin-home` — PASS (Home contract, preference migration contract and route).
+- Shell and link-report contract tests, `npm run typecheck`, `npm run test:web013:migration-gate`, canonical plan/crosswalk/cursor checks, `tests/plan-contract.test.py` (17/17), and `git diff --check` — PASS.
+
+`wrangler deploy --dry-run` passed before the final two-line navigation correction; it must be repeated on the exact commit before release. A production D1 read-only preflight used one `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name` query and listed the existing `sanci9517-db` schema; there were no production writes or migrations. The current delta remains local and undeployed at this note's edit time. The overall 49.UX / complete Admin audit and acceptance remain OPEN / NOT CERTIFIED; the full Editor, its manual/physical acceptance, and the public site were not touched.

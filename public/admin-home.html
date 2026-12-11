@@ -583,15 +583,9 @@
       .workspace-card,.sidebar { transition:none; }
       .workspace-card:hover { transform:none; }
     }
-    #linkReportStatus,#linkReportFindings { overflow-wrap:anywhere; }
-    #linkReportFindings { padding-left:20px; line-height:1.7; }
-    #linkReportFindings li { margin-top:8px; }
-    @media (max-width:600px) {
-      #refreshLinkReport { width:100%; min-height:44px; margin-top:12px; }
-    }
-    .home-preference-panel,.home-secondary-tool { margin:0 0 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
-    .home-preference-panel>summary,.home-secondary-tool>summary { min-height:46px; padding:14px 16px; color:var(--text); font-size:11px; font-weight:750; cursor:pointer; }
-    .home-preference-panel[open]>summary,.home-secondary-tool[open]>summary { border-bottom:1px solid var(--line); }
+    .home-preference-panel { margin:0 0 16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+    .home-preference-panel>summary { min-height:46px; padding:14px 16px; color:var(--text); font-size:11px; font-weight:750; cursor:pointer; }
+    .home-preference-panel[open]>summary { border-bottom:1px solid var(--line); }
     .home-preference-body { display:grid; gap:15px; padding:16px; }
     .home-preference-body>p { margin:0; color:var(--muted); font-size:11px; line-height:1.55; }
     .home-preference-body fieldset { min-width:0; margin:0; padding:0; border:0; }
@@ -609,7 +603,6 @@
     .home-preference-status { min-height:1.4em; }
     .home-preference-status[data-state="error"] { color:var(--danger,#f28a92); }
     .home-preference-status[data-state="success"] { color:var(--success,#72d6ae); }
-    .home-secondary-tool { margin-top:25px; }
     .workspace-grid[aria-busy="true"] { min-height:110px; }
     body[data-home-experience="beginner"] .workspace-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
     body[data-home-experience="advanced"] .workspace-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -621,11 +614,11 @@
     .workspace-empty { grid-column:1/-1; }
     @media(max-width:980px) { .home-experience-options { grid-template-columns:1fr; } .home-focus-options { grid-template-columns:repeat(2,minmax(0,1fr)); } body[data-home-experience="pro"] .workspace-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
     @media(max-width:600px) { .home-focus-options { grid-template-columns:1fr; } body[data-home-experience="beginner"] .workspace-grid,body[data-home-experience="advanced"] .workspace-grid,body[data-home-experience="pro"] .workspace-grid { grid-template-columns:1fr; } .home-preference-actions>* { width:100%; min-height:44px; } }
-    @media(prefers-reduced-motion:no-preference) { .home-preference-panel,.home-secondary-tool { transition:border-color .16s ease; } .home-preference-panel:hover,.home-secondary-tool:hover { border-color:var(--line-strong); } }
-    @media(prefers-reduced-motion:reduce) { .home-preference-panel,.home-secondary-tool,.home-experience-options label { transition:none; } }
+    @media(prefers-reduced-motion:no-preference) { .home-preference-panel { transition:border-color .16s ease; } .home-preference-panel:hover { border-color:var(--line-strong); } }
+    @media(prefers-reduced-motion:reduce) { .home-preference-panel,.home-experience-options label { transition:none; } }
 
   </style>
-  <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-4">
+      <link rel="stylesheet" href="/admin-design-system.css?v=20261211-video-v1">
   <link rel="stylesheet" href="/assets/admin-home-v3.css?v=20261211-parity-v2">
 </head>
 <body>
@@ -686,7 +679,7 @@
         <div class="v3-page-heading">
           <div>
             <p class="eyebrow">SANCI STUDIO</p><h1 id="pageTitle">SANCI műszerfal</h1>
-            <p>Szia, <span id="welcomeName">alkotó</span>! Itt vannak az adásaid, a fontos teendők és a gyorselérés.</p>
+            <p>Szia, <span id="welcomeName">alkotó</span>! Itt látod a webhelyed és az alkotói munkaterületed aktuális állapotát.</p>
           </div>
           <a class="small-btn" id="homeLayoutShortcut" href="#homePreferencePanel" aria-controls="homePreferencePanel" aria-expanded="false">Nézetem alakítása</a>
         </div>
@@ -761,10 +754,9 @@
             </section>
           <article class="panel integration-panel" data-v3-access="admin" hidden>
             <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Kapcsolati állapot</h2><p>Az utolsó mentett ellenőrzés alapján.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
-            <div class="integration-row" data-v3-provider="twitch"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Csatorna és jogosultság</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=twitch" data-state="unknown" aria-label="Twitch kapcsolat kezelése">Betöltés…</a></div>
-            <div class="integration-row" data-v3-provider="youtube"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Csatorna és tartalom</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=youtube" data-state="unknown" aria-label="Youtube kapcsolat kezelése">Betöltés…</a></div>
-            <div class="integration-row" data-v3-provider="tiktok"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil és elérhető hozzáférés</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=tiktok" data-state="unknown" aria-label="Tiktok kapcsolat kezelése">Betöltés…</a></div>
-            <a class="capability-cta" href="/admin/integrations">Kapcsolatok kezelése <span aria-hidden="true">↗</span></a>
+            <div class="integration-row" data-v3-provider="twitch"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Csatorna és jogosultság</small></span><span class="v3-connection-badge" data-state="unknown" aria-label="Twitch kapcsolat állapota">Betöltés…</span></div>
+            <div class="integration-row" data-v3-provider="youtube"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Csatorna és tartalom</small></span><span class="v3-connection-badge" data-state="unknown" aria-label="YouTube kapcsolat állapota">Betöltés…</span></div>
+            <div class="integration-row" data-v3-provider="tiktok"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil és elérhető hozzáférés</small></span><span class="v3-connection-badge" data-state="unknown" aria-label="TikTok kapcsolat állapota">Betöltés…</span></div>
             <p class="status-message" id="integrationStatus" role="status" aria-live="polite">A valós kapcsolatállapotok és műveletek az admin Integrációk oldalon érhetők el.</p>
           </article>
           </div>
@@ -862,12 +854,12 @@
 <p class="capability-disclaimer">A „Tervezett” és „Későbbi” elemek nem aktív funkciók. A képességek csak a hozzájuk tartozó fejlesztési, tesztelési, biztonsági és elfogadási kapuk után aktiválhatók. A MASTER részletes specifikációi maradnak a teljes scope forrásai.</p></div></details></section>
 
         <footer class="footer-note"><span>Sanci9517 Creator Control Center</span><span>Adatfrissítés: <span id="footerUpdated">—</span></span></footer>
-      <details class="home-secondary-tool"><summary>Webhely · SEO és linkellenőrzés</summary><section class="panel" aria-labelledby="linkReportTitle"><div class="panel-header"><div><h2 id="linkReportTitle">Belső hivatkozások ellenőrzése</h2><p>A publikált navigáció és oldaltartalom belső hivatkozásainak ellenőrzése. Az átirányított régi címek külön jelennek meg.</p></div><button class="btn" type="button" id="refreshLinkReport">Linkek ellenőrzése</button></div><p id="linkReportStatus" role="status" aria-live="polite">Az ellenőrzés indításához nyomd meg a gombot.</p><ul id="linkReportFindings"></ul></section></details></main>
+      </main>
 
     </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/assets/admin-link-report.js?v=20261017-3" defer></script>
+  <script src="/admin-shell.js?v=20261211-admin-shell-v16" defer></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const root = document.documentElement;
@@ -993,10 +985,11 @@
     async function loadHomeConnections(canRead) {
       const current = ++homeConnectionEpoch;
       const paint = (row, state, label, name) => {
-        const link = row.querySelector(".v3-connection-badge");
-        link.dataset.state = state;
-        link.textContent = label;
-        link.setAttribute("aria-label", name + ": " + label + ". Kapcsolat kezelése");
+        const badge = row.querySelector(".v3-connection-badge");
+        if (!badge) return;
+        badge.dataset.state = state;
+        badge.textContent = label;
+        badge.setAttribute("aria-label", name + " kapcsolati állapota: " + label);
       };
       const rows = [...document.querySelectorAll("[data-v3-provider]")];
       rows.forEach(row=>paint(row,"unknown","Betöltés…",row.querySelector("strong").textContent));

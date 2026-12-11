@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261211201359-efe8af71",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T20:13:59.439Z",
+  "finished_at": "2026-12-11T20:17:04.543Z",
+  "wall_seconds": 185,
+  "paused_seconds": 0,
+  "measured_seconds": 185,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "A tervben az egyetlen vizuális irányt következetesre igazítottam: a teljes v3-videó az elsődleges, HTML csak egyező kiegészítés. A tervkapuk sikeresek; böngésző hiányában nincs kiadás.",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/creator-master/part-02-of-12.md",
+    "docs/evidence/admin-v3-video-design-2026-12-11.md"
+  ],
+  "checks": "canonical plan, traceability, active cursor, plan contract 17/17, git diff --check PASS; Chromium browser suites NOT RUN; Cloudflare baseline read-only 100% old version",
+  "started_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "finished_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

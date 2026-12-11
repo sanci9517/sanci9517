@@ -14,7 +14,7 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   t.after(() => browser.close());
   const page = await browser.newPage({viewport: {width: 390, height: 844}});
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => errors.push(error.stack || error.message));
   await page.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -100,7 +100,7 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.deepEqual(errors, []);
 });
 
-test('Admin home lets an account choose a work level and focused tiles without changing access or writing browser storage', async t => {
+test('Admin home keeps the v3 overview read-only and saves the light/dark choice for the active account and site', async t => {
   const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   const page = await browser.newPage({viewport:{width:1366,height:900}});
@@ -136,37 +136,22 @@ test('Admin home lets an account choose a work level and focused tiles without c
     return route.fulfill({status:204,body:''});
   });
   await page.goto(origin+'/admin');
-  await page.waitForFunction(()=>document.querySelectorAll('#workspaceGrid [data-home-domain]').length===2);
+  await page.waitForFunction(()=>document.querySelector('#themeToggle')?.disabled===false);
   await recentRouteStarted;
   assert.deepEqual(recentWrites,[{ownerUserId:'admin-user',path:'/admin'}]);
-  assert.equal(await page.locator('#recentWorkspaces').isVisible(),true);
-  assert.deepEqual(await page.locator('#recentWorkspaceLinks a').allTextContents(),['Médiatár↗']);
-  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'beginner');
+  assert.equal(await page.locator('#recentWorkspaces').isVisible(),false);
+  assert.equal(await page.locator('#homeTaskPaths').isVisible(),false);
+  assert.equal(await page.locator('#platformCapabilities').isVisible(),false);
+  assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').isVisible(),true,
+    'the complete authorized module menu remains available');
   await page.locator('#themeToggle').click();
   await page.waitForTimeout(30);
   assert.deepEqual(writes,[],'the profile save waits for the page-visit write to finish');
   releaseRecentRouteWrite();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark'&&document.querySelector('#themeToggle')?.getAttribute('aria-pressed')==='true');
-  await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('A téma és a munkanézet'));
+  await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('A téma'));
   assert.equal(writes.length,1);
-  assert.equal(await page.locator('#workspaceGrid [data-home-domain="website"]').count(),1);
-  assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),true,'beginner mode shows its short usage hint');
-  assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'beginner mode uses larger, less dense tiles');
-  await page.locator("#homeLayoutShortcut").click();
-  await page.getByLabel(/Profi/).check();
-  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'pro');
-  assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),false);
-  assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),4,'pro mode packs more shortcuts into the same row');
-  await page.getByLabel(/Haladó/).check();
-  await page.getByLabel('Integrációk', {exact:true}).check();
-  assert.equal(await page.locator('body').getAttribute('data-home-experience'),'advanced');
-  assert.equal(await page.locator('#workspaceGrid [data-home-domain="integrations"]').count(),1);
-  await page.getByRole('button',{name:'Beállítások mentése'}).click();
-  await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('mentve'));
-  assert.deepEqual(writes, [
-    {ownerUserId:'admin-user',baseRevision:1,theme:'dark',experience:'beginner',focusModules:['website','live']},
-    {ownerUserId:'admin-user',baseRevision:2,theme:'dark',experience:'advanced',focusModules:['website','live','integrations']}
-  ]);
+  assert.deepEqual(writes, [{ownerUserId:'admin-user',baseRevision:1,theme:'dark',experience:'beginner',focusModules:['website','live']}]);
   assert.equal(await page.evaluate(()=>localStorage.getItem('sanci-admin-ui-preferences')),null,'saved UI preferences stay server-side');
   assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').count(),1,'focus selection leaves the full authorized navigation available');
   assert.deepEqual(errors,[]);
@@ -220,7 +205,7 @@ test('Home search opens precise tasks by keyboard and touch, excludes role-hidde
   }
 });
 
-test('v3 home prioritizes the real next broadcast, tasks and compact actions at desktop and mobile widths',async t=>{
+test('v3 Home shows live read-only status in the selected theme without shortcut/catalog panels',async t=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1366,height:900}});
@@ -234,25 +219,24 @@ test('v3 home prioritizes the real next broadcast, tasks and compact actions at 
     if(url.pathname==='/api/auth/session')return json({authenticated:true,user:{id:'fixture-v3',displayName:'Sanci',role:'admin'}});
     if(url.pathname==='/api/admin/ui-preferences')return json(saved);
     if(url.pathname==='/api/admin/schedule')return json(schedule);
-    if(url.pathname==='/api/admin/pages')return json([{isPublished:false},{isPublished:true}]);
+    if(url.pathname==='/api/admin/pages' && url.searchParams.get('meta')==='1')return json([{isPublished:false},{isPublished:true}]);
     if(url.pathname==='/api/admin/settings')return json({siteName:'SANCI',tagline:'Alkotói oldal'});
     if(url.pathname==='/admin')return route.fulfill({status:200,contentType:'text/html',body:await readPublic('admin-home.html')});
     try{return route.fulfill({status:200,contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.webp')?'image/webp':'text/javascript',body:await readPublic(url.pathname.slice(1))});}catch{return route.fulfill({status:404,body:''});}
   });
   await page.goto(origin+'/admin');
   await page.getByText('Valódi próbaadás',{exact:true}).waitFor();
-  await page.getByText('1 nem publikált oldal',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('#v3DraftCount')?.textContent==='1 nem publikált oldal');
   assert.equal(await page.locator('#v3ScheduleTask').isVisible(),false);
-  assert.equal(await page.locator('#workspaceGrid .workspace-card').count(),6);
+  assert.equal(await page.locator('.workspace-section').isVisible(),false);
+  assert.equal(await page.locator('#homeTaskPaths').isVisible(),false);
+  assert.equal(await page.locator('#platformCapabilities').isVisible(),false);
   assert.equal(await page.locator('#sidebar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 28, 37)');
   assert.equal(await page.locator('details.v3-secondary').evaluate(e=>e.open),false);
-  const hero=page.locator('.v3-schedule'), tasks=page.locator('.v3-tasks'), box=await hero.boundingBox(), right=await tasks.boundingBox();
-  assert.ok(right.x>box.x+box.width,'desktop tasks are in their own right column');
-  assert.ok(Math.abs(right.y-box.y)<3,'hero and task card align at the top');
-  assert.ok(await page.locator('#workspaceGrid').evaluate(node=>node.getBoundingClientRect().top<innerHeight),'primary actions fit on the first view');
-  await page.locator('#homeLayoutShortcut').click();
-  assert.equal(await page.locator('#homePreferencePanel').evaluate(e=>e.open),true);
-  await page.locator('#homePreferencePanel summary').click();
+  const hero=page.locator('.v3-schedule');
+  const tasks=page.locator('.v3-tasks');
+  assert.ok(await hero.boundingBox(),'the primary view is the actual next broadcast state');
+  assert.ok(await page.locator('#v3DraftCount').isVisible(),'site status remains in the compact overview');
   for(const width of [320,390,768]){
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scrolling at '+width);
@@ -272,7 +256,7 @@ test('v3 home prioritizes the real next broadcast, tasks and compact actions at 
   }
 });
 
-test('v3 home aligns real status, three-column quick access and non-mutating task paths',async t=>{
+test('Home keeps cross-module navigation in the shared menu and leaves no hidden capability work on the page',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1366,height:900}});
@@ -299,15 +283,14 @@ test('v3 home aligns real status, three-column quick access and non-mutating tas
   catch{return r.fulfill({status:404});}
  });
  await page.goto(origin+'/admin');
- const paths=page.locator('#homeTaskPaths');
- await paths.waitFor();
- await page.locator('[data-v3-provider=twitch] [data-state=good]').waitFor();
- assert.equal(await page.locator('[data-v3-provider=youtube] [data-state=warning]').innerText(),'Ellenőrizendő');
- assert.equal(await page.locator('[data-v3-provider=tiktok] [data-state=unknown]').innerText(),'Nem érhető el');
- await page.waitForFunction(()=>document.querySelectorAll('#workspaceGrid [data-home-domain]').length===6);
- assert.equal(await page.locator('#workspaceGrid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
- await paths.locator('summary').click();
- assert.equal(await paths.getByRole('link',{name:'Válasz ellenőrzése tesztben'}).getAttribute('href'),'/admin/chatbot#bot-simulator');
+ assert.equal(await page.locator('#homeTaskPaths').count(),1);
+ assert.equal(await page.locator('#homeTaskPaths').isVisible(),false);
+ assert.equal(await page.locator('#workspaceGrid [data-home-domain]').count(),0);
+ assert.equal(await page.locator('[data-v3-provider]').count(),3,'Home shows read-only connection state only');
+ assert.equal(await page.locator('.v3-connection-badge[href]').count(),0,'connection state is not a second route link');
+ assert.ok(await page.locator('#sidebar a[href="/admin/chatbot"]').isVisible(),'module navigation stays in the shared menu');
+ assert.equal(await page.locator('#sidebar a[href="/admin/integrations"]').isVisible(),true);
+ assert.deepEqual(requests,['GET'],'Home requests only the read-only integration state');
  for(const width of [320,390,850,1366]){
   await page.setViewportSize({width,height:900});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout fits '+width);
@@ -318,10 +301,11 @@ test('v3 home aligns real status, three-column quick access and non-mutating tas
  }
  role='editor';
  await page.reload();
- await paths.waitFor();
- await paths.locator('summary').click();
- assert.ok(await paths.getByRole('link',{name:'Válasz ellenőrzése tesztben'}).isHidden());
- assert.ok(await page.locator('.integration-panel[data-v3-access=admin]').isHidden());
- assert.deepEqual(requests,['GET']);
+ assert.equal(await page.locator('#homeTaskPaths').isVisible(),false);
+ assert.equal(await page.locator('#platformCapabilities').isVisible(),false);
+ const liveMenu=page.locator('#sidebar .v3-nav-group').filter({has:page.getByText('Adás és csatornák',{exact:true})});
+ await liveMenu.locator('summary').click();
+ assert.equal(await page.locator('#sidebar a[href="/admin/schedule"]').isVisible(),true,'the editor menu keeps its allowed schedule link');
+ assert.deepEqual(requests,['GET'],'non-admin roles do not read administrator-only integration data');
  assert.deepEqual(errors,[]);
 });

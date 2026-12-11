@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261211191303-480f1075",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T19:13:03.523Z",
+  "abandoned_at": "2026-12-11T19:44:26.117Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Prior development block ended without recorded completion before the current video-reference task.",
+  "started_revision": "12c610ff304b0dc26d26711a9361f596f4811e68",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

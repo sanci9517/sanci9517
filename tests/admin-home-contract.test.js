@@ -165,7 +165,7 @@ test("dashboard visually separates surfaces and navigation groups", () => {
   assert.match(dashboard, /\.action-card\s*\{[^}]*border:\s*1px solid var\(--line\)/);
 });
 
-test("dashboard is an operational workspace with the complete Creator Platform capability map", () => {
+test("dashboard keeps the Creator Platform capability map outside the visible Home overview", () => {
   assert.match(dashboard, /<h2>Gyors műveletek<\/h2>/);
   assert.match(dashboard, /aria-label="Gyors műveletek"/);
   assert.match(dashboard, /href="\/admin\/pages" data-nav-label="Oldalak/u);
@@ -188,6 +188,9 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   assert.doesNotMatch(dashboard, /home-mobile-bar|<nav[^>]*aria-label="Gyors navigáció"/);
   assert.match(dashboard, /\{ id:"live", title:"Élő adás és adásrend", href:"\/admin\/schedule"/,
     "the personalized tile catalog keeps the canonical schedule route as its destination");
+  assert.match(adminDesignSystem, /html\.admin-home-ready :is\([^\n]*#platformCapabilities[^\n]*\)\s*\{\s*display:\s*none !important;/,
+    "cross-module quick access, task paths, catalog and module tools are not shown on the Home page");
+  assert.match(adminDesignSystem, /html\.admin-home-ready \.v3-secondary \.ops-grid \{ display: none !important; \}/);
 });
 
 test("dashboard uses task-first alignment and the shared graphite/red/grey design system", () => {
@@ -224,7 +227,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261210-admin-redesign-4", "/assets/admin-home-v3.css?v=20261211-parity-v2", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261211-video-v1", "/assets/admin-home-v3.css?v=20261211-parity-v2", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -284,7 +287,7 @@ test("mobile dashboard sidebar is inert while closed and traps keyboard focus wh
 });
 
 
-test("Admin home uses the full Creator Control Center redesign with operational and planned areas separated", () => {
+test("Admin home keeps its short dashboard and personal theme while hiding cross-module shortcut sections", () => {
   for (const fragment of [
     "hero-panel",
     "SANCI műszerfal",
@@ -315,9 +318,16 @@ test("Admin home uses the full Creator Control Center redesign with operational 
   assert.equal((dashboard.match(/class="capability-card"/g) || []).length, 24);
   assert.match(dashboard, /api\("\/api\/admin\/ui-preferences"\)/);
   assert.match(dashboard, /ownerUserId:userId, baseRevision:homePreferences.revision/);
+  assert.match(dashboard, /<span class="v3-connection-badge" data-state="unknown"/u,
+    "Home presents provider connection state as read-only, not as a second module link");
+  assert.doesNotMatch(dashboard, /class="v3-connection-badge" href=/u);
+  assert.match(dashboard, /void loadHomeConnections\(user\.role==="admin"\)/u,
+    "admin dashboard refreshes its current connection summary from the existing read-only API");
   assert.match(dashboard, /A nézet a főoldali kártyákat és az információ sűrűségét szabja testre\. Nem változtatja meg a funkciókat, a menüt vagy a jogosultságokat\./);
   assert.match(dashboard, /@media\(prefers-reduced-motion:reduce\)/);
-  assert.match(dashboard, /<details class="home-secondary-tool">/);
+  assert.doesNotMatch(dashboard, /home-secondary-tool|refreshLinkReport|admin-link-report\.js/u,
+    "page health reporting belongs to the Pages module, not the Home dashboard");
+  assert.match(adminDesignSystem, /html\.admin-home-ready :is\([^\n]*#homeTaskPaths[^\n]*\)\s*\{\s*display:\s*none !important;/);
 });
 
 test('Home search offers only available site routes and known task anchors without modifying the main menu', () => {

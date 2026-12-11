@@ -25,7 +25,7 @@ test('Admin link report remains readable and tappable on phone widths', async t 
     }
     if (pathname === '/api/auth/session') {
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ ok: true, data: { authenticated: true, user: { displayName: 'Editor', role: 'editor' } } }));
+      response.end(JSON.stringify({ ok: true, data: { authenticated: true, user: { id: 'editor-fixture', displayName: 'Editor', role: 'editor' } } }));
       return;
     }
     if (pathname.startsWith('/api/')) {
@@ -33,7 +33,7 @@ test('Admin link report remains readable and tappable on phone widths', async t 
       response.end(JSON.stringify({ ok: true, data: {} }));
       return;
     }
-    const file = resolve(root, '.' + pathname);
+    const file = resolve(root, pathname === '/admin/pages' ? './admin-pages.html' : '.' + pathname);
     if (!file.startsWith(root + '/')) { response.writeHead(403).end(); return; }
     try {
       response.setHeader('Content-Type', extname(file) === '.html' ? 'text/html' : 'text/javascript');
@@ -45,11 +45,11 @@ test('Admin link report remains readable and tappable on phone widths', async t 
     executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
     args: ['--no-sandbox'] });
   t.after(async () => { await browser.close(); await new Promise(resolveClose => server.close(resolveClose)); });
-  const base = `http://127.0.0.1:${server.address().port}/admin-home.html`;
+  const base = `http://127.0.0.1:${server.address().port}/admin/pages`;
   for (const width of [360, 390, 430, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     await page.goto(base, { waitUntil: 'load' });
-    await page.locator('details.home-secondary-tool > summary').click();
+    await page.locator('details.v3-page-link-report > summary').click();
     await page.locator('#refreshLinkReport').click();
     await page.getByText('Tartalmi linkhibák: 1').waitFor();
     assert.equal(await page.locator('#linkReportFindings li').count(), 4);

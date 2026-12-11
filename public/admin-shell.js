@@ -5,6 +5,29 @@
   // focused canvas and deliberately stays outside this Admin redesign.
   const route = location.pathname.replace(/\/$/u, "") || "/";
   if (route === "/admin/editor" || route.startsWith("/admin/editor/")) return;
+  // Cross-module work belongs to its owning Admin page. The shared menu and
+  // global search are the navigation; page content must not duplicate it with
+  // related-workspace strips or links into another module.
+  const pageMain = document.querySelector("main");
+  const removeCrossModuleLinks = () => {
+    if (!pageMain) return;
+    for (const link of pageMain.querySelectorAll("a[href]")) {
+      let destination;
+      try { destination = new URL(link.getAttribute("href"), location.origin); }
+      catch { continue; }
+      const targetPath = destination.pathname.replace(/\/$/u, "") || "/";
+      const isAdminRoute = targetPath === "/admin" || targetPath.startsWith("/admin/");
+      if (destination.origin === location.origin && isAdminRoute && targetPath !== route) {
+        link.remove();
+      }
+    }
+  };
+  removeCrossModuleLinks();
+  if (pageMain && typeof MutationObserver !== "undefined") {
+    const pageLinkObserver = new MutationObserver(removeCrossModuleLinks);
+    pageLinkObserver.observe(pageMain, { childList: true, subtree: true });
+    window.addEventListener("pagehide", () => pageLinkObserver.disconnect(), { once: true });
+  }
   // Admin dialogs must follow the visual viewport when the on-screen keyboard
   // opens. The helper is injected before the existing-shell early return so it
   // also covers routes whose navigation shell is rendered by the page itself.
@@ -24,7 +47,7 @@
 
   const designSystem = document.createElement("link");
   designSystem.rel = "stylesheet";
-  designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-6";
+  designSystem.href = "/admin-design-system.css?v=20261211-video-v1";
   document.head.append(designSystem);
   if (!document.querySelector('meta[name="theme-color"]')) {
     const themeColor = document.createElement("meta");
@@ -35,7 +58,7 @@
 
   const groups = [
     { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", icon: "web", links: [...(route === "/admin/pages" ? [["Oldalak", "/admin/pages"]] : []), ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
+    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
     { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"]] },
     { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
     { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
@@ -55,7 +78,7 @@
   const items = role === "viewer"
     ? new Set(["/admin"])
     : role === "editor"
-      ? new Set(["/admin", "/admin/editor", "/admin/schedule", "/admin/media", "/admin/forms"])
+      ? new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/schedule", "/admin/media", "/admin/forms"])
       : null;
 
   const skip = document.querySelector('a.skip-link, a.skip, a[href="#main"]') || (() => {
@@ -125,46 +148,8 @@
     }
     nav.append(section);
   }
-  // Cross-module shortcuts are intentionally derived from the same authorized
-  // links as the sidebar. They do not grant any additional route access.
-  const relatedWorkspaces = {
-    "/admin/pages": ["/admin/editor", "/admin/media", "/admin/forms"],
-    "/admin/design": ["/admin/media", "/admin/forms"],
-    "/admin/media": ["/admin/design", "/admin/schedule", "/admin/youtube"],
-    "/admin/forms": ["/admin/media", "/admin/design"],
-    "/admin/schedule": ["/admin/twitch", "/admin/media", "/admin/chatbot"],
-    "/admin/twitch": ["/admin/schedule", "/admin/chatbot", "/admin/integrations"],
-    "/admin/chatbot": ["/admin/twitch", "/admin/community", "/admin/integrations"],
-    "/admin/community": ["/admin/chatbot", "/admin/schedule", "/admin/twitch"],
-    "/admin/integrations": ["/admin/twitch", "/admin/youtube", "/admin/chatbot"],
-    "/admin/youtube": ["/admin/integrations", "/admin/media", "/admin/schedule"]
-  };
   const authorizedLinks = new Map([...nav.querySelectorAll("a[href]")]
     .map(link => [new URL(link.href, location.origin).pathname, link]));
-  const relatedLinks = (relatedWorkspaces[activePath] || [])
-    .filter(href => href !== route)
-    .map(href => authorizedLinks.get(href))
-    .filter(Boolean);
-  if (relatedLinks.length) {
-    const related = document.createElement("nav");
-    related.className = "admin-related";
-    related.setAttribute("aria-label", "Kapcsolódó munkaterületek");
-    const caption = document.createElement("span");
-    caption.textContent = "Kapcsolódó nézetek";
-    related.append(caption);
-    for (const original of relatedLinks) {
-      const shortcut = document.createElement("a");
-      shortcut.href = original.getAttribute("href");
-      shortcut.textContent = original.textContent;
-      related.append(shortcut);
-    }
-    const heading = main.querySelector("h1");
-    const intro = heading?.closest("section.intro, section.hero");
-    const after = intro?.parentElement === main ? intro : heading?.parentElement === main ? heading : null;
-    if (route === "/admin/pages") main.append(related);
-    else if (after) after.after(related);
-    else main.prepend(related);
-  }
   aside.append(nav);
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";

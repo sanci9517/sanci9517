@@ -137,7 +137,7 @@ test('preference owner mismatch fails closed and revision conflicts adopt the la
   const accountChanged=await openExperiencePage(t,{conflict:{ok:false,error:{code:'PREFERENCES_OWNER_CHANGED',message:'A fiók közben megváltozott.'}}});
   await accountChanged.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===false);
   await accountChanged.page.locator('#adminExperience').selectOption('pro');
-  await accountChanged.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===true);
+  await accountChanged.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===true&&document.querySelector('.admin-experience-status')?.textContent.includes('fiók vagy a munkaterület közben megváltozott'));
   assert.equal(await accountChanged.page.locator('body').getAttribute('data-admin-experience'),null);
   assert.equal(accountChanged.state.requests.length,1,'account changes fail closed without a retry');
 });

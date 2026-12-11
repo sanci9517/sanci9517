@@ -9,12 +9,12 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v15/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v15/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v16/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v16/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.doesNotMatch(home, /admin-shell\.js/u);
+  assert.match(home, /admin-shell\.js\?v=20261211-admin-shell-v16/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);
@@ -25,6 +25,13 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   assert.match(home, /#sidebar \.nav-item\[href\]/u, 'recent routes render only when still present in the role-filtered navigation');
   assert.match(home, /homeRecentRouteWrite = recordHomeRecentRoute\(user\)/u, 'Home route history is serialized with preference updates');
   assert.doesNotMatch(home, /localStorage|sessionStorage/u, 'recent workspaces remain on the existing server-side preference');
+  assert.doesNotMatch(home, /home-secondary-tool|refreshLinkReport|admin-link-report\.js/u,
+    'the Home page does not mix in the Pages health-report feature');
+  const pagesHtml = await read('public/admin-pages.html');
+  assert.match(pagesHtml, /<details class="v3-page-link-report">[\s\S]*?id="refreshLinkReport"[\s\S]*?id="linkReportFindings"/u,
+    'the read-only link health report belongs to the page-management workspace');
+  assert.match(pagesHtml, /admin-link-report\.js\?v=20261211-v3-pages-v1/u,
+    'Pages loads the existing link-report controller');
 });
 
 test('shared navigation only links to Admin routes implemented in the Worker and preserves capability-specific page ownership', async () => {
@@ -40,6 +47,14 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /role === "editor"[\s\S]*?"\/admin\/forms"/u);
   assert.match(shell, /visibleLinks\.length > 1[\s\S]*?document\.createElement\("details"\)[\s\S]*?disclosure\.open = visibleLinks\.some/u,
     'multi-route menu groups can collapse and the group containing the current route opens on entry');
+  assert.ok(shell.includes('targetPath !== route') && shell.includes('link.remove()'),
+    'page content only keeps in-module Admin links; the shared navigation owns cross-module movement');
+  assert.match(shell, /pageMain\.querySelectorAll\("a\[href\]"\)[\s\S]*?targetPath === "\/admin" \|\| targetPath\.startsWith\("\/admin\/"\)[\s\S]*?destination\.origin === location\.origin/u,
+    'absolute and relative same-origin Admin links are filtered without treating /administrator as an Admin route');
+  assert.doesNotMatch(shell, /relatedWorkspaces|admin-related|Kapcsolódó munkaterületek/u,
+    'the shell no longer adds cross-module shortcut strips to every page');
+  assert.ok(shell.indexOf('removeCrossModuleLinks();') < shell.indexOf('document.querySelector(".app-shell > .sidebar")'),
+    'the content boundary also applies to the dedicated Home dashboard before the shared-shell early return');
   assert.ok(shell.includes('querySelectorAll("a[href], button:not(:disabled), summary")'),
     'mobile drawer focus management includes native disclosure controls');
   assert.match(shell, /if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u,
@@ -96,7 +111,7 @@ test('shared Admin design system provides accessible controls, compact data tabl
   assert.match(design, /body\.admin-shell-ready tbody tr \+ tr\s*\{[^}]*border-top: 1px solid var\(--admin-border\)/u);
   assert.match(design, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*body\.admin-shell-ready/su);
   assert.match(design, /@media \(forced-colors: active\)\s*\{\s*body\.admin-shell-ready/su);
-  assert.match(shell, /designSystem\.href = "\/admin-design-system\.css\?v=20261210-admin-redesign-6"/u);
+  assert.match(shell, /designSystem\.href = "\/admin-design-system\.css\?v=20261211-video-v1"/u);
   assert.match(await read('public/admin-shell.css'), /\.admin-nav-disclosure > summary/u, 'the grouped navigation has an explicit, touch-sized disclosure affordance');
   assert.doesNotMatch(shell, /admin-mobile-bar|admin-bottom-nav/u);
   assert.doesNotMatch(editor, /admin-design-system\.css|admin-shell\.css|admin-shell\.js/u);
@@ -115,7 +130,8 @@ test('direct task search anchors are backed by actual Admin controls, and shortc
     assert.ok((await read(path)).includes(`id="${id}"`), path);
   }
   assert.match(shell,/anchoredTasks\.filter\(\(\[path\]\) => authorizedLinks\.has\(path\)\)/u);
-  assert.match(shell,/relatedWorkspaces\[activePath\][\s\S]*?authorizedLinks\.get\(href\)/u);
+  assert.doesNotMatch(shell,/relatedWorkspaces|admin-related/u,
+    'global search remains the role-filtered route/task navigator; module content does not repeat its cross-page shortcuts');
   const media=await read('public/assets/admin-media-workspace.js');
   assert.match(media,/location\.hash\.slice\(1\)/u);
   assert.match(media,/addEventListener\('hashchange'/u);
