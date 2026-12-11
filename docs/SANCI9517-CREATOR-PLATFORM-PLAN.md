@@ -146,9 +146,13 @@ A meglévő `createNew()` mentetlen/saving guardját valós Chromium-regresszió
 
 # SANCI9517 Creator Platform — EGYETLEN KANONIKUS MASTER-TERV
 
-## KÖTELEZŐ RENDSZERSZINTŰ DIZÁJNDÖNTÉS — teljes termék, egyetlen munkafolyamat-terv (2026-12-10; DESIGN ONLY / REVIEW DRAFT)
+<a name="kötelező-rendszerszintű-dizájndöntés--teljes-termék-egyetlen-munkafolyamat-terv-2026-12-10-design-only--review-draft"></a>
 
-**Állapot: tulajdonosi visszajelzés alapján újratervezve / OWNER REVIEW OPEN / NOT ACCEPTED.** A korábbi sötét képernyőtábla nem fejlesztési cél. A meglévő MASTER és a 49.UX határozza meg az egyetlen Admin-dizájnt. A [kattintható munkafolyamatminta](design/sanci9517-task-flows-2026-12-10.html) szemléltet, nem második terv, nem éles admin és nem élő adat. Az új javasolt alap megjelenés világos munkafelület, grafitos tipográfiával és kevés pirossal. A mentett sötét preferencia megmarad, ugyanahhoz a navigációhoz és komponenskészlethez; a mintában nincs külön dizájn. A publikus webhely a saját arculatát használja.
+## Admin-dizájn: a jóváhagyott v3 kiindulási alap
+
+**Döntés (2026-12-11): a tulajdonos a SANCI Studio Admin v3 kattintható prototípusát jelölte ki az Admin egyetlen hivatalos kiindulási dizájnjának.** A további admintervezés és fejlesztés ezt finomítja, nem párhuzamos alternatív felületet készít. A rögzített referencia a `SANCI_Studio_Admin_v3.html` látványterv; a [részletes UX-szerződés a 49.UX.2 fejezetben](creator-master/part-02-of-12.md#49ux2--kötelező-versenytársi-benchmark-és-döntés) található. A dec. 10-i munkafolyamatminta és a korábbi sötét képernyőtábla előzmény, nem fejlesztési cél. A világos munkafelület, grafitos tipográfia és visszafogott piros az alap; a mentett sötét beállítás ugyanennek a navigációnak és komponenskészletnek a megjelenítési módja. A publikus webhely saját arculata és a Visual Editor hatóköre változatlan.
+
+**A jóváhagyás határa:** dizájn és feladatszervezés, nem élesítés, implementációs lezárás vagy funkcionális elfogadás. A mintában szereplő adatok és műveletek bemutatók; a meglévő fejlesztési kurzor és elfogadási kapuk változatlanok.
 
 ### Funkciónkénti benchmark és átültetés
 
@@ -229,7 +233,7 @@ Minden képernyőn valós loading, üres/első beállítás, partial/stale, jogo
 
 ### Traceability, nyitott döntés és elfogadás
 
-A munkafolyamatminta a 49.UX.3 11 csoportját és a 49.1–49.22 domain tulajdonosait használja; a 396 meglévő feature-ID egyedi route-/owner-hozzárendelése továbbra a 12 részes MASTER és az meglévő forrás-keresztmegfeleltetés kizárólagos feladata. Minden feature-nek a kanonikus owner nézete vagy indokolt „nincs felhasználói képernyő” jelölés a célja; nincs duplikált funkciógazda, elérhetetlen menüpont, alternatív dizájn vagy UI-val késznek álcázott backend-only képesség. A kattintható minta a navigációt és négy elsődleges folyamatot szemlélteti helyi mintaadatokkal. Nem bizonyít éles funkciót, teljes felületlefedettséget vagy tulajdonosi elfogadást.
+A v3 referencia 9 modulcsoportban 50 külön nézetet és hét végigkattintható feladatot mutat be. A külön kezdőlap, a közvetlen feladatkeresés, a kapcsolódó nézetek és a munkaterületenként mentett listanézetek a kiindulási dizájn részei. A 49.1–49.22 domain és mind a 396 meglévő feature-ID gazdája továbbra is a 12 részes MASTER és a meglévő forrás-keresztmegfeleltetés szerint értendő. Minden szükséges nézetnek saját feladatútja van; nem kerül minden egyetlen hosszú oldalra. Az 50 minta nem jelent teljes funkciólefedettséget vagy éles működést.
 
 **Elfogadás valós feladatokon:** (1) friss felhasználó egy oldalt megtalál, kinézetét módosítja, privátban ellenőrzi és élesítés nélkül menti; (2) YouTube-videót szűrőből megnyit, címét piszkozatba menti, visszalépve megtartja a szűrőt; (3) Twitch/Kick adás előtti csatornát és állapotot azonosítja; (4) botparancs tesztelése nem küld chatüzenetet; (5) listanézet és gyorsindítók mentése, másik workspace izolálása; (6) bármely bejelentkezett Admin-részletből egy kattintás a saját Főoldalra, mentetlennél figyelmeztetéssel. A minta és a szolgáltatói képesség nem éles teszt. Kötelező a 320/390 px, billentyűzet, fókusz, 200% zoom, hosszú lokalizáció, role- és tenant-izoláció utólagos ellenőrzése.
 
