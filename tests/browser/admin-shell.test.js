@@ -112,3 +112,40 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Visual Editor','Médiatár','Űrlapok','Adásrend']);
   assert.deepEqual(editor.errors,[]);
 });
+
+test('global workspace search opens with Ctrl+K, ignores Hungarian accents, and only returns visible navigation links', async t => {
+  const admin=await openShell(t,{width:390,role:'admin'});
+  const {page}=admin;
+  const trigger=page.getByRole('button',{name:'Keresés a munkaterületek között'});
+  await page.keyboard.press('Control+k');
+  assert.equal(await page.locator('#adminSearchDialog').evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#adminSearchInput').evaluate(el=>el===document.activeElement),true);
+  await page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('integracio');
+  let results=page.locator('#adminSearchResults [role="option"]');
+  assert.equal(await results.count(),1);
+  assert.equal(await results.getAttribute('href'),'/admin/integrations');
+  assert.equal(await results.getAttribute('aria-selected'),'true');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.querySelector('#adminSearchDialog')?.open===false);
+  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+
+  await trigger.click();
+  await page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('twitch');
+  results=page.locator('#adminSearchResults [role="option"]');
+  assert.equal(await results.count(),1);
+  assert.equal(await results.getAttribute('href'),'/admin/twitch');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('#adminSearchInput').getAttribute('aria-activedescendant'),'adminSearchResult0');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/admin\/twitch$/u);
+  assert.deepEqual(admin.errors,[]);
+});
+
+test('global search cannot expose a route hidden from the signed-in site role', async t => {
+  const viewer=await openShell(t,{width:1280,role:'viewer'});
+  await viewer.page.keyboard.press('Control+k');
+  await viewer.page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('twitch');
+  assert.equal(await viewer.page.locator('#adminSearchResults [role="option"]').count(),0);
+  assert.match(await viewer.page.locator('.admin-search-status').textContent(),/Nincs ilyen nevű/u);
+  assert.deepEqual(viewer.errors,[]);
+});

@@ -1291,9 +1291,19 @@
       if (open) $("menuSearch").focus();
       else mobileSearch.focus();
     });
+    const normalizeMenuSearch = (value) => String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/gu, "")
+      .toLocaleLowerCase("hu-HU")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
     document.addEventListener("keydown", (event) => {
       const navigationOpen = sidebar.classList.contains("open");
-      if (event.key === "Escape") {
+      if (!event.repeat && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLocaleLowerCase("en-US") === "k") {
+        event.preventDefault();
+        if (mobileNavigation.matches && !searchWrap.classList.contains("mobile-search-open")) mobileSearch.click();
+        else $("menuSearch").focus();
+      } else if (event.key === "Escape") {
         if (navigationOpen) closeSidebar(true);
         closeMobileSearch(true);
       } else if (event.key === "Tab" && navigationOpen && mobileNavigation.matches) {
@@ -1313,16 +1323,16 @@
       link.addEventListener("click", () => { $("capabilityDirectory").open = true; });
     });
     $("menuSearch").addEventListener("input", (event) => {
-      const query = event.target.value.trim().toLocaleLowerCase("hu-HU");
+      const query = normalizeMenuSearch(event.target.value);
       document.querySelectorAll("[data-nav-label]").forEach((item) => {
-        const matches = !query || item.dataset.navLabel.toLocaleLowerCase("hu-HU").includes(query);
+        const matches = !query || normalizeMenuSearch(item.dataset.navLabel).includes(query);
         item.hidden = !matches;
       });
       const directory = $("capabilityDirectory");
       const capabilityCards = [...document.querySelectorAll("[data-capability-search]")];
       let matches = 0;
       capabilityCards.forEach((item) => {
-        const searchable = (item.dataset.capabilitySearch + " " + item.textContent).toLocaleLowerCase("hu-HU");
+        const searchable = normalizeMenuSearch(item.dataset.capabilitySearch + " " + item.textContent);
         const match = !query || searchable.includes(query);
         item.hidden = !match;
         if (match) matches += 1;

@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v5/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v6/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v6/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v7/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -46,6 +46,10 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /\/api\/auth\/session[\s\S]*?\/api\/admin\/ui-preferences/u, 'profile loads authenticated identity before the tenant-scoped preference');
   assert.match(shell, /data\?\.ownerUserId !== ownerUserId/u, 'profile fails closed on identity mismatch');
   assert.match(shell, /themeToggle\.id = "adminThemeToggle"/u, 'every routed Admin module exposes the shared theme control');
+  assert.match(shell, /searchIndex = \[\.\.\.nav\.querySelectorAll\("a\[href\]"\)\]/u, 'global search is derived only from the visible, role-filtered navigation');
+  assert.match(shell, /event\.ctrlKey \|\| event\.metaKey[\s\S]*?event\.key\.toLocaleLowerCase\("en-US"\) === "k"/u, 'the global palette has the Ctrl/Cmd+K shortcut');
+  assert.match(shell, /normalize\("NFD"\)[\s\S]*?toLocaleLowerCase\("hu-HU"\)/u, 'search normalizes Hungarian accented input');
+  assert.match(shell, /role", "combobox"[\s\S]*?aria-controls", "adminSearchResults"/u, 'the search control exposes accessible combobox/listbox semantics');
   assert.match(shell, /data\?\.theme/u, 'theme is loaded from the server-side user and tenant preference');
   assert.match(shell, /baseRevision: preferences\.revision,[\s\S]*?theme: next\.theme,[\s\S]*?focusModules: next\.focusModules/u, 'theme, experience and focus modules persist together with optimistic revision checks');
   assert.doesNotMatch(shell, /localStorage|sessionStorage/u, 'preferences remain server-backed');

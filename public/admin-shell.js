@@ -140,6 +140,24 @@
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
 
+  const searchButton = document.createElement("button");
+  searchButton.className = "admin-search-trigger";
+  searchButton.type = "button";
+  searchButton.setAttribute("aria-haspopup", "dialog");
+  searchButton.setAttribute("aria-controls", "adminSearchDialog");
+  searchButton.setAttribute("aria-expanded", "false");
+  searchButton.setAttribute("aria-label", "Keresés a munkaterületek között");
+  const searchIcon = document.createElement("span");
+  searchIcon.setAttribute("aria-hidden", "true");
+  searchIcon.textContent = "⌕";
+  const searchLabel = document.createElement("span");
+  searchLabel.className = "admin-search-label";
+  searchLabel.textContent = "Keresés";
+  const searchShortcut = document.createElement("kbd");
+  searchShortcut.className = "admin-search-shortcut";
+  searchShortcut.textContent = "Ctrl K";
+  searchButton.append(searchIcon, searchLabel, searchShortcut);
+
   // Theme and experience are presentation preferences only. The server resolves
   // the current tenant from this request's host/session; never persist them locally.
   const themeToggle = document.createElement("button");
@@ -175,7 +193,7 @@
   experienceStatus.setAttribute("aria-live", "polite");
   experienceStatus.textContent = "Nézet betöltése…";
   experienceLabel.append(experienceCaption, experienceSelect);
-  actions.append(themeToggle, experienceLabel, experienceStatus);
+  actions.append(searchButton, themeToggle, experienceLabel, experienceStatus);
 
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
@@ -186,6 +204,154 @@
   }
   document.body.prepend(aside, backdrop, bar);
   document.body.classList.add("admin-shell-ready");
+
+  // Search only the links already exposed by this role-filtered navigation.
+  // It is a shortcut to existing workspaces, never a second permission model.
+  const searchAliases = {
+    "/admin": "kezdolap vezérlőpult áttekintés dashboard home",
+    "/admin/design": "brand kit arculat dizajn megjelenes szinek",
+    "/admin/media": "mediatár kepek fajlok feltoltes eszkozok",
+    "/admin/forms": "urlap bekuldesek bejovo valaszok inbox",
+    "/admin/schedule": "adasrend stream naptar utemezes",
+    "/admin/twitch": "twitch elo adas csatorna",
+    "/admin/chatbot": "chatbot parancs idozito moderacio",
+    "/admin/community": "kozosseg tagok jutalmak",
+    "/admin/integrations": "integraciok kapcsolatok oauth",
+    "/admin/youtube": "youtube videok studio tartalom"
+  };
+  const normalizeSearch = (value) => String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/gu, "")
+    .toLocaleLowerCase("hu-HU")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  const searchIndex = [...nav.querySelectorAll("a[href]")].flatMap((link) => {
+    const url = new URL(link.href, location.origin);
+    if (url.origin !== location.origin) return [];
+    const title = link.textContent.trim();
+    const group = link.closest(".admin-nav-group")?.querySelector("h2")?.textContent?.trim() || "Admin";
+    return [{ href: `${url.pathname}${url.search}${url.hash}`, title, group,
+      terms: normalizeSearch(`${title} ${group} ${url.pathname} ${searchAliases[url.pathname] || ""}`) }];
+  });
+  const searchDialog = document.createElement("dialog");
+  searchDialog.className = "admin-search-dialog";
+  searchDialog.id = "adminSearchDialog";
+  searchDialog.setAttribute("aria-labelledby", "adminSearchTitle");
+  const searchHeading = document.createElement("h2");
+  searchHeading.id = "adminSearchTitle";
+  searchHeading.textContent = "Ugrás egy munkaterületre";
+  const searchDescription = document.createElement("p");
+  searchDescription.className = "admin-search-description";
+  searchDescription.textContent = "Csak az ezen a fiókon elérhető Admin-oldalakat keresi.";
+  const searchInput = document.createElement("input");
+  searchInput.id = "adminSearchInput";
+  searchInput.type = "search";
+  searchInput.autocomplete = "off";
+  searchInput.placeholder = "Például: média, adásrend vagy Twitch";
+  searchInput.setAttribute("role", "combobox");
+  searchInput.setAttribute("aria-label", "Admin-oldalak keresése");
+  searchInput.setAttribute("aria-autocomplete", "list");
+  searchInput.setAttribute("aria-controls", "adminSearchResults");
+  searchInput.setAttribute("aria-expanded", "true");
+  const searchResults = document.createElement("div");
+  searchResults.className = "admin-search-results";
+  searchResults.id = "adminSearchResults";
+  searchResults.setAttribute("role", "listbox");
+  searchResults.setAttribute("aria-label", "Elérhető Admin-oldalak");
+  const searchStatus = document.createElement("p");
+  searchStatus.className = "admin-search-status";
+  searchStatus.setAttribute("role", "status");
+  searchStatus.setAttribute("aria-live", "polite");
+  const searchFooter = document.createElement("p");
+  searchFooter.className = "admin-search-footer";
+  searchFooter.textContent = "↑ ↓ választás · Enter megnyitás · Esc bezárás";
+  searchDialog.append(searchHeading, searchDescription, searchInput, searchResults, searchStatus, searchFooter);
+  document.body.append(searchDialog);
+  let matchingSearchItems = [];
+  let activeSearchIndex = -1;
+  const syncActiveSearchResult = () => {
+    const options = [...searchResults.querySelectorAll('[role="option"]')];
+    options.forEach((option, index) => option.setAttribute("aria-selected", String(index === activeSearchIndex)));
+    if (activeSearchIndex >= 0 && options[activeSearchIndex]) {
+      searchInput.setAttribute("aria-activedescendant", options[activeSearchIndex].id);
+      options[activeSearchIndex].scrollIntoView({ block: "nearest" });
+    } else {
+      searchInput.removeAttribute("aria-activedescendant");
+    }
+  };
+  const renderSearchResults = () => {
+    const tokens = normalizeSearch(searchInput.value).split(/\s+/u).filter(Boolean);
+    matchingSearchItems = tokens.length
+      ? searchIndex.filter((item) => tokens.every((token) => item.terms.includes(token)))
+      : [];
+    activeSearchIndex = matchingSearchItems.length ? 0 : -1;
+    searchResults.replaceChildren();
+    if (!tokens.length) {
+      searchStatus.textContent = "Írj be egy feladatot vagy munkaterületet a kereséshez.";
+      searchInput.removeAttribute("aria-activedescendant");
+      return;
+    }
+    if (!matchingSearchItems.length) {
+      searchStatus.textContent = "Nincs ilyen nevű, ezen az oldalon elérhető munkaterület.";
+      searchInput.removeAttribute("aria-activedescendant");
+      return;
+    }
+    searchStatus.textContent = `${matchingSearchItems.length} találat`;
+    matchingSearchItems.forEach((item, index) => {
+      const option = document.createElement("a");
+      option.className = "admin-search-result";
+      option.id = `adminSearchResult${index}`;
+      option.href = item.href;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(index === activeSearchIndex));
+      const name = document.createElement("span");
+      name.className = "admin-search-result-title";
+      name.textContent = item.title;
+      const context = document.createElement("small");
+      context.textContent = item.group;
+      option.append(name, context);
+      option.addEventListener("mouseenter", () => {
+        activeSearchIndex = index;
+        syncActiveSearchResult();
+      });
+      option.addEventListener("click", () => searchDialog.close());
+      searchResults.append(option);
+    });
+    syncActiveSearchResult();
+  };
+  const openSearch = () => {
+    if (searchDialog.open) {
+      searchInput.focus();
+      return;
+    }
+    renderSearchResults();
+    searchDialog.showModal();
+    searchButton.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => searchInput.focus());
+  };
+  searchButton.addEventListener("click", openSearch);
+  searchInput.addEventListener("input", renderSearchResults);
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && searchDialog.open) {
+      event.preventDefault();
+      searchDialog.close();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!matchingSearchItems.length) return;
+      event.preventDefault();
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      activeSearchIndex = (activeSearchIndex + delta + matchingSearchItems.length) % matchingSearchItems.length;
+      syncActiveSearchResult();
+    } else if (event.key === "Enter" && activeSearchIndex >= 0) {
+      event.preventDefault();
+      searchResults.querySelectorAll('[role="option"]')[activeSearchIndex]?.click();
+    }
+  });
+  searchDialog.addEventListener("close", () => {
+    searchButton.setAttribute("aria-expanded", "false");
+    searchInput.value = "";
+    renderSearchResults();
+    if (document.visibilityState === "visible" && searchButton.isConnected) searchButton.focus();
+  });
 
   const mobileViewport = window.matchMedia("(max-width: 900px)");
   const setOpen = (open) => {
@@ -216,6 +382,11 @@
     if (event.target.closest("a")) setOpen(false);
   });
   document.addEventListener("keydown", (event) => {
+    if (!event.repeat && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLocaleLowerCase("en-US") === "k") {
+      event.preventDefault();
+      openSearch();
+      return;
+    }
     const open = menuButton.getAttribute("aria-expanded") === "true";
     const mobile = mobileViewport.matches;
     if (event.key === "Escape" && open) {

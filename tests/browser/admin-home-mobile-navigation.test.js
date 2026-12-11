@@ -77,6 +77,13 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.equal(await search.getAttribute('aria-expanded'), 'false');
   assert.equal(await search.getAttribute('aria-label'), 'Funkciókeresés megnyitása');
   assert.equal(await search.evaluate(el => el === document.activeElement), true);
+  await page.keyboard.press('Control+k');
+  assert.equal(await search.getAttribute('aria-expanded'), 'true', 'the global shortcut opens the home search on mobile');
+  assert.equal(await page.locator('#menuSearch').evaluate(el => el === document.activeElement), true);
+  await page.locator('#menuSearch').fill('integracio');
+  assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').isVisible(), true, 'Hungarian accents do not block Admin route search');
+  await page.keyboard.press('Escape');
+  assert.equal(await search.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.setViewportSize({width: 768, height: 844});
   assert.equal(await menu.isVisible(), true);

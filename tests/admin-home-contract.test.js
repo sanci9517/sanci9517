@@ -82,6 +82,10 @@ test("canonical Visual Editor v2 route remains available separately", () => {
 });
 
 test("dashboard reads real canonical APIs instead of hard-coded creator metrics", () => {
+  assert.match(dashboard, /normalizeMenuSearch = \(value\) => String\(value \|\| ""\)[\s\S]*?normalize\("NFD"\)[\s\S]*?toLocaleLowerCase\("hu-HU"\)/);
+  assert.match(dashboard, /event\.ctrlKey \|\| event\.metaKey[\s\S]*?event\.key\.toLocaleLowerCase\("en-US"\) === "k"/);
+  assert.match(dashboard, /normalizeMenuSearch\(item\.dataset\.navLabel\)/);
+  assert.match(dashboard, /normalizeMenuSearch\(item\.dataset\.capabilitySearch \+ " " \+ item\.textContent\)/);
   for (const endpoint of [
     "/api/auth/session",
     "/api/admin/settings",
