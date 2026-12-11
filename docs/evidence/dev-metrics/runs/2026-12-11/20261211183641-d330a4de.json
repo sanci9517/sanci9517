@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211183641-d330a4de",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T18:36:41.505Z",
+  "finished_at": "2026-12-11T18:41:33.053Z",
+  "wall_seconds": 292,
+  "paused_seconds": 0,
+  "measured_seconds": 292,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin natív párbeszédablakainak mobil vizuális viewport javítása, 320/390 px megőrzéssel; contract, typecheck és tervellenőrzések PASS, aktuális környezetben a Chromium indítás SIGTRAP miatt blokkolt.",
+  "evidence": [
+    "docs/evidence/admin-dialog-keyboard-viewport-2026-12-11.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "finished_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211182721-6b2b1bd6",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T18:27:21.237Z",
+  "finished_at": "2026-12-11T18:31:43.657Z",
+  "wall_seconds": 262,
+  "paused_seconds": 0,
+  "measured_seconds": 262,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin modal centering preserves custom dialog size; focused 320/390 browser and plan/type checks pass. One existing media CI test clicks behind an open modal.",
+  "evidence": [
+    "docs/evidence/admin-dialog-keyboard-viewport-2026-12-11.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "finished_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

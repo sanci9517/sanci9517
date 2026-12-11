@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v14/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v14/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v15/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v15/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);

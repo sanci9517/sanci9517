@@ -235,9 +235,10 @@ body.admin-shell-ready .admin-sidebar [data-v3-icon=ops] {--v3-nav-icon:url('/as
 /* Keep every Admin dialog inside the currently visible viewport, including the
    area left above a mobile on-screen keyboard. The Editor does not load this sheet. */
 html body dialog[open] {
-  inset-block-start: calc(var(--admin-visual-viewport-top, 0px) + 12px);
-  inset-block-end: calc(var(--admin-visual-viewport-bottom, 0px) + 12px);
-  margin-block: auto;
+  inset-block-start: calc(var(--admin-visual-viewport-top, 0px) + var(--admin-visual-viewport-height, 100dvh) / 2);
+  inset-block-end: auto;
+  margin-block: 0;
+  translate: 0 -50%;
   max-block-size: calc(var(--admin-visual-viewport-height, 100dvh) - 24px);
   max-height: calc(var(--admin-visual-viewport-height, 100dvh) - 24px);
   overflow: auto;
