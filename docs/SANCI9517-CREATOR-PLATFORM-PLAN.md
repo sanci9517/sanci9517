@@ -6353,3 +6353,14 @@ A jóváhagyott bemutatóvideó 390 px-es Parancsok képernyőjén a Parancsok a
 **Nyitott marad:** ez csak a Chatbot Parancsok képernyő egy szelete; nem igazolja a teljes videó-paritást, a többi Admin domain átalakítását, a valamennyi útvonalra kiterjedő mobil/asztali kézi elfogadást, a light/dark teljes auditját vagy a két-tenant tesztet. A 49.UX teljes Admin-redesign továbbra OPEN / PARTIAL / NOT CERTIFIED. A v3 videóhoz mért munka folytatandó modulonként; Visual Editor és publikus webhely továbbra változatlan.
 
 **Release:** runtime commit és exact-SHA deploy/health/asset hash bizonyítása még rögzítendő.
+
+
+### 2026-12-11 — Chatbot task navigation and OAuth return follow-up (49.UX.5, PARTIAL / OPEN)
+
+A hosted exact-SHA run for the preceding Parancsok workspace commit exposed stale browser tests that expected all chatbot panels to be visible simultaneously and expected inline links into the Integrations route. The runtime now keeps the shared Admin menu as the only cross-page navigator from Chatbot; the task-local setup copy identifies Integrations by name without rendering a second route link. Twitch operator OAuth return query state selects the Chatbot Overview so its completion/failure message is not hidden behind the default Parancsok workspace. Browser regressions explicitly select Overview or Diagnostics when checking those panels and assert cross-page CTA absence.
+
+**Ellenőrzés:** a célzott Chromium OAuth/registration/managed-runtime/onboarding/command-library csoport 17/17 PASS; JS syntax checks, canonical plan integrity, 396-entry feature-traceability check, `git diff --check` és Wrangler 4.130.0 dry-run (544 asset, 3116.13 KiB / gzip 666.35 KiB) PASS. A production D1 előellenőrzés két SELECT-et futtatott, `rows_written=0`, `changes=0`, `changed_db=false` mindkét kérésre. A módosított runtime delta a working tree-ben van; a push, új exact-SHA CI, deployment, health és új asset-hash igazolása még PENDING.
+
+**Állapot:** ez a Parancsok-szelet navigációs hibajavítása. A teljes videó, az Időzítők nézet, a fennmaradó Chatbot/Admin képernyők, a mobil/light-dark kézi elfogadás és két-tenant tesztek továbbra OPEN / NOT CERTIFIED. A Visual Editor és a publikus webhely változatlan.
+
+Részletes bizonyíték: [Admin v3 chatbot navigációs utánkövetés — 2026-12-11](evidence/admin-v3-chatbot-navigation-followup-2026-12-11.md).

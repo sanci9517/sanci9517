@@ -25,14 +25,15 @@ async function launch(t,initial=fixture()){
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#bot-overview-tab").click();
  await page.waitForFunction(()=>!document.getElementById("save").disabled);
  return {page,calls,errors};
 }
-test("setup checklist links to integration and diagnostics and managed verification is explicit and nonactivating",async t=>{
+test("setup checklist uses local task navigation and managed verification is explicit and nonactivating",async t=>{
  const {page,calls,errors}=await launch(t);let confirm=false;page.on("dialog",d=>confirm?d.accept():d.dismiss());
  assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);
  assert.match(await page.locator("#bot-managed-readiness").innerText(),/Nem kell külön Twitch-fiókot regisztrálnod/);
- assert.equal(await page.locator(".beginner-step a").getAttribute("href"),"/admin/integrations?provider=twitch");
+ assert.equal(await page.locator(".beginner-step a").count(),0,"cross-module navigation stays in the shared admin menu");
  assert.match(await page.locator("#bot-setup-checks").textContent(),/Teendő · Botfiók/);
  assert.equal(await page.locator("#bot-managed-verify").count(),1);
  await page.locator("#bot-managed-verify").click();assert.equal(calls.length,1);
@@ -67,8 +68,7 @@ test("starter kits preview actual prefix, preserve aliases, support selection, r
 test("managed channel consent remains discoverable while the runtime is disabled",async t=>{
  const data=fixture();data.managedBot={mode:"managed",code:"disabled",active:false,verification:"not_checked"};
  const {page,calls}=await launch(t,data);
- const link=page.locator("#bot-managed-readiness").getByRole("link",{name:"Chatbot csatornaengedély megadása"});
- assert.equal(await link.getAttribute("href"),"/admin/integrations?provider=twitch&permission=managed-bot#twitch-permission-title");
+ assert.equal(await page.locator("#bot-managed-readiness").getByRole("link",{name:"Chatbot csatornaengedély megadása"}).count(),0,"cross-module navigation stays in the shared admin menu");
  assert.deepEqual(calls.map(x=>x.action),["status"]);
 });
 

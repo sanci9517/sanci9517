@@ -19,7 +19,9 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
     if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-operator|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
     return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
   });
-  const navigate=async()=>{const r=page.waitForResponse(r=>r.url().endsWith("/api/admin/managed-bot-operator/connect"));await page.goto("https://creator.test/admin/chatbot");await r;};
+  // The v3 chatbot shows one task workspace at a time. Shared bot authorization
+  // belongs to Overview; select it before checking provider-authorized content.
+  const navigate=async(query="")=>{const r=page.waitForResponse(r=>r.url().endsWith("/api/admin/managed-bot-operator/connect"));await page.goto("https://creator.test/admin/chatbot"+query);await r;await page.locator("#bot-overview-tab").click();};
   await navigate();assert.equal(await page.locator("#managed-operator-panel").isVisible(),false);
   allowed=true;state="setup_staged";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
   assert.equal(await page.locator("#managed-operator-setup").isVisible(),true);
@@ -27,9 +29,10 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
   assert.equal(await page.locator("#managed-operator-bot-id").textContent(),"1234567");
   assert.equal(await page.locator("#managed-operator-redirect").inputValue(),"https://creator.test/api/integrations/twitch/managed-bot/operator/callback");
   assert.equal(await page.locator("#managed-operator-connect").isVisible(),false);assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
-  assert.equal(await page.getByRole("link",{name:"Csatornajogosultságok kezelése"}).getAttribute("href"),"/admin/integrations?provider=twitch");
+  assert.equal(await page.getByRole("link",{name:"Csatornajogosultságok kezelése"}).count(),0,"cross-module navigation stays in the shared admin menu");
   await page.getByRole("button",{name:"Cím másolása"}).click();await page.waitForFunction(()=>window.__copiedRedirect===document.getElementById("managed-operator-redirect").value);assert.match(await page.locator("#managed-operator-copy-status").textContent(),/vágólapra/);
   assert.equal(posts.length,0);
+  state="missing";await navigate("?managed_operator=failed");await page.waitForFunction(()=>document.getElementById("managed-operator-status").textContent.includes("legutóbbi hitelesítés sikertelen"));assert.equal(await page.locator("#bot-overview-tab").getAttribute("aria-selected"),"true");assert.equal(new URL(page.url()).searchParams.has("managed_operator"),false);
   state="malformed_staged";await page.getByRole("button",{name:"Jogosultság állapotának frissítése"}).click();await page.locator("#managed-operator-panel").waitFor({state:"hidden"});assert.equal(await page.locator("#managed-operator-redirect").inputValue(),"");
   state="missing";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
   assert.equal(await page.locator("#managed-operator-setup").isVisible(),false);
@@ -74,7 +77,7 @@ test("moderation profile switch is operator-only, exact scope and confirmation g
   if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-operator|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- await page.goto("https://creator.test/admin/chatbot");const panel=page.locator("#managed-operator-grant-profile"),confirm=panel.locator("#managed-operator-profile-confirm"),enable=panel.locator("#managed-operator-enable-moderation"),disable=panel.locator("#managed-operator-disable-moderation"),profileStatus=panel.locator("#managed-operator-profile-status"),refresh=page.getByRole("button",{name:"Jogosultság állapotának frissítése"});
+ await page.goto("https://creator.test/admin/chatbot");await page.locator("#bot-overview-tab").click();const panel=page.locator("#managed-operator-grant-profile"),confirm=panel.locator("#managed-operator-profile-confirm"),enable=panel.locator("#managed-operator-enable-moderation"),disable=panel.locator("#managed-operator-disable-moderation"),profileStatus=panel.locator("#managed-operator-profile-status"),refresh=page.getByRole("button",{name:"Jogosultság állapotának frissítése"});
  await panel.waitFor({state:"visible"});assert.deepEqual(posts,[]);assert.ok(await enable.isDisabled());assert.equal(await disable.isVisible(),false);assert.match(await panel.textContent(),/nem kapcsol be éles moderációt/);assert.match(await panel.textContent(),/nem garantálja.*visszavonását/);
  await confirm.check();assert.ok(await enable.isEnabled());await enable.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("kimenetele nem igazolt"));assert.deepEqual(posts,[{confirm:true,mode:"enable_moderation"}]);assert.ok(await enable.isDisabled());
  profile="moderation";await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-operator-profile-status").textContent.includes("Chat és moderáció"));assert.match(await profileStatus.textContent(),/hét-scope-os/);assert.equal(await enable.isVisible(),false);assert.ok(await disable.isDisabled());

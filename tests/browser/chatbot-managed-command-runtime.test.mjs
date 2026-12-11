@@ -26,7 +26,7 @@ test("managed command mode has its own confirmed activation, revision fencing an
   if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-(?:registration|operator)|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- async function navigate(){const loaded=page.waitForResponse(r=>r.url().endsWith(endpoint));await page.goto("https://creator.test/admin/chatbot");await loaded;await page.waitForFunction(()=>!document.getElementById("save").disabled);}
+ async function navigate(){const loaded=page.waitForResponse(r=>r.url().endsWith(endpoint));await page.goto("https://creator.test/admin/chatbot");await loaded;await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-overview-tab").click();}
  await navigate();const panel=page.locator("#managed-command-runtime-panel"),activate=page.locator("#managed-command-activate"),pause=page.locator("#managed-command-pause");
  assert.equal(await panel.isVisible(),false);assert.equal(requests.length,0);
  allowed=true;await navigate();await panel.waitFor({state:"visible"});await page.waitForFunction(()=>!document.querySelector("#managed-command-activate").disabled);
@@ -113,6 +113,7 @@ test("managed diagnostics in canonical health tab: manual redacted counts, windo
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#bot-overview-tab").click();
  await page.locator("#managed-command-runtime-panel").waitFor({state:"visible"});
  assert.equal(reads,0);
  await page.getByRole("link",{name:"Közös bot futási diagnosztikája"}).click();

@@ -39,7 +39,7 @@
   const confirmText=make("span");confirmRow.append(confirm,confirmText);
   const actions=make("div","","bot-actions"),action=make("button"),refresh=make("button","Rögzített állapot frissítése");
   action.type=refresh.type="button";action.id="managed-registration-action";refresh.id="managed-registration-refresh";
-  const permissions=make("a","Twitch-fiók és engedélyek","action");permissions.href=document.body.dataset.tenantManagedChatbot==="true"?"#tenant-channel":"/admin/integrations?provider=twitch";
+  const permissions=make("p","A Twitch-fiók és csatornaengedélyek az Integrációk menüpontban kezelhetők.","note");
   actions.append(action,refresh,permissions);
   panel.append(heading,make("p","A platform közös botját ezen a csatornán használhatod, külön saját botfiók nélkül. A kapcsolat regisztrációja nem kapcsolja be az üzenetküldést vagy az automatizációt.","note"),phase,status,confirmRow,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;parent.append(panel);
@@ -62,7 +62,7 @@
   roleConfirmRow.append(roleConfirm,make("span"," Engedélyezem, hogy a központi bot normál Twitch-moderátor legyen a saját csatornámon. A szerepkört a Twitch-en később visszavonhatom."));
   const roleActions=make("div","","bot-actions"),roleGrant=make("button","Moderátori jogosultság megadása"),roleCheck=make("button","Moderátori állapot ellenőrzése");
   roleGrant.type=roleCheck.type="button";roleGrant.id="managed-moderator-grant";roleCheck.id="managed-moderator-check";
-  const rolePermissions=make("a","Szükséges Twitch-engedély megadása","action");rolePermissions.href=document.body.dataset.tenantManagedChatbot==="true"?"#tenant-channel":"/admin/integrations?provider=twitch&permission=roles&setup=managed-bot-moderator#twitch-permission-title";
+  const rolePermissions=make("p","A szükséges Twitch-jogosultságot az Integrációk menüpontban állíthatod be.","note");
   roleActions.append(roleGrant,roleCheck,rolePermissions);
   const roleHint=make("p","","note");roleHint.id="managed-moderator-next-step";
   rolePanel.append(roleHeading,make("p","A Twitch moderátorai mentesülnek a követő- és feliratkozói chatkorlátozás alól. Egyéni botfiók vagy kézi /mod parancs nem szükséges. Ha nem szeretnél moderátori jogot adni, a csatornaengedélyes módot is választhatod. A szerepkör megadása nem kapcsolja be az üzenetküldést.","note"),roleStatus,roleConfirmRow,roleHint,roleActions);

@@ -22,11 +22,11 @@ test("managed channel registration hides when disabled and never activates the c
   if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-(?:registration|operator)|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- async function navigate(){const loaded=page.waitForResponse(r=>r.url().endsWith(path));await page.goto("https://creator.test/admin/chatbot");await loaded;}
+ async function navigate(){const loaded=page.waitForResponse(r=>r.url().endsWith(path));await page.goto("https://creator.test/admin/chatbot");await loaded;await page.locator("#bot-overview-tab").click();}
  await navigate();assert.equal(await page.locator("#managed-registration-panel").isVisible(),false);assert.equal(posts.length,0);
  allowed=true;await navigate();const panel=page.locator("#managed-registration-panel"),action=page.locator("#managed-registration-action"),confirm=page.locator("#managed-registration-confirm");
  await panel.waitFor({state:"visible"});assert.equal(posts.length,0);assert.equal(await action.isDisabled(),true);
- assert.equal(await panel.locator("a").getAttribute("href"),"/admin/integrations?provider=twitch");
+ assert.equal(await panel.locator("a").count(),0,"cross-module navigation stays in the shared admin menu");
  await confirm.check();await action.click();await page.waitForFunction(()=>document.getElementById("managed-registration-phase").textContent==="Twitch-hitelesítésre vár");
  assert.deepEqual(posts,[{confirm:true,action:"register"}]);assert.equal(await action.isDisabled(),true);
  await confirm.check();await action.click();await page.waitForFunction(()=>document.getElementById("managed-registration-phase").textContent==="Ellenőrzött kapcsolat");
@@ -70,9 +70,10 @@ test("moderator onboarding requires explicit consent, obtains and verifies role 
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#bot-overview-tab").click();
  const rolePanel=page.locator("#managed-moderator-panel"),roleConfirm=page.locator("#managed-moderator-confirm"),grant=page.locator("#managed-moderator-grant"),check=page.locator("#managed-moderator-check"),action=page.locator("#managed-registration-action"),confirm=page.locator("#managed-registration-confirm"),roleStatus=page.locator("#managed-moderator-status");
  await rolePanel.waitFor({state:"visible"});assert.deepEqual(posts,[]);assert.ok(await grant.isDisabled());assert.equal(await grant.isVisible(),false);assert.ok(await action.isDisabled());
- assert.match(await rolePanel.locator("a").getAttribute("href"),/setup=managed-bot-moderator/);
+ assert.equal(await rolePanel.locator("a").count(),0,"cross-module navigation stays in the shared admin menu");
  await confirm.check();await roleConfirm.check();assert.ok(await action.isDisabled());assert.equal(await confirm.isChecked(),false);
  assert.equal(await action.textContent(),"Csatlakoztatás moderátorként");await confirm.check();await action.click();
  await page.waitForFunction(()=>document.getElementById("managed-moderator-status").textContent.includes("nem igazolt"));
@@ -119,6 +120,7 @@ test("existing recorded connection exposes independent role check/grant, not a s
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#bot-overview-tab").click();
  const rolePanel=page.locator("#managed-moderator-panel"),check=page.locator("#managed-moderator-check"),grant=page.locator("#managed-moderator-grant"),consent=page.locator("#managed-moderator-confirm"),status=page.locator("#managed-moderator-status");
  await rolePanel.waitFor({state:"visible"});await page.locator("#managed-command-runtime-panel").waitFor({state:"visible"});
  assert.equal(posts.length,0);assert.equal(await page.locator("#managed-registration-action").textContent(),"Twitch-állapot ellenőrzése");
@@ -167,6 +169,7 @@ test("stale verified registration can be recovered only with explicit consent an
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#bot-overview-tab").click();
  const panel=page.locator("#managed-registration-panel"),action=page.locator("#managed-registration-action"),confirm=page.locator("#managed-registration-confirm"),refresh=page.locator("#managed-registration-refresh"),status=page.locator("#managed-registration-status"),activate=page.locator("#managed-command-activate");
  await panel.waitFor({state:"visible"});assert.ok(await action.isHidden());assert.match(await status.textContent(),/Üzemeltetői ellenőrzés/);assert.deepEqual(requests,[]);
  // Only the exact fresh recovery_required status is allowed to expose recovery.
