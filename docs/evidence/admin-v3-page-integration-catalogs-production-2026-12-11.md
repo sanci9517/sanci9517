@@ -1,0 +1,9 @@
+# Admin v3 – Oldalak és Integrációk (2026-12-11)
+
+- Oldalak: külön, hitelesített, csak olvasó munkaterület; név- és útvonalkeresés, élő/piszkozat/módosított/archív állapot, elkülönített mentett és éles megtekintés. Meglévő `/api/admin/pages?meta=1`; az Editor forrás, szerkesztési és publikációs működés változatlan. Másodlagos tenantok éles jogosultsági kapuja változatlan, így ez a kiadás nem második tenant-elfogadás.
+- Integrációk: fiók, utolsó ellenőrzés és mentett állapot a tényleges API-adatokból; a sorművelet a meglévő kezelőpanelre fókuszál, nem indít provider műveletet. Nem jelenik meg minta Kick/Discord-fiók.
+- SELECT-only D1 preflight: egy webhely, egy aktív tagság, 34 oldalsor, nulla írás. A dry-run, TypeScript-ellenőrzés és migrációs kapu átment; nincs új migráció.
+- 12 célzott böngészős próba és 10 kapcsolati/Twitch-engedélyezési regresszió átment. 41 szerződés/jogosultsági teszt, 17 tervteszt és 396 forráshivatkozás ellenőrzése átment. A profilokból betöltött adatok itt tesztadatok; nincs tulajdonosi fiókos éles interakció vagy fizikai telefonos elfogadás.
+- Két korábbi hosted próba a régi Twitch-feliratot kereste, illetve az áthelyezett teljes funkciólistát megnyitás nélkül kereste; a próbák az új felületen is végigpróbálják az eredeti műveleteket, és helyben átmentek. A teljes vizuális és két valódi fiókos elfogadás nyitott.
+
+Éles ellenőrzés: b3791d4ce8697e07c2056792f2757a39085e446f; build `975b0817-0a94-4125-a69a-facb4cd047f9` sikeres (`deploy:safe`); deployment `614a4d6b-ad3b-4a63-968c-6b6fce1ffd9a`, Worker `1180c0e7-59db-4f06-8046-056635b04758` 100%. Élő eszközfájlok egyeztek: `admin-v3-catalogs.css`, `admin-pages-catalog.js`, `admin-integrations.js`, `admin-shell.js`. `/api/health` 200; anonim `/admin/pages` és `/admin/integrations` 302; a közvetlen `/admin-pages.html` 410.
