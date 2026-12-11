@@ -1,0 +1,33 @@
+/* V3 workspaces: name the task, put its primary action and filters at the top. */
+.v3-workspace-heading{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:0 0 16px}
+.v3-workspace-heading h1{font-size:clamp(1.9rem,4vw,2.55rem);line-height:1.04;letter-spacing:-.04em;margin:4px 0 6px}
+.v3-workspace-heading :is(.lead,.intro){margin:0;color:var(--admin-muted,var(--muted));line-height:1.45}
+.v3-kicker{color:var(--admin-accent,var(--accent));font-weight:770;font-size:.73rem;letter-spacing:.13em;margin:0}
+body main .v3-workspace-primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;border-radius:8px;
+  background:var(--admin-accent-fill,#a51e2b);color:white;text-decoration:none;font-size:.88rem;font-weight:720}
+body main .v3-workspace-primary:hover{background:var(--admin-accent-fill-hover,#881a25)}
+.v3-media-controls{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:end;gap:10px;padding:11px 12px;
+  margin:12px 0;border:1px solid var(--admin-border,var(--line));border-radius:11px;background:var(--admin-surface,var(--surface))}
+.v3-media-controls :is(.library-tools,.media-state-row){margin:0}
+.v3-media-controls .media-organization-filters{grid-column:1/-1;margin:0}
+.v3-media-controls :is(select,input){max-width:100%;min-width:0}
+.v3-media-secondary,.v3-schedule-history{border:1px solid var(--admin-border,var(--line));border-radius:10px;padding:0 11px;margin:10px 0;background:var(--admin-surface,var(--surface))}
+.v3-media-secondary>summary,.v3-schedule-history>summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:680}
+.v3-media-secondary .quota-panel{margin-bottom:11px}
+body main .v3-schedule-layout { grid-template-columns:minmax(0,1fr);gap:14px; }
+body main .v3-schedule-layout .calendar{grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+body main .v3-schedule-layout .day{min-height:100px;padding:8px;background:var(--admin-surface,var(--surface));border-color:var(--admin-border,var(--line))}
+body main .v3-schedule-layout .day.today{border-color:var(--admin-accent,var(--accent))}
+body main .v3-schedule-layout .event{background:var(--admin-accent-soft,#30242e);color:var(--admin-text,var(--text));border-color:var(--admin-border,var(--line));padding:7px}
+body main .v3-schedule-layout :is(.event small,.help,.empty,.field,.field small){color:var(--admin-muted,var(--muted))}
+body main .v3-schedule-layout #edit-title{scroll-margin-top:85px}
+@media(max-width:1050px){body main .v3-schedule-layout .calendar{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:680px){
+  .v3-workspace-heading{flex-direction:column;align-items:flex-start}
+  .v3-media-controls{grid-template-columns:minmax(0,1fr)}
+  .v3-media-controls .media-organization-filters{grid-template-columns:minmax(0,1fr)}
+  body main .v3-schedule-layout .calendar{grid-template-columns:minmax(0,1fr);gap:6px}
+  body main .v3-schedule-layout .day{min-height:0;display:grid;grid-template-columns:minmax(4.5rem,.48fr) minmax(0,1fr);gap:8px;align-items:start}
+  body main .v3-schedule-layout .day strong{margin:0}
+  body main .v3-schedule-layout .day .event{grid-column:2;margin:0}
+}

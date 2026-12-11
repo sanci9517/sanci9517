@@ -59,13 +59,15 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 .media-view-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:0 0 8px}
 .media-view-actions button{min-height:44px;max-width:100%;white-space:normal}
 </style>
-<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v11"></head>
+<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v11"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v1"></head>
 <body>
 <div class="shell">
 <header><a class="brand" href="/admin">SANCI9517 / CREATOR</a><a class="back" href="/admin">← Vezérlőpult</a></header>
 <main>
-<h1>Média és erőforrások</h1>
-<p class="lead">Közös, privát médiatár – a Creator Platform médiatárolójának első működő változata.</p>
+<div class="v3-workspace-heading">
+  <div><p class="v3-kicker">TARTALOM</p><h1>Médiatár</h1><p class="lead">Képek, hangok és videók ezen a webhelyen.</p></div>
+  <a class="v3-workspace-primary" href="#mediaUploadPanel">Fájl feltöltése</a>
+</div>
 <nav class="media-workspace-tabs" role="tablist" aria-label="Médiatár munkaterületei" hidden>
 <a class="media-workspace-tab" id="media-library-tab" href="#mediaLibraryPanel" role="tab" aria-controls="mediaLibraryPanel" aria-selected="true" tabindex="0"><strong>Médiatár</strong><small>Fájlok, gyűjtemények és kvóta</small></a>
 <a class="media-workspace-tab" id="media-upload-tab" href="#mediaUploadPanel" role="tab" aria-controls="mediaUploadPanel" aria-selected="false" tabindex="-1"><strong>Feltöltés</strong><small>Új média biztonságos hozzáadása</small></a>
@@ -89,20 +91,16 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <section class="panel" id="mediaLibraryPanel" aria-labelledby="media-library-tab" data-media-workspace-panel="library" role="tabpanel" tabindex="0">
 <h2 id="libraryTitle">Médiatár</h2>
 <p class="muted">Keresés fájlnév vagy leírás alapján. A Használati helyek mutatja a piszkozatok, publikált oldalak, archivált oldalak és korábbi verziók hivatkozásait. A piszkozatként kiválasztott fájl csak külön publikálás után válik nyilvánossá.</p>
-<div id="mediaQuota" class="quota-panel" role="status" aria-live="polite" aria-label="Webhely médiatárhelye">
-<strong>Tárhelyhasználat</strong>
-<p id="mediaQuotaSummary">Tárhelyadatok betöltése…</p>
-<progress id="mediaQuotaProgress" max="100" value="0" aria-label="Felhasznált médiatárhely százalékban" hidden></progress>
-<p id="mediaQuotaDetails" class="muted"></p>
-</div>
+<div class="v3-media-controls" aria-label="Médiafájlok keresése és szűrése"><div class="library-tools"><input id="mediaSearch" type="search" placeholder="Keresés a médiafájlok között…" aria-label="Keresés a médiafájlok között"><button id="mediaSearchClear" type="button">Keresés törlése</button></div>
 <div class="media-state-row"><label for="mediaState">Nézet</label><select id="mediaState" aria-label="Médiatár nézet"><option value="active">Aktív médiafájlok</option><option value="archived">Archivált médiafájlok</option></select></div>
-<section id="mediaOrganization" class="media-organization" aria-labelledby="mediaOrganizationTitle">
-<h3 id="mediaOrganizationTitle">Mappák, címkék és gyűjtemények</h3>
 <div class="media-organization-filters">
 <label>Mappa szűrő<select id="mediaFolderFilter" aria-label="Mappa szűrő"><option value="">Minden mappa</option></select></label>
 <label>Címke szűrő<select id="mediaTagFilter" aria-label="Címke szűrő"><option value="">Minden címke</option></select></label>
 <label>Gyűjtemény szűrő<select id="mediaCollectionFilter" aria-label="Gyűjtemény szűrő"><option value="">Minden gyűjtemény</option></select></label>
 </div>
+</div>
+<details id="mediaOrganization" class="media-organization v3-media-secondary" aria-labelledby="mediaOrganizationTitle">
+<summary id="mediaOrganizationTitle">Mappák, címkék és gyűjtemények kezelése</summary>
 <form id="mediaOrganizationForm" class="media-organization-form">
 <label>Elem típusa<select name="kind"><option value="folder">Mappa</option><option value="tag">Címke</option><option value="collection">Gyűjtemény</option></select></label>
 <label>Új név<input name="name" maxlength="80" required autocomplete="off" placeholder="Legfeljebb 80 karakter"></label>
@@ -110,8 +108,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 </form>
 <ul id="mediaOrganizationItems" class="media-organization-list" aria-label="Mappák, címkék és gyűjtemények kezelése"></ul>
 <small id="mediaOrganizationStatus" class="media-organization-status" role="status" aria-live="polite">Rendezési adatok betöltése…</small>
-</section>
-<div class="library-tools"><input id="mediaSearch" type="search" placeholder="Keresés a médiafájlok között…" aria-label="Keresés a médiafájlok között"><button id="mediaSearchClear" type="button">Törlés</button></div>
+</details>
 <section id="mediaSavedViews" class="media-saved-views" aria-labelledby="mediaSavedViewsTitle" hidden>
   <h3 id="mediaSavedViewsTitle">Saját mentett nézetek</h3>
   <div class="media-view-actions">
@@ -129,6 +126,14 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 
 <div id="gallery" class="tiles" aria-live="polite"><p class="empty">Médiafájlok betöltése…</p></div>
 <div class="media-paging"><button id="mediaLoadMore" type="button" hidden>További médiafájl betöltése</button><p id="mediaListStatus" role="status" aria-live="polite">Médiafájlok betöltése…</p></div>
+<details class="v3-media-secondary"><summary>Tárhelyhasználat</summary>
+<div id="mediaQuota" class="quota-panel" role="status" aria-live="polite" aria-label="Webhely médiatárhelye">
+<strong>Tárhelyhasználat</strong>
+<p id="mediaQuotaSummary">Tárhelyadatok betöltése…</p>
+<progress id="mediaQuotaProgress" max="100" value="0" aria-label="Felhasznált médiatárhely százalékban" hidden></progress>
+<p id="mediaQuotaDetails" class="muted"></p>
+</div>
+</details>
 </section>
 </div>
 <section class="panel retention-panel" id="mediaRetentionPanel" aria-labelledby="media-retention-tab" aria-busy="true" data-media-workspace-panel="retention" role="tabpanel" tabindex="0">

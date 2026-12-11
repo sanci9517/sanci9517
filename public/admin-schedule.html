@@ -46,13 +46,16 @@ main{padding:35px 0 90px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;lett
 @media(max-width:1060px){.calendar{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:850px){.layout{grid-template-columns:1fr}.calendar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:430px){.form-two{grid-template-columns:1fr}.calendar{grid-template-columns:1fr}.day{min-height:auto}.topnav{width:100%}.topnav a{flex:1;justify-content:center}}
-</style><link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v11"></head>
+</style><link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v11"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v1"></head>
 <body><header class="top"><div class="wrap top-inner"><a class="brand" href="/admin">SANCI9517 / ADMIN</a>
 <nav class="topnav" aria-label="Admin navigáció"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><a href="/admin/media">Médiatár</a><a href="/p/schedule">Publikus menetrend</a></nav></div></header>
-<main class="wrap"><span class="badge">STREAM / MENETREND / 01</span><h1>AZ ADÁSREND A TE KEZEDBEN.</h1>
-<p class="intro">Hozzáadhatsz és módosíthatsz adásokat, időpontot, platformot, leírást és médiatári borítót. A heti naptár valódi adatokat mutat magyarországi idő szerint. Az oldal kinézetét továbbra is a Visual Editorban szerkesztheted.</p>
-<div class="layout"><section class="panel" aria-labelledby="calendar-title"><div class="toolbar"><div><h2 id="calendar-title">Heti adásnaptár</h2><span id="week-label" class="help">Betöltés…</span></div><div class="week-actions"><button class="action" type="button" id="prev-week" aria-label="Előző hét">‹</button><button class="action" type="button" id="current-week">Ez a hét</button><button class="action" type="button" id="next-week" aria-label="Következő hét">›</button></div></div><div class="calendar" id="calendar" aria-live="polite"></div>
-<h2 style="margin-top:36px">Összes rögzített adás</h2><div class="items" id="items" aria-live="polite"></div></section>
+<main class="wrap">
+<div class="v3-workspace-heading">
+ <div><p class="v3-kicker">ADÁS ÉS CSATORNÁK</p><h1>Adásrend</h1><p class="intro">A naptár Magyarország helyi idejét mutatja. Egy bejegyzés mentése nem indít adást.</p></div>
+ <a class="v3-workspace-primary" href="#edit-title">Új adás felvétele</a>
+</div>
+<div class="layout v3-schedule-layout"><section class="panel" aria-labelledby="calendar-title"><div class="toolbar"><div><h2 id="calendar-title">Heti adásnaptár</h2><span id="week-label" class="help">Betöltés…</span></div><div class="week-actions"><button class="action" type="button" id="prev-week" aria-label="Előző hét">‹</button><button class="action" type="button" id="current-week">Ez a hét</button><button class="action" type="button" id="next-week" aria-label="Következő hét">›</button></div></div><div class="calendar" id="calendar" aria-live="polite"></div>
+<details class="v3-schedule-history"><summary>Összes rögzített adás</summary><div class="items" id="items" aria-live="polite"></div></details></section>
 <section class="panel" aria-labelledby="edit-title"><h2 id="edit-title">Új adás felvétele</h2>
 <form id="event-form" class="form-stack">
 <label class="field">Cím <input name="title" required maxlength="160" placeholder="Például: Fortnite – közös játék"></label>

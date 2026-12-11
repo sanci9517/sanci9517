@@ -74,6 +74,13 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
  await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);
  await page.locator('.tile').waitFor();
+ await page.getByRole('link',{name:'Fájl feltöltése',exact:true}).click();
+ await page.locator('#mediaUploadPanel').waitFor();
+ assert.equal(await page.locator('#mediaLibraryPanel').isVisible(),false);
+ await page.getByRole('tab',{name:/Médiatár/}).click();
+ await page.locator('#mediaLibraryPanel').waitFor();
+ assert.equal(await page.locator('#mediaOrganization').evaluate(node=>node.open),false);
+ await page.locator('#mediaOrganization summary').click();
  await page.getByLabel('Elem típusa').selectOption('folder');
  await page.getByLabel('Új név').fill('Adás borítók');
  await page.getByRole('button',{name:'Létrehozás'}).click();
@@ -121,6 +128,7 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
  await page.getByLabel('Gyűjtemény szűrő').selectOption('');
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
+ if(!(await page.locator('#mediaOrganization').evaluate(node=>node.open))) await page.locator('#mediaOrganization summary').click();
  await page.getByRole('button',{name:'Mappa átnevezése: Adás borítók'}).click();
  await page.getByLabel('Mappa új neve: Adás borítók').fill('Stream borítók');
  await page.getByRole('button',{name:'Név mentése'}).click();
