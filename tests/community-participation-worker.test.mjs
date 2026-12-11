@@ -42,7 +42,7 @@ test('real Worker and D1: two rehearsal workflows, public isolation and guarded 
  const admin='/admin/community';
  assert.equal((await hit(admin,undefined,{authenticated:false})).status,302);
  assert.equal((await hit('/admin-community.html')).status,410);
- assert.match(await (await hit(admin)).text(),/Twitch|Próbakör/);
+ assert.match(await (await hit(admin)).text(),/Twitch|Próbakör|Próbamód/);
  assert.match(await (await hit('/admin')).text(),/href="\/admin\/community"/);
  const game='/api/admin/community-participation?kind=game&mode=test';
  const prize='/api/admin/community-participation?kind=giveaway&mode=test';

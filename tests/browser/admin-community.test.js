@@ -9,6 +9,7 @@ async function fixture(t){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
+ page.setDefaultTimeout(6000);
  const errors=[],calls=[];
  page.on('pageerror',err=>errors.push(err.message));
  let handler=()=>({ok:true,data:null});
@@ -21,7 +22,7 @@ async function fixture(t){
   }
   if(url.pathname==='/program')return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><section data-community-state="game"><p class="participate-state">Zárt</p><p>Most nem.</p></section><script type="module" src="/assets/sanci-v3/community-participation.js?v=2"></script>`});
   const filename=url.pathname==='/admin/community'?'admin-community.html':url.pathname.slice(1);
-  if(!['admin-community.html','assets/admin-community.js','assets/admin-community.css','assets/sanci-v3/community-participation.js'].includes(filename))return route.fulfill({status:404,body:'Not found'});
+  if(!['admin-community.html','assets/admin-community.js','assets/admin-community.css','assets/admin-v3-provider-workspaces.css','assets/admin-v3-editorial.css','assets/sanci-v3/community-participation.js'].includes(filename))return route.fulfill({status:404,body:'Not found'});
   return route.fulfill({status:200,contentType:filename.endsWith('.html')?'text/html':filename.endsWith('.js')?'text/javascript':'text/css',
    body:await readFile(new URL(filename,files),'utf8')});
  });
@@ -44,6 +45,8 @@ test('community admin mobile controls send explicit capacity/role, CAS next and 
   return {ok:true,data:{id}};
  });
  await page.goto(origin+'/admin/community');
+ await page.locator('#create-panel').waitFor({state:'visible'});
+ await page.getByText('Új program vázlata',{exact:true}).click();
  await page.locator('#create').waitFor({state:'visible'});
  await page.locator('input[name=title]').fill('Közös játék');
  await page.locator('input[name=capacity]').fill('1');
@@ -83,5 +86,31 @@ test('public program safely shows queue capacity and known offline status withou
  assert.match(await page.locator('[data-community-state]').textContent(),/Részvételi feltétel: VIP/);
  assert.equal(await page.locator('img').count(),0);
  assert.doesNotMatch(await page.locator('[data-community-state]').textContent(),/!kor/);
+ assert.deepEqual(errors,[]);
+});
+
+test('community v3 keeps draft input separate from live mode and never writes on view change',async t=>{
+ const {page,errors,calls,respond}=await fixture(t);
+ respond(()=>({ok:true,data:{round:null,entries:[],draws:[],canActivate:false,providerReady:false}}));
+ await page.goto(origin+'/admin/community');
+ await page.locator('#create-panel').waitFor();
+ assert.equal(await page.locator('#community-mode-note').getAttribute('data-mode'),'test');
+ await page.locator('#create-panel summary').click();
+ await page.locator('#create input[name=title]').fill('Kizárólag próba');
+ await page.locator('#mode').selectOption('live');
+ await page.locator('#create-panel').waitFor();
+ assert.equal(await page.locator('#community-mode-note').getAttribute('data-mode'),'live');
+ assert.equal(await page.locator('#create-panel').getAttribute('open'),null);
+ await page.locator('#create-panel summary').click();
+ assert.equal(await page.locator('#create input[name=title]').inputValue(),'');
+ await page.locator('#kind').selectOption('giveaway');
+ await page.locator('#create-panel').waitFor();
+ await page.locator('#create-panel summary').click();
+ assert.equal(await page.locator('#capacity-control').isVisible(),false);
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout fits '+width);
+ }
+ assert.equal(calls.filter(c=>c.method!=='GET').length,0);
  assert.deepEqual(errors,[]);
 });

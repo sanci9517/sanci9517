@@ -4,7 +4,10 @@ let documentState=null,tokens=defaultTokens(),dirty=false,undo=[],invalid=new Se
 const groupNames={colors:'Színek',typography:'Tipográfia',spacing:'Térközök',radii:'Lekerekítés',shadows:'Árnyékok'};
 const status=message=>{$('#status').textContent=message};
 function storageKey(){return 'creator-design-draft:'+documentState?.draft?.siteId}
-function preview(){applyTokenVariables($('#preview'),tokens);$('#save').disabled=!documentState||!dirty||invalid.size>0;$('#publish').disabled=!documentState||invalid.size>0;$('#undo').disabled=!undo.length}
+function preview(){
+  const revisions=$('#brand-revisions');
+  if(revisions)revisions.textContent=documentState?('Mentett változat: '+documentState.draft.revision+' · '+(documentState.published?'Éles változat: '+documentState.published.revision:'Még nem tették közzé')):'';
+  applyTokenVariables($('#preview'),tokens);$('#save').disabled=!documentState||!dirty||invalid.size>0;$('#publish').disabled=!documentState||invalid.size>0;$('#undo').disabled=!undo.length}
 function persistLocal(){try{localStorage.setItem(storageKey(),JSON.stringify({revision:documentState.revision,tokens}))}catch{}}
 function change(id,value,input){
   try{const [group,key]=id.split('.'),next=structuredClone(tokens);next[group][key]=value;const normalized=normalizeTokens(next);if(tokenValue(tokens,id)!==tokenValue(normalized,id)){undo.push(structuredClone(tokens));if(undo.length>50)undo.shift();tokens=normalized;dirty=true;persistLocal()}invalid.delete(id);input.removeAttribute('aria-invalid');status('Nem mentett stílusváltoztatások.');preview()}
@@ -44,7 +47,7 @@ async function write(publish=false,restoreRevision){
     documentState=body.data;tokens=normalizeTokens(documentState.draft.tokens);dirty=false;undo.push(before);try{localStorage.removeItem(storageKey())}catch{}controls();status(restoreRevision!==undefined?'Korábbi változat visszaállítva piszkozatként.':publish?'A közös webhelystílusok publikálva.':'Piszkozat mentve. Az élő oldalak változatlanok.');
   }catch(error){tokens=before;dirty=true;persistLocal();status(error.message)}finally{preview()}
 }
-$('#save').onclick=()=>write(false);$('#publish').onclick=()=>write(true);$('#restore').onclick=()=>write(false,$('#history').value);
+$('#save').onclick=()=>write(false);$('#publish').onclick=()=>{if(confirm('Közzéteszed a közös stílusokat? Minden hivatkozó élő oldal megjelenése frissül. Az oldalak piszkozatai nem kerülnek ki.'))return write(true);};$('#restore').onclick=()=>write(false,$('#history').value);
 $('#undo').onclick=()=>{if(!undo.length)return;tokens=undo.pop();dirty=true;persistLocal();controls();status('Helyi módosítás visszavonva. A szerver csak a Mentés után változik.')};
 $('#device').onchange=()=>$('#preview').classList.toggle('mobile',$('#device').value==='mobile');
 $('#reload').onclick=()=>{if(dirty&&!confirm('A helyi stílusváltozatot a szerver aktuális változatára cseréled?'))return;try{localStorage.removeItem(storageKey())}catch{}load().catch(error=>status(error.message))};

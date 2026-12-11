@@ -2,26 +2,28 @@
 <html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Közösség | SANCI admin</title>
 <link rel="stylesheet" href="/assets/admin-community.css?v=1">
-<script type="module" src="/assets/admin-community.js?v=2"></script><link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v12"></head>
-<body><a href="#main" class="skip">Ugrás a tartalomra</a><header><nav aria-label="Admin"><a href="/admin">SANCI admin</a><a href="/admin/integrations">Integrációk</a></nav></header>
+<script type="module" src="/assets/admin-community.js?v=3"></script><link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v12"><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"><link rel="stylesheet" href="/assets/admin-v3-editorial.css?v=1"></head>
+<body data-v3-workspace="community"><a href="#main" class="skip">Ugrás a tartalomra</a><header><nav aria-label="Admin"><a href="/admin">SANCI admin</a><a href="/admin/integrations">Integrációk</a></nav></header>
 <main id="main">
- <h1>Közösség</h1>
- <p>A közös kör és a sorsolás két külön lista. Próbakörben csak kitalált nézők vannak, és semmi nem látszik a publikus oldalon.</p>
- <div class="filters"><label>Program <select id="kind"><option value="game">Közös játék</option><option value="giveaway">Nyereményjáték</option></select></label>
- <label>Mód <select id="mode"><option value="test">Próba</option><option value="live">Éles</option></select></label></div>
+ <section class="intro v3-workspace-head"><div><p class="eyebrow">KÖZÖSSÉG · RÉSZVÉTEL</p><h1>Közösség</h1><p class="v3-workspace-help">A közös játék várólistája és a nyereményjáték külön kezelhető.</p></div></section>
+ <section class="v3-editorial-bar v3-community-bar" aria-label="Program és üzemmód">
+  <div class="filters"><label>Program <select id="kind"><option value="game">Közös játék</option><option value="giveaway">Nyereményjáték</option></select></label>
+  <label>Mód <select id="mode"><option value="test">Próba</option><option value="live">Éles</option></select></label></div>
+  <p id="community-mode-note" data-mode="test">Próbamód · Nem jelenik meg a nyilvános oldalon.</p>
+ </section>
  <p id="feedback" role="status" aria-live="polite">A kezelő betöltése…</p>
  <section class="panel" aria-labelledby="round-heading">
   <h2 id="round-heading">Aktuális program</h2><p id="round-info"></p><p id="rules"></p>
   <div id="actions" class="actions"></div>
+  <details class="v3-community-create" id="create-panel" hidden><summary>Új program vázlata</summary>
   <form method="post" id="create" hidden>
-   <h3>Új program vázlata</h3>
    <label>Név <input name="title" maxlength="100" required></label>
    <label>Szabályok és részvételi feltételek <textarea name="rules" maxlength="2000" rows="3"></textarea></label>
    <label id="capacity-control">Várakozási férőhelyek (túljelentkezésnél automatikus várólista) <input name="capacity" type="number" min="1" max="500" step="1" value="4" required></label>
    <label>Részvételi jogosultság <select name="requiredRole"><option value="all">Minden néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option></select></label>
    <label>Jelentkezési határidő (a készüléked időzónája) <input name="deadline" type="datetime-local"></label>
    <button>Vázlat mentése</button>
-  </form>
+  </form></details>
  </section>
  <div class="panels"><section class="panel" aria-labelledby="entries-title"><h2 id="entries-title">Jelentkezők</h2><p id="entry-info"></p><ol id="entries"></ol></section>
  <section class="panel" aria-labelledby="results-title"><h2 id="results-title">Eredmény és próba</h2><p id="result-info"></p><ol id="draws"></ol>

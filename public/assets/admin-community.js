@@ -39,7 +39,7 @@ function button(text,action,available=true){
 }
 function render(){
  const {round=null,entries=[],draws=[],providerReady=false,canActivate=false,queue=null,options=null,snapshot=null,streamState=null}=state??{};
- const key=JSON.stringify([endpoint(),round?.id,round?.status,round?.deadline_at!==null&&round?.deadline_at<=Date.now(),entries,draws,providerReady,canActivate,queue,options,snapshot,streamState]);
+ const key=JSON.stringify([endpoint(),Boolean(state),round?.id,round?.status,round?.deadline_at!==null&&round?.deadline_at<=Date.now(),entries,draws,providerReady,canActivate,queue,options,snapshot,streamState]);
  if(key===uiState)return;uiState=key;
  const expired=!!round?.deadline_at&&round.deadline_at<=Date.now(), active=round?.status==='open'&&!expired;
  const waiting=entries.filter(e=>e.status==='waiting').length;
@@ -70,6 +70,7 @@ function render(){
   }
  }
  ui.create.hidden=!state||active;
+ $('create-panel').hidden=ui.create.hidden;
  ui['capacity-control'].hidden=!game();ui.create.elements.capacity.disabled=!game();
  if(!ui.create.hidden){
   ui.create.elements.rules.required=!game();ui.create.elements.deadline.required=!game();
@@ -110,5 +111,14 @@ for(const join of [true,false]){
   role:ui['probe-role'].value,command:game()?(join?'!kor':'!kilep'):(join?'!nyeremeny':'!visszavon')});
 }
 function poll(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{if(!document.hidden&&!pending)await load();poll()},15000)}
-function select(){generation++;state=null;uiState='';info('Betöltés…');render();void load(true);poll()}
+function select(){
+ generation++;state=null;uiState='';
+ const note=$('community-mode-note');
+ note.dataset.mode=rehearsal()?'test':'live';
+ note.textContent=rehearsal()?'Próbamód · Nem jelenik meg a nyilvános oldalon.':'Éles mód · A megnyitott program megjelenhet a nyilvános oldalon.';
+ $('create-panel').open=false;
+ // Do not carry unsaved form values from a rehearsal to a live program.
+ ui.create.reset();
+ info('Betöltés…');render();void load(true);poll();
+}
 ui.kind.addEventListener('change',select);ui.mode.addEventListener('change',select);select();
