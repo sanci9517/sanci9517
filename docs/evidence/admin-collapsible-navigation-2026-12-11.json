@@ -3,7 +3,7 @@
   "feature": "admin-collapsible-navigation",
   "planScope": "49.UX.5/9 partial Admin shell improvement; no active plan cursor or feature-ID change",
   "status": "PARTIAL / OPEN / NOT_CERTIFIED",
-  "verifiedAt": "2026-12-11T15:40:00Z",
+  "verifiedAt": "2026-12-11T15:26:43Z",
   "source": {
     "repository": "sanci9517/sanci9517",
     "branch": "v2/foundation",
@@ -74,13 +74,12 @@
     "f0Baseline": "PASS",
     "productionWorkerSourceSmoke": "PASS",
     "editorCore": "FAIL: the Admin shell job's Escape focus-restoration assertion ran before the dialog's asynchronous close event; the isolated Chromium recheck passes with an explicit wait",
-    "twitchIntegration": "IN_PROGRESS at evidence capture",
-    "overall": "PARTIAL: one hosted run failed on a timing-sensitive browser assertion; the focused local Chromium recheck passed, but the hosted workflow has not been rerun"
+    "twitchIntegration": "PASS: completed after the initial evidence snapshot",
+    "overall": "PARTIAL: one hosted run failed on a timing-sensitive browser assertion; the focused local Chromium recheck passed, but the hosted Editor Core workflow has not been rerun"
   },
   "pendingAcceptance": [
     "Complete the route-by-route Admin redesign and task usability review; this sidebar improvement is one partial slice only.",
-    "Perform owner visual acceptance on desktop and Android after the remaining Admin modules are updated.",
-    "Complete current exact-SHA Twitch Integration CI separately; it was still in progress at evidence capture."
+    "Perform owner visual acceptance on desktop and Android after the remaining Admin modules are updated."
   ],
   "cost": {
     "newPaidServices": 0,
