@@ -1317,8 +1317,14 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
    assert.equal(method,'PUT');assert.equal(u.search,'');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body),['data']);assert.deepEqual(Object.keys(body.data),['panel']);assert.deepEqual(Object.keys(body.data.panel),['1']);const wanted=body.data.panel['1'];
    s.slot=wanted.active?{...wanted,name:'Private new '+id}:{active:false};return Response.json({data:{panel:{'1':s.slot}}});
   }
-  if(u.pathname==='/helix/guest_star/invites'){assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',guest_id:'777'});s.invites=[];return new Response(null,{status:204});}
-  if(u.pathname==='/helix/guest_star/slot'){assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',guest_id:'888',slot_id:'1',should_reinvite_guest:String(id==='502')});s.session.guests=s.session.guests.filter(r=>r.slot_id!=='1');return new Response(null,{status:204});}
+  if(u.pathname==='/helix/guest_star/invites'){assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',guest_id:'777'});if(method==='POST')s.invites=[{user_id:'777',invited_at:now,status:'INVITED',is_audio_enabled:true,is_video_enabled:true,is_audio_available:true,is_video_available:true}];else{assert.equal(method,'DELETE');s.invites=[];}return new Response(null,{status:204});}
+  if(u.pathname==='/helix/guest_star/slot'){
+    const base={broadcaster_id:id,moderator_id:id,session_id:'colliding-session'};
+    if(method==='POST'){assert.deepEqual(Object.fromEntries(u.searchParams),{...base,guest_id:'888',slot_id:'1'});s.session.guests.push({...s.session.guests[0],slot_id:'1',user_id:'888'});}
+    else if(method==='PATCH'){assert.deepEqual(Object.fromEntries(u.searchParams),{...base,source_slot_id:'1',destination_slot_id:'2'});for(const row of s.session.guests){if(row.slot_id==='1')row.slot_id='2';else if(row.slot_id==='2')row.slot_id='1';}}
+    else{assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{...base,guest_id:'888',slot_id:'1',should_reinvite_guest:String(id==='502')});s.session.guests=s.session.guests.filter(r=>r.slot_id!=='1');}return new Response(null,{status:204});
+  }
+  if(u.pathname==='/helix/guest_star/slot_settings'){assert.equal(method,'PATCH');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',slot_id:'2',is_audio_enabled:'false'});s.session.guests.find(r=>r.slot_id==='2').audio.is_host_enabled=false;return new Response(null,{status:204});}
   assert.equal(u.searchParams.get('broadcaster_id'),id);assert.equal(u.searchParams.has('moderator_id'),false);
   if(u.pathname==='/helix/guest_star/channel_settings'){assert.equal(method,'PATCH');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});const body=JSON.parse(init.body);assert.deepEqual(body,{slot_count:4});s.settings.slotCount=4;return new Response(null,{status:204});}
   assert.equal(u.pathname,'/helix/guest_star/session');
@@ -1377,5 +1383,20 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
     assert.equal(effects.length,count+2);assert.deepEqual(states[other],peer);
   }
   const removalAudits=db.prepare("SELECT entity_id,metadata_json FROM audit_log WHERE action IN ('integration.twitch.guest_star.delete-invite_requested','integration.twitch.guest_star.delete-slot_requested')").all();assert.equal(removalAudits.length,4);assert.ok(removalAudits.every(r=>['site-a:501','site-b:502'].includes(r.entity_id)&&r.metadata_json==='{}'));
+  for(const [host,user,id,other] of [[a,'alice','501','502'],[b,'bob','502','501']]){
+    const peer=structuredClone(states[other]),count=effects.length,base={confirmed:true,expectedBroadcasterId:id,expectedSessionId:'colliding-session'},source={guestId:'888',assignedAt:now};
+    const invite={...base,action:'send-invite',guestId:'777'},assign={...base,action:'assign-slot',guestId:'888',slotId:'1',expectedSlotCount:4},move={...base,action:'move-slot',sourceSlotId:'1',destinationSlotId:'2',expectedSource:source,expectedDestination:null,expectedSlotCount:4},media={...base,action:'update-slot-settings',slotId:'2',expectedSource:source,field:'isAudioEnabled',expectedValue:true};
+    assert.equal((await fetch(host,guest,user,'POST',{...invite,guestId:id})).status,400);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',invite)),{ok:true});assert.equal((await fetch(host,guest,user,'POST',invite)).status,409);
+    assert.equal((await fetch(host,guest,user,'POST',{...assign,expectedSlotCount:3})).status,409);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',assign)),{ok:true});assert.equal((await fetch(host,guest,user,'POST',assign)).status,409);
+    assert.equal((await fetch(host,guest,user,'POST',{...move,expectedDestination:{guestId:'999',assignedAt:now}})).status,409);
+    assert.equal((await fetch(host,guest,user,'POST',{...move,destinationSlotId:'0'})).status,400);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',move)),{ok:true});assert.equal((await fetch(host,guest,user,'POST',move)).status,409);
+    assert.equal((await fetch(host,guest,user,'POST',{...media,expectedValue:false})).status,409);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',media)),{ok:true});assert.equal((await fetch(host,guest,user,'POST',media)).status,409);
+    assert.equal(effects.length,count+4);assert.deepEqual(states[other],peer);
+  }
+  const placementAudits=db.prepare("SELECT metadata_json FROM audit_log WHERE action IN ('integration.twitch.guest_star.send-invite_requested','integration.twitch.guest_star.assign-slot_requested','integration.twitch.guest_star.move-slot_requested','integration.twitch.guest_star.update-slot-settings_requested')").all();assert.equal(placementAudits.length,8);assert.ok(placementAudits.every(r=>r.metadata_json==='{}'));
  }finally{globalThis.fetch=original;}
 });

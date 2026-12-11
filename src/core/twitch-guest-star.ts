@@ -364,3 +364,80 @@ export async function executeTwitchGuestStarOwnedRemoval(input:GuestStarContext 
   }
   return {ok:true};
 }
+
+type GuestOccupant = {guestId:string;assignedAt:string};
+type GuestMediaField = "isAudioEnabled"|"isVideoEnabled"|"isLive";
+export type TwitchGuestStarOwnedPlacement =
+  | {action:"send-invite";expectedSessionId:string;guestId:string}
+  | {action:"assign-slot";expectedSessionId:string;guestId:string;slotId:string;expectedSlotCount:number}
+  | {action:"move-slot";expectedSessionId:string;sourceSlotId:string;destinationSlotId:string;expectedSource:GuestOccupant;expectedDestination:GuestOccupant|null;expectedSlotCount:number}
+  | {action:"update-slot-settings";expectedSessionId:string;slotId:string;expectedSource:GuestOccupant;field:GuestMediaField;expectedValue:boolean};
+function occupant(value:unknown):GuestOccupant|null {
+  return record(value)&&exactKeys(value,["guestId","assignedAt"])&&userId(value.guestId)&&timestamp(value.assignedAt)?{guestId:value.guestId,assignedAt:value.assignedAt}:null;
+}
+function matchesOccupant(row:TwitchGuestStarGuest|undefined,expected:GuestOccupant|null):boolean {
+  return expected===null?row===undefined:!!row&&row.userId===expected.guestId&&row.assignedAt===expected.assignedAt;
+}
+function mediaField(value:unknown):value is GuestMediaField {
+  return value==="isAudioEnabled"||value==="isVideoEnabled"||value==="isLive";
+}
+export function normalizeTwitchGuestStarOwnedPlacement(value:unknown):TwitchGuestStarOwnedPlacement|null {
+  if(!record(value)||!sessionId(value.expectedSessionId))return null;
+  const expectedSessionId=value.expectedSessionId;
+  if(value.action==="send-invite"&&exactKeys(value,["action","expectedSessionId","guestId"])&&userId(value.guestId))
+    return {action:value.action,expectedSessionId,guestId:value.guestId};
+  if(value.action==="assign-slot"&&exactKeys(value,["action","expectedSessionId","guestId","slotId","expectedSlotCount"])&&userId(value.guestId)&&guestSlot(value.slotId)&&int(value.expectedSlotCount,1,6)&&Number(value.slotId)<=value.expectedSlotCount)
+    return {action:value.action,expectedSessionId,guestId:value.guestId,slotId:value.slotId,expectedSlotCount:value.expectedSlotCount};
+  const source=occupant(value.expectedSource);
+  if(!source)return null;
+  if(value.action==="move-slot"&&exactKeys(value,["action","expectedSessionId","sourceSlotId","destinationSlotId","expectedSource","expectedDestination","expectedSlotCount"])&&guestSlot(value.sourceSlotId)&&guestSlot(value.destinationSlotId)&&value.sourceSlotId!==value.destinationSlotId&&int(value.expectedSlotCount,1,6)&&Math.max(Number(value.sourceSlotId),Number(value.destinationSlotId))<=Math.min(5,value.expectedSlotCount)){
+    const destination=value.expectedDestination===null?null:occupant(value.expectedDestination);
+    if(value.expectedDestination!==null&&(!destination||destination.guestId===source.guestId))return null;
+    return {action:value.action,expectedSessionId,sourceSlotId:value.sourceSlotId,destinationSlotId:value.destinationSlotId,expectedSource:source,expectedDestination:destination,expectedSlotCount:value.expectedSlotCount};
+  }
+  if(value.action==="update-slot-settings"&&exactKeys(value,["action","expectedSessionId","slotId","expectedSource","field","expectedValue"])&&guestSlot(value.slotId)&&mediaField(value.field)&&bool(value.expectedValue))
+    return {action:value.action,expectedSessionId,slotId:value.slotId,expectedSource:source,field:value.field,expectedValue:value.expectedValue};
+  return null;
+}
+export async function executeTwitchGuestStarOwnedPlacement(input:GuestStarContext & {placement:unknown}):Promise<{ok:true}> {
+  const request=normalizeTwitchGuestStarOwnedPlacement(input.placement);
+  if(!request||!userId(input.broadcasterId))throw invalidRequest();
+  const self=input.broadcasterId;
+  if(("guestId" in request&&request.guestId===self)||("expectedSource" in request&&request.expectedSource.guestId===self)||(request.action==="move-slot"&&request.expectedDestination?.guestId===self))throw invalidRequest();
+  const conflict=()=>new Error("TWITCH_GUEST_STAR_CONFLICT");
+  const session=async():Promise<TwitchGuestStarSession>=>{
+    const current=await executeTwitchGuestStarAction({...input,action:{action:"get-session"}});
+    if(!("session" in current)||current.session?.id!==request.expectedSessionId)throw conflict();
+    return current.session;
+  };
+  if(request.action==="send-invite"){
+    const current=await session();
+    if(current.guests.some(row=>row.userId===request.guestId))throw conflict();
+    const pending=await executeTwitchGuestStarAction({...input,action:{action:"get-invites",sessionId:current.id}});
+    if(!("invites" in pending)||pending.invites.some(row=>row.userId===request.guestId))throw conflict();
+    const latest=await session();
+    if(latest.guests.some(row=>row.userId===request.guestId))throw conflict();
+    await executeTwitchGuestStarAction({...input,action:{action:"send-invite",sessionId:latest.id,guestId:request.guestId}});
+  }else if(request.action==="assign-slot"||request.action==="move-slot"){
+    const settings=await executeTwitchGuestStarAction({...input,action:{action:"get-settings"}});
+    if(!("settings" in settings)||settings.settings.slotCount!==request.expectedSlotCount)throw conflict();
+    const current=await session();
+    if(request.action==="assign-slot"){
+      // Pending invite listing cannot prove the guest is ready; Twitch must
+      // enforce that condition. Do not knowingly replace another occupant.
+      if(current.guests.some(row=>row.slotId===request.slotId||row.userId===request.guestId))throw conflict();
+      await executeTwitchGuestStarAction({...input,action:{action:"assign-slot",sessionId:current.id,guestId:request.guestId,slotId:request.slotId}});
+    }else{
+      const source=current.guests.find(row=>row.slotId===request.sourceSlotId),destination=current.guests.find(row=>row.slotId===request.destinationSlotId);
+      if(!matchesOccupant(source,request.expectedSource)||!matchesOccupant(destination,request.expectedDestination))throw conflict();
+      await executeTwitchGuestStarAction({...input,action:{action:"move-slot",sessionId:current.id,sourceSlotId:request.sourceSlotId,destinationSlotId:request.destinationSlotId}});
+    }
+  }else{
+    const current=await session(),source=current.guests.find(row=>row.slotId===request.slotId);
+    if(!source||!matchesOccupant(source,request.expectedSource))throw conflict();
+    const actual=request.field==="isAudioEnabled"?source.audio.isHostEnabled:request.field==="isVideoEnabled"?source.video.isHostEnabled:source.isLive;
+    if(actual!==request.expectedValue)throw conflict();
+    await executeTwitchGuestStarAction({...input,action:{action:"update-slot-settings",sessionId:current.id,slotId:request.slotId,[request.field]:!actual}});
+  }
+  return {ok:true};
+}
