@@ -89,6 +89,16 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.locator('#mediaLibraryPanel').waitFor();
  assert.equal(await page.locator('#mediaOrganization').evaluate(node=>node.open),false);
  await page.locator('#mediaOrganization summary').click();
+ assert.equal(await page.locator('#mediaOrganizationForm').isVisible(),false);
+ await page.locator('#mediaOrganizationNew').click();
+ const box=await page.locator('#mediaOrganizationDialog').boundingBox();
+ assert.ok(Math.abs(box.x+box.width/2-195)<2);
+ await page.getByLabel('Új név').fill('Nincs mentés');
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.activeElement?.id==='mediaOrganizationNew');
+ assert.deepEqual(folders,[]);
+ await page.locator('#mediaOrganizationNew').click();
+ assert.equal(await page.getByLabel('Új név').inputValue(),'');
  await page.getByLabel('Elem típusa').selectOption('folder');
  await page.getByLabel('Új név').fill('Adás borítók');
  await page.getByRole('button',{name:'Létrehozás'}).click();
@@ -126,8 +136,7 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
  await page.getByLabel('cover.png címkéi').selectOption('tag-0001');
  await page.getByRole('button',{name:'Címkék mentése'}).click();
- await page.waitForTimeout(100);
- assert.equal(await page.locator('.media-organization-controls [role=status]').textContent(),'Mentve.');
+ await page.locator('.media-organization-controls [role=status]').getByText('Mentve.',{exact:true}).waitFor();
  await page.getByLabel('cover.png gyűjteményei').selectOption('collection-1');
  await page.getByRole('button',{name:'Gyűjtemények mentése'}).click();
  await page.getByText('Mentve.',{exact:true}).waitFor();

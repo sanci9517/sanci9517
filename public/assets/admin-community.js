@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['kind','mode','feedback','round-info','rules','actions','create','entry-info','entries',
  'result-info','draws','rehearsal','slot','probe-role','capacity-control','join','leave'].map(k=>[k,$(k)]));
+const trigger=$('create-panel'),dialog=$('program-dialog'),dialogStatus=$('program-error'),save=$('program-save'),cancel=$('program-cancel');
 const errorText={
  COMMUNITY_DISABLED:'A Közösség kezelője nincs bekapcsolva.',
  COMMUNITY_LIVE_LOCKED:'Az éles jelentkezés még zárolva van.',
@@ -69,12 +70,10 @@ function render(){
    if(!rehearsal()&&draws.length&&!draws[0].published_at)ui.actions.append(button('Eredmény közzététele','publish',canActivate));
   }
  }
- ui.create.hidden=!state||active;
- $('create-panel').hidden=ui.create.hidden;
+ trigger.hidden=!state||active;
+ if(trigger.hidden&&dialog.open&&!pending)dialog.close();
  ui['capacity-control'].hidden=!game();ui.create.elements.capacity.disabled=!game();
- if(!ui.create.hidden){
-  ui.create.elements.rules.required=!game();ui.create.elements.deadline.required=!game();
- }
+ ui.create.elements.rules.required=!game();ui.create.elements.deadline.required=!game();
  ui.rehearsal.hidden=!rehearsal()||!active;
 }
 async function load(initial=false){
@@ -98,13 +97,25 @@ async function mutate(payload){
   await load();
   if(token===generation)info(data.data.login?'Következő: '+data.data.login:data.data.applied===false?'Nem változott a jelentkezés.':'Mentve.');
   return true;
- }catch(e){if(token===generation)info(errorText[e.message]??'Nem sikerült menteni a műveletet.');return false;}
+ }catch(e){if(token===generation){const msg=errorText[e.message]??'Nem sikerült menteni a műveletet.';if(payload.action==='create'&&dialog.open)dialogStatus.textContent=msg;else info(msg);}return false;}
  finally{pending=false}
 }
+trigger.addEventListener('click',()=>{
+ if(trigger.hidden||pending||dialog.open)return;
+ $('program-context').textContent=(game()?'Közös játék':'Nyereményjáték')+' · '+(rehearsal()?'Próbamód':'Éles munkaterület')+'. A mentés nem nyitja meg a jelentkezést.';
+ dialogStatus.textContent='';
+ dialog.showModal();ui.create.elements.title.focus();
+});
+cancel.addEventListener('click',()=>{if(!pending)dialog.close();});
+dialog.addEventListener('cancel',e=>{if(pending)e.preventDefault();});
+dialog.addEventListener('close',()=>{if(dialog.open)return;ui.create.reset();if(!trigger.hidden)trigger.focus();else ui.kind.focus();});
 ui.create.addEventListener('submit',async e=>{
- e.preventDefault();const fd=new FormData(ui.create),d=String(fd.get('deadline')??'');
- let deadline=null;if(d){const ms=Date.parse(d);if(!Number.isFinite(ms)){info('Érvénytelen határidő.');return}deadline=new Date(ms).toISOString()}
- if(await mutate({action:'create',title:fd.get('title'),rules:fd.get('rules'),deadline,requiredRole:fd.get('requiredRole'),...(game()?{capacity:Number(fd.get('capacity'))}:{})}))ui.create.reset();
+ e.preventDefault();if(!dialog.open||pending||trigger.hidden)return;const fd=new FormData(ui.create),d=String(fd.get('deadline')??'');
+ let deadline=null;if(d){const ms=Date.parse(d);if(!Number.isFinite(ms)){dialogStatus.textContent='Érvénytelen határidő.';return}deadline=new Date(ms).toISOString()}
+ save.disabled=cancel.disabled=true;dialogStatus.textContent='Vázlat mentése…';
+ try{
+  if(await mutate({action:'create',title:fd.get('title'),rules:fd.get('rules'),deadline,requiredRole:fd.get('requiredRole'),...(game()?{capacity:Number(fd.get('capacity'))}:{})}))dialog.close();
+ }finally{save.disabled=cancel.disabled=false;}
 });
 for(const join of [true,false]){
  (join?ui.join:ui.leave).onclick=()=>mutate({action:'rehearse',roundId:state?.round?.id,slot:Number(ui.slot.value),
@@ -116,7 +127,7 @@ function select(){
  const note=$('community-mode-note');
  note.dataset.mode=rehearsal()?'test':'live';
  note.textContent=rehearsal()?'Próbamód · Nem jelenik meg a nyilvános oldalon.':'Éles mód · A megnyitott program megjelenhet a nyilvános oldalon.';
- $('create-panel').open=false;
+ if(dialog.open)dialog.close();
  // Do not carry unsaved form values from a rehearsal to a live program.
  ui.create.reset();
  info('Betöltés…');render();void load(true);poll();

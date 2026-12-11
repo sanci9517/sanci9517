@@ -1,0 +1,23 @@
+/* Shared admin action surface. Loaded only by Admin workspaces, never by the Visual Editor. */
+dialog.admin-action-dialog {
+  position:fixed;inset:0;margin:auto;box-sizing:border-box;
+  width:min(600px,calc(100% - 24px));max-width:calc(100% - 24px);
+  max-height:calc(100dvh - 26px);padding:clamp(14px,3vw,24px);overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--admin-border,#44445b);border-radius:14px;
+  background:var(--admin-surface,#171724);color:var(--admin-text,#eef0f6);
+  box-shadow:0 24px 80px #07091466;text-align:start;
+}
+dialog.admin-action-dialog:not([open]) {display:none}
+html[data-theme=light] dialog.admin-action-dialog {color-scheme:light}
+dialog.admin-action-dialog::backdrop {background:rgb(10 13 22 / 65%)}
+.admin-action-dialog h2 {margin:0 0 8px;font-size:clamp(1.2rem,4vw,1.55rem)}
+.admin-action-dialog p {overflow-wrap:anywhere}
+.admin-action-dialog :is(input:not([type=checkbox],[type=radio]),select,textarea) {box-sizing:border-box;min-width:0;max-width:100%;width:100%}
+.admin-action-dialog form.media-organization-form {display:grid;grid-template-columns:minmax(0,1fr)}
+.admin-action-dialog .admin-dialog-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+.admin-action-dialog button, button[data-admin-dialog-trigger] {min-height:44px;max-width:100%;white-space:normal}
+.admin-action-dialog .admin-dialog-primary {border:1px solid var(--admin-accent-fill,#a51e2b);background:var(--admin-accent-fill,#a51e2b);color:white;border-radius:8px;padding:8px 13px}
+.admin-action-dialog [data-kind=error] {color:var(--admin-danger,#ff939d)}
+@media(max-width:480px){.admin-action-dialog .admin-dialog-actions > button{flex:1 1 100%}}
+
+.admin-action-dialog [hidden] {display:none!important}

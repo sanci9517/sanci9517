@@ -1,14 +1,17 @@
 import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1';
 
 const $=id=>document.getElementById(id);
+const dialog=$('event-dialog'),trigger=$('new-event'),feedback=$('event-feedback');
+let opener=null;
 const form=$('event-form'),status=$('status'),select=$('image-select'),preview=$('image-preview');
 const LABELS={scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'};
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let events=[],artwork=[],week=currentBudapestMonday(),editingId=null,mediaLoaded=false,busy=false,pendingImageId='';
 
 function message(text,kind='info'){
-  status.textContent=text;
-  status.dataset.kind=kind;
+  const target=dialog.open?feedback:status;
+  target.textContent=text;
+  target.dataset.kind=kind;
 }
 async function request(path,options={}){
   const response=await fetch(path,{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{})},...options});
@@ -64,9 +67,19 @@ function clear(){
   form.reset();
   selectImage('');
   $('save-event').textContent='Adás hozzáadása';
-  message('Az új adáshoz adj meg valódi dátumot és kezdési időpontot.');
+  feedback.textContent='';
+  feedback.removeAttribute('data-kind');
 }
-function edit(item){
+function openForm(source,first='title'){
+  if(!dialog.open){opener=source;dialog.showModal();}
+  form.elements.namedItem(first)?.focus();
+}
+function create(source){
+  if(busy||dialog.open)return;
+  clear();
+  openForm(source);
+}
+function edit(item,source){
   editingId=item.id;
   $('edit-title').textContent='Adás szerkesztése';
   for(const field of ['title','platform','startsAt','endsAt','status','url','notes']){
@@ -76,8 +89,7 @@ function edit(item){
   selectImage(item.imageAssetId||'');
   $('save-event').textContent='Módosítás mentése';
   message('A módosítás után az adásadatok a publikus menetrendben frissülnek.');
-  document.getElementById('edit-title').scrollIntoView({behavior:'smooth',block:'start'});
-  form.elements.namedItem('title')?.focus({preventScroll:true});
+  openForm(source);
 }
 async function remove(item){
   if(busy||!confirm('Biztosan törlöd ezt az adást?\n'+item.title+'\n'+item.startsAt))return;
@@ -93,7 +105,7 @@ function itemButton(label,handler,cls=''){
   const button=document.createElement('button');
   button.type='button';button.textContent=label;
   if(cls)button.className=cls;
-  button.addEventListener('click',handler);return button;
+  button.addEventListener('click',()=>handler(button));return button;
 }
 function imageFor(item){
   if(!ASSET_ID.test(item.imageAssetId||''))return null;
@@ -118,7 +130,7 @@ function render(){
       section.append(empty);
     }else{
       for(const item of day.items){
-        const button=itemButton(item.displayTime+' · '+item.title,()=>edit(item));
+        const button=itemButton(item.displayTime+' · '+item.title,button=>edit(item,button));
         button.className='event';
         const img=imageFor(item);
         if(img)button.prepend(img);
@@ -128,15 +140,11 @@ function render(){
         section.append(button);
       }
     }
-    section.append(itemButton('+ Adás felvétele',()=>{
-      clear();
-      message(day.date+' kiválasztva. A pontos időpontot a Kezdés mezőben add meg.');
-      form.elements.namedItem('startsAt')?.focus();
-    },'action'));
+    section.append(itemButton('+ Adás felvétele',button=>{create(button);message(day.date+' kiválasztva. A pontos időpontot a Kezdés mezőben add meg.');},'action'));
     calendar.append(section);
   }
   const all=$('items');all.replaceChildren();
-  if(!events.length){const empty=document.createElement('p');empty.textContent='Még nincs rögzített adás. A fenti űrlappal adhatsz hozzá egyet.';all.append(empty);return}
+  if(!events.length){const empty=document.createElement('p');empty.textContent='Még nincs rögzített adás. Az Új adás gombbal adhatsz hozzá egyet.';all.append(empty);return}
   for(const item of [...events].sort((a,b)=>a.startsAt.localeCompare(b.startsAt))){
     const container=document.createElement('article');container.className='item';
     const summary=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');
@@ -144,7 +152,7 @@ function render(){
     meta.textContent=item.startsAt.replace('T',' ')+' · '+item.platform+' · '+(LABELS[item.status]||item.status)+(item.imageAssetId?' · Van borító':'');
     summary.append(name,meta);
     const actions=document.createElement('div');actions.className='item-actions';
-    actions.append(itemButton('Szerkesztés',()=>edit(item)),itemButton('Törlés',()=>remove(item),'danger'));
+    actions.append(itemButton('Szerkesztés',button=>edit(item,button)),itemButton('Törlés',()=>remove(item),'danger'));
     container.append(summary,actions);all.append(container);
   }
 }
@@ -156,13 +164,15 @@ async function loadEvents(){
 async function save(event){
   event.preventDefault();
   if(busy||!form.reportValidity())return;
-  busy=true;$('save-event').disabled=true;message('Adatok mentése...');
+  busy=true;$('save-event').disabled=$('cancel-event').disabled=true;message('Adatok mentése…');
   const value=name=>form.elements.namedItem(name)?.value?.trim()||'';
   const payload={title:value('title'),platform:value('platform'),startsAt:value('startsAt'),endsAt:value('endsAt')||null,status:value('status'),url:value('url')||null,notes:value('notes')};
   const id=editingId;
+  let itemId;
   try{
     const saved=await request('/api/admin/schedule',{method:id?'PUT':'POST',body:JSON.stringify(id?{...payload,id}:payload)});
-    const itemId=id||saved?.id;
+    itemId=id||saved?.id;
+    if(itemId)editingId=itemId;
     if(!itemId)throw new Error('Az adás azonosítója hiányzik; ellenőrizd az adáslistát.');
     let imageFailed=false;
     if(mediaLoaded){
@@ -170,20 +180,26 @@ async function save(event){
       catch{imageFailed=true}
     }
     await loadEvents();
-    if(imageFailed){const item=events.find(x=>x.id===itemId);if(item)edit(item);
-      message('Az adás mentve, de a kép nem. Válaszd ki újra a képet és mentsd el.','error');}
-    else{clear();message('Az adás és a kiválasztott borító mentve.','success');}
-  }catch(e){message(e.message,'error')}
-  finally{busy=false;$('save-event').disabled=false}
+    if(imageFailed){$('edit-title').textContent='Adás szerkesztése';$('save-event').textContent='Módosítás mentése';
+      message('Az adás mentve, de a kép nem. A következő mentés ezt az adást frissíti.','error');}
+    else{dialog.close();message('Az adás mentve.','success');}
+  }catch(e){message(itemId?'Az adás mentve, de a listát nem sikerült frissíteni. '+e.message:e.message,'error')}
+  finally{busy=false;$('save-event').disabled=$('cancel-event').disabled=false}
 }
 $('prev-week').addEventListener('click',()=>{week=shiftScheduleWeek(week,-1);render()});
 $('next-week').addEventListener('click',()=>{week=shiftScheduleWeek(week,1);render()});
 $('current-week').addEventListener('click',()=>{week=currentBudapestMonday();render()});
-$('clear-event').addEventListener('click',clear);
+trigger.addEventListener('click',()=>create(trigger));
+$('cancel-event').addEventListener('click',()=>{if(!busy)dialog.close();});
+dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+dialog.addEventListener('close',()=>{if(dialog.open)return;clear();(opener?.isConnected?opener:trigger).focus();});
+function openFromLink(){if(location.hash==='#edit-title'&&!dialog.open)create(trigger);}
+window.addEventListener('hashchange',openFromLink);
+openFromLink();
 select.addEventListener('change',updatePreview);
 form.addEventListener('submit',save);
 Promise.allSettled([loadEvents(),loadArtwork()]).then(results=>{
   if(results[0].status==='rejected')message('A menetrend nem tölthető be: '+results[0].reason.message,'error');
   else if(results[1].status==='rejected')message('A menetrend elérhető, a médiatár képei most nem tölthetők be.','error');
-  else clear();
+  else if(!dialog.open)message('Az adásrend betöltve.');
 });

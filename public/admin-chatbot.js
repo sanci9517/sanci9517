@@ -709,7 +709,28 @@ load();
  const update=(id,fn)=>{try{const d=getDraft(),t=d.timers.find(x=>x.id===id);if(!t)return;fn(t,d);$("draft").value=JSON.stringify(d,null,2);$("draft").dispatchEvent(new Event("chatbot-draft-changed"));}catch{notice("Érvénytelen időzítő-piszkozat.");}};
  const defaultSchedule=k=>k==="weekly"?{kind:k,weekdays:[1,2,3,4,5],minuteOfDay:720}:k==="once"?{kind:k,localDate:new Date().toISOString().slice(0,10),minuteOfDay:720}:{kind:"interval",anchorAt:Date.now(),intervalSeconds:600};
  const item=()=>({id:crypto.randomUUID(),kind:"text",value:"Szia! Üdv a SANCI közösségben!",weight:1});
- add.onclick=()=>{try{const d=getDraft();if(!Array.isArray(d.timers)||d.timers.length>=30)return notice("Legfeljebb 30 időzítő adható hozzá.");const id=crypto.randomUUID();open.add(id);d.timers.push({id,revision:Math.max(1,revision),enabled:false,timezone:"Europe/Budapest",schedule:defaultSchedule("interval"),startAt:null,endAt:null,livePolicy:"live-only",channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:60,maxLatenessSeconds:180,priority:0,rotation:{mode:"sequential",items:[item()]}});setDraft(d);}catch{notice("Érvénytelen JSON.");}};
+ const dialog=$("timer-dialog"),form=$("timer-create-form"),error=$("timer-create-error");
+ add.setAttribute("aria-haspopup","dialog");add.setAttribute("aria-controls",dialog.id);add.dataset.adminDialogTrigger="";
+ const updateFields=()=>{const interval=form.elements.kind.value==="interval";$("timer-create-minutes").hidden=!interval;form.elements.minutes.disabled=!interval;$("timer-create-schedule-hint").hidden=interval;};
+ add.onclick=()=>{if(!loaded||loading||saving||dialog.open)return;form.reset();dialog.returnValue="";error.textContent="";updateFields();dialog.showModal();form.elements.message.focus();};
+ form.elements.kind.onchange=updateFields;
+ $("timer-create-cancel").onclick=()=>dialog.close();
+ dialog.addEventListener("close",()=>{if(!open.has(dialog.returnValue))add.focus();});
+ form.onsubmit=e=>{
+  e.preventDefault();if(!dialog.open||!loaded||loading||saving||!form.reportValidity())return;
+  try{
+   const d=getDraft(),text=form.elements.message.value.trim();
+   if(!Array.isArray(d.timers))throw Error("Érvénytelen időzítő-piszkozat.");
+   if(d.timers.length>=30)throw Error("Legfeljebb 30 időzítő adható hozzá.");
+   if(!text||text.startsWith("/")||/[\p{Cc}\p{Cs}]/u.test(text))throw Error("Adj meg érvényes szöveges üzenetet (nem perjeles chatparancsot).");
+   const id=crypto.randomUUID(),schedule=defaultSchedule(form.elements.kind.value);
+   if(schedule.kind==="interval")schedule.intervalSeconds=Number(form.elements.minutes.value)*60;
+   open.add(id);d.timers.push({id,revision:Math.max(1,revision),enabled:false,timezone:"Europe/Budapest",schedule,startAt:null,endAt:null,livePolicy:form.elements.policy.value,channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:60,maxLatenessSeconds:180,priority:0,rotation:{mode:"sequential",items:[{...item(),value:text}]}});
+   setDraft(d);dialog.close(id);
+   notice("Az időzítő kikapcsolva bekerült a piszkozatba. Nem aktiváltuk.");
+   focusTimer(id);
+  }catch(e){error.textContent=e.message;}
+ };
  function render(){
   let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;preview.disabled=true;return;}
   add.disabled=!loaded||d.timers.length>=30;preview.disabled=!loaded;rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}

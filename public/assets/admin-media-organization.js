@@ -25,6 +25,17 @@ export function mountMediaOrganization({ api, onChanged }) {
   const tagFilter = document.getElementById("mediaTagFilter");
   const collectionFilter = document.getElementById("mediaCollectionFilter");
   const form = document.getElementById("mediaOrganizationForm");
+  const dialog = document.getElementById("mediaOrganizationDialog"), open = document.getElementById("mediaOrganizationNew");
+  const cancel = document.getElementById("mediaOrganizationCancel"), feedback = document.getElementById("mediaOrganizationDialogStatus");
+  let creating = false;
+  open.addEventListener("click", () => {
+    if (creating || dialog.open) return;
+    form.reset(); feedback.textContent = ""; feedback.removeAttribute("data-kind");
+    dialog.showModal(); form.elements.namedItem("kind").focus();
+  });
+  cancel.addEventListener("click", () => { if (!creating) dialog.close(); });
+  dialog.addEventListener("cancel", event => { if (creating) event.preventDefault(); });
+  dialog.addEventListener("close", () => open.focus());
   const itemsList = document.getElementById("mediaOrganizationItems");
   const status = document.getElementById("mediaOrganizationStatus");
   const state = { folders: [], tags: [], collections: [] };
@@ -116,23 +127,26 @@ export function mountMediaOrganization({ api, onChanged }) {
   for (const filter of [folderFilter, tagFilter, collectionFilter]) filter.addEventListener("change", onChanged);
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    if (!dialog.open || creating) return;
     const kind = form.elements.namedItem("kind").value;
     const name = form.elements.namedItem("name").value;
     const button = form.querySelector("button[type=submit]");
-    button.disabled = true;
+    creating = button.disabled = cancel.disabled = true; feedback.textContent = "Létrehozás…"; feedback.removeAttribute("data-kind");
+    let created = false;
     try {
       await api("/api/admin/media?organization=1", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, name })
       });
-      form.reset();
+      created = true; dialog.close();
       await reload();
       status.textContent = `${labels[kind]} létrehozva.`;
       status.dataset.kind = "ok";
       onChanged();
     } catch (error) {
-      status.textContent = error instanceof Error ? error.message : "A rendezési elem létrehozása sikertelen.";
-      status.dataset.kind = "error";
-    } finally { button.disabled = false; }
+      const target = created ? status : feedback;
+      target.textContent = created ? "Az elem létrejött, de a listát nem sikerült frissíteni." : error instanceof Error ? error.message : "A rendezési elem létrehozása sikertelen.";
+      target.dataset.kind = "error";
+    } finally { creating = button.disabled = cancel.disabled = false; }
   });
 
   return {

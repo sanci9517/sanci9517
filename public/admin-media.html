@@ -59,7 +59,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 .media-view-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:0 0 8px}
 .media-view-actions button{min-height:44px;max-width:100%;white-space:normal}
 </style>
-<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v13"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v2"></head>
+<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v13"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v2"><link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1"></head>
 <body>
 <div class="shell">
 <header><a class="brand" href="/admin">SANCI9517 / CREATOR</a><a class="back" href="/admin">← Vezérlőpult</a></header>
@@ -101,11 +101,15 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 </div>
 <details id="mediaOrganization" class="media-organization v3-media-secondary" aria-labelledby="mediaOrganizationTitle">
 <summary id="mediaOrganizationTitle">Mappák, címkék és gyűjtemények kezelése</summary>
+<button type="button" id="mediaOrganizationNew" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="mediaOrganizationDialog">+ Új rendezési elem</button>
+<dialog id="mediaOrganizationDialog" class="admin-action-dialog" aria-labelledby="mediaOrganizationDialogTitle">
+<h2 id="mediaOrganizationDialogTitle">Új mappa, címke vagy gyűjtemény</h2>
 <form id="mediaOrganizationForm" class="media-organization-form">
 <label>Elem típusa<select name="kind"><option value="folder">Mappa</option><option value="tag">Címke</option><option value="collection">Gyűjtemény</option></select></label>
 <label>Új név<input name="name" maxlength="80" required autocomplete="off" placeholder="Legfeljebb 80 karakter"></label>
-<button type="submit">Létrehozás</button>
-</form>
+<p id="mediaOrganizationDialogStatus" role="status"></p>
+<div class="admin-dialog-actions"><button type="button" id="mediaOrganizationCancel">Mégse</button><button type="submit" class="admin-dialog-primary">Létrehozás</button></div>
+</form></dialog>
 <ul id="mediaOrganizationItems" class="media-organization-list" aria-label="Mappák, címkék és gyűjtemények kezelése"></ul>
 <small id="mediaOrganizationStatus" class="media-organization-status" role="status" aria-live="polite">Rendezési adatok betöltése…</small>
 </details>
@@ -167,7 +171,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <p class="note">Az archiválás nem törli a fájlt és nem csökkenti a felhasznált tárhelyet. A használatban lévő médiafájlok (piszkozat, publikált oldal, korábbi verzió) nem archiválhatók. A visszaállítás az eredeti azonosítót és leírást őrzi meg. A médiafájlok csak külön oldali publikálás után válnak nyilvánossá.</p>
 </main>
 </div>
-<script type="module" src="/assets/admin-media.js?v=20261211-v3-dialog"></script>
+<script type="module" src="/assets/admin-media.js?v=20261211-action-dialog-v1"></script>
 <script type="module" src="/assets/admin-media-workspace.js?v=20261210-workspace-tabs-v1"></script>
 <script src="/admin-shell.js?v=20261211-admin-shell-v12" defer></script></body>
 </html>
