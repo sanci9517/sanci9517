@@ -9,11 +9,20 @@ export const ADMIN_HOME_MODULES = [
 ] as const;
 export type AdminHomeModule = typeof ADMIN_HOME_MODULES[number];
 
+/** Navigation-only, same-site Admin routes; never accepts query strings or IDs. */
+export const ADMIN_RECENT_ROUTE_PATHS = [
+  "/admin", "/admin/design", "/admin/media", "/admin/forms", "/admin/schedule",
+  "/admin/twitch", "/admin/chatbot", "/admin/community", "/admin/integrations", "/admin/youtube"
+] as const;
+export type AdminRecentRoutePath = typeof ADMIN_RECENT_ROUTE_PATHS[number];
+export const ADMIN_RECENT_ROUTE_LIMIT = 5;
+
 export type AdminUiPreferences = {
   version: 1;
   theme: AdminTheme;
   experience: AdminExperienceLevel;
   focusModules: AdminHomeModule[];
+  recentRoutes: AdminRecentRoutePath[];
   revision: number;
 };
 
@@ -22,6 +31,7 @@ export const DEFAULT_ADMIN_UI_PREFERENCES: AdminUiPreferences = {
   theme: "light",
   experience: "beginner",
   focusModules: ["website", "live", "integrations"],
+  recentRoutes: [],
   revision: 0
 };
 
@@ -43,11 +53,21 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
   const revision = Number.isSafeInteger(record.revision) && Number(record.revision) >= 0
     ? Number(record.revision)
     : 0;
+  const recentRoutes: AdminRecentRoutePath[] = [];
+  if (Array.isArray(record.recentRoutes)) {
+    for (const item of record.recentRoutes) {
+      if (typeof item === "string" && ADMIN_RECENT_ROUTE_PATHS.includes(item as AdminRecentRoutePath) && !recentRoutes.includes(item as AdminRecentRoutePath)) {
+        recentRoutes.push(item as AdminRecentRoutePath);
+      }
+      if (recentRoutes.length >= ADMIN_RECENT_ROUTE_LIMIT) break;
+    }
+  }
   return {
     version: 1,
     theme,
     experience,
     focusModules: seen.size ? [...seen] : [...DEFAULT_ADMIN_UI_PREFERENCES.focusModules],
+    recentRoutes,
     revision
   };
 }

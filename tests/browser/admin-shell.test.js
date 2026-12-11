@@ -5,13 +5,20 @@ import {chromium} from 'playwright';
 
 const origin = 'https://admin-shell.test';
 const root = new URL('../../', import.meta.url);
-async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch'}={}) {
+async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch', holdRecentWrite=false}={}) {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined, args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width,height:844}});
   const errors=[];
   const pageTitle = new URL(url, origin).pathname === '/admin/forms' ? 'Űrlapbeküldések' : 'Integrációk';
+  const preferences={ownerUserId:'fixture-user',theme:'light',experience:'advanced',focusModules:['website','live'],recentRoutes:['/admin/twitch','/admin/media','/admin/forms'],revision:4};
+  const preferenceWrites=[];
+  let releaseRecentWrite;
+  const recentWriteGate=new Promise(resolve=>{releaseRecentWrite=resolve});
+  let notifyRecentRouteStarted;
+  const recentRouteStarted=new Promise(resolve=>{notifyRecentRouteStarted=resolve});
   page.on('pageerror', error => errors.push(error.message));
+  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/admin/ui-preferences'&&request.method()==='POST')notifyRecentRouteStarted();});
   await page.route('**/*', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (new URL(request.url()).origin !== origin) return route.abort();
@@ -20,14 +27,29 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
       return route.fulfill({status:200,contentType:path.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(file,root),'utf8')});
     }
     if (path === '/api/auth/session') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{authenticated:true,user:{id:'fixture-user',role}}})});
-    if (path === '/api/admin/ui-preferences') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{ownerUserId:'fixture-user',experience:'advanced',focusModules:['website','live'],revision:4}})});
+    if (path === '/api/admin/ui-preferences') {
+      if (request.method()==='POST') {
+        const body=request.postDataJSON();
+        preferenceWrites.push({method:'POST',body});
+        notifyRecentRouteStarted();
+        if (holdRecentWrite) await recentWriteGate;
+        preferences.recentRoutes=[body.path,...preferences.recentRoutes.filter(item=>item!==body.path)].slice(0,5);
+        preferences.revision++;
+      } else if (request.method()==='PUT') {
+        const body=request.postDataJSON();
+        preferenceWrites.push({method:'PUT',body});
+        Object.assign(preferences,{theme:body.theme,experience:body.experience,focusModules:body.focusModules});
+        preferences.revision++;
+      }
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:preferences})});
+    }
     if (path === '/fixture') return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>history.replaceState(null,'',${JSON.stringify(url)});window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id).addEventListener('click',()=>window.actions.push(id))})</script></head><body><header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save" class="primary">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header><main id="main" data-site-role="${role}"><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p></section></main><script src="/admin-shell.js" defer></script></body></html>`});
     return route.fulfill({status:404,body:'Not found'});
   });
   await page.goto(origin+'/fixture');
   await page.locator('.admin-shell-bar').waitFor();
   await page.waitForFunction(()=>/^#(?:ff7b83|a51e2b)$/i.test(getComputedStyle(document.body).getPropertyValue('--admin-accent').trim()));
-  return {page,errors};
+  return {page,errors,preferenceWrites,releaseRecentWrite,recentRouteStarted};
 }
 
 test('mobile admin navigation opens/closes accessibly, identifies the current route and preserves existing page actions', async t => {
@@ -120,6 +142,9 @@ test('global workspace search opens with Ctrl+K, ignores Hungarian accents, and 
   await page.keyboard.press('Control+k');
   assert.equal(await page.locator('#adminSearchDialog').evaluate(el=>el.open),true);
   assert.equal(await page.locator('#adminSearchInput').evaluate(el=>el===document.activeElement),true);
+  await page.waitForFunction(()=>document.querySelector('#adminSearchResults a[href="/admin/twitch"]'));
+  assert.deepEqual(await page.locator('#adminSearchResults [role="option"]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),['/admin/twitch','/admin/media','/admin/forms']);
+  assert.equal(await page.locator('#adminSearchSection').textContent(),'Legutóbbi munkaterületek');
   await page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('integracio');
   let results=page.locator('#adminSearchResults [role="option"]');
   assert.equal(await results.count(),1);
@@ -144,8 +169,25 @@ test('global workspace search opens with Ctrl+K, ignores Hungarian accents, and 
 test('global search cannot expose a route hidden from the signed-in site role', async t => {
   const viewer=await openShell(t,{width:1280,role:'viewer'});
   await viewer.page.keyboard.press('Control+k');
+  assert.equal(await viewer.page.locator('#adminSearchResults a[href="/admin/twitch"]').count(),0,'recent paths cannot reveal a role-hidden workspace');
   await viewer.page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('twitch');
   assert.equal(await viewer.page.locator('#adminSearchResults [role="option"]').count(),0);
   assert.match(await viewer.page.locator('.admin-search-status').textContent(),/Nincs ilyen nevű/u);
   assert.deepEqual(viewer.errors,[]);
+});
+
+
+test('route history settles before a theme save uses the shared preference revision', async t => {
+  const shell=await openShell(t,{holdRecentWrite:true});
+  const {page}=shell;
+  await shell.recentRouteStarted;
+  await page.locator('#adminThemeToggle').click();
+  await page.waitForTimeout(30);
+  assert.deepEqual(shell.preferenceWrites.map(write=>write.method),['POST'],'a profile update waits while the visit is being recorded');
+  shell.releaseRecentWrite();
+  await page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
+  assert.deepEqual(shell.preferenceWrites.map(write=>write.method),['POST','PUT']);
+  assert.equal(shell.preferenceWrites[1].body.baseRevision,5,'the save uses the revision returned by the recent route write');
+  assert.equal(shell.preferenceWrites[1].body.theme,'dark');
+  assert.deepEqual(shell.errors,[]);
 });

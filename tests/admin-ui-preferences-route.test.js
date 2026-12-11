@@ -45,7 +45,7 @@ async function fixture(t) {
     method,
     headers: {
       ...(userId ? { Cookie: `sanci9517_session=${tokens.get(userId)}` } : {}),
-      ...(method === "PUT" ? { Origin: originHeader, "Sec-Fetch-Site": fetchSite } : {}),
+      ...(method === "PUT" || method === "POST" ? { Origin: originHeader, "Sec-Fetch-Site": fetchSite } : {}),
       ...(body === undefined ? {} : { "Content-Type": "application/json" })
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
@@ -61,7 +61,7 @@ test("Admin experience and focus modules persist per authenticated user and site
   assert.equal(defaults.status, 200);
   assert.match(defaults.headers.get("Cache-Control"), /no-store/u);
   assert.deepEqual((await defaults.json()).data, {
-    version: 1, theme: "light", experience: "beginner", focusModules: ["website", "live", "integrations"], revision: 0,
+    version: 1, theme: "light", experience: "beginner", focusModules: ["website", "live", "integrations"], recentRoutes: [], revision: 0,
     ownerUserId: "one", updatedAt: null
   });
 
@@ -71,6 +71,7 @@ test("Admin experience and focus modules persist per authenticated user and site
   assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
   assert.deepEqual((await saved.json()).data.focusModules, ["integrations", "media"]);
   assert.equal((await (await f.call("GET", "one")).json()).data.theme, "dark");
+  assert.deepEqual((await (await f.call("GET", "one")).json()).data.recentRoutes, [], "legacy preference updates do not fabricate recent routes");
   assert.equal((await (await f.call("GET", "one")).json()).data.revision, 1);
   assert.equal((await (await f.call("GET", "one", undefined, "site-second")).json()).data.experience, "beginner",
     "the same user receives an independent preference in a different workspace");
@@ -82,6 +83,15 @@ test("Admin experience and focus modules persist per authenticated user and site
   });
   assert.equal(legacyTab.status, 200, JSON.stringify(await legacyTab.clone().json()));
   assert.equal((await legacyTab.json()).data.theme, "dark", "a cached older tab cannot reset the persisted theme");
+
+  const recent = await f.call("POST", "one", { ownerUserId:"one", path:"/admin/media" });
+  assert.equal(recent.status, 200);
+  assert.deepEqual((await recent.json()).data.recentRoutes, ["/admin/media"]);
+  const legacyViewUpdate = await f.call("PUT", "one", {
+    ownerUserId:"one", baseRevision:3, experience:"advanced", focusModules:["media"]
+  });
+  assert.equal(legacyViewUpdate.status, 200);
+  assert.deepEqual((await legacyViewUpdate.json()).data.recentRoutes, ["/admin/media"], "a later profile/theme save preserves server-recorded recent routes");
 
   const other = await f.call("PUT", "two", { ownerUserId: "two", baseRevision: 0, theme: "light", experience: "advanced", focusModules: ["chatbot"] });
   assert.equal(other.status, 200);
@@ -105,9 +115,73 @@ test("Admin UI preferences reject untrusted, stale, unauthorized, or invalid cha
     ownerUserId: "one", baseRevision: 0, experience: "beginner", focusModules: ["website"]
   }, { originHeader: "https://attacker.test" }), f.env, "site-default");
   assert.equal(badOrigin.status, 403);
+  const badRecentOrigin = await adminUiPreferencesRoute(f.request("POST", "one", {
+    ownerUserId:"one", path:"/admin/media"
+  }, { originHeader:"https://attacker.test" }), f.env, "site-default");
+  assert.equal(badRecentOrigin.status, 403);
   await f.call("PUT", "one", { ownerUserId: "one", baseRevision: 0, experience: "advanced", focusModules: ["brand"] });
   const stale = await f.call("PUT", "one", { ownerUserId: "one", baseRevision: 0, experience: "pro", focusModules: ["forms"] });
   assert.equal(stale.status, 409);
   assert.deepEqual((await stale.json()).data.focusModules, ["brand"]);
   assert.equal(f.db.prepare("SELECT COUNT(*) AS count FROM admin_ui_preferences").get().count, 1);
+});
+
+test("recent Admin routes are bounded, allowlisted, revision-safe and isolated by user and site", async t => {
+  const f = await fixture(t);
+  const post = (userId, path, siteId = "site-default", options = {}) => f.call("POST", userId, { ownerUserId: userId, path }, siteId, options);
+
+  const first = await post("one", "/admin/media");
+  assert.equal(first.status, 200, JSON.stringify(await first.clone().json()));
+  assert.deepEqual((await first.json()).data.recentRoutes, ["/admin/media"]);
+  assert.equal((await (await f.call("GET", "one")).json()).data.revision, 1);
+
+  const second = await post("one", "/admin/twitch");
+  assert.deepEqual((await second.json()).data.recentRoutes, ["/admin/twitch", "/admin/media"]);
+  const duplicate = await post("one", "/admin/media");
+  assert.deepEqual((await duplicate.json()).data.recentRoutes, ["/admin/media", "/admin/twitch"]);
+  assert.equal((await (await f.call("GET", "one")).json()).data.revision, 3);
+
+  for (const path of ["/admin/media?site=other", "/admin/../admin/twitch", "/admin/unknown", "/admin/editor", "https://attacker.test/admin"]) {
+    const invalid = await post("one", path);
+    assert.equal(invalid.status, 400, `reject non-canonical route ${path}`);
+  }
+  const foreignOrigin = await f.call("POST", "one", { ownerUserId: "one", path: "/admin/community" }, "site-default", { originHeader: "https://attacker.test" });
+  assert.equal(foreignOrigin.status, 403);
+  const forgedOwner = await f.call("POST", "two", { ownerUserId: "one", path: "/admin/community" });
+  assert.equal(forgedOwner.status, 409);
+
+  const otherSite = await post("one", "/admin/design", "site-second");
+  assert.deepEqual((await otherSite.json()).data.recentRoutes, ["/admin/design"]);
+  assert.deepEqual((await (await f.call("GET", "one")).json()).data.recentRoutes, ["/admin/media", "/admin/twitch"]);
+  const otherUser = await post("two", "/admin/community");
+  assert.deepEqual((await otherUser.json()).data.recentRoutes, ["/admin/community"]);
+  assert.deepEqual((await (await f.call("GET", "one")).json()).data.recentRoutes, ["/admin/media", "/admin/twitch"]);
+
+  for (const path of ["/admin/chatbot", "/admin/community", "/admin/forms", "/admin/youtube", "/admin/schedule", "/admin/integrations"]) {
+    const response = await post("one", path);
+    assert.equal(response.status, 200);
+  }
+  const bounded = await f.call("GET", "one");
+  assert.deepEqual((await bounded.json()).data.recentRoutes, ["/admin/integrations", "/admin/schedule", "/admin/youtube", "/admin/forms", "/admin/community"]);
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS count FROM admin_ui_preferences").get().count, 3,
+    "recent navigation is stored in the existing user/site preference row without adding a table");
+});
+
+test("recent route writes fail closed after membership revocation", async t => {
+  const f = await fixture(t);
+  f.db.prepare("UPDATE site_memberships SET status='inactive' WHERE user_id='one' AND site_id='site-default'").run();
+  assert.equal((await f.call("POST", "one", { ownerUserId: "one", path: "/admin/media" })).status, 403);
+});
+
+test("simultaneous route visits preserve both server-side recents without sharing between tenants", async t => {
+  const f = await fixture(t);
+  const visits = await Promise.all([
+    f.call("POST", "one", { ownerUserId: "one", path: "/admin/media" }),
+    f.call("POST", "one", { ownerUserId: "one", path: "/admin/twitch" })
+  ]);
+  assert.deepEqual(visits.map(response => response.status), [200, 200]);
+  const data = (await (await f.call("GET", "one")).json()).data;
+  assert.deepEqual(new Set(data.recentRoutes), new Set(["/admin/media", "/admin/twitch"]));
+  assert.equal(data.revision, 2);
+  assert.deepEqual((await (await f.call("GET", "one", undefined, "site-second")).json()).data.recentRoutes, []);
 });

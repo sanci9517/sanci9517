@@ -437,6 +437,13 @@
     .date-tile strong { color:#ffced2; font-size:18px; }
     .empty-state { border-color:#5f3a3d; border-radius:13px; background:rgba(255,255,255,.02); }
     .workspace-section { margin-top:6px; }
+    .recent-workspaces { margin:18px 0 28px; }
+    .recent-workspaces[hidden] { display:none !important; }
+    .recent-workspace-list { display:flex; flex-wrap:wrap; gap:9px; }
+    .recent-workspace-link { display:inline-flex; min-height:44px; align-items:center; gap:9px; padding:9px 13px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); color:var(--text); font-size:11px; font-weight:750; text-decoration:none; transition:border-color .16s ease,background-color .16s ease,transform .16s ease; }
+    .recent-workspace-link:hover { transform:translateY(-1px); border-color:var(--accent); background:var(--accent-soft); }
+    .recent-workspace-link span { color:var(--accent); }
+    @media(prefers-reduced-motion:reduce) { .recent-workspace-link { transition:none; } .recent-workspace-link:hover { transform:none; } }
     .section-link { color:#f1a4aa; font-size:10px; font-weight:750; white-space:nowrap; }
     .workspace-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
     .workspace-card { position:relative; display:flex; min-height:207px; flex-direction:column; align-items:flex-start; padding:18px; overflow:hidden; border:1px solid #492f31; border-radius:17px; background:linear-gradient(155deg,#1b1b1b,#141414); transition:transform .18s,border-color .18s,background .18s; }
@@ -683,6 +690,13 @@
           <aside class="hero-art" aria-label="Munkaterület állapota"><div class="hero-status-panel" role="status"><span class="hero-status-icon" aria-hidden="true">◎</span><span><strong>Rendszerállapot</strong><small id="heroSystemState">Adatok ellenőrzése…</small></span></div></aside>
         </section>
 
+        <section class="recent-workspaces" id="recentWorkspaces" aria-labelledby="recentWorkspacesTitle" hidden>
+          <div class="section-heading section-heading-tight">
+            <div><h2 id="recentWorkspacesTitle">Folytatás a legutóbbi munkaterületekből</h2><p>A saját, ezen a webhelyen nemrég megnyitott Admin-oldalaid.</p></div>
+          </div>
+          <nav class="recent-workspace-list" id="recentWorkspaceLinks" aria-label="Legutóbbi Admin-munkaterületek"></nav>
+        </section>
+
         <div class="section-heading section-heading-tight">
           <div><h2>Mai áttekintés</h2><p>A valódi rendszeradatokból — becsült számok nélkül.</p></div>
           <span class="freshness" id="lastUpdated">Adatok betöltése…</span>
@@ -848,6 +862,7 @@
     }
     applyTheme("light");
     $("themeToggle").addEventListener("click", async () => {
+      await homeRecentRouteWrite;
       const current = homePreferences;
       if (!current || homePreferencesLoading || !homePreferencesOwner) return;
       const next = current.theme === "light" ? "dark" : "light";
@@ -1035,6 +1050,7 @@
       }
       if (preferencesResult.status === "fulfilled") {
         hydrateHomePreferences(preferencesResult.value, user);
+        homeRecentRouteWrite = recordHomeRecentRoute(user);
       } else {
         homePreferences = null;
         homePreferencesOwner = "";
@@ -1046,6 +1062,7 @@
           if (label && module) label.hidden = !canShowHomeModule(module, user);
         }
         setHomePreferenceStatus("A személyes nézet nem tölthető be, ezért most csak az alapnézet látható. Mentés nem történik.", "error");
+        renderHomeRecentPages({ recentRoutes:[] }, user);
       }
       const updated = safeDate(new Date(), { hour: "2-digit", minute: "2-digit" });
       $("lastUpdated").textContent = "Frissítve " + updated;
@@ -1125,10 +1142,16 @@
       { id:"youtube", title:"YouTube Studio", href:"/admin/youtube", icon:"▶", description:"A csatlakoztatott csatorna engedélyezett kezelőfelülete.", action:"YouTube Studio megnyitása", adminOnly:true },
       { id:"public-site", title:"Publikus webhely", href:"/", icon:"↗", description:"Ellenőrizd a nyilvános látogatói nézetet új lapon.", action:"Webhely megtekintése", external:true }
     ];
-    const HOME_DEFAULT_PREFERENCES = { theme:"light", experience:"beginner", focusModules:["website","live","integrations"], revision:0 };
+    const HOME_DEFAULT_PREFERENCES = { theme:"light", experience:"beginner", focusModules:["website","live","integrations"], recentRoutes:[], revision:0 };
+    const HOME_RECENT_ROUTE_LABELS = [
+      ["/admin/design", "Brand Kit"], ["/admin/media", "Médiatár"], ["/admin/forms", "Űrlapok"],
+      ["/admin/schedule", "Adásrend"], ["/admin/twitch", "Twitch Management"], ["/admin/chatbot", "Chatbot Studio"],
+      ["/admin/community", "Közösség"], ["/admin/integrations", "Integrációk"], ["/admin/youtube", "YouTube Management"]
+    ];
     let homePreferences = null;
     let homePreferencesOwner = "";
     let homePreferencesLoading = true;
+    let homeRecentRouteWrite = Promise.resolve();
     function setHomePreferenceStatus(message, state="info") {
       const status = $("homePreferenceStatus");
       if (!status) return;
@@ -1148,6 +1171,44 @@
       if (module.adminOnly && user?.role !== "admin") return false;
       if (module.id === "forms") return user?.role === "admin" || user?.role === "editor";
       return navigationHrefs.has(module.href);
+    }
+    function renderHomeRecentPages(preferences, user) {
+      const section = $("recentWorkspaces");
+      const host = $("recentWorkspaceLinks");
+      if (!section || !host) return;
+      const allowed = new Set([...document.querySelectorAll("#sidebar .nav-item[href]")].map(link => link.getAttribute("href")));
+      host.replaceChildren();
+      const rows = (Array.isArray(preferences?.recentRoutes) ? preferences.recentRoutes : [])
+        .filter(path => path !== "/admin")
+        .map(path => HOME_RECENT_ROUTE_LABELS.find(([href]) => href === path))
+        .filter(row => row && allowed.has(row[0]))
+        .slice(0, 5);
+      for (const [href, label] of rows) {
+        const link = document.createElement("a");
+        link.className = "recent-workspace-link";
+        link.href = href;
+        const marker = document.createElement("span");
+        marker.setAttribute("aria-hidden", "true");
+        marker.textContent = "↗";
+        link.append(document.createTextNode(label), marker);
+        host.append(link);
+      }
+      section.hidden = rows.length === 0;
+    }
+    async function recordHomeRecentRoute(user) {
+      const ownerUserId = homePreferencesOwner;
+      if (!ownerUserId || !homePreferences || user?.id !== ownerUserId) return;
+      try {
+        const saved = await api("/api/admin/ui-preferences", {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ ownerUserId, path:"/admin" })
+        });
+        if (window.__adminSessionUserId && window.__adminSessionUserId !== saved.ownerUserId) return;
+        if (saved.ownerUserId !== ownerUserId || !Array.isArray(saved.recentRoutes) || !Number.isSafeInteger(saved.revision)) return;
+        homePreferences = { ...homePreferences, recentRoutes:[...saved.recentRoutes], revision:saved.revision };
+        renderHomeRecentPages(homePreferences, user);
+      } catch {
+        // The dashboard remains usable if recent navigation cannot be saved.
+      }
     }
     function renderHomeWorkspaces(preferences, user) {
       const grid = $("workspaceGrid");
@@ -1217,7 +1278,7 @@
         if (label && module) label.hidden = !canShowHomeModule(module, user);
       }
       if (!data || !user?.id || data.ownerUserId !== user.id || !["light", "dark"].includes(data.theme) ||
-          !["beginner", "advanced", "pro"].includes(data.experience) || !Array.isArray(data.focusModules) ||
+          !["beginner", "advanced", "pro"].includes(data.experience) || !Array.isArray(data.focusModules) || !Array.isArray(data.recentRoutes) ||
           !Number.isSafeInteger(data.revision) || data.revision < 0) {
         homePreferences = null;
         homePreferencesOwner = "";
@@ -1226,12 +1287,13 @@
         previewHomePreferences(HOME_DEFAULT_PREFERENCES, user);
         return;
       }
-      homePreferences = { theme:data.theme, experience:data.experience, focusModules:[...data.focusModules], revision:data.revision };
+      homePreferences = { theme:data.theme, experience:data.experience, focusModules:[...data.focusModules], recentRoutes:[...data.recentRoutes], revision:data.revision };
       homePreferencesOwner = data.ownerUserId;
       applyTheme(homePreferences.theme);
       setHomePreferenceControls(homePreferences);
       setHomePreferenceAvailability(true);
       previewHomePreferences(homePreferences, user);
+      renderHomeRecentPages(homePreferences, user);
       setHomePreferenceStatus("A kezdőlap a fiókodhoz és ehhez a webhelyhez van mentve.", "success");
     }
     for (const input of document.querySelectorAll('input[name="homeExperience"],[data-home-focus-option]')) {
@@ -1249,6 +1311,9 @@
       setHomePreferenceStatus("Az alapnézet előnézetben látható. Mentéssel kerül a fiókodhoz.", "info");
     });
     $("saveHomePreferences").addEventListener("click", async () => {
+      // Route history and profile settings share one revisioned D1 record.
+      // Serialize their writes so opening Home cannot race the user's save.
+      await homeRecentRouteWrite;
       const userId = homePreferencesOwner;
       const draft = currentHomeDraft();
       if (!userId || !homePreferences || homePreferencesLoading) return;

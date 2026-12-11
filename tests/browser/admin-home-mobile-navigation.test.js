@@ -105,8 +105,13 @@ test('Admin home lets an account choose a work level and focused tiles without c
   const page = await browser.newPage({viewport:{width:1366,height:900}});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  let saved={ownerUserId:'admin-user',theme:'light',experience:'beginner',focusModules:['website','live'],revision:0};
+  let saved={ownerUserId:'admin-user',theme:'light',experience:'beginner',focusModules:['website','live'],recentRoutes:['/admin/media'],revision:0};
   const writes=[];
+  const recentWrites=[];
+  let releaseRecentRouteWrite;
+  let notifyRecentRouteStarted;
+  const recentRouteGate=new Promise(resolve=>{releaseRecentRouteWrite=resolve});
+  const recentRouteStarted=new Promise(resolve=>{notifyRecentRouteStarted=resolve});
   await page.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
     if(url.origin!==origin)return route.abort();
@@ -115,6 +120,11 @@ test('Admin home lets an account choose a work level and focused tiles without c
     if(url.pathname==='/api/admin/settings')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({siteName:'Creator site',tagline:'Creator workspace'})});
     if(url.pathname==='/api/admin/pages'||url.pathname==='/api/admin/schedule')return route.fulfill({status:200,contentType:'application/json',body:'[]'});
     if(url.pathname==='/api/admin/ui-preferences'){
+      if(request.method()==='POST'){
+        const body=request.postDataJSON();recentWrites.push(body);notifyRecentRouteStarted();
+        await recentRouteGate;
+        saved={...saved,recentRoutes:[body.path,...saved.recentRoutes.filter(path=>path!==body.path)].slice(0,5),revision:saved.revision+1};
+      }
       if(request.method()==='PUT'){
         const body=request.postDataJSON();writes.push(body);saved={...saved,theme:body.theme,experience:body.experience,focusModules:body.focusModules,revision:saved.revision+1};
       }
@@ -126,9 +136,18 @@ test('Admin home lets an account choose a work level and focused tiles without c
   });
   await page.goto(origin+'/admin');
   await page.waitForFunction(()=>document.querySelectorAll('#workspaceGrid [data-home-domain]').length===2);
+  await recentRouteStarted;
+  assert.deepEqual(recentWrites,[{ownerUserId:'admin-user',path:'/admin'}]);
+  assert.equal(await page.locator('#recentWorkspaces').isVisible(),true);
+  assert.deepEqual(await page.locator('#recentWorkspaceLinks a').allTextContents(),['Médiatár↗']);
   assert.equal(await page.locator('body').getAttribute('data-home-experience'),'beginner');
   await page.locator('#themeToggle').click();
+  await page.waitForTimeout(30);
+  assert.deepEqual(writes,[],'the profile save waits for the page-visit write to finish');
+  releaseRecentRouteWrite();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark'&&document.querySelector('#themeToggle')?.getAttribute('aria-pressed')==='true');
+  await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('A téma és a munkanézet'));
+  assert.equal(writes.length,1);
   assert.equal(await page.locator('#workspaceGrid [data-home-domain="website"]').count(),1);
   assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),true,'beginner mode shows its short usage hint');
   assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'beginner mode uses larger, less dense tiles');
@@ -144,8 +163,8 @@ test('Admin home lets an account choose a work level and focused tiles without c
   await page.getByRole('button',{name:'Beállítások mentése'}).click();
   await page.waitForFunction(()=>document.querySelector('#homePreferenceStatus')?.textContent.includes('mentve'));
   assert.deepEqual(writes, [
-    {ownerUserId:'admin-user',baseRevision:0,theme:'dark',experience:'beginner',focusModules:['website','live']},
-    {ownerUserId:'admin-user',baseRevision:1,theme:'dark',experience:'advanced',focusModules:['website','live','integrations']}
+    {ownerUserId:'admin-user',baseRevision:1,theme:'dark',experience:'beginner',focusModules:['website','live']},
+    {ownerUserId:'admin-user',baseRevision:2,theme:'dark',experience:'advanced',focusModules:['website','live','integrations']}
   ]);
   assert.equal(await page.evaluate(()=>localStorage.getItem('sanci-admin-ui-preferences')),null,'saved UI preferences stay server-side');
   assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').count(),1,'focus selection leaves the full authorized navigation available');

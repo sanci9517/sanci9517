@@ -6,16 +6,17 @@ import {chromium} from 'playwright';
 const origin = 'https://admin-experience.test';
 const root = new URL('../../', import.meta.url);
 const defaultSession = {ok:true,data:{authenticated:true,user:{id:'user-a',role:'admin'}}};
-const defaultPreferences = {ok:true,data:{ownerUserId:'user-a',theme:'dark',experience:'advanced',focusModules:['live','media'],revision:7}};
+const defaultPreferences = {ok:true,data:{ownerUserId:'user-a',theme:'dark',experience:'advanced',focusModules:['live','media'],recentRoutes:[],revision:7}};
 
 async function openExperiencePage(t, {session=defaultSession, preferences=defaultPreferences, holdPreferences=false, conflict=null}={}) {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined, args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width:390,height:844}});
   const requests=[];
+  const routeWrites=[];
   let releasePreferences;
   const preferenceGate = new Promise(resolve => { releasePreferences=resolve; });
-  const state={session,preferences,requests,holdPreferences,releasePreferences,conflict};
+  const state={session,preferences,requests,routeWrites,holdPreferences,releasePreferences,conflict};
   await page.route('**/*', async route => {
     const request=route.request(), url=new URL(request.url()), path=url.pathname;
     if(url.origin!==origin) return route.abort();
@@ -31,11 +32,16 @@ async function openExperiencePage(t, {session=defaultSession, preferences=defaul
         return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(state.preferences)});
       }
       const body=request.postDataJSON();
-      state.requests.push({method:request.method(),body,headers:request.headers()});
-      if(state.conflict){
-        return route.fulfill({status:409,contentType:'application/json',body:JSON.stringify(state.conflict)});
+      if(request.method()==='POST'){
+        state.routeWrites.push({method:'POST',body,headers:request.headers()});
+        state.preferences={ok:true,data:{...state.preferences.data,recentRoutes:[body.path,...state.preferences.data.recentRoutes.filter(path=>path!==body.path)].slice(0,5),revision:state.preferences.data.revision+1}};
+      } else {
+        state.requests.push({method:request.method(),body,headers:request.headers()});
+        if(state.conflict){
+          return route.fulfill({status:409,contentType:'application/json',body:JSON.stringify(state.conflict)});
+        }
+        state.preferences={ok:true,data:{...state.preferences.data,...body,revision:state.preferences.data.revision+1}};
       }
-      state.preferences={ok:true,data:{...state.preferences.data,...body,revision:state.preferences.data.revision+1}};
       return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(state.preferences)});
     }
     if(path==='/fixture') return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html lang="hu" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chatbot · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><link rel="stylesheet" href="/admin-chatbot.css"><link rel="stylesheet" href="/admin-chatbot-flow.css"><script>history.replaceState(null,"","/admin/chatbot");</script></head><body><main><h1>Chatbot</h1><section class="bot-panel" id="fixture-bot-panel"><h2>Parancs</h2><button>Próba</button></section><section id="chatbot-flow-editor"><div class="cb-flow-stage"><button class="cb-flow-trigger">Indító</button><div class="cb-flow-node">Művelet</div></div></section></main><script src="/admin-shell.js" defer></script></body></html>'});
@@ -73,7 +79,8 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='light'&&document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
   assert.equal(await themeToggle.getAttribute('aria-pressed'),'false');
   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f5f8');
-  assert.deepEqual(state.requests[0].body,{ownerUserId:'user-a',baseRevision:7,theme:'light',experience:'advanced',focusModules:['live','media']});
+  assert.deepEqual(state.routeWrites.map(write=>write.body),[{ownerUserId:'user-a',path:'/admin/chatbot'}]);
+  assert.deepEqual(state.requests[0].body,{ownerUserId:'user-a',baseRevision:8,theme:'light',experience:'advanced',focusModules:['live','media']});
   await select.selectOption('beginner');
   await page.waitForFunction(()=>document.body.dataset.adminExperience==='beginner'&&document.querySelector('.admin-experience-status')?.textContent.includes('mentve'));
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'16px',width:'1240px'});
@@ -82,9 +89,9 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'14px',width:'1600px'});
   assert.equal(state.requests.length,3);
   assert.deepEqual(state.requests.map(({body})=>body),[
-    {ownerUserId:'user-a',baseRevision:7,theme:'light',experience:'advanced',focusModules:['live','media']},
-    {ownerUserId:'user-a',baseRevision:8,theme:'light',experience:'beginner',focusModules:['live','media']},
-    {ownerUserId:'user-a',baseRevision:9,theme:'light',experience:'pro',focusModules:['live','media']}
+    {ownerUserId:'user-a',baseRevision:8,theme:'light',experience:'advanced',focusModules:['live','media']},
+    {ownerUserId:'user-a',baseRevision:9,theme:'light',experience:'beginner',focusModules:['live','media']},
+    {ownerUserId:'user-a',baseRevision:10,theme:'light',experience:'pro',focusModules:['live','media']}
   ]);
   assert.ok(state.requests.every(request=>request.headers.origin===origin));
   const [shell,shellStyle,design]=await Promise.all([
@@ -118,7 +125,7 @@ test('preference owner mismatch fails closed and revision conflicts adopt the la
   assert.equal(await mismatch.page.locator('#adminExperience').isDisabled(),true);
   assert.equal(await mismatch.page.locator('body').getAttribute('data-admin-experience'),null);
 
-  const conflict={ok:false,error:{code:'PREFERENCES_CONFLICT',message:'Frissítsd a nézetet.'},data:{ownerUserId:'user-a',theme:'light',experience:'beginner',focusModules:['website'],revision:8}};
+  const conflict={ok:false,error:{code:'PREFERENCES_CONFLICT',message:'Frissítsd a nézetet.'},data:{ownerUserId:'user-a',theme:'light',experience:'beginner',focusModules:['website'],recentRoutes:['/admin/chatbot'],revision:9}};
   const stale=await openExperiencePage(t,{conflict});
   await stale.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===false);
   await stale.page.locator('#adminExperience').selectOption('pro');

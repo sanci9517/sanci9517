@@ -240,6 +240,10 @@
   const searchHeading = document.createElement("h2");
   searchHeading.id = "adminSearchTitle";
   searchHeading.textContent = "Ugrás egy munkaterületre";
+  const searchSection = document.createElement("p");
+  searchSection.id = "adminSearchSection";
+  searchSection.className = "admin-search-section";
+  searchSection.setAttribute("aria-hidden", "true");
   const searchDescription = document.createElement("p");
   searchDescription.className = "admin-search-description";
   searchDescription.textContent = "Csak az ezen a fiókon elérhető Admin-oldalakat keresi.";
@@ -265,7 +269,7 @@
   const searchFooter = document.createElement("p");
   searchFooter.className = "admin-search-footer";
   searchFooter.textContent = "↑ ↓ választás · Enter megnyitás · Esc bezárás";
-  searchDialog.append(searchHeading, searchDescription, searchInput, searchResults, searchStatus, searchFooter);
+  searchDialog.append(searchHeading, searchDescription, searchInput, searchSection, searchResults, searchStatus, searchFooter);
   document.body.append(searchDialog);
   let matchingSearchItems = [];
   let activeSearchIndex = -1;
@@ -281,22 +285,32 @@
   };
   const renderSearchResults = () => {
     const tokens = normalizeSearch(searchInput.value).split(/\s+/u).filter(Boolean);
+    const byPath = new Map(searchIndex.map(item => [new URL(item.href, location.origin).pathname, item]));
+    const recentItems = (preferences?.recentRoutes || [])
+      .filter(path => path !== route)
+      .map(path => byPath.get(path))
+      .filter(Boolean)
+      .slice(0, 5);
     matchingSearchItems = tokens.length
       ? searchIndex.filter((item) => tokens.every((token) => item.terms.includes(token)))
-      : [];
+      : recentItems;
     activeSearchIndex = matchingSearchItems.length ? 0 : -1;
     searchResults.replaceChildren();
+    searchSection.textContent = tokens.length ? "Találatok" : "Legutóbbi munkaterületek";
     if (!tokens.length) {
-      searchStatus.textContent = "Írj be egy feladatot vagy munkaterületet a kereséshez.";
+      searchStatus.textContent = recentItems.length
+        ? `${recentItems.length} korábban megnyitott munkaterület.`
+        : recentRoutesAvailable
+          ? "Itt jelennek meg a nemrég megnyitott, számodra elérhető munkaterületek."
+          : "A közelmúlt most nem érhető el. A keresés és a teljes jogosult menü továbbra is használható.";
       searchInput.removeAttribute("aria-activedescendant");
-      return;
-    }
-    if (!matchingSearchItems.length) {
+    } else if (!matchingSearchItems.length) {
       searchStatus.textContent = "Nincs ilyen nevű, ezen az oldalon elérhető munkaterület.";
       searchInput.removeAttribute("aria-activedescendant");
       return;
+    } else {
+      searchStatus.textContent = `${matchingSearchItems.length} találat`;
     }
-    searchStatus.textContent = `${matchingSearchItems.length} találat`;
     matchingSearchItems.forEach((item, index) => {
       const option = document.createElement("a");
       option.className = "admin-search-result";
@@ -308,7 +322,7 @@
       name.className = "admin-search-result-title";
       name.textContent = item.title;
       const context = document.createElement("small");
-      context.textContent = item.group;
+      context.textContent = tokens.length ? item.group : "Legutóbb megnyitott";
       option.append(name, context);
       option.addEventListener("mouseenter", () => {
         activeSearchIndex = index;
@@ -420,6 +434,8 @@
   const experienceLevels = new Set(["beginner", "advanced", "pro"]);
   const themeLevels = new Set(["light", "dark"]);
   let preferences = null;
+  let recentRouteWrite = Promise.resolve();
+  let recentRoutesAvailable = false;
   const readJson = async (response) => {
     const result = await response.json().catch(() => null);
     if (response.status === 401) {
@@ -447,9 +463,10 @@
   };
   const applyPreferences = (data) => {
     if (!themeLevels.has(data?.theme) || !experienceLevels.has(data?.experience) || !Array.isArray(data?.focusModules) ||
+        !Array.isArray(data?.recentRoutes) ||
         !Number.isSafeInteger(data?.revision) || data.revision < 0) return false;
     preferences = { ...preferences, theme: data.theme, experience: data.experience,
-      focusModules: [...data.focusModules], revision: data.revision };
+      focusModules: [...data.focusModules], recentRoutes: data.recentRoutes.filter(path => searchIndex.some(item => new URL(item.href, location.origin).pathname === path)), revision: data.revision };
     applyTheme(preferences.theme);
     applyExperience(preferences.experience);
     return true;
@@ -476,17 +493,20 @@
       if (!preferenceResponse.ok || preferenceResult?.ok !== true || data?.ownerUserId !== ownerUserId) {
         throw new Error("A személyes nézet nem igazolható ehhez a munkaterülethez.");
       }
-      if (!themeLevels.has(data.theme) || !experienceLevels.has(data.experience) || !Array.isArray(data.focusModules) ||
+      if (!themeLevels.has(data.theme) || !experienceLevels.has(data.experience) || !Array.isArray(data.focusModules) || !Array.isArray(data.recentRoutes) ||
           !Number.isSafeInteger(data.revision) || data.revision < 0) {
         throw new Error("A mentett felületbeállítás érvénytelen.");
       }
-      preferences = { ownerUserId, theme: data.theme, experience: data.experience, focusModules: [...data.focusModules], revision: data.revision };
+      preferences = { ownerUserId, theme: data.theme, experience: data.experience, focusModules: [...data.focusModules],
+        recentRoutes: data.recentRoutes.filter(path => searchIndex.some(item => new URL(item.href, location.origin).pathname === path)), revision: data.revision };
+      recentRoutesAvailable = true;
       applyTheme(preferences.theme);
       applyExperience(preferences.experience);
       themeToggle.disabled = false;
       experienceSelect.disabled = false;
       experienceStatus.classList.remove("is-visible");
       experienceStatus.textContent = "A megjelenés változik; minden jogosult funkció elérhető marad.";
+      recentRouteWrite = recordRecentRoute(ownerUserId);
     } catch (error) {
       experienceSelect.disabled = true;
       themeToggle.disabled = true;
@@ -496,9 +516,30 @@
         : "A személyes nézet most nem tölthető be.";
     }
   };
+  const recordRecentRoute = async ownerUserId => {
+    if (!preferences || preferences.ownerUserId !== ownerUserId || !searchIndex.some(item => new URL(item.href, location.origin).pathname === route)) return;
+    try {
+      const response = await fetch("/api/admin/ui-preferences", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { Accept: "application/json", "Content-Type": "application/json", Origin: location.origin },
+        body: JSON.stringify({ ownerUserId, path: route })
+      });
+      const result = await readJson(response);
+      if (!response.ok || result?.ok !== true || result.data?.ownerUserId !== ownerUserId || !applyPreferences(result.data)) {
+        throw new Error("A legutóbbi munkaterület nem igazolható ehhez a fiókhoz.");
+      }
+      recentRoutesAvailable = true;
+    } catch {
+      recentRoutesAvailable = false;
+    }
+    if (searchDialog.open && !searchInput.value) renderSearchResults();
+  };
   const savePreferences = async (patch, pendingMessage, successMessage) => {
+    // Let the page-visit write settle first so its revision bump cannot make an
+    // otherwise valid theme/experience change appear stale to this tab.
+    await recentRouteWrite;
     if (!preferences) return;
-    const previous = { ...preferences, focusModules: [...preferences.focusModules] };
+    const previous = { ...preferences, focusModules: [...preferences.focusModules], recentRoutes: [...preferences.recentRoutes] };
     const next = { ...previous, ...patch };
     if (!themeLevels.has(next.theme) || !experienceLevels.has(next.experience)) return;
     experienceSelect.disabled = true;

@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v6/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v7/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v7/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v8/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -21,6 +21,10 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   }
   const editor = await read('public/editor-v2/index.html');
   assert.doesNotMatch(editor, /admin-shell\.js/u);
+  assert.match(home, /Folytatás a legutóbbi munkaterületekből/u, 'Home offers a compact recent-workspace continuation area');
+  assert.match(home, /#sidebar \.nav-item\[href\]/u, 'recent routes render only when still present in the role-filtered navigation');
+  assert.match(home, /homeRecentRouteWrite = recordHomeRecentRoute\(user\)/u, 'Home route history is serialized with preference updates');
+  assert.doesNotMatch(home, /localStorage|sessionStorage/u, 'recent workspaces remain on the existing server-side preference');
 });
 
 test('shared navigation only links to Admin routes implemented in the Worker and preserves capability-specific page ownership', async () => {

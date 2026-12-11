@@ -4,7 +4,7 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import { getSessionToken } from "../../core/auth/session";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { requestHostSiteBinding, resolveRequestSite } from "../../core/site-domain";
-import { normalizeAdminUiPreferences, validateAdminUiPreferencePatch } from "../../core/admin-ui-preferences";
+import { ADMIN_RECENT_ROUTE_LIMIT, ADMIN_RECENT_ROUTE_PATHS, normalizeAdminUiPreferences, validateAdminUiPreferencePatch } from "../../core/admin-ui-preferences";
 import type { Env } from "../../types/env";
 
 const MAX_BODY_BYTES = 4096;
@@ -32,7 +32,7 @@ function actorPredicate(membershipEnforced: boolean): string {
 }
 
 export async function adminUiPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID): Promise<Response> {
-  if (request.method !== "GET" && request.method !== "PUT") return error("METHOD_NOT_ALLOWED", 405);
+  if (request.method !== "GET" && request.method !== "PUT" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   const user = await resolveUser(request, env, siteId);
   if (user instanceof Response) return user;
   const token = getSessionToken(request);
@@ -73,14 +73,60 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
     return error("INVALID_ORIGIN", 403);
   }
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (declaredLength > MAX_BODY_BYTES) return error("REQUEST_TOO_LARGE", 413);
+  if (declaredLength > (request.method === "POST" ? 1024 : MAX_BODY_BYTES)) return error("REQUEST_TOO_LARGE", 413);
   let text: string;
   try { text = await request.text(); } catch { return error("INVALID_JSON", 400); }
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return error("REQUEST_TOO_LARGE", 413);
+  if (new TextEncoder().encode(text).byteLength > (request.method === "POST" ? 1024 : MAX_BODY_BYTES)) return error("REQUEST_TOO_LARGE", 413);
   let body: unknown;
   try { body = JSON.parse(text); } catch { return error("INVALID_JSON", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
+
+  if (request.method === "POST") {
+    if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
+    if (typeof record.path !== "string" || !ADMIN_RECENT_ROUTE_PATHS.includes(record.path as typeof ADMIN_RECENT_ROUTE_PATHS[number])) {
+      return error("INVALID_RECENT_ROUTE", 400, "Csak a Creator Platform engedélyezett Admin-munkaterületei rögzíthetők.");
+    }
+    const path = record.path as typeof ADMIN_RECENT_ROUTE_PATHS[number];
+    try {
+      // Navigation history is a small, server-owned extension of this user's
+      // existing site preference. Compare-and-swap keeps a simultaneous theme
+      // or experience update intact; a collision is re-read and retried.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const row = await env.DB.prepare(`SELECT preferences_json, revision, updated_at FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
+          .bind(user.id, siteId, ...actorArgs()).first<PreferenceRow>();
+        const current = normalizeAdminUiPreferences(row ? JSON.parse(row.preferences_json) as unknown : null);
+        const recentRoutes = [path, ...current.recentRoutes.filter(item => item !== path)].slice(0, ADMIN_RECENT_ROUTE_LIMIT);
+        if (row && recentRoutes.every((item, index) => item === current.recentRoutes[index]) && recentRoutes.length === current.recentRoutes.length) {
+          const denied = await verifyCurrentUser();
+          if (denied) return denied;
+          return ok({ ...current, revision: Number(row.revision), ownerUserId: user.id, updatedAt: row.updated_at });
+        }
+        const preferencesJson = JSON.stringify({ ...current, recentRoutes });
+        const result = row
+          ? await env.DB.prepare(`UPDATE admin_ui_preferences SET preferences_json=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP
+              WHERE user_id=? AND site_id=? AND revision=? AND ${actor}`)
+            .bind(preferencesJson, user.id, siteId, Number(row.revision), ...actorArgs()).run()
+          : await env.DB.prepare(`INSERT INTO admin_ui_preferences (user_id, site_id, preferences_json, revision, updated_at)
+              SELECT ?,?,?,1,CURRENT_TIMESTAMP WHERE ${actor}
+              ON CONFLICT(user_id,site_id) DO NOTHING`)
+            .bind(user.id, siteId, preferencesJson, ...actorArgs()).run();
+        if (Number(result.meta?.changes ?? 0) !== 1) continue;
+        const saved = await env.DB.prepare(`SELECT preferences_json, revision, updated_at FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
+          .bind(user.id, siteId, ...actorArgs()).first<PreferenceRow>();
+        const denied = await verifyCurrentUser();
+        if (denied) return denied;
+        if (!saved || !Number.isSafeInteger(saved.revision) || saved.revision < 0) {
+          return error("ADMIN_PREFERENCES_UNAVAILABLE", 503, "A legutóbbi munkaterületek most nem ellenőrizhetők.");
+        }
+        return ok({ ...normalizeAdminUiPreferences(JSON.parse(saved.preferences_json) as unknown), revision: saved.revision, ownerUserId: user.id, updatedAt: saved.updated_at });
+      }
+      return error("PREFERENCES_CONFLICT", 409, "A közelmúlt közben egy másik munkamenetben frissült. Nyisd meg újra a munkaterületet.");
+    } catch {
+      return error("ADMIN_PREFERENCES_UNAVAILABLE", 503, "A legutóbbi munkaterületeket most nem lehet menteni.");
+    }
+  }
+
   const patch = validateAdminUiPreferencePatch(record);
   if (!patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
   if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
@@ -89,17 +135,15 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   }
   const baseRevision = Number(record.baseRevision);
   try {
-    // Older cached Admin tabs may not send `theme`; preserve the current
-    // server-side value instead of silently resetting the user's palette.
-    let theme = patch.theme;
-    if (!theme) {
-      const current = await env.DB.prepare(`SELECT preferences_json FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
-        .bind(user.id, siteId, ...actorArgs()).first<{ preferences_json: string }>();
-      let parsed: unknown = null;
-      try { parsed = current ? JSON.parse(current.preferences_json) as unknown : null; } catch { /* use the safe default */ }
-      theme = normalizeAdminUiPreferences(parsed).theme;
-    }
-    const preferencesJson = JSON.stringify({ version: 1, ...patch, theme });
+    // Older cached Admin tabs may not send `theme`; preserve both the current
+    // palette and server-owned recent route list instead of resetting either.
+    const stored = await env.DB.prepare(`SELECT preferences_json FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
+      .bind(user.id, siteId, ...actorArgs()).first<{ preferences_json: string }>();
+    let parsed: unknown = null;
+    try { parsed = stored ? JSON.parse(stored.preferences_json) as unknown : null; } catch { /* use safe defaults */ }
+    const existing = normalizeAdminUiPreferences(parsed);
+    const theme = patch.theme || existing.theme;
+    const preferencesJson = JSON.stringify({ version: 1, ...patch, theme, recentRoutes: existing.recentRoutes });
     const result = baseRevision === 0
       ? await env.DB.prepare(`
           INSERT INTO admin_ui_preferences (user_id, site_id, preferences_json, revision, updated_at)

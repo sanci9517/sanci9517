@@ -112,6 +112,7 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-search-dialog::backdrop { background: color-mix(in srgb, #101216 66%, transparent); backdrop-filter: blur(3px); }
 .admin-search-dialog h2 { margin: 0; font-size: 20px; }
 .admin-search-description { margin: 4px 0 16px; color: var(--admin-muted); font-size: 13px; }
+.admin-search-section { margin: 12px 0 4px; color: var(--admin-subtle); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .admin-search-dialog input[type="search"] { width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--admin-border-strong); border-radius: 11px; background: var(--admin-bg); color: var(--admin-text); }
 .admin-search-dialog input[type="search"]:focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 2px; }
 .admin-search-results { display: grid; max-height: min(42vh, 360px); gap: 5px; overflow-y: auto; margin-top: 12px; }
