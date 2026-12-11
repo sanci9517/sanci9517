@@ -170,3 +170,51 @@ test('Admin home lets an account choose a work level and focused tiles without c
   assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').count(),1,'focus selection leaves the full authorized navigation available');
   assert.deepEqual(errors,[]);
 });
+
+test('Home search opens precise tasks by keyboard and touch, excludes role-hidden routes and never narrows the primary menu', async t => {
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  for(const [role,width] of [['admin',1280],['editor',320],['viewer',390]]){
+    const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<600});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.route('**/*',async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin!==origin)return route.abort();
+      const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data})});
+      if(u.pathname==='/api/auth/session')return json({authenticated:true,user:{id:'fixture',displayName:'Teszt',role}});
+      if(u.pathname==='/api/admin/ui-preferences')return json({ownerUserId:'fixture',theme:'light',experience:'beginner',focusModules:['website'],recentRoutes:[],revision:1});
+      if(u.pathname.startsWith('/api/'))return json(u.pathname==='/api/admin/settings'?{siteName:'Teszt'}:[]);
+      if(u.pathname==='/admin')return route.fulfill({status:200,contentType:'text/html',body:await readPublic('admin-home.html')});
+      if(['/admin/media','/admin/design','/admin/schedule'].includes(u.pathname))return route.fulfill({status:200,contentType:'text/html',body:'<main>Feladat céloldala</main>'});
+      try{return route.fulfill({status:200,contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:await readPublic(u.pathname.slice(1))});}catch{return route.fulfill({status:404,body:''});}
+    });
+    await page.goto(origin+'/admin');
+    await page.waitForFunction(()=>document.querySelector('#userRole')?.textContent!=='');
+    await page.waitForFunction(expected=>document.querySelector('#userRole')?.textContent===expected,role);
+    const input=page.getByRole('combobox',{name:'Funkció keresése'});
+    if(width<600)await page.locator('#mobileSearch').tap();
+    else await page.keyboard.press('Control+k');
+    await input.fill('webhely arculatanak');
+    if(role!=='admin'){
+      await page.getByText('Nincs közvetlenül elérhető oldal vagy feladat.').waitFor();
+      assert.equal(await page.locator('#homeSearchList a[href^="/admin/design"]').count(),0);
+    }
+    await input.fill('feltoltes fajl');
+    const result=page.getByRole('option',{name:/Fájl feltöltése/});
+    if(role==='viewer') {
+      assert.equal(await result.count(),0);
+      assert.equal(await input.getAttribute('aria-expanded'),'false');
+    } else {
+      await result.waitFor();
+      assert.equal(await result.getAttribute('href'),'/admin/media#mediaUploadPanel');
+      assert.equal(await page.locator('#sidebar .nav-item[href="/admin/schedule"]').getAttribute('hidden'),null);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      if(width<600) await result.tap();
+      else await input.press('Enter');
+      await page.waitForURL(origin+'/admin/media#mediaUploadPanel');
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+});

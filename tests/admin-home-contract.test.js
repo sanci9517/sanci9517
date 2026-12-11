@@ -84,7 +84,7 @@ test("canonical Visual Editor v2 route remains available separately", () => {
 test("dashboard reads real canonical APIs instead of hard-coded creator metrics", () => {
   assert.match(dashboard, /normalizeMenuSearch = \(value\) => String\(value \|\| ""\)[\s\S]*?normalize\("NFD"\)[\s\S]*?toLocaleLowerCase\("hu-HU"\)/);
   assert.match(dashboard, /event\.ctrlKey \|\| event\.metaKey[\s\S]*?event\.key\.toLocaleLowerCase\("en-US"\) === "k"/);
-  assert.match(dashboard, /normalizeMenuSearch\(item\.dataset\.navLabel\)/);
+  assert.match(dashboard, /terms: link\.dataset\.navLabel \|\| link\.textContent/);
   assert.match(dashboard, /normalizeMenuSearch\(item\.dataset\.capabilitySearch \+ " " \+ item\.textContent\)/);
   for (const endpoint of [
     "/api/auth/session",
@@ -155,7 +155,7 @@ test("mobile users can open and close the same capability search", () => {
   assert.match(dashboard, /mobileSearch\.addEventListener\("click"/);
   assert.match(dashboard, /if \(event\.key === "Escape"\)\s*\{\s*if \(navigationOpen\) closeSidebar\(true\);\s*closeMobileSearch\(true\);/);
   assert.match(dashboard, /if \(restoreFocus && wasOpen && window\.matchMedia\("\(max-width: 600px\)"\)\.matches\)\s*\{\s*mobileSearch\.focus\(\);/);
-  assert.match(dashboard, /else mobileSearch\.focus\(\);/);
+  assert.match(dashboard, /else \{ closeHomeSearchResults\(\); mobileSearch\.focus\(\); \}/);
 });
 
 test("dashboard visually separates surfaces and navigation groups", () => {
@@ -318,4 +318,13 @@ test("Admin home uses the full Creator Control Center redesign with operational 
   assert.match(dashboard, /A nézet a főoldali kártyákat és az információ sűrűségét szabja testre\. Nem változtatja meg a funkciókat, a menüt vagy a jogosultságokat\./);
   assert.match(dashboard, /@media\(prefers-reduced-motion:reduce\)/);
   assert.match(dashboard, /<details class="home-secondary-tool">/);
+});
+
+test('Home search offers only available site routes and known task anchors without modifying the main menu', () => {
+  assert.match(dashboard, /role="combobox" aria-autocomplete="list" aria-controls="homeSearchList"/u);
+  assert.match(dashboard, /a\.nav-item\[href\]:not\(\[hidden\]\)/u);
+  assert.match(dashboard, /homeSearchTasks\.filter\(\(\[href\]\) => routes\.has\(href\)\)/u);
+  assert.match(dashboard, /"\/admin\/media", "mediaUploadPanel"/u);
+  assert.match(dashboard, /tokens\.every\(token => terms\.includes\(token\)\)/u);
+  assert.doesNotMatch(dashboard, /querySelectorAll\("\[data-nav-label\]"\)[\s\S]*?item\.hidden = !matches/u);
 });

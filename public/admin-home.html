@@ -102,6 +102,15 @@
     .breadcrumbs small { display: block; margin-bottom: 4px; color: var(--subtle); font-size: 10px; }
     .breadcrumbs strong { font-size: 14px; letter-spacing: -.02em; }
     .search-wrap { position: relative; width: min(290px, 28vw); }
+    .home-search-results[hidden] { display:none !important; }
+    .home-search-results { position:absolute; top:calc(100% + 6px); left:0; z-index:12; width:min(340px,calc(100vw - 28px)); max-height:min(350px,60dvh); overflow:auto;
+      overscroll-behavior:contain; padding:6px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface); color:var(--text); box-shadow:0 12px 32px rgb(0 0 0 / 18%); }
+    .home-search-results a { display:flex; gap:9px; align-items:center; justify-content:space-between; min-height:44px; padding:6px 9px;
+      border-radius:7px; color:var(--text); font-size:.86rem; text-decoration:none; overflow-wrap:anywhere; }
+    .home-search-results a:hover, .home-search-results a[aria-selected="true"] { background:var(--accent-soft); color:var(--text); }
+    .home-search-results small, .home-search-results p { color:var(--muted); font-size:.75rem; }
+    .home-search-results p { margin:5px 9px 3px; }
+    @media (max-width: 600px) { .home-search-results { width:100%; } }
     .search-wrap span { position: absolute; top: 50%; left: 12px; color: var(--subtle); transform: translateY(-50%); pointer-events: none; }
     .menu-search { width: 100%; height: 39px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-soft); color: var(--text); font-size: 11px; }
     .top-actions { display: flex; align-items: center; gap: 8px; }
@@ -668,7 +677,9 @@
       <header class="topbar">
         <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Navigáció megnyitása" aria-controls="sidebar" aria-expanded="false"><span aria-hidden="true">☰</span></button>
         <div class="breadcrumbs"><small>Sanci9517 / Creator Center</small><strong>Kezdőlap</strong></div>
-        <label class="search-wrap" id="searchWrap"><span aria-hidden="true">⌕</span><input class="menu-search" id="menuSearch" type="search" placeholder="Funkció keresése…" aria-label="Funkció keresése"></label>
+        <div class="search-wrap" id="searchWrap"><span aria-hidden="true">⌕</span><input class="menu-search" id="menuSearch" type="search" placeholder="Feladat vagy oldal…" aria-label="Funkció keresése" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="homeSearchList" aria-expanded="false">
+          <div class="home-search-results" id="homeSearchResults" hidden><div id="homeSearchList" role="listbox" aria-label="Elérhető adminfeladatok és oldalak"></div><p id="homeSearchMessage" role="status" aria-live="polite"></p></div>
+        </div>
         <div class="top-actions">
           <button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés"><span aria-hidden="true">⌕</span></button>
           <button class="icon-action" id="refresh" type="button" aria-label="Adatok frissítése" title="Adatok frissítése">↻</button>
@@ -1003,6 +1014,8 @@
         return;
       }
       const user = session.user || {};
+      homeSearchRole = typeof user.id === "string" && user.id ? user.role : "";
+      if (document.activeElement === menuSearch) renderHomeSearchResults();
       window.__adminSessionUserId = typeof user.id === "string" ? user.id : "";
       const name = user.displayName || user.email || "Felhasználó";
       $("userName").textContent = name;
@@ -1120,9 +1133,28 @@
     }
     const searchWrap = $("searchWrap");
     const mobileSearch = $("mobileSearch");
+    const menuSearch = $("menuSearch");
+    const homeSearchResults = $("homeSearchResults");
+    const homeSearchList = $("homeSearchList");
+    const homeSearchMessage = $("homeSearchMessage");
+    let homeSearchRole = "";
+    let activeHomeResult = -1;
+    const homeSearchTasks = [
+      ["/admin/media", "mediaUploadPanel", "Fájl feltöltése", "kep media upload"],
+      ["/admin/schedule", "edit-title", "Új adás felvétele", "adasrend idopont stream musor"],
+      ["/admin/forms", "inbox", "Beérkező űrlapok", "uzenet ajanlatkeres megkereses inbox"],
+      ["/admin/design", "controls", "Webhely arculatának szerkesztése", "brand kit szin betutipus"]
+    ];
+    function closeHomeSearchResults() {
+      homeSearchResults.hidden = true;
+      menuSearch.setAttribute("aria-expanded", "false");
+      menuSearch.removeAttribute("aria-activedescendant");
+      activeHomeResult = -1;
+    }
     function closeMobileSearch(restoreFocus = false) {
       const wasOpen = searchWrap.classList.contains("mobile-search-open");
       searchWrap.classList.remove("mobile-search-open");
+      closeHomeSearchResults();
       mobileSearch.setAttribute("aria-expanded", "false");
       mobileSearch.setAttribute("aria-label", "Funkciókeresés megnyitása");
       mobileSearch.title = "Funkciókeresés";
@@ -1354,7 +1386,7 @@
       mobileSearch.setAttribute("aria-label", open ? "Funkciókeresés bezárása" : "Funkciókeresés megnyitása");
       mobileSearch.title = open ? "Keresés bezárása" : "Funkciókeresés";
       if (open) $("menuSearch").focus();
-      else mobileSearch.focus();
+      else { closeHomeSearchResults(); mobileSearch.focus(); }
     });
     const normalizeMenuSearch = (value) => String(value || "")
       .normalize("NFD")
@@ -1362,6 +1394,78 @@
       .toLocaleLowerCase("hu-HU")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
       .trim();
+    function getHomeSearchOptions() {
+      if (!["admin", "editor", "viewer"].includes(homeSearchRole)) return [];
+      const editorRoutes = new Set(["/admin", "/admin/editor", "/admin/media", "/admin/forms", "/admin/schedule"]);
+      const permits = href => homeSearchRole === "admin" || (homeSearchRole === "editor" ? editorRoutes.has(href) : href === "/admin");
+      const routes = new Map();
+      for (const link of sidebar.querySelectorAll("a.nav-item[href]:not([hidden])")) {
+        const href = link.getAttribute("href");
+        if (!/^\/admin(?:\/[a-z-]+)?$/u.test(href) || !permits(href) || routes.has(href)) continue;
+        routes.set(href, { href, title: link.querySelector(".nav-text")?.textContent?.trim() || link.textContent.trim(),
+          terms: link.dataset.navLabel || link.textContent, type:"Oldal" });
+      }
+      // Forms is an authenticated dashboard work area exposed to editors and admins.
+      if (permits("/admin/forms") && canShowHomeModule(HOME_MODULES.find(item => item.id === "forms"), {role:homeSearchRole})) {
+        routes.set("/admin/forms", {href:"/admin/forms", title:"Űrlapok", terms:"urlapok bejovo megkereses", type:"Oldal"});
+      }
+      return [...routes.values(), ...homeSearchTasks.filter(([href]) => routes.has(href))
+        .map(([href, target, title, terms]) => ({href:href+"#"+target,title,terms,type:"Feladat"}))];
+    }
+    function syncHomeSearchSelection() {
+      const nodes = [...homeSearchList.querySelectorAll("[role=option]")];
+      nodes.forEach((node,i) => node.setAttribute("aria-selected", String(i === activeHomeResult)));
+      const active = nodes[activeHomeResult];
+      if (active) {
+        menuSearch.setAttribute("aria-activedescendant", active.id);
+        active.scrollIntoView({block:"nearest"});
+      } else menuSearch.removeAttribute("aria-activedescendant");
+    }
+    function renderHomeSearchResults() {
+      const tokens = normalizeMenuSearch(menuSearch.value).split(/\s+/u).filter(Boolean);
+      if (!tokens.length) { closeHomeSearchResults(); return; }
+      const rows = getHomeSearchOptions().filter(item => {
+        const terms = normalizeMenuSearch(item.title+" "+item.terms);
+        return tokens.every(token => terms.includes(token));
+      }).map(item => ({item,rank:tokens.filter(token => normalizeMenuSearch(item.title).includes(token)).length}))
+        .sort((a,b) => b.rank-a.rank).slice(0,8).map(row=>row.item);
+      homeSearchList.replaceChildren();
+      for (const [i,row] of rows.entries()) {
+        const anchor = document.createElement("a");
+        anchor.href = row.href;
+        anchor.id = "home-search-option-"+i;
+        anchor.setAttribute("role","option");
+        anchor.tabIndex = -1;
+        anchor.textContent = row.title;
+        const type = document.createElement("small");
+        type.textContent = row.type;
+        anchor.append(type);
+        homeSearchList.append(anchor);
+      }
+      homeSearchMessage.textContent = rows.length ? rows.length+" találat · Enter: megnyitás" : "Nincs közvetlenül elérhető oldal vagy feladat.";
+      homeSearchResults.hidden = false;
+      activeHomeResult = rows.length ? 0 : -1;
+      menuSearch.setAttribute("aria-expanded", String(rows.length > 0));
+      syncHomeSearchSelection();
+    }
+    menuSearch.addEventListener("focus", renderHomeSearchResults);
+    menuSearch.addEventListener("keydown", event => {
+      if (event.isComposing || homeSearchResults.hidden) return;
+      const nodes = [...homeSearchList.querySelectorAll("[role=option]")];
+      if (!nodes.length) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        activeHomeResult = (activeHomeResult + delta + nodes.length) % nodes.length;
+        syncHomeSearchSelection();
+      } else if (event.key === "Enter" && activeHomeResult >= 0) {
+        event.preventDefault();
+        nodes[activeHomeResult]?.click();
+      }
+    });
+    searchWrap.addEventListener("focusout", event => {
+      if (!searchWrap.contains(event.relatedTarget)) closeHomeSearchResults();
+    });
     document.addEventListener("keydown", (event) => {
       const navigationOpen = sidebar.classList.contains("open");
       if (!event.repeat && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLocaleLowerCase("en-US") === "k") {
@@ -1389,10 +1493,7 @@
     });
     $("menuSearch").addEventListener("input", (event) => {
       const query = normalizeMenuSearch(event.target.value);
-      document.querySelectorAll("[data-nav-label]").forEach((item) => {
-        const matches = !query || normalizeMenuSearch(item.dataset.navLabel).includes(query);
-        item.hidden = !matches;
-      });
+      renderHomeSearchResults();
       const directory = $("capabilityDirectory");
       const capabilityCards = [...document.querySelectorAll("[data-capability-search]")];
       let matches = 0;
