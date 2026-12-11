@@ -1,0 +1,106 @@
+{
+  "evidenceVersion": 1,
+  "feature": "admin-recent-workspaces",
+  "planScope": "49.UX.9 partial implementation; no active cursor or feature-ID change",
+  "status": "PARTIAL / OPEN / NOT_CERTIFIED",
+  "verifiedAt": "2026-12-11T15:00:00Z",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "commit": "be6289f9344336174604c6b71de54a05b2a20ed8",
+    "parent": "80ec5fb6f8574c2579ec2b19572c4b9c2df119e0"
+  },
+  "implementation": {
+    "summary": "The Admin Home and shared routed Admin shell provide a compact 'continue recent workspaces' entry point. Recent routes are stored in the existing authenticated user-and-site scoped admin_ui_preferences record, are bounded to five canonical routes, and are filtered against the current role-visible navigation before rendering.",
+    "security": [
+      "Same-origin POST, session revalidation, existing site-membership and verified-host fences, and owner matching are enforced.",
+      "The route list is a strict canonical path allowlist; query strings, external URLs, Editor routes, and unknown routes are rejected.",
+      "The preference update uses revision-checked compare-and-swap with bounded retry and preserves theme/profile fields.",
+      "Recent routes are filtered against current authorized navigation after account or role changes.",
+      "No browser localStorage/sessionStorage, schema migration, new table, dependency, or provider permission was introduced."
+    ],
+    "workspace": "The Home recent-workspace strip and empty-query Ctrl/Cmd+K route palette are compact, responsive, keyboard accessible, and respect reduced-motion preferences.",
+    "visualEditor": "No Visual Editor source, route, or asset was changed."
+  },
+  "localChecks": {
+    "adminHomeAndPreferenceRoutes": "PASS",
+    "adminAccess": "PASS",
+    "adminBrowserAndContracts": "PASS: 14/14 Chromium/contract tests",
+    "typecheck": "PASS",
+    "migrationSafetyGate": "PASS; no production migration applied",
+    "planAndTraceability": "PASS: complete canonical plan and 396 source mappings; active cursor unchanged at 77.44 / WEB-011, next 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
+    "wranglerDryRun": "PASS: Wrangler 4.130.0, 533 assets, 3109.82 KiB (665.25 KiB gzip)",
+    "diffCheck": "PASS"
+  },
+  "production": {
+    "d1Preflight": {
+      "method": "SELECT only",
+      "database": "sanci9517-db",
+      "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+      "appliedMigrations": 77,
+      "adminPreferenceRows": 1,
+      "rowsWritten": 0,
+      "rowsRead": 78,
+      "migrationOrDataWrite": false
+    },
+    "d1UsageSnapshot": {
+      "source": "Cloudflare D1 Insights API",
+      "windowStart": "2026-12-11T00:00:00Z",
+      "observedThrough": "2026-12-11T14:59:02Z",
+      "queries": 10038,
+      "rowsRead": 119634,
+      "rowsWritten": 998,
+      "freePlanDailyLimits": {
+        "rowsRead": 5000000,
+        "rowsWritten": 100000,
+        "source": "https://developers.cloudflare.com/d1/platform/pricing/"
+      },
+      "note": "Account/database usage snapshot; 0.998% of the documented free daily rows-written allowance. Recent-route writes are a bounded update only when the visited route differs from the current most-recent route."
+    },
+    "deployment": {
+      "id": "e5182622-a3b3-4989-bd1e-5395b0d6642c",
+      "versionId": "6492ec71-1d1e-4e12-91a1-8ff789301e19",
+      "trafficPercent": 100,
+      "createdAt": "2026-12-11T14:56:45.407121Z"
+    },
+    "exactShaSmoke": {
+      "workflowRunId": 48807689790,
+      "runNumber": 821,
+      "status": "PASS",
+      "healthHttpStatus": 200,
+      "authGatedAdminBackingPaths": 410,
+      "changedPublicAssetHashes": {
+        "public/admin-shell.css": {
+          "sha256": "f746c3f569f59c9f9984d3e41d2835109fed1bede6b35c21bfad69d258baf244",
+          "result": "PASS"
+        },
+        "public/admin-shell.js": {
+          "sha256": "d797ded7f4bf6eb533fe694af6c389dd0372d34de3c889413b95eb689801d675",
+          "result": "PASS"
+        }
+      },
+      "note": "The exact-source smoke succeeded after the new Worker version became active; initial requests observed prior cached shell bytes and were retried by the workflow."
+    }
+  },
+  "githubCI": {
+    "exactCommit": "be6289f9344336174604c6b71de54a05b2a20ed8",
+    "planAndActivePoint": "PASS",
+    "f0Baseline": "PASS",
+    "productionWorkerSourceSmoke": "PASS",
+    "editorCore": "IN_PROGRESS",
+    "twitchIntegration": "PASS",
+    "overall": "PARTIAL; Editor Core remains in progress, so full exact-SHA CI is not yet complete"
+  },
+  "pendingAcceptance": [
+    "Complete 49.UX.1-9 Admin route-by-route task walkthrough, responsive, accessibility, and usability coverage.",
+    "Verify account and tenant isolation with two distinct real users, including role change/revocation and account switching.",
+    "Owner visual acceptance on real desktop and Android devices after the Admin redesign reaches its planned acceptance gate."
+  ],
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "productionD1Migrations": 0,
+    "productionD1DataWritesDuringPreflight": 0,
+    "r2Operations": 0
+  }
+}
