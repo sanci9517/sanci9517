@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="hu" class="admin-home-ready">
+<html lang="hu" class="admin-home-ready" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" content="#101216" id="themeColorMeta">
+  <meta name="theme-color" content="#f5f5f8" id="themeColorMeta">
   <title>Sanci9517 — Vezérlőpult</title>
   <style>
     :root {
@@ -665,7 +665,7 @@
         <div class="top-actions">
           <button class="icon-action mobile-search" id="mobileSearch" type="button" aria-label="Funkciókeresés megnyitása" aria-expanded="false" aria-controls="searchWrap" title="Funkciókeresés"><span aria-hidden="true">⌕</span></button>
           <button class="icon-action" id="refresh" type="button" aria-label="Adatok frissítése" title="Adatok frissítése">↻</button>
-          <button class="theme-toggle" id="themeToggle" type="button" aria-label="Világos téma bekapcsolása" title="Téma váltása"><span aria-hidden="true" id="themeIcon">☼</span><span class="theme-toggle-label" id="themeLabel">Világos mód</span></button>
+          <button class="theme-toggle" id="themeToggle" type="button" aria-label="Sötét téma bekapcsolása" title="Téma mentése a fiókhoz" disabled><span aria-hidden="true" id="themeIcon">☾</span><span class="theme-toggle-label" id="themeLabel">Sötét mód</span></button>
           <a class="icon-action" href="/" target="_blank" rel="noopener noreferrer" aria-label="Publikus webhely megnyitása" title="Publikus webhely megnyitása">↗</a>
         </div>
       </header>
@@ -840,18 +840,54 @@
       const selected = theme === "light" ? "light" : "dark";
       root.dataset.theme = selected;
       $("themeToggle").setAttribute("aria-label", selected === "dark" ? "Világos téma bekapcsolása" : "Sötét téma bekapcsolása");
+    $("themeToggle").setAttribute("aria-pressed", String(selected === "dark"));
       $("themeToggle").title = selected === "dark" ? "Világos téma bekapcsolása" : "Sötét téma bekapcsolása";
       $("themeIcon").textContent = selected === "dark" ? "☼" : "☾";
       $("themeLabel").textContent = selected === "dark" ? "Világos mód" : "Sötét mód";
       $("themeColorMeta").content = selected === "dark" ? "#101216" : "#f5f5f8";
     }
-    let savedTheme = "dark";
-    try { savedTheme = localStorage.getItem("sanci9517-admin-theme") || "dark"; } catch {}
-    applyTheme(savedTheme);
-    $("themeToggle").addEventListener("click", () => {
-      const next = root.dataset.theme === "dark" ? "light" : "dark";
-      applyTheme(next);
-      try { localStorage.setItem("sanci9517-admin-theme", next); } catch {}
+    applyTheme("light");
+    $("themeToggle").addEventListener("click", async () => {
+      const current = homePreferences;
+      if (!current || homePreferencesLoading || !homePreferencesOwner) return;
+      const next = current.theme === "light" ? "dark" : "light";
+      $("themeToggle").disabled = true;
+      try {
+        const saved = await api("/api/admin/ui-preferences", {
+          method:"PUT", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({ ownerUserId:homePreferencesOwner, baseRevision:current.revision, theme:next,
+            experience:current.experience, focusModules:[...current.focusModules] })
+        });
+        if (window.__adminSessionUserId && window.__adminSessionUserId !== saved.ownerUserId) {
+          homePreferences = null;
+          homePreferencesOwner = "";
+          setHomePreferenceAvailability(false);
+          applyTheme("light");
+          throw new Error("A fiók közben megváltozott; a témát nem mentettük másik felhasználóhoz. Frissítsd az oldalt a saját beállításaid betöltéséhez.");
+        }
+        homePreferences = { ...current, theme:saved.theme, revision:saved.revision };
+        applyTheme(homePreferences.theme);
+        toast("A téma ehhez a fiókhoz és webhelyhez mentve.");
+        setHomePreferenceStatus("A téma és a munkanézet a fiókodhoz és ehhez a webhelyhez van mentve.", "success");
+      } catch (failure) {
+        if (homePreferences) applyTheme(homePreferences.theme);
+        if (failure?.code === "PREFERENCES_CONFLICT") {
+          const owner = homePreferencesOwner;
+          setHomePreferenceAvailability(false);
+          try {
+            const latest = await api("/api/admin/ui-preferences");
+            hydrateHomePreferences(latest, { id:owner, role:$("userRole").textContent });
+            toast("A téma közben másik munkamenetben változott. A legfrissebb mentett beállítást töltöttük be.");
+          } catch {
+            setHomePreferenceStatus("A téma nem menthető: a beállítás közben megváltozott. Frissítsd az oldalt az új állapot betöltéséhez.", "error");
+          }
+        } else {
+          toast(failure?.message || "A témát nem sikerült elmenteni.");
+          setHomePreferenceStatus(failure?.message || "A témát nem sikerült elmenteni.", "error");
+        }
+      } finally {
+        $("themeToggle").disabled = !homePreferences || homePreferencesLoading;
+      }
     });
 
     const toast = (message) => {
@@ -1089,7 +1125,7 @@
       { id:"youtube", title:"YouTube Studio", href:"/admin/youtube", icon:"▶", description:"A csatlakoztatott csatorna engedélyezett kezelőfelülete.", action:"YouTube Studio megnyitása", adminOnly:true },
       { id:"public-site", title:"Publikus webhely", href:"/", icon:"↗", description:"Ellenőrizd a nyilvános látogatói nézetet új lapon.", action:"Webhely megtekintése", external:true }
     ];
-    const HOME_DEFAULT_PREFERENCES = { experience:"beginner", focusModules:["website","live","integrations"], revision:0 };
+    const HOME_DEFAULT_PREFERENCES = { theme:"light", experience:"beginner", focusModules:["website","live","integrations"], revision:0 };
     let homePreferences = null;
     let homePreferencesOwner = "";
     let homePreferencesLoading = true;
@@ -1101,6 +1137,7 @@
     }
     function currentHomeDraft() {
       return {
+        theme: homePreferences?.theme || HOME_DEFAULT_PREFERENCES.theme,
         experience: document.querySelector('input[name="homeExperience"]:checked')?.value || "beginner",
         focusModules: [...document.querySelectorAll("[data-home-focus-option]:checked")].map(input => input.value)
       };
@@ -1169,7 +1206,7 @@
       document.querySelectorAll("[data-home-focus-option]").forEach(input => { input.checked = selectedModules.has(input.value); });
     }
     function setHomePreferenceAvailability(available) {
-      document.querySelectorAll('input[name="homeExperience"],[data-home-focus-option],#resetHomePreferences').forEach(input => { input.disabled = !available; });
+      document.querySelectorAll('input[name="homeExperience"],[data-home-focus-option],#resetHomePreferences,#themeToggle').forEach(input => { input.disabled = !available; });
       $("saveHomePreferences").disabled = !available;
       homePreferencesLoading = !available;
     }
@@ -1179,7 +1216,9 @@
         const label = input.closest("label");
         if (label && module) label.hidden = !canShowHomeModule(module, user);
       }
-      if (!data || !user?.id || data.ownerUserId !== user.id) {
+      if (!data || !user?.id || data.ownerUserId !== user.id || !["light", "dark"].includes(data.theme) ||
+          !["beginner", "advanced", "pro"].includes(data.experience) || !Array.isArray(data.focusModules) ||
+          !Number.isSafeInteger(data.revision) || data.revision < 0) {
         homePreferences = null;
         homePreferencesOwner = "";
         setHomePreferenceAvailability(false);
@@ -1187,8 +1226,9 @@
         previewHomePreferences(HOME_DEFAULT_PREFERENCES, user);
         return;
       }
-      homePreferences = { experience:data.experience, focusModules:[...data.focusModules], revision:data.revision };
+      homePreferences = { theme:data.theme, experience:data.experience, focusModules:[...data.focusModules], revision:data.revision };
       homePreferencesOwner = data.ownerUserId;
+      applyTheme(homePreferences.theme);
       setHomePreferenceControls(homePreferences);
       setHomePreferenceAvailability(true);
       previewHomePreferences(homePreferences, user);
@@ -1198,7 +1238,7 @@
       input.addEventListener("change", () => {
         const draft = currentHomeDraft();
         previewHomePreferences(draft, { role:$("userRole").textContent });
-        const selected = homePreferences && draft.experience === homePreferences.experience && draft.focusModules.length === homePreferences.focusModules.length && draft.focusModules.every(id => homePreferences.focusModules.includes(id));
+        const selected = homePreferences && draft.theme === homePreferences.theme && draft.experience === homePreferences.experience && draft.focusModules.length === homePreferences.focusModules.length && draft.focusModules.every(id => homePreferences.focusModules.includes(id));
         setHomePreferenceStatus(selected ? "A mentett nézetet látod." : "Előnézet: a változtatásokat a mentés gombbal őrizheted meg.", selected ? "success" : "info");
       });
     }
@@ -1222,12 +1262,18 @@
       try {
         const saved = await api("/api/admin/ui-preferences", { method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ ownerUserId:userId, baseRevision:homePreferences.revision, ...draft }) });
         const currentUser = window.__adminSessionUserId;
-        if (currentUser && currentUser !== saved.ownerUserId) throw new Error("A bejelentkezett fiók megváltozott; a mentést megszakítottuk.");
+        if (currentUser && currentUser !== saved.ownerUserId) {
+          homePreferences = null;
+          homePreferencesOwner = "";
+          setHomePreferenceAvailability(false);
+          applyTheme("light");
+          throw new Error("A bejelentkezett fiók megváltozott; a mentést megszakítottuk. Frissítsd az oldalt a saját beállításaid betöltéséhez.");
+        }
         hydrateHomePreferences(saved, { id:saved.ownerUserId, role:$("userRole").textContent });
         $("homePreferencePanel").open = false;
         setHomePreferenceStatus("A saját kezdőlapnézeted mentve.", "success");
       } catch (failure) {
-        setHomePreferenceAvailability(true);
+        setHomePreferenceAvailability(homePreferences !== null);
         if (failure?.code === "PREFERENCES_CONFLICT") {
           setHomePreferenceAvailability(false);
           setHomePreferenceStatus("A nézetet egy másik munkamenet módosította. Frissítsd a kezdőlapot, és az új állapot betöltése után próbáld újra.", "error");

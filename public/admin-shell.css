@@ -1,24 +1,27 @@
 :root {
-  --admin-bg: #101216;
-  --admin-surface: #1c1f26;
-  --admin-surface-raised: #252832;
-  --admin-border: #343843;
-  --admin-border-strong: #4a4f5c;
-  --admin-text: #f4f4f7;
-  --admin-muted: #a8abb6;
-  --admin-subtle: #858a96;
-  --admin-accent: #ff7b83;
-  --admin-accent-strong: #ff969d;
-  --admin-accent-soft: rgb(180 35 50 / 18%);
-  --admin-accent-fill: #b42332;
-  --admin-accent-fill-hover: #981e2c;
+  color-scheme: light;
+  /* Match the documented light default until the shared token sheet loads. */
+  --admin-bg: #f5f5f8;
+  --admin-surface: #ffffff;
+  --admin-surface-raised: #f0f0f5;
+  --admin-border: #d7d9e1;
+  --admin-border-strong: #b7bbc7;
+  --admin-text: #20232b;
+  --admin-muted: #555b68;
+  --admin-subtle: #6b7180;
+  --admin-accent: #a51e2b;
+  --admin-accent-strong: #8f1824;
+  --admin-accent-soft: rgb(165 30 43 / 10%);
+  --admin-accent-fill: #a51e2b;
+  --admin-accent-fill-hover: #861722;
   --admin-accent-foreground: #fff;
   --admin-nav-width: 258px;
-  --admin-focus: #ff7b83;
+  --admin-focus: #a51e2b;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 body.admin-shell-ready {
+  --admin-surface-raised: var(--admin-raised, #f0f0f5);
   --accent: var(--admin-accent);
   --accent-strong: var(--admin-accent-strong);
   --accent-soft: var(--admin-accent-soft);
@@ -41,7 +44,7 @@ body.admin-shell-ready :is(input:not([type="checkbox"]):not([type="radio"]), sel
   max-width: 100%;
   border-color: var(--admin-border-strong);
   border-radius: 10px;
-  background-color: #101216;
+  background-color: var(--admin-surface-soft, var(--admin-bg));
   color: var(--admin-text);
 }
 body.admin-shell-ready textarea { min-height: 104px; }
@@ -75,11 +78,11 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
   gap: 20px;
   padding: 22px 14px 16px;
   border-right: 1px solid var(--admin-border);
-  background: #14161b;
-  box-shadow: 12px 0 32px rgb(0 0 0 / 12%);
+  background: var(--admin-surface);
+  box-shadow: 12px 0 32px color-mix(in srgb, var(--admin-text) 10%, transparent);
 }
 .admin-brand { display: flex; align-items: center; gap: 11px; min-height: 48px; color: var(--admin-text) !important; text-decoration: none; }
-.admin-brand-mark { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid #a51e2b; border-radius: 13px; background: var(--admin-accent-soft); color: #ffe1e3; font-size: 19px; font-weight: 850; }
+.admin-brand-mark { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid var(--admin-accent); border-radius: 13px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 19px; font-weight: 850; }
 .admin-brand strong, .admin-brand small { display: block; }
 .admin-brand strong { font-size: 14px; letter-spacing: -.02em; }
 .admin-brand small { margin-top: 2px; color: var(--admin-subtle); font-size: 11px; }
@@ -89,7 +92,7 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-nav-group h2 { margin: 0 8px 4px; color: var(--admin-subtle); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .admin-nav-group a { display: flex; min-height: 42px; align-items: center; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--admin-muted) !important; font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 .admin-nav-group a:hover { border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text) !important; }
-.admin-nav-group a[aria-current="page"] { border-color: #963740; background: var(--admin-accent-soft); color: #fff !important; font-weight: 750; }
+.admin-nav-group a[aria-current="page"] { border-color: color-mix(in srgb, var(--admin-accent) 42%, var(--admin-border)); background: var(--admin-accent-soft); color: var(--admin-text) !important; font-weight: 750; }
 .admin-public-link { display: flex; min-height: 44px; align-items: center; margin-top: auto; padding: 9px 10px; border-top: 1px solid var(--admin-border); color: var(--admin-muted) !important; font-size: 12px; text-decoration: none; }
 .admin-public-link:hover { color: var(--admin-text) !important; }
 .admin-shell-bar { position: sticky; z-index: 40; top: 0; display: flex; min-height: 68px; align-items: center; gap: 15px; padding: 10px clamp(16px, 3vw, 36px); border-bottom: 1px solid var(--admin-border); background: color-mix(in srgb, var(--admin-bg) 94%, transparent); backdrop-filter: blur(16px); }
@@ -99,10 +102,13 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-shell-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .admin-shell-actions :is(a, button) { max-width: 100%; }
 .admin-shell-actions button { padding: 8px 12px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); font-weight: 700; }
-.admin-shell-actions button:hover:not(:disabled) { border-color: #ff969d; }
+.admin-shell-actions button:hover:not(:disabled) { border-color: var(--admin-accent-strong); }
 .admin-shell-actions button:disabled { opacity: .58; }
 .admin-experience-control { display: grid; min-width: 190px; grid-template-columns: auto minmax(105px, 1fr); align-items: center; gap: 8px; color: var(--admin-muted); font-size: 12px; font-weight: 700; }
 .admin-experience-control select { min-width: 0; min-height: 44px; padding: 7px 30px 7px 10px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); }
+.admin-shell-actions .admin-theme-toggle { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text); white-space: nowrap; }
+.admin-shell-actions .admin-theme-toggle:hover:not(:disabled) { border-color: var(--admin-accent); background: var(--admin-accent-soft); }
+.admin-theme-toggle > span:first-child { color: var(--admin-accent); font-size: 17px; line-height: 1; }
 .admin-experience-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .admin-experience-status.is-visible { position: static; width: auto; height: auto; max-width: 260px; overflow: visible; clip: auto; white-space: normal; color: var(--admin-warning); font-size: 11px; line-height: 1.35; }
 .admin-shell-actions #logout { border-color: #69363b; color: #ffe5e6; }
@@ -115,7 +121,7 @@ body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 160
 
 @media (max-width: 900px) {
   body.admin-shell-ready { padding-left: 0; }
-  .admin-sidebar { visibility: hidden; width: min(300px, calc(100vw - 52px)); transform: translateX(-105%); transition: transform .18s ease, visibility 0s linear .18s; box-shadow: 20px 0 60px rgb(0 0 0 / 35%); }
+  .admin-sidebar { visibility: hidden; width: min(300px, calc(100vw - 52px)); transform: translateX(-105%); transition: transform .18s ease, visibility 0s linear .18s; box-shadow: 20px 0 60px color-mix(in srgb, var(--admin-text) 20%, transparent); }
   .admin-sidebar.is-open { visibility: visible; transform: translateX(0); transition-delay: 0s; }
   .admin-menu-toggle { display: inline-flex; flex: 0 0 auto; }
   .admin-backdrop.is-visible { position: fixed; z-index: 70; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgb(5 4 8 / 62%); }
@@ -133,6 +139,7 @@ body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 160
   .admin-menu-toggle { min-height: 42px; }
   .admin-breadcrumb { min-height: 42px; align-items: center; }
   .admin-shell-actions { width: 100%; justify-content: flex-start; padding-left: 52px; }
+  .admin-theme-label { display: none; }
   .admin-experience-control { width: min(100%, 260px); }
   body.admin-shell-ready main { padding: 18px 12px 36px; }
   .admin-experience-control { flex: 1 1 150px; }

@@ -6,6 +6,9 @@
   const route = location.pathname.replace(/\/$/u, "") || "/";
   if (route === "/admin/editor" || route.startsWith("/admin/editor/")) return;
   if (document.querySelector(".app-shell > .sidebar") || document.body.classList.contains("admin-shell-ready")) return;
+  // The approved Admin baseline is light. The user's server-side preference
+  // replaces this safe first-paint default as soon as the scoped record loads.
+  document.documentElement.dataset.theme = "light";
 
   const main = document.querySelector("main");
   if (!main) return;
@@ -14,6 +17,12 @@
   designSystem.rel = "stylesheet";
   designSystem.href = "/admin-design-system.css?v=20261210-admin-redesign-6";
   document.head.append(designSystem);
+  if (!document.querySelector('meta[name="theme-color"]')) {
+    const themeColor = document.createElement("meta");
+    themeColor.name = "theme-color";
+    themeColor.content = "#f5f5f8";
+    document.head.append(themeColor);
+  }
 
   const groups = [
     { title: "Áttekintés", links: [["Főoldal", "/admin"]] },
@@ -131,8 +140,21 @@
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
 
-  // Experience is a presentation preference only. The server resolves the
-  // current tenant from this request's host/session; never persist it locally.
+  // Theme and experience are presentation preferences only. The server resolves
+  // the current tenant from this request's host/session; never persist them locally.
+  const themeToggle = document.createElement("button");
+  themeToggle.className = "admin-theme-toggle";
+  themeToggle.id = "adminThemeToggle";
+  themeToggle.type = "button";
+  themeToggle.disabled = true;
+  themeToggle.setAttribute("aria-label", "Téma betöltése…");
+  const themeIcon = document.createElement("span");
+  themeIcon.setAttribute("aria-hidden", "true");
+  themeIcon.textContent = "◐";
+  const themeLabel = document.createElement("span");
+  themeLabel.className = "admin-theme-label";
+  themeLabel.textContent = "Téma betöltése";
+  themeToggle.append(themeIcon, themeLabel);
   const experienceLabel = document.createElement("label");
   experienceLabel.className = "admin-experience-control";
   const experienceCaption = document.createElement("span");
@@ -153,7 +175,7 @@
   experienceStatus.setAttribute("aria-live", "polite");
   experienceStatus.textContent = "Nézet betöltése…";
   experienceLabel.append(experienceCaption, experienceSelect);
-  actions.append(experienceLabel, experienceStatus);
+  actions.append(themeToggle, experienceLabel, experienceStatus);
 
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
@@ -225,6 +247,7 @@
   setOpen(false);
 
   const experienceLevels = new Set(["beginner", "advanced", "pro"]);
+  const themeLevels = new Set(["light", "dark"]);
   let preferences = null;
   const readJson = async (response) => {
     const result = await response.json().catch(() => null);
@@ -238,6 +261,26 @@
     if (!experienceLevels.has(experience)) return false;
     document.body.dataset.adminExperience = experience;
     experienceSelect.value = experience;
+    return true;
+  };
+  const applyTheme = (theme) => {
+    if (!themeLevels.has(theme)) return false;
+    document.documentElement.dataset.theme = theme;
+    themeToggle.setAttribute("aria-label", theme === "light" ? "Sötét téma bekapcsolása" : "Világos téma bekapcsolása");
+    themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
+    themeIcon.textContent = theme === "light" ? "☾" : "☼";
+    themeLabel.textContent = theme === "light" ? "Sötét mód" : "Világos mód";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === "light" ? "#f5f5f8" : "#101216";
+    return true;
+  };
+  const applyPreferences = (data) => {
+    if (!themeLevels.has(data?.theme) || !experienceLevels.has(data?.experience) || !Array.isArray(data?.focusModules) ||
+        !Number.isSafeInteger(data?.revision) || data.revision < 0) return false;
+    preferences = { ...preferences, theme: data.theme, experience: data.experience,
+      focusModules: [...data.focusModules], revision: data.revision };
+    applyTheme(preferences.theme);
+    applyExperience(preferences.experience);
     return true;
   };
   const loadExperience = async () => {
@@ -262,28 +305,34 @@
       if (!preferenceResponse.ok || preferenceResult?.ok !== true || data?.ownerUserId !== ownerUserId) {
         throw new Error("A személyes nézet nem igazolható ehhez a munkaterülethez.");
       }
-      if (!experienceLevels.has(data.experience) || !Array.isArray(data.focusModules) ||
+      if (!themeLevels.has(data.theme) || !experienceLevels.has(data.experience) || !Array.isArray(data.focusModules) ||
           !Number.isSafeInteger(data.revision) || data.revision < 0) {
         throw new Error("A mentett felületbeállítás érvénytelen.");
       }
-      preferences = { ownerUserId, experience: data.experience, focusModules: [...data.focusModules], revision: data.revision };
+      preferences = { ownerUserId, theme: data.theme, experience: data.experience, focusModules: [...data.focusModules], revision: data.revision };
+      applyTheme(preferences.theme);
       applyExperience(preferences.experience);
+      themeToggle.disabled = false;
       experienceSelect.disabled = false;
       experienceStatus.classList.remove("is-visible");
       experienceStatus.textContent = "A megjelenés változik; minden jogosult funkció elérhető marad.";
     } catch (error) {
       experienceSelect.disabled = true;
+      themeToggle.disabled = true;
       experienceStatus.classList.add("is-visible");
       experienceStatus.textContent = error instanceof Error
         ? error.message
         : "A személyes nézet most nem tölthető be.";
     }
   };
-  experienceSelect.addEventListener("change", async () => {
-    const nextExperience = experienceSelect.value;
-    if (!preferences || !experienceLevels.has(nextExperience)) return;
+  const savePreferences = async (patch, pendingMessage, successMessage) => {
+    if (!preferences) return;
+    const previous = { ...preferences, focusModules: [...preferences.focusModules] };
+    const next = { ...previous, ...patch };
+    if (!themeLevels.has(next.theme) || !experienceLevels.has(next.experience)) return;
     experienceSelect.disabled = true;
-    experienceStatus.textContent = "Nézet mentése…";
+    themeToggle.disabled = true;
+    experienceStatus.textContent = pendingMessage;
     try {
       const response = await fetch("/api/admin/ui-preferences", {
         method: "PUT",
@@ -293,49 +342,63 @@
         body: JSON.stringify({
           ownerUserId: preferences.ownerUserId,
           baseRevision: preferences.revision,
-          experience: nextExperience,
-          focusModules: preferences.focusModules
+          theme: next.theme,
+          experience: next.experience,
+          focusModules: next.focusModules
         })
       });
       const result = await readJson(response);
+      if (result?.data?.ownerUserId && result.data.ownerUserId !== preferences.ownerUserId) {
+        preferences = null;
+        delete document.body.dataset.adminExperience;
+        applyTheme("light");
+        experienceStatus.classList.add("is-visible");
+        experienceStatus.textContent = "A fiók vagy a munkaterület közben megváltozott. Töltsd újra az oldalt a saját beállításaid betöltéséhez.";
+        return;
+      }
       if (!response.ok || result?.ok !== true || result.data?.ownerUserId !== preferences.ownerUserId) {
         if (response.status === 409 && (result?.error?.code === "PREFERENCES_OWNER_CHANGED" ||
             (result?.data?.ownerUserId && result.data.ownerUserId !== preferences.ownerUserId))) {
           preferences = null;
           delete document.body.dataset.adminExperience;
+          applyTheme("light");
           experienceStatus.classList.add("is-visible");
-          experienceStatus.textContent = "A fiók vagy a munkaterület közben megváltozott. Töltsd újra az oldalt a saját nézeted betöltéséhez.";
+          experienceStatus.textContent = "A fiók vagy a munkaterület közben megváltozott. Töltsd újra az oldalt a saját beállításaid betöltéséhez.";
           return;
         }
         if (response.status === 409 && result?.data?.ownerUserId === preferences.ownerUserId &&
-            experienceLevels.has(result.data.experience) && Array.isArray(result.data.focusModules) &&
-            Number.isSafeInteger(result.data.revision)) {
-          preferences = { ...preferences, experience: result.data.experience,
-            focusModules: [...result.data.focusModules], revision: result.data.revision };
-          applyExperience(preferences.experience);
+            applyPreferences(result.data)) {
           experienceStatus.classList.add("is-visible");
-          experienceStatus.textContent = "A nézet közben egy másik munkamenetben megváltozott. A legfrissebb beállítás látható; ellenőrizd, mielőtt újra váltasz.";
+          experienceStatus.textContent = "A beállítás közben egy másik munkamenetben megváltozott. A legfrissebb mentett téma és nézet látható; ellenőrizd, mielőtt újra váltasz.";
         } else {
-          throw new Error(result?.error?.message || "A nézet nem menthető.");
+          throw new Error(result?.error?.message || "A beállítás nem menthető.");
         }
         return;
       }
-      if (!experienceLevels.has(result.data.experience) || !Array.isArray(result.data.focusModules) ||
-          !Number.isSafeInteger(result.data.revision)) {
-        throw new Error("A szerver érvénytelen nézetbeállítást adott vissza.");
+      if (result.data.ownerUserId !== preferences.ownerUserId || !applyPreferences(result.data)) {
+        throw new Error("A szerver érvénytelen vagy másik fiókhoz tartozó beállítást adott vissza.");
       }
-      preferences = { ...preferences, experience: result.data.experience,
-        focusModules: [...result.data.focusModules], revision: result.data.revision };
-      applyExperience(preferences.experience);
       experienceStatus.classList.remove("is-visible");
-      experienceStatus.textContent = "Nézet mentve ehhez a munkaterülethez.";
+      experienceStatus.textContent = successMessage;
     } catch (error) {
-      if (preferences) applyExperience(preferences.experience);
+      preferences = previous;
+      applyTheme(preferences.theme);
+      applyExperience(preferences.experience);
       experienceStatus.classList.add("is-visible");
-      experienceStatus.textContent = error instanceof Error ? error.message : "A nézet nem menthető.";
+      experienceStatus.textContent = error instanceof Error ? error.message : "A beállítás nem menthető.";
     } finally {
       experienceSelect.disabled = preferences === null;
+      themeToggle.disabled = preferences === null;
     }
+  };
+  experienceSelect.addEventListener("change", () => {
+    if (!preferences || !experienceLevels.has(experienceSelect.value)) return;
+    void savePreferences({ experience: experienceSelect.value }, "Nézet mentése…", "Nézet mentve ehhez a fiókhoz és munkaterülethez.");
+  });
+  themeToggle.addEventListener("click", () => {
+    if (!preferences) return;
+    const theme = preferences.theme === "light" ? "dark" : "light";
+    void savePreferences({ theme }, "Téma mentése…", "Téma mentve ehhez a fiókhoz és munkaterülethez.");
   });
   void loadExperience();
 })();

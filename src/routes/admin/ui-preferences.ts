@@ -88,15 +88,30 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
     return error("PREFERENCES_REVISION_REQUIRED", 428);
   }
   const baseRevision = Number(record.baseRevision);
-  const preferencesJson = JSON.stringify({ version: 1, ...patch });
   try {
-    const result = await env.DB.prepare(`
-      INSERT INTO admin_ui_preferences (user_id, site_id, preferences_json, revision, updated_at)
-      SELECT ?,?,?,1,CURRENT_TIMESTAMP WHERE ${actor} AND ?=0
-      ON CONFLICT(user_id,site_id) DO UPDATE SET preferences_json=excluded.preferences_json,
-        revision=admin_ui_preferences.revision+1, updated_at=CURRENT_TIMESTAMP
-      WHERE admin_ui_preferences.revision=?
-    `).bind(user.id, siteId, preferencesJson, ...actorArgs(), baseRevision, baseRevision).run();
+    // Older cached Admin tabs may not send `theme`; preserve the current
+    // server-side value instead of silently resetting the user's palette.
+    let theme = patch.theme;
+    if (!theme) {
+      const current = await env.DB.prepare(`SELECT preferences_json FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
+        .bind(user.id, siteId, ...actorArgs()).first<{ preferences_json: string }>();
+      let parsed: unknown = null;
+      try { parsed = current ? JSON.parse(current.preferences_json) as unknown : null; } catch { /* use the safe default */ }
+      theme = normalizeAdminUiPreferences(parsed).theme;
+    }
+    const preferencesJson = JSON.stringify({ version: 1, ...patch, theme });
+    const result = baseRevision === 0
+      ? await env.DB.prepare(`
+          INSERT INTO admin_ui_preferences (user_id, site_id, preferences_json, revision, updated_at)
+          SELECT ?,?,?,1,CURRENT_TIMESTAMP WHERE ${actor} AND ?=0
+          ON CONFLICT(user_id,site_id) DO UPDATE SET preferences_json=excluded.preferences_json,
+            revision=admin_ui_preferences.revision+1, updated_at=CURRENT_TIMESTAMP
+          WHERE admin_ui_preferences.revision=?
+        `).bind(user.id, siteId, preferencesJson, ...actorArgs(), baseRevision, baseRevision).run()
+      : await env.DB.prepare(`
+          UPDATE admin_ui_preferences SET preferences_json=?, revision=revision+1, updated_at=CURRENT_TIMESTAMP
+          WHERE user_id=? AND site_id=? AND revision=? AND ${actor}
+        `).bind(preferencesJson, user.id, siteId, baseRevision, ...actorArgs()).run();
     const row = await env.DB.prepare(`SELECT preferences_json, revision, updated_at FROM admin_ui_preferences WHERE user_id=? AND site_id=? AND ${actor} LIMIT 1`)
       .bind(user.id, siteId, ...actorArgs()).first<PreferenceRow>();
     const denied = await verifyCurrentUser();

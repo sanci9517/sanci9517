@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 const origin = 'https://admin-experience.test';
 const root = new URL('../../', import.meta.url);
 const defaultSession = {ok:true,data:{authenticated:true,user:{id:'user-a',role:'admin'}}};
-const defaultPreferences = {ok:true,data:{ownerUserId:'user-a',experience:'advanced',focusModules:['live','media'],revision:7}};
+const defaultPreferences = {ok:true,data:{ownerUserId:'user-a',theme:'dark',experience:'advanced',focusModules:['live','media'],revision:7}};
 
 async function openExperiencePage(t, {session=defaultSession, preferences=defaultPreferences, holdPreferences=false, conflict=null}={}) {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined, args:['--no-sandbox']});
@@ -58,16 +58,33 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   assert.equal(await page.locator('body').getAttribute('data-admin-experience'),'advanced');
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('main')).fontSize==='15px');
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'15px',width:'1440px'});
+  const themeToggle=page.locator('#adminThemeToggle');
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  assert.equal(await themeToggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#101216');
+  const darkPalette=await page.evaluate(()=>({
+    panel:getComputedStyle(document.querySelector('#fixture-bot-panel')).backgroundColor,
+    trigger:getComputedStyle(document.querySelector('.cb-flow-trigger')).backgroundColor,
+    triggerBorder:getComputedStyle(document.querySelector('.cb-flow-trigger')).borderTopColor,
+    node:getComputedStyle(document.querySelector('.cb-flow-node')).backgroundColor
+  }));
+  assert.deepEqual(darkPalette,{panel:'rgb(28, 31, 38)',trigger:'rgb(23, 25, 31)',triggerBorder:'rgb(255, 123, 131)',node:'rgb(23, 25, 31)'});
+  await themeToggle.click();
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==='light'&&document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
+  assert.equal(await themeToggle.getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f5f8');
+  assert.deepEqual(state.requests[0].body,{ownerUserId:'user-a',baseRevision:7,theme:'light',experience:'advanced',focusModules:['live','media']});
   await select.selectOption('beginner');
   await page.waitForFunction(()=>document.body.dataset.adminExperience==='beginner'&&document.querySelector('.admin-experience-status')?.textContent.includes('mentve'));
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'16px',width:'1240px'});
   await select.selectOption('pro');
   await page.waitForFunction(()=>document.body.dataset.adminExperience==='pro'&&document.querySelector('.admin-experience-status')?.textContent.includes('mentve'));
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'14px',width:'1600px'});
-  assert.equal(state.requests.length,2);
+  assert.equal(state.requests.length,3);
   assert.deepEqual(state.requests.map(({body})=>body),[
-    {ownerUserId:'user-a',baseRevision:7,experience:'beginner',focusModules:['live','media']},
-    {ownerUserId:'user-a',baseRevision:8,experience:'pro',focusModules:['live','media']}
+    {ownerUserId:'user-a',baseRevision:7,theme:'light',experience:'advanced',focusModules:['live','media']},
+    {ownerUserId:'user-a',baseRevision:8,theme:'light',experience:'beginner',focusModules:['live','media']},
+    {ownerUserId:'user-a',baseRevision:9,theme:'light',experience:'pro',focusModules:['live','media']}
   ]);
   assert.ok(state.requests.every(request=>request.headers.origin===origin));
   const [shell,shellStyle,design]=await Promise.all([
@@ -80,14 +97,6 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   assert.match(shellStyle,/data-admin-experience="advanced"/u);
   assert.match(shellStyle,/data-admin-experience="pro"/u);
   assert.match(design,/prefers-reduced-motion: reduce/u);
-  const darkPalette=await page.evaluate(()=>({
-    panel:getComputedStyle(document.querySelector('#fixture-bot-panel')).backgroundColor,
-    trigger:getComputedStyle(document.querySelector('.cb-flow-trigger')).backgroundColor,
-    triggerBorder:getComputedStyle(document.querySelector('.cb-flow-trigger')).borderTopColor,
-    node:getComputedStyle(document.querySelector('.cb-flow-node')).backgroundColor
-  }));
-  assert.deepEqual(darkPalette,{panel:'rgb(28, 31, 38)',trigger:'rgb(23, 25, 31)',triggerBorder:'rgb(255, 123, 131)',node:'rgb(23, 25, 31)'});
-  await page.locator('html').evaluate(node=>{node.dataset.theme='light';});
   const lightPalette=await page.evaluate(()=>({
     panel:getComputedStyle(document.querySelector('#fixture-bot-panel')).backgroundColor,
     trigger:getComputedStyle(document.querySelector('.cb-flow-trigger')).backgroundColor,
@@ -109,7 +118,7 @@ test('preference owner mismatch fails closed and revision conflicts adopt the la
   assert.equal(await mismatch.page.locator('#adminExperience').isDisabled(),true);
   assert.equal(await mismatch.page.locator('body').getAttribute('data-admin-experience'),null);
 
-  const conflict={ok:false,error:{code:'PREFERENCES_CONFLICT',message:'Frissítsd a nézetet.'},data:{ownerUserId:'user-a',experience:'beginner',focusModules:['website'],revision:8}};
+  const conflict={ok:false,error:{code:'PREFERENCES_CONFLICT',message:'Frissítsd a nézetet.'},data:{ownerUserId:'user-a',theme:'light',experience:'beginner',focusModules:['website'],revision:8}};
   const stale=await openExperiencePage(t,{conflict});
   await stale.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===false);
   await stale.page.locator('#adminExperience').selectOption('pro');

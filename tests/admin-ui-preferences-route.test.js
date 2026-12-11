@@ -61,23 +61,32 @@ test("Admin experience and focus modules persist per authenticated user and site
   assert.equal(defaults.status, 200);
   assert.match(defaults.headers.get("Cache-Control"), /no-store/u);
   assert.deepEqual((await defaults.json()).data, {
-    version: 1, experience: "beginner", focusModules: ["website", "live", "integrations"], revision: 0,
+    version: 1, theme: "light", experience: "beginner", focusModules: ["website", "live", "integrations"], revision: 0,
     ownerUserId: "one", updatedAt: null
   });
 
   const saved = await f.call("PUT", "one", {
-    ownerUserId: "one", baseRevision: 0, experience: "pro", focusModules: ["integrations", "media", "integrations"]
+    ownerUserId: "one", baseRevision: 0, theme: "dark", experience: "pro", focusModules: ["integrations", "media", "integrations"]
   });
   assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
   assert.deepEqual((await saved.json()).data.focusModules, ["integrations", "media"]);
+  assert.equal((await (await f.call("GET", "one")).json()).data.theme, "dark");
   assert.equal((await (await f.call("GET", "one")).json()).data.revision, 1);
   assert.equal((await (await f.call("GET", "one", undefined, "site-second")).json()).data.experience, "beginner",
     "the same user receives an independent preference in a different workspace");
+  assert.equal((await (await f.call("GET", "one", undefined, "site-second")).json()).data.theme, "light",
+    "a theme in one workspace is not inherited by another workspace");
 
-  const other = await f.call("PUT", "two", { ownerUserId: "two", baseRevision: 0, experience: "advanced", focusModules: ["chatbot"] });
+  const legacyTab = await f.call("PUT", "one", {
+    ownerUserId: "one", baseRevision: 1, experience: "advanced", focusModules: ["media"]
+  });
+  assert.equal(legacyTab.status, 200, JSON.stringify(await legacyTab.clone().json()));
+  assert.equal((await legacyTab.json()).data.theme, "dark", "a cached older tab cannot reset the persisted theme");
+
+  const other = await f.call("PUT", "two", { ownerUserId: "two", baseRevision: 0, theme: "light", experience: "advanced", focusModules: ["chatbot"] });
   assert.equal(other.status, 200);
   assert.deepEqual((await (await f.call("GET", "two")).json()).data.focusModules, ["chatbot"]);
-  assert.equal((await (await f.call("GET", "one")).json()).data.experience, "pro",
+  assert.equal((await (await f.call("GET", "one")).json()).data.experience, "advanced",
     "another account cannot overwrite or read this user's home layout");
 });
 
@@ -86,6 +95,8 @@ test("Admin UI preferences reject untrusted, stale, unauthorized, or invalid cha
   assert.equal((await f.call("GET", null)).status, 401);
   const invalid = await f.call("PUT", "one", { ownerUserId: "one", baseRevision: 0, experience: "owner", focusModules: ["unknown"] });
   assert.equal(invalid.status, 400);
+  const invalidTheme = await f.call("PUT", "one", { ownerUserId: "one", baseRevision: 0, theme: "contrast", experience: "beginner", focusModules: ["website"] });
+  assert.equal(invalidTheme.status, 400);
   const emptyFocus = await f.call("PUT", "one", { ownerUserId: "one", baseRevision: 0, experience: "beginner", focusModules: [] });
   assert.equal(emptyFocus.status, 400);
   const switchedOwner = await f.call("PUT", "two", { ownerUserId: "one", baseRevision: 0, experience: "beginner", focusModules: ["website"] });

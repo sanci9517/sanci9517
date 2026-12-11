@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261210-admin-shell-v4/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261210-admin-shell-v5/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v5/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v6/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -45,10 +45,15 @@ test('shared navigation only links to Admin routes implemented in the Worker and
     'the mobile drawer hides all background controls from keyboard and assistive-technology navigation');
   assert.match(shell, /\/api\/auth\/session[\s\S]*?\/api\/admin\/ui-preferences/u, 'profile loads authenticated identity before the tenant-scoped preference');
   assert.match(shell, /data\?\.ownerUserId !== ownerUserId/u, 'profile fails closed on identity mismatch');
-  assert.match(shell, /baseRevision: preferences\.revision,[\s\S]*?focusModules: preferences\.focusModules/u, 'profile update preserves the revisioned focus set');
+  assert.match(shell, /themeToggle\.id = "adminThemeToggle"/u, 'every routed Admin module exposes the shared theme control');
+  assert.match(shell, /data\?\.theme/u, 'theme is loaded from the server-side user and tenant preference');
+  assert.match(shell, /baseRevision: preferences\.revision,[\s\S]*?theme: next\.theme,[\s\S]*?focusModules: next\.focusModules/u, 'theme, experience and focus modules persist together with optimistic revision checks');
   assert.doesNotMatch(shell, /localStorage|sessionStorage/u, 'preferences remain server-backed');
   assert.match(shell, /if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u,
     'the complete Visual Editor route bypasses profile injection');
+  const shellCss = await read('public/admin-shell.css');
+  assert.match(shellCss, /admin-theme-toggle/u);
+  assert.match(shellCss, /background: var\(--admin-surface\)/u, 'the shared shell uses theme tokens rather than fixed dark surfaces');
 });
 
 test('all routed Admin modules inherit the graphite/red palette while the Visual Editor keeps its own workspace', async () => {

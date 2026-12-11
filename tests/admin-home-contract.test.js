@@ -109,7 +109,10 @@ test("dashboard routes its Forms capability to the authenticated submission inbo
 test("dashboard offers a red-accented light/dark theme toggle", () => {
   assert.match(dashboard, /id="themeToggle"/);
   assert.match(dashboard, /data-theme="light"/);
-  assert.match(dashboard, /sanci9517-admin-theme/);
+  assert.doesNotMatch(dashboard, /localStorage|sanci9517-admin-theme/);
+  assert.match(dashboard, /api\("\/api\/admin\/ui-preferences"[\s\S]*?theme:next/);
+  assert.match(dashboard, /ownerUserId:homePreferencesOwner[\s\S]*?baseRevision:current\.revision/);
+  assert.match(dashboard, /homePreferences = \{ theme:data\.theme/);
   assert.match(adminDesignSystem, /--admin-accent: #ff7b83/);
   assert.match(adminDesignSystem, /--admin-accent-fill: #b42332/);
   assert.match(adminDesignSystem, /html\.admin-home-ready\[data-theme="light"\]/);
@@ -127,7 +130,7 @@ test("Admin red accents and primary action labels meet contrast on dark and ligh
   assert.match(adminDesignSystem, /body\.admin-shell-ready \{[^}]*--accent: var\(--admin-accent\)/s);
   assert.doesNotMatch(adminDesignSystem, /#9480ee|#c2a1ff|#6f5bc7|#6552bb/i);
   assert.match(adminDesignSystem, /html\.admin-home-ready[^\n]*--accent: var\(--admin-accent\)/);
-  assert.match(dashboard, /theme-color" content="#101216"/);
+  assert.match(dashboard, /theme-color" content="#f5f5f8"/);
   assert.match(dashboard, /selected === "dark" \? "#101216" : "#f5f5f8"/);
 });
 
