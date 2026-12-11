@@ -2,7 +2,7 @@ import { normalizeTwitchContentLibraryQuery, readTwitchContentLibrary, normalize
 import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
-import { normalizeTwitchGuestStarAction, normalizeTwitchGuestStarSettingsSnapshot, TWITCH_GUEST_STAR_SETTINGS_KEYS, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, readTwitchCurrentGuestStarInvites, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
+import { normalizeTwitchGuestStarAction, normalizeTwitchGuestStarOwnedRemoval, executeTwitchGuestStarOwnedRemoval, normalizeTwitchGuestStarSettingsSnapshot, TWITCH_GUEST_STAR_SETTINGS_KEYS, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, readTwitchCurrentGuestStarInvites, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
 import { readTwitchChannelPolicy, normalizeTwitchChannelPolicySnapshot, sameTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
 import { managedLifecycleActor, managedLifecycleActorFence } from '../../core/twitch-managed-bot-admin-authorization.ts';
 import { DEFAULT_SITE_ID } from '../../core/site-context.ts';
@@ -576,7 +576,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     };
   } else if (stagedOwnWrite) {
     // A small manual own-account mutation surface; not a grant to legacy
-    // Guest Star management, invite/guest-slot actions or arbitrary extension configuration.
+    // unrestricted Guest Star management or arbitrary extension configuration.
     if(!ownWriteStage())return error('SITE_FEATURE_UNAVAILABLE',403);
     if(body!.confirmed!==true)return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED',400);
     if(!expectedBroadcasterId)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
@@ -606,6 +606,11 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
           await executeTwitchGuestStarAction({...ctx,action});
           return {ok:true};
         };
+      }else if(input.action==='delete-invite'||input.action==='delete-slot'){
+        const removal=normalizeTwitchGuestStarOwnedRemoval(input);
+        if(!removal)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
+        intent='guest_star.'+removal.action;
+        invoke=ctx=>executeTwitchGuestStarOwnedRemoval({...ctx,removal});
       }else if(input.action==='create-session'){
         if(!only(input,['action','expectedSessionId'])||input.expectedSessionId!==null)return error('TWITCH_EXTRA_INVALID_REQUEST',400);
         intent='guest_star.create-session';

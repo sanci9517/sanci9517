@@ -335,3 +335,32 @@ export async function readTwitchCurrentGuestStarInvites(input: GuestStarContext)
   if (!("session" in latest) || latest.session?.id !== id) throw new Error("TWITCH_GUEST_STAR_CONFLICT");
   return {sessionId:id,invites:invites.invites};
 }
+
+/** Owner-only removal requests carry the exact snapshot shown to the operator. */
+export type TwitchGuestStarOwnedRemoval =
+  | { action:"delete-invite"; expectedSessionId:string; guestId:string; expectedInvitedAt:string }
+  | { action:"delete-slot"; expectedSessionId:string; guestId:string; slotId:string; expectedAssignedAt:string; shouldReinviteGuest:boolean };
+export function normalizeTwitchGuestStarOwnedRemoval(value:unknown):TwitchGuestStarOwnedRemoval|null {
+  if(!record(value)||!sessionId(value.expectedSessionId)||!userId(value.guestId))return null;
+  if(value.action==="delete-invite"&&exactKeys(value,["action","expectedSessionId","guestId","expectedInvitedAt"])&&timestamp(value.expectedInvitedAt))
+    return {action:value.action,expectedSessionId:value.expectedSessionId,guestId:value.guestId,expectedInvitedAt:value.expectedInvitedAt};
+  if(value.action==="delete-slot"&&exactKeys(value,["action","expectedSessionId","guestId","slotId","expectedAssignedAt","shouldReinviteGuest"])&&guestSlot(value.slotId)&&timestamp(value.expectedAssignedAt)&&bool(value.shouldReinviteGuest))
+    return {action:value.action,expectedSessionId:value.expectedSessionId,guestId:value.guestId,slotId:value.slotId,expectedAssignedAt:value.expectedAssignedAt,shouldReinviteGuest:value.shouldReinviteGuest};
+  return null;
+}
+export async function executeTwitchGuestStarOwnedRemoval(input:GuestStarContext & {removal:unknown}):Promise<{ok:true}> {
+  const request=normalizeTwitchGuestStarOwnedRemoval(input.removal);
+  if(!request||!userId(input.broadcasterId)||request.guestId===input.broadcasterId)throw invalidRequest();
+  if(request.action==="delete-invite"){
+    const current=await readTwitchCurrentGuestStarInvites(input);
+    if(current.sessionId!==request.expectedSessionId||!current.invites.some(row=>row.userId===request.guestId&&row.invitedAt===request.expectedInvitedAt))
+      throw Error("TWITCH_GUEST_STAR_CONFLICT");
+    await executeTwitchGuestStarAction({...input,action:{action:"delete-invite",sessionId:current.sessionId,guestId:request.guestId}});
+  }else{
+    const current=await executeTwitchGuestStarAction({...input,action:{action:"get-session"}});
+    if(!("session" in current)||current.session?.id!==request.expectedSessionId||!current.session.guests.some(row=>row.slotId===request.slotId&&row.userId===request.guestId&&row.assignedAt===request.expectedAssignedAt))
+      throw Error("TWITCH_GUEST_STAR_CONFLICT");
+    await executeTwitchGuestStarAction({...input,action:{action:"delete-slot",sessionId:current.session.id,guestId:request.guestId,slotId:request.slotId,shouldReinviteGuest:request.shouldReinviteGuest}});
+  }
+  return {ok:true};
+}

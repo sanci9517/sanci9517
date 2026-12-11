@@ -56,7 +56,7 @@
   };
   const nativeReadKeys=['installed-extensions','active-extensions','guest-star-settings','guest-star-session','guest-star-invites'];
   let nativeReadEpoch=0;
-  const nativeWriteSnapshots={'installed-extensions':null,'active-extensions':null,'guest-star-settings':null,'guest-star-session':null};
+  const nativeWriteSnapshots={'installed-extensions':null,'active-extensions':null,'guest-star-settings':null,'guest-star-session':null,'guest-star-invites':null};
   const extraCursor=new Map();let donationCampaignId=null;
   const catalogQueries={'emote-sets':/^[A-Za-z0-9._:-]{1,128}$/u,games:/^\d{1,32}$/u,'search-channels':/^[^\u0000-\u001f\u007f]{2,80}$/u,team:/^\d{1,32}$/u,'check-subscription':/^\d{1,32}$/u};
   const catalogPageQuery=new Map(),accountSnapshots={'chat-color':null,'own-profile':null};
@@ -1381,7 +1381,13 @@
     const keys=key?[key]:Object.keys(nativeWriteSnapshots);for(const k of keys)if(Object.hasOwn(nativeWriteSnapshots,k))nativeWriteSnapshots[k]=null;
     if(!key||key==='installed-extensions'||key==='active-extensions'){optionsFor('extension-write-slot','Kérj friss aktív bővítményadatokat',[]);updateReplacementOptions();setState('extension-write-state',message);}
     if(!key||key==='guest-star-settings'){$('guest-star-moderator-live').checked=false;$('guest-star-browser-audio').checked=false;$('guest-star-slot-count').value='';$('guest-star-layout').value='';setState('guest-star-settings-write-state',message);}
-    if(!key||key==='guest-star-session')setState('guest-star-session-write-state',message);
+    if(!key||key==='guest-star-session'){
+      setState('guest-star-session-write-state',message);optionsFor('guest-star-remove-choice','Kérj friss munkamenetadatokat',[]);$('guest-star-reinvite').checked=false;setState('guest-star-remove-state',message);
+      nativeWriteSnapshots['guest-star-invites']=null;
+    }
+    if(!key||key==='guest-star-session'||key==='guest-star-invites'){
+      optionsFor('guest-star-invite-choice','Kérj friss meghívásokat',[]);setState('guest-star-invite-write-state',message);
+    }
   }
   function prepareExtensionWrite(){if(!nativeWriteEnabled)return;
     const slots=writeFresh('active-extensions')?nativeWriteSnapshots['active-extensions'].value:[];
@@ -1394,10 +1400,20 @@
       case 'active-extensions':value=data.slots.map(r=>r.active?{kind:r.kind,slot:r.slot,active:true,id:r.id,version:r.version,name:r.name,...(r.kind==='component'?{x:r.x,y:r.y}:{})}:{kind:r.kind,slot:r.slot,active:false});break;
       case 'guest-star-settings':value=Object.fromEntries(guestSettingsFields.map(k=>[k,data.settings[k]]));break;
       case 'guest-star-session':value=data.session===null?null:data.session.id;break;
-      case 'guest-star-invites':if(writeFresh('guest-star-session')&&nativeWriteSnapshots['guest-star-session'].value!==data.sessionId){resetNativeWrite('guest-star-session','A munkamenet megváltozott; kérj új lekérést.');$('guest-star-session-items').replaceChildren();setState('guest-star-session-state','A munkamenet megváltozott; kérj új lekérést.');}return;
+      case 'guest-star-invites':if(writeFresh('guest-star-session')&&nativeWriteSnapshots['guest-star-session'].value!==data.sessionId){resetNativeWrite('guest-star-session','A munkamenet megváltozott; kérj új lekérést.');$('guest-star-session-items').replaceChildren();setState('guest-star-session-state','A munkamenet megváltozott; kérj új lekérést.');}value={sessionId:data.sessionId,invites:data.invites.filter(r=>r.userId!==verifiedRecord.connection.account.id).map(r=>({userId:r.userId,invitedAt:r.invitedAt}))};break;
       default:return;
     }
     nativeWriteSnapshots[key]={record:verifiedRecord,at:Date.now(),value};
+    if(key==='guest-star-session'){
+      const guests=(data.session?.guests||[]).filter(r=>/^[1-6]$/u.test(r.slotId)&&r.userId!==verifiedRecord.connection.account.id).map(r=>({slotId:r.slotId,userId:r.userId,assignedAt:r.assignedAt}));
+      nativeWriteSnapshots[key].guests=guests;
+      optionsFor('guest-star-remove-choice','Válassz vendéghelyet',guests.map(r=>[r.slotId,'Vendéghely '+r.slotId+' · Twitch ID: '+r.userId]));
+      setState('guest-star-remove-state',!guestScopeAllowed()?'Hiányzó Twitch-írási engedély: '+guestWriteScope:guests.length?'Válaszd ki az eltávolítandó vendéget.':'Nincs eltávolítható vendég.');
+    }
+    if(key==='guest-star-invites'){
+      optionsFor('guest-star-invite-choice','Válassz függő meghívást',value.invites.map(r=>[r.userId,'Twitch ID: '+r.userId+' · '+date(r.invitedAt)]));
+      setState('guest-star-invite-write-state',!guestScopeAllowed()?'Hiányzó Twitch-írási engedély: '+guestWriteScope:value.invites.length?'Válaszd ki a visszavonandó meghívást.':'Nincs visszavonható meghívás.');
+    }
     if(key==='installed-extensions'||key==='active-extensions')prepareExtensionWrite();
     if(key==='guest-star-settings'){$('guest-star-moderator-live').checked=value.isModeratorSendLiveEnabled;$('guest-star-browser-audio').checked=value.isBrowserSourceAudioEnabled;$('guest-star-slot-count').value=String(value.slotCount);$('guest-star-layout').value=value.groupLayout;setState('guest-star-settings-write-state',guestScopeAllowed()?'Igazolt beállítások. Változtass meg egy mezőt és erősítsd meg.':'Hiányzó Twitch-írási engedély: '+guestWriteScope);}
     if(key==='guest-star-session')setState('guest-star-session-write-state',guestScopeAllowed()?(value===null?'A Twitch nem jelez munkamenetet. A létrehozás külön jóváhagyást igényel.':'Aktuális munkamenet igazolt. A befejezés külön jóváhagyást igényel.'):'Hiányzó Twitch-írási engedély: '+guestWriteScope);
@@ -1406,6 +1422,12 @@
     if(!/^[1-6]$/u.test(number)||!['TILED','SCREENSHARE'].includes(layout))return null;
     const next={isModeratorSendLiveEnabled:$('guest-star-moderator-live').checked===true,slotCount:Number(number),isBrowserSourceAudioEnabled:$('guest-star-browser-audio').checked===true,groupLayout:layout},expected=nativeWriteSnapshots['guest-star-settings'].value;return Object.fromEntries(guestSettingsFields.filter(k=>next[k]!==expected[k]).map(k=>[k,next[k]]));
   }
+  function guestRemovalChoice(invite){
+    const key=invite?'guest-star-invites':'guest-star-session';
+    if(!writeFresh(key)||!guestScopeAllowed())return null;
+    const snap=nativeWriteSnapshots[key];
+    return invite?snap.value.invites.find(r=>r.userId===$('guest-star-invite-choice').value)||null:(snap.guests||[]).find(r=>r.slotId===$('guest-star-remove-choice').value)||null;
+  }
   function syncNativeWrites(){
     const open=nativeWriteEnabled&&$('extra-read-tab').getAttribute('aria-selected')==='true',base=open&&!busy;
     const active=base&&writeFresh('active-extensions')&&extensionScopeAllowed(),slot=active?activeChoice():null;
@@ -1413,6 +1435,9 @@
     $('extension-write-fields').disabled=!active;$('extension-write-slot').disabled=!active;$('extension-write-replacement').disabled=!slot||!replacementChoices(slot).length;$('extension-deactivate-submit').disabled=!slot;$('extension-replace-submit').disabled=!slot||!replacementChoice(slot);
     $('guest-star-settings-write-fields').disabled=!settings;for(const id of nativeWriteIds.slice(4,8))$(id).disabled=!settings;$('guest-star-settings-submit').disabled=!diff||!Object.keys(diff).length;
     $('guest-star-session-write-fields').disabled=!session;$('guest-star-create-submit').disabled=!session||nativeWriteSnapshots['guest-star-session'].value!==null;$('guest-star-end-submit').disabled=!session||nativeWriteSnapshots['guest-star-session'].value===null;
+    const slotReady=session&&!!nativeWriteSnapshots['guest-star-session'].guests?.length,inviteReady=base&&writeFresh('guest-star-invites')&&guestScopeAllowed()&&!!nativeWriteSnapshots['guest-star-invites'].value.invites.length;
+    $('guest-star-remove-choice').disabled=!slotReady;$('guest-star-reinvite').disabled=!slotReady||!guestRemovalChoice(false);$('guest-star-remove-submit').disabled=!slotReady||!guestRemovalChoice(false);
+    $('guest-star-invite-choice').disabled=!inviteReady;$('guest-star-invite-submit').disabled=!inviteReady||!guestRemovalChoice(true);
   }
   async function sendNativeWrite(path,body,record,required,state,description,create=false,deadline=0){
     if(busy||!nativeWriteEnabled||$('extra-read-tab').getAttribute('aria-selected')!=='true'||!sameAccount(record,verifiedRecord)||!hasScope(record.scopes,required))return;
@@ -1440,8 +1465,18 @@
   function guestSessionWrite(create){if(!nativeWriteEnabled||busy||!writeFresh('guest-star-session')||!guestScopeAllowed())return;const id=nativeWriteSnapshots['guest-star-session'].value;if(create?id!==null:id===null)return;
     return sendNativeWrite('guest-star-update',{action:create?'create-session':'end-session',expectedSessionId:id},verifiedRecord,[guestWriteScope],'guest-star-session-write-state',create?'Új Stream Together munkamenet létrehozása; a Twitch felületén jelen kell lenned a hívásban, különben a munkamenet akár azonnal véget érhet.':'A jelenleg igazolt Stream Together munkamenet befejezése; ez érintheti a benne lévő résztvevőket.',create,nativeWriteSnapshots['guest-star-session'].at+snapshotAgeMs);
   }
-  function bindNativeWrites(){for(const id of ['extension-write-panel','guest-star-settings-write-panel','guest-star-session-write-panel'])$(id).hidden=!nativeWriteEnabled;
-    if(nativeWriteEnabled){$('extension-write-slot').addEventListener('change',()=>{updateReplacementOptions();syncControls();});$('extension-write-replacement').addEventListener('change',syncControls);$('extension-deactivate-submit').addEventListener('click',()=>extensionWrite('deactivate'));$('extension-replace-submit').addEventListener('click',()=>extensionWrite('replace'));for(const id of nativeWriteIds.slice(4,8))$(id).addEventListener('change',syncControls);$('guest-star-settings-submit').addEventListener('click',guestSettingsWrite);$('guest-star-create-submit').addEventListener('click',()=>guestSessionWrite(true));$('guest-star-end-submit').addEventListener('click',()=>guestSessionWrite(false));}
+  function guestRemovalWrite(invite){
+    if(!nativeWriteEnabled||busy)return;
+    const row=guestRemovalChoice(invite);if(!row)return;
+    const snap=nativeWriteSnapshots[invite?'guest-star-invites':'guest-star-session'];
+    const expectedSessionId=invite?snap.value.sessionId:snap.value;
+    if(!guestSessionId(expectedSessionId))return;
+    const reinvite=!invite&&$('guest-star-reinvite').checked===true;
+    const body=invite?{action:'delete-invite',expectedSessionId,guestId:row.userId,expectedInvitedAt:row.invitedAt}:{action:'delete-slot',expectedSessionId,guestId:row.userId,slotId:row.slotId,expectedAssignedAt:row.assignedAt,shouldReinviteGuest:reinvite};
+    return sendNativeWrite('guest-star-update',body,snap.record,[guestWriteScope],invite?'guest-star-invite-write-state':'guest-star-remove-state',invite?'Függő meghívás visszavonása · Twitch ID: '+row.userId:'Vendég eltávolítása a(z) '+row.slotId+'. helyről · Twitch ID: '+row.userId+' · '+(reinvite?'Új meghívót küld a Twitch.':'Nem küld új meghívót.'),false,snap.at+snapshotAgeMs);
+  }
+  function bindNativeWrites(){for(const id of ['extension-write-panel','guest-star-settings-write-panel','guest-star-session-write-panel','guest-star-removal-panel','guest-star-invite-write-panel'])$(id).hidden=!nativeWriteEnabled;
+    if(nativeWriteEnabled){$('extension-write-slot').addEventListener('change',()=>{updateReplacementOptions();syncControls();});$('extension-write-replacement').addEventListener('change',syncControls);$('extension-deactivate-submit').addEventListener('click',()=>extensionWrite('deactivate'));$('extension-replace-submit').addEventListener('click',()=>extensionWrite('replace'));for(const id of nativeWriteIds.slice(4,8))$(id).addEventListener('change',syncControls);$('guest-star-settings-submit').addEventListener('click',guestSettingsWrite);$('guest-star-create-submit').addEventListener('click',()=>guestSessionWrite(true));$('guest-star-end-submit').addEventListener('click',()=>guestSessionWrite(false));$('guest-star-remove-choice').addEventListener('change',()=>{$('guest-star-reinvite').checked=false;syncControls();});$('guest-star-invite-choice').addEventListener('change',syncControls);$('guest-star-remove-submit').addEventListener('click',()=>guestRemovalWrite(false));$('guest-star-invite-submit').addEventListener('click',()=>guestRemovalWrite(true));}
     resetNativeWrite();
   }
   const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read',extraReadEnabled?'Moderátorok, tiltások és AutoMod próba':'Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];

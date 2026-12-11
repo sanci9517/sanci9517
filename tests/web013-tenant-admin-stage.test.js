@@ -1292,7 +1292,7 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
   db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)").run('link-'+id,site,user,id,'creator'+id,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(scopes),expiry,now);
  }
  const originals={isModeratorSendLiveEnabled:false,slotCount:3,isBrowserSourceAudioEnabled:true,groupLayout:'TILED'};
- const own=(id)=>({slot:{active:true,id:'same-old-extension',version:'1.0',name:'Private extension '+id},settings:{...originals},session:null});
+ const own=(id)=>({slot:{active:true,id:'same-old-extension',version:'1.0',name:'Private extension '+id},settings:{...originals},session:null,invites:[]});
  const states={'501':own('501'),'502':own('502')},calls=[],effects=[];let race='';
  const rawSettings=s=>({is_moderator_send_live_enabled:s.isModeratorSendLiveEnabled,slot_count:s.slotCount,is_browser_source_audio_enabled:s.isBrowserSourceAudioEnabled,group_layout:s.groupLayout,browser_source_token:'PRIVATE-token'});
  const rawSession=id=>({id:'colliding-session',guests:[{slot_id:'0',user_id:id,is_live:false,volume:100,assigned_at:now,audio:{is_host_enabled:true,is_guest_enabled:true,is_available:true},video:{is_host_enabled:true,is_guest_enabled:true,is_available:true}}]});
@@ -1305,6 +1305,7 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
    if(race==='stage'){race='';env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';}
    if(u.pathname==='/helix/users/extensions'){assert.equal(u.search,'');return Response.json({data:slotData(s)});}
    if(u.pathname==='/helix/users/extensions/list'){assert.equal(u.search,'');return Response.json({data:[{id:'same-old-extension',version:'2.0',name:'Private installed '+id,can_activate:true,type:['panel']}]});}
+   if(u.pathname==='/helix/guest_star/invites'){assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session'});assert.ok(s.session);return Response.json({data:s.invites});}
    assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id});
    if(u.pathname==='/helix/guest_star/channel_settings')return Response.json({data:[rawSettings(s.settings)]});
    assert.equal(u.pathname,'/helix/guest_star/session');return Response.json({data:s.session?[s.session]:[]});
@@ -1316,6 +1317,8 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
    assert.equal(method,'PUT');assert.equal(u.search,'');const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body),['data']);assert.deepEqual(Object.keys(body.data),['panel']);assert.deepEqual(Object.keys(body.data.panel),['1']);const wanted=body.data.panel['1'];
    s.slot=wanted.active?{...wanted,name:'Private new '+id}:{active:false};return Response.json({data:{panel:{'1':s.slot}}});
   }
+  if(u.pathname==='/helix/guest_star/invites'){assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',guest_id:'777'});s.invites=[];return new Response(null,{status:204});}
+  if(u.pathname==='/helix/guest_star/slot'){assert.equal(method,'DELETE');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id,moderator_id:id,session_id:'colliding-session',guest_id:'888',slot_id:'1',should_reinvite_guest:String(id==='502')});s.session.guests=s.session.guests.filter(r=>r.slot_id!=='1');return new Response(null,{status:204});}
   assert.equal(u.searchParams.get('broadcaster_id'),id);assert.equal(u.searchParams.has('moderator_id'),false);
   if(u.pathname==='/helix/guest_star/channel_settings'){assert.equal(method,'PATCH');assert.deepEqual(Object.fromEntries(u.searchParams),{broadcaster_id:id});const body=JSON.parse(init.body);assert.deepEqual(body,{slot_count:4});s.settings.slotCount=4;return new Response(null,{status:204});}
   assert.equal(u.pathname,'/helix/guest_star/session');
@@ -1359,5 +1362,20 @@ test('native extension and Stream Together confirmed writes reach exact Worker d
   race='unknown';const unknown=await fetch(a,ext,'alice','POST',deactivate);assert.equal(unknown.status,502);assert.equal((await unknown.json()).error.code,'TWITCH_EXTRA_RESULT_UNCONFIRMED');assert.equal(effects.length,9);assert.equal(states['501'].slot.active,false);env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
   race='network';const network=await fetch(b,guest,'bob','POST',create('502'));assert.equal(network.status,502);assert.doesNotMatch(await network.text(),/PRIVATE/);assert.equal(effects.length,10);
   const audits=db.prepare('SELECT user_id,action,entity_id,metadata_json FROM audit_log').all();assert.equal(audits.length,10);assert.ok(audits.every(row=>row.entity_id===(row.user_id==='alice'?'site-a:501':'site-b:502')&&row.metadata_json==='{}'));assert.doesNotMatch(JSON.stringify(audits),/same-(?:old|new)-extension|colliding-session|PRIVATE|token-|refresh-/);
+  for(const id of ['501','502']){states[id].session=rawSession(id);states[id].session.guests.push({...states[id].session.guests[0],slot_id:'1',user_id:'888'});states[id].invites=[{user_id:'777',invited_at:now,status:'INVITED',is_audio_enabled:true,is_video_enabled:true,is_audio_available:true,is_video_available:true}];}
+  const removeInvite=id=>({confirmed:true,expectedBroadcasterId:id,action:'delete-invite',expectedSessionId:'colliding-session',guestId:'777',expectedInvitedAt:now});
+  const removeSlot=id=>({confirmed:true,expectedBroadcasterId:id,action:'delete-slot',expectedSessionId:'colliding-session',guestId:'888',slotId:'1',expectedAssignedAt:now,shouldReinviteGuest:id==='502'});
+  for(const [host,user,id,other] of [[a,'alice','501','502'],[b,'bob','502','501']]){
+    const peer=structuredClone(states[other]),count=effects.length;
+    for(const payload of [{...removeInvite(id),expectedInvitedAt:'2020-01-01T00:00:00Z'},{...removeInvite(id),expectedSessionId:'foreign-session'},{...removeSlot(id),guestId:'777'},{...removeSlot(id),expectedAssignedAt:'2020-01-01T00:00:00Z'}])assert.equal((await fetch(host,guest,user,'POST',payload)).status,409);
+    for(const payload of [{...removeSlot(id),slotId:'0'},{...removeInvite(id),guestId:id},{...removeInvite(id),unexpected:true},{...removeSlot(id),shouldReinviteGuest:'true'}])assert.equal((await fetch(host,guest,user,'POST',payload)).status,400);
+    assert.equal(effects.length,count);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',removeInvite(id))),{ok:true});
+    assert.equal((await fetch(host,guest,user,'POST',removeInvite(id))).status,409);
+    assert.deepEqual(await data(await fetch(host,guest,user,'POST',removeSlot(id))),{ok:true});
+    assert.equal((await fetch(host,guest,user,'POST',removeSlot(id))).status,409);
+    assert.equal(effects.length,count+2);assert.deepEqual(states[other],peer);
+  }
+  const removalAudits=db.prepare("SELECT entity_id,metadata_json FROM audit_log WHERE action IN ('integration.twitch.guest_star.delete-invite_requested','integration.twitch.guest_star.delete-slot_requested')").all();assert.equal(removalAudits.length,4);assert.ok(removalAudits.every(r=>['site-a:501','site-b:502'].includes(r.entity_id)&&r.metadata_json==='{}'));
  }finally{globalThis.fetch=original;}
 });
