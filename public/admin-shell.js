@@ -5,6 +5,15 @@
   // focused canvas and deliberately stays outside this Admin redesign.
   const route = location.pathname.replace(/\/$/u, "") || "/";
   if (route === "/admin/editor" || route.startsWith("/admin/editor/")) return;
+  // Admin dialogs must follow the visual viewport when the on-screen keyboard
+  // opens. The helper is injected before the existing-shell early return so it
+  // also covers routes whose navigation shell is rendered by the page itself.
+  if (!document.querySelector('script[data-admin-dialog-viewport]')) {
+    const viewportBridge = document.createElement("script");
+    viewportBridge.src = "/assets/admin-dialog-viewport.js?v=20261211-visual-viewport-v1";
+    viewportBridge.dataset.adminDialogViewport = "";
+    document.head.append(viewportBridge);
+  }
   if (document.querySelector(".app-shell > .sidebar") || document.body.classList.contains("admin-shell-ready")) return;
   // The approved Admin baseline is light. The user's server-side preference
   // replaces this safe first-paint default as soon as the scoped record loads.

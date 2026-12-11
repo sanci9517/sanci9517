@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211174550-005ebccf",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T17:45:50.805Z",
+  "finished_at": "2026-12-11T18:11:28.158Z",
+  "wall_seconds": 1537,
+  "paused_seconds": 0,
+  "measured_seconds": 1537,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin routed dialogs now track the mobile visual viewport; focused Chromium, shell, access, home, typecheck, plan, D1 preflight and Wrangler dry-run gates passed. Full Admin acceptance remains open pending physical device and multi-tenant route verification.",
+  "evidence": [
+    "docs/evidence/admin-dialog-keyboard-viewport-2026-12-11.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "finished_revision": "6ee4c4ce6993367dbb14bad61c47531ba4b0d1a7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

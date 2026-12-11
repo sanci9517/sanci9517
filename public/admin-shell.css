@@ -230,3 +230,16 @@ body.admin-shell-ready .admin-sidebar [data-v3-icon=live] {--v3-nav-icon:url('/a
 body.admin-shell-ready .admin-sidebar [data-v3-icon=bot] {--v3-nav-icon:url('/assets/sanci-v3/glyphs/game.svg')}
 body.admin-shell-ready .admin-sidebar [data-v3-icon=team] {--v3-nav-icon:url('/assets/sanci-v3/glyphs/team.svg')}
 body.admin-shell-ready .admin-sidebar [data-v3-icon=ops] {--v3-nav-icon:url('/assets/sanci-v3/glyphs/partners.svg')}
+
+
+/* Keep every Admin dialog inside the currently visible viewport, including the
+   area left above a mobile on-screen keyboard. The Editor does not load this sheet. */
+html body dialog[open] {
+  inset-block-start: calc(var(--admin-visual-viewport-top, 0px) + 12px);
+  inset-block-end: calc(var(--admin-visual-viewport-bottom, 0px) + 12px);
+  margin-block: auto;
+  max-block-size: calc(var(--admin-visual-viewport-height, 100dvh) - 24px);
+  max-height: calc(var(--admin-visual-viewport-height, 100dvh) - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}

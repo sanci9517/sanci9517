@@ -6,11 +6,11 @@ const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 
 test('all routed Admin subpages use the shared shell while dashboard and full-screen editor retain their specialized workspaces', async () => {
-  const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
+  const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v13/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v12/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v14/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v14/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -44,6 +44,10 @@ test('shared navigation only links to Admin routes implemented in the Worker and
     'mobile drawer focus management includes native disclosure controls');
   assert.match(shell, /if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u,
     'the complete Visual Editor route bypasses the shared Admin redesign before asset injection');
+  assert.ok(shell.indexOf('if (route === "/admin/editor"') < shell.indexOf('/assets/admin-dialog-viewport.js'),
+    'the Visual Editor is excluded before the mobile dialog helper is injected');
+  assert.match(shell, /\/assets\/admin-dialog-viewport\.js\?v=20261211-visual-viewport-v1/u,
+    'routed Admin pages load the mobile keyboard-aware dialog helper');
   assert.doesNotMatch(shell, /admin-mobile-bar|mobileBar/u, "shared shell does not inject bottom navigation");
   assert.match(shell, /className = "admin-menu-toggle"/u, "mobile navigation stays in the sticky top shell bar");
   assert.match(shell, /aria-current/u);
