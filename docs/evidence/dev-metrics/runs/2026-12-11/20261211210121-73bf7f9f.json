@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211210121-73bf7f9f",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-11T21:01:21.226Z",
+  "finished_at": "2026-12-11T21:04:02.819Z",
+  "wall_seconds": 162,
+  "paused_seconds": 0,
+  "measured_seconds": 162,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin v3 exact-SHA kiadás igazolása és Editor Core médiateszt modal-overlay hibájának tesztjavítása; helyi Miniflare/Chromium újrafuttatás nem fejeződött be",
+  "evidence": [
+    "docs/evidence/admin-v3-video-design-2026-12-11.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5c069988733b080daec162db50c74a02784a72d8",
+  "finished_revision": "5c069988733b080daec162db50c74a02784a72d8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

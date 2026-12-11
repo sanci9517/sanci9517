@@ -214,6 +214,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
   pageBeforeDraftArchive,'a denied archive leaves both the saved draft and its published snapshot unchanged');
  assert.ok(calls.slice(draftArchiveCallIndex).some(call=>call.method==='GET'&&call.query.includes('usage='+row.id)),
   'the Media Library refreshes site-scoped usage after the Worker refuses the draft-only archive');
+ await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
  await editor.reload();await canvasNode.click();
  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
  assert.ok((await canvasBackground()).includes(`/api/admin/media?id=${row.id}`),'the draft asset remains after a real Editor reload');
