@@ -43,7 +43,7 @@ const messages={
 function explain(code,fallback=""){return (Object.hasOwn(messages,code)?messages[code]:fallback||code||"Ismeretlen hiba.")+(Object.hasOwn(messages,code)?" ("+code+")":"");}
 function syncDraftState(){
  const changed=dirty(),label=$("draft-indicator");if(label){label.textContent=!loaded?"Betöltés…":changed?"Nincs mentve · az éles kiadás változatlan":managedRelease?.available&&managedRelease.active&&managedRelease.activeRevision===revision?"Mentve · egyezik a központi bot engedélyezett kiadásával":state?.activeRevision===revision&&!state?.paused?"Mentve · egyezik a saját bot aktív kiadásával":revision?"Mentve · külön aktiválható":"Még nincs mentett kiadás";label.dataset.dirty=String(changed);}
- $("activate").disabled=!loaded||saving||loading||changed||!state?.activationAvailable;$("save").disabled=!loaded||saving||loading;portableSync();starterSync();communityQueueSync();simulatorUi?.sync();
+ $("activate").disabled=!loaded||saving||loading||changed||!state?.activationAvailable;$("save").disabled=!loaded||saving||loading;$("add").disabled=!loaded||saving||loading;portableSync();starterSync();communityQueueSync();simulatorUi?.sync();
 }
 const empty=()=>({prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}});
 function notice(text){$("status").textContent=text;}
@@ -415,8 +415,88 @@ async function load(discard=false){if(loading||saving)return;loading=true;syncDr
 async function run(action,body,after){try{const data=await api(action,body);if(after)after(data);else notice("Sikeres művelet.");}catch(e){notice(e.message);}}
 $("draft").addEventListener("chatbot-draft-changed",()=>{let d;try{d=getDraft();}catch{}for(const row of $("commands").children){const panel=row.querySelector(".chatbot-reference-body");if(panel)chatbotReferencePanel(panel,d,"command",row.dataset.commandId);}});
 $("draft").addEventListener("change",renderCommands);$("draft").addEventListener("input",syncDraftState);$("draft").addEventListener("chatbot-draft-changed",syncDraftState);$("reload").onclick=()=>{if(!dirty()||confirm("A még nem mentett módosításaid elvesznek. Újratöltöd a mentett piszkozatot?"))load(true);};
-$("add").onclick=()=>{try{const d=loaded?getDraft():empty();if(!loaded||d.commands.length>=200)return notice("Töltsd be a piszkozatot. Legfeljebb 200 parancs lehet.");d.commands.push({id:crypto.randomUUID(),trigger:"hello"+(d.commands.length+1),template:"Szia, {{user.display_name}}!",enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30});setDraft(d);}catch{notice("Érvénytelen JSON.");}};
-$("save").onclick=async()=>{if(!loaded||saving||loading)return;try{const body={revision,draft:getDraft()},snapshot=$("draft").value;saving=true;syncDraftState();const d=await api("save",body);revision=d.revision;state.draftRevision=revision;state.draft=d.draft;savedDraftSnapshot=JSON.stringify(d.draft,null,2);if(snapshot===$("draft").value)setDraft(d.draft);savedModeration=d.draft?.moderation?.mode==="enforce"&&d.draft.moderation.rules.some(r=>r.enabled);state.activationAvailable=Boolean(state?.broadcaster?.status==="connected"&&state.broadcaster.id===state.bot?.channel_id&&state.connectionAvailable&&state.inboxConfigured===true&&state.bot?.status==="connected"&&state.subscription?.status==="enabled");document.dispatchEvent(new CustomEvent("chatbot-status",{detail:state}));notice("Piszkozat mentve: "+revision+(dirty()?" · további módosítások még nincsenek mentve":""));}catch(e){notice(e.message);}finally{saving=false;syncDraftState();}};
+(function mountNewCommandDialog(){
+ const open=$("add"),dialog=$("new-command-dialog"),form=$("new-command-form"),triggerField=$("new-command-trigger"),replyField=$("new-command-template"),aliasField=$("new-command-aliases"),availability=$("new-command-availability"),enabled=$("new-command-enabled"),feedback=$("new-command-feedback"),previewButton=$("new-command-preview");
+ if(!dialog)return;
+ const token=/^[a-z0-9][a-z0-9_-]{0,31}$/u;
+ const reserved=new Set(["kor","kilep","sor","nyeremeny","visszavon","pont","jutalmak","bevalt"]);
+ let generation=0,afterClose=null;
+ function say(text,error=false){feedback.textContent=text;feedback.dataset.error=String(error);}
+ function candidate(){
+  if(!loaded||loading||saving)throw Error("Várd meg a piszkozat betöltését vagy mentését.");
+  const baseline=$("draft").value,draft=getDraft(),prefix=draft?.prefix;
+  if(!Array.isArray(draft?.commands)||typeof prefix!=="string"||! /^[!?.#$%&*+:-]$/u.test(prefix))throw Error("A parancspiszkozat érvénytelen. Töltsd újra a mentett példányt.");
+  if(draft.commands.length>=200)throw Error("Legfeljebb 200 parancs lehet egy piszkozatban.");
+  const normalize=raw=>{const s=String(raw??"").trim().toLowerCase();return (s.startsWith(prefix)?s.slice(prefix.length):s).trim().replace(/ +/gu," ");};
+  const trigger=normalize(triggerField.value),words=trigger.split(" "),aliases=aliasField.value.split(",").filter(a=>a.trim()).map(normalize);
+  if(words.length>2||!words.every(x=>token.test(x)))throw Error("Adj meg egy vagy két ékezet nélküli szót. Szám, kötőjel és aláhúzás is használható.");
+  if(aliases.length>10||aliases.some(x=>!token.test(x))||words.length===2&&aliases.length)throw Error("Legfeljebb tíz egyszavas alias adható meg. Kétszavas parancshoz nem jár alias.");
+  const names=[trigger,...aliases];
+  if(new Set(names).size!==names.length)throw Error("A parancs neve és az aliasok nem ismétlődhetnek.");
+  if(prefix==="!"&&names.some(x=>reserved.has(x.split(" ")[0])))throw Error("Ezt a nevet a közösségi vagy hűségpont-parancsok használják. Válassz másikat.");
+  const conflict=(a,b)=>a===b||a.includes(" ")&&!b.includes(" ")&&a.split(" ")[0]===b||b.includes(" ")&&!a.includes(" ")&&b.split(" ")[0]===a;
+  if(draft.commands.some(c=>[c?.trigger,...(Array.isArray(c?.aliases)?c.aliases:[])].map(normalize).some(old=>names.some(n=>conflict(old,n)))))throw Error("Ez a parancsnév vagy alias már szerepel a listában.");
+  const template=replyField.value.trim();
+  if([...template].length>500||/[\u0000-\u001f\u007f]/u.test(template))throw Error("Adj meg egyetlen sorból álló, legfeljebb 500 karakteres választ.");
+  const checked=localTemplatePreview(template,availability.value==="live");
+  if(checked.error)throw Error(checked.error);
+  if(words.length===2&&/\{\{\s*(?:args\.|args\[|random\.choice)/u.test(template))throw Error("A kétszavas parancs válasza nem használhat paramétert vagy véletlen választást.");
+  const command={id:crypto.randomUUID(),trigger,aliases,template,enabled:enabled.checked,availability:availability.value,globalCooldownSeconds:10,userCooldownSeconds:30};
+  return {draft,command,prefix,baseline};
+ }
+ open.addEventListener("click",()=>{
+  if(dialog.open||!loaded||saving||loading)return;
+  form.reset();++generation;previewButton.disabled=false;afterClose=null;say("");
+  dialog.showModal();triggerField.focus();
+ });
+ $("new-command-close").addEventListener("click",()=>dialog.close());
+ dialog.addEventListener("close",()=>{++generation;previewButton.disabled=false;say("");const next=afterClose;afterClose=null;if(next){next();return;}if(!open.disabled)open.focus();});
+ form.addEventListener("input",()=>{++generation;previewButton.disabled=false;say("");});
+ document.addEventListener("chatbot-workspace-invalidated",()=>{if(dialog.open)dialog.close();});
+ previewButton.addEventListener("click",async()=>{
+  let model;try{model=candidate();}catch(e){say(e.message,true);return;}
+  const token=++generation,rev=revision;previewButton.disabled=true;say("Próba fut…");
+  const current=()=>dialog.open&&generation===token&&revision===rev&&$("draft").value===model.baseline;
+  try{
+   const previewDraft={...model.draft,commands:[...model.draft.commands,model.command]};
+   const result=await api("simulate",{revision:rev,draft:previewDraft,text:model.prefix+model.command.trigger,badges:[],liveStatus:model.command.availability==="live"?"live":model.command.availability==="offline"?"offline":"unknown"});
+   if(!current())return;
+   if(result?.simulationOnly!==true||!result.command)throw Error("A próba eredménye nem ellenőrizhető.");
+   if(result.command.status==="ready"&&typeof result.command.intent?.message==="string")say("Próbaválasz: "+result.command.intent.message);
+   else say(explain(result.command.reason,"A próbában a parancs nem válaszolt."),true);
+  }catch(e){if(current())say(e.message||"Nem sikerült a próba.",true);}
+  finally{if(dialog.open&&generation===token){previewButton.disabled=false;if(!current())say("A piszkozat megváltozott. Futtasd újra a próbát.",true);}}
+ });
+ function revealCommand(id,display,feedbackText=null){
+  const row=()=>[...$("commands").children].find(e=>e.dataset.commandId===id);
+  if(row()?.hidden){$("command-search").value="";for(const x of ["command-enabled-filter","command-group-filter","command-tag-filter"])$(x).value="all";filterCommandCards();}
+  const card=row();
+  if(card){
+   if(feedbackText){
+    card.querySelector(".v3-command-create-feedback")?.remove();
+    const status=chatbotEditorElement("p",feedbackText,"note v3-command-create-feedback");status.setAttribute("role","status");card.append(status);
+   }
+   card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:"nearest"});
+  } else open.focus();
+  if(!feedbackText)notice(display+" hozzáadva a helyi piszkozathoz. Az éles bot változatlan.");
+ }
+ form.addEventListener("submit",event=>{
+  event.preventDefault();
+  try{
+   const model=candidate(),persist=event.submitter?.id==="new-command-save";
+   if(persist&&dirty()&&!window.confirm("Az új paranccsal együtt a többi helyi módosítást is a piszkozatba mented? Az éles bot nem változik."))return;
+   model.draft.commands.push(model.command);setDraft(model.draft);
+   afterClose=()=>{
+    const display=model.prefix+model.command.trigger;
+    revealCommand(model.command.id,display,persist?"Piszkozat mentése…":null);
+    if(persist)void saveBotDraft().then(ok=>revealCommand(model.command.id,display,ok?"Mentve a piszkozatba. Az éles bot változatlan.":"Nem sikerült menteni. A parancs a helyi piszkozatban megmaradt."));
+   };
+   dialog.close();
+  }catch(e){say(e.message||"A parancs nem adható hozzá.",true);}
+ });
+})();
+async function saveBotDraft(){if(!loaded||saving||loading)return false;try{const body={revision,draft:getDraft()},snapshot=$("draft").value;saving=true;syncDraftState();const d=await api("save",body);revision=d.revision;state.draftRevision=revision;state.draft=d.draft;savedDraftSnapshot=JSON.stringify(d.draft,null,2);if(snapshot===$("draft").value)setDraft(d.draft);savedModeration=d.draft?.moderation?.mode==="enforce"&&d.draft.moderation.rules.some(r=>r.enabled);state.activationAvailable=Boolean(state?.broadcaster?.status==="connected"&&state.broadcaster.id===state.bot?.channel_id&&state.connectionAvailable&&state.inboxConfigured===true&&state.bot?.status==="connected"&&state.subscription?.status==="enabled");document.dispatchEvent(new CustomEvent("chatbot-status",{detail:state}));notice("Piszkozat mentve: "+revision+(dirty()?" · további módosítások még nincsenek mentve":""));return true;}catch(e){notice(e.message);return false;}finally{saving=false;syncDraftState();}}
+$("save").onclick=saveBotDraft;
 simulatorUi=window.mountChatbotSimulator?.(document,{ids:["message","role","live","simulate","result","draft"],context:()=>loaded&&!saving&&!loading?{revision,snapshot:$("draft").value}:null,readDraft:getDraft,simulate:body=>api("simulate",body),notify:notice,explain})??null;
 $("pause").onclick=()=>run("pause",{},()=>load());
 $("connect").onclick=()=>run("connect",{},r=>{location.assign(r.authorizationUrl);});
@@ -554,7 +634,7 @@ load();
  groups.forEach(([id,label,title,nodes],i)=>{
   const panel=make("section","bot-group");panel.id="bot-"+id+"-panel";panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby","bot-"+id+"-tab");panel.append(make("h2","",title));panel.hidden=true;panel.tabIndex=0;
   const tab=make("button","bot-tab",label);tab.type="button";tab.id="bot-"+id+"-tab";tab.setAttribute("role","tab");tab.setAttribute("aria-controls",panel.id);tabs.append(tab);buttons.push(tab);panels.push(panel);content.append(panel);
-  const valid=nodes.filter(Boolean);valid.forEach(n=>panel.append(n));entries.push({i,label,node:panel});for(const h of panel.querySelectorAll("h2,h3,legend"))entries.push({i,label:h.textContent,node:h});
+  const valid=nodes.filter(Boolean);if(id==="commands"){const header=make("div","v3-command-panel-actions");header.append($("add"));panel.append(header);}valid.forEach(n=>panel.append(n));entries.push({i,label,node:panel});for(const h of panel.querySelectorAll("h2,h3,legend"))entries.push({i,label:h.textContent,node:h});
  });
  // Future panels are never lost if a new module does not yet have a tab mapping.
  direct.filter(n=>n.parentNode===main).forEach(n=>panels[8].append(n));

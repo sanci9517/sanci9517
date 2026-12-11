@@ -93,6 +93,9 @@ test('Chatbot v3: draft UI stays reachable and tab switching keeps local edits',
  const saved=async()=>JSON.parse(await page.locator('#draft').inputValue());
  const before=(await saved()).commands.length;
  await page.locator('#add').click();
+ await page.locator('#new-command-trigger').fill('qa-local');
+ await page.locator('#new-command-template').fill('Tesztválasz');
+ await page.locator('#new-command-stage').click();
  await page.locator('#bot-timers-tab').click();
  await page.locator('#bot-commands-tab').click();
  assert.equal((await saved()).commands.length,before+1);

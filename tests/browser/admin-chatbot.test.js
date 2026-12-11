@@ -26,7 +26,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
  assert.match(await page.locator("#managed-overview-headline").innerText(),/beüzemelés/);assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);assert.equal(await page.locator("#bot-getting-started .beginner-step").count(),4);
  assert.ok(await page.locator("#activate").isDisabled());
- await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
+ await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator("#new-command-trigger").fill("hello");await page.locator("#new-command-template").fill("Szia!");await page.locator("#new-command-stage").click();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
  await page.locator("#bot-automation-tab").click();
  await page.locator("#result-command").selectOption("!hello");await page.locator("#result-use-command").click();
@@ -41,7 +41,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
   await page.setViewportSize({width,height:900});
   const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,elements:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+2).map(el=>el.tagName+"#"+el.id+"."+el.className).slice(0,20)}));assert.ok(overflow.scrollWidth<=overflow.width+2,JSON.stringify(overflow));
  }
- await page.setViewportSize({width:1280,height:900});assert.equal(await page.locator("h1").textContent(),"Chatbot vezérlőközpont");
+ await page.setViewportSize({width:1280,height:900});assert.equal(await page.locator("h1").textContent(),"Chatbot Studio");
  await page.locator("#bot-tool-search").fill("Időzítők");await page.locator(".stream-search-results button").first().click();
  await page.locator("#timer-add").click();await page.getByLabel("Ismétlés (mp)").fill("900");await page.getByLabel("Ismétlés (mp)").blur();
  let timer=JSON.parse(await page.locator("#draft").inputValue()).timers[0];assert.equal(timer.schedule.intervalSeconds,900);assert.equal(timer.enabled,false);

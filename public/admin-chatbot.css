@@ -183,3 +183,29 @@
 #chatbot-activity-results{display:grid;gap:8px;min-width:0}
 #chatbot-activity-results>p{padding:8px 0;border-top:1px solid #45415a;overflow-wrap:anywhere}
 #bot-result-summary,#tenant-sim-summary{overflow-wrap:anywhere}
+.v3-command-panel-actions {display:flex;justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+body.admin-shell-ready .v3-command-panel-actions #add,
+body.admin-shell-ready .v3-command-dialog #new-command-save {
+ min-height:44px;background:var(--admin-accent-fill,#a51e2b);border:1px solid var(--admin-accent-fill,#a51e2b);color:white;padding:8px 13px;border-radius:9px
+}
+dialog.v3-command-dialog {
+ width:min(600px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 26px);
+ margin:auto;padding:16px;box-sizing:border-box;overflow:auto;border:1px solid var(--admin-border,#44445b);border-radius:14px;
+ background:var(--admin-surface,#171724);color:var(--admin-text,#eef0f6);
+}
+html[data-theme=light] dialog.v3-command-dialog {color-scheme:light}
+.v3-command-dialog::backdrop {background:rgb(10 13 22 / 65%)}
+.v3-command-dialog-head,.v3-command-dialog-actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.v3-command-dialog-head {justify-content:space-between}
+.v3-command-dialog-head h2 {margin:0;font-size:1.4rem}
+.v3-command-dialog-head .eyebrow {color:var(--admin-accent,#ff96a2);margin:0;font-size:.73rem;font-weight:800;letter-spacing:.08em}
+.v3-command-dialog label {display:block;margin:10px 0 3px;font-weight:650}
+.v3-command-dialog :is(input:not([type=checkbox]),select) {display:block;width:100%;min-width:0;max-width:100%;padding:8px 10px}
+.v3-command-dialog button {min-height:44px;max-width:100%;white-space:normal;padding:8px 10px;border:1px solid var(--admin-border,#44445b);border-radius:8px;cursor:pointer}
+.v3-command-dialog form {display:block}
+.v3-command-dialog details {margin:12px 0;padding:8px;border:1px solid var(--admin-border,#44445b);border-radius:8px}
+.v3-command-dialog summary {cursor:pointer}
+.v3-command-dialog #new-command-feedback {margin:10px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.v3-command-dialog #new-command-feedback[data-error=true] {color:var(--admin-danger,#ff939d)}
+@media(max-width:480px){.v3-command-dialog-actions button{flex:1 1 100%}}
+.v3-command-create-feedback {grid-column:1/-1;margin:0;font-weight:650;overflow-wrap:anywhere}
