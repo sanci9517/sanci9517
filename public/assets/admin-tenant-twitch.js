@@ -426,11 +426,24 @@
       }
       case 'eventsub':{
         const types=new Set(['stream.online','stream.offline','channel.update']);
-        if(!data||typeof data.webhookConfigured!=='boolean'||typeof data.truncated!=='boolean'||!Array.isArray(data.subscriptions)||data.subscriptions.length>1000||!Array.isArray(data.events)||data.events.length>100||!Array.isArray(data.blockedByOtherCallbackTypes)||data.blockedByOtherCallbackTypes.some(t=>!types.has(t)))invalid();
-        card(host,'Saját EventSub-lekérés',[data.webhookConfigured?'Webhook konfigurálva':'Webhook nincs konfigurálva',data.truncated?'Részleges előfizetéslista':'Előfizetési pillanatfelvétel',...(data.blockedByOtherCallbackTypes.length?['Más callback miatt blokkolt típusok: '+data.blockedByOtherCallbackTypes.join(', ')]:[])]);
-        for(const row of data.subscriptions){if(!row||!types.has(row.type)||!boundedText(row.status,128)||!boundedText(row.version,16)||!communityDate(row.createdAt)||!['webhook','conduit'].includes(row.transportMethod)||row.managedByThisSite!==true)invalid();card(host,row.type,['Verzió: '+row.version,'Állapot: '+row.status,'Létrehozva: '+date(row.createdAt),row.transportMethod,'A webhelyhez kezelt']);}
+        if(!data||typeof data.webhookConfigured!=='boolean'||typeof data.truncated!=='boolean'||!Array.isArray(data.subscriptions)||data.subscriptions.length>1000||!Array.isArray(data.events)||data.events.length>50||!Array.isArray(data.blockedByOtherCallbackTypes)||data.blockedByOtherCallbackTypes.length>3||new Set(data.blockedByOtherCallbackTypes).size!==data.blockedByOtherCallbackTypes.length||data.blockedByOtherCallbackTypes.some(t=>!types.has(t)))invalid();
+        const historyKnown=data.historyCorrelated!==undefined||data.historyScope!==undefined||data.historyLimit!==undefined;
+        if(historyKnown&&(typeof data.historyCorrelated!=='boolean'||data.historyLimit!==50||data.historyScope!==(data.historyCorrelated?'stored_correlated_current_grant_receipts':'stored_site_channel_receipts')))invalid();
+        const correlated=historyKnown&&data.historyCorrelated===true;
+        for(const row of data.subscriptions){if(!row||!types.has(row.type)||!boundedText(row.status,128)||!boundedText(row.version,16)||!communityDate(row.createdAt)||!['webhook','conduit'].includes(row.transportMethod)||row.managedByThisSite!==true)invalid();}
+        for(const row of data.events){if(!row||!types.has(row.type)||!communityDate(row.occurredAt)||!communityDate(row.receivedAt))invalid();}
+        card(host,'Saját EventSub-lekérés',[data.webhookConfigured?'Webhook konfigurálva':'Webhook nincs konfigurálva',data.truncated?'Részleges előfizetéslista':'Előfizetési pillanatfelvétel','Tárolt előzmények: '+(correlated?'Az aktuális kapcsolat igazolt eseményei':historyKnown?'Csatornaelőzmények, nem igazolt jelenlegi előfizetés':'Az előzmények kapcsolata nem igazolt'),'A tárolt esemény nem igazolja az élő kézbesítést.']);
+        const labels={'stream.online':'Adás indulása','stream.offline':'Adás vége','channel.update':'Csatorna módosítása'};
+        for(const type of types){
+          const current=data.subscriptions.filter(row=>row.type===type&&row.version===(type==='channel.update'?'2':'1')&&row.transportMethod==='webhook');
+          const enabled=current.filter(row=>row.status==='enabled').length,pending=current.some(row=>row.status==='webhook_callback_verification_pending');
+          const receipt=data.events.filter(row=>row.type===type).reduce((latest,row)=>!latest||Date.parse(row.receivedAt)>Date.parse(latest.receivedAt)?row:latest,null);
+          const state=data.truncated?'Részleges lista, teljes állapot nem igazolt':enabled>1?'Több aktív előfizetés, ellenőrzés szükséges':enabled===1?'Aktív előfizetés a Twitch szerint':pending?'Webhook ellenőrzésre vár':data.blockedByOtherCallbackTypes.includes(type)?'Más callback miatt blokkolt':current.length?'Nincs aktív előfizetés':'Nincs listázott saját webhook';
+          card(host,labels[type]+' · '+type,[state,receipt?'Legutóbbi tárolt beérkezés: '+date(receipt.receivedAt):'Nincs tárolt beérkezés az előzményablakban']);
+        }
+        for(const row of data.subscriptions)card(host,row.type,['Verzió: '+row.version,'Állapot: '+row.status,'Létrehozva: '+date(row.createdAt),row.transportMethod,'A webhelyhez kezelt']);
         if(!data.subscriptions.length)host.append(node('p','Nincs listázott előfizetés.','note'));
-        for(const row of data.events){if(!row||!types.has(row.type)||!communityDate(row.occurredAt)||!communityDate(row.receivedAt))invalid();card(host,'Tárolt esemény: '+row.type,['Esemény: '+date(row.occurredAt),'Beérkezés: '+date(row.receivedAt)]);}
+        for(const row of data.events)card(host,'Tárolt esemény: '+row.type,['Esemény: '+date(row.occurredAt),'Beérkezés: '+date(row.receivedAt)]);
         if(!data.events.length)host.append(node('p','Nincs tárolt esemény.','note'));
         partial=data.truncated;break;
       }
