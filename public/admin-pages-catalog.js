@@ -75,7 +75,14 @@
     }catch{if(epoch===preferenceEpoch){preferences=null;viewOptions();viewStatus.textContent="A mentés nem igazolható. Csukd be és nyisd meg a nézeteket az ellenőrzéshez."}}
     finally{if(epoch===preferenceEpoch){waiting=false;viewButtons()}}
   }
-  panel.addEventListener("toggle",()=>{if(panel.open&&!preferences)void loadViews()});
+  const openPanel=$("page-views-open"),closePanel=$("page-views-close");
+  openPanel.addEventListener("click",()=>{
+    if(panel.open)return;
+    panel.showModal();closePanel.focus();
+    if(!preferences)void loadViews();
+  });
+  closePanel.addEventListener("click",()=>panel.close());
+  panel.addEventListener("close",()=>openPanel.focus());
   selector.addEventListener("change",viewButtons);
   applyView.addEventListener("click",()=>{
     if(selector.value==="")return;
@@ -83,6 +90,7 @@
     input.value=view.query;scope.value=view.state;order.value=view.sort;showPath.checked=view.showPath;showUpdated.checked=view.showUpdated;
     viewName.value=view.name;
     showColumns();changeScope();viewStatus.textContent="Nézet alkalmazva: "+view.name;
+    panel.close();
   });
   deleteView.addEventListener("click",()=>{
     if(!preferences||selector.value==="")return;

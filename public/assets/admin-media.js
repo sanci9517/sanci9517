@@ -172,13 +172,25 @@ async function refresh(query = "", append = false) {
       const saveAlt = document.createElement("button"); saveAlt.type = "button"; saveAlt.textContent = "Leírás mentése";
       const feedback = document.createElement("small"); feedback.setAttribute("role", "status");
       saveAlt.onclick = async () => { saveAlt.disabled = true; try { await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ altText: alt.value }) }); feedback.textContent = "Mentve"; feedback.dataset.kind = "ok"; } catch (error) { feedback.textContent = error.message; feedback.dataset.kind = "error"; } finally { saveAlt.disabled = false; } };
-      const usageButton = document.createElement("button"); usageButton.type = "button"; usageButton.textContent = "Használati helyek"; usageButton.setAttribute("aria-expanded", "false");
+      const usageButton = document.createElement("button"); usageButton.type = "button"; usageButton.textContent = "Használati helyek"; usageButton.setAttribute("aria-haspopup", "dialog");
+      const usageDialog=document.createElement("dialog");usageDialog.className="v3-media-usage-dialog";usageDialog.setAttribute("aria-label","Média használati helyei");
+      const usageHead=document.createElement("div");usageHead.className="v3-media-usage-head";
+      const usageTitle=document.createElement("h2");usageTitle.textContent="Használati helyek";
+      const usageClose=document.createElement("button");usageClose.type="button";usageClose.textContent="Bezárás";
+      const filename=document.createElement("p");filename.className="v3-media-usage-filename";filename.textContent=asset.name;
       const usage = document.createElement("div"); usage.className = "media-usage"; usage.hidden = true; usage.setAttribute("role", "status");
+      usageHead.append(usageTitle,usageClose);usageDialog.append(usageHead,filename,usage);
+      let usageRequest=0;
+      usageClose.addEventListener("click",()=>usageDialog.close());
+      usageDialog.addEventListener("close",()=>{++usageRequest;usage.hidden=true;if(usageButton.isConnected)usageButton.focus();});
       usageButton.onclick = async () => {
-        if (!usage.hidden) { usage.hidden = true; usageButton.setAttribute("aria-expanded", "false"); return; }
-        usage.hidden = false; usageButton.setAttribute("aria-expanded", "true"); usage.textContent = "Használati helyek betöltése…"; usageButton.disabled = true;
+        if(usageDialog.open)return;
+        const generation=++usageRequest;
+        usage.hidden = false; usage.textContent = "Használati helyek betöltése…";
+        usageDialog.showModal();usageClose.focus();
         try {
           const data = await api("/api/admin/media?usage=" + encodeURIComponent(asset.id));
+          if(generation!==usageRequest||!usageDialog.open)return;
           usage.replaceChildren();
           if (!data.complete) { const warning = document.createElement("p"); warning.textContent = "A vizsgálat nem teljes. Az asset használatban lehet; eltávolítás előtt további ellenőrzés szükséges."; usage.append(warning); }
           if (!data.references.length) { const empty = document.createElement("p"); empty.textContent = data.complete ? "Nincs hivatkozás az oldalakban, korábbi verziókban vagy a könyvtárban." : "Nem található biztos hivatkozás."; usage.append(empty); }
@@ -197,14 +209,13 @@ async function refresh(query = "", append = false) {
                 const source = {draft:"Piszkozat",published:"Publikált",revision:"Korábbi verzió"}[ref.source] || ref.source;
                 const label = `${source}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.pageTitle || ref.slug || ref.pageId} / ${ref.nodeName} / ${ref.path}`;
                 if (ref.archived || typeof ref.pageId!=="string" || ref.pageId.startsWith("schedule:")) item.textContent = label;
-                else { const target = document.createElement("a"); target.href = "/editor-v2/index.html?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
+                else { const target = document.createElement("a"); target.href = "/admin/editor?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
               }
               list.append(item);
             }
             usage.append(list);
           }
-        } catch (error) { usage.textContent = error.message || "A használati helyek nem tölthetők be."; }
-        finally { usageButton.disabled = false; }
+        } catch (error) { if(generation===usageRequest&&usageDialog.open)usage.textContent = error.message || "A használati helyek nem tölthetők be."; }
       };
       const lifecycle=document.createElement("button");lifecycle.type="button";
       const lifecycleStatus=document.createElement("small");lifecycleStatus.className="archive-status";lifecycleStatus.setAttribute("role","status");
@@ -234,7 +245,7 @@ async function refresh(query = "", append = false) {
           lifecycle.disabled=false;
         }
       };
-      details.append(name,size,alt,saveAlt,feedback,usageButton,usage,lifecycle,lifecycleStatus);
+      details.append(name,size,alt,saveAlt,feedback,usageButton,usageDialog,lifecycle,lifecycleStatus);
       mountRetentionRequest(details, asset, {
         api, onChanged: () => retentionStatus?.refresh(),
         setLifecycleBusy: busy => { lifecycle.disabled = busy; }

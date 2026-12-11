@@ -14,6 +14,8 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
   const requests=[],mutations=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),send=(result,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(result))};
+    if(url.pathname==='/api/auth/session')return send({ok:true,data:{authenticated:true,user:{id:"media-fixture",role:"admin"}}});
+    if(url.pathname==='/api/admin/ui-preferences')return send({ok:true,data:{ownerUserId:"media-fixture",theme:"light",experience:"advanced",focusModules:["media"],recentRoutes:[],revision:1}});
     if(url.pathname==='/api/admin/media' && req.method==='GET' && url.searchParams.get('retentionStatus')==='1') {
       return send({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}});
     }
@@ -48,7 +50,7 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
     }
     const file=resolve(root,'.'+url.pathname);
     if(!file.startsWith(root+'/'))return res.writeHead(403).end();
-    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -76,10 +78,12 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
     assert.equal(await tiles.last().locator('.name').textContent(),'asset-0.png');
     await tiles.last().getByRole('button',{name:'Használati helyek'}).click();
     await tiles.last().getByRole('link',{name:/Publikált: Rólam/}).waitFor();
+    await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
     await tiles.last().getByRole('button',{name:'Médiafájl archiválása'}).click();
     await tiles.last().getByRole('button',{name:'Archiválás megerősítése'}).click();
     await tiles.last().getByText(/A médiafájlra oldal vagy korábbi verzió hivatkozik/).waitFor();
     assert.equal(tiles&&await tiles.count(),121,'in-use old asset remains visible and not archived');
+    await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
     await tiles.last().getByLabel('asset-0.png leírása').fill('Régi kép');
     await tiles.last().getByRole('button',{name:'Leírás mentése'}).click();
     await tiles.last().getByText('Mentve',{exact:true}).waitFor();

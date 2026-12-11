@@ -52,12 +52,17 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   await page.getByRole('button',{name:'Használati helyek'}).click();
   await page.getByRole('link',{name:/Publikált: Bemutatkozás/}).waitFor();
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi verzió v2 · archivált/);
-  assert.equal(await page.locator('.media-usage a').getAttribute('href'),'/editor-v2/index.html?pageId=page-1');
+  assert.equal(await page.locator('.media-usage a').getAttribute('href'),'/admin/editor?pageId=page-1');
   assert.match(await page.locator('.media-usage').textContent(),/Mentett sablon v3: Sablon <b>próba<\/b> · lehetséges médiafüggőség/);
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi komponensverzió v1 · archivált: Fejléc/);
   assert.match(await page.locator('.media-usage').textContent(),/Nem részletezhető könyvtári függőség/);
   assert.equal(await page.locator('.media-usage a').count(),1,'library candidates must not impersonate navigable page IDs');
   assert.equal(await page.locator('.media-usage b').count(),0,'library names are rendered as text, never markup');
+  const dialog=page.getByRole('dialog',{name:'Média használati helyei'});
+  await dialog.waitFor();
+  assert.ok(await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<=2;}));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('button',{name:'Használati helyek'}).evaluate(e=>e===document.activeElement),true);
   assert.deepEqual(patches,[{id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}}]);
   assert.ok(queries.includes('portrait'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile library must not create horizontal scrolling');
@@ -192,6 +197,7 @@ test('Media library archives only after confirmation and restores in mobile and 
  await page.getByText(/A médiafájlra oldal vagy korábbi verzió hivatkozik/).waitFor();
  await page.getByRole('link',{name:/Piszkozat: Bemutatkozás/}).waitFor();
  assert.equal(archived,false,'a referenced image remains active');
+ await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
  used=false;
  await page.getByRole('button',{name:'Médiafájl archiválása'}).click();
  await page.getByRole('button',{name:'Archiválás megerősítése'}).click();

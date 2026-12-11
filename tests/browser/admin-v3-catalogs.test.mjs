@@ -104,10 +104,18 @@ test('Integrációk shows real stored states and jumps to an existing provider p
 test('Oldalak saves personal list settings, reapplies them after reload and does not change content',async t=>{
  const {page,requests,writes,errors}=await setup(t,'pages');
  await page.getByText('Adásrend',{exact:true}).last().waitFor();
- await page.locator('#page-views summary').click();
- await fit(page,'oldalak-mentett-nezetek');
  await page.locator('#pages-query').fill('adasrend');
  await page.locator('#pages-filter').selectOption('changed');
+ const trigger=page.getByRole('button',{name:'Oszlopok és mentett nézetek',exact:true});
+ await trigger.click();
+ const modal=page.getByRole('dialog',{name:'Oszlopok és mentett nézetek'});
+ await modal.waitFor();
+ assert.equal(await modal.getByRole('button',{name:'Bezárás'}).evaluate(e=>e===document.activeElement),true);
+ await fit(page,'oldalak-mentett-nezetek');
+ assert.ok(await modal.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<=2;}));
+ await page.keyboard.press('Escape');
+ assert.equal(await trigger.evaluate(e=>e===document.activeElement),true);
+ await trigger.click();
  await page.locator('#page-view-sort').selectOption('title');
  await page.locator('#page-view-updated').uncheck();
  await page.locator('#page-view-name').fill('Saját adásrend');
@@ -115,9 +123,10 @@ test('Oldalak saves personal list settings, reapplies them after reload and does
  await page.getByText('Saját nézet mentve.').waitFor();
  assert.deepEqual(writes,[{ownerUserId:'local',baseRevision:1,pageViews:[{name:'Saját adásrend',query:'adasrend',state:'changed',sort:'title',showPath:true,showUpdated:false}]}]);
  await page.reload();await page.getByText('Adásrend',{exact:true}).last().waitFor();
- await page.locator('#page-views summary').click();
+ await page.getByRole('button',{name:'Oszlopok és mentett nézetek',exact:true}).click();
  await page.locator('#page-view-select').selectOption({label:'Saját adásrend'});
  await page.locator('#page-view-apply').click();
+ assert.ok(await modal.isHidden());
  assert.equal(await page.locator('#pages-rows tr').count(),1);
  assert.ok(await page.locator('#pages-rows [data-page-column=updated]').isHidden());
  assert.equal(await page.locator('#pages-filter').inputValue(),'changed');

@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 
 test('Media organization UI creates scoped groups, assigns assets and filters without mobile overflow',async t=>{
  const root=resolve(import.meta.dirname,'../../public');
- const folders=[],tags=[{id:'tag-0001',name:'Stream'}],collections=[{id:'collection-1',name:'Klipek'}];
+ const folders=[],tags=[{id:'tag-0001',name:'Stream'},{id:'tag-long',name:'SANCI_Közösségi_szimbólum_és_adásborító_hosszú_címke'}],collections=[{id:'collection-1',name:'Klipek'}];
  const patches=[],queries=[];let nextId=1;
  let mediaViews=[],revision=0;
  const mediaViewWrites=[];
@@ -64,7 +64,7 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
   }
   if(url.pathname==='/image.png'){res.setHeader('content-type','image/png');return res.end(Buffer.from([137,80,78,71,13,10,26,10]));}
   const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
-  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}
   catch{return res.writeHead(404).end();}
  });
  await new Promise(done=>server.listen(0,'127.0.0.1',done));
@@ -74,6 +74,14 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  const pageErrors=[];page.on('pageerror',error=>pageErrors.push(error.message));
  await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);
  await page.locator('.tile').waitFor();
+ for(const width of [320,390,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.locator('.tile').evaluate(tile=>{
+     const r=tile.getBoundingClientRect();
+     return Array.from(tile.querySelectorAll('button,input,select')).filter(e=>e.getBoundingClientRect().width>0).every(e=>{const b=e.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1;});
+   }),'all tile controls fit even with long native select options at '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.getByRole('link',{name:'Fájl feltöltése',exact:true}).click();
  await page.locator('#mediaUploadPanel').waitFor();
  assert.equal(await page.locator('#mediaLibraryPanel').isVisible(),false);

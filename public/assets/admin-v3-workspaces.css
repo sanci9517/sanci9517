@@ -31,3 +31,21 @@ body main .v3-schedule-layout #edit-title{scroll-margin-top:85px}
   body main .v3-schedule-layout .day strong{margin:0}
   body main .v3-schedule-layout .day .event{grid-column:2;margin:0}
 }
+/* Live QA: long asset names and native select options must not widen
+   intrinsic grid tracks or leave controls clipped by the media tile. */
+#mediaLibraryPanel .tile .details,#mediaLibraryPanel .tile .media-organization-controls {
+ display:grid;grid-template-columns:minmax(0,1fr);min-width:0;
+}
+#mediaLibraryPanel .tile :is(.name,p,small,label) {min-width:0;overflow-wrap:anywhere}
+#mediaLibraryPanel .tile :is(button,input,select,textarea) {width:100%;min-width:0;max-width:100%}
+#mediaLibraryPanel .tile button {white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:center}
+dialog.v3-media-usage-dialog {
+ width:min(580px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 26px);
+ box-sizing:border-box;margin:auto;padding:17px;border-radius:14px;border:1px solid var(--admin-border);
+ background:var(--admin-surface);color:var(--admin-text);overflow:auto;
+}
+dialog.v3-media-usage-dialog::backdrop {background:rgb(10 13 22 / 65%)}
+.v3-media-usage-head {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+#mediaLibraryPanel .tile .v3-media-usage-head button {width:auto;max-width:100%;min-height:44px}
+.v3-media-usage-head h2 {min-width:0;margin:0;font-size:1.2rem}
+.v3-media-usage-filename {color:var(--admin-muted);margin:4px 0 12px;overflow-wrap:anywhere}

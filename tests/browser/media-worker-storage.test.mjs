@@ -296,6 +296,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.deepEqual(await snapshot(),beforeArchive,'the real Media Library archive denial leaves D1 rows and R2 bytes unchanged');
  assert.ok(calls.some(call=>call.method==='GET'&&call.query.includes('usage='+row.id)),
   'the real Media Library has loaded the site-scoped usage report while the Worker refuses current-draft and historical archive attempts');
+ await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
  // An image with no draft, published, revision, or schedule references can
  // complete the positive archive/restore path through the real Media Library.
  // Seed only this synthetic site-owned fixture row/object in Miniflare so the
@@ -324,6 +325,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.deepEqual(libraryUsage.references,[{source:'template',libraryId,libraryName:'Médiafüggő tesztsablon',version:1,archived:false,candidate:true}]);
  await restoreTile.getByRole('button',{name:'Használati helyek',exact:true}).click();
  await restoreTile.getByText(/Mentett sablon v1: Médiafüggő tesztsablon · lehetséges médiafüggőség/).waitFor();
+ await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
  const deniedLibraryArchive=await context.request.patch(base+'/api/admin/media?id='+restoreId,{headers:{Origin:base},data:{archived:true}});
  assert.equal(deniedLibraryArchive.status(),409,'a real Worker library-only dependency blocks archive');
  assert.equal((await DB.prepare('SELECT archived_at FROM media WHERE id=?').bind(restoreId).first()).archived_at,null);
