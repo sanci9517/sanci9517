@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "date": "2026-12-11",
+  "plan": "49.16 / 49.UX.7.2 shared Admin search; 49.UX.1-9 remains PARTIAL / OPEN / NOT CERTIFIED",
+  "status": "partial-open-not-certified",
+  "runtime_commit": "a6e153265ce42afba73a9285ae7046e69ab4b5e2",
+  "followup_commit": "f36953b103f9fd88e5ca5b566e320dc5c4a7c7d9",
+  "branch": "v2/foundation",
+  "change": {
+    "summary": "Adds a keyboard-accessible global workspace search palette to routed Admin pages and aligns the existing Admin Home search with Ctrl/Cmd+K and accent-insensitive Hungarian matching.",
+    "search_source": "Existing role-filtered navigation anchors only; opens existing same-origin routes and never creates permissions or planned/dead links.",
+    "features": ["Ctrl/Cmd+K", "Hungarian accent/case-insensitive terms", "group and route aliases", "ArrowUp/ArrowDown selection", "Enter navigation", "Escape close and focus restore", "dialog/combobox/listbox/live status", "mobile search target >=44px"],
+    "storage_api_database": "No new storage, API, database or domain commands. No localStorage/sessionStorage.",
+    "visual_editor_changed": false,
+    "public_site_changed": false,
+    "new_dependencies": false
+  },
+  "checks": {
+    "admin_home_contract": "PASS: npm run test:admin-home; Admin Home contract, UI preference migration and route tests passed.",
+    "admin_home_chromium": "PASS: tests/browser/admin-home-mobile-navigation.test.js 2/2; includes mobile Ctrl+K opening and accent-insensitive Integrációk search.",
+    "admin_shell_contract": "PASS: tests/admin-shell-contract.test.js.",
+    "admin_shell_chromium": "PASS: tests/browser/admin-shell.test.js and admin-shell-experience.test.js 7/7; role-hidden Twitch route does not appear.",
+    "admin_access": "PASS: npm run test:admin-access.",
+    "typecheck": "PASS: npm run typecheck.",
+    "migration_gate": "PASS: npm run test:web013:migration-gate; no migration is applied by deploy:safe.",
+    "production_smoke_contract": "PASS: node --test tests/worker-production-source-smoke.test.mjs.",
+    "plan_contract": "PASS after regenerating source traceability: one complete 13-file master, 396 mappings; functional acceptance remains NOT CERTIFIED.",
+    "canonical_plan": "PASS: python3 scripts/check-canonical-plan.py.",
+    "active_point": "PASS: python3 scripts/audit-active-plan-point.py; cursor unchanged.",
+    "traceability": "PASS: python3 scripts/build-feature-traceability.py --check; all 396 mappings.",
+    "dry_run": "PASS: npx wrangler deploy --dry-run, exit 0.",
+    "diff_check": "PASS: git diff --check.",
+    "environment_note": "The npm aggregate browser command first failed because sandbox Chromium launch is blocked; rerunning the same browser files with /usr/bin/chromium under the approved execution permission passed all 7 shell checks and 2 Home checks."
+  },
+  "production": {
+    "worker": "sanci9517-streamer-brand",
+    "host": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+    "deployment_id": "8443bec8-ddf3-416e-9290-d86618a1d578",
+    "worker_version_id": "0e0d9a93-6259-4b28-b276-ded126656e30",
+    "worker_version_number": 4692,
+    "traffic_percent": 100,
+    "health": "HTTP 200; ok=true, service=sanci9517-streamer-brand. Endpoint does not echo the source SHA.",
+    "asset_hashes": {
+      "public/admin-shell.css": "273365e00b697caef5539209913f56f32dce697153ca639feac7788d5ada6fa8",
+      "public/admin-shell.js": "7ced165317efa6bd626fdac4085aa41b108be051933222597b232364370e6c77"
+    },
+    "live_versioned_asset_hashes_match": true,
+    "protected_admin_html": "Direct /admin-home.html backing path returns HTTP 410; the page is authenticated and is only served through its Worker route.",
+    "d1_preflight": "One fresh SELECT-only query: 77 applied migrations, 1 admin_ui_preferences row, rowsWritten=0; no schema/data writes.",
+    "r2_operations": 0,
+    "new_cost_huf": 0
+  },
+  "github": {
+    "runtime_commit_first_attempt": {
+      "canonical_plan_run": 48797581002,
+      "active_point_run": 48797580920,
+      "source_smoke_run": 48797581096,
+      "source_smoke_conclusion": "success",
+      "issue": "Canonical Plan/Active Point failed because public/admin-home.html was changed after the first local traceability regeneration."
+    },
+    "fingerprint_followup": {
+      "commit": "f36953b103f9fd88e5ca5b566e320dc5c4a7c7d9",
+      "canonical_plan_run": 48799431781,
+      "canonical_plan_conclusion": "success",
+      "active_point_run": 48799431646,
+      "active_point_conclusion": "success",
+      "f0_run": 48799431858,
+      "f0_conclusion": "success",
+      "editor_core_run": 48799431721,
+      "editor_core_status_at_recording": "in_progress",
+      "twitch_run": 48799431673,
+      "twitch_status_at_recording": "in_progress",
+      "complete_ci_pass_claimed": false
+    }
+  },
+  "remaining_acceptance": [
+    "Complete 49.UX.1-9 Admin route redesign and route-by-route task walkthroughs.",
+    "Full viewport and accessibility acceptance, two real-tenant tests, and owner visual/PC/Android review.",
+    "Exact-SHA Editor Core and Twitch workflows were still in progress at evidence capture; no full CI PASS is claimed.",
+    "Visual Editor and public site remain outside the scope of this Admin shell change."
+  ]
+}

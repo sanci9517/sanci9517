@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261211124829-6ddcc9bc",
+  "task": "49.UX.7.2",
+  "trigger": "manual",
+  "started_at": "2026-12-11T12:48:29.519Z",
+  "finished_at": "2026-12-11T14:13:45.280Z",
+  "wall_seconds": 5116,
+  "paused_seconds": 0,
+  "measured_seconds": 5116,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin global workspace search released; role-aware route search, Home shortcut, tests, production hashes and open acceptance recorded.",
+  "evidence": [
+    "docs/evidence/admin-global-search-2026-12-11.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "1ab6b3a7798b21c33134ead0cc90141b140d102a",
+  "finished_revision": "1ab6b3a7798b21c33134ead0cc90141b140d102a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
