@@ -130,3 +130,67 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] .draft-indicator[data-dirty=
 body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel #add {
   background:var(--admin-accent-fill);color:var(--admin-accent-foreground);border-color:var(--admin-accent-fill);
 }
+
+/* Chatbot follows the v3 task workspace: one horizontal task switcher, then the active tool. */
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-shell {
+  display:block; margin-top:12px;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation {
+  position:static; display:grid; grid-template-columns:minmax(0,1fr); gap:8px;
+  margin:0 0 16px; padding:10px 12px; border-radius:12px;
+  background:var(--admin-surface); border-color:var(--admin-border);
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation .stream-rail-title {display:none}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation .stream-search-label {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip:rect(0,0,0,0); white-space:nowrap; border:0;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation .stream-search {
+  width:100%; min-height:40px; margin:0;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation .bot-tabs {
+  display:flex; gap:5px; width:100%; padding:0 0 2px; overflow-x:auto; overflow-y:hidden;
+  overscroll-behavior-inline:contain; scrollbar-width:thin; scroll-snap-type:x proximity;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation .bot-tab {
+  flex:0 0 auto; width:auto; min-height:38px; max-width:80vw; padding:8px 11px;
+  white-space:nowrap; scroll-snap-align:start; border:1px solid transparent;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-content {display:block; min-width:0}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel > h2 {margin-bottom:10px}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-actions {margin:0 0 10px}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card {
+  display:grid; grid-template-columns:minmax(8rem,.72fr) minmax(12rem,1.5fr) minmax(7rem,.8fr);
+  align-items:center; gap:8px 12px; margin:0; padding:10px 12px;
+  border-width:0 0 1px; border-radius:0; background:var(--admin-surface);
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card > label {
+  min-width:0; margin:0; font-size:.84rem; color:var(--admin-muted);
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card > label input {
+  min-height:38px; padding:7px 9px;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary {
+  grid-column:auto; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; margin:0!important;
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary > * {margin:0; min-height:34px}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary button {padding:6px 9px; font-size:.78rem}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-extras,
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-variables {grid-column:1/-1}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-library-links {margin:8px 0}
+@media(max-width:700px) {
+  body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-navigation {padding:8px}
+  body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:7px 9px; padding:10px 8px;
+  }
+  body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary {
+    grid-column:1/-1; justify-content:flex-start;
+  }
+}
+@media(max-width:420px) {
+  body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card {
+    grid-template-columns:minmax(0,1fr); gap:8px;
+  }
+  body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary {grid-column:auto}
+  body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .command-card .command-primary button {flex:1 1 7rem}
+}

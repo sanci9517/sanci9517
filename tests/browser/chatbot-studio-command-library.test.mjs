@@ -12,7 +12,7 @@ const initial=[
 async function launch(t){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[],dialogs=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>{dialogs.push(d.message());approve?d.accept():d.dismiss();});
- const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/admin-v3-provider-workspaces\.css)$/;
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
@@ -24,8 +24,25 @@ async function launch(t){
   if(!allowed.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors,dialogs,confirm(){approve=true;}};
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);return {page,calls,errors,dialogs,confirm(){approve=true;}};
 }
+test("the chatbot opens on the focused commands workspace and keeps task navigation local",async t=>{
+ const {page,errors}=await launch(t);
+ assert.equal(await page.locator("#bot-commands-tab").getAttribute("aria-selected"),"true");
+ assert.equal(await page.locator("#bot-commands-panel").isVisible(),true);
+ assert.equal(await page.locator("#bot-overview-panel").isVisible(),false);
+ assert.equal(await page.locator(".stream-navigation").evaluate(el=>el.parentElement.classList.contains("stream-content")),true);
+ assert.equal(await page.locator("#bot-commands-panel #add").isVisible(),true);
+ await page.evaluate(()=>document.body.classList.add("admin-shell-ready"));
+ assert.equal(await page.locator(".stream-shell").evaluate(el=>getComputedStyle(el).display),"block");
+ assert.equal(await page.locator(".bot-tabs").getAttribute("aria-orientation"),"horizontal");
+ assert.equal(await page.locator(".bot-tabs").evaluate(el=>getComputedStyle(el).display),"flex");
+ await page.setViewportSize({width:320,height:800});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ await page.locator("#bot-timers-tab").click();assert.equal(new URL(page.url()).hash,"#bot-timers");
+ await page.goBack();await page.waitForFunction(()=>document.getElementById("bot-commands-tab")?.getAttribute("aria-selected")==="true");
+ assert.equal(await page.locator("#bot-commands-tab").getAttribute("aria-selected"),"true");assert.deepEqual(errors,[]);
+});
 test("bulk selection is scoped to visible filtered commands, confirms changes, and preserves unrelated fields",async t=>{
  const {page,calls,errors,dialogs,confirm}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
  const group=page.locator("#command-group-filter"),tag=page.locator("#command-tag-filter"),all=page.locator("#command-select-visible"),selected=page.locator("#command-selected-count");

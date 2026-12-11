@@ -614,7 +614,7 @@ load();
  const by=id=>$(id)?.closest(".bot-panel");
  const groups=[
   ["overview","Áttekintés","Kapcsolat és aktiválás",[by("connection")]],
-  ["commands","Parancsok","Parancstár",[by("commands")]],
+  ["commands","Parancsok","Parancsok",[by("commands")]],
   ["timers","Időzítők","Ütemezett üzenetek",[by("timerStates")]],
   ["moderation","Moderáció","Automatikus moderáció",[by("moderation-panel")]],
   ["automation","Automatizáció és teszt","Folyamatszerkesztő és szimulátor",[by("chatbot-flow-editor"),by("simulate")]],
@@ -627,9 +627,9 @@ load();
  const toolbar=make("div","stream-toolbar"); const indicator=make("span","draft-indicator","Betöltés…");indicator.id="draft-indicator";indicator.setAttribute("role","status");toolbar.append($("status"),indicator,$("save"),$("reload"));old.replaceWith(toolbar);
  const shell=make("div","stream-shell"),rail=make("aside","stream-rail"),content=make("div","stream-content"),tabs=make("div","bot-tabs");
  tabs.setAttribute("role","tablist");tabs.setAttribute("aria-label","Chatbot munkaterület");
- const searchLabel=make("label","stream-search-label","Funkció keresése"),search=make("input","stream-search");search.id="bot-tool-search";search.type="search";search.placeholder="Pl. időzítő, jutalom";searchLabel.htmlFor=search.id;
+ const searchLabel=make("label","stream-search-label","Chatbot-funkció keresése"),search=make("input","stream-search");search.id="bot-tool-search";search.type="search";search.placeholder="Időzítő, jutalom, napló…";searchLabel.htmlFor=search.id;
  const results=make("div","stream-search-results");results.setAttribute("aria-live","polite");results.hidden=true;
- rail.append(make("div","stream-rail-title","CHATBOT ESZKÖZTÁR"),searchLabel,search,results,tabs);
+ rail.classList.add("stream-navigation");rail.append(make("div","stream-rail-title","CHATBOT NÉZETEK"),searchLabel,search,results,tabs);
  const panels=[],buttons=[];const entries=[];
  groups.forEach(([id,label,title,nodes],i)=>{
   const panel=make("section","bot-group");panel.id="bot-"+id+"-panel";panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby","bot-"+id+"-tab");panel.append(make("h2","",title));panel.hidden=true;panel.tabIndex=0;
@@ -649,13 +649,12 @@ load();
  for(const [label,desc,i] of [["Parancstár","Egyéni válaszok és aliasok",1],["Időzítők","Automatikus üzenetek",2],["Automatizáció","Folyamatok és szimuláció",4],["Diagnosztika","Biztonságos állapotlekérés",8]]){
   const b=make("button","stream-quick");b.type="button";b.append(make("strong","",label),make("small","",desc));b.onclick=()=>activate(i,true,true);quick.append(b);
  }
- for(const [label,desc,href] of [["Twitch Management","Natív Helix eszközök","/admin/twitch"],["Közösségi játéktér","Várólista és nyereményjáték","/admin/community"]]){const a=make("a","stream-quick");a.href=href;a.append(make("strong","",label),make("small","",desc));quick.append(a);}
  panels[0].insertBefore(quick,panels[0].children[1]||null);
- shell.append(rail,content);main.append(shell);$("draft").addEventListener("input",()=>{commandSelection.clear();updateCommandSelection();});$("draft").addEventListener("chatbot-draft-changed",updateCommandPolicy);document.addEventListener("chatbot-status",()=>filterCommandCards());new MutationObserver(updateCommandSelection).observe($("save"),{attributes:true,attributeFilter:["disabled"]});filterCommandCards();
+ shell.append(content);content.prepend(rail);main.append(shell);$("draft").addEventListener("input",()=>{commandSelection.clear();updateCommandSelection();});$("draft").addEventListener("chatbot-draft-changed",updateCommandPolicy);document.addEventListener("chatbot-status",()=>filterCommandCards());new MutationObserver(updateCommandSelection).observe($("save"),{attributes:true,attributeFilter:["disabled"]});filterCommandCards();
  function activate(i,focus=false,historyChange=false){buttons.forEach((b,j)=>{b.setAttribute("aria-selected",String(i===j));b.tabIndex=i===j?0:-1;panels[j].hidden=i!==j;});if(historyChange&&location.hash!=="#bot-"+groups[i][0])history.pushState(null,"","#bot-"+groups[i][0]);if(focus)buttons[i].focus();}
- const fromHash=()=>{const hash=location.hash.slice(1);let i=groups.findIndex(g=>"bot-"+g[0]===hash);if(i<0){const target=document.getElementById(hash);i=panels.findIndex(p=>target&&p.contains(target));}if(hash==="bot-simulator")i=4;activate(i<0?0:i);};
+ const fromHash=()=>{const hash=location.hash.slice(1);let i=groups.findIndex(g=>"bot-"+g[0]===hash);if(i<0){const target=document.getElementById(hash);i=panels.findIndex(p=>target&&p.contains(target));}if(hash==="bot-simulator")i=4;activate(i<0?1:i);};
  buttons.forEach((b,i)=>{b.onclick=()=>activate(i,false,true);b.onkeydown=e=>{let j;if(["ArrowRight","ArrowDown"].includes(e.key))j=(i+1)%buttons.length;else if(["ArrowLeft","ArrowUp"].includes(e.key))j=(i+buttons.length-1)%buttons.length;else if(e.key==="Home")j=0;else if(e.key==="End")j=buttons.length-1;else return;e.preventDefault();activate(j,true,true);};});
- const mq=matchMedia("(max-width:850px)"),orientation=()=>tabs.setAttribute("aria-orientation",mq.matches?"horizontal":"vertical");mq.addEventListener("change",orientation);orientation();
+ const orientation=()=>tabs.setAttribute("aria-orientation","horizontal");orientation();
  search.oninput=()=>{results.replaceChildren();const q=search.value.trim().toLocaleLowerCase("hu");results.hidden=!q;if(!q)return;const fold=v=>String(v).normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("hu");const dynamic=panels.flatMap((panel,i)=>[...panel.querySelectorAll("h2,h3,h4,legend")].filter(n=>!n.closest("[hidden]:not(.bot-group)")).map(node=>({i,label:node.textContent,node})));const found=[...entries.filter(e=>e.node.classList.contains("bot-group")),...dynamic].filter(e=>fold(e.label).includes(fold(q))).slice(0,20);for(const item of found){const b=make("button","",groups[item.i][1]+" · "+item.label);b.type="button";b.onclick=()=>{activate(item.i,false,true);item.node.tabIndex=-1;item.node.focus({preventScroll:true});item.node.scrollIntoView({block:"start"});};results.append(b);}if(!found.length)results.append(make("small","","Nincs találat."));};
  addEventListener("popstate",fromHash);addEventListener("hashchange",fromHash);fromHash();
 })();
