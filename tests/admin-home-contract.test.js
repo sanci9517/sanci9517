@@ -96,7 +96,7 @@ test("dashboard reads real canonical APIs instead of hard-coded creator metrics"
     assert.ok(dashboard.includes(endpoint), `missing dashboard data source: ${endpoint}`);
   }
   assert.match(dashboard, /Promise\.allSettled/);
-  assert.match(dashboard, /nem talál ki időpontot/i);
+  assert.match(dashboard, /A következő időpont itt jelenik meg/i);
   assert.match(dashboard, /Integrációk kezelése/);
   assert.doesNotMatch(dashboard, /\/api\/integrations\/twitch\/connection|twitchResult/,
     "the general dashboard must not call the admin-only integration API or show a false provider failure to editors/viewers");
@@ -224,7 +224,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-4", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-4", "/assets/admin-home-v3.css?v=20261211-parity-v1", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -248,7 +248,7 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(destinations.length > 0, "sidebar must expose at least one active destination");
   for (const destination of destinations) {
     assert.ok(
-      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot"].includes(destination),
+      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/forms"].includes(destination),
       `unexpected active sidebar destination: ${destination}`
     );
   }
@@ -287,10 +287,10 @@ test("mobile dashboard sidebar is inert while closed and traps keyboard focus wh
 test("Admin home uses the full Creator Control Center redesign with operational and planned areas separated", () => {
   for (const fragment of [
     "hero-panel",
-    "Folytasd a munkát.",
+    "SANCI műszerfal",
     "Mai áttekintés",
-    "Indítsd el a munkát",
-    "Következő adás",
+    "Gyorselérés",
+    "KÖVETKEZŐ ADÁS",
     "Gyors műveletek",
     "id=\"welcomeName\"",
     "id=\"heroSystemState\"",
@@ -308,7 +308,7 @@ test("Admin home uses the full Creator Control Center redesign with operational 
   ]) {
     assert.ok(dashboard.includes(fragment), "missing full Admin redesign feature: " + fragment);
   }
-  assert.match(dashboard, /id="welcomeName"[\s\S]*?hero-gradient/);
+  assert.match(dashboard, /class="v3-page-heading"[\s\S]*?id="pageTitle">SANCI műszerfal[\s\S]*?class="v3-dashboard"/);
   assert.match(dashboard, /function loadDashboard\(\)[\s\S]*?Promise\.allSettled/);
   assert.match(dashboard, /if \(\$\("welcomeName"\)\) \$\("welcomeName"\)\.textContent/);
   assert.match(dashboard, /id="heroSystemState"/);

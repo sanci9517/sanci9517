@@ -626,13 +626,14 @@
 
   </style>
   <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-4">
+  <link rel="stylesheet" href="/assets/admin-home-v3.css?v=20261211-parity-v1">
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Admin navigáció">
       <a class="brand" href="/admin" aria-label="Sanci9517 vezérlőpult">
-        <span class="brand-mark" aria-hidden="true">S</span>
-        <span><span class="brand-name">SANCI9517</span><span class="brand-caption">Creator Control Center</span></span>
+        <span class="brand-mark" aria-hidden="true"><img src="/assets/sanci-v3/sanci-logo.webp" alt=""></span>
+        <span><span class="brand-name">SANCI Studio</span><span class="brand-caption">Alkotói kezelőpult</span></span>
       </a>
       <div class="site-switcher" aria-label="Aktuális webhely">
         <span class="site-avatar" aria-hidden="true">S</span>
@@ -641,28 +642,23 @@
       <div class="nav-label">Munkaterület</div>
       <nav class="nav-list" aria-label="Főmenü">
         <a class="nav-item" href="/admin" aria-current="page" data-nav-label="Kezdőlap áttekintés"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Kezdőlap</span></a>
-        <a class="nav-item" href="/admin/editor" data-nav-label="Weboldal szerkesztő oldalak"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Weboldal szerkesztése</span></a>
-        <a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a>
-        <a class="nav-item" href="/admin/editor" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Oldalak és tartalom</span><span class="nav-tag">Editor</span></a>
-        <a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a>
-        <a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a>
-        <div class="nav-label">Creator eszközök</div>
-        <button class="nav-item" type="button" disabled data-nav-label="Stream Studio OBS overlay alert"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Stream Studio</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Publikálás social platform"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Publikálás</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Analitika statisztika riport"><span class="nav-icon" aria-hidden="true">▥</span><span class="nav-text">Analitika</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Üzlet webshop merch tagság"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-text">Üzlet és tagság</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Közönség CRM email"><span class="nav-icon" aria-hidden="true">♧</span><span class="nav-text">Közönség és e-mail</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Automatizálás workflow"><span class="nav-icon" aria-hidden="true">⤳</span><span class="nav-text">Automatizálás</span><span class="nav-tag">Tervezett</span></button>
-        <div class="nav-label">Rendszer</div>
-        <a class="nav-item" href="/admin/integrations" data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-icon" aria-hidden="true">⛓</span><span class="nav-text">Integrációk</span><span class="nav-tag">Admin</span></a>
-        <a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a>
+        <details class="v3-nav-group" ><summary>Weboldal</summary><div><a class="nav-item" href="/admin/editor" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Weboldal szerkesztése</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
+        <details class="v3-nav-group" ><summary>Adás és csatornák</summary><div><a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a></div></details>
         <a class="nav-item" href="/admin/chatbot" data-nav-label="Chatbot Studio bot parancs időzítő automatikus moderáció"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Chatbot Studio</span><span class="nav-tag">Admin</span></a>
-        <button class="nav-item" type="button" disabled data-nav-label="VOD videótár klipek shorts"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">VOD és rövid videók</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="AI asszisztens tartalomsegéd"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-text">AI-asszisztens</span><span class="nav-tag">Későbbi</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Beállítások domain biztonság jogosultság"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Beállítások és biztonság</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Nyelvek lokalizáció fordítás"><span class="nav-icon" aria-hidden="true">文</span><span class="nav-text">Nyelvek és lokalizáció</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item" type="button" disabled data-nav-label="Fejlesztői eszközök API bővítmények"><span class="nav-icon" aria-hidden="true">⌘</span><span class="nav-text">Fejlesztői eszközök</span><span class="nav-tag">Tervezett</span></button>
+        <div class="v3-nav-community"><button class="nav-item v3-planned-nav" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Tervezett</span></button></div>
+        <a class="nav-item" href="/admin/forms" hidden data-nav-label="Űrlap beérkező üzenetek megkeresések"><span class="nav-icon" aria-hidden="true">⌑</span><span class="nav-text">Űrlapbeküldések</span></a>
+        <a class="nav-item" href="/admin/integrations" data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-icon" aria-hidden="true">⛓</span><span class="nav-text">Integrációk</span><span class="nav-tag">Admin</span></a>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Stream Studio OBS overlay alert"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Stream Studio</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Publikálás social platform"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Publikálás</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Analitika statisztika riport"><span class="nav-icon" aria-hidden="true">▥</span><span class="nav-text">Analitika</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Üzlet webshop merch tagság"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-text">Üzlet és tagság</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Közönség CRM email"><span class="nav-icon" aria-hidden="true">♧</span><span class="nav-text">Közönség és e-mail</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Automatizálás workflow"><span class="nav-icon" aria-hidden="true">⤳</span><span class="nav-text">Automatizálás</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="VOD videótár klipek shorts"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">VOD és rövid videók</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="AI asszisztens tartalomsegéd"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-text">AI-asszisztens</span><span class="nav-tag">Későbbi</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Beállítások domain biztonság jogosultság"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Beállítások és biztonság</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Nyelvek lokalizáció fordítás"><span class="nav-icon" aria-hidden="true">文</span><span class="nav-text">Nyelvek és lokalizáció</span><span class="nav-tag">Tervezett</span></button>
+        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Fejlesztői eszközök API bővítmények"><span class="nav-icon" aria-hidden="true">⌘</span><span class="nav-text">Fejlesztői eszközök</span><span class="nav-tag">Tervezett</span></button>
       </nav>
       <div class="sidebar-footer">
         <div class="user-row">
@@ -688,88 +684,32 @@
         </div>
       </header>
       <main class="main-content">
-        <section class="hero-panel" aria-labelledby="pageTitle">
-          <div class="hero-copy">
-            <div class="eyebrow"><span class="live-indicator"></span> CREATOR CONTROL CENTER <span class="hero-date">SANCI9517 · VEZÉRLŐPULT</span></div>
-            <h1 id="pageTitle">Szia, <span id="welcomeName">alkotó</span>.<br><span class="hero-gradient">Folytasd a munkát.</span></h1>
-            <p class="intro">A mai webhely- és adásrendadatok itt jelennek meg. Innen egy lépéssel eléred a következő feladatot.</p>
-            <div class="welcome-actions">
-              <a class="btn btn-primary" href="/admin/editor"><span aria-hidden="true">✳</span> Megnyitom az Editort <span aria-hidden="true">↗</span></a>
-              <a class="btn hero-secondary" href="/" target="_blank" rel="noopener noreferrer">Publikus oldal megtekintése</a>
-            </div>
+        <div class="v3-page-heading">
+          <div>
+            <p class="eyebrow">SANCI STUDIO</p><h1 id="pageTitle">SANCI műszerfal</h1>
+            <p>Szia, <span id="welcomeName">alkotó</span>! Itt vannak az adásaid, a fontos teendők és a gyorselérés.</p>
           </div>
-          <aside class="hero-art" aria-label="Munkaterület állapota"><div class="hero-status-panel" role="status"><span class="hero-status-icon" aria-hidden="true">◎</span><span><strong>Rendszerállapot</strong><small id="heroSystemState">Adatok ellenőrzése…</small></span></div></aside>
-        </section>
-
-        <section class="recent-workspaces" id="recentWorkspaces" aria-labelledby="recentWorkspacesTitle" hidden>
-          <div class="section-heading section-heading-tight">
-            <div><h2 id="recentWorkspacesTitle">Folytatás a legutóbbi munkaterületekből</h2><p>A saját, ezen a webhelyen nemrég megnyitott Admin-oldalaid.</p></div>
-          </div>
-          <nav class="recent-workspace-list" id="recentWorkspaceLinks" aria-label="Legutóbbi Admin-munkaterületek"></nav>
-        </section>
-
-        <div class="section-heading section-heading-tight">
-          <div><h2>Mai áttekintés</h2><p>A valódi rendszeradatokból — becsült számok nélkül.</p></div>
-          <span class="freshness" id="lastUpdated">Adatok betöltése…</span>
+          <a class="small-btn" id="homeLayoutShortcut" href="#homePreferencePanel" aria-controls="homePreferencePanel" aria-expanded="false">Nézetem alakítása</a>
         </div>
-        <section class="overview-grid" aria-label="Webhely áttekintése">
-          <article class="metric-card metric-site">
-            <div class="metric-top"><span class="metric-label">Webhely állapota</span><span class="metric-icon" aria-hidden="true">⌂</span></div>
-            <div class="metric-value" id="siteMetric">Betöltés…</div>
-            <div class="metric-note" id="siteNote">A webhelybeállítások ellenőrzése.</div>
-            <div class="metric-foot"><span class="metric-foot-dot"></span> Canonical beállítások</div>
-          </article>
-          <article class="metric-card metric-pages">
-            <div class="metric-top"><span class="metric-label">Oldalak összesen</span><span class="metric-icon" aria-hidden="true">▤</span></div>
-            <div class="metric-value" id="pagesMetric">—</div>
-            <div class="metric-note" id="pagesNote">Valós oldaladatokra vár.</div>
-            <div class="metric-foot"><span class="metric-foot-dot"></span> Oldalkezelés</div>
-          </article>
-          <article class="metric-card metric-schedule">
-            <div class="metric-top"><span class="metric-label">Közelgő adások</span><span class="metric-icon" aria-hidden="true">◷</span></div>
-            <div class="metric-value" id="scheduleMetric">—</div>
-            <div class="metric-note" id="scheduleNote">A következő esemény lekérdezése.</div>
-            <div class="metric-foot"><span class="metric-foot-dot"></span> Canonical Schedule</div>
-          </article>
-          <article class="metric-card metric-twitch">
-            <div class="metric-top"><span class="metric-label">Twitch kapcsolat</span><span class="metric-icon" aria-hidden="true">◎</span></div>
-            <div class="metric-value" id="twitchMetric">Integrációk</div>
-            <div class="metric-note" id="twitchNote">A Twitch, YouTube és TikTok kapcsolatokat az Integrációk oldalon kezelheted.</div>
-            <div class="metric-foot"><span class="metric-foot-dot"></span> Provider visszaigazolás</div>
-          </article>
-        </section>
-
-        <section class="ops-grid" aria-label="Munkaterület és következő adás">
-          <article class="panel site-panel">
-            <div class="panel-header">
-              <div><span class="panel-kicker">A TE WEBHELYED</span><h2 id="sitePanelTitle">Sanci9517 webhely</h2><p id="sitePanelDescription">A webhely állapotának és a szerkesztésnek a gyors elérése.</p></div>
-              <span class="panel-mark" aria-hidden="true">S</span>
-            </div>
-            <div class="site-preview">
-              <span class="preview-icon" aria-hidden="true">✳</span>
-              <span class="preview-copy"><strong id="sitePreviewName">Sanci9517</strong><span id="sitePreviewTagline">Webhelyadatok betöltése…</span></span>
-              <div class="preview-actions"><a class="small-btn" href="/" target="_blank" rel="noopener noreferrer">Élő oldal ↗</a><a class="small-btn small-btn-accent" href="/admin/editor">Szerkesztés</a></div>
-            </div>
-            <p class="status-message" id="siteStatus" role="status" aria-live="polite">A webhelyadatok betöltése folyamatban.</p>
-          </article>
-          <article class="panel schedule-panel">
-            <div class="panel-header">
-              <div><span class="panel-kicker">KÖVETKEZŐ A NAPTÁRBAN</span><h2>Következő adás</h2><p>Az ütemezett eseményekből, találgatás nélkül.</p></div>
-              <a class="panel-link" href="/admin/schedule" aria-label="Adásrend kezelése">Adásrend kezelése ↗</a>
-            </div>
-            <div id="nextSchedule">
-              <div class="empty-state"><strong>Betöltés…</strong><p>A rendszer lekéri a következő eseményt.</p></div>
-            </div>
-          </article>
-        </section>
-
+        <div class="v3-dashboard" aria-label="Napi munkaterület">
+          <div class="v3-mainlane">
+            <section class="hero-panel v3-schedule" aria-labelledby="nextScheduleTitle">
+              <img class="v3-hero-mark" src="/assets/sanci-v3/sanci-logo.webp" alt="">
+              <div class="hero-copy"><p class="eyebrow" id="nextScheduleTitle">KÖVETKEZŐ ADÁS</p>
+                <div id="nextSchedule" aria-live="polite"><div class="empty-state"><strong>Adásrend betöltése…</strong></div></div>
+                <div class="welcome-actions">
+                  <a class="btn btn-primary" href="/admin/schedule" data-v3-access="editor" hidden>Adásrend megnyitása</a>
+                  <a class="btn hero-secondary" href="/schedule/" target="_blank" rel="noopener noreferrer">Nyilvános adásrend</a>
+                </div>
+              </div>
+            </section>
         <section class="workspace-section" aria-labelledby="workspaceTitle">
           <div class="section-heading">
-            <div><h2 id="workspaceTitle">Indítsd el a munkát</h2><p>Az elérhető eszközök most, a következő lépések egyértelmű státusszal.</p></div>
+            <div><h2 id="workspaceTitle">Gyorselérés</h2><p>A kiemelt munkaterületeid.</p></div>
             <a class="section-link" href="#platformCapabilities">Teljes funkciótérkép <span aria-hidden="true">↗</span></a>
           </div>
           <details class="home-preference-panel" id="homePreferencePanel">
-            <summary>Állítsd be a saját kezdőlapodat</summary>
+            <summary>Nézetem alakítása</summary>
             <div class="home-preference-body">
               <p>A nézet a főoldali kártyákat és az információ sűrűségét szabja testre. Nem változtatja meg a funkciókat, a menüt vagy a jogosultságokat.</p>
               <fieldset>
@@ -804,14 +744,76 @@
           </div>
         </section>
 
-        <section class="lower-grid" aria-label="Integráció és gyors műveletek">
-          <article class="panel integration-panel">
-            <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Integrációk</h2><p>Csak ellenőrzött provider állapot jelenik meg.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
-            <div class="integration-row"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Kapcsolat és érvényesítés az admin Integrációk oldalon.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
-            <div class="integration-row"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>OAuth és csak olvasási csatorna-hozzáférés.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
-            <div class="integration-row"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil; videólista az app jóváhagyott scope-jával.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+          </div>
+          <div class="v3-aside">
+            <section class="panel v3-tasks" aria-labelledby="v3TasksTitle">
+              <div><h2 id="v3TasksTitle">Teendők</h2><p>Az aktuális webhely állapotából.</p></div>
+              <div class="v3-task-row" id="v3DraftTask" hidden><div><strong id="v3DraftCount"></strong><small>Nem nyilvános oldalak a webhelyeden.</small></div><a class="small-btn" href="/admin/editor">Oldalak</a></div>
+              <div class="v3-task-row" id="v3ScheduleTask" hidden><div><strong>Nincs betervezett adás</strong><small>Az első időpontot az Adásrendben veheted fel.</small></div><a class="small-btn" href="/admin/schedule">Adásrend</a></div>
+              <p class="v3-task-empty" id="v3TaskEmpty" role="status">Teendők ellenőrzése…</p>
+            </section>
+          <article class="panel integration-panel" data-v3-access="admin" hidden>
+            <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Kapcsolatok</h2><p>A platformállapotokat az Integrációk mutatja.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
+            <div class="integration-row"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Csatorna és jogosultság</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <div class="integration-row"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Csatorna és tartalom</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <div class="integration-row"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil és elérhető hozzáférés</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
             <a class="capability-cta" href="/admin/integrations">Kapcsolatok kezelése <span aria-hidden="true">↗</span></a>
             <p class="status-message" id="integrationStatus" role="status" aria-live="polite">A valós kapcsolatállapotok és műveletek az admin Integrációk oldalon érhetők el.</p>
+          </article>
+          </div>
+        </div>
+        <section class="recent-workspaces" id="recentWorkspaces" aria-labelledby="recentWorkspacesTitle" hidden>
+          <div class="section-heading section-heading-tight">
+            <div><h2 id="recentWorkspacesTitle">Folytatás a legutóbbi munkaterületekből</h2><p>A saját, ezen a webhelyen nemrég megnyitott Admin-oldalaid.</p></div>
+          </div>
+          <nav class="recent-workspace-list" id="recentWorkspaceLinks" aria-label="Legutóbbi Admin-munkaterületek"></nav>
+        </section>
+
+        <details class="v3-secondary"><summary>Webhelyadatok és további műveletek</summary>
+          <p class="v3-system-line" id="heroSystemState" role="status">Adatok ellenőrzése…</p>
+        <div class="section-heading section-heading-tight">
+          <div><h2>Mai áttekintés</h2><p>A valódi rendszeradatokból — becsült számok nélkül.</p></div>
+          <span class="freshness" id="lastUpdated">Adatok betöltése…</span>
+        </div>
+        <section class="overview-grid" aria-label="Webhely áttekintése">
+          <article class="metric-card metric-site">
+            <div class="metric-top"><span class="metric-label">Webhely állapota</span><span class="metric-icon" aria-hidden="true">⌂</span></div>
+            <div class="metric-value" id="siteMetric">Betöltés…</div>
+            <div class="metric-note" id="siteNote">A webhelybeállítások ellenőrzése.</div>
+            <div class="metric-foot"><span class="metric-foot-dot"></span> Canonical beállítások</div>
+          </article>
+          <article class="metric-card metric-pages">
+            <div class="metric-top"><span class="metric-label">Oldalak összesen</span><span class="metric-icon" aria-hidden="true">▤</span></div>
+            <div class="metric-value" id="pagesMetric">—</div>
+            <div class="metric-note" id="pagesNote">Valós oldaladatokra vár.</div>
+            <div class="metric-foot"><span class="metric-foot-dot"></span> Oldalkezelés</div>
+          </article>
+          <article class="metric-card metric-schedule">
+            <div class="metric-top"><span class="metric-label">Közelgő adások</span><span class="metric-icon" aria-hidden="true">◷</span></div>
+            <div class="metric-value" id="scheduleMetric">—</div>
+            <div class="metric-note" id="scheduleNote">A következő esemény lekérdezése.</div>
+            <div class="metric-foot"><span class="metric-foot-dot"></span> Canonical Schedule</div>
+          </article>
+          <article class="metric-card metric-twitch">
+            <div class="metric-top"><span class="metric-label">Twitch kapcsolat</span><span class="metric-icon" aria-hidden="true">◎</span></div>
+            <div class="metric-value" id="twitchMetric">Integrációk</div>
+            <div class="metric-note" id="twitchNote">A Twitch, YouTube és TikTok kapcsolatokat az Integrációk oldalon kezelheted.</div>
+            <div class="metric-foot"><span class="metric-foot-dot"></span> Provider visszaigazolás</div>
+          </article>
+        </section>
+
+          <section class="ops-grid" aria-label="Webhely és további műveletek">
+          <article class="panel site-panel">
+            <div class="panel-header">
+              <div><span class="panel-kicker">A TE WEBHELYED</span><h2 id="sitePanelTitle">Sanci9517 webhely</h2><p id="sitePanelDescription">A webhely állapotának és a szerkesztésnek a gyors elérése.</p></div>
+              <span class="panel-mark" aria-hidden="true">S</span>
+            </div>
+            <div class="site-preview">
+              <span class="preview-icon" aria-hidden="true">✳</span>
+              <span class="preview-copy"><strong id="sitePreviewName">Sanci9517</strong><span id="sitePreviewTagline">Webhelyadatok betöltése…</span></span>
+              <div class="preview-actions"><a class="small-btn" href="/" target="_blank" rel="noopener noreferrer">Élő oldal ↗</a><a class="small-btn small-btn-accent" href="/admin/editor">Szerkesztés</a></div>
+            </div>
+            <p class="status-message" id="siteStatus" role="status" aria-live="polite">A webhelyadatok betöltése folyamatban.</p>
           </article>
           <article class="panel quick-panel" aria-label="Gyors műveletek">
             <div class="panel-header"><div><span class="panel-kicker">GYORS ELÉRÉS</span><h2>Gyors műveletek</h2><p>Ugorj egyből a fontos feladatokhoz.</p></div></div>
@@ -820,7 +822,8 @@
             <a class="quick-link" href="/" target="_blank" rel="noopener noreferrer"><span class="quick-link-icon">◎</span><span><strong>Publikus oldal ellenőrzése</strong><small>Látogatói nézet új lapon</small></span><b>↗</b></a>
             <div class="system-note"><span class="system-note-dot"></span><span><strong>Átlátható készültség</strong><small>A tervezett modulokat nem tüntetjük fel kész funkcióként.</small></span></div>
           </article>
-        </section>
+          </section>
+        </details>
 
         <section class="platform-capabilities" id="platformCapabilities" aria-label="Teljes platform funkciótérkép"><details class="capability-directory" id="capabilityDirectory"><summary aria-controls="capabilityDirectoryBody"><span class="capability-summary-copy"><strong>Teljes képességtérkép</strong><small>A 24 terület és a valós készültségi állapotok</small></span><span class="capability-summary-count">24 munkaterület</span></summary><div class="capability-directory-body" id="capabilityDirectoryBody"><div class="capability-hero"><div class="eyebrow">A teljes termék</div><h2 id="capabilityTitle">Egy alkotói platform. Minden munkafolyamat.</h2><p>A Sanci9517 célja egyetlen összefüggő rendszerben kezelni a weboldalt, a streamet, a tartalmat, a közösséget és az alkotói üzletet. Ez a funkciótérkép a MASTER termékirányát teszi áttekinthetővé, a valós készültségi állapotok elkülönítésével.</p><div class="capability-legend" aria-label="Készültségi jelmagyarázat"><span class="capability-state current"><i></i> Jelenlegi belépési pont</span><span class="capability-state foundation"><i></i> 1.0 alap / részben elérhető</span><span class="capability-state planned"><i></i> Tervezett fázis</span><span class="capability-state later"><i></i> Későbbi Creator OS</span></div></div><div class="capability-group-heading"><div><span class="eyebrow">TELJES KÉPESSÉGTÉRKÉP</span><h3>Creator Platform · 24 munkaterület</h3></div><span>Web · Stream · Közösség · Üzlet · Platform</span></div><p id="capabilityEmpty" class="capability-empty" role="status" aria-live="polite" hidden></p><div class="capability-grid"><article class="capability-card" data-capability-search="Weboldal és CMS Oldalak, slugok, navigáció, metaadatok, SEO, Open Graph, sitemap és reszponzív publikus oldalak. Weboldal CMS oldalak navigáció SEO Open Graph sitemap"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▧</span><span class="capability-state current"><i></i>Aktív belépési pont</span></div><h3>Weboldal és CMS</h3><ul><li>Oldalak</li><li>slugok</li><li>navigáció</li><li>metaadatok</li><li>SEO</li><li>Open Graph</li><li>sitemap és reszponzív publikus oldalak</li></ul><a class="capability-cta" href="/admin/editor">Munkaterület megnyitása <span aria-hidden="true">↗</span></a></article>
 <article class="capability-card" data-capability-search="Visual Editor v2 Vászon, rétegek, Inspector, komponensek, responsive nézet, undo/redo, draft, preview, publish és rollback. Visual Editor vászon rétegek Inspector responsive draft publish rollback"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">✳</span><span class="capability-state foundation"><i></i>1.0 alap</span></div><h3>Visual Editor v2</h3><ul><li>Vászon</li><li>rétegek</li><li>Inspector</li><li>komponensek</li><li>responsive nézet</li><li>undo/redo</li><li>draft</li><li>preview</li><li>publish és rollback</li></ul><a class="capability-cta" href="/admin/editor">Munkaterület megnyitása <span aria-hidden="true">↗</span></a></article>
@@ -953,28 +956,21 @@
       $("scheduleNote").textContent = upcoming.length ? "Jövőbeli, ütemezett esemény" : "Nincs jövőbeli, ütemezett esemény";
       const host = $("nextSchedule");
       host.replaceChildren();
+      $("v3ScheduleTask").hidden = upcoming.length > 0 || !["admin","editor"].includes(homeSearchRole);
       if (!upcoming.length) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
         const title = document.createElement("strong");
         title.textContent = "Nincs közelgő adás";
         const copy = document.createElement("p");
-        copy.textContent = "Hozz létre vagy frissíts egy eseményt az Editor adásrend felületén. A vezérlőpult nem talál ki időpontot.";
+        copy.textContent = "A következő időpont itt jelenik meg, miután felvetted az Adásrendben.";
         empty.append(title, copy);
         host.append(empty);
         return;
       }
       const item = upcoming[0];
-      const start = new Date(item.startsAt);
       const row = document.createElement("div");
       row.className = "schedule-row";
-      const tile = document.createElement("div");
-      tile.className = "date-tile";
-      const day = document.createElement("strong");
-      day.textContent = new Intl.DateTimeFormat("hu-HU", { day: "2-digit" }).format(start);
-      const month = document.createElement("span");
-      month.textContent = new Intl.DateTimeFormat("hu-HU", { month: "short" }).format(start).replace(".", "");
-      tile.append(day, month);
       const copy = document.createElement("div");
       copy.className = "schedule-copy";
       const title = document.createElement("strong");
@@ -983,11 +979,7 @@
       const time = safeDate(item.startsAt, { dateStyle: "medium", timeStyle: "short" });
       details.textContent = [time, item.platform || "Platform nincs megadva"].join(" · ");
       copy.append(title, details);
-      const link = document.createElement("a");
-      link.className = "small-btn";
-      link.href = "/admin/schedule";
-      link.textContent = "Adásrend megnyitása";
-      row.append(tile, copy, link);
+      row.append(copy);
       host.append(row);
     }
     async function loadDashboard() {
@@ -1015,6 +1007,21 @@
       }
       const user = session.user || {};
       homeSearchRole = typeof user.id === "string" && user.id ? user.role : "";
+      const editorRoutes = new Set(["/admin","/admin/editor","/admin/media","/admin/forms","/admin/schedule"]);
+      for (const link of sidebar.querySelectorAll(".nav-item[href]")) {
+        const path=link.getAttribute("href");
+        link.hidden = user.role !== "admin" && !(user.role === "editor" ? editorRoutes.has(path) : path === "/admin");
+      }
+      for (const group of sidebar.querySelectorAll(".v3-nav-group,.v3-nav-community")) {
+        group.hidden = !group.querySelector("a[href]:not([hidden])");
+      }
+
+      for (const control of document.querySelectorAll("[data-v3-access]")) {
+        control.hidden = control.dataset.v3Access === "admin" ? user.role !== "admin" : !["admin","editor"].includes(user.role);
+      }
+      $("v3DraftTask").hidden = true;
+      $("v3ScheduleTask").hidden = true;
+
       if (document.activeElement === menuSearch) renderHomeSearchResults();
       window.__adminSessionUserId = typeof user.id === "string" ? user.id : "";
       const name = user.displayName || user.email || "Felhasználó";
@@ -1048,6 +1055,11 @@
         const pages = pagesResult.value;
         const published = pages.filter((page) => page.isPublished).length;
         const drafts = pages.length - published;
+        if (drafts > 0 && ["admin","editor"].includes(user.role)) {
+          $("v3DraftCount").textContent = drafts + " nem publikált oldal";
+          $("v3DraftTask").hidden = false;
+        }
+
         $("pagesMetric").textContent = String(pages.length);
         $("pagesNote").textContent = published + " publikált · " + drafts + " nem publikált";
       } else {
@@ -1077,6 +1089,10 @@
         setHomePreferenceStatus("A személyes nézet nem tölthető be, ezért most csak az alapnézet látható. Mentés nem történik.", "error");
         renderHomeRecentPages({ recentRoutes:[] }, user);
       }
+      const hasTasks = !$("v3DraftTask").hidden || !$("v3ScheduleTask").hidden;
+      $("v3TaskEmpty").hidden = hasTasks;
+      $("v3TaskEmpty").textContent = pagesResult.status === "fulfilled" && scheduleResult.status === "fulfilled"
+        ? "Nincs itt megjeleníthető teendő." : "A teendők egy része nem érhető el ezzel a hozzáféréssel.";
       const updated = safeDate(new Date(), { hour: "2-digit", minute: "2-digit" });
       $("lastUpdated").textContent = "Frissítve " + updated;
       $("footerUpdated").textContent = updated;
@@ -1476,7 +1492,7 @@
         if (navigationOpen) closeSidebar(true);
         closeMobileSearch(true);
       } else if (event.key === "Tab" && navigationOpen && mobileNavigation.matches) {
-        const focusable = [...sidebar.querySelectorAll("a[href], button:not(:disabled)")].filter(node => !node.hidden);
+        const focusable = [...sidebar.querySelectorAll("a[href], button:not(:disabled), summary")].filter(node => node.getClientRects().length > 0 && !node.closest("[hidden]"));
         const first = focusable[0];
         const last = focusable.at(-1);
         if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
@@ -1506,6 +1522,16 @@
       if (query) directory.open = true;
       $("capabilityEmpty").hidden = !query || matches > 0;
       $("capabilityEmpty").textContent = query && matches === 0 ? "Nincs a keresésnek megfelelő munkaterület." : `${matches} munkaterület található.`;
+    });
+    $("homePreferencePanel").addEventListener("toggle", () => {
+      $("homeLayoutShortcut").setAttribute("aria-expanded", String($("homePreferencePanel").open));
+    });
+    $("homeLayoutShortcut").addEventListener("click", event => {
+      event.preventDefault();
+      const panel=$("homePreferencePanel");
+      panel.open=true;
+      panel.querySelector("summary")?.focus({preventScroll:true});
+      panel.scrollIntoView({block:"start"});
     });
     setHomePreferenceAvailability(false);
     loadDashboard();

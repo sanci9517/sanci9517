@@ -81,7 +81,8 @@ test('mobile Admin home keeps navigation at the top and traps focus in its open 
   assert.equal(await search.getAttribute('aria-expanded'), 'true', 'the global shortcut opens the home search on mobile');
   assert.equal(await page.locator('#menuSearch').evaluate(el => el === document.activeElement), true);
   await page.locator('#menuSearch').fill('integracio');
-  assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').isVisible(), true, 'Hungarian accents do not block Admin route search');
+  await page.getByRole("option",{name:/Integrációk/}).waitFor();
+  assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').getAttribute("hidden"),null);
   await page.keyboard.press('Escape');
   assert.equal(await search.getAttribute('aria-expanded'), 'false');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -151,7 +152,7 @@ test('Admin home lets an account choose a work level and focused tiles without c
   assert.equal(await page.locator('#workspaceGrid [data-home-domain="website"]').count(),1);
   assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),true,'beginner mode shows its short usage hint');
   assert.equal(await page.locator('#workspaceGrid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2,'beginner mode uses larger, less dense tiles');
-  await page.locator('#homePreferencePanel > summary').click();
+  await page.locator("#homeLayoutShortcut").click();
   await page.getByLabel(/Profi/).check();
   assert.equal(await page.locator('body').getAttribute('data-home-experience'),'pro');
   assert.equal(await page.locator('#homeWorkspaceGuidance').isVisible(),false);
@@ -216,5 +217,57 @@ test('Home search opens precise tasks by keyboard and touch, excludes role-hidde
     }
     assert.deepEqual(errors,[]);
     await page.close();
+  }
+});
+
+test('v3 home prioritizes the real next broadcast, tasks and compact actions at desktop and mobile widths',async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1366,height:900}});
+  const failures=[];page.on('pageerror',error=>failures.push(error.message));
+  const schedule=[{title:'Valódi próbaadás',platform:'Twitch',status:'scheduled',startsAt:new Date(Date.now()+3600e3).toISOString()}];
+  const saved={ownerUserId:'fixture-v3',theme:'light',experience:'beginner',focusModules:['website','media','live','integrations','chatbot','brand'],recentRoutes:[],revision:1};
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin)return route.abort();
+    const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data})});
+    if(url.pathname==='/api/auth/session')return json({authenticated:true,user:{id:'fixture-v3',displayName:'Sanci',role:'admin'}});
+    if(url.pathname==='/api/admin/ui-preferences')return json(saved);
+    if(url.pathname==='/api/admin/schedule')return json(schedule);
+    if(url.pathname==='/api/admin/pages')return json([{isPublished:false},{isPublished:true}]);
+    if(url.pathname==='/api/admin/settings')return json({siteName:'SANCI',tagline:'Alkotói oldal'});
+    if(url.pathname==='/admin')return route.fulfill({status:200,contentType:'text/html',body:await readPublic('admin-home.html')});
+    try{return route.fulfill({status:200,contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.webp')?'image/webp':'text/javascript',body:await readPublic(url.pathname.slice(1))});}catch{return route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+'/admin');
+  await page.getByText('Valódi próbaadás',{exact:true}).waitFor();
+  await page.getByText('1 nem publikált oldal',{exact:true}).waitFor();
+  assert.equal(await page.locator('#v3ScheduleTask').isVisible(),false);
+  assert.equal(await page.locator('#workspaceGrid .workspace-card').count(),6);
+  assert.equal(await page.locator('#sidebar').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 28, 37)');
+  assert.equal(await page.locator('details.v3-secondary').evaluate(e=>e.open),false);
+  const hero=page.locator('.v3-schedule'), tasks=page.locator('.v3-tasks'), box=await hero.boundingBox(), right=await tasks.boundingBox();
+  assert.ok(right.x>box.x+box.width,'desktop tasks are in their own right column');
+  assert.ok(Math.abs(right.y-box.y)<3,'hero and task card align at the top');
+  assert.ok(await page.locator('#workspaceGrid').evaluate(node=>node.getBoundingClientRect().top<innerHeight),'primary actions fit on the first view');
+  await page.locator('#homeLayoutShortcut').click();
+  assert.equal(await page.locator('#homePreferencePanel').evaluate(e=>e.open),true);
+  await page.locator('#homePreferencePanel summary').click();
+  for(const width of [320,390,768]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no horizontal scrolling at '+width);
+    if(width<760){
+      const mobileHero=await hero.boundingBox(),mobileTasks=await tasks.boundingBox();
+      assert.ok(mobileTasks.y>mobileHero.y,'mobile cards stack vertically');
+    }
+  }
+  assert.deepEqual(failures,[]);
+  if(process.env.SANCI_V3_QA_SCREENSHOTS){
+    await page.setViewportSize({width:1366,height:900});
+    await page.evaluate(()=>scrollTo(0,0));
+    await page.screenshot({path:'/tmp/sanci-v3-home-desktop.png'});
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>scrollTo(0,0));
+    await page.screenshot({path:'/tmp/sanci-v3-home-mobile.png'});
   }
 });

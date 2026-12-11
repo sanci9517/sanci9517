@@ -206,3 +206,14 @@ body.admin-shell-ready main :is(#mediaUploadPanel, #edit-title, #inbox, #control
 @media (max-width: 480px) {
   body.admin-shell-ready main .admin-related > span { flex-basis: 100%; }
 }
+
+/* V3 shares the same graphite frame on operational subpages in both modes. */
+body.admin-shell-ready .admin-sidebar {
+  --admin-text:#eef0f6; --admin-muted:#c0c6d3; --admin-subtle:#bdc4d2;
+  --admin-surface:#191c25; --admin-surface-raised:#303644; --admin-border:#3b424e;
+  --admin-border-strong:#525c70; --admin-accent:#ffaeb8; --admin-accent-strong:#ffb6c4;
+  --admin-accent-soft:#3c2935; --admin-focus:#ffaeb8;
+  color:#eef0f6; background:#191c25;
+}
+body.admin-shell-ready .admin-nav-group a[aria-current=page] { box-shadow:inset 3px 0 #f47789; }
+body.admin-shell-ready .admin-shell-bar { background:var(--admin-surface); min-height:65px; }
