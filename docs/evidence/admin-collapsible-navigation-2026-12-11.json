@@ -1,0 +1,92 @@
+{
+  "evidenceVersion": 1,
+  "feature": "admin-collapsible-navigation",
+  "planScope": "49.UX.5/9 partial Admin shell improvement; no active plan cursor or feature-ID change",
+  "status": "PARTIAL / OPEN / NOT_CERTIFIED",
+  "verifiedAt": "2026-12-11T15:40:00Z",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "runtimeCommit": "7d63c8c95da9fd981289dedd7fe9ff39003d1494",
+    "runtimeParent": "60271ee9fb8c0f23e5d5c60657b42ed12ab19ffc"
+  },
+  "implementation": {
+    "summary": "The shared Admin sidebar now collapses groups with multiple routes. The group containing the current route starts expanded, single-route groups remain directly visible, and the role-filtered navigation remains the only source of destinations.",
+    "accessibility": [
+      "Native details and summary controls provide keyboard-operable expand/collapse behavior.",
+      "Summary controls join the mobile drawer focus trap and receive visible keyboard focus styling.",
+      "Reduced-motion preferences suppress the disclosure transition."
+    ],
+    "scope": "The Admin shell styles continue to use the graphite/red palette and support light and dark themes. No mobile bottom navigation was added.",
+    "visualEditor": "No Visual Editor source, route, stylesheet, script, or asset was changed."
+  },
+  "checks": {
+    "adminShellContracts": "PASS: 4/4",
+    "adminShellBrowserBeforeHostedRun": "PASS: 9/9",
+    "focusedHostedFailureRecheck": "PASS: 1/1 Chromium test for global search focus restoration after Escape; test now waits for the asynchronous dialog close/focus-restoration event",
+    "adminAccess": "PASS",
+    "typecheck": "PASS",
+    "web013MigrationGate": "PASS",
+    "planContractsAndActiveCursor": "PASS: 13 canonical plan files / 396 mappings; cursor remains 77.44 / WEB-011 -> 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
+    "featureTraceability": "PASS: 396/396 after rebuild",
+    "workerSourceSmoke": "PASS: exact SHA, /api/health HTTP 200, changed public asset SHA-256 checks match",
+    "wranglerDryRun": "PASS: Wrangler 4.130.0; 533 assets; 3109.82 KiB (665.25 KiB gzip)",
+    "diffCheck": "PASS"
+  },
+  "production": {
+    "d1Preflight": {
+      "method": "SELECT only",
+      "database": "sanci9517-db",
+      "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+      "migrationRowsRead": 77,
+      "preferenceRowsRead": 1,
+      "rowsWritten": 0,
+      "migrationOrDataWrite": false
+    },
+    "deployment": {
+      "id": "2cc5a1f7-19c2-4358-aab1-67b325abad95",
+      "versionId": "7a3351f8-e298-4683-9ac0-b91d8dd7fca0",
+      "versionNumber": 4694,
+      "trafficPercent": 100,
+      "createdAt": "2026-12-11T15:18:01.547161Z"
+    },
+    "exactShaSmoke": {
+      "workflowRunId": 48811801309,
+      "status": "PASS",
+      "healthHttpStatus": 200,
+      "changedPublicAssetHashes": {
+        "public/admin-shell.css": {
+          "sha256": "5f3bf980f6969271fa4d2d47d3db52d800d83ffec12007de7d1e6b4fae291a08",
+          "result": "PASS"
+        },
+        "public/admin-shell.js": {
+          "sha256": "cc74a1b575ad1a517d34083512b4f74e8025911bd868cf048bb9cb5568acf65c",
+          "result": "PASS"
+        }
+      },
+      "note": "The smoke workflow initially observed the previous cached shell bytes and retried; the final exact-source health and public-asset SHA-256 checks passed."
+    }
+  },
+  "githubCI": {
+    "exactCommit": "7d63c8c95da9fd981289dedd7fe9ff39003d1494",
+    "canonicalPlan": "PASS",
+    "activePlanAudit": "PASS",
+    "f0Baseline": "PASS",
+    "productionWorkerSourceSmoke": "PASS",
+    "editorCore": "FAIL: the Admin shell job's Escape focus-restoration assertion ran before the dialog's asynchronous close event; the isolated Chromium recheck passes with an explicit wait",
+    "twitchIntegration": "IN_PROGRESS at evidence capture",
+    "overall": "PARTIAL: one hosted run failed on a timing-sensitive browser assertion; the focused local Chromium recheck passed, but the hosted workflow has not been rerun"
+  },
+  "pendingAcceptance": [
+    "Complete the route-by-route Admin redesign and task usability review; this sidebar improvement is one partial slice only.",
+    "Perform owner visual acceptance on desktop and Android after the remaining Admin modules are updated.",
+    "Complete current exact-SHA Twitch Integration CI separately; it was still in progress at evidence capture."
+  ],
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "productionD1Migrations": 0,
+    "productionD1DataWrites": 0,
+    "r2Operations": 0
+  }
+}

@@ -172,6 +172,7 @@ test('global workspace search opens with Ctrl+K, ignores Hungarian accents, and 
   assert.equal(await results.getAttribute('aria-selected'),'true');
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>document.querySelector('#adminSearchDialog')?.open===false);
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('.admin-search-trigger'),null,{timeout:1000});
   assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
 
   await trigger.click();
