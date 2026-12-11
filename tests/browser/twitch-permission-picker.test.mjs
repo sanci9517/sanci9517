@@ -12,7 +12,10 @@ test('permission picker preserves existing grants, supports presets and individu
  await page.route('https://creator.example.test/**',async route=>{const url=new URL(route.request().url());if(url.pathname==='/api/integrations/twitch/connect'){redirected=url;return route.fulfill({status:200,body:'mock Twitch redirect'});}return route.fulfill({status:200,contentType:'text/html',body:html})});
  await page.goto('https://creator.example.test/admin/integrations?provider=twitch&permission=chat#twitch-permission-title');
  await page.evaluate(catalog=>{window.fetch=async()=>new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,requestedScopes:catalog.groups.flatMap(g=>g.scopes),connection:{connected:true,account:{name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}}),{headers:{'Content-Type':'application/json'}})},catalog);
- await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ await page.addStyleTag({path:resolve(root,'admin-integrations.css')});
+ await page.addStyleTag({path:resolve(root,'assets/admin-v3-provider-workspaces.css')});
+ await page.addStyleTag({path:resolve(root,'assets/admin-v3-catalogs.css')});
+ await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
  const picker=page.locator('.twitch-permission-picker');await picker.waitFor();assert.equal(await picker.locator('[data-permission-group=chat]').getAttribute('open'),'');
  await picker.getByLabel('Jogosultság keresése').fill('channel:manage:polls');assert.equal(await picker.locator('[data-permission-group=chat]').isHidden(),true);assert.equal(await picker.locator('[data-permission-group=interactions]').isVisible(),true);
  await picker.getByLabel('Jogosultság keresése').fill('');assert.equal(await picker.locator('[data-permission-group=chat]').isVisible(),true);
