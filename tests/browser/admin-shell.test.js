@@ -212,3 +212,22 @@ test('route history settles before a theme save uses the shared preference revis
   assert.equal(shell.preferenceWrites[1].body.theme,'dark');
   assert.deepEqual(shell.errors,[]);
 });
+
+test('related workspace shortcuts and direct task results reuse the authorized shell links', async t => {
+  const {page,errors}=await openShell(t,{width:320,role:'editor',url:'/admin/media'});
+  const related=page.getByRole('navigation',{name:'Kapcsolódó munkaterületek'});
+  assert.deepEqual(await related.getByRole('link').allTextContents(),['Adásrend']);
+  assert.equal(await related.getByRole('link',{name:'Adásrend'}).getAttribute('href'),'/admin/schedule');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.getByRole('button',{name:'Keresés a munkaterületek között'}).click();
+  const search=page.getByRole('combobox',{name:'Admin-oldalak keresése'});
+  await search.fill('fajl feltoltes');
+  const upload=page.getByRole('option',{name:/Fájl feltöltése/});
+  await upload.waitFor();
+  assert.equal(await upload.getAttribute('href'),'/admin/media#mediaUploadPanel');
+  await search.fill('webhely arculatanak');
+  assert.equal(await page.getByRole('option',{name:/Webhely arculatának/}).count(),0);
+  assert.deepEqual(errors,[]);
+  const viewer=await openShell(t,{width:390,role:'viewer',url:'/admin/forms'});
+  assert.equal(await viewer.page.getByRole('navigation',{name:'Kapcsolódó munkaterületek'}).count(),0);
+});

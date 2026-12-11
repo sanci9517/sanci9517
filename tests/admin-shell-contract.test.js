@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v8/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v9/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v10/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v10/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -96,4 +96,23 @@ test('shared Admin design system provides accessible controls, compact data tabl
   assert.match(await read('public/admin-shell.css'), /\.admin-nav-disclosure > summary/u, 'the grouped navigation has an explicit, touch-sized disclosure affordance');
   assert.doesNotMatch(shell, /admin-mobile-bar|admin-bottom-nav/u);
   assert.doesNotMatch(editor, /admin-design-system\.css|admin-shell\.css|admin-shell\.js/u);
+});
+
+test('direct task search anchors are backed by actual Admin controls, and shortcuts inherit the role-filtered menu', async () => {
+  const shell=await read('public/admin-shell.js');
+  const mappings=[
+    ['/admin/media','mediaUploadPanel','public/admin-media.html'],
+    ['/admin/schedule','edit-title','public/admin-schedule.html'],
+    ['/admin/forms','inbox','public/admin-forms.html'],
+    ['/admin/design','controls','public/admin-design.html']
+  ];
+  for (const [route,id,path] of mappings) {
+    assert.ok(shell.includes(`["${route}", "${id}",`));
+    assert.ok((await read(path)).includes(`id="${id}"`), path);
+  }
+  assert.match(shell,/anchoredTasks\.filter\(\(\[path\]\) => authorizedLinks\.has\(path\)\)/u);
+  assert.match(shell,/relatedWorkspaces\[activePath\][\s\S]*?authorizedLinks\.get\(href\)/u);
+  const media=await read('public/assets/admin-media-workspace.js');
+  assert.match(media,/location\.hash\.slice\(1\)/u);
+  assert.match(media,/addEventListener\('hashchange'/u);
 });

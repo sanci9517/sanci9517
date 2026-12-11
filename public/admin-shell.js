@@ -117,6 +117,44 @@
     }
     nav.append(section);
   }
+  // Cross-module shortcuts are intentionally derived from the same authorized
+  // links as the sidebar. They do not grant any additional route access.
+  const relatedWorkspaces = {
+    "/admin/design": ["/admin/media", "/admin/forms"],
+    "/admin/media": ["/admin/design", "/admin/schedule", "/admin/youtube"],
+    "/admin/forms": ["/admin/media", "/admin/design"],
+    "/admin/schedule": ["/admin/twitch", "/admin/media", "/admin/chatbot"],
+    "/admin/twitch": ["/admin/schedule", "/admin/chatbot", "/admin/integrations"],
+    "/admin/chatbot": ["/admin/twitch", "/admin/community", "/admin/integrations"],
+    "/admin/community": ["/admin/chatbot", "/admin/schedule", "/admin/twitch"],
+    "/admin/integrations": ["/admin/twitch", "/admin/youtube", "/admin/chatbot"],
+    "/admin/youtube": ["/admin/integrations", "/admin/media", "/admin/schedule"]
+  };
+  const authorizedLinks = new Map([...nav.querySelectorAll("a[href]")]
+    .map(link => [new URL(link.href, location.origin).pathname, link]));
+  const relatedLinks = (relatedWorkspaces[activePath] || [])
+    .filter(href => href !== route)
+    .map(href => authorizedLinks.get(href))
+    .filter(Boolean);
+  if (relatedLinks.length) {
+    const related = document.createElement("nav");
+    related.className = "admin-related";
+    related.setAttribute("aria-label", "Kapcsolódó munkaterületek");
+    const caption = document.createElement("span");
+    caption.textContent = "Kapcsolódó nézetek";
+    related.append(caption);
+    for (const original of relatedLinks) {
+      const shortcut = document.createElement("a");
+      shortcut.href = original.getAttribute("href");
+      shortcut.textContent = original.textContent;
+      related.append(shortcut);
+    }
+    const heading = main.querySelector("h1");
+    const intro = heading?.closest("section.intro, section.hero");
+    const after = intro?.parentElement === main ? intro : heading?.parentElement === main ? heading : null;
+    if (after) after.after(related);
+    else main.prepend(related);
+  }
   aside.append(nav);
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";
@@ -244,10 +282,23 @@
     const url = new URL(link.href, location.origin);
     if (url.origin !== location.origin) return [];
     const title = link.textContent.trim();
-    const group = link.closest(".admin-nav-group")?.querySelector("h2")?.textContent?.trim() || "Admin";
+    const group = link.closest(".admin-nav-group")?.querySelector("h2, summary")?.textContent?.trim() || "Admin";
     return [{ href: `${url.pathname}${url.search}${url.hash}`, title, group,
       terms: normalizeSearch(`${title} ${group} ${url.pathname} ${searchAliases[url.pathname] || ""}`) }];
   });
+  // Only link directly to controls with stable native anchors or an existing
+  // hash-aware tab. A search result never submits a form or changes provider state.
+  const anchoredTasks = [
+    ["/admin/media", "mediaUploadPanel", "Fájl feltöltése", "kep media upload"],
+    ["/admin/schedule", "edit-title", "Új adás felvétele", "adasrend idopont stream musor"],
+    ["/admin/forms", "inbox", "Beérkező űrlapok", "uzenet ajanlatkeres megkereses inbox"],
+    ["/admin/design", "controls", "Webhely arculatának szerkesztése", "brand kit szin betutipus"]
+  ];
+  const taskSearchIndex = anchoredTasks.filter(([path]) => authorizedLinks.has(path))
+    .map(([path, target, title, aliases]) => ({
+      href: path + "#" + target, title, group: "Feladat · " + authorizedLinks.get(path).textContent.trim(),
+      terms: normalizeSearch(title + " " + aliases)
+    }));
   const searchDialog = document.createElement("dialog");
   searchDialog.className = "admin-search-dialog";
   searchDialog.id = "adminSearchDialog";
@@ -261,12 +312,12 @@
   searchSection.setAttribute("aria-hidden", "true");
   const searchDescription = document.createElement("p");
   searchDescription.className = "admin-search-description";
-  searchDescription.textContent = "Csak az ezen a fiókon elérhető Admin-oldalakat keresi.";
+  searchDescription.textContent = "Az ezen a fiókon elérhető adminoldalak és feladatok között keres.";
   const searchInput = document.createElement("input");
   searchInput.id = "adminSearchInput";
   searchInput.type = "search";
   searchInput.autocomplete = "off";
-  searchInput.placeholder = "Például: média, adásrend vagy Twitch";
+  searchInput.placeholder = "Például: fájl feltöltése vagy új adás";
   searchInput.setAttribute("role", "combobox");
   searchInput.setAttribute("aria-label", "Admin-oldalak keresése");
   searchInput.setAttribute("aria-autocomplete", "list");
@@ -307,7 +358,9 @@
       .filter(Boolean)
       .slice(0, 5);
     matchingSearchItems = tokens.length
-      ? searchIndex.filter((item) => tokens.every((token) => item.terms.includes(token)))
+      ? [...searchIndex, ...taskSearchIndex].filter((item) => tokens.every((token) => item.terms.includes(token)))
+        .map((item) => ({ item, rank: tokens.filter(token => normalizeSearch(item.title).includes(token)).length }))
+        .sort((a, b) => b.rank - a.rank).map(({ item }) => item)
       : recentItems;
     activeSearchIndex = matchingSearchItems.length ? 0 : -1;
     searchResults.replaceChildren();
