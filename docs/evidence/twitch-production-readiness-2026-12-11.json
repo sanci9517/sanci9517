@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-11",
+  "observedCommit": "0e22f1436a9e6d34d2255520dd6c5c312a64672a",
+  "workerDeployment": "876d5c64-2b01-4fdf-8bdc-e959b625a51b",
+  "workerVersion": "7e132803-07a2-4c9a-a249-5b5935b3e8a4",
+  "trafficPercent": 100,
+  "hostedChecks": {
+    "twitch": {
+      "id": 48751418488,
+      "conclusion": "success"
+    },
+    "productionSmoke": {
+      "id": 48751418437,
+      "conclusion": "success"
+    },
+    "plan": {
+      "id": 48751418498,
+      "conclusion": "success"
+    },
+    "activePoint": {
+      "id": 48751418525,
+      "conclusion": "success"
+    },
+    "f0": {
+      "id": 48751418503,
+      "conclusion": "success"
+    },
+    "editor": {
+      "id": 48751418539,
+      "conclusion": "failure",
+      "step": "Test real Worker media upload with isolated D1 and R2"
+    }
+  },
+  "report": {
+    "scopeCoverage": {
+      "catalogSize": 62,
+      "connected": 1,
+      "complete": 1,
+      "malformed": 0,
+      "unexpectedScopeConnections": 0,
+      "allConnectedHaveCatalog": true,
+      "missingByScope": {}
+    },
+    "registrations": {
+      "other": 0,
+      "verified": 1
+    },
+    "operators": {
+      "other": 0,
+      "ready": 1
+    },
+    "migrations": [
+      {
+        "name": "0071_twitch_managed_cost_command_escrow.sql",
+        "recorded": false,
+        "state": "not_applied",
+        "missingObjects": [
+          "twitch_managed_chatbot_cost_holds",
+          "twitch_managed_cost_eligible",
+          "twitch_managed_cost_receipt_hold",
+          "twitch_managed_cost_ledger_guard"
+        ],
+        "missingColumns": []
+      },
+      {
+        "name": "0072_twitch_managed_cost_hold_review.sql",
+        "recorded": false,
+        "state": "not_applied",
+        "missingObjects": [
+          "twitch_managed_chatbot_cost_reviews",
+          "twitch_managed_cost_review_apply",
+          "twitch_managed_cost_hold_update_v2"
+        ],
+        "missingColumns": []
+      },
+      {
+        "name": "0074_twitch_native_eventsub_correlation.sql",
+        "recorded": false,
+        "state": "not_applied",
+        "missingObjects": [
+          "twitch_native_eventsub_attempts"
+        ],
+        "missingColumns": [
+          "correlation_attempt_id",
+          "correlation_connection_id",
+          "correlation_subscription_id"
+        ]
+      }
+    ],
+    "certified": false,
+    "limitations": [
+      "Stored scopes are not live Twitch token validation or API success.",
+      "Aggregate bot states do not establish per-site readiness.",
+      "Schema presence does not authorize migration or runtime activation."
+    ]
+  },
+  "readOnlyD1": {
+    "queries": 6,
+    "rowsWritten": 0,
+    "changedDb": false
+  },
+  "pureFunctionChecks": [
+    "complete single connection",
+    "split grants cannot certify multiple tenants",
+    "malformed duplicate scopes fail closed",
+    "zero connected is not complete",
+    "extra unknown scope is counted without revealing its value",
+    "partial migration cannot be certified",
+    "schema alone never certifies live API"
+  ],
+  "limitations": [
+    "No runtime change, no new deployment, no direct Twitch token validation or authenticated UI acceptance.",
+    "No review-only migration was applied. Node regression and hosted CI for the new script are not yet run.",
+    "No added paid service or dependency."
+  ]
+}
