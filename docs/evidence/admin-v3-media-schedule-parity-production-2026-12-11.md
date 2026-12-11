@@ -1,0 +1,7 @@
+# Admin v3 – Médiatár és Adásrend vizuális átültetése
+
+- 2026-12-11, `65178a315d3f24415f3913d603ab2fdec05be61f` (`v2/foundation`), Cloudflare build `07276ce7-1cc3-411b-aac1-73cddf1c7a82` sikeres az exact SHA-ra. Telepítés `0a309550-0495-43f9-9ccf-50f6df880dd5`, Worker `b70dcd1b-675c-47ad-8b6d-878dce26b882`, 100% a visszaellenőrzéskor.
+- A két munkanézet közös éles stílusa bájtra egyezik az ellenőrzött forrással: `admin-v3-workspaces.css` SHA-256 `5a874664d620994df3efccada6dddf14ad6a5d0b70c4526f590ee8aa6e2c224d`. Az éles health 200; a névtelen admin média- és adásrendjárat 302.
+- A Médiatár keresője és szűrői a lista elé kerültek. Az elsődleges feltöltés gomb a régi fül változatlan műveleteit nyitja. A mappák kezelése és a tárhelyinformáció külön lenyitható blokk. Az Adásrend teljes szélességű heti naptárból és külön meglévő űrlapból áll, mobilon a napok egymás alatt vannak.
+- 5 böngészős suite: feltöltési fül, feltöltés/próbálkozás, archiválás, mentett média-szűrés, naptári hétváltás, az új adás űrlapjára ugrás és 320/390 px. Canonical plan, 17 tervteszt és 396 source mapping: PASS. Nem fizikai eszközös vagy hitelesített éles UI-elfogadás.
+- A V3 kezdőlap és keret bizonyítéka: [első vizuális kiadás](admin-v3-dashboard-frame-production-2026-12-11.md). A Visual Editor, a publikus webhely, a back-end műveletek és migrációk érintetlenek. A többi Admin-modul vizuális összevetése nyitva marad.
