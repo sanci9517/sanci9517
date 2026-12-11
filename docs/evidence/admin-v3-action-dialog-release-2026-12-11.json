@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-11",
+  "plan": "49.UX.4",
+  "runtimeCommit": "e4c6f09a77f7daadec72837501892d70877eb078",
+  "branch": "v2/foundation",
+  "build": {
+    "id": "278a50f2-2b53-408e-9034-b0e3c3f32a56",
+    "outcome": "success"
+  },
+  "deployment": {
+    "id": "a39e73f8-42ad-4bd1-933c-657732095372",
+    "version": "b05cf224-9c17-40f2-b05d-334c810d1447",
+    "trafficPercent": 100
+  },
+  "checks": {
+    "chromiumPassed": 21,
+    "planTestsPassed": 17,
+    "traceabilityMappings": 396,
+    "wranglerDryRun": "PASS",
+    "migrationSafetyGate": "PASS",
+    "d1RowsWritten": 0,
+    "versionedAssetHashesMatched": 7,
+    "productionHealth": 200
+  },
+  "scope": [
+    "First-site Chatbot timer creation, moderation rule creation, reward catalog creation/edit",
+    "Schedule entry creation/edit",
+    "Community program draft creation",
+    "Media organization creation"
+  ],
+  "excluded": [
+    "Visual Editor and public site untouched",
+    "No production test data writes/real Twitch activation",
+    "No physical mobile or second real tenant acceptance claimed",
+    "Full v3 parity remains open; remaining implementation handed off to Codex"
+  ]
+}
