@@ -17,7 +17,14 @@
     @media(max-width:1040px){.toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.toolbar>.button{width:100%}}
     @media(max-width:760px){.toolbar{grid-template-columns:1fr}.submission-head{display:grid}.row-actions{width:100%}.row-actions select{flex:1}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
-  </style>
+
+.form-saved-views{margin:0 0 12px;padding:0 12px;border:1px solid var(--line);border-radius:11px}
+.form-saved-views>summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+.form-view-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:6px 0}
+.form-view-actions .field{flex:1 1 11rem;min-width:0;margin:0}
+.form-view-actions .button{min-height:44px;max-width:100%;white-space:normal}
+.form-saved-views>p{margin:6px 0 11px;color:var(--muted);font-size:.875rem}
+</style>
 <link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v10"></head>
 <body>
   <header class="top"><div class="wrap top-inner"><a class="brand" href="/admin">SANCI9517 / ADMIN</a><nav class="topnav" aria-label="Admin navigáció"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><a href="/admin/media">Médiatár</a></nav></div></header>
@@ -35,11 +42,24 @@
         <button class="button" type="button" id="exportButton" disabled>CSV export (Admin)</button>
         <button class="button" type="button" id="refreshButton" disabled>Frissítés</button>
       </div>
+      <details class="form-saved-views" id="formSavedViews" hidden>
+        <summary>Saját mentett nézetek</summary>
+        <div class="form-view-actions">
+          <label class="field">Mentett űrlapnézet<select aria-label="Mentett űrlapnézet" disabled><option value="">Válassz mentett nézetet</option></select></label>
+          <button type="button" class="button" data-form-view-apply disabled>Betöltés</button>
+          <button type="button" class="button" data-form-view-delete disabled>Mentett nézet törlése</button>
+        </div>
+        <form class="form-view-actions">
+          <label class="field">Nézet neve<input maxlength="36" required placeholder="Például: Új megkeresések" disabled></label>
+          <button type="submit" class="button" disabled>Szűrés mentése</button>
+        </form>
+        <p role="status" aria-live="polite">A nézetek ellenőrzése…</p>
+      </details>
       <p class="status" id="status" role="status" aria-live="polite">Űrlapok betöltése…</p>
       <div class="list" id="submissions" aria-live="polite" aria-busy="true"></div>
       <div class="pager"><button class="button" type="button" id="previousPage" disabled>Előző oldal</button><p id="pageStatus" role="status" aria-live="polite"></p><button class="button" type="button" id="nextPage" disabled>További beküldések</button></div>
     </section>
   </main>
-  <script type="module" src="/assets/admin-forms.js?v=20261202-forms-status-filter-v1"></script>
+  <script type="module" src="/assets/admin-forms.js?v=20261211-forms-saved-views-v1"></script>
 <script src="/admin-shell.js?v=20261211-admin-shell-v10" defer></script></body>
 </html>

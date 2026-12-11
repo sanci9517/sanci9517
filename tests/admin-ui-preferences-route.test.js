@@ -212,3 +212,34 @@ test("media views are tenant- and user-scoped, revision-checked and preserved by
   assert.equal(removed.theme,"dark");
   assert.deepEqual(removed.recentRoutes,["/admin/media"]);
 });
+
+test("saved form views never accept inbox search or submission data and preserve other preferences", async t => {
+  const f = await fixture(t);
+  const a = {name:"Új megkeresések",formId:"form-1",status:"new"};
+  const put = (formViews, baseRevision=0, user="one", extra={}) =>
+    f.call("PUT",user,{ownerUserId:user, baseRevision, formViews,...extra});
+  assert.equal((await put([a],0,"viewer")).status,403);
+  for (const bad of [[{...a,query:"private@example.test"}],[{...a,submissionId:"test"}],[{...a,formId:"../foreign"}],[{...a,status:"deleted"}],Array(6).fill(a)]) {
+    assert.equal((await put(bad)).status,400);
+  }
+  assert.equal((await put([a],0,"one",{mediaViews:[]})).status,400);
+  const mediaViews=[{name:"Stream",query:"",state:"active",folderId:"",tagId:"",collectionId:""}];
+  assert.equal((await f.call("PUT","one",{ownerUserId:"one",baseRevision:0,mediaViews})).status,200);
+  const saved = await put([a],1);
+  assert.equal(saved.status,200,JSON.stringify(await saved.clone().json()));
+  assert.deepEqual((await saved.json()).data.formViews,[a]);
+  assert.equal((await put([],1)).status,409);
+  const theme = await f.call("PUT","one",{ownerUserId:"one",baseRevision:2,theme:"dark",experience:"pro",focusModules:["website"]});
+  assert.deepEqual((await theme.json()).data.formViews,[a]);
+  const recent = await f.call("POST","one",{ownerUserId:"one",path:"/admin/forms"});
+  const latest = (await recent.json()).data;
+  assert.deepEqual(latest.formViews,[a]);
+  assert.deepEqual(latest.mediaViews,mediaViews);
+  assert.equal((await (await f.call("GET","two")).json()).data.formViews,undefined);
+  assert.equal((await (await f.call("GET","one",undefined,"site-second")).json()).data.formViews,undefined);
+  const removed = (await (await put([],4)).json()).data;
+  assert.equal(removed.formViews,undefined);
+  assert.deepEqual(removed.mediaViews,mediaViews);
+  assert.equal(removed.theme,"dark");
+  assert.deepEqual(removed.recentRoutes,["/admin/forms"]);
+});

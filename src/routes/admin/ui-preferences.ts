@@ -4,7 +4,7 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import { getSessionToken } from "../../core/auth/session";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { requestHostSiteBinding, resolveRequestSite } from "../../core/site-domain";
-import { ADMIN_RECENT_ROUTE_LIMIT, ADMIN_RECENT_ROUTE_PATHS, normalizeAdminUiPreferences, validateAdminUiPreferencePatch, validateAdminMediaViews } from "../../core/admin-ui-preferences";
+import { ADMIN_RECENT_ROUTE_LIMIT, ADMIN_RECENT_ROUTE_PATHS, normalizeAdminUiPreferences, validateAdminUiPreferencePatch, validateAdminMediaViews, validateAdminFormViews } from "../../core/admin-ui-preferences";
 import type { Env } from "../../types/env";
 
 const MAX_BODY_BYTES = 4096;
@@ -133,8 +133,14 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   if (isMediaPatch && (!mediaViews || Object.keys(record).some(key => !["ownerUserId", "baseRevision", "mediaViews"].includes(key)))) {
     return error("INVALID_MEDIA_VIEWS", 400, "A Médiatár nézetei nem érvényesek.");
   }
-  const patch = isMediaPatch ? null : validateAdminUiPreferencePatch(record);
-  if (!isMediaPatch && !patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
+  const isFormPatch = Object.hasOwn(record, "formViews");
+  const formViews = isFormPatch ? validateAdminFormViews(record.formViews) : null;
+  if (isFormPatch && user.role === "viewer") return error("SITE_ACCESS_DENIED", 403);
+  if (isFormPatch && (!formViews || Object.keys(record).some(key => !["ownerUserId", "baseRevision", "formViews"].includes(key)))) {
+    return error("INVALID_FORM_VIEWS", 400, "A mentett űrlapnézet nem érvényes.");
+  }
+  const patch = isMediaPatch || isFormPatch ? null : validateAdminUiPreferencePatch(record);
+  if (!isMediaPatch && !isFormPatch && !patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
   if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
   if (!Number.isSafeInteger(record.baseRevision) || Number(record.baseRevision) < 0 || Number(record.baseRevision) >= Number.MAX_SAFE_INTEGER) {
     return error("PREFERENCES_REVISION_REQUIRED", 428);
@@ -154,7 +160,8 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
       experience: patch?.experience ?? existing.experience,
       focusModules: patch?.focusModules ?? existing.focusModules,
       recentRoutes: existing.recentRoutes,
-      mediaViews: mediaViews ?? existing.mediaViews ?? []
+      mediaViews: mediaViews ?? existing.mediaViews ?? [],
+      formViews: formViews ?? existing.formViews ?? []
     });
     const result = baseRevision === 0
       ? await env.DB.prepare(`

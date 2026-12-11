@@ -1,3 +1,4 @@
+import { mountFormSavedViews } from "./admin-form-saved-views.js?v=20261211-forms-saved-views-v1";
 const $ = id => document.getElementById(id);
 const inbox = $("inbox");
 const formSelect = $("formSelect");
@@ -384,7 +385,18 @@ nextButton.addEventListener("click", () => {
   loadSubmissions(nextCursor);
 });
 
-loadForms();
+void loadForms().then(() => mountFormSavedViews({
+  current: () => ({formId:formSelect.value,status:statusFilter.value}),
+  hasForm: id => forms.some(form => form.id === id),
+  isBusy: () => pending,
+  applyView: view => {
+    clearTimeout(searchTimer);
+    searchInput.value = "";
+    statusFilter.value = view.status;
+    formSelect.value = view.formId;
+    formSelect.dispatchEvent(new Event("change"));
+  }
+}));
 setInterval(() => {
   if (document.visibilityState === "visible") void loadNewSubmissionCount();
 }, 60_000);

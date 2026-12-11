@@ -51,6 +51,29 @@ export function validateAdminMediaViews(value: unknown): AdminMediaView[] | null
   return result;
 }
 
+const ADMIN_FORM_VIEW_LIMIT = 5;
+export type AdminFormView = { name: string; formId: string; status: "" | "new" | "reviewed" | "archived" };
+
+export function validateAdminFormViews(value: unknown): AdminFormView[] | null {
+  if (!Array.isArray(value) || value.length > ADMIN_FORM_VIEW_LIMIT) return null;
+  const result: AdminFormView[] = [];
+  const names = new Set<string>();
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const {name, formId, status} = raw as Record<string, unknown>;
+    if (Object.keys(raw).length !== 3 ||
+        typeof name !== "string" || !name.trim() || name.trim().length > 36 ||
+        /[\u0000-\u001f\u007f]/u.test(name) ||
+        typeof formId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/u.test(formId) ||
+        (status !== "" && status !== "new" && status !== "reviewed" && status !== "archived")) return null;
+    const key = name.trim().normalize("NFC").toLocaleLowerCase("hu-HU");
+    if (names.has(key)) return null;
+    names.add(key);
+    result.push({name:name.trim(),formId,status});
+  }
+  return result;
+}
+
 export type AdminUiPreferences = {
   version: 1;
   theme: AdminTheme;
@@ -58,6 +81,7 @@ export type AdminUiPreferences = {
   focusModules: AdminHomeModule[];
   recentRoutes: AdminRecentRoutePath[];
   mediaViews?: AdminMediaView[];
+  formViews?: AdminFormView[];
   revision: number;
 };
 
@@ -98,6 +122,7 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
     }
   }
   const mediaViews = validateAdminMediaViews(record.mediaViews);
+  const formViews = validateAdminFormViews(record.formViews);
   return {
     version: 1,
     theme,
@@ -105,6 +130,7 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
     focusModules: seen.size ? [...seen] : [...DEFAULT_ADMIN_UI_PREFERENCES.focusModules],
     recentRoutes,
     ...(mediaViews?.length ? { mediaViews } : {}),
+    ...(formViews?.length ? { formViews } : {}),
     revision
   };
 }

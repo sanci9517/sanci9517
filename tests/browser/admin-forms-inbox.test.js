@@ -19,6 +19,8 @@ const submission = (n, overrides = {}) => ({
 
 test("Admin Forms inbox is scoped to the selected form, searchable, cursor-paginated and safe to operate", async t => {
   const calls = [];
+  const preferenceWrites = [];
+  let formViews = [], revision = 0;
   let deleted = false;
   let deleteDenied = true;
   let currentStatus = "new";
@@ -31,6 +33,22 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
     if (url.pathname === "/") {
       response.setHeader("Content-Type", "text/html; charset=utf-8");
       return response.end(await readFile(resolve(publicRoot, "admin-forms.html"), "utf8"));
+    }
+    if (url.pathname === "/api/auth/session") return json({authenticated:true,user:{id:"forms-editor",role:"editor"}});
+    if (url.pathname === "/api/admin/ui-preferences") {
+      if (request.method === "PUT") {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        assert.equal(body.ownerUserId, "forms-editor");
+        assert.equal(body.baseRevision, revision);
+        formViews = body.formViews; revision++; preferenceWrites.push(body);
+      }
+      return json({ownerUserId:"forms-editor", revision, formViews});
+    }
+    if (url.pathname === "/assets/admin-form-saved-views.js") {
+      response.setHeader("Content-Type","text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(publicRoot,"assets/admin-form-saved-views.js"),"utf8"));
     }
     if (url.pathname === "/assets/admin-forms.js") {
       response.setHeader("Content-Type", "text/javascript; charset=utf-8");
@@ -171,7 +189,7 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.equal(await page.getByRole("button", { name: "CSV export (Admin)" }).isDisabled(), false);
   assert.equal(await page.getByRole("heading", { level: 1, name: "Űrlapbeküldések" }).count(), 1);
   assert.equal(await page.getByRole("navigation", { name: "Admin navigáció" }).count(), 1);
-  await page.getByLabel("Űrlap").focus();
+  await page.locator("#formSelect").focus();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "statusFilter", "status filtering follows the selected form in keyboard order");
   await page.keyboard.press("Tab");
@@ -326,7 +344,7 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await page.evaluate(() => window.__formsInboxTest.fireMinute());
   await staleCountStarted;
   assert.equal(await noticeRequestCount(), beforeStale + 1, "the prior form's refresh is now in flight");
-  await page.getByLabel("Űrlap").selectOption(otherFormId);
+  await page.locator("#formSelect").selectOption(otherFormId);
   await page.getByText("Nincs a keresésnek vagy szűrésnek megfelelő beküldés.").waitFor();
   assert.equal(await statusFilter.inputValue(), "reviewed", "the explicit inbox status filter remains selected when switching forms");
   await page.waitForFunction(() => document.querySelector("#newSubmissionNotice")?.textContent === "Nincs új beküldés.");
@@ -340,4 +358,31 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.ok(calls.filter(call => call.method === "GET" && call.formId).some(call => call.formId === otherFormId));
   assert.ok(calls.filter(call => call.newCountFormId).every(call => [formId, otherFormId].includes(call.newCountFormId)),
     "the notice count is always scoped to an explicit selected form ID");
+
+  // Test through the same inbox; preferences must not copy personal search text.
+  await page.setViewportSize({width:320,height:844});
+  const search = page.getByRole("searchbox",{name:"Keresés a beküldött adatokban"});
+  await search.fill("private@example.test");
+  await page.waitForFunction(()=>!document.querySelector("#inbox").matches('[aria-busy="true"]'));
+  const panel = page.locator("#formSavedViews");
+  await panel.locator("summary").click();
+  await panel.getByLabel("Nézet neve").fill("Átnézett feliratkozások");
+  await panel.getByRole("button",{name:"Szűrés mentése"}).click();
+  await panel.getByText("A nézet mentve. A keresőszöveg nem került bele.").waitFor();
+  assert.deepEqual(preferenceWrites[0].formViews,[{name:"Átnézett feliratkozások",formId:otherFormId,status:"reviewed"}]);
+  assert.ok(!JSON.stringify(preferenceWrites).includes("private@example.test"));
+  await page.reload();
+  await panel.locator("summary").click();
+  await panel.getByRole("combobox",{name:"Mentett űrlapnézet"}).selectOption({label:"Átnézett feliratkozások"});
+  await panel.getByRole("button",{name:"Betöltés",exact:true}).click();
+  await panel.getByText(/Szűrés betöltve/).waitFor();
+  assert.equal(await page.locator("#formSelect").inputValue(),otherFormId);
+  assert.equal(await statusFilter.inputValue(),"reviewed");
+  assert.equal(await search.inputValue(),"");
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+  const beforeRemove = calls.filter(call=>call.method==="DELETE").length;
+  await panel.getByRole("button",{name:"Mentett nézet törlése"}).click();
+  await panel.getByText("A mentett nézet törölve. A beküldések megmaradtak.").waitFor();
+  assert.deepEqual(formViews,[]);
+  assert.equal(calls.filter(call=>call.method==="DELETE").length,beforeRemove);
 });
