@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v12/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v11/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v13/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v12/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -29,7 +29,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
 
 test('shared navigation only links to Admin routes implemented in the Worker and preserves capability-specific page ownership', async () => {
   const [shell, worker] = await Promise.all([read('public/admin-shell.js'), read('src/index.ts')]);
-  for (const group of ['Áttekintés','Weboldal','Tartalom','Élő adás','Chatbot','Közösség','Üzlet','Analitika','Automatizálás','Integrációk','Beállítások']) {
+  for (const group of ['Áttekintés','Weboldal','Tartalom','Adás és csatornák','Chatbot','Közösség','Üzlet','Analitika','Automatizálás','Működtetés','Beállítások']) {
     assert.ok(shell.includes(`title: "${group}"`), `navigation registry includes display group ${group}`);
   }
   for (const path of ['/admin','/admin/editor','/admin/design','/admin/media','/admin/forms','/admin/schedule','/admin/twitch','/admin/chatbot','/admin/community','/admin/integrations','/admin/youtube']) {

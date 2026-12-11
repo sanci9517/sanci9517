@@ -271,3 +271,57 @@ test('v3 home prioritizes the real next broadcast, tasks and compact actions at 
     await page.screenshot({path:'/tmp/sanci-v3-home-mobile.png'});
   }
 });
+
+test('v3 home aligns real status, three-column quick access and non-mutating task paths',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1366,height:900}});
+ const requests=[],errors=[];
+ let role="admin";
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',async r=>{
+  const req=r.request(),u=new URL(req.url());
+  if(u.origin!==origin)return r.abort();
+  const ok=data=>r.fulfill({json:{ok:true,data}});
+  if(u.pathname==='/admin')return r.fulfill({contentType:'text/html',body:await readPublic('admin-home.html')});
+  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:'local',role,displayName:'Teszt'}});
+  if(u.pathname==='/api/admin/ui-preferences')return ok({ownerUserId:'local',revision:1,theme:'light',experience:'beginner',focusModules:['website','live','media','integrations','chatbot','brand'],recentRoutes:['/admin']});
+  if(u.pathname==='/api/admin/settings')return ok({siteName:'SANCI teszt'});
+  if(u.pathname==='/api/admin/pages'||u.pathname==='/api/admin/schedule')return ok([]);
+  if(u.pathname==='/api/integrations'){
+   requests.push(req.method());
+   return ok({schemaReady:true,providers:[
+    {provider:'twitch',configured:true,connection:{connected:true,accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}},
+    {provider:'youtube',configured:true,connection:{status:'revocation_pending',connected:true}},
+   ]});
+  }
+  try{return r.fulfill({contentType:u.pathname.endsWith('.css')?'text/css':u.pathname.endsWith('.svg')?'image/svg+xml':u.pathname.endsWith('.webp')?'image/webp':'text/javascript',body:await readPublic(u.pathname.slice(1))});}
+  catch{return r.fulfill({status:404});}
+ });
+ await page.goto(origin+'/admin');
+ const paths=page.locator('#homeTaskPaths');
+ await paths.waitFor();
+ await page.locator('[data-v3-provider=twitch] [data-state=good]').waitFor();
+ assert.equal(await page.locator('[data-v3-provider=youtube] [data-state=warning]').innerText(),'Ellenőrizendő');
+ assert.equal(await page.locator('[data-v3-provider=tiktok] [data-state=unknown]').innerText(),'Nem érhető el');
+ await page.waitForFunction(()=>document.querySelectorAll('#workspaceGrid [data-home-domain]').length===6);
+ assert.equal(await page.locator('#workspaceGrid').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),3);
+ await paths.locator('summary').click();
+ assert.equal(await paths.getByRole('link',{name:'Válasz ellenőrzése tesztben'}).getAttribute('href'),'/admin/chatbot#bot-simulator');
+ for(const width of [320,390,850,1366]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout fits '+width);
+ }
+ if(process.env.SANCI_V3_SCREENSHOTS){
+   await paths.locator('summary').click();
+   await page.screenshot({path:'/tmp/admin-v3-home-refined-desktop.png'});
+ }
+ role='editor';
+ await page.reload();
+ await paths.waitFor();
+ await paths.locator('summary').click();
+ assert.ok(await paths.getByRole('link',{name:'Válasz ellenőrzése tesztben'}).isHidden());
+ assert.ok(await page.locator('.integration-panel[data-v3-access=admin]').isHidden());
+ assert.deepEqual(requests,['GET']);
+ assert.deepEqual(errors,[]);
+});

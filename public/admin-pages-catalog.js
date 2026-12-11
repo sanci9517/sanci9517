@@ -29,11 +29,12 @@
     table.hidden=!filtered.length;
     for(const row of filtered) {
       const current=state(row), [name,tone]=states[current];
-      const tr=node("tr"), nameCell=node("td"), statusCell=node("td"), updatedCell=node("td"), actionCell=node("td",null,"v3-row-actions");
+      const tr=node("tr"), nameCell=node("td"), routeCell=node("td"), statusCell=node("td"), updatedCell=node("td"), actionCell=node("td",null,"v3-row-actions");
       const draftPath=path(row.slug), route=row.publishedPublicRoute;
       const publicPath=typeof route==="string"&&/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/u.test(route)?route:path(row.publishedSlug??row.slug);
-      nameCell.append(node("strong",row.title),node("small",draftPath??"Nem elérhető útvonal","v3-route-path"));
-      if(publicPath&&publicPath!==draftPath&&row.isPublished&&!row.archivedAt)nameCell.append(node("small","Éles útvonal: "+publicPath,"v3-route-path"));
+      nameCell.append(node("strong",row.title));
+      routeCell.append(node("span",row.isPublished&&publicPath?publicPath:(draftPath??"—"),"v3-route-path"));
+      if(publicPath&&draftPath&&publicPath!==draftPath&&row.hasUnpublishedChanges&&!row.archivedAt)routeCell.append(node("small","Mentett piszkozat: "+draftPath,"v3-route-path"));
       statusCell.append(node("span",name,"v3-state v3-state--"+tone));
       const raw=typeof row.updatedAt==="string"?row.updatedAt:"";
       const when=Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(raw)?raw.replace(" ","T")+"Z":raw);
@@ -44,7 +45,7 @@
       }
       if(!row.archivedAt&&publicPath&&row.isPublished)actionCell.append(link(publicPath,"Éles oldal",row.title));
       if(!actionCell.children.length)actionCell.textContent="—";
-      tr.append(nameCell,statusCell,updatedCell,actionCell);rows.append(tr);
+      tr.append(nameCell,routeCell,statusCell,updatedCell,actionCell);rows.append(tr);
     }
     message(filtered.length?filtered.length+" oldal":(pages.length?"Nincs találat a szűrőkkel.":mode==="archive"?"Nincsenek archivált oldalak.":"Még nincs oldal."));
   }

@@ -25,16 +25,16 @@
   }
 
   const groups = [
-    { title: "Áttekintés", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", links: [...(route === "/admin/pages" ? [["Oldalak", "/admin/pages"]] : []), ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
-    { title: "Tartalom", links: [["YouTube Management", "/admin/youtube"]] },
-    { title: "Élő adás", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
-    { title: "Chatbot", links: [["Chatbot Studio", "/admin/chatbot"]] },
-    { title: "Közösség", links: [["Közösség", "/admin/community"]] },
+    { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
+    { title: "Weboldal", icon: "web", links: [...(route === "/admin/pages" ? [["Oldalak", "/admin/pages"]] : []), ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
+    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"]] },
+    { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
+    { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
+    { title: "Közösség", icon: "team", links: [["Közösség", "/admin/community"]] },
     { title: "Üzlet", links: [] },
     { title: "Analitika", links: [] },
     { title: "Automatizálás", links: [] },
-    { title: "Integrációk", links: [["Integrációk", "/admin/integrations"]] },
+    { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]] },
     { title: "Beállítások", links: [] },
   ];
   const path = route;
@@ -104,16 +104,15 @@
       disclosure.open = visibleLinks.some(([, href]) => href === activePath);
       const heading = document.createElement("summary");
       heading.textContent = group.title;
+      heading.dataset.v3Icon = group.icon || "web";
       const links = document.createElement("div");
       links.className = "admin-nav-links";
       for (const item of visibleLinks) addLink(links, item);
       disclosure.append(heading, links);
       section.append(disclosure);
     } else {
-      const heading = document.createElement("h2");
-      heading.textContent = group.title;
-      section.append(heading);
       addLink(section, visibleLinks[0]);
+      section.firstElementChild.dataset.v3Icon = group.icon || "web";
     }
     nav.append(section);
   }

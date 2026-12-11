@@ -110,3 +110,36 @@ html.admin-home-ready .v3-dashboard .section-heading .section-link { text-align:
   html.admin-home-ready .v3-dashboard .section-heading .section-link { align-self:center; font-size:.72rem; }
 }
 @media(min-width:601px) { html.admin-home-ready .topbar .mobile-search { display:none; } }
+/* V3 refinement: task strip, three familiar shortcuts and real connection badges. */
+html.admin-home-ready .main-content {padding-inline:clamp(16px,2.2vw,30px)}
+html.admin-home-ready .v3-page-heading {margin-bottom:20px}
+html.admin-home-ready .sidebar .site-switcher {margin-block:5px 13px}
+html.admin-home-ready .sidebar .v3-nav-group > summary {justify-content:flex-start}
+html.admin-home-ready .sidebar .v3-nav-group > summary::after {margin-inline-start:auto}
+html.admin-home-ready .sidebar [data-v3-icon]::before {content:"";width:17px;height:17px;flex:0 0 17px;background:currentColor;mask:var(--v3-nav-icon) center/contain no-repeat}
+html.admin-home-ready .sidebar [data-v3-icon=web] {--v3-nav-icon:url('/assets/sanci-v3/glyphs/book.svg')}
+html.admin-home-ready .sidebar [data-v3-icon=live] {--v3-nav-icon:url('/assets/sanci-v3/glyphs/calendar.svg')}
+.v3-task-paths {margin:0 0 15px;border:1px solid var(--line);border-inline-start:4px solid var(--accent);border-radius:11px;background:var(--surface)}
+.v3-task-paths[hidden] {display:none!important}
+.v3-task-paths summary {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;cursor:pointer;list-style:none}
+.v3-task-paths summary::-webkit-details-marker {display:none}
+.v3-task-paths summary strong,.v3-task-paths summary small {display:block}
+.v3-task-paths summary small {font-size:.83rem;color:var(--muted)}
+.v3-path-toggle {flex-shrink:0;border-radius:8px;background:var(--accent);color:var(--admin-accent-foreground,#fff);padding:8px 11px;font-size:.81rem;font-weight:720}
+html[data-theme=dark] .v3-path-toggle {background:var(--admin-accent-fill,#a51e2b)}
+.v3-task-paths:not([open]) .v3-path-close,.v3-task-paths[open] .v3-path-open {display:none}
+.v3-task-path-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;padding:0 14px 14px}
+.v3-task-path-list section {border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+.v3-task-path-list section[hidden],.v3-task-path-list li[hidden] {display:none!important}
+.v3-task-path-list h2 {margin:0;font-size:.9rem}
+.v3-task-path-list ol {margin:6px 0 0;padding-left:17px;font-size:.82rem}
+.v3-task-path-list a {color:var(--text);text-decoration:underline;text-underline-offset:2px}
+.v3-path-hint {color:var(--muted)}
+.v3-connection-badge {border:1px solid var(--line);padding:4px 8px;border-radius:20px;text-decoration:none;font-size:.69rem;font-weight:740;color:var(--muted);max-width:100%;text-align:center;overflow-wrap:anywhere}
+.v3-connection-badge[data-state=good] {background:color-mix(in srgb,var(--admin-success,#187b58) 10%,var(--surface));color:var(--admin-success,#187b58)}
+.v3-connection-badge[data-state=warning] {background:color-mix(in srgb,var(--admin-warning,#85570c) 10%,var(--surface));color:var(--admin-warning,#85570c)}
+html.admin-home-ready .v3-aside .integration-row {grid-template-columns:auto minmax(0,1fr) auto}
+@media(min-width:1200px) {html.admin-home-ready body[data-home-experience=beginner] .v3-dashboard .workspace-grid:has(.workspace-card:nth-child(3)) {grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:410px) {.v3-task-paths summary {align-items:flex-start;flex-direction:column;gap:7px}.v3-path-toggle{min-height:42px;display:inline-flex;align-items:center}}
+
+html.admin-home-ready .v3-dashboard .v3-schedule .empty-state p {margin-inline:0;text-align:left;max-width:38ch}

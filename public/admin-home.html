@@ -626,7 +626,7 @@
 
   </style>
   <link rel="stylesheet" href="/admin-design-system.css?v=20261210-admin-redesign-4">
-  <link rel="stylesheet" href="/assets/admin-home-v3.css?v=20261211-parity-v1">
+  <link rel="stylesheet" href="/assets/admin-home-v3.css?v=20261211-parity-v2">
 </head>
 <body>
   <div class="app-shell">
@@ -639,11 +639,10 @@
         <span class="site-avatar" aria-hidden="true">S</span>
         <span class="site-info"><strong id="sidebarSiteName">Sanci9517</strong><small>Aktuális webhely</small></span>
       </div>
-      <div class="nav-label">Munkaterület</div>
       <nav class="nav-list" aria-label="Főmenü">
         <a class="nav-item" href="/admin" aria-current="page" data-nav-label="Kezdőlap áttekintés"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Kezdőlap</span></a>
-        <details class="v3-nav-group" ><summary>Weboldal</summary><div><a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Oldalak</span></a><a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Visual Editor</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
-        <details class="v3-nav-group" ><summary>Adás és csatornák</summary><div><a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a></div></details>
+        <details class="v3-nav-group" ><summary data-v3-icon="web">Weboldal</summary><div><a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Oldalak</span></a><a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Visual Editor</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
+        <details class="v3-nav-group" ><summary data-v3-icon="live">Adás és csatornák</summary><div><a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a></div></details>
         <a class="nav-item" href="/admin/chatbot" data-nav-label="Chatbot Studio bot parancs időzítő automatikus moderáció"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Chatbot Studio</span><span class="nav-tag">Admin</span></a>
         <div class="v3-nav-community"><button class="nav-item v3-planned-nav" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Tervezett</span></button></div>
         <a class="nav-item" href="/admin/forms" hidden data-nav-label="Űrlap beérkező üzenetek megkeresések"><span class="nav-icon" aria-hidden="true">⌑</span><span class="nav-text">Űrlapbeküldések</span></a>
@@ -691,6 +690,14 @@
           </div>
           <a class="small-btn" id="homeLayoutShortcut" href="#homePreferencePanel" aria-controls="homePreferencePanel" aria-expanded="false">Nézetem alakítása</a>
         </div>
+        <details id="homeTaskPaths" class="v3-task-paths" hidden>
+          <summary><span><strong>Feladatutak</strong><small>Gyakori műveletek lépésről lépésre.</small></span><span class="v3-path-toggle"><span class="v3-path-open">Feladatút indítása</span><span class="v3-path-close">Feladatutak bezárása</span></span></summary>
+          <div class="v3-task-path-list">
+            <section><h2>Oldal ellenőrzése</h2><ol><li><a href="/admin/pages">Oldal keresése</a></li><li class="v3-path-hint">Az Oldalak nézetben nyisd meg a mentett előnézetet.</li></ol></section>
+            <section><h2>Adás előkészítése</h2><ol><li><a href="/admin/schedule#edit-title">Időpont megadása</a></li><li data-v3-access="admin" hidden><a href="/admin/twitch#twitch-stream">Csatornaadatok ellenőrzése</a></li></ol></section>
+            <section data-v3-access="admin" hidden><h2>Botválasz kipróbálása</h2><ol><li><a href="/admin/chatbot#bot-commands">Parancs kiválasztása</a></li><li><a href="/admin/chatbot#bot-simulator">Válasz ellenőrzése tesztben</a></li></ol></section>
+          </div>
+        </details>
         <div class="v3-dashboard" aria-label="Napi munkaterület">
           <div class="v3-mainlane">
             <section class="hero-panel v3-schedule" aria-labelledby="nextScheduleTitle">
@@ -753,10 +760,10 @@
               <p class="v3-task-empty" id="v3TaskEmpty" role="status">Teendők ellenőrzése…</p>
             </section>
           <article class="panel integration-panel" data-v3-access="admin" hidden>
-            <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Kapcsolatok</h2><p>A platformállapotokat az Integrációk mutatja.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
-            <div class="integration-row"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Csatorna és jogosultság</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
-            <div class="integration-row"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Csatorna és tartalom</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
-            <div class="integration-row"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil és elérhető hozzáférés</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Kapcsolati állapot</h2><p>Az utolsó mentett ellenőrzés alapján.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
+            <div class="integration-row" data-v3-provider="twitch"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Csatorna és jogosultság</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=twitch" data-state="unknown" aria-label="Twitch kapcsolat kezelése">Betöltés…</a></div>
+            <div class="integration-row" data-v3-provider="youtube"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Csatorna és tartalom</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=youtube" data-state="unknown" aria-label="Youtube kapcsolat kezelése">Betöltés…</a></div>
+            <div class="integration-row" data-v3-provider="tiktok"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil és elérhető hozzáférés</small></span><a class="v3-connection-badge" href="/admin/integrations?provider=tiktok" data-state="unknown" aria-label="Tiktok kapcsolat kezelése">Betöltés…</a></div>
             <a class="capability-cta" href="/admin/integrations">Kapcsolatok kezelése <span aria-hidden="true">↗</span></a>
             <p class="status-message" id="integrationStatus" role="status" aria-live="polite">A valós kapcsolatállapotok és műveletek az admin Integrációk oldalon érhetők el.</p>
           </article>
@@ -982,6 +989,33 @@
       row.append(copy);
       host.append(row);
     }
+    let homeConnectionEpoch = 0;
+    async function loadHomeConnections(canRead) {
+      const current = ++homeConnectionEpoch;
+      const paint = (row, state, label, name) => {
+        const link = row.querySelector(".v3-connection-badge");
+        link.dataset.state = state;
+        link.textContent = label;
+        link.setAttribute("aria-label", name + ": " + label + ". Kapcsolat kezelése");
+      };
+      const rows = [...document.querySelectorAll("[data-v3-provider]")];
+      rows.forEach(row=>paint(row,"unknown","Betöltés…",row.querySelector("strong").textContent));
+      if (!canRead) return;
+      let overview;
+      try { overview = await api("/api/integrations"); } catch { overview = null; }
+      if (current !== homeConnectionEpoch) return;
+      for (const row of rows) {
+        const provider = row.dataset.v3Provider, name = row.querySelector("strong").textContent;
+        const record = Array.isArray(overview?.providers) ? overview.providers.find(p=>p?.provider===provider) : null;
+        const connection = record?.connection;
+        if (!record) paint(row,"unknown","Nem érhető el",name);
+        else if (connection?.status==="revocation_pending") paint(row,"warning","Ellenőrizendő",name);
+        else if (connection?.connected===true && provider==="twitch" && !(Date.parse(connection.accessTokenExpiresAt)>Date.now())) paint(row,"warning","Ellenőrizendő",name);
+        else if (connection?.connected===true) paint(row,"good","Csatlakoztatva",name);
+        else if (!record.configured || provider!=="twitch" && overview.schemaReady===false) paint(row,"warning","Beállításra vár",name);
+        else paint(row,"unknown","Nincs kapcsolat",name);
+      }
+    }
     async function loadDashboard() {
       $("refresh").disabled = true;
       $("lastUpdated").textContent = "Frissítés…";
@@ -1019,6 +1053,8 @@
       for (const control of document.querySelectorAll("[data-v3-access]")) {
         control.hidden = control.dataset.v3Access === "admin" ? user.role !== "admin" : !["admin","editor"].includes(user.role);
       }
+      $("homeTaskPaths").hidden = !["admin","editor"].includes(user.role);
+      void loadHomeConnections(user.role==="admin");
       $("v3DraftTask").hidden = true;
       $("v3ScheduleTask").hidden = true;
 
