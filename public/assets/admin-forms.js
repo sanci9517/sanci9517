@@ -12,6 +12,8 @@ const previousButton = $("previousPage");
 const nextButton = $("nextPage");
 const exportButton = $("exportButton");
 const refreshButton = $("refreshButton");
+const quickStatus = [...document.querySelectorAll("[data-inbox-status]")];
+const resetFilters = $("inboxReset");
 const STATUS_LABELS = { new: "Új", reviewed: "Átnézve", archived: "Archivált" };
 const STATUS_ORDER = ["new", "reviewed", "archived"];
 let forms = [];
@@ -60,6 +62,11 @@ function setBusy(value) {
   searchInput.disabled = value || !formSelect.value;
   exportButton.disabled = value || !formSelect.value;
   refreshButton.disabled = value || !formSelect.value;
+  for (const control of quickStatus) {
+    control.disabled = value || !formSelect.value;
+    control.setAttribute("aria-pressed", String(control.dataset.inboxStatus === statusFilter.value));
+  }
+  resetFilters.disabled = value || !formSelect.value || (!statusFilter.value && !searchInput.value);
   previousButton.disabled = value || cursors.length < 2;
   nextButton.disabled = value || !nextCursor;
   for (const control of list.querySelectorAll(".row-actions select, .row-actions button")) control.disabled = value;
@@ -96,10 +103,32 @@ function appendValue(container, key, value) {
   container.append(item);
 }
 
-function createSubmission(item) {
+function createSubmission(item, openId) {
   const article = document.createElement("article");
   article.className = "submission";
   article.dataset.submissionId = String(item.id || "");
+  const disclosure = document.createElement("details");
+  disclosure.className = "submission-disclosure";
+  disclosure.name = "forms-inbox-submission";
+  disclosure.open = article.dataset.submissionId === openId;
+  const summary = document.createElement("summary");
+  summary.className = "submission-summary";
+  const summaryTitle = document.createElement("span");
+  summaryTitle.className = "submission-summary-title";
+  const summaryTime = document.createElement("small");
+  summaryTime.textContent = formatDate(item.receivedAt);
+  summaryTitle.append("Beküldés"+(item.id ? " · #"+String(item.id).slice(-6) : ""), summaryTime);
+  const summaryState = document.createElement("span");
+  summaryState.className = "submission-summary-state";
+  const rowStatus = Object.hasOwn(STATUS_LABELS,item.status) ? item.status : "new";
+  summaryState.dataset.state = rowStatus;
+  summaryState.textContent = STATUS_LABELS[rowStatus];
+  summary.append(summaryTitle,summaryState);
+  const body = document.createElement("div");
+  body.className = "submission-body";
+  disclosure.append(summary,body);
+  article.append(disclosure);
+
 
   const header = document.createElement("div");
   header.className = "submission-head";
@@ -127,7 +156,7 @@ function createSubmission(item) {
   remove.addEventListener("click", () => deleteSubmission(item));
   actions.append(statusLabel, select, remove);
   header.append(heading, actions);
-  article.append(header);
+  body.append(header);
 
   const meta = document.createElement("div");
   meta.className = "meta";
@@ -142,14 +171,14 @@ function createSubmission(item) {
     review.textContent = `Felülvizsgálva · ${formatDate(item.reviewedAt)}`;
     meta.append(review);
   }
-  article.append(meta);
+  body.append(meta);
 
   const values = document.createElement("dl");
   values.className = "values";
   const entries = item.values && typeof item.values === "object" && !Array.isArray(item.values) ? Object.entries(item.values) : [];
   if (entries.length) for (const [key, value] of entries) appendValue(values, key, value);
   else appendValue(values, "Beküldött adatok", "Az adatok nem jeleníthetők meg.");
-  article.append(values);
+  body.append(values);
 
   if (item.consentAcceptedAt || item.consentText) {
     const details = document.createElement("details");
@@ -161,12 +190,13 @@ function createSubmission(item) {
     const accepted = document.createElement("p");
     accepted.textContent = `Elfogadva: ${formatDate(item.consentAcceptedAt)}`;
     details.append(summary, consent, accepted);
-    article.append(details);
+    body.append(details);
   }
   return article;
 }
 
 function renderItems(items) {
+  const priorOpen = list.querySelector(".submission-disclosure[open]")?.closest(".submission")?.dataset.submissionId;
   list.replaceChildren();
   if (!items.length) {
     const empty = document.createElement("p");
@@ -175,7 +205,7 @@ function renderItems(items) {
     list.append(empty);
     return;
   }
-  for (const item of items) list.append(createSubmission(item));
+  for (const item of items) list.append(createSubmission(item, priorOpen));
 }
 
 async function loadForms() {
@@ -271,11 +301,11 @@ async function updateStatus(item, select) {
   try {
     await request("/api/admin/forms", { method: "PATCH", body: JSON.stringify({ formId: formSelect.value, submissionId: item.id, status: nextStatus }) });
     item.status = nextStatus;
-    const article = select.closest(".submission");
-    const statusValue = article?.querySelector(".meta span:last-child");
-    if (statusValue) statusValue.textContent = `Állapot: ${STATUS_LABELS[nextStatus]}`;
     await Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]);
     message("A beküldés állapota frissült.", "success");
+    const restored = [...list.querySelectorAll(".submission")].find(node => node.dataset.submissionId === item.id);
+    // Keep an explicit action usable with the keyboard even if this row left the filter.
+    (restored?.querySelector(".submission-summary") || status).focus({preventScroll:true});
   } catch (cause) {
     select.value = oldStatus;
     message(`Az állapot nem menthető: ${cause.message}`, "error");
@@ -344,6 +374,7 @@ async function exportSubmissions() {
 }
 
 formSelect.addEventListener("change", async () => {
+  clearTimeout(searchTimer);
   if (!formSelect.value) {
     notificationMessage("Nincs kiválasztott űrlap.", "info", 0);
     renderItems([]);
@@ -364,13 +395,26 @@ formSelect.addEventListener("change", async () => {
 });
 searchInput.addEventListener("input", () => {
   clearTimeout(searchTimer);
+  resetFilters.disabled = pending || (!statusFilter.value && !searchInput.value);
   searchTimer = setTimeout(() => { cursors = [null]; nextCursor = null; loadSubmissions(null); }, 250);
 });
 statusFilter.addEventListener("change", () => {
+  clearTimeout(searchTimer);
   cursors = [null];
   nextCursor = null;
   pageStatus.textContent = "";
   loadSubmissions(null);
+});
+for (const control of quickStatus) control.addEventListener("click", () => {
+  if (pending || statusFilter.value === control.dataset.inboxStatus) return;
+  statusFilter.value = control.dataset.inboxStatus;
+  statusFilter.dispatchEvent(new Event("change"));
+});
+resetFilters.addEventListener("click", () => {
+  if (pending || !formSelect.value) return;
+  searchInput.value = "";
+  statusFilter.value = "";
+  statusFilter.dispatchEvent(new Event("change"));
 });
 refreshButton.addEventListener("click", () => Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]));
 exportButton.addEventListener("click", exportSubmissions);

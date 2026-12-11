@@ -204,6 +204,12 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.equal(desktopFormY, desktopStatusY, "desktop form and status controls should share the same toolbar row");
   assert.equal(desktopFormY, desktopSearchY, "desktop controls should share the same toolbar row");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "inbox should fit a desktop viewport");
+  await page.setViewportSize({width:1100,height:850});
+  const shellCss = await page.addStyleTag({content: await readFile(resolve(publicRoot,"admin-shell.css"),"utf8")});
+  await page.locator("body").evaluate(node=>node.classList.add("admin-shell-ready"));
+  assert.equal(await page.locator(".toolbar").evaluate(node=>node.scrollWidth<=node.clientWidth),true,"the toolbar fits beside the shared desktop sidebar");
+  await page.locator("body").evaluate(node=>node.classList.remove("admin-shell-ready"));
+  await shellCss.evaluate(node=>node.remove());
   await page.setViewportSize({ width: 1024, height: 768 });
   assert.equal(await page.locator(".toolbar").evaluate(node => node.scrollWidth <= node.clientWidth), true,
     "the five-control toolbar must fit without horizontal overflow at tablet widths");
@@ -216,6 +222,15 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.equal(await page.locator(".submission").count(), 50);
   assert.equal(await page.locator(".submission").first().getAttribute("data-submission-id"), items[0].id, "the server's newest-first order must be retained");
   assert.equal(await page.getByText("E-mail cím", { exact: true }).count(), 50);
+  assert.equal(await page.locator(".submission-disclosure[open]").count(), 0, "the initial list starts compact");
+  assert.equal(await page.locator(".submission .values").first().isVisible(), false, "submission data is collapsed by default");
+  const summaries=page.locator(".submission-summary");
+  await summaries.first().press("Enter");
+  await page.locator(".submission .values").first().waitFor();
+  await summaries.nth(1).click();
+  assert.equal(await page.locator(".submission-disclosure[open]").count(),1,"only one result is open");
+  assert.equal(await page.locator(".submission .values").first().isVisible(),false);
+
   assert.equal(await page.getByRole("button", { name: "Előző oldal" }).isDisabled(), true);
   assert.equal(await page.getByRole("button", { name: "További beküldések" }).isDisabled(), false);
   const firstPageIds = await page.locator(".submission").evaluateAll(nodes => nodes.map(node => node.dataset.submissionId));
@@ -235,15 +250,20 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await page.getByRole("button", { name: "További beküldések" }).click();
   await page.getByText("2 beküldés betöltve.").waitFor();
   const statusFilter = page.locator("#statusFilter");
-  await statusFilter.selectOption("archived");
+  const quickArchive=page.getByRole("group",{name:"Gyors állapotszűrők"}).getByRole("button",{name:"Archivált",exact:true});
+  await quickArchive.click();
   await page.getByText("1 beküldés betöltve.").waitFor();
   const archivedRequest = calls.filter(call => call.method === "GET" && call.status === "archived").at(-1);
+  assert.equal(await quickArchive.getAttribute("aria-pressed"),"true");
+  assert.equal(await statusFilter.inputValue(),"archived");
   assert.equal(archivedRequest?.before, null, "changing status resets a cursor from the previous page");
   assert.equal(await page.locator("#pageStatus").textContent(), "1. oldal · időrendben, legújabb elöl");
   assert.equal(await page.locator(".submission").count(), 1);
   assert.equal(await page.locator(".submission .meta span:last-child").textContent(), "Állapot: Archivált");
-  await statusFilter.selectOption("");
+  await page.getByRole("button",{name:"Szűrők törlése",exact:true}).click();
   await page.getByText("50 beküldés betöltve.").waitFor();
+  assert.equal(await statusFilter.inputValue(),"");
+  assert.equal(await quickArchive.getAttribute("aria-pressed"),"false");
 
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("needle");
   await page.getByText("1 beküldés betöltve.").waitFor();
@@ -290,11 +310,15 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("needle");
   await page.getByText("1 beküldés betöltve.").waitFor();
 
+  await page.locator(".submission-summary").click();
   const statusSelect = page.locator(".submission").getByRole("combobox", { name: /Beküldés állapota/ });
   await statusSelect.selectOption("reviewed");
   await page.getByText("A beküldés állapota frissült.").waitFor();
   await page.waitForFunction(() => document.querySelector("#newSubmissionNotice")?.textContent === "2 új beküldés vár átnézésre.");
   assert.equal(await statusSelect.inputValue(), "reviewed");
+  assert.equal(await page.locator(".submission-summary-state").textContent(),"Átnézve");
+  assert.equal(await page.locator(".submission-summary").evaluate(e=>e===document.activeElement),true);
+
   assert.equal(await page.getByText("Állapot: Átnézve").count(), 1);
   await page.locator(".review-meta").waitFor();
   assert.match(await page.locator(".review-meta").textContent(), /Felülvizsgálva/);

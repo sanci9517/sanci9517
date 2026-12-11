@@ -24,23 +24,70 @@
 .form-view-actions .field{flex:1 1 11rem;min-width:0;margin:0}
 .form-view-actions .button{min-height:44px;max-width:100%;white-space:normal}
 .form-saved-views>p{margin:6px 0 11px;color:var(--muted);font-size:.875rem}
+
+.inbox-hero{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);align-items:end;gap:14px;margin:0 0 16px}
+.inbox-hero h1{margin:.25rem 0 .45rem}
+.inbox-hero p,.inbox-workspace-head p{margin:0;color:var(--admin-muted,var(--muted));max-width:62ch}
+.inbox-queue{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--admin-border,var(--line));border-inline-start:4px solid var(--admin-accent,var(--accent));border-radius:11px;background:var(--admin-surface,var(--surface))}
+.inbox-queue small{color:var(--admin-muted,var(--muted));font-size:.77rem}
+.inbox-queue .notice{min-height:0;display:block;padding:0;border:0;border-radius:0;background:transparent;color:var(--admin-text,var(--text));font-weight:770}
+.inbox-workspace-head{margin-bottom:13px}
+.inbox-workspace-head h2{margin:0 0 3px;font-size:1.16rem}
+.inbox-workspace-head p{font-size:.88rem}
+.inbox-quick-filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.inbox-quick-filters .button{min-height:44px;padding:6px 11px;font-size:.86rem}
+.inbox-quick-filters .button[aria-pressed=true]{border-color:var(--admin-accent,var(--accent));background:var(--admin-accent-soft,var(--surface-raised));color:var(--admin-text,var(--text))}
+.inbox-quick-filters #inboxReset{margin-inline-start:auto}
+body main .inbox-workspace .list{gap:7px}
+body main .inbox-workspace .submission{padding:0;border-radius:11px;border:1px solid var(--admin-border,var(--line));background:var(--admin-surface,var(--surface));box-shadow:none}
+.submission-disclosure{min-width:0}
+.submission-summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:52px;padding:8px 12px;list-style:none;cursor:pointer;font-size:.86rem}
+.submission-summary::-webkit-details-marker{display:none}
+.submission-summary::after{content:"＋";font-weight:750;color:var(--admin-muted,var(--muted))}
+.submission-disclosure[open]>.submission-summary::after{content:"−"}
+.submission-disclosure[open]>.submission-summary{border-bottom:1px solid var(--admin-border,var(--line));background:var(--admin-surface-soft,var(--surface-raised))}
+.submission-summary-title{display:grid;min-width:0;font-weight:720;overflow-wrap:anywhere}
+.submission-summary-title small{color:var(--admin-muted,var(--muted));font-weight:500}
+.submission-summary-state{border:1px solid var(--admin-border,var(--line));border-radius:999px;padding:3px 7px;font-size:.74rem;white-space:nowrap;color:var(--admin-muted,var(--muted))}
+.submission-summary-state[data-state=new]{border-color:var(--admin-accent,var(--accent));background:var(--admin-accent-soft,var(--surface-raised));color:var(--admin-text,var(--text));font-weight:760}
+.submission-body{padding:12px 13px 15px}
+.submission-body .submission-head{justify-content:space-between}
+@media(min-width:901px) and (max-width:1260px){body.admin-shell-ready .inbox-workspace .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.inbox-hero{grid-template-columns:minmax(0,1fr);gap:10px}.inbox-quick-filters #inboxReset{margin-inline-start:0}}
 </style>
 <link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v10"></head>
 <body>
   <header class="top"><div class="wrap top-inner"><a class="brand" href="/admin">SANCI9517 / ADMIN</a><nav class="topnav" aria-label="Admin navigáció"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><a href="/admin/media">Médiatár</a></nav></div></header>
   <main class="wrap">
-    <span class="eyebrow">ŰRLAPOK / BEÉRKEZŐ ÜZENETEK</span>
-    <h1>Űrlapbeküldések</h1>
-    <p class="intro">A kiválasztott webhely beérkezett üzeneteit itt keresheted és kezelheted. Az „Új” darabszám az aktuális űrlap át nem nézett és még érvényes beküldéseit mutatja; ez belső jelzés, nem e-mail értesítés. Az űrlap vagy az oldal piszkozatának mentése nem publikál; a publikálás továbbra is külön művelet az Editorban.</p>
-    <section class="panel" aria-labelledby="inboxTitle" aria-busy="true" id="inbox">
-      <h2 id="inboxTitle">Beérkező üzenetek</h2>
-      <p class="notice" id="newSubmissionNotice" role="status" aria-live="polite" aria-atomic="true">Új beküldések állapotának betöltése…</p>
+    <header class="inbox-hero" aria-labelledby="inboxPageTitle">
+      <div>
+        <span class="eyebrow">ÜGYINTÉZÉS · ŰRLAPOK</span>
+        <h1 id="inboxPageTitle">Űrlapbeküldések</h1>
+        <p>Olvasd át a webhelyed üzeneteit. A lista csak az időpontot és az állapotot mutatja; a beküldött adatokat a sor megnyitásával látod.</p>
+      </div>
+      <aside class="inbox-queue" aria-label="Új beküldések a kiválasztott űrlapon">
+        <small>FIGYELMET IGÉNYEL</small>
+        <p class="notice" id="newSubmissionNotice" role="status" aria-live="polite" aria-atomic="true">Új beküldések állapotának betöltése…</p>
+        <small>Csak a kiválasztott űrlap · nem e-mail értesítés</small>
+      </aside>
+    </header>
+    <section class="panel inbox-workspace" aria-labelledby="inboxTitle" aria-busy="true" id="inbox">
+      <div class="inbox-workspace-head">
+        <div><h2 id="inboxTitle">Beérkező üzenetek</h2><p>A szűrők a listát és a CSV-exportot is meghatározzák.</p></div>
+      </div>
       <div class="toolbar">
         <label class="field" for="formSelect">Űrlap<select id="formSelect" disabled><option value="">Űrlapok betöltése…</option></select></label>
         <label class="field" for="statusFilter">Beküldés állapota<select id="statusFilter" disabled><option value="">Minden állapot</option><option value="new">Új</option><option value="reviewed">Átnézve</option><option value="archived">Archivált</option></select></label>
         <label class="field" for="searchInput">Keresés a beküldött adatokban<input id="searchInput" type="search" maxlength="100" autocomplete="off" placeholder="Név, e-mail vagy üzenetrészlet" disabled></label>
         <button class="button" type="button" id="exportButton" disabled>CSV export (Admin)</button>
         <button class="button" type="button" id="refreshButton" disabled>Frissítés</button>
+      </div>
+      <div class="inbox-quick-filters" role="group" aria-label="Gyors állapotszűrők">
+        <button type="button" class="button" data-inbox-status="" aria-pressed="true" disabled>Összes</button>
+        <button type="button" class="button" data-inbox-status="new" aria-pressed="false" disabled>Újak</button>
+        <button type="button" class="button" data-inbox-status="reviewed" aria-pressed="false" disabled>Átnézve</button>
+        <button type="button" class="button" data-inbox-status="archived" aria-pressed="false" disabled>Archivált</button>
+        <button type="button" class="button" id="inboxReset" disabled>Szűrők törlése</button>
       </div>
       <details class="form-saved-views" id="formSavedViews" hidden>
         <summary>Saját mentett nézetek</summary>
@@ -55,11 +102,11 @@
         </form>
         <p role="status" aria-live="polite">A nézetek ellenőrzése…</p>
       </details>
-      <p class="status" id="status" role="status" aria-live="polite">Űrlapok betöltése…</p>
+      <p class="status" id="status" tabindex="-1" role="status" aria-live="polite">Űrlapok betöltése…</p>
       <div class="list" id="submissions" aria-live="polite" aria-busy="true"></div>
       <div class="pager"><button class="button" type="button" id="previousPage" disabled>Előző oldal</button><p id="pageStatus" role="status" aria-live="polite"></p><button class="button" type="button" id="nextPage" disabled>További beküldések</button></div>
     </section>
   </main>
-  <script type="module" src="/assets/admin-forms.js?v=20261211-forms-saved-views-v1"></script>
+  <script type="module" src="/assets/admin-forms.js?v=20261211-forms-inbox-list-v2"></script>
 <script src="/admin-shell.js?v=20261211-admin-shell-v10" defer></script></body>
 </html>
