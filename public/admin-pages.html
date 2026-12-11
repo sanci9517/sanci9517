@@ -3,8 +3,8 @@
 <title>Oldalak · Creator Platform</title>
 <link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v13">
 <link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1">
-<link rel="stylesheet" href="/assets/admin-v3-catalogs.css?v=2">
-<script defer src="/admin-shell.js?v=20261211-admin-shell-v12"></script><script defer src="/admin-pages-catalog.js?v=2"></script></head>
+<link rel="stylesheet" href="/assets/admin-v3-catalogs.css?v=3">
+<script defer src="/admin-shell.js?v=20261211-admin-shell-v12"></script><script defer src="/admin-pages-catalog.js?v=3"></script></head>
 <body data-v3-workspace="pages"><header><a href="/admin">Főoldal</a></header><main id="main">
 <section class="intro v3-workspace-head" aria-labelledby="pages-title">
 <div><p class="eyebrow">WEBOLDAL · TARTALOM</p><h1 id="pages-title">Oldalak</h1><p class="v3-workspace-help">A mentett piszkozatok és az éles oldalak áttekintése.</p></div>
@@ -14,6 +14,19 @@
 <div class="v3-catalog-top"><div><h2 id="page-list-title">Oldallista</h2></div><button id="pages-refresh" type="button">Frissítés</button></div>
 <div class="v3-catalog-filters"><label for="pages-query"><span class="v3-filter-label">Keresés cím vagy útvonal szerint</span><input id="pages-query" type="search" autocomplete="off" maxlength="160" placeholder="Keresés a listában…"></label>
 <label for="pages-filter"><span class="v3-filter-label">Állapot</span><select id="pages-filter"><option value="all">Minden aktív oldal</option><option value="published">Éles</option><option value="changed">Nem publikált változások</option><option value="draft">Piszkozat</option><option value="archive">Archivált oldalak</option></select></label></div>
-<table class="v3-catalog-table" aria-label="Oldalak"><thead><tr><th scope="col">Oldal címe</th><th scope="col">Útvonal</th><th scope="col">Állapot</th><th scope="col">Módosítva</th><th scope="col">Megtekintés</th></tr></thead><tbody id="pages-rows"></tbody></table>
+<details class="v3-page-views" id="page-views"><summary>Oszlopok és mentett nézetek</summary>
+ <div class="v3-page-view-grid">
+  <fieldset><legend>Jelenlegi lista</legend><label><input id="page-view-path" type="checkbox" checked> Útvonal oszlop</label><label><input id="page-view-updated" type="checkbox" checked> Módosítás dátuma</label>
+   <label for="page-view-sort">Sorrend <select id="page-view-sort"><option value="default">Alapértelmezett</option><option value="title">Cím szerint</option><option value="updated">Legfrissebb elöl</option></select></label>
+  </fieldset>
+  <fieldset><legend>Saját mentett nézetek</legend>
+   <label for="page-view-select">Mentett nézet <select id="page-view-select" disabled><option value="">Válassz nézetet</option></select></label>
+   <div class="v3-page-view-actions"><button id="page-view-apply" type="button" disabled>Alkalmazás</button><button id="page-view-delete" type="button" disabled>Törlés</button></div>
+   <form id="page-view-form"><label for="page-view-name">Nézet neve <input id="page-view-name" maxlength="36" autocomplete="off" required></label><button id="page-view-save" type="submit" disabled>Nézet mentése</button></form>
+  </fieldset>
+ </div>
+ <p id="page-view-status" role="status" aria-live="polite">A nézet csak szűrőt és oszlopbeállítást ment, oldalakat nem módosít.</p>
+</details>
+<table class="v3-catalog-table" aria-label="Oldalak"><thead><tr><th scope="col">Oldal címe</th><th scope="col" data-page-column="path">Útvonal</th><th scope="col">Állapot</th><th scope="col" data-page-column="updated">Módosítva</th><th scope="col">Megtekintés</th></tr></thead><tbody id="pages-rows"></tbody></table>
 <p id="pages-status" role="status" aria-live="polite">Oldalak betöltése…</p>
 </section></main></body></html>

@@ -14,7 +14,8 @@ async function setup(t,key,{query=""}={}) {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1366,height:900}});
- const requests=[],errors=[];
+ const requests=[],errors=[],writes=[];
+ let viewState={ownerUserId:"local",theme:"light",experience:"advanced",focusModules:["website"],recentRoutes:[],revision:1,pageViews:[]};
  let deny=false;
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async r=>{
@@ -22,7 +23,10 @@ async function setup(t,key,{query=""}={}) {
   if(u.origin!==origin)return r.abort();
   const ok=data=>r.fulfill({status:200,json:{ok:true,data}});
   if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:'local',role:'editor'}});
-  if(u.pathname==='/api/admin/ui-preferences')return ok({ownerUserId:'local',theme:'light',experience:'advanced',focusModules:['website'],recentRoutes:[],revision:1});
+  if(u.pathname==='/api/admin/ui-preferences'){
+   if(request.method()==='PUT'){const body=request.postDataJSON();writes.push(body);viewState={...viewState,revision:viewState.revision+1,pageViews:body.pageViews};}
+   return ok(viewState);
+  }
   if(u.pathname.startsWith('/api/')){
    requests.push([request.method(),u.pathname,u.search]);
    if(u.pathname==='/api/admin/pages'){
@@ -44,7 +48,7 @@ async function setup(t,key,{query=""}={}) {
  });
  await page.goto(origin+'/admin/'+key+query);
  await page.locator('body.admin-shell-ready').waitFor();
- return {page,requests,errors,deny(){deny=true}};
+ return {page,requests,errors,writes,deny(){deny=true}};
 }
 async function fit(page,label){
  for(const width of [320,390,850,1366]){
@@ -94,5 +98,29 @@ test('Integrációk shows real stored states and jumps to an existing provider p
  assert.equal(await page.locator('#youtube-panel').evaluate(e=>e===document.activeElement),true);
  assert.equal(await page.locator('#twitch-panel').isVisible(),false);
  assert.deepEqual(requests,[['GET','/api/integrations','']]);
+ assert.deepEqual(errors,[]);
+});
+
+test('Oldalak saves personal list settings, reapplies them after reload and does not change content',async t=>{
+ const {page,requests,writes,errors}=await setup(t,'pages');
+ await page.getByText('Adásrend',{exact:true}).last().waitFor();
+ await page.locator('#page-views summary').click();
+ await fit(page,'oldalak-mentett-nezetek');
+ await page.locator('#pages-query').fill('adasrend');
+ await page.locator('#pages-filter').selectOption('changed');
+ await page.locator('#page-view-sort').selectOption('title');
+ await page.locator('#page-view-updated').uncheck();
+ await page.locator('#page-view-name').fill('Saját adásrend');
+ await page.locator('#page-view-save').click();
+ await page.getByText('Saját nézet mentve.').waitFor();
+ assert.deepEqual(writes,[{ownerUserId:'local',baseRevision:1,pageViews:[{name:'Saját adásrend',query:'adasrend',state:'changed',sort:'title',showPath:true,showUpdated:false}]}]);
+ await page.reload();await page.getByText('Adásrend',{exact:true}).last().waitFor();
+ await page.locator('#page-views summary').click();
+ await page.locator('#page-view-select').selectOption({label:'Saját adásrend'});
+ await page.locator('#page-view-apply').click();
+ assert.equal(await page.locator('#pages-rows tr').count(),1);
+ assert.ok(await page.locator('#pages-rows [data-page-column=updated]').isHidden());
+ assert.equal(await page.locator('#pages-filter').inputValue(),'changed');
+ assert.equal(requests.filter(([method])=>method!=='GET').length,0);
  assert.deepEqual(errors,[]);
 });

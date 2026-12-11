@@ -74,6 +74,27 @@ export function validateAdminFormViews(value: unknown): AdminFormView[] | null {
   return result;
 }
 
+const ADMIN_PAGE_VIEW_STATES = ["all", "published", "changed", "draft", "archive"] as const;
+const ADMIN_PAGE_VIEW_SORTS = ["default", "title", "updated"] as const;
+export type AdminPageView = {name:string;query:string;state:typeof ADMIN_PAGE_VIEW_STATES[number];sort:typeof ADMIN_PAGE_VIEW_SORTS[number];showPath:boolean;showUpdated:boolean};
+
+export function validateAdminPageViews(value:unknown):AdminPageView[]|null {
+  if(!Array.isArray(value)||value.length>5)return null;
+  const names=new Set<string>(),result:AdminPageView[]=[];
+  for(const item of value){
+    if(!item||typeof item!=="object"||Array.isArray(item))return null;
+    const {name,query,state,sort,showPath,showUpdated}=item as AdminPageView;
+    if(Object.keys(item).length!==6||typeof name!=="string"||!name.trim()||name.trim().length>36||
+      typeof query!=="string"||query.trim().length>80||/[\u0000-\u001f\u007f]/u.test(name+query)||
+      !ADMIN_PAGE_VIEW_STATES.includes(state)||!ADMIN_PAGE_VIEW_SORTS.includes(sort)||
+      typeof showPath!=="boolean"||typeof showUpdated!=="boolean")return null;
+    const key=name.trim().normalize("NFC").toLocaleLowerCase("hu-HU");
+    if(names.has(key))return null;
+    names.add(key);result.push({name:name.trim(),query:query.trim(),state,sort,showPath,showUpdated});
+  }
+  return result;
+}
+
 export type AdminUiPreferences = {
   version: 1;
   theme: AdminTheme;
@@ -82,6 +103,7 @@ export type AdminUiPreferences = {
   recentRoutes: AdminRecentRoutePath[];
   mediaViews?: AdminMediaView[];
   formViews?: AdminFormView[];
+  pageViews?: AdminPageView[];
   revision: number;
 };
 
@@ -123,6 +145,7 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
   }
   const mediaViews = validateAdminMediaViews(record.mediaViews);
   const formViews = validateAdminFormViews(record.formViews);
+  const pageViews = validateAdminPageViews(record.pageViews);
   return {
     version: 1,
     theme,
@@ -131,6 +154,7 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
     recentRoutes,
     ...(mediaViews?.length ? { mediaViews } : {}),
     ...(formViews?.length ? { formViews } : {}),
+    ...(pageViews?.length ? { pageViews } : {}),
     revision
   };
 }

@@ -69,3 +69,13 @@
  [data-v3-workspace="pages"] .v3-catalog-table tbody td:nth-child(2) {grid-column:1/-1}
 }
 @media(max-width:420px) {[data-v3-workspace="pages"] .v3-catalog-filters {grid-template-columns:minmax(0,1fr)}}
+[data-v3-workspace="pages"] .v3-page-views {border-bottom:1px solid var(--admin-border);background:var(--admin-surface-soft)}
+[data-v3-workspace="pages"] .v3-page-views summary {padding:10px 15px;cursor:pointer;font-weight:650;min-height:44px}
+[data-v3-workspace="pages"] .v3-page-view-grid {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 15px;padding:0 15px;
+}
+[data-v3-workspace="pages"] .v3-page-view-grid fieldset {min-width:0;padding:10px;border:1px solid var(--admin-border);border-radius:8px}
+[data-v3-workspace="pages"] .v3-page-view-grid label {display:block;margin:4px 0}
+[data-v3-workspace="pages"] .v3-page-view-grid :is(input:not([type=checkbox]),select) {width:100%;padding:7px 8px}
+[data-v3-workspace="pages"] .v3-page-view-actions {display:flex;gap:8px;margin:6px 0 8px;flex-wrap:wrap}
+[data-v3-workspace="pages"] #page-view-status {padding:0 15px;color:var(--admin-muted);font-size:.85rem}

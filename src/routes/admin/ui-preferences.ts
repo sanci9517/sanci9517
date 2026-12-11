@@ -4,7 +4,7 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import { getSessionToken } from "../../core/auth/session";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { requestHostSiteBinding, resolveRequestSite } from "../../core/site-domain";
-import { ADMIN_RECENT_ROUTE_LIMIT, ADMIN_RECENT_ROUTE_PATHS, normalizeAdminUiPreferences, validateAdminUiPreferencePatch, validateAdminMediaViews, validateAdminFormViews } from "../../core/admin-ui-preferences";
+import { ADMIN_RECENT_ROUTE_LIMIT, ADMIN_RECENT_ROUTE_PATHS, normalizeAdminUiPreferences, validateAdminUiPreferencePatch, validateAdminMediaViews, validateAdminFormViews, validateAdminPageViews } from "../../core/admin-ui-preferences";
 import type { Env } from "../../types/env";
 
 const MAX_BODY_BYTES = 4096;
@@ -21,14 +21,15 @@ async function resolveUser(request: Request, env: Env, siteId: string): Promise<
   return user || error("UNAUTHORIZED", 401, "Authentication required");
 }
 
-function actorPredicate(membershipEnforced: boolean): string {
+function actorPredicate(membershipEnforced: boolean, editorsOnly = false): string {
+  const roles = editorsOnly ? "('editor','admin')" : "('viewer','editor','admin')";
   return membershipEnforced
     ? `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
       JOIN site_memberships m ON m.user_id=u.id JOIN sites s ON s.id=m.site_id
       WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1
-      AND s.id=? AND s.status='active' AND m.status='active' AND m.role IN ('viewer','editor','admin'))`
+      AND s.id=? AND s.status='active' AND m.status='active' AND m.role IN ${roles})`
     : `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
-      WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1 AND u.role IN ('viewer','editor','admin'))`;
+      WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1 AND u.role IN ${roles})`;
 }
 
 export async function adminUiPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID): Promise<Response> {
@@ -45,7 +46,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   const siteFence = host?.requiresVerifiedDomain
     ? " AND EXISTS (SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL)"
     : "";
-  const actor = actorPredicate(membershipEnforced) + siteFence;
+  let actor = actorPredicate(membershipEnforced) + siteFence;
   const actorArgs = () => [tokenHash, new Date().toISOString(), user.id, ...(membershipEnforced ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
   const verifyCurrentUser = async (): Promise<Response | null> => {
     if (strictHost && (await resolveRequestSite(request, env))?.siteId !== siteId) return error("SITE_ACCESS_DENIED", 403);
@@ -139,8 +140,15 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   if (isFormPatch && (!formViews || Object.keys(record).some(key => !["ownerUserId", "baseRevision", "formViews"].includes(key)))) {
     return error("INVALID_FORM_VIEWS", 400, "A mentett űrlapnézet nem érvényes.");
   }
-  const patch = isMediaPatch || isFormPatch ? null : validateAdminUiPreferencePatch(record);
-  if (!isMediaPatch && !isFormPatch && !patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
+  const isPagePatch = Object.hasOwn(record, "pageViews");
+  const pageViews = isPagePatch ? validateAdminPageViews(record.pageViews) : null;
+  if (isPagePatch && user.role === "viewer") return error("SITE_ACCESS_DENIED",403);
+  if (isPagePatch && (!pageViews || Object.keys(record).some(key=>!["ownerUserId","baseRevision","pageViews"].includes(key)))) {
+    return error("INVALID_PAGE_VIEWS",400,"A mentett oldalnézet nem érvényes.");
+  }
+  if(isPagePatch) actor = actorPredicate(membershipEnforced,true) + siteFence;
+  const patch = isMediaPatch || isFormPatch || isPagePatch ? null : validateAdminUiPreferencePatch(record);
+  if (!isMediaPatch && !isFormPatch && !isPagePatch && !patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
   if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
   if (!Number.isSafeInteger(record.baseRevision) || Number(record.baseRevision) < 0 || Number(record.baseRevision) >= Number.MAX_SAFE_INTEGER) {
     return error("PREFERENCES_REVISION_REQUIRED", 428);
@@ -161,7 +169,8 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
       focusModules: patch?.focusModules ?? existing.focusModules,
       recentRoutes: existing.recentRoutes,
       mediaViews: mediaViews ?? existing.mediaViews ?? [],
-      formViews: formViews ?? existing.formViews ?? []
+      formViews: formViews ?? existing.formViews ?? [],
+      pageViews: pageViews ?? existing.pageViews ?? []
     });
     const result = baseRevision === 0
       ? await env.DB.prepare(`
