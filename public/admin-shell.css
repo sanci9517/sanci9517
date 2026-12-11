@@ -90,6 +90,13 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-sidebar nav { width: auto; max-width: none; margin: 0; }
 .admin-nav-group { display: grid; gap: 4px; }
 .admin-nav-group h2 { margin: 0 8px 4px; color: var(--admin-subtle); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.admin-nav-disclosure { display: grid; gap: 4px; }
+.admin-nav-disclosure > summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 9px; border: 1px solid transparent; border-radius: 10px; color: var(--admin-subtle); cursor: pointer; font-size: 10px; font-weight: 800; letter-spacing: .12em; list-style: none; text-transform: uppercase; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+.admin-nav-disclosure > summary::-webkit-details-marker { display: none; }
+.admin-nav-disclosure > summary::after { content: "⌄"; color: var(--admin-muted); font-size: 15px; letter-spacing: 0; transform: rotate(-90deg); transition: transform .15s ease; }
+.admin-nav-disclosure[open] > summary::after { transform: rotate(0); }
+.admin-nav-disclosure > summary:hover { border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text); }
+.admin-nav-links { display: grid; gap: 4px; padding-left: 4px; }
 .admin-nav-group a { display: flex; min-height: 42px; align-items: center; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--admin-muted) !important; font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 .admin-nav-group a:hover { border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text) !important; }
 .admin-nav-group a[aria-current="page"] { border-color: color-mix(in srgb, var(--admin-accent) 42%, var(--admin-border)); background: var(--admin-accent-soft); color: var(--admin-text) !important; font-weight: 750; }
@@ -173,5 +180,5 @@ body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 160
   .admin-experience-control select { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .admin-sidebar, .admin-nav-group a, .admin-skip-link, .admin-experience-control select { transition: none !important; }
+  .admin-sidebar, .admin-nav-group a, .admin-nav-disclosure > summary, .admin-nav-disclosure > summary::after, .admin-skip-link, .admin-experience-control select { transition: none !important; }
 }

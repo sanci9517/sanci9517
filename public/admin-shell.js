@@ -85,22 +85,37 @@
   nav.className = "admin-nav";
   nav.setAttribute("aria-label", "Admin főmenü");
   for (const group of groups) {
+    const visibleLinks = group.links.filter(([, href]) => !items || items.has(href));
+    if (!visibleLinks.length) continue;
     const section = document.createElement("section");
     section.className = "admin-nav-group";
-    const heading = document.createElement("h2");
-    heading.textContent = group.title;
-    section.append(heading);
-    for (const [title, href] of group.links) {
-      if (items && !items.has(href)) continue;
+    const addLink = (container, [title, href]) => {
       const link = document.createElement("a");
       link.href = href;
       link.textContent = title;
       if (href === activePath) {
         link.setAttribute("aria-current", "page");
       }
-      section.append(link);
+      container.append(link);
+    };
+    if (visibleLinks.length > 1) {
+      const disclosure = document.createElement("details");
+      disclosure.className = "admin-nav-disclosure";
+      disclosure.open = visibleLinks.some(([, href]) => href === activePath);
+      const heading = document.createElement("summary");
+      heading.textContent = group.title;
+      const links = document.createElement("div");
+      links.className = "admin-nav-links";
+      for (const item of visibleLinks) addLink(links, item);
+      disclosure.append(heading, links);
+      section.append(disclosure);
+    } else {
+      const heading = document.createElement("h2");
+      heading.textContent = group.title;
+      section.append(heading);
+      addLink(section, visibleLinks[0]);
     }
-    if (section.querySelector("a")) nav.append(section);
+    nav.append(section);
   }
   aside.append(nav);
   const publicLink = document.createElement("a");
@@ -407,7 +422,7 @@
       setOpen(false);
       menuButton.focus();
     } else if (event.key === "Tab" && open && mobile) {
-      const focusable = [...aside.querySelectorAll("a[href], button:not(:disabled)")].filter((node) => !node.hidden);
+      const focusable = [...aside.querySelectorAll("a[href], button:not(:disabled), summary")].filter((node) => !node.hidden);
       const first = focusable[0];
       const last = focusable.at(-1);
       if (event.shiftKey && (document.activeElement === first || !aside.contains(document.activeElement))) {

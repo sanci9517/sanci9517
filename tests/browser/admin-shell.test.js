@@ -135,6 +135,26 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.deepEqual(editor.errors,[]);
 });
 
+test('multi-link Admin groups are collapsible, the current route stays visible, and the navigation keeps the same role-filtered targets', async t => {
+  const {page,errors}=await openShell(t,{width:1280,role:'admin',url:'/admin/forms'});
+  const group=page.locator('.admin-nav-disclosure').filter({has:page.locator('a[aria-current="page"]')});
+  assert.equal(await group.count(),1);
+  assert.equal(await group.locator('summary').textContent(),'Weboldal');
+  assert.equal(await group.evaluate(node=>node.open),true,'the current workspace group is expanded on entry');
+  assert.equal(await page.locator('.admin-nav-disclosure').count(),2,'only groups with multiple authorized routes become disclosures');
+
+  const summary=group.locator('summary');
+  await summary.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await group.evaluate(node=>node.open),false,'keyboard activation collapses the active group');
+  assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').isVisible(),false,'the current link is not exposed while its user-collapsed group is closed');
+  await page.keyboard.press('Space');
+  assert.equal(await group.evaluate(node=>node.open),true,'keyboard activation reopens the group');
+  assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').isVisible(),true);
+  assert.deepEqual(await group.locator('a').allTextContents(),['Visual Editor','Brand Kit','Médiatár','Űrlapok']);
+  assert.deepEqual(errors,[]);
+});
+
 test('global workspace search opens with Ctrl+K, ignores Hungarian accents, and only returns visible navigation links', async t => {
   const admin=await openShell(t,{width:390,role:'admin'});
   const {page}=admin;
