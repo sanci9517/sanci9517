@@ -6364,3 +6364,12 @@ A hosted exact-SHA run for the preceding Parancsok workspace commit exposed stal
 **Állapot:** ez a Parancsok-szelet navigációs hibajavítása. A teljes videó, az Időzítők nézet, a fennmaradó Chatbot/Admin képernyők, a mobil/light-dark kézi elfogadás és két-tenant tesztek továbbra OPEN / NOT CERTIFIED. A Visual Editor és a publikus webhely változatlan.
 
 Részletes bizonyíték: [Admin v3 chatbot navigációs utánkövetés — 2026-12-11](evidence/admin-v3-chatbot-navigation-followup-2026-12-11.md).
+
+
+### 2026-12-11 — 49.UX.5 tenant Chatbot same-page link regression fix (IMPLEMENTED SLICE / OPEN)
+
+A `0e40c8561f9b3ba711f01654c45436b29a202f7a` runtime kiadásnál az exact-SHA Editor Core és Twitch Integration teszt a tenant Chatbot közös regisztrációs felületének szerződésén bukott: a tenant változat két `#tenant-channel` oldalon belüli beállítási hivatkozását a cross-module navigáció eltávolításakor egyszerű magyarázó szöveggé alakítottuk. A javítás ezt a két helyi horgonyt kizárólag `data-tenant-managed-chatbot="true"` esetén adja vissza; a platform Chatbot oldalon továbbra sincs külön Integrációk route-link, ott a közös Admin menü marad az útvonalváltó. A cache-verzió `v19`.
+
+**Ellenőrzés:** a célzott regisztrációs/tenant Node teszt 1/1; a fő Chatbot regressziós Chromium-csomag 17/17; a tenant-munkaterület böngészőteszt 2/2; typecheck; canonical-plan/aktív kurzor; feature-traceability 396/396; plan-contract 17/17; `git diff --check`; Wrangler 4.130.0 dry-run 544 asset / 3116.13 KiB / gzip 666.35 KiB — PASS. A friss production D1 előellenőrzés csak SELECT-eket futtatott (séma: 969 sor, migration ledger: 77 sor); nincs DDL, migráció vagy adatírás.
+
+A helyreállítási kód még kiadás előtt áll; új exact-SHA CI és Worker-ellenőrzés szükséges. A 49.UX.5 és teljes 49.UX videóparitás OPEN / PARTIAL / NOT CERTIFIED. A timer munkanézet, a fennmaradó Admin-modulok, route- és tenant-mátrix, teljes mobil/billentyűzet/light-dark elfogadás továbbra is hiányzik; a következő kódszelet a videóhoz mért timer lista/állapotnézet. A Visual Editor és publikus webhely változatlan. Részletek: [chatbot navigációs evidence](evidence/admin-v3-chatbot-navigation-followup-2026-12-11.md).

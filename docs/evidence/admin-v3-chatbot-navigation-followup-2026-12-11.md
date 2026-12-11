@@ -36,3 +36,20 @@ That commit's other CI runs exposed tests that still treated all chatbot panels 
 ## Remaining work
 
 49.UX remains **OPEN / PARTIAL / NOT CERTIFIED**. This patch does not implement the timer screen shown in the video, the rest of the chatbot workspaces, other Admin modules, full light/dark and 320/390 px visual acceptance, or the two-tenant acceptance matrix. Next visual implementation should compare the timer workspace against the video and continue one bounded module slice at a time. No claim of whole-admin or full-video parity is made.
+
+## 2026-12-11 — tenant-local Twitch shortcut CI follow-up (49.UX.5, PARTIAL)
+
+The runtime commit `0e40c8561f9b3ba711f01654c45436b29a202f7a` was pushed to `v2/foundation` and deployed as Worker version `6ebf7b10-3864-4ca4-a9a7-df52f190b1a5` at 100% traffic. Its exact-SHA production source smoke run `48883765343` passed. The same-SHA Editor Core and Twitch Integration workflows failed at the tenant-workspace contract: the tenant-managed chatbot intentionally reuses the shared registration UI, and its local `#tenant-channel` shortcut had been changed into plain guidance while removing cross-page Admin navigation.
+
+The follow-up restores the two `#tenant-channel` anchors only when `body.dataset.tenantManagedChatbot === "true"`. On the regular Chatbot route those controls remain plain guidance; there is still no direct cross-page Admin CTA, and the shared Admin menu remains the route switcher. `admin-chatbot.html` advances the registration script cache key to `v19`. This is a narrow tenant-shell regression fix; it does not bring the rest of the Admin into visual parity with the v3 video.
+
+### Checks on this follow-up source
+
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-managed-bot-tenant-workspace.test.mjs` — PASS (1/1 file).
+- Focused Chromium suite for operator, registration, command runtime, onboarding and command library — PASS (17/17).
+- `tests/browser/chatbot-managed-tenant-workspace.test.mjs` — PASS (2/2), including tenant-specific browser flow.
+- `npm run typecheck`, `python3 scripts/check-canonical-plan.py`, `python3 scripts/audit-active-plan-point.py`, `python3 tests/plan-contract.test.py` (17/17), feature-traceability check and `git diff --check` — PASS; canonical acceptance remains NOT CERTIFIED.
+- Wrangler 4.130.0 `deploy --dry-run` — PASS, 544 assets, 3116.13 KiB / gzip 666.35 KiB.
+- Fresh read-only D1 Studio preflight ran only `SELECT` statements: 969 rows read from schema inventory and 77 migration-ledger rows; no D1 migration or data write was attempted.
+
+The repair is not yet committed or pushed at this evidence checkpoint; new exact-SHA CI, deployment, health and asset-hash verification remain pending. The previous `0e40c85` deployment remains live until a verified fix is released. The timer screen, all other Admin routes, complete video parity, full keyboard/mobile/light-dark acceptance and the multi-tenant acceptance matrix remain open. Visual Editor and public site remain untouched.
