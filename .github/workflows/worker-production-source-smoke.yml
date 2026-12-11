@@ -48,12 +48,12 @@ jobs:
           verify_public_shell=0
           # Always verify the staged tenant shells through their denied backing paths,
           # even on workflow-only fixes that do not redeploy the Worker.
-          guarded_admin_assets=("public/admin-youtube-studio.html" "public/admin-media.html" "public/admin-tenant-home.html" "public/admin-tenant-chatbot.html" "public/admin-tenant-twitch.html")
+          guarded_admin_assets=("public/admin-design.html" "public/admin-youtube-studio.html" "public/admin-media.html" "public/admin-tenant-home.html" "public/admin-tenant-chatbot.html" "public/admin-tenant-twitch.html")
           for file in "${changed_public_sources[@]}"; do
             # This template is personalized with site-owned data, so verify its exact release asset keys instead.
             if [[ "$file" == "public/visual-page.html" ]]; then
               verify_public_shell=1
-            elif [[ "$file" =~ ^public/admin-(forms|home|integrations|schedule|media|chatbot|community|tenant-home|tenant-chatbot|tenant-twitch|youtube-studio)\.html$ ]]; then
+            elif [[ "$file" =~ ^public/admin-(design|forms|home|integrations|schedule|media|chatbot|community|tenant-home|tenant-chatbot|tenant-twitch|youtube-studio)\.html$ ]]; then
               # These backing assets are intentionally denied at their public paths; verify their authenticated route behavior separately.
               guarded_admin_assets+=("$file")
               printf 'Verify 410 for auth-gated Admin HTML: %s\n' "$file"
@@ -90,7 +90,15 @@ jobs:
                   relative_path="${file#public/_sanci-v3-pages/}"
                   relative_path="${relative_path%.page}/"
                 fi
-                remote="$WORKER_ORIGIN/$relative_path?release=$GITHUB_SHA"
+                # The exact release query can already exist in a CDN cache with
+                # stale bytes. Preserve the asset's deployed cache key and add a
+                # unique verification nonce so this check reads the live version.
+                cache_ref="$(grep -RhoE "(src|href)=\"/$relative_path\?v=[^\"]+\"" public --include='*.html' 2>/dev/null | head -1 | sed -E 's/^(src|href)="\/[^?]+\?([^\"]+)"$/\2/' || true)"
+                if [[ -n "$cache_ref" ]]; then
+                  remote="$WORKER_ORIGIN/$relative_path?$cache_ref&source-smoke=$GITHUB_SHA"
+                else
+                  remote="$WORKER_ORIGIN/$relative_path?source-smoke=$GITHUB_SHA"
+                fi
                 output="$RUNNER_TEMP/$(basename "$file")"
                 if curl --connect-timeout 5 --max-time 10 -fsSL -H 'Cache-Control: no-cache' "$remote" -o "$output" 2>/dev/null; then
                   actual="$(sha256sum "$output" | awk '{print $1}')"

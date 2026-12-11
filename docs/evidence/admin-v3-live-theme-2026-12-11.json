@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "date": "2026-12-11",
+  "task": "49.UX.7 / 49.UX.8 admin redesign implementation evidence",
+  "status": "partial-open-not-certified",
+  "source_commit": "00a6a34c9882b3ad8fe6c6ad22c3a0f43fe459ed",
+  "branch": "v2/foundation",
+  "change": {
+    "summary": "The first production implementation slice adapts the Admin v3 light/dark design reference to the existing multi-tenant website. The shared Admin shell and dashboard now use a server-persisted per-user/per-site light or dark theme; a revision-guarded preference update bug was fixed. No mockup-only sample data was copied into the live app.",
+    "persistence": "Existing admin_ui_preferences storage and API; user_id + site_id scope; no migration or localStorage theme persistence.",
+    "visual_editor_changed": false,
+    "new_dependencies": false
+  },
+  "checks": {
+    "admin_home": "PASS: npm run test:admin-home; 21 contract/migration assertions and 2 route tests.",
+    "admin_access": "PASS: npm run test:admin-access; 3 tests.",
+    "admin_shell_contract": "PASS: npm run test:admin-shell; 4 contract tests.",
+    "admin_shell_chromium": "PASS: 5 tests including saved theme, tenant mismatch, stale revision, desktop and mobile.",
+    "admin_home_chromium": "PASS: 2 tests.",
+    "media_worker_storage_browser": "PASS: CHROMIUM_PATH=/usr/bin/chromium npm run test:media:storage; full isolated Worker + local D1/R2 + Media Library tab upload + Editor Save/reload/Publish lifecycle passed after correcting the tab sequence (1 test, 227 seconds).",
+    "smoke_workflow_contract_after_fix": "PASS: node --test tests/worker-production-source-smoke.test.mjs; protected admin-design backing route and commit-unique cache key behavior are asserted.",
+    "typecheck": "PASS: npm run typecheck.",
+    "traceability": "PASS: python3 scripts/build-feature-traceability.py --check.",
+    "plan_contract": "PASS: python3 scripts/plan_contract.py and python3 scripts/check-canonical-plan.py.",
+    "active_plan_point": "PASS: python3 scripts/audit-active-plan-point.py; cursor unchanged.",
+    "migration_gate": "PASS: npm run test:web013:migration-gate; no D1 migration is applied by deploy:safe.",
+    "diff_check": "PASS: git diff --check."
+  },
+  "production": {
+    "worker": "sanci9517-streamer-brand",
+    "host": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+    "deploy_command": "npm run deploy:safe",
+    "deployment_id": "aeddb5f3-d1e1-426a-9df6-41acbd99506b",
+    "worker_version_id": "8f3a13a7-62ae-4243-968b-bb4a9d48035b",
+    "worker_version_number": 4691,
+    "traffic_percent": 100,
+    "health": "HTTP 200 for /api/health?release=00a6a34c9882b3ad8fe6c6ad22c3a0f43fe459ed; response ok=true, service=sanci9517-streamer-brand, server=cloudflare-worker. The endpoint does not echo its source SHA; exact public source is independently established for the two changed shell assets by their matching live hashes.",
+    "asset_hashes": {
+      "public/admin-shell.css": "48a3437b15584316659535a9e67b48c751d7a51b5d5388d63084b5bd3c470468",
+      "public/admin-shell.js": "84a617387a7cfc79c7c4e82c15991bbecd752ea37094b8bd355cba17d49c15ed"
+    },
+    "live_versioned_asset_hashes_match": true,
+    "d1": "SELECT-only preflight; 77 applied migrations including 0075_admin_ui_preferences.sql; one existing preference row; rowsWritten=0; no schema or data changes.",
+    "r2_operations": 0,
+    "new_cost_huf": 0
+  },
+  "github": {
+    "production_worker_source_smoke": { "run_id": 48777583137, "conclusion": "failure", "reason": "35 attempts compared stale CDN bytes for shell assets requested with release=<sha> and fetched protected public/admin-design.html instead of asserting its expected HTTP 410. Workflow logic and contract test are fixed in the docs/test-only follow-up; a new source-smoke run is still needed to verify that workflow fix." },
+    "editor_core_test": { "run_id": 48777583087, "conclusion": "failure", "reason": "The old exact-SHA browser test attempted Media Library upload while the separate Upload workspace tab was hidden; the later retention refresh similarly assumed all panels were visible. The test now follows the tabs and uses the direct route assertion for the independent read-only retention contract; the full local isolated Worker/D1/R2/Editor browser lifecycle passes." },
+    "twitch_integration_check": { "run_id": 48777583065, "conclusion": "success" },
+    "canonical_creator_platform_plan": { "run_id": 48777583028, "conclusion": "success" },
+    "canonical_plan_active_point_audit": { "run_id": 48777583063, "conclusion": "success" },
+    "f0_baseline_checks": { "run_id": 48777583022, "conclusion": "success" },
+    "complete_ci_pass_claimed": false
+  },
+  "post_run_ci_followup": {
+    "workflow_source_smoke": "Updated protected admin-design classification and cache-busted, source-referenced versioned asset URLs; local workflow contract test passes. GitHub rerun is not claimed or dispatched.",
+    "worker_deploy_required": false
+  },
+  "open_acceptance": [
+    "Full 49.UX.1-9 redesign and route-by-route task walkthroughs.",
+    "Two real tenant acceptance, full viewport/accessibility and owner visual review.",
+    "GitHub exact-SHA workflow conclusions are pending; no full CI pass is claimed.",
+    "Visual Editor remains unchanged and is not certified by this Admin change."
+  ]
+}

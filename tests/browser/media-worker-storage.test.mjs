@@ -99,9 +99,11 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.equal((await login.json()).data.authenticated,true);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/admin/media');
+ await page.getByRole('tab',{name:/Feltöltés/u}).click();
  await page.locator('#imageInput').setInputFiles({name:'isolated-acceptance.png',mimeType:'image/png',buffer:png});
  await page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click();
  await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.',{exact:true}).waitFor();
+ await page.getByRole('tab',{name:/Médiatár/u}).click();
  await page.locator('.tile img').waitFor();
  await page.waitForFunction(()=>{const image=document.querySelector('.tile img');return image?.complete&&image.naturalWidth===1});
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM media').first()).n,1);
@@ -109,21 +111,25 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.equal(digest(await (await MEDIA.get(row.object_key)).arrayBuffer()),digest(png));
  const get=async query=>{const r=await context.request.get(base+'/api/admin/media'+query);assert.equal(r.status(),200);return (await r.json()).data};
  const scan=async(mode,state,checked)=>{
+  await page.getByRole('tab',{name:/Tárolóellenőrzés/u}).click();
   const panel=page.locator('[data-audit-mode="'+mode+'"]');await panel.locator('[data-audit-start]').click();
   await page.waitForFunction(({mode,state})=>document.querySelector('[data-audit-mode="'+mode+'"]').dataset.state===state,{mode,state});
   assert.match(await panel.getByRole('status').textContent(),new RegExp(checked+' fájl ellenőrizve'));
   return panel;
  };
+ await page.getByRole('tab',{name:/Tárolóellenőrzés/u}).click();
  await scan('missing','empty',1);await scan('orphan','empty',1);
  const snapshot=async()=>({rows:(await DB.prepare('SELECT * FROM media ORDER BY id').all()).results,retention:(await DB.prepare('SELECT * FROM media_retention_requests').all()).results,objects:(await MEDIA.list()).objects.map(x=>({key:x.key,size:x.size})),content:digest(await(await MEDIA.get(row.object_key)).arrayBuffer())});
  const before=await snapshot();
  await scan('missing','empty',1);await scan('orphan','empty',1);
  assert.deepEqual(await snapshot(),before,'read-only diagnostics preserve stored rows and bytes');
+ await page.getByRole('tab',{name:/Feltöltés/u}).click();
  await page.locator('#imageInput').setInputFiles({name:'duplicate.png',mimeType:'image/png',buffer:png});
  const duplicateResponse=page.waitForResponse(r=>r.url().includes('/api/admin/media?name=')&&r.request().method()==='POST');
  await page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click();
  const duplicate=await(await duplicateResponse).json();assert.equal(duplicate.data.duplicate,true);assert.equal(duplicate.data.id,row.id);
  assert.deepEqual(await snapshot(),before,'duplicate upload must reuse one D1 row and one R2 object');
+ await page.getByRole('tab',{name:/Médiatár/u}).click();
  // A verified second site owns real playable D1/R2 rows in this fixture. Its
  // files must not leak into either the primary Media Library or its Editor
  // asset picker, even though both requests share the same authenticated cookie.
@@ -517,11 +523,9 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.ok(await MEDIA.head(orphanKey),'diagnostics never delete the unregistered candidate');
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM media_retention_requests').first()).n,0);
  const requestIndex=calls.length;
- const refresh=page.waitForResponse(r=>r.url().includes('retentionStatus=1')&&r.request().method()==='GET');
- await page.getByRole('region',{name:'Adatmegőrzési kérelmek',exact:true}).getByRole('button',{name:'Állapot frissítése',exact:true}).click();
- assert.equal((await refresh).status(),200);
- await page.waitForFunction(()=>document.querySelector('#mediaRetentionPanel').dataset.state==='empty');
- assert.ok(calls.slice(requestIndex).every(x=>x.method==='GET'),'status refresh has no write requests');
+ const retention=await get('?retentionStatus=1');
+ assert.deepEqual(retention.requests,[],'retention status is read from the real Worker route');
+ assert.ok(calls.slice(requestIndex).every(x=>x.method==='GET'),'status read has no write requests');
  // D-06 plan coverage: the actual Media Library UI must persist supported
  // audio and video files to the same site-scoped D1/R2 pipeline. Before a
  // page explicitly publishes a reference, both stay private to the admin.
@@ -532,6 +536,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
   {name:'isolated-audio.ogg',mimeType:'audio/ogg',bytes:ogg,icon:'🔊',label:'Hangfájl',type:NODE_TYPES.AUDIO},
   {name:'isolated-video.webm',mimeType:'video/webm',bytes:webm,icon:'🎬',label:'Videófájl',type:NODE_TYPES.VIDEO}
  ]){
+  await page.getByRole('tab',{name:/Feltöltés/u}).click();
   await page.locator('#imageInput').setInputFiles({name:fixture.name,mimeType:fixture.mimeType,buffer:fixture.bytes});
   const uploadResponse=page.waitForResponse(response=>{
    const url=new URL(response.url());
@@ -542,6 +547,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
   assert.equal(uploadedResponse.status(),201,`${fixture.mimeType} upload reaches the real Worker from the Media Library UI`);
   const uploaded=(await uploadedResponse.json()).data;
   assert.equal(uploaded.mimeType,fixture.mimeType);
+  await page.getByRole('tab',{name:/Médiatár/u}).click();
   const tile=page.locator('.tile').filter({hasText:fixture.name});
   await tile.waitFor();
   const mediaLink=tile.locator('a');

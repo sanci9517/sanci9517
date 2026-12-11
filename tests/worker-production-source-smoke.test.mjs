@@ -46,7 +46,7 @@ test('production source smoke hashes changed public Editor runtime modules befor
 });
 
 test('production source smoke does not fetch authentication-gated Admin HTML through its denied backing paths', () => {
-  for (const path of ['public/admin-forms.html', 'public/admin-home.html', 'public/admin-integrations.html', 'public/admin-schedule.html', 'public/admin-media.html']) {
+  for (const path of ['public/admin-design.html', 'public/admin-forms.html', 'public/admin-home.html', 'public/admin-integrations.html', 'public/admin-schedule.html', 'public/admin-media.html']) {
     assert.ok(!sources.includes(path), `${path} is available only through its authenticated Admin route`);
   }
   assert.ok(sources.includes('public/assets/admin-media.js'));
@@ -54,7 +54,7 @@ test('production source smoke does not fetch authentication-gated Admin HTML thr
   assert.ok(sources.includes('public/assets/admin-media-integrity.js'));
   assert.ok(sources.includes('public/assets/admin-forms.js'), 'the browser-loadable Admin Forms behavior is verified byte-for-byte');
   assert.match(workflow, /Admin HTML entry points are deliberately served only by authenticated \/admin\/\* routes/u);
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u);
+  assert.match(workflow, /public\/admin-\(design\|forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u);
   assert.match(workflow, /Verify 410 for auth-gated Admin HTML/u);
   assert.match(workflow, /covered by browser\/auth route tests/u);
 });
@@ -85,7 +85,9 @@ test('production source smoke automatically hashes every added or changed public
     'added and modified public assets are collected from the actual push range'
   );
   assert.match(workflow, /source_files\+=\("\$file"\)/u, 'changed public assets join the source hash set');
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
+  assert.match(workflow, /public\/admin-\(design\|forms\|home\|integrations\|schedule\|media\|chatbot\|community\|tenant-home\|tenant-chatbot\|tenant-twitch\|youtube-studio\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
+  assert.match(workflow, /cache_ref="\$\(grep -RhoE/u, 'versioned asset keys referenced by authenticated Admin HTML avoid stale CDN cache entries');
+  assert.match(workflow, /source-smoke=\$GITHUB_SHA/u, 'each asset read uses a commit-unique cache key');
   assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });
 
