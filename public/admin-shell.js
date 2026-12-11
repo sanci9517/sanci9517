@@ -26,7 +26,7 @@
 
   const groups = [
     { title: "Áttekintés", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", links: [["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
+    { title: "Weboldal", links: [...(route === "/admin/pages" ? [["Oldalak", "/admin/pages"]] : []), ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
     { title: "Tartalom", links: [["YouTube Management", "/admin/youtube"]] },
     { title: "Élő adás", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
     { title: "Chatbot", links: [["Chatbot Studio", "/admin/chatbot"]] },
@@ -38,7 +38,7 @@
     { title: "Beállítások", links: [] },
   ];
   const path = route;
-  const activePath = path === "/admin/integrations" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
+  const activePath = path === "/admin/integrations" && document.body.dataset.v3Workspace !== "connections" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
   const label = activePath === "/admin/twitch"
     ? "Twitch Management"
     : main.querySelector("h1")?.textContent?.trim() || document.title.split(/[·|]/u)[0].trim() || "Admin";
@@ -120,6 +120,7 @@
   // Cross-module shortcuts are intentionally derived from the same authorized
   // links as the sidebar. They do not grant any additional route access.
   const relatedWorkspaces = {
+    "/admin/pages": ["/admin/editor", "/admin/media", "/admin/forms"],
     "/admin/design": ["/admin/media", "/admin/forms"],
     "/admin/media": ["/admin/design", "/admin/schedule", "/admin/youtube"],
     "/admin/forms": ["/admin/media", "/admin/design"],
@@ -152,7 +153,8 @@
     const heading = main.querySelector("h1");
     const intro = heading?.closest("section.intro, section.hero");
     const after = intro?.parentElement === main ? intro : heading?.parentElement === main ? heading : null;
-    if (after) after.after(related);
+    if (route === "/admin/pages") main.append(related);
+    else if (after) after.after(related);
     else main.prepend(related);
   }
   aside.append(nav);

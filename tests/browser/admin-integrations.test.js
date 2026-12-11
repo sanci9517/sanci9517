@@ -8,7 +8,7 @@ const publicRoot = resolve(import.meta.dirname, "../../public");
 
 test("the integrations admin center scopes actions, status and provider errors without exposing secrets", async t => {
   const html = await readFile(resolve(publicRoot, "admin-integrations.html"), "utf8");
-  const css = await readFile(resolve(publicRoot, "admin-integrations.css"), "utf8") + "\n" + await readFile(resolve(publicRoot, "admin-stream-workspace.css"), "utf8");
+  const css = (await Promise.all(["admin-integrations.css","admin-stream-workspace.css","assets/admin-v3-provider-workspaces.css","assets/admin-v3-catalogs.css"].map(file=>readFile(resolve(publicRoot,file),"utf8")))).join("\n");
   const jsPath = resolve(publicRoot, "admin-integrations.js");
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
   t.after(() => browser.close());
@@ -310,7 +310,9 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
   await page.getByText("Twitch: Az ellenőrzés nem sikerült; a pontos ok nem igazolható. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
-  assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#twitch-panel").getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#connection-rows").getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#connection-rows img").count(), 0);
   assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
@@ -330,7 +332,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.goto("https://creator.example.test/admin/twitch");
   await page.evaluate(networkStub);
   await page.addScriptTag({path:jsPath});
-  await page.getByRole("heading",{level:1,name:"Twitch Management"}).waitFor();
+  await page.getByRole("heading",{level:1,name:"Twitch-kezelés"}).waitFor();
   await page.locator("#twitch-module-overview-tab").waitFor();
   assert.equal(await page.locator("#providerTabs").isHidden(),true);
   assert.equal(await page.getByRole("link",{name:"Kapcsolat és jogosultságok kezelése"}).getAttribute("href"),"/admin/integrations?provider=twitch");
@@ -925,7 +927,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.goto("https://creator.example.test/admin/twitch?test=moderation#twitch-moderation");
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
-  await page.getByRole("heading", { level: 1, name: "Twitch Management" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "Twitch-kezelés" }).waitFor();
   assert.equal(await page.locator("#providerTabs").isHidden(), true, "the dedicated Twitch destination hides unrelated provider navigation");
   assert.equal(await page.locator(".setup").isHidden(), true, "the Twitch module does not repeat the multi-provider credential directory");
   assert.equal(await page.locator("#providers [role=tab]").count(), 11, "the dedicated route provides all Twitch module tabs");

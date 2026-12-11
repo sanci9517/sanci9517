@@ -10,7 +10,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   for (const page of pages) {
     const html = await read(`public/${page}`);
     assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v12/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v10/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v11/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);

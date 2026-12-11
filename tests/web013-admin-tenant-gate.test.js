@@ -180,3 +180,20 @@ test('missing membership schema fails closed if enabled and is compatible if dis
   assert.equal((await legacy.fetch('/admin','owner')).status, 200);
   assert.equal((await legacy.fetch('/admin/editor','editor')).status, 200);
 });
+
+test('Oldalak is a private read-only entry point, available only to admitted site editors',async t=>{
+  const f=await fixture(t);
+  const anonymous=await f.fetch('/admin/pages');
+  assert.equal(anonymous.status,302);
+  assert.equal(anonymous.headers.get('Location'),bootstrapOrigin+'/admin/login');
+  assert.equal((await f.fetch('/admin/pages','viewer')).status,403);
+  const editor=await f.fetch('/admin/pages','editor');
+  assert.equal(editor.status,200);
+  assert.equal(editor.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(editor.headers.get('X-Robots-Tag'),'noindex, nofollow');
+  assert.equal((await f.fetch('/admin/pages','owner','https://other.test')).status,403);
+  f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id='editor' AND site_id='site-default'").run();
+  assert.equal((await f.fetch('/admin/pages','editor')).status,403);
+  assert.equal((await f.fetch('/admin-pages.html')).status,410);
+  assert.equal(f.assetsServed(),1);
+});

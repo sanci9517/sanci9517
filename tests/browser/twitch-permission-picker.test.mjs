@@ -87,6 +87,7 @@ test('Twitch workspace launchpad and task permission handoff reflect stored scop
  });
  async function load(url){await page.goto(url);await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addStyleTag({path:resolve(root,'admin-stream-workspace.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});}
  await load('https://creator.example.test/admin/twitch');
+ await page.locator('.v3-twitch-extra > summary').click();
  const launcher=page.getByRole('region',{name:'Mit szeretnél csinálni?'});
  await launcher.waitFor();
  assert.equal(await launcher.locator('button').count(),10);

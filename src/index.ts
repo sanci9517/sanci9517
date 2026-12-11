@@ -1,3 +1,4 @@
+import { pageLifecycleAccess } from "./core/auth/page-lifecycle-access";
 import {isYoutubeStudioStatic,youtubeStudioReadAllowed,isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementExtraReadAllowed,twitchTenantManagementPinnedWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,twitchTenantAutoModReviewAllowed} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
 import {runManagedTenantTimers,maintainManagedTenantRetention} from "./core/twitch-managed-bot-tenant-cron";
@@ -324,6 +325,13 @@ export default {
       }
       return env.ASSETS.fetch(assetRequest("/admin-forms.html", request));
     }
+    if (pathname === "/admin/pages") {
+      if (request.method !== "GET") return new Response(null,{status:405,headers:{"Cache-Control":"no-store",Allow:"GET"}});
+      const access=await pageLifecycleAccess(request,env,siteId);
+      if(access instanceof Response)return access.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):access;
+      const asset=await tenantAdminAsset(request,env,"/admin-pages.html");
+      return tenantAdminHtml(asset,html=>html);
+    }
     if (pathname === "/admin/editor") {
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
@@ -333,6 +341,7 @@ export default {
     // let the new tenant admin backing template bypass its authenticated route.
     let decodedBackingPath=pathname;
     try{decodedBackingPath=decodeURIComponent(pathname);}catch{/* invalid encodings cannot match */}
+    if(/^\/admin-pages(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     if(/^\/admin-youtube-studio(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     if(/^\/admin-tenant-(?:home|chatbot|twitch)(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     // Retired entry points must not expose the backing HTML assets directly.

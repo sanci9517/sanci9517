@@ -16,7 +16,7 @@ export function requiredSiteRole(pathname: string, url: URL): SiteRole | null {
   if (pathname === "/admin") return "viewer";
   if (["/admin/integrations","/admin/twitch","/admin/youtube","/admin/design","/admin/community"].includes(pathname)) return "admin";
   if (pathname === "/admin/chatbot" || pathname.startsWith("/api/admin/chatbot/")) return "admin";
-  if (pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/forms") return "editor";
+  if (pathname === "/admin/editor" || pathname === "/admin/pages" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/forms") return "editor";
   if (pathname.startsWith("/api/admin/")) {
     if (["/api/admin/twitch-public-counters","/api/admin/settings","/api/admin/presentation","/api/admin/community-participation","/api/admin/managed-bot-operator/connect"].includes(pathname)) return "admin";
     return "editor";
@@ -41,7 +41,7 @@ export async function enforceAdminTenantGate(
   const granted = await requireSiteGrant(request, env, siteId, required);
   if (granted instanceof Response) {
     // Keep the browser's existing login redirect behavior for HTML Admin pages.
-    if (granted.status === 401 && (pathname === "/admin" || pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/integrations" || pathname === "/admin/twitch" || pathname === "/admin/youtube" || pathname === "/admin/chatbot" || pathname === "/admin/forms" || pathname === "/admin/design" || pathname === "/admin/community")) {
+    if (granted.status === 401 && (pathname === "/admin" || pathname === "/admin/editor" || pathname === "/admin/pages" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/integrations" || pathname === "/admin/twitch" || pathname === "/admin/youtube" || pathname === "/admin/chatbot" || pathname === "/admin/forms" || pathname === "/admin/design" || pathname === "/admin/community")) {
       return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
     }
     return granted;

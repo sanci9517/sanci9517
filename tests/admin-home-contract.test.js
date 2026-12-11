@@ -168,7 +168,7 @@ test("dashboard visually separates surfaces and navigation groups", () => {
 test("dashboard is an operational workspace with the complete Creator Platform capability map", () => {
   assert.match(dashboard, /<h2>Gyors műveletek<\/h2>/);
   assert.match(dashboard, /aria-label="Gyors műveletek"/);
-  assert.match(dashboard, /Weboldal szerkesztése/);
+  assert.match(dashboard, /href="\/admin\/pages" data-nav-label="Oldalak/u);
   assert.match(dashboard, /Adásrend frissítése/);
   assert.match(dashboard, /Publikus oldal ellenőrzése/);
   assert.match(dashboard, /id="platformCapabilities"/);
@@ -224,7 +224,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-4", "/assets/admin-home-v3.css?v=20261211-parity-v1", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin-design-system.css?v=20261210-admin-redesign-4", "/assets/admin-home-v3.css?v=20261211-parity-v1", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -248,7 +248,7 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(destinations.length > 0, "sidebar must expose at least one active destination");
   for (const destination of destinations) {
     assert.ok(
-      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/forms"].includes(destination),
+      ["/admin", "/admin/editor", "/admin/pages", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/forms"].includes(destination),
       `unexpected active sidebar destination: ${destination}`
     );
   }

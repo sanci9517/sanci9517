@@ -642,7 +642,7 @@
       <div class="nav-label">Munkaterület</div>
       <nav class="nav-list" aria-label="Főmenü">
         <a class="nav-item" href="/admin" aria-current="page" data-nav-label="Kezdőlap áttekintés"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Kezdőlap</span></a>
-        <details class="v3-nav-group" ><summary>Weboldal</summary><div><a class="nav-item" href="/admin/editor" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Weboldal szerkesztése</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
+        <details class="v3-nav-group" ><summary>Weboldal</summary><div><a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Oldalak</span></a><a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Visual Editor</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
         <details class="v3-nav-group" ><summary>Adás és csatornák</summary><div><a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a></div></details>
         <a class="nav-item" href="/admin/chatbot" data-nav-label="Chatbot Studio bot parancs időzítő automatikus moderáció"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Chatbot Studio</span><span class="nav-tag">Admin</span></a>
         <div class="v3-nav-community"><button class="nav-item v3-planned-nav" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Tervezett</span></button></div>
@@ -748,7 +748,7 @@
           <div class="v3-aside">
             <section class="panel v3-tasks" aria-labelledby="v3TasksTitle">
               <div><h2 id="v3TasksTitle">Teendők</h2><p>Az aktuális webhely állapotából.</p></div>
-              <div class="v3-task-row" id="v3DraftTask" hidden><div><strong id="v3DraftCount"></strong><small>Nem nyilvános oldalak a webhelyeden.</small></div><a class="small-btn" href="/admin/editor">Oldalak</a></div>
+              <div class="v3-task-row" id="v3DraftTask" hidden><div><strong id="v3DraftCount"></strong><small>Nem nyilvános oldalak a webhelyeden.</small></div><a class="small-btn" href="/admin/pages">Oldalak</a></div>
               <div class="v3-task-row" id="v3ScheduleTask" hidden><div><strong>Nincs betervezett adás</strong><small>Az első időpontot az Adásrendben veheted fel.</small></div><a class="small-btn" href="/admin/schedule">Adásrend</a></div>
               <p class="v3-task-empty" id="v3TaskEmpty" role="status">Teendők ellenőrzése…</p>
             </section>
@@ -1007,7 +1007,7 @@
       }
       const user = session.user || {};
       homeSearchRole = typeof user.id === "string" && user.id ? user.role : "";
-      const editorRoutes = new Set(["/admin","/admin/editor","/admin/media","/admin/forms","/admin/schedule"]);
+      const editorRoutes = new Set(["/admin","/admin/editor","/admin/pages","/admin/media","/admin/forms","/admin/schedule"]);
       for (const link of sidebar.querySelectorAll(".nav-item[href]")) {
         const path=link.getAttribute("href");
         link.hidden = user.role !== "admin" && !(user.role === "editor" ? editorRoutes.has(path) : path === "/admin");
@@ -1179,7 +1179,7 @@
       }
     }
     const HOME_MODULES = [
-      { id:"website", title:"Weboldal és oldalak", href:"/admin/editor", icon:"▧", description:"Oldalak és tartalom kezelése a meglévő szerkesztési munkafolyamatban.", action:"Weboldal megnyitása" },
+      { id:"website", title:"Weboldal és oldalak", href:"/admin/pages", icon:"▧", description:"Oldalak és tartalom kezelése a meglévő szerkesztési munkafolyamatban.", action:"Weboldal megnyitása" },
       { id:"live", title:"Élő adás és adásrend", href:"/admin/schedule", icon:"◷", description:"A saját eseményeid és a következő közvetítés áttekintése.", action:"Adásrend megnyitása" },
       { id:"integrations", title:"Integrációk", href:"/admin/integrations", icon:"⛓", description:"Csatlakoztatott szolgáltatók, hozzáférések és kapcsolatállapotok.", action:"Kapcsolatok kezelése", adminOnly:true },
       { id:"chatbot", title:"Chatbot Studio", href:"/admin/chatbot", icon:"◉", description:"Parancsok, időzítők és a bothoz tartozó közösségi eszközök.", action:"Chatbot megnyitása", adminOnly:true },
@@ -1412,7 +1412,7 @@
       .trim();
     function getHomeSearchOptions() {
       if (!["admin", "editor", "viewer"].includes(homeSearchRole)) return [];
-      const editorRoutes = new Set(["/admin", "/admin/editor", "/admin/media", "/admin/forms", "/admin/schedule"]);
+      const editorRoutes = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/media", "/admin/forms", "/admin/schedule"]);
       const permits = href => homeSearchRole === "admin" || (homeSearchRole === "editor" ? editorRoutes.has(href) : href === "/admin");
       const routes = new Map();
       for (const link of sidebar.querySelectorAll("a.nav-item[href]:not([hidden])")) {

@@ -6,8 +6,8 @@
   <title>Integrációk · SANCI9517 Creator Control Center</title>
   <link rel="stylesheet" href="/admin-integrations.css?v=20261207-twitch-management-10">
   <link rel="stylesheet" href="/admin-stream-workspace.css?v=1">
-  <script src="/admin-integrations.js?v=20261211-twitch-workspace-v3" defer></script>
-<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v12"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"></head>
+  <script src="/admin-integrations.js?v=20261211-connections-v3" defer></script>
+<link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v12"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"><link rel="stylesheet" href="/assets/admin-v3-catalogs.css?v=1"></head>
 <body data-youtube-studio-ready="disabled">
   <a class="skip-link" href="#main">Ugrás a fő tartalomra</a>
   <header class="topbar">
@@ -15,10 +15,14 @@
     <nav aria-label="Vezérlőpult"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><a href="/admin/twitch">Twitch</a><a href="/admin/chatbot">Chatbot</a><span aria-current="page">Integrációk</span><button id="logout" type="button">Kilépés</button></nav>
   </header>
   <main id="main">
-    <section class="intro" aria-labelledby="pageTitle"><div><p class="eyebrow">WEBHELY-KAPCSOLATOK</p><h1 id="pageTitle">Integrációk</h1><p class="lede">A csatornafiókokat és jogosultságokat kizárólag itt kezeled. A napi Twitch-műveletek és a chatbot külön munkaterületet kaptak. A csatlakozás állapota a webhely moduljaiban olvasható; a piszkozat mentése és az oldal publikálása ettől független.</p></div><a class="back-link" href="/admin">← Vezérlőpult</a></section>
+    <section class="intro" aria-labelledby="pageTitle"><div><p class="eyebrow">WEBHELY-KAPCSOLATOK</p><h1 id="pageTitle">Integrációk</h1><p class="lede">Kapcsold össze a platformfiókjaidat, és nézd meg, melyik kapcsolathoz kell újra engedélyt adnod.</p></div><a class="back-link" href="/admin">← Vezérlőpult</a></section>
     <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
     <p id="overviewStatus" class="subtle" role="status" aria-live="polite">Kapcsolatok ellenőrzése…</p>
-    <section class="provider-directory" aria-label="Platformkapcsolatok">
+    <section id="connection-directory" class="v3-catalog" aria-labelledby="connection-directory-title" hidden>
+      <div class="v3-catalog-top"><div><h2 id="connection-directory-title">Platformkapcsolatok</h2><p>A mentett fiók és az utolsó ellenőrzés. Élő ellenőrzést a kiválasztott kapcsolatnál indíthatsz.</p></div></div>
+      <table class="v3-catalog-table" aria-label="Platformkapcsolatok"><thead><tr><th scope="col">Platform és fiók</th><th scope="col">Állapot</th><th scope="col">Ellenőrizve</th><th scope="col">Kezelés</th></tr></thead><tbody id="connection-rows"></tbody></table>
+    </section>
+    <section class="provider-directory" aria-label="Kiválasztott platformkapcsolat">
       <div id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"></div>
       <div id="providers" class="provider-panels" aria-label="Platformkapcsolatok állapota"></div>
     </section>
@@ -67,5 +71,5 @@
     </ul><p class="note">A redirect URI-kat pontosan egyeztesd a provider portáljában: <code id="twitchRedirect"></code><code id="youtubeRedirect"></code><code id="tiktokRedirect"></code>. A TikTok <code>video.list</code> scope-ja csak app-jóváhagyás után kapcsolható be.</p></section>
     <p class="footnote">A kért jogosultságokat és az utolsó ellenőrzés idejét minden platformnál külön látod. A leválasztás a provider visszavonási API-ját hívja; sikertelen visszavonás esetén a kapcsolatot nem jelöljük sikeresen eltávolítottnak.</p>
   </main>
-<script src="/admin-shell.js?v=20261211-admin-shell-v10" defer></script></body>
+<script src="/admin-shell.js?v=20261211-admin-shell-v11" defer></script></body>
 </html>

@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+const origin='https://catalog-v3.test';
+const files={pages:'admin-pages.html',integrations:'admin-integrations.html'};
+const pageData=[
+  {id:'page-home',title:'Kezdőlap',slug:'kezdo',publishedSlug:'kezdo',publishedPublicRoute:'/',isPublished:true,updatedAt:'2026-12-10 16:00:00'},
+  {id:'page-live',title:'Adásrend',slug:'uj-adasrend',publishedSlug:'adasrend',isPublished:true,hasUnpublishedChanges:true,updatedAt:'2026-12-11 13:15:00'},
+  {id:'page-draft',title:'Rólam',slug:'rolam',isPublished:false},
+  {id:'page-broken',title:'<img src=x>',slug:'//example.com',isPublished:false}
+];
+async function setup(t,key,{query=""}={}) {
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1366,height:900}});
+ const requests=[],errors=[];
+ let deny=false;
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',async r=>{
+  const request=r.request(),u=new URL(request.url());
+  if(u.origin!==origin)return r.abort();
+  const ok=data=>r.fulfill({status:200,json:{ok:true,data}});
+  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:'local',role:'editor'}});
+  if(u.pathname==='/api/admin/ui-preferences')return ok({ownerUserId:'local',theme:'light',experience:'advanced',focusModules:['website'],recentRoutes:[],revision:1});
+  if(u.pathname.startsWith('/api/')){
+   requests.push([request.method(),u.pathname,u.search]);
+   if(u.pathname==='/api/admin/pages'){
+    if(deny)return r.fulfill({status:403,json:{ok:false,error:{code:'FORBIDDEN'}}});
+    return ok(u.searchParams.get('archived')==='1'?[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00'}]:pageData);
+   }
+   if(u.pathname==='/api/integrations')return ok({schemaReady:true,providers:[
+     {provider:'twitch',configured:true,connection:{connected:true,status:'connected',account:{id:'123',name:'Példa Twitch'},scopes:[],lastValidatedAt:'2026-12-11T13:00:00Z',accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}},
+     {provider:'youtube',configured:true,connection:{connected:false}},
+     {provider:'tiktok',configured:false,connection:null},
+   ]});
+   return r.fulfill({status:404,json:{ok:false,error:{code:'FIXTURE_NOT_FOUND'}}});
+  }
+  const path=u.pathname==='/admin/'+key?files[key]:u.pathname.slice(1);
+  const mime={html:'text/html; charset=utf-8',js:'text/javascript',css:'text/css',svg:'image/svg+xml',webp:'image/webp'}[path.split('.').at(-1)];
+  if(!mime)return r.fulfill({status:404});
+  try {return r.fulfill({status:200,contentType:mime,body:await readFile(new URL('../../public/'+path,import.meta.url))});}
+  catch {return r.fulfill({status:404});}
+ });
+ await page.goto(origin+'/admin/'+key+query);
+ await page.locator('body.admin-shell-ready').waitFor();
+ return {page,requests,errors,deny(){deny=true}};
+}
+async function fit(page,label){
+ for(const width of [320,390,850,1366]){
+  await page.setViewportSize({width,height:900});
+  if(width<=900)await page.locator(".admin-sidebar").waitFor({state:"hidden"});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+" overflow at "+width);
+  if(process.env.SANCI_V3_SCREENSHOTS&&[390,1366].includes(width))await page.screenshot({path:"/tmp/sanci-v3-"+label+"-"+width+".png"});
+ }
+}
+test('Oldalak shows current site metadata, safe draft/live destinations, filtering and revoked access',async t=>{
+ const {page,requests,errors,deny}=await setup(t,'pages');
+ await page.getByText('Adásrend',{exact:true}).last().waitFor();
+ assert.equal(await page.locator('#pages-rows tr').count(),4);
+ assert.equal(await page.getByRole('link',{name:'Éles oldal (új lap): Kezdőlap'}).getAttribute('href'),'/');
+ const pending=page.locator('#pages-rows tr').filter({hasText:'Adásrend'});
+ assert.match(await pending.innerText(),/Éles · módosított piszkozat/);
+ assert.equal(await pending.getByRole('link',{name:/Mentett előnézet/}).getAttribute('href'),'/p/uj-adasrend?preview=1&pageId=page-live');
+ assert.equal(await pending.getByRole('link',{name:/Éles oldal/}).getAttribute('href'),'/p/adasrend');
+ assert.equal(await page.locator('#pages-rows img').count(),0);
+ assert.equal(await page.locator('#pages-rows tr').filter({hasText:'<img src=x>'}).getByRole('link').count(),0);
+ await fit(page,'oldalak');
+ await page.locator('#pages-query').fill('adasrend');
+ assert.equal(await page.locator('#pages-rows tr').count(),1);
+ await page.locator('#pages-filter').selectOption('draft');
+ await page.getByText('Nincs találat a szűrőkkel.').waitFor();
+ await page.locator('#pages-query').fill('');
+ await page.locator('#pages-filter').selectOption('archive');
+ await page.getByText('Korábbi oldal',{exact:true}).waitFor();
+ assert.equal(await page.locator('#pages-rows').getByRole('link').count(),0);
+ deny();await page.locator('#pages-refresh').click();
+ await page.getByText('Nincs hozzáférésed ehhez az oldallistához.').waitFor();
+ assert.equal(await page.locator('#pages-rows tr').count(),0);
+ assert.deepEqual(requests,[['GET','/api/admin/pages','?meta=1'],['GET','/api/admin/pages','?meta=1&archived=1'],['GET','/api/admin/pages','?meta=1&archived=1']]);
+ assert.deepEqual(errors,[]);
+});
+test('Integrációk shows real stored states and jumps to an existing provider panel with no extra provider calls',async t=>{
+ const {page,requests,errors}=await setup(t,'integrations',{query:'?provider=twitch'});
+ await page.locator('#connection-directory').waitFor();
+ assert.equal(await page.locator('#connection-rows tr').count(),3);
+ assert.match(await page.locator('#connection-rows').innerText(),/Példa Twitch[\s\S]*Kapcsolva/);
+ assert.match(await page.locator('#connection-rows').innerText(),/YouTube[\s\S]*Nincs kapcsolat/);
+ assert.match(await page.locator('#connection-rows').innerText(),/TikTok[\s\S]*Beállításra vár/);
+ assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/integrations');
+ await fit(page,'integraciok');
+ await page.getByRole('button',{name:'YouTube kapcsolat kezelése'}).click();
+ assert.equal(await page.locator('#youtube-tab').getAttribute('aria-selected'),'true');
+ assert.equal(await page.locator('#youtube-panel').evaluate(e=>e===document.activeElement),true);
+ assert.equal(await page.locator('#twitch-panel').isVisible(),false);
+ assert.deepEqual(requests,[['GET','/api/integrations','']]);
+ assert.deepEqual(errors,[]);
+});

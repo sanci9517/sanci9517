@@ -8,6 +8,7 @@
   let twitchModuleNavigationController = null;
   const isTwitchAdmin = location.pathname === "/admin/twitch";
   if (isTwitchAdmin) { document.body.classList.add("stream-workspace"); document.body.dataset.v3Workspace="twitch"; }
+  else if(document.querySelector("#connection-directory")){document.body.dataset.v3Workspace="connections";document.querySelector(".intro").classList.add("v3-workspace-head");}
   const compactTabs = matchMedia("(max-width: 620px)");
   const syncTabOrientation = () => tablist.setAttribute("aria-orientation", compactTabs.matches ? "vertical" : "horizontal");
   syncTabOrientation();
@@ -730,6 +731,7 @@
       const name = element("span", "provider-tab-name", definition.name);
       const providerStatus = getProviderStatus(provider, configured, schemaReady, connection);
       const state = element("span", "provider-tab-state", providerStatus);
+      state.dataset.state = providerStatus === "Kapcsolva" ? "connected" : "";
       state.setAttribute("aria-hidden", "true");
       tab.setAttribute("aria-label", `${definition.name}: ${providerStatus}`);
       tab.append(icon, name, state);
@@ -757,6 +759,30 @@
       activeProvider = entries[index]?.provider || null;
       if (focus) controls[index]?.focus();
     };
+    const catalog=$("#connection-directory"), rows=$("#connection-rows");
+    if(!isTwitchAdmin&&catalog&&rows){
+      rows.replaceChildren();
+      catalog.hidden=!entries.length;
+      entries.forEach(({provider,configured,schemaReady,connection},index)=>{
+        const condition=getProviderStatus(provider,configured,schemaReady,connection);
+        const row=element("tr");
+        const identity=element("td");
+        identity.append(element("strong","",labels[provider].name),element("small","",typeof connection?.account?.name==="string"&&connection.account.name?connection.account.name:"Nincs mentett fióknév"));
+        const state=element("td");
+        const tone=condition==="Kapcsolva"?"good":condition==="Nincs kapcsolat"?"neutral":"warning";
+        state.append(element("span","v3-state v3-state--"+tone,condition));
+        const latest=element("td","",connection?.lastValidatedAt?escapeDate(connection.lastValidatedAt).replace(/^Utoljára ellenőrizve: /u,""):"—");
+        const action=element("td");
+        const button=element("button","",condition==="Kapcsolva"?"Részletek":"Kezelés");
+        button.type="button";button.setAttribute("aria-label",labels[provider].name+" kapcsolat kezelése");
+        button.onclick=()=>{
+          activate(index);
+          const target=panels[index];
+          target.focus({preventScroll:true});target.scrollIntoView({block:"start"});
+        };
+        action.append(button);row.append(identity,state,latest,action);rows.append(row);
+      });
+    }
     controls.forEach((tab, index) => {
       tab.addEventListener("click", () => activate(index));
       tab.addEventListener("keydown", (event) => {
@@ -4487,7 +4513,9 @@
 
   async function load() {
     window.dispatchEvent(new Event("twitch-context-invalidated"));
-    status.textContent = "Kapcsolatok ellenőrzése…";
+    status.textContent = "Kapcsolatok betöltése…";
+    const catalog=$("#connection-directory"),rows=$("#connection-rows");
+    if(catalog)catalog.hidden=true;if(rows)rows.replaceChildren();
     grid.replaceChildren();
     tablist.replaceChildren();
     try {
@@ -4506,7 +4534,7 @@
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
       showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("channel:manage:polls") && scopes.includes("channel:manage:redemptions") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
-      status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
+      status.textContent = list.length ? "A mentett kapcsolati állapot betöltve. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {
       status.textContent = error?.message === "UNAUTHORIZED" ? "A munkamenet lejárt." : "A kapcsolatállapotok most nem érhetők el. Próbáld újra.";
       const retry = element("button", "action", "Újrapróbálás");
