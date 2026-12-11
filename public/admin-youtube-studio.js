@@ -36,6 +36,10 @@
     $("channel-summary").textContent=channel.snippet?.title||"YouTube-csatorna";
     const stat=channel.statistics||{};
     $("channel-summary").textContent+=" · "+(stat.videoCount??"–")+" videó · "+(stat.viewCount??"–")+" megtekintés";
+    const publicLink=$("public-channel");
+    publicLink.hidden=!/^UC[A-Za-z0-9_-]{22}$/.test(channel.id);
+    if(!publicLink.hidden)publicLink.href="https://www.youtube.com/channel/"+channel.id;
+    else publicLink.removeAttribute("href");
     $("permission").textContent=canEdit?"Olvasás és szerkesztés engedélyezve":"Csak olvasás: a szerkesztés még nincs engedélyezve.";
   }
   const different=(a,b)=>JSON.stringify(a)!==JSON.stringify(b);
@@ -534,10 +538,10 @@
   async function openTab(name){
     if(!channel)await readChannel();tab=name;
     tabs.querySelectorAll("button").forEach(b=>{if(b.dataset.tab===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
-    workspace.replaceChildren();
+    workspace.replaceChildren();workspace.dataset.view=name;
     if(name==="channel")renderChannel();else if(name==="videos")await renderVideos();else if(name==="playlists")await renderPlaylists();else if(name==="comments")await renderComments();else if(name==="analytics")await renderAnalytics();else if(name==="live")await renderLive();else if(name==="upload")renderUpload();else await renderSections();
   }
   tabs.addEventListener("click",event=>{const target=event.target.closest("button[data-tab]");if(target)run(()=>openTab(target.dataset.tab))});
-  $("refresh").addEventListener("click",()=>run(async()=>{channel=null;canEdit=false;canAnalytics=false;canUpgradeAnalytics=false;workspace.replaceChildren();await readChannel();await openTab(tab);message("Frissítve.")}));
+  $("refresh").addEventListener("click",()=>run(async()=>{channel=null;canEdit=false;canAnalytics=false;canUpgradeAnalytics=false;$("public-channel").hidden=true;$("public-channel").removeAttribute("href");$("channel-summary").textContent="A kapcsolt csatorna ellenőrzése…";$("permission").textContent="";workspace.replaceChildren();await readChannel();await openTab(tab);message("Frissítve.")}));
   run(async()=>{await readChannel();await openTab("channel")});
 })();

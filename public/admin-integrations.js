@@ -7,7 +7,7 @@
   let activeProvider = null;
   let twitchModuleNavigationController = null;
   const isTwitchAdmin = location.pathname === "/admin/twitch";
-  if (isTwitchAdmin) document.body.classList.add("stream-workspace");
+  if (isTwitchAdmin) { document.body.classList.add("stream-workspace"); document.body.dataset.v3Workspace="twitch"; }
   const compactTabs = matchMedia("(max-width: 620px)");
   const syncTabOrientation = () => tablist.setAttribute("aria-orientation", compactTabs.matches ? "vertical" : "horizontal");
   syncTabOrientation();
@@ -615,7 +615,38 @@
       shortcut.onclick=()=>{activate(index,false,true);const heading=tabPanels[index].querySelector(".twitch-module-heading");heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});};
       cards.append(shortcut);
     }
-    launcher.append(cards);overviewPanel.insertBefore(launcher,overviewPanel.querySelector(".account"));
+    launcher.append(cards);
+    if(isTwitchAdmin){
+      const tasks=element("section","v3-task-panel");
+      tasks.append(element("h4","","Gyakori Twitch-feladatok"));
+      const list=element("ul","v3-task-list");
+      for(const [title,detail,view,selector] of [
+        ["Csatornaadatok szerkesztése","Cím, kategória és címkék","stream",".twitch-broadcast"],
+        ["Klipek és VOD","Saját csatornatartalmak","content",".twitch-content-library"],
+        ["Stream Together","Vendégstream-beállítások","stream",".twitch-guest-star-read"],
+        ["Natív moderáció","Twitch saját moderációs eszközei","moderation",".twitch-moderation"],
+        ["Bővítmények","Telepített Twitch-bővítmények","advanced",".twitch-user-extra-read"]
+      ]){
+        const index=definitions.findIndex(item=>item.id===view);
+        const row=element("li"),label=element("div"),target=movable.get(selector);
+        label.append(element("strong","",title),element("small","",detail));
+        const button=element("button",list.children.length?"":"v3-action-primary","Megnyitás");button.type="button";button.setAttribute("aria-label",title+" megnyitása");
+        button.onclick=()=>{
+          activate(index,false,true);
+          const host=target||tabPanels[index];
+          const disclosure=host.closest("details");if(disclosure)disclosure.open=true;
+          const heading=host.querySelector("h3,h4,h5,legend")||host;
+          heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});
+        };
+        row.append(label,button);list.append(row);
+      }
+      tasks.append(list);
+      overviewPanel.insertBefore(tasks,overviewPanel.children[1]||null);
+      const extras=element("details","v3-twitch-extra");
+      extras.append(element("summary","","További Twitch-területek"));
+      overviewPanel.append(extras);extras.append(launcher);
+    }
+    if(!isTwitchAdmin)overviewPanel.insertBefore(launcher,overviewPanel.querySelector(".account"));
     const activate = (index, focus = false, updateHistory = false) => {
       controls.forEach((tab, current) => {
         const selected = current === index;
@@ -4488,7 +4519,8 @@
   const callbackStatus = params.get("status");
   if (isTwitchAdmin) {
     document.title = "Twitch Management · SANCI9517 Creator Control Center";
-    $("#pageTitle").textContent = "Twitch Management";
+    $("#pageTitle").textContent = "Twitch-kezelés";
+    document.querySelector(".intro").classList.add("v3-workspace-head");
     document.querySelector(".eyebrow").textContent = "TWITCH CSATORNAKEZELÉS";
     document.querySelector(".lede").textContent = "Élő adás, tartalmak, moderáció és közösségi funkciók egy helyen. A natív Twitch-eszközök és a SANCI automatizáció külön jogosultságokkal, közös kezelési logikával működnek.";
     tablist.hidden = true;

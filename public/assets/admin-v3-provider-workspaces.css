@@ -1,0 +1,132 @@
+/* Approved v3: quiet work surface, compact tasks, existing provider controls. */
+body.admin-shell-ready[data-v3-workspace] {
+  --bg: var(--admin-bg);
+  --panel: var(--admin-surface);
+  --border: var(--admin-border);
+  --line: var(--admin-border);
+  --text: var(--admin-text);
+  --muted: var(--admin-muted);
+  background: var(--admin-bg);
+}
+body.admin-shell-ready[data-v3-workspace] main {
+  min-width: 0; width: 100%; max-width: var(--admin-content-width);
+}
+[data-v3-workspace] .v3-workspace-head {
+  display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:12px 24px;
+  padding:0 0 16px; margin:0 0 14px; border-bottom:1px solid var(--admin-border);
+}
+[data-v3-workspace] .v3-workspace-head:not(.intro,.v3-youtube-head) {display:block}
+[data-v3-workspace] .v3-workspace-head .eyebrow {color:var(--admin-accent); font-weight:800; letter-spacing:.12em}
+[data-v3-workspace] .v3-workspace-head h1 {margin:.3rem 0 .45rem}
+[data-v3-workspace] .v3-workspace-head :is(.lede,.v3-workspace-help) {margin:0; max-width:68ch;color:var(--admin-muted)}
+[data-v3-workspace] .v3-workspace-actions {display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+[data-v3-workspace] :is(.v3-channel-status,.v3-task-panel) {
+  padding:16px; border:1px solid var(--admin-border); border-radius:14px; background:var(--admin-surface);
+}
+[data-v3-workspace] .v3-channel-status {display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; font-size:.9rem}
+[data-v3-workspace] .v3-channel-status strong {overflow-wrap:anywhere; flex:1 1 11rem}
+[data-v3-workspace] .v3-channel-status p {margin:0; color:var(--admin-muted)}
+body.admin-shell-ready[data-v3-workspace] .v3-action-primary:not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; padding:9px 14px; min-height:44px;
+  border:1px solid var(--admin-accent-fill); border-radius:10px;
+  background:var(--admin-accent-fill); color:var(--admin-accent-foreground); text-decoration:none; font-weight:680;
+}
+body.admin-shell-ready[data-v3-workspace] .v3-action-primary:hover {background:var(--admin-accent-fill-hover)}
+[data-v3-workspace] .v3-task-panel {margin:12px 0}
+[data-v3-workspace] .v3-task-panel h4 {margin:0 0 6px}
+[data-v3-workspace] .v3-task-list {list-style:none;padding:0;margin:0}
+[data-v3-workspace] .v3-task-list li {
+  display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap;
+  padding:10px 0; border-top:1px solid var(--admin-border);
+}
+[data-v3-workspace] .v3-task-list li:first-child{border-top:0}
+[data-v3-workspace] .v3-task-list li:last-child{padding-bottom:0}
+[data-v3-workspace] .v3-task-list small {display:block;color:var(--admin-muted)}
+body.admin-shell-ready[data-v3-workspace] :is(.stream-rail,.stream-toolbar,.stream-stat,.stream-quick,.stream-search-results button,.v3-task-list button,.v3-workspace-actions button) {
+  background:var(--admin-surface);
+  border-color:var(--admin-border);
+  color:var(--admin-text);
+}
+body.admin-shell-ready[data-v3-workspace] :is(.stream-quick:hover,.stream-search-results button:hover,.v3-task-list button:hover,.v3-workspace-actions button:hover) {background:var(--admin-surface-raised)}
+body.admin-shell-ready[data-v3-workspace] :is(.stream-quick small,.stream-stat small,.stream-rail-title,.stream-search-label){color:var(--admin-muted)}
+body.admin-shell-ready[data-v3-workspace] .stream-search {
+  background:var(--admin-surface-soft); color:var(--admin-text); border-color:var(--admin-border-strong);
+}
+body.admin-shell-ready[data-v3-workspace] :is(.twitch-module-tab,.bot-tab) {color:var(--admin-muted)}
+body.admin-shell-ready[data-v3-workspace] :is(.twitch-module-tab,.bot-tab):hover {background:var(--admin-surface-raised);color:var(--admin-text)}
+body.admin-shell-ready[data-v3-workspace] :is(.twitch-module-tab,.bot-tab)[aria-selected=true],
+body.admin-shell-ready[data-v3-workspace] :is(.twitch-tabs button[aria-selected=true],#tabs button[aria-current=page]) {
+  color:var(--admin-accent-strong); background:var(--admin-accent-soft); border-color:var(--admin-accent); box-shadow:none; font-weight:700;
+}
+body.admin-shell-ready[data-v3-workspace] :is(.twitch-module-tab,.bot-tab)[aria-selected=true] {box-shadow:inset 3px 0 var(--admin-accent)}
+body.admin-shell-ready[data-v3-workspace] :is(.provider-card,.bot-panel,.panel,.tenant-simulation,.tenant-edit-form,.twitch-tabs) {
+  color:var(--admin-text);background:var(--admin-surface);border-color:var(--admin-border);
+}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card {padding:clamp(10px,2vw,20px)}
+body.admin-shell-ready[data-v3-workspace="chatbot"] :is(.bot-panel fieldset,.bot-card,.command-card,.timer-editor-row) {background:var(--admin-surface-soft);border-color:var(--admin-border)}
+body.admin-shell-ready[data-v3-workspace="chatbot"] :is(.bot-panel,.stream-toolbar) button:not(.danger,.primary,#save) {
+  background:var(--admin-surface-raised);border-color:var(--admin-border-strong);color:var(--admin-text);
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .stream-toolbar #save {background:var(--admin-accent-fill);border-color:var(--admin-accent-fill);color:var(--admin-accent-foreground)}
+[data-v3-workspace="chatbot"] #bot-overview-panel .stream-quick-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+[data-v3-workspace="chatbot"] #bot-overview-panel .stream-quick {padding:11px 13px}
+[data-v3-workspace="chatbot"] .command-facets label {min-width:0}
+[data-v3-workspace="chatbot"] .command-facets select {width:100%;min-width:0}
+[data-v3-workspace="youtube"] main #tabs {
+  display:flex; gap:6px; flex-wrap:wrap; border:1px solid var(--admin-border); border-radius:12px;
+  padding:6px; margin:0 0 14px; background:var(--admin-surface);
+}
+[data-v3-workspace="youtube"] main #tabs button {
+  background:transparent; color:var(--admin-muted); border-color:transparent; padding:7px 12px;
+}
+[data-v3-workspace="youtube"] main #tabs button:hover {background:var(--admin-surface-raised);color:var(--admin-text)}
+[data-v3-workspace="youtube"] :is(.grid,.row)>* {min-width:0}
+[data-v3-workspace="youtube"] main .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+[data-v3-workspace="youtube"] main .panel {min-width:0; overflow-wrap:anywhere}
+[data-v3-workspace="youtube"] main #notice:empty {min-height:0;margin:0 0 12px}
+[data-v3-workspace="youtube"] main #notice[data-error=true] {color:var(--admin-danger)}
+[data-v3-workspace="youtube"] main .panel button:not(.primary,.danger) {background:var(--admin-surface-raised);color:var(--admin-text)}
+[data-v3-workspace] [hidden] {display:none!important}
+:root[data-theme=light] body.admin-shell-ready[data-v3-workspace="twitch"] :is(.twitch-start-card,.panel-state,.data-grid>div,.item-list article) {
+  background:var(--admin-surface-soft);color:var(--admin-text);
+}
+:root[data-theme=light] body.admin-shell-ready[data-v3-workspace="twitch"] .panel-state[data-state=error]{color:var(--admin-danger)}
+:root[data-theme=light] body.admin-shell-ready[data-v3-workspace="twitch"] .panel-state[data-state=ready]{color:var(--admin-success)}
+:root[data-theme=light] body.admin-shell-ready[data-v3-workspace="twitch"] .panel-state[data-state=warning]{color:var(--admin-warning)}
+@media(max-width:850px) {
+  [data-v3-workspace] .v3-task-panel {padding:12px}
+  [data-v3-workspace="youtube"] main #tabs {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  [data-v3-workspace="youtube"] main #tabs button {flex:0 0 auto;white-space:nowrap}
+}
+@media(max-width:480px) {
+  [data-v3-workspace="chatbot"] #bot-overview-panel .stream-quick-grid {grid-template-columns:minmax(0,1fr)}
+}
+body.admin-shell-ready[data-v3-workspace] .stream-rail button[role=tab]:not([aria-selected=true]):not(:hover) {border-color:transparent}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card .twitch-module-heading {color:var(--admin-text);margin-bottom:10px}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card :is(.twitch-first-step,.twitch-start-card,.scopes li,.twitch-extra-tools,.twitch-chatters,.twitch-broadcast,.twitch-moderation,.twitch-insights,.twitch-eventsub,.twitch-channel-points,.twitch-chat-settings) {
+  background:var(--admin-surface-soft);border-color:var(--admin-border);color:var(--admin-text);
+}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card :is(.twitch-module-panel,.twitch-extra-tools) :is(input,textarea,select) {
+  background:var(--admin-surface-soft);border-color:var(--admin-border-strong);color:var(--admin-text);
+}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card :is(button:not(.danger,.danger-action,.primary,.v3-action-primary,.twitch-module-tab,.stream-quick),a.action:not(.primary,.danger-action)) {
+  background:var(--admin-surface-raised);color:var(--admin-text);border-color:var(--admin-border-strong);
+}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card .pill.connected {color:var(--admin-success)}
+body.admin-shell-ready[data-v3-workspace="twitch"] .provider-card .pill.warn {color:var(--admin-warning)}
+[data-v3-workspace] .v3-twitch-extra summary {cursor:pointer;font-weight:650;padding:8px 0}
+[data-v3-workspace="twitch"] .twitch-module-panel > .stream-summary{margin-block:12px}
+[data-v3-workspace] .v3-task-panel .v3-task-list button {padding-inline:13px}
+[data-v3-workspace="youtube"] #workspace[data-view=channel] {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;
+}
+[data-v3-workspace="youtube"] #workspace[data-view=channel] .panel {margin:0}
+[data-v3-workspace="youtube"] #workspace[data-view=channel] .panel:is(:first-child,:nth-child(n+4)) {grid-column:1/-1}
+@media(max-width:850px) {
+  [data-v3-workspace="youtube"] #workspace[data-view=channel] {grid-template-columns:minmax(0,1fr)}
+}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .draft-indicator {color:var(--admin-success)}
+body.admin-shell-ready[data-v3-workspace="chatbot"] .draft-indicator[data-dirty=true] {color:var(--admin-warning)}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel #add {
+  background:var(--admin-accent-fill);color:var(--admin-accent-foreground);border-color:var(--admin-accent-fill);
+}
