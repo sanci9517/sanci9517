@@ -10,10 +10,25 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  const root=resolve(import.meta.dirname,'../../public');
  const folders=[],tags=[{id:'tag-0001',name:'Stream'}],collections=[{id:'collection-1',name:'Klipek'}];
  const patches=[],queries=[];let nextId=1;
+ let mediaViews=[],revision=0;
+ const mediaViewWrites=[];
  const asset={id:'asset-0001',name:'cover.png',mimeType:'image/png',sizeBytes:321,altText:'',folderId:null,tagIds:[],collectionIds:[],archivedAt:null};
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   res.setHeader('content-type','application/json');
+  if(url.pathname==='/api/auth/session')
+   return res.end(JSON.stringify({ok:true,data:{authenticated:true,user:{id:"media-owner",role:"admin"}}}));
+  if(url.pathname==='/api/admin/ui-preferences'){
+   if(req.method==='PUT'){
+    let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
+    assert.equal(body.ownerUserId,'media-owner');
+    assert.equal(body.baseRevision,revision);
+    mediaViews=body.mediaViews;mediaViewWrites.push(body);
+    revision++;
+   }
+   return res.end(JSON.stringify({ok:true,data:{ownerUserId:"media-owner",revision,mediaViews}}));
+  }
+
   if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1')
    return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
   if(url.pathname==='/api/admin/media'&&url.searchParams.get('organization')==='1'){
@@ -64,6 +79,27 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.getByRole('button',{name:'Létrehozás'}).click();
  await page.getByText('Mappa létrehozva.').waitFor();
  const folder=folders[0];assert.equal(folder.name,'Adás borítók');
+ // Save, reset, reload and reapply through the actual protected entry markup.
+ await page.getByLabel('Mappa szűrő').selectOption(folder.id);
+ await page.getByLabel('Keresés a médiafájlok között').fill('borító');
+ await page.getByLabel('Nézet neve').fill('Adásborítók');
+ await page.getByRole('button',{name:'Szűrés mentése'}).click();
+ await page.getByText('A nézet mentve. Ez nem módosít médiafájlt.').waitFor();
+ assert.equal(mediaViewWrites[0].mediaViews[0].folderId,folder.id);
+ await page.getByRole('button',{name:'Szűrők alaphelyzetbe'}).click();
+ assert.equal(await page.getByLabel('Mappa szűrő').inputValue(),'');
+ await page.reload();
+ await page.getByLabel('Mentett médiatári nézet').selectOption({label:'Adásborítók'});
+ await page.getByRole('button',{name:'Betöltés',exact:true}).click();
+ await page.getByText('Betöltve: Adásborítók').waitFor();
+ assert.equal(await page.getByLabel('Mappa szűrő').inputValue(),folder.id);
+ assert.equal(await page.getByLabel('Keresés a médiafájlok között').inputValue(),'borító');
+ await page.getByRole('button',{name:'Mentett nézet törlése'}).click();
+ await page.getByText('A mentett nézet törölve. A médiafájlok megmaradtak.').waitFor();
+ assert.deepEqual(mediaViews,[]);
+ assert.equal(patches.length,0);
+ await page.getByRole('button',{name:'Szűrők alaphelyzetbe'}).click();
+
  await page.getByLabel('Mappa szűrő').selectOption(folder.id);
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent==='Nincs találat.');
  await page.getByLabel('Mappa szűrő').selectOption({label:'Minden mappa'});

@@ -17,12 +17,47 @@ export const ADMIN_RECENT_ROUTE_PATHS = [
 export type AdminRecentRoutePath = typeof ADMIN_RECENT_ROUTE_PATHS[number];
 export const ADMIN_RECENT_ROUTE_LIMIT = 5;
 
+export const ADMIN_MEDIA_VIEW_LIMIT = 5;
+export type AdminMediaView = {
+  name: string;
+  query: string;
+  state: "active" | "archived";
+  folderId: string;
+  tagId: string;
+  collectionId: string;
+};
+
+export function validateAdminMediaViews(value: unknown): AdminMediaView[] | null {
+  if (!Array.isArray(value) || value.length > ADMIN_MEDIA_VIEW_LIMIT) return null;
+  const result: AdminMediaView[] = [];
+  const names = new Set<string>();
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const item = raw as Record<string, unknown>;
+    const {name, query, state, folderId, tagId, collectionId} = item;
+    if (Object.keys(item).length !== 6 ||
+        typeof name !== "string" || !name.trim() || name.trim().length > 36 ||
+        typeof query !== "string" || query.trim().length > 80 ||
+        /[\u0000-\u001f\u007f]/u.test(name + query) ||
+        (state !== "active" && state !== "archived") ||
+        typeof folderId !== "string" || !/^[a-zA-Z0-9_-]{0,64}$/u.test(folderId) ||
+        typeof tagId !== "string" || !/^[a-zA-Z0-9_-]{0,64}$/u.test(tagId) ||
+        typeof collectionId !== "string" || !/^[a-zA-Z0-9_-]{0,64}$/u.test(collectionId)) return null;
+    const key = name.trim().normalize("NFC").toLocaleLowerCase("hu-HU");
+    if (names.has(key)) return null;
+    names.add(key);
+    result.push({name: name.trim(), query: query.trim(), state, folderId, tagId, collectionId});
+  }
+  return result;
+}
+
 export type AdminUiPreferences = {
   version: 1;
   theme: AdminTheme;
   experience: AdminExperienceLevel;
   focusModules: AdminHomeModule[];
   recentRoutes: AdminRecentRoutePath[];
+  mediaViews?: AdminMediaView[];
   revision: number;
 };
 
@@ -62,12 +97,14 @@ export function normalizeAdminUiPreferences(value: unknown): AdminUiPreferences 
       if (recentRoutes.length >= ADMIN_RECENT_ROUTE_LIMIT) break;
     }
   }
+  const mediaViews = validateAdminMediaViews(record.mediaViews);
   return {
     version: 1,
     theme,
     experience,
     focusModules: seen.size ? [...seen] : [...DEFAULT_ADMIN_UI_PREFERENCES.focusModules],
     recentRoutes,
+    ...(mediaViews?.length ? { mediaViews } : {}),
     revision
   };
 }

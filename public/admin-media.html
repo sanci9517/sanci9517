@@ -51,6 +51,13 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 @media(max-width:760px){.media-workspace-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:430px){.media-workspace-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.media-workspace-tab{min-height:66px;padding:10px}.media-workspace-tab small{font-size:.72rem}}
 @media(prefers-reduced-motion:reduce){.media-workspace-tab,.media-workspace-content[data-active="true"]{animation:none!important;transition:none!important;transform:none!important}}
+
+.media-saved-views{padding:12px 14px;margin:0 0 16px;border:1px solid var(--line);border-radius:12px}
+.media-saved-views h3{margin:0 0 7px;font-size:1rem}
+.media-saved-views label{min-width:0;margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;flex:1 1 11rem}
+.media-saved-views small{display:block;color:var(--muted)}
+.media-view-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:0 0 8px}
+.media-view-actions button{min-height:44px;max-width:100%;white-space:normal}
 </style>
 <link rel="stylesheet" href="/admin-shell.css?v=20261211-admin-shell-v10"></head>
 <body>
@@ -105,6 +112,21 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <small id="mediaOrganizationStatus" class="media-organization-status" role="status" aria-live="polite">Rendezési adatok betöltése…</small>
 </section>
 <div class="library-tools"><input id="mediaSearch" type="search" placeholder="Keresés a médiafájlok között…" aria-label="Keresés a médiafájlok között"><button id="mediaSearchClear" type="button">Törlés</button></div>
+<section id="mediaSavedViews" class="media-saved-views" aria-labelledby="mediaSavedViewsTitle" hidden>
+  <h3 id="mediaSavedViewsTitle">Saját mentett nézetek</h3>
+  <div class="media-view-actions">
+    <label>Nézet kiválasztása<select aria-label="Mentett médiatári nézet" disabled><option value="">Válassz mentett nézetet</option></select></label>
+    <button type="button" data-media-view-apply disabled>Betöltés</button>
+    <button type="button" data-media-view-clear>Szűrők alaphelyzetbe</button>
+    <button type="button" data-media-view-delete disabled>Mentett nézet törlése</button>
+  </div>
+  <form class="media-view-actions">
+    <label>Nézet neve<input maxlength="36" required placeholder="Például: Archivált borítók" disabled></label>
+    <button type="submit" data-media-view-save disabled>Szűrés mentése</button>
+  </form>
+  <small role="status" aria-live="polite">A nézetek ellenőrzése…</small>
+</section>
+
 <div id="gallery" class="tiles" aria-live="polite"><p class="empty">Médiafájlok betöltése…</p></div>
 <div class="media-paging"><button id="mediaLoadMore" type="button" hidden>További médiafájl betöltése</button><p id="mediaListStatus" role="status" aria-live="polite">Médiafájlok betöltése…</p></div>
 </section>
@@ -140,7 +162,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <p class="note">Az archiválás nem törli a fájlt és nem csökkenti a felhasznált tárhelyet. A használatban lévő médiafájlok (piszkozat, publikált oldal, korábbi verzió) nem archiválhatók. A visszaállítás az eredeti azonosítót és leírást őrzi meg. A médiafájlok csak külön oldali publikálás után válnak nyilvánossá.</p>
 </main>
 </div>
-<script type="module" src="/assets/admin-media.js?v=20261208-library-usage-v1"></script>
+<script type="module" src="/assets/admin-media.js?v=20261211-saved-views-v1"></script>
 <script type="module" src="/assets/admin-media-workspace.js?v=20261210-workspace-tabs-v1"></script>
 <script src="/admin-shell.js?v=20261211-admin-shell-v10" defer></script></body>
 </html>

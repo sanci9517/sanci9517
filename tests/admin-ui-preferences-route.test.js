@@ -185,3 +185,30 @@ test("simultaneous route visits preserve both server-side recents without sharin
   assert.equal(data.revision, 2);
   assert.deepEqual((await (await f.call("GET", "one", undefined, "site-second")).json()).data.recentRoutes, []);
 });
+
+test("media views are tenant- and user-scoped, revision-checked and preserved by older clients", async t => {
+  const f = await fixture(t);
+  const a = {name:"Archivált borítók",query:"borító",state:"archived",folderId:"root",tagId:"",collectionId:""};
+  const b = {name:"Stream",query:"",state:"active",folderId:"",tagId:"stream-1",collectionId:"clips"};
+  const put = (mediaViews, baseRevision=0, user="one", extra={}) =>
+    f.call("PUT",user,{ownerUserId:user, baseRevision, mediaViews, ...extra});
+  assert.equal((await put([a],0,"viewer")).status,403);
+  for (const bad of [[{...a,folderId:"../../x"}],[{...a,query:"x".repeat(81)}],[a,{...a,name:"archivált borítók"}],Array(6).fill(a)]) {
+    assert.equal((await put(bad)).status,400);
+  }
+  assert.equal((await put([a],0,"one",{theme:"dark"})).status,400);
+  const saved = await put([a,b]);
+  assert.equal(saved.status,200,JSON.stringify(await saved.clone().json()));
+  assert.deepEqual((await saved.json()).data.mediaViews,[a,b]);
+  assert.equal((await put([],0)).status,409);
+  const theme = await f.call("PUT","one",{ownerUserId:"one",baseRevision:1,theme:"dark",experience:"pro",focusModules:["website"]});
+  assert.deepEqual((await theme.json()).data.mediaViews,[a,b]);
+  const recent = await f.call("POST","one",{ownerUserId:"one",path:"/admin/media"});
+  assert.deepEqual((await recent.json()).data.mediaViews,[a,b]);
+  assert.equal((await (await f.call("GET","two")).json()).data.mediaViews,undefined);
+  assert.equal((await (await f.call("GET","one",undefined,"site-second")).json()).data.mediaViews,undefined);
+  const removed = (await (await put([b],3)).json()).data;
+  assert.deepEqual(removed.mediaViews,[b]);
+  assert.equal(removed.theme,"dark");
+  assert.deepEqual(removed.recentRoutes,["/admin/media"]);
+});

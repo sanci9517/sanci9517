@@ -1,3 +1,4 @@
+import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261211-saved-views-v1";
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
 import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
 import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261208-media-recovery-v1";
@@ -383,4 +384,8 @@ const integrityPanel = document.getElementById("mediaIntegrityPanel");
 if (integrityPanel) mountMediaIntegrity(integrityPanel);
 mediaOrganization = mountMediaOrganization({ api, onChanged: refreshMediaList });
 try { await mediaOrganization.reload({ preserveFilters: false }); } catch {}
+void mountMediaSavedViews({controls:{
+  query:search, state:mediaState, folderId:document.getElementById("mediaFolderFilter"),
+  tagId:document.getElementById("mediaTagFilter"), collectionId:document.getElementById("mediaCollectionFilter")
+}, refresh:() => { clearTimeout(searchTimer); return refresh(search.value.trim()); }});
 await refresh();

@@ -10,6 +10,13 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   const root=resolve(import.meta.dirname,'../../public'),patches=[],queries=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
+    res.setHeader('content-type','application/json');
+    const data=url.pathname.endsWith('/session')
+      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
+      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
+    return res.end(JSON.stringify({ok:true,data}));
+  }
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
@@ -63,6 +70,13 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const root=resolve(import.meta.dirname,'../../public');let uploads=0,saved=false;
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
+    res.setHeader('content-type','application/json');
+    const data=url.pathname.endsWith('/session')
+      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
+      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
+    return res.end(JSON.stringify({ok:true,data}));
+  }
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
@@ -90,7 +104,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
- await page.goto('http://127.0.0.1:'+server.address().port+'/admin-media.html');
+ await page.goto('http://127.0.0.1:'+server.address().port+'/admin-media.html#mediaUploadPanel');
  const file={name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')};
  await page.locator('#imageInput').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
@@ -104,7 +118,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  assert.equal(await page.locator('#uploadProgress').isVisible(),true);
  await page.getByRole('button',{name:'Feltöltés újrapróbálása'}).click();
  await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.').waitFor();
- await page.locator('.tile').waitFor();
+ await page.locator('.tile').waitFor({state:'attached'});
  assert.equal(uploads,2,'exactly one new request follows manual retry');
  assert.equal(await page.locator('#uploadProgress').evaluate(el=>el.value),100);
  assert.equal(await page.locator('#imageInput').evaluate(el=>el.files.length),0);
@@ -132,6 +146,13 @@ test('Media library archives only after confirmation and restores in mobile and 
  const changes=[];
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
+    res.setHeader('content-type','application/json');
+    const data=url.pathname.endsWith('/session')
+      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
+      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
+    return res.end(JSON.stringify({ok:true,data}));
+  }
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
