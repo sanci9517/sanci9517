@@ -93,6 +93,23 @@
   const pinnedWriteEnabled=extraReadEnabled&&chatWriteEnabled&&main.dataset.twitchPinnedWriteReady==='enabled';
   const chatWriteScopes={send:'user:write:chat',pin:'moderator:manage:chat_messages',announcement:'moderator:manage:announcements'},mediaScopes={snooze:'channel:manage:ads',commercial:'channel:edit:commercial',marker:scope.broadcast,clip:'clips:edit',vod:'channel:manage:clips'};
   const stageFor=scope=>Object.values(chatWriteScopes).includes(scope)?chatWriteEnabled:Object.values(mediaScopes).includes(scope)?mediaWriteEnabled:Object.values(modScopes).includes(scope)?moderationWriteEnabled:scope===pollScope||scope===predictionScope?interactionWriteEnabled:scope===pointsScope?pointsWriteEnabled:scope===scheduleScope||scope===chatSettingsScope?nativeSettingsEnabled:false;
+  const createDialogs=[["schedule-create","Új Twitch-adás","schedule-write-state","schedule-create-title"],["poll-create","Új szavazás","polls-write-state","poll-title"],["prediction-create","Új tipp","predictions-write-state","prediction-title"],["blocked-term-add","Új letiltott kifejezés","blocked-terms-write-state","blocked-term-text"]];
+  function dismissCreate(id,reset=false){
+    const dialog=$(id+'-dialog');
+    if(dialog.open&&typeof dialog.close==='function')dialog.close();
+    if(reset&&typeof $(id+'-form').reset==='function'){$(id+'-form').reset();if(id==='poll-create')$('poll-points').value='100';}
+    $(id+'-feedback').textContent='';$(id+'-feedback').dataset.state='warning';
+  }
+  function bindCreateDialogs(){
+    for(const [id,,state,field] of createDialogs){
+      const trigger=$(id+'-open'),dialog=$(id+'-dialog');
+      trigger.addEventListener('click',()=>{syncControls();if(trigger.disabled||typeof dialog.showModal!=='function')return;dismissCreate(id,true);dialog.showModal();$(field).focus();syncControls();});
+      const cancel=()=>{if(!busy){dismissCreate(id,true);syncControls();}};
+      $(id+'-close').addEventListener('click',cancel);$(id+'-cancel').addEventListener('click',cancel);
+      dialog.addEventListener('cancel',e=>{e.preventDefault();cancel();});
+      dialog.addEventListener('close',()=>{if(!dialog.open&&!trigger.disabled&&(document.activeElement===document.body||!document.activeElement?.isConnected))trigger.focus();});
+    }
+  }
   const writeControls=['broadcast-title-input','broadcast-tags-input','broadcast-title-submit','broadcast-tags-submit'];
   function syncControls(){refresh.disabled=busy;for(const key of Object.keys(tools)){$(key+'-refresh').disabled=busy;if(tools[key][2])$(key+'-next').disabled=busy||!extraCursor.has(key);}
     syncClipDownload();
@@ -100,7 +117,7 @@
     syncAccountWrite();
     for(const id of writeControls)$(id).disabled=busy||!writeEnabled||!broadcastSnapshot||!verifiedRecord;
     $('twitch-oauth-fields').disabled=busy||!oauthEnabled||!consentRecord;$('twitch-oauth-submit').disabled=busy||!oauthEnabled||!consentRecord;
-    syncNativeControls();syncNativeWrites();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();syncShoutoutControls();syncRaidControls();syncSuspiciousControls();syncChatDeleteControls();syncAutoModCheckControls();syncAutoModReviewControls();syncPolicyControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
+    syncNativeControls();syncNativeWrites();syncInteractionControls();syncModerationControls();syncChatMediaControls();syncPinnedControls();syncShoutoutControls();syncRaidControls();syncSuspiciousControls();syncChatDeleteControls();syncAutoModCheckControls();syncAutoModReviewControls();syncPolicyControls();for(const [id] of createDialogs)$(id+'-open').disabled=busy||$(id+'-fields').disabled||$(id+'-submit').disabled;if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
   }
   function begin(){busy=true;syncControls();return ++epoch;}
   function finish(observedEpoch){if(observedEpoch===epoch){busy=false;syncControls();}}
@@ -110,7 +127,7 @@
   const node=(tag,value,klass)=>{const el=document.createElement(tag);if(value!==undefined)el.textContent=value;if(klass)el.className=klass;return el;};
   function pair(host,label,value,detail){const row=node('div'),dd=node('dd',value);if(detail)dd.append(node('span',detail,'detail'));row.append(node('dt',label),dd);host.append(row);}
   function card(host,title,details){const item=node('article');item.append(node('strong',title),...details.map(v=>node('p',v)));host.append(item);return item;}
-  function setState(id,message,kind='warning'){$(id).textContent=message;$(id).dataset.state=kind;}
+  function setState(id,message,kind='warning'){$(id).textContent=message;$(id).dataset.state=kind;for(const [key,,state] of createDialogs)if(state===id&&$(key+'-dialog').open){$(key+'-feedback').textContent=message;$(key+'-feedback').dataset.state=kind;}}
   function note(host,message){host.replaceChildren(node('p',message,'note'));}
   const apiFailure={
     UNAUTHORIZED:'A munkamenet lejárt. Jelentkezz be újra a saját munkaterületen.',
@@ -145,7 +162,7 @@
     return body.data;
   }
   const emptyHosts=['connection-details','connection-scopes','broadcast-details','live-details','schedule-items','insight-metrics','insight-goals','insight-videos','insight-clips'];
-  function clear(){nativeReadEpoch++;resetNativeWrite();window.dispatchEvent?.(new Event('twitch-context-invalidated'));extraCursor.clear();catalogPageQuery.clear();for(const key of Object.keys(catalogQueries))$(key+'-query').value='';resetAccountWrite();donationCampaignId=null;resetClipDownload();for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
+  function clear(){for(const [id] of createDialogs)dismissCreate(id);nativeReadEpoch++;resetNativeWrite();window.dispatchEvent?.(new Event('twitch-context-invalidated'));extraCursor.clear();catalogPageQuery.clear();for(const key of Object.keys(catalogQueries))$(key+'-query').value='';resetAccountWrite();donationCampaignId=null;resetClipDownload();for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
     for(const key of Object.keys(tools)){$(key+'-items').replaceChildren();setState(key+'-state','Még nincs lekérés.');}
     verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();resetInteraction('polls');resetInteraction('predictions');resetInteraction('channel-points');resetModeration();resetChatMedia();resetPinned();resetShoutout();resetRaid();resetSuspicious();resetChatDelete();resetAutoModCheck();resetAutoModReview();resetPolicy();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
 
@@ -1572,7 +1589,7 @@
   }
   $('extra-read-tab').hidden=!extraReadEnabled;$('pinned-write-panel').hidden=!pinnedWriteEnabled;for(const [id,action] of [['pinned-update','update-pin'],['pinned-unpin','unpin'],['pinned-delete','delete-message']])$(id).addEventListener('click',()=>pinnedWrite(action));
   const tabs=[...document.querySelectorAll('[role="tab"]')].filter(tab=>tab.getAttribute('aria-controls')!=='extra-read-panel'||extraReadEnabled);
-  function select(index,focus=false){if(extraReadEnabled&&tabs[index].getAttribute('aria-controls')!=='extra-read-panel'&&$('extra-read-tab').getAttribute('aria-selected')==='true')closeNativeReads();if(tabs[index].getAttribute('aria-controls')!=='moderation-panel'){if(reviewEnabled){resetAutoModReview('A privát nézet bezárva. Kérj új lekérést.');syncAutoModReviewControls();}if(suspiciousEnabled){resetSuspicious();syncSuspiciousControls();}}tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();syncNativeWrites();}
+  function select(index,focus=false){for(const [id] of createDialogs)if($(id+'-dialog').open)dismissCreate(id,true);if(extraReadEnabled&&tabs[index].getAttribute('aria-controls')!=='extra-read-panel'&&$('extra-read-tab').getAttribute('aria-selected')==='true')closeNativeReads();if(tabs[index].getAttribute('aria-controls')!=='moderation-panel'){if(reviewEnabled){resetAutoModReview('A privát nézet bezárva. Kérj új lekérést.');syncAutoModReviewControls();}if(suspiciousEnabled){resetSuspicious();syncSuspiciousControls();}}tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();syncNativeWrites();}
   tabs.forEach((tab,i)=>{tab.addEventListener('click',()=>select(i));tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight')next=(i+1)%tabs.length;else if(e.key==='ArrowLeft')next=(i-1+tabs.length)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(next,true);});});
   $('chatbot-link').hidden=main.dataset.managedChatbot!=='enabled';
   for(const key of ['moderation-target','moderation-controls','moderation-bans','moderators','vips','blocked-terms','unban-requests'])$(key+(key==='moderation-target'?'-panel':'-write-panel')).hidden=!moderationWriteEnabled;
@@ -1583,7 +1600,7 @@
   for(const key of Object.keys(tools)){$(key+'-refresh').addEventListener('click',()=>readTool(key));if(tools[key][2])$(key+'-next').addEventListener('click',()=>{if(extraCursor.has(key))return readTool(key,extraCursor.get(key));});}
   $('clip-download-select').addEventListener('change',()=>{$('clip-download-items').replaceChildren();setState('clip-download-state','Kérj linkeket a kiválasztott kliphez.');syncControls();});$('clip-download-submit').addEventListener('click',readClipDownload);resetClipDownload();
   for(const field of ['title','tags'])$('broadcast-'+field+'-form').addEventListener('submit',e=>{e.preventDefault();return writeBroadcast(field);});
-  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindNativeWrites();bindInteractions();bindModeration();bindChatMedia();bindAutoModCheck();bindAutoModReview();bindPolicy();bindAccountCatalog();bindShoutout();bindRaid();bindSuspicious();bindChatDelete();syncControls();
+  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();bindNativeWrites();bindInteractions();bindModeration();bindChatMedia();bindAutoModCheck();bindAutoModReview();bindPolicy();bindAccountCatalog();bindShoutout();bindRaid();bindSuspicious();bindChatDelete();bindCreateDialogs();syncControls();
   refresh.addEventListener('click',load);
   // Prevent a cached private snapshot from appearing before the restored
   // document checks its session. Incrementing the epoch also fences late reads.
