@@ -118,3 +118,15 @@ test('tenant Admin shells always verify denial and tenant Twitch assets always v
  assert.match(workflow,/protected_status" != "410"/u);
  assert.match(workflow,/"\$expected" != "\$actual"/u);
 });
+
+test('V3 workspaces always verify the shared shell and live site-library source bytes',()=>{
+ for(const path of ["public/admin-shell.js","public/admin-shell.css","public/admin-pages-catalog.js","public/assets/admin-site-library.js","public/assets/admin-site-library.css"]) {
+   assert.ok(sources.includes(path),path);
+   assert.doesNotThrow(()=>readFileSync(new URL('../'+path,import.meta.url)));
+ }
+ const denied=workflow.match(/^\s+guarded_admin_assets=\(([^\n]*)\)$/m)?.[1];
+ for(const path of ['public/admin-pages.html','public/admin-home.html']) {
+   assert.ok(denied.includes('"'+path+'"'),path);
+   assert.ok(!sources.includes(path),path);
+ }
+});
