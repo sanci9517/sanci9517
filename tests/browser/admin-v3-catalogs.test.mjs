@@ -213,12 +213,12 @@ test('V3 template workspace supports scoped rename and blocks an account switch 
  const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
  const table=inline.getByRole('table',{name:'Sablonkönyvtár'});await table.waitFor();
  assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=templates');
- await table.getByText('Műveletek',{exact:true}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
+ await table.locator('tbody summary').filter({hasText:/^Műveletek$/}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
  await modal.getByLabel('Név',{exact:true}).fill('Új sablonnév');await modal.getByRole('button',{name:'Megerősítés'}).click();
  await table.getByText('Új sablonnév',{exact:true}).waitFor();assert.equal(libraryWrites.length,1);assert.equal(libraryWrites[0].body.expectedRevision,1);
  await inline.getByLabel('Keresés a sablonok között').fill('nincs ilyen');await inline.getByText('Nincs találat.',{exact:true}).waitFor();
  await inline.getByLabel('Keresés a sablonok között').fill('Új sablonnév');
- await table.getByText('Műveletek',{exact:true}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
+ await table.locator('tbody summary').filter({hasText:/^Műveletek$/}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
  await modal.getByLabel('Név',{exact:true}).fill('Tiltott módosítás');changeActor('other');await modal.getByRole('button',{name:'Megerősítés'}).click();
  await inline.getByText(/A fiók vagy webhely megváltozott/).waitFor();assert.equal(libraryWrites.length,1);
  await fit(page,'v3-template-workspace');assert.deepEqual(errors,[]);
