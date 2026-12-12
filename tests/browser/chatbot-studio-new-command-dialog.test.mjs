@@ -62,11 +62,19 @@ test('Új parancs: ellipszis nélkül, mobilon is, ütközés ellenőrzése és 
   await page.setViewportSize({width,height:840});
   assert.ok(await modal.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<=2&&r.width<=innerWidth&&e.scrollWidth<=e.clientWidth+1;}));
  }
- await modal.getByRole('button',{name:'Hozzáadás és mentés',exact:true}).click();
+ await modal.getByLabel('Kik használhatják?').selectOption('moderator');
+ await modal.getByLabel('Állapot a piszkozatban').selectOption('disabled');
+ const saveButton=modal.getByRole('button',{name:'Hozzáadás és mentés',exact:true});
+ const saveWidth=(await saveButton.boundingBox()).width;
+ assert.ok(Math.abs(saveWidth-(await name.boundingBox()).width)<3);
+ await saveButton.click();
  await page.getByText('Piszkozat mentve: 4',{exact:true}).waitFor();
  await page.getByText('Mentve a piszkozatba. Az éles bot változatlan.',{exact:true}).waitFor();
  assert.deepEqual(writes.map(x=>x.action),['simulate','save']);
- assert.ok(draft.commands.some(c=>c.trigger==='koszonto'&&c.aliases[0]==='szia'));
+ const saved=draft.commands.find(c=>c.trigger==='koszonto');
+ assert.equal(saved.aliases[0],'szia');
+ assert.equal(saved.enabled,false);
+ assert.deepEqual(saved.roles.anyOf,['moderator']);
  await page.reload();
  await page.waitForFunction(()=>!document.getElementById('add').disabled);
  const card=page.locator('#commands [data-trigger=koszonto]');await card.waitFor();

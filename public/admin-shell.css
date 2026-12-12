@@ -82,7 +82,8 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
   box-shadow: 12px 0 32px color-mix(in srgb, var(--admin-text) 10%, transparent);
 }
 .admin-brand { display: flex; align-items: center; gap: 11px; min-height: 48px; color: var(--admin-text) !important; text-decoration: none; }
-.admin-brand-mark { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid var(--admin-accent); border-radius: 13px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 19px; font-weight: 850; }
+.admin-brand-mark { display:grid; width:40px; height:40px; flex:0 0 auto; place-items:center; }
+.admin-brand-mark img { width:100%; height:100%; object-fit:contain; }
 .admin-brand strong, .admin-brand small { display: block; }
 .admin-brand strong { font-size: 14px; letter-spacing: -.02em; }
 .admin-brand small { margin-top: 2px; color: var(--admin-subtle); font-size: 11px; }

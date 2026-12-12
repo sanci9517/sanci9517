@@ -418,6 +418,10 @@ $("draft").addEventListener("change",renderCommands);$("draft").addEventListener
 (function mountNewCommandDialog(){
  const open=$("add"),dialog=$("new-command-dialog"),form=$("new-command-form"),triggerField=$("new-command-trigger"),replyField=$("new-command-template"),aliasField=$("new-command-aliases"),availability=$("new-command-availability"),enabled=$("new-command-enabled"),feedback=$("new-command-feedback"),previewButton=$("new-command-preview");
  if(!dialog)return;
+ const audience=$("new-command-role");
+ for(const [role,label] of commandRoleOptions){
+  if(role!=="viewer")audience.add(new Option(label,role));
+ }
  const token=/^[a-z0-9][a-z0-9_-]{0,31}$/u;
  const reserved=new Set(["kor","kilep","sor","nyeremeny","visszavon","pont","jutalmak","bevalt"]);
  let generation=0,afterClose=null;
@@ -441,7 +445,8 @@ $("draft").addEventListener("change",renderCommands);$("draft").addEventListener
   const checked=localTemplatePreview(template,availability.value==="live");
   if(checked.error)throw Error(checked.error);
   if(words.length===2&&/\{\{\s*(?:args\.|args\[|random\.choice)/u.test(template))throw Error("A kétszavas parancs válasza nem használhat paramétert vagy véletlen választást.");
-  const command={id:crypto.randomUUID(),trigger,aliases,template,enabled:enabled.checked,availability:availability.value,globalCooldownSeconds:10,userCooldownSeconds:30};
+  const command={id:crypto.randomUUID(),trigger,aliases,template,enabled:enabled.value==="enabled",availability:availability.value,globalCooldownSeconds:10,userCooldownSeconds:30};
+  if(audience.value)command.roles={anyOf:[audience.value],allOf:[],noneOf:[],ownerBypass:false};
   return {draft,command,prefix,baseline};
  }
  open.addEventListener("click",()=>{

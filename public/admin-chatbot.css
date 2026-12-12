@@ -214,3 +214,21 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading h2 {min-width:0;margin:0;overflow-wrap:anywhere}
 body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading .v3-command-panel-actions {margin:0}
 @media(max-width:420px){body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading .v3-command-panel-actions{max-width:100%}}
+
+/* V3 command dialog, from the 03:57 desktop composition. */
+#new-command-dialog {
+ width:min(590px,calc(100% - 24px));
+ padding:0;
+ border-radius:14px;
+}
+#new-command-form {padding:0 20px 16px}
+#new-command-form .v3-command-dialog-head {
+ margin:0 -20px 14px;padding:8px 12px 8px 16px;
+ border-bottom:1px solid var(--admin-border);
+}
+#new-command-form h2 {margin:0;font-size:1.15rem}
+#new-command-close {width:44px;background:transparent;color:inherit;border:0;font-size:1.4rem}
+#new-command-form > .note {padding:8px 12px;border:1px solid var(--admin-border);border-radius:8px}
+#new-command-form > label {font-size:.875rem}
+#new-command-form .v3-command-dialog-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#new-command-save {grid-column:1/-1;width:100%}
