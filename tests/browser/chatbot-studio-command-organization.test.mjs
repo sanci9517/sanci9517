@@ -35,7 +35,7 @@ test("presentation sort leaves the serialized draft unchanged and duplicate uses
  await sort.selectOption("enabled");assert.deepEqual(await ids(),["three","one","four","two"]);assert.equal(await draft.inputValue(),snapshot);
  await sort.selectOption("group");assert.deepEqual(await ids(),["four","two","three","one"]);assert.equal(await draft.inputValue(),snapshot);
  await sort.selectOption("draft");assert.deepEqual(await ids(),initial.map(c=>c.id));
- const source=page.locator('[data-command-id="one"]');
+ const source=page.locator('[data-command-id="one"]');await source.locator(".v3-command-open").click();
  await source.getByLabel("Válasz",{exact:true}).fill("Nem mentett válasz");await source.getByLabel("Válasz",{exact:true}).blur();
  await page.locator("#command-enabled-filter").selectOption("true");await page.locator("#command-search").fill("szia");
  await source.getByRole("button",{name:"Duplikálás piszkozatba"}).click();
@@ -43,7 +43,7 @@ test("presentation sort leaves the serialized draft unchanged and duplicate uses
  assert.equal(await page.locator("#command-search").inputValue(),"");assert.equal(await page.locator("#command-enabled-filter").inputValue(),"all");assert.equal(await page.locator("#commands > .command-card").last().getByLabel("Parancs (kezdőjel nélkül)").evaluate(e=>e===document.activeElement),true);
  assert.match(await page.locator("#status").textContent(),/kikapcsolt másolat/);assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#command-sort").selectOption("trigger");const before=await parse();
- await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).fill("Rendezett lista módosítása");await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).blur();const after=await parse();assert.equal(after.commands[1].template,"Rendezett lista módosítása");assert.deepEqual(after.commands.filter(c=>c.id!=="two"),before.commands.filter(c=>c.id!=="two"));
+ await page.locator('[data-command-id="two"] .v3-command-open').click();await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).fill("Rendezett lista módosítása");await page.locator('[data-command-id="two"]').getByLabel("Válasz",{exact:true}).blur();const after=await parse();assert.equal(after.commands[1].template,"Rendezett lista módosítása");assert.deepEqual(after.commands.filter(c=>c.id!=="two"),before.commands.filter(c=>c.id!=="two"));
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
 test("bulk metadata is filtered, cancellable, atomic at the tag limit, and rejects stale cards",async t=>{
@@ -60,7 +60,7 @@ test("bulk metadata is filtered, cancellable, atomic at the tag limit, and rejec
  await page.locator("#command-group-filter").selectOption("all");await page.locator("#command-search").fill("szia");await all.check();
  await draft.evaluate(el=>{const d=JSON.parse(el.value);d.commands[0].globalCooldownSeconds=99;el.value=JSON.stringify(d,null,2);});
  const stale=await draft.inputValue();await mode.selectOption("category");await value.fill("Stale");await apply.click();assert.match(await status.textContent(),/parancstár változott/);assert.equal(await draft.inputValue(),stale);
- await page.locator('[data-command-id="one"]').getByRole("button",{name:"Duplikálás piszkozatba"}).click();assert.match(await status.textContent(),/parancstár változott/);assert.equal(await draft.inputValue(),stale);
+ await page.locator('[data-command-id="one"] .v3-command-open').click();await page.locator('[data-command-id="one"]').getByRole("button",{name:"Duplikálás piszkozatba"}).click();assert.match(await status.textContent(),/parancstár változott/);assert.equal(await draft.inputValue(),stale);
  await draft.evaluate(el=>el.dispatchEvent(new Event("input")));assert.ok(await apply.isDisabled());
  assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
@@ -128,7 +128,7 @@ test("structured command role predicates preserve all groups, preview exact samp
  const commands=[{...initial[0],roles:{anyOf:["moderator","subscriber"],allOf:["viewer"],noneOf:["vip"],ownerBypass:false}},...initial.slice(1)];
  const {page,calls,errors}=await launch(t,{commands,timers:[linkedTimer]}),draft=page.locator("#draft"),snapshot=await draft.inputValue(),parse=async()=>JSON.parse(await draft.inputValue());
  const card=page.locator('[data-command-id="one"]'),editor=card.locator(".command-roles"),preview=editor.locator(".command-role-preview"),apply=editor.locator(".command-role-apply");
- await card.locator(".command-extras > summary").click();await editor.locator("summary").click();
+ await card.locator(".v3-command-open").click();await card.locator(".command-extras > summary").click();await editor.locator("summary").click();
  const byRole=(label)=>editor.getByRole("checkbox",{name:label,exact:true});
  assert.ok(await byRole("Legalább egy (VAGY): Moderátor").isChecked());assert.ok(await byRole("Mind szükséges (ÉS): Néző").isChecked());assert.ok(await byRole("Egyik sem lehet (kizárás): VIP").isChecked());
  assert.match(await preview.textContent(),/Néző · Nem felel meg/);assert.match(await preview.textContent(),/Moderátor · Megfelel/);assert.match(await preview.textContent(),/Csatornatulajdonos · Nem felel meg/);assert.match(await preview.textContent(),/hivatkozott időzítő/);assert.ok(await apply.isDisabled());
@@ -147,14 +147,14 @@ test("structured command role predicates preserve all groups, preview exact samp
 test("command and timer reference safeguards block disabled references and navigate exact consumers, with explicit confirmation and stale-ID safety",async t=>{
  const flows=[linkedFlow("command-flow","chat.command","one"),linkedFlow("timer-flow","timer","linked-timer")];
  const {page,calls,errors,confirm,dismiss,dialogs}=await launch(t,{timers:[linkedTimer],flows}),draft=page.locator("#draft"),snapshot=await draft.inputValue(),parse=async()=>JSON.parse(await draft.inputValue());
- const cmd=page.locator('[data-command-id="one"]');
+ const cmd=page.locator('[data-command-id="one"]');await cmd.locator(".v3-command-open").click();
  await cmd.getByRole("button",{name:"Törlés",exact:true}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(await page.locator("#status").textContent(),/2 kapcsolódó elem/);assert.deepEqual(dialogs,[]);
  await cmd.locator(".command-references summary").click();assert.match(await cmd.locator(".command-references").textContent(),/Kikapcsolt a piszkozatban/);
- await cmd.getByRole("button",{name:"Megnyitás: Időzítő · linked-timer"}).click();const timer=page.locator('[data-timer-id="linked-timer"]');assert.ok(await timer.evaluate(el=>el.open));assert.ok(await timer.isVisible());
+ await cmd.getByRole("button",{name:"Megnyitás: Időzítő · linked-timer"}).click();const timer=page.locator('[data-timer-id="linked-timer"]');assert.ok(await timer.evaluate(el=>el.open));assert.ok(await timer.isVisible());assert.match(await timer.locator("summary").first().textContent(),/Parancs: \?szia.*10 percenként.*Kikapcsolt/);
  await timer.getByRole("button",{name:"Időzítő törlése piszkozatból"}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(await page.locator("#status").textContent(),/1 kapcsolódó elem/);assert.deepEqual(dialogs,[]);
  await timer.locator(".timer-references summary").click();await timer.getByRole("button",{name:"Megnyitás: Automatizáció · timer-flow"}).click();assert.equal(await page.locator("#cb-flow-picker").inputValue(),"1");
  await page.locator("#bot-commands-tab").click();await cmd.getByRole("button",{name:"Megnyitás: Automatizáció · command-flow"}).click();assert.equal(await page.locator("#cb-flow-picker").inputValue(),"0");
- await page.locator("#bot-commands-tab").click();const unreferenced=page.locator('[data-command-id="two"]');
+ await page.locator("#bot-commands-tab").click();const unreferenced=page.locator('[data-command-id="two"]');await unreferenced.locator(".v3-command-open").click();
  await unreferenced.getByRole("button",{name:"Törlés",exact:true}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(dialogs[0],/mentett és aktív kiadás nem változik/);
  confirm();await draft.evaluate(el=>{const d=JSON.parse(el.value);d.commands.reverse();el.value=JSON.stringify(d,null,2);});
  await unreferenced.getByRole("button",{name:"Törlés",exact:true}).click();assert.deepEqual((await parse()).commands.map(c=>c.id),["four","three","one"]);assert.deepEqual((await parse()).timers,[linkedTimer]);assert.deepEqual((await parse()).flows,flows);

@@ -66,14 +66,38 @@ test("bulk selection is scoped to visible filtered commands, confirms changes, a
 });
 test("tags and group search are editable; keyboard selection and quick test use real supported sample inputs",async t=>{
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
- const one=page.locator('[data-command-id="one"]'),extras=one.locator(".command-extras");await extras.locator(":scope > summary").click();const tags=extras.getByLabel("Címkék (vesszővel, legfeljebb 8)");
+ const one=page.locator('[data-command-id="one"]'),extras=one.locator(".command-extras");await one.locator(".v3-command-open").click();await extras.locator(":scope > summary").click();const tags=extras.getByLabel("Címkék (vesszővel, legfeljebb 8)");
  await tags.fill("Kezdők, KEZDŐK");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,initial[0].tags);
  await tags.fill("Új, Információ");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,["Új","Információ"]);assert.match(await one.locator(".command-library-chips").textContent(),/Információ/);
  await page.locator("#command-search").fill("információ");assert.match(await page.locator("#command-search-count").textContent(),/1 \/ 4/);
  const checkbox=one.getByRole("checkbox",{name:"Kijelölés: szia"});await checkbox.focus();await page.keyboard.press("Space");assert.match(await page.locator("#command-selected-count").textContent(),/1 kijelölve/);
  await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});assert.match(await page.locator("#command-selected-count").textContent(),/0 kijelölve/);assert.ok(await page.locator("#command-bulk-disable").isDisabled());
- await page.locator("#command-search").fill("");await page.locator('[data-command-id="two"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.equal(await page.locator("#message").inputValue(),"?valassz pizza | burger");assert.equal(await page.locator("#live").inputValue(),"live");
- await page.locator("#bot-commands-tab").click();await page.locator('[data-command-id="four"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.match(await page.locator("#message").inputValue(),/\?info példa1.*példa10/);await page.locator("#bot-commands-tab").click();
+ await page.locator("#command-search").fill("");await page.locator('[data-command-id="two"] .v3-command-open').click();await page.locator('[data-command-id="two"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.equal(await page.locator("#message").inputValue(),"?valassz pizza | burger");assert.equal(await page.locator("#live").inputValue(),"live");
+ await page.locator("#bot-commands-tab").click();await page.locator('[data-command-id="four"] .v3-command-open').click();await page.locator('[data-command-id="four"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.match(await page.locator("#message").inputValue(),/\?info példa1.*példa10/);await page.locator("#bot-commands-tab").click();
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("compact V3 rows make draft data readable and reveal only the selected editor",async t=>{
+ const {page,calls,errors}=await launch(t);
+ const first=page.locator('[data-command-id="one"]'),next=page.locator('[data-command-id="two"]');
+ const toggle=first.locator(".v3-command-open"),editor=first.locator(".v3-command-editor");
+ assert.equal(await first.locator(".v3-command-name").textContent(),"?szia");
+ assert.equal(await first.locator(".v3-command-summary-state").textContent(),"Engedélyezett");
+ assert.ok(!await editor.isVisible()&&!await next.locator(".v3-command-editor").isVisible());
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  const measures=await first.locator(".v3-command-record").evaluate(el=>{const box=el.getBoundingClientRect();return {width:box.width,children:[...el.children].map(n=>{const a=n.getBoundingClientRect();return [n.className,a.width,a.left-box.left,a.right-box.right];})};});
+  assert.ok(measures.children.every(([,w,left,right])=>w>0&&left>=-1&&right<=1),width+":"+JSON.stringify(measures));
+ }
+ await toggle.press("Enter");
+ assert.equal(await toggle.getAttribute("aria-expanded"),"true");
+ assert.ok(await editor.isVisible()&&!await next.locator(".v3-command-editor").isVisible());
+ await editor.getByLabel("Válasz",{exact:true}).fill("Friss próbaszöveg");
+ await editor.getByLabel("Válasz",{exact:true}).blur();
+ assert.equal(await first.locator(".v3-command-summary-reply").textContent(),"Friss próbaszöveg");
+ await toggle.press("Space");assert.ok(!await editor.isVisible());
+ assert.equal(await toggle.evaluate(el=>el===document.activeElement),true);
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

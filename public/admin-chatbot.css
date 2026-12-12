@@ -252,3 +252,44 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 #bot-commands-panel .v3-command-filters label {margin:2px 0 4px}
 #bot-commands-panel .v3-command-refine {margin:0}
 #bot-commands-panel .v3-command-refinements summary {padding-block:10px}
+/* Approved V3: data rows first; editing stays behind the row action. */
+.v3-command-library {--v3-command-columns:3.2rem minmax(7rem,1fr) minmax(0,2.1fr) minmax(6.6rem,.8fr) minmax(7.5rem,.75fr) 6.4rem}
+.v3-command-table-head,.v3-command-record {display:grid;grid-template-columns:var(--v3-command-columns);align-items:center;gap:8px;min-width:0;padding:8px 10px}
+.v3-command-table-head {font-size:.77rem;font-weight:750;color:var(--admin-muted,#bcbaca)}
+#bot-commands-panel #commands > .v3-command-row {display:block;margin:0 0 6px;padding:0;min-width:0;border:1px solid var(--admin-border,#44445b);border-radius:8px}
+#commands > .v3-command-row[hidden],.v3-command-editor[hidden] {display:none!important}
+.v3-command-record > * {min-width:0}
+.v3-command-record :is(.v3-command-name,.v3-command-summary-reply,.v3-command-summary-access),.v3-timer-record > * {overflow-wrap:anywhere}
+.v3-command-summary-reply {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.v3-command-summary-access {color:var(--admin-muted,#c6c4d2);font-size:.85rem}
+.v3-command-record .command-selection-label {justify-content:center;min-height:44px;margin:0;min-width:0}
+.v3-command-record .command-selection-label input {margin:0;width:19px;height:19px;min-width:0;min-height:0;padding:0}
+.v3-command-record button.v3-command-open {min-height:44px;padding:7px 8px;justify-self:end}
+.v3-command-summary-state {justify-self:start;display:inline-flex;font-size:.73rem;font-weight:650;padding:4px 7px;border-radius:20px;max-width:100%;overflow-wrap:anywhere;color:var(--admin-text,#eef0f6);background:var(--admin-surface-raised,#30284e)}
+.v3-command-summary-state[data-enabled=true] {background:var(--admin-accent-soft,#432236)}
+.v3-command-editor:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 12px;border-top:1px solid var(--admin-border,#44445b);padding:10px;min-width:0}
+.v3-command-editor > * {min-width:0}
+.v3-command-editor > :is(details,p,.remove) {grid-column:1/-1}
+.v3-command-editor > .remove {justify-self:start}
+.v3-command-row > .v3-command-create-feedback {margin:0;padding:0 10px 9px}
+#timer-list .timer-editor-row > .v3-timer-record {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.v3-timer-record strong::before {content:"›";display:inline-block;margin-inline-end:.42rem}
+.timer-editor-row[open] > .v3-timer-record strong::before {content:"⌄"}
+.v3-timer-cadence {font-size:.85rem;color:var(--admin-muted,#c6c4d2)}
+@media(max-width:850px) {
+ .v3-command-table-head {display:none}
+ .v3-command-record {grid-template-columns:2.5rem minmax(0,1fr) minmax(0,6.15rem);gap:4px 8px}
+ .v3-command-name {grid-column:2;grid-row:1}
+ .v3-command-summary-reply {grid-column:2/-1;grid-row:2}
+ .v3-command-summary-access {grid-column:2;grid-row:3}
+ .v3-command-summary-state {grid-column:3;grid-row:3}
+ .v3-command-open {grid-column:3;grid-row:1}
+}
+@media(max-width:480px) {
+ .v3-command-editor:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+ #timer-list .timer-editor-row > .v3-timer-record {grid-template-columns:minmax(0,1fr) auto}
+ .v3-timer-name {grid-column:1/-1}
+}
+/* The tab rail is already inside the content: a slow shell must not leave the
+   workspace squeezed into the old separate-rail grid column. */
+.stream-workspace .stream-shell:has(.stream-content > .stream-navigation) {grid-template-columns:minmax(0,1fr)}

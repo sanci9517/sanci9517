@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261212211444-515ae4f3",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-12T21:14:44.843Z",
+  "finished_at": "2026-12-12T21:18:14.314Z",
+  "wall_seconds": 209,
+  "paused_seconds": 0,
+  "measured_seconds": 209,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "V3 kompakt Parancsok és Időzítők; 38 Chromium próba PASS",
+  "evidence": [
+    "docs/evidence/admin-v3-chatbot-compact-rows-2026-12-12.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5eca6179e699ac14507c29ab781d1abbf196b002",
+  "finished_revision": "5eca6179e699ac14507c29ab781d1abbf196b002",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
