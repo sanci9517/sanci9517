@@ -5,36 +5,70 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Saját munkaterület</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-<link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20"></head>
-<body>
+<link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20">
+<link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1">
+<style>
+body[data-v3-workspace="tenant-home"] main.wrap{width:100%;max-width:var(--admin-content-width,1440px)}
+.tenant-home-hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:center;padding:clamp(18px,3vw,30px);margin-bottom:20px;border:1px solid #3b424e;border-radius:14px;background:#191c25;color:#f5f6fa}
+.tenant-home-hero :is(h1,p){color:inherit;overflow-wrap:anywhere}.tenant-home-hero .eyebrow{color:#ffaeb8}.tenant-home-hero p{margin-block:6px}
+.tenant-home-next{min-width:0;padding:16px;border:1px solid #525c70;border-radius:10px;background:#252a35;color:#eef0f6;overflow-wrap:anywhere}
+.tenant-home-next small{display:block;color:#c0c6d3;margin-bottom:6px}
+.tenant-home-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.tenant-home-grid>section{min-width:0;margin:0;background:var(--admin-surface,var(--panel));border-color:var(--admin-border,var(--line));border-radius:12px}
+#schedule-panel{grid-row:span 2}.tenant-home-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.tenant-home-section-head h2{margin:0}.tenant-home-section-head button{min-height:44px}
+.tenant-home-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
+.tenant-home-metrics div{min-width:0;padding:10px;border:1px solid var(--admin-border,var(--line));border-radius:8px;background:var(--admin-surface-soft,var(--panel))}
+.tenant-home-metrics span{display:block;font-size:12px;color:var(--admin-muted,var(--muted));overflow-wrap:anywhere}
+.tenant-home-metrics strong{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.tenant-home-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.tenant-home-dialog-head h2{margin:0}.tenant-home-dialog-head button{flex-shrink:0}
+.tenant-home-dialog-feedback[data-error=true]{color:var(--admin-danger,#ff939d)}
+.tenant-home-grid #events .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;border-radius:8px}
+.tenant-home-grid #events .item p{grid-column:1;grid-row:2}.tenant-home-grid #events .item .actions{grid-column:2;grid-row:1/span 2;justify-content:flex-end;margin:0}
+.tenant-home-grid #events .item button{min-height:44px}
+@media(max-width:900px){.tenant-home-hero,.tenant-home-grid{grid-template-columns:minmax(0,1fr)}#schedule-panel{grid-row:auto}}
+@media(max-width:540px){.tenant-home-grid #events .item{display:block}.tenant-home-grid #events .item .actions{justify-content:flex-start;margin-top:8px}}
+</style></head>
+<body data-v3-workspace="tenant-home">
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/">Saját publikus webhely</a><button type="button" id="logout">Kilépés</button></div></header>
 <main class="wrap" data-site-role="__TENANT_ROLE__" data-managed-chatbot="disabled" data-twitch-management="disabled">
-  <p class="eyebrow">ÖNÁLLÓ ALKOTÓI MUNKATERÜLET</p>
-  <h1 id="site-name">__TENANT_SITE_NAME__</h1>
-  <p>Ennek a webhelynek a beállításait és adásait kezeled. Más alkotók tartalma nem jelenik meg itt.</p>
-  <p id="identity" aria-live="polite"></p>
+  <div class="tenant-home-hero"><div>
+    <p class="eyebrow">ÁTTEKINTÉS · SAJÁT MUNKATERÜLET</p>
+    <h1 id="site-name">__TENANT_SITE_NAME__</h1>
+    <p id="identity" aria-live="polite"></p>
+    <p>Saját webhelyed és adásaid áttekintése.</p>
+  </div><div class="tenant-home-next" id="home-next" hidden><small>Következő tervezett adás</small><strong id="home-next-title">Még nincs ellenőrzött menetrend.</strong><p id="home-next-detail"></p></div></div>
   <p id="notice" role="status" aria-live="polite"></p>
+  <div class="tenant-home-grid">
   <section id="settings-panel" hidden aria-labelledby="settings-heading">
-    <h2 id="settings-heading">Webhely beállításai</h2>
+    <div class="tenant-home-section-head"><h2 id="settings-heading">Webhely beállításai</h2><button id="open-settings" type="button" aria-haspopup="dialog" aria-controls="settings-dialog" disabled>Szerkesztés</button></div>
+    <p id="settings-summary">A beállítások betöltése…</p>
+    <dialog id="settings-dialog" class="admin-action-dialog" aria-labelledby="settings-dialog-heading">
     <form id="settings-form">
+      <div class="tenant-home-dialog-head"><h2 id="settings-dialog-heading">Webhelyadatok szerkesztése</h2><button id="close-settings" type="button">Bezárás</button></div>
       <label for="name">Megjelenített név</label><input id="name" name="siteName" maxlength="120" required>
       <label for="tagline">Rövid leírás</label><textarea id="tagline" name="tagline" maxlength="240" rows="2"></textarea>
-      <button id="save-settings" type="submit" disabled>Beállítások mentése</button>
-    </form>
+      <p id="settings-feedback" class="tenant-home-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="admin-dialog-actions"><button id="cancel-settings" type="button">Mégse</button><button id="save-settings" class="admin-dialog-primary" type="submit" disabled>Beállítások mentése</button></div>
+    </form></dialog>
   </section>
   <section id="schedule-panel" hidden aria-labelledby="schedule-heading">
-    <h2 id="schedule-heading">Saját menetrend</h2>
-    <p>Az időpontokat a böngésződ helyi időzónájában adhatod meg; az időzóna: <strong id="zone"></strong>.</p>
+    <div class="tenant-home-section-head"><h2 id="schedule-heading">Saját menetrend</h2><button id="open-event" type="button" class="admin-dialog-primary" aria-haspopup="dialog" aria-controls="schedule-dialog" disabled>+ Új adás</button></div>
+    <div class="tenant-home-metrics" aria-label="Menetrend összesítése"><div><span>Tervezett</span><strong id="metric-scheduled">–</strong></div><div><span>Élőnek jelölt</span><strong id="metric-live">–</strong></div><div><span>Összes</span><strong id="metric-total">–</strong></div></div>
+    <p>Az időpontok helyi időzónája: <strong id="zone"></strong>.</p>
+    <dialog id="schedule-dialog" class="admin-action-dialog" aria-labelledby="schedule-form-heading">
     <form id="schedule-form">
-      <h3 id="schedule-form-heading">Új adás</h3>
+      <div class="tenant-home-dialog-head"><h2 id="schedule-form-heading">Új adás</h2><button id="close-event" type="button">Bezárás</button></div>
       <label for="event-title">Cím</label><input id="event-title" maxlength="160" required>
       <label for="event-platform">Platform</label><input id="event-platform" maxlength="40" placeholder="Twitch, YouTube, Kick…" required>
       <div class="fields"><div><label for="event-start">Kezdés</label><input id="event-start" type="datetime-local" required></div><div><label for="event-end">Befejezés (opcionális)</label><input id="event-end" type="datetime-local"></div></div>
       <label for="event-status">Állapot</label><select id="event-status"><option value="scheduled">Tervezett</option><option value="live">Élő</option><option value="completed">Lezajlott</option><option value="cancelled">Elmarad</option></select>
       <label for="event-url">Adás linkje (opcionális)</label><input id="event-url" type="url" maxlength="500">
       <label for="event-notes">Megjegyzés</label><textarea id="event-notes" maxlength="500" rows="2"></textarea>
-      <div class="actions"><button type="submit" id="save-event" disabled>Adás mentése</button><button type="button" id="cancel-edit" hidden>Mégse</button></div>
-    </form>
+      <p id="schedule-feedback" class="tenant-home-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="admin-dialog-actions"><button type="button" id="cancel-edit" hidden>Mégse</button><button type="submit" id="save-event" class="admin-dialog-primary" disabled>Adás mentése</button></div>
+    </form></dialog>
     <h3>Rögzített adások</h3><div id="events" aria-live="polite"></div>
   </section>
   <section id="twitch-panel" hidden aria-labelledby="twitch-heading">
@@ -51,6 +85,7 @@
     <p>A munkaterület fokozatosan bővül. A többi modul csak saját webhelyre és jogosultságra ellenőrzött működés után lesz engedélyezve.</p>
     <ul class="availability"><li>Webhelybeállítások — admin szerepkörrel</li><li>Kézi menetrend — szerkesztő vagy admin szerepkörrel</li><li>Visual Editor, médiatár, további integrációk és sablonmegosztás — további többfelhasználós ellenőrzés szükséges</li></ul>
   </section>
+  </div>
 </main>
-<script src="/assets/admin-tenant-home.js?v=3" defer></script>
+<script src="/assets/admin-tenant-home.js?v=4-v3-home" defer></script>
 <script src="/admin-shell.js?v=20261212-admin-shell-v20" defer></script></body></html>
