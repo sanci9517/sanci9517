@@ -166,7 +166,8 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(viewer.errors,[]);
   const editor=await openShell(t,{role:'editor'});
-  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Oldalak','Menükezelő','Előnézet és kiadások','Visual Editor','Médiatár','Űrlapok','Sablonkönyvtár','Adásrend']);
+  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Oldalak','Menükezelő','Előnézet és kiadások','Űrlapok és megkeresések','Visual Editor','Médiatár','Sablonkönyvtár','Adásrend']);
+  assert.deepEqual(await editor.page.locator('.admin-nav a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href'))),['/admin','/admin/pages','/admin/pages?workspace=navigation','/admin/pages?workspace=releases','/admin/forms','/admin/editor','/admin/media','/admin/pages?workspace=templates','/admin/schedule']);
   assert.equal(await editor.page.locator('.admin-nav a[href="/admin/schedule"]').count(),1,
     'editors retain their documented schedule permission');
   assert.deepEqual(editor.errors,[]);
@@ -178,7 +179,7 @@ test('multi-link Admin groups are collapsible, the current route stays visible, 
   assert.equal(await group.count(),1);
   assert.equal(await group.locator('summary').textContent(),'Weboldal');
   assert.equal(await group.evaluate(node=>node.open),true,'the current workspace group is expanded on entry');
-  assert.equal(await page.locator('.admin-nav-disclosure').count(),7,'working and planned workspaces are grouped in collapsible sections');
+  assert.equal(await page.locator('.admin-nav-disclosure').count(),8,'working and planned workspaces are grouped in collapsible sections');
 
   const summary=group.locator('summary');
   await summary.focus();
@@ -188,7 +189,9 @@ test('multi-link Admin groups are collapsible, the current route stays visible, 
   await page.keyboard.press('Space');
   assert.equal(await group.evaluate(node=>node.open),true,'keyboard activation reopens the group');
   assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').isVisible(),true);
-  assert.deepEqual(await group.locator('a').allTextContents(),['Oldalak','Menükezelő','Előnézet és kiadások','Visual Editor','Brand Kit','Médiatár','Űrlapok']);
+  assert.deepEqual(await group.locator('a').allTextContents(),['Oldalak','Arculat és elrendezés','Menükezelő','Előnézet és kiadások','Űrlapok és megkeresések','Visual Editor']);
+  assert.ok((await group.locator('.admin-nav-planned').allTextContents()).includes('Lábléc Fejlesztés alatt'));
+  assert.equal(await group.locator('.admin-nav-planned :is(a,button,[tabindex])').count(),0);
   assert.deepEqual(errors,[]);
 });
 
