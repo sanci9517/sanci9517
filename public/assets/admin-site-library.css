@@ -10,3 +10,35 @@
 @media(max-width:600px){.site-library-dialog button{min-height:44px}.site-library-actions{gap:6px}.site-library-dialog ul{padding-inline-start:5px}}
 
 .site-library-dialog [hidden]{display:none!important}
+
+/* Studio V3 video, 00:50 and 02:20: action forms are compact, centered
+   and distinct from the management list. No mock fields or mock saves. */
+dialog.site-library-dialog[data-library-view="form"] {
+  width:min(590px,calc(100vw - 24px));padding:0;border-radius:16px;
+  background:var(--admin-surface,#fff);
+}
+.site-library-head {
+  min-height:62px;padding:0 20px;gap:12px;
+  border-bottom:1px solid var(--admin-border,#dfe1e6);
+}
+.site-library-head h2 {margin:0;font-size:18px;line-height:1.35;flex:1}
+.site-library-head #site-library-close {
+  display:inline-grid;place-items:center;min-width:44px;min-height:44px;
+  padding:0;border:0;background:transparent;color:var(--admin-text);font-size:23px;font-weight:400;
+}
+.site-library-dialog[data-library-view="list"] .site-library-head {padding:0 0 12px}
+.site-library-dialog[data-library-view="form"] #site-library-status {margin:12px 22px 0;font-size:13px;color:var(--admin-muted)}
+.site-library-dialog[data-library-view="form"] #site-library-status:empty {display:none}
+.site-library-dialog[data-library-view="form"] #site-library-body {padding:18px 22px}
+.site-library-dialog[data-library-view="form"] form {display:grid;gap:12px;margin:0}
+.site-library-dialog[data-library-view="form"] label {margin:0;gap:5px;font-size:13px;font-weight:500;color:var(--admin-muted)}
+.site-library-dialog[data-library-view="form"] :is(input,select) {min-height:44px;padding:9px 11px;background:var(--admin-surface);border:1px solid var(--admin-border);border-radius:9px}
+.site-library-form-notice {margin:0 0 8px;padding:11px 13px;border:1px solid var(--admin-border);border-radius:9px;font-size:13px;color:var(--admin-muted)}
+.site-library-dialog[data-library-view="form"] .site-library-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:3px}
+.site-library-dialog[data-library-view="form"] .site-library-primary {width:100%;text-align:left;background:var(--admin-accent-fill,#a51e2b);color:white;border-color:var(--admin-accent-fill,#a51e2b);padding:10px 13px;border-radius:8px}
+.site-library-dialog[data-library-view="form"] .site-library-cancel {border:0;background:transparent;color:var(--admin-muted);justify-self:end}
+@media(max-width:600px){
+  .site-library-head {padding-inline:14px}
+  .site-library-dialog[data-library-view="form"] #site-library-body {padding:14px}
+  .site-library-dialog[data-library-view="form"] #site-library-status {margin-inline:14px}
+}
