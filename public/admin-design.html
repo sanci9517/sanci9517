@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><title>Arculat és elrendezés · Creator Platform</title><link rel="stylesheet" href="/assets/admin-design.css?v=20261018-content"><link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20"><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"><link rel="stylesheet" href="/assets/admin-v3-editorial.css?v=1"></head>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><title>Arculat és elrendezés · Creator Platform</title><link rel="stylesheet" href="/assets/admin-design.css?v=20261212-v3-brand-workflow"><link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20"><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"><link rel="stylesheet" href="/assets/admin-v3-editorial.css?v=1"><link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1"></head>
 <body data-v3-workspace="design"><header><a href="/admin">Főoldal</a></header>
 <main id="main">
 <section class="intro v3-workspace-head" aria-labelledby="brand-title">
@@ -11,12 +11,17 @@
 </section>
 <div class="v3-brand-jumps" aria-label="Arculat gyorsugrás"><a href="#controls">Stílusbeállítások</a><a href="#preview">Helyi előnézet</a></div>
 <div class="workspace">
- <section id="controls" aria-label="Közös stílusok"></section>
+ <section class="brand-control-card" aria-label="Közös stílusok"><div class="brand-control-heading"><h2>Stíluskészlet</h2><p>Válassz kategóriát, a módosítás azonnal látható a mintán.</p></div><div id="brand-groups" role="group" aria-label="Stíluskategóriák"></div><section id="controls" aria-label="Kiválasztott stíluskategória"></section></section>
  <aside class="v3-brand-preview">
   <div class="v3-preview-head"><h2>Mintanézet</h2><label>Eszköz <select id="device"><option value="desktop">Asztali</option><option value="mobile">Mobil</option></select></label></div>
   <section id="preview" aria-label="Stílusok helyi előnézete"><span class="sample-label">AZ ÉN VILÁGOM</span><h2>Ötletekből élmény.</h2><p>Itt rögtön látszik, hogyan működnek együtt a közös színek és betűk.</p><div class="sample-card"><strong>Új fejezet</strong><p>A kártyán a térközöket, a keretet és az árnyékot is ellenőrizheted.</p><span class="sample-button">Fedezd fel →</span></div></section>
   <p class="preview-note">Csak te látod. A webhely látogatói az utoljára közzétett változatot látják.</p>
   <details class="history"><summary>Korábbi változatok</summary><label for="history">Visszaállítható stílusváltozat</label><select id="history"></select><button id="restore" type="button" disabled>Visszaállítás piszkozatként</button><p>Az utolsó 20 mentett változat érhető el. A visszaállítás önmagában nem publikál.</p></details>
  </aside>
-</div></main>
-<script type="module" src="/assets/admin-design.js?v=20261211-brand-v3"></script><script src="/admin-shell.js?v=20261212-admin-shell-v20" defer></script></body></html>
+</div>
+<dialog id="brand-action-dialog" class="admin-action-dialog" aria-labelledby="brand-action-title">
+<div class="brand-dialog-head"><h2 id="brand-action-title"></h2><button id="brand-action-close" type="button" aria-label="Bezárás">×</button></div>
+<p id="brand-action-scope"></p><p id="brand-action-revision"></p><p id="brand-action-status" role="status" aria-live="polite"></p>
+<div class="admin-dialog-actions"><button id="brand-action-cancel" type="button">Mégse</button><button id="brand-action-confirm" class="admin-dialog-primary" type="button"></button></div>
+</dialog></main>
+<script type="module" src="/assets/admin-design.js?v=20261212-v3-brand-workflow"></script><script src="/admin-shell.js?v=20261212-admin-shell-v20" defer></script></body></html>

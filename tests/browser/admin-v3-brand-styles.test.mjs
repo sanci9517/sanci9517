@@ -9,19 +9,19 @@ test('Arculat v3 previews real colors and keeps draft saving distinct from confi
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  page.setDefaultTimeout(6000);
- const changes=[],errors=[];
+ const changes=[],errors=[];let actor='local',delayWrite=false,releaseWrite;
  page.on('pageerror',e=>errors.push(e.message));
  let state={revision:1,draft:{revision:1,siteId:'style-fixture',tokens:defaultTokens()},published:null,history:[]};
  await page.route('**/*',async r=>{
   const req=r.request(),u=new URL(req.url());
   if(u.origin!==origin)return r.abort();
   const ok=data=>r.fulfill({status:200,json:{ok:true,data}});
-  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:'local',role:'admin'}});
+  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:actor,role:'admin'}});
   if(u.pathname==='/api/admin/ui-preferences')return ok({ownerUserId:'local',theme:'light',experience:'advanced',focusModules:['website'],recentRoutes:[],revision:1});
   if(u.pathname==='/api/admin/presentation'){
    if(req.method()==='PUT'){
-    const body=req.postDataJSON();changes.push(body);
-    const draft={...state.draft,tokens:body.tokens,revision:state.revision+1,updatedAt:'2026-12-11T10:00:00Z'};
+    const body=req.postDataJSON();changes.push(body);if(delayWrite)await new Promise(resolve=>{releaseWrite=resolve});
+    const draft={...state.draft,tokens:body.restoreRevision!==undefined?state.published.tokens:body.tokens,revision:state.revision+1,updatedAt:'2026-12-11T10:00:00Z'};
     state={revision:draft.revision,draft,published:body.publish?{...draft,status:'published'}:state.published,history:[]};
    }
    return ok(state);
@@ -41,16 +41,24 @@ test('Arculat v3 previews real colors and keeps draft saving distinct from confi
  assert.equal(changes.length,0);
  await page.locator('#device').selectOption('mobile');
  assert.ok(await page.locator('#preview').evaluate(e=>e.classList.contains('mobile')));
- await page.locator('#save').click();
+ await page.getByRole('button',{name:'Tipográfia',exact:true}).click();assert.equal(await color.isVisible(),false);assert.equal(await page.locator('[id="typography.font"]').isVisible(),true);await page.getByRole('button',{name:'Színek',exact:true}).click();assert.equal(await color.inputValue(),'#a22d36');
+ delayWrite=true;await page.locator('#save').click();while(!releaseWrite)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(await color.isDisabled(),true);assert.equal(await page.locator('#publish').isDisabled(),true);releaseWrite();delayWrite=false;
  await page.getByText('Piszkozat mentve. Az élő oldalak változatlanok.').waitFor();
  assert.equal(changes[0].publish,false);
- page.once('dialog',d=>d.dismiss());
- await page.locator('#publish').click();
- assert.equal(changes.length,1);
- page.once('dialog',d=>d.accept());
- await page.locator('#publish').click();
+ await page.locator('#publish').click();const dialog=page.getByRole('dialog',{name:'Közös stílusok közzététele'});await dialog.waitFor();
+ assert.equal(await dialog.getByText(/Minden közös stílust használó élő oldal/).isVisible(),true);
+ await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(changes.length,1);
+ await page.locator('#publish').click();await dialog.getByRole('button',{name:'Stílusok közzététele',exact:true}).click();
  await page.getByText('A közös webhelystílusok publikálva.').waitFor();
  assert.equal(changes[1].publish,true);
+ await page.locator('#history').evaluate(e=>e.closest('details').open=true);
+ await page.locator('#restore').click();const restore=page.getByRole('dialog',{name:'Korábbi változat visszaállítása'});await restore.waitFor();
+ await restore.getByRole('button',{name:'Mégse'}).click();await restore.waitFor({state:'hidden'});assert.equal(changes.length,2);
+ await page.locator('#restore').click();await restore.getByRole('button',{name:'Visszaállítás piszkozatként'}).click();await page.getByText('Korábbi változat visszaállítva piszkozatként.').waitFor();
+ assert.deepEqual(changes[2],{expectedRevision:3,restoreRevision:3});
+ await color.fill('#123456');assert.equal(await page.evaluate(()=>localStorage.getItem('creator-design-draft:v2:local:style-fixture')!==null),true);
+ actor='other';await page.locator('#save').click();await page.getByText(/A munkamenet megváltozott/).waitFor();assert.equal(changes.length,3);
+ await page.reload();await page.getByText('Betöltve · 4. változat').waitFor();assert.equal(await color.inputValue(),'#a22d36');assert.equal(await page.locator('#save').isDisabled(),true);
  for(const width of [320,390,850,1366]){
   await page.setViewportSize({width,height:900});
   if(width<=900)await page.locator('.admin-sidebar').waitFor({state:'hidden'});
