@@ -47,6 +47,7 @@ jobs:
           npm run test:admin-home:browser
           npm run test:admin-shell
           npm run test:web013:browser
+          node --test tests/browser/youtube-studio-v3-dialogs.test.mjs
 
       - name: Run Forms schema and route regressions
         run: |

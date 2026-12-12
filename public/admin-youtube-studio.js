@@ -8,7 +8,27 @@
   const errors={YOUTUBE_STUDIO_UPLOAD_INVALID:"A feltöltési munkamenet vagy a fájlrész nem érvényes.",YOUTUBE_STUDIO_UPLOAD_EXPIRED:"A feltöltési munkamenet lejárt vagy a kapcsolat megváltozott. Ellenőrizd a YouTube-on a videót, mielőtt új feltöltést indítasz.",YOUTUBE_STUDIO_UPLOAD_INTERRUPTED:"A kapcsolat megszakadt. A Folytatás gomb a YouTube által visszaigazolt pozíciótól indul.",YOUTUBE_STUDIO_STREAM_NOT_OWNED:"Ez a bemenet nem a saját csatornádhoz tartozik.",YOUTUBE_STUDIO_STREAM_NOT_IDLE:"A bemenet nem nyugalmi állapotú. Állítsd le az OBS kimenetét, majd frissíts.",YOUTUBE_STUDIO_STREAM_NOT_ACTIVE:"A YouTube még nem érzékel megfelelő aktív jelet az OBS felől.",YOUTUBE_STUDIO_INVALID_TRANSITION:"Az adás jelenlegi állapota vagy automatikus indítása nem teszi lehetővé ezt a műveletet.",YOUTUBE_STUDIO_STREAM_SETUP_UNAVAILABLE:"A biztonságos RTMPS beállítás nem elérhető. Használd a YouTube Studio felületét.",YOUTUBE_STUDIO_ANALYTICS_SCOPE_REQUIRED:"Az analitikai olvasási engedély még hiányzik.",YOUTUBE_STUDIO_ANALYTICS_UNAVAILABLE:"A Google nem ad hozzáférést az analitikához. Ellenőrizd az Analytics API aktiválását és a jogosultságot.",YOUTUBE_STUDIO_BROADCAST_NOT_OWNED:"Ez az adás nem tartozik a saját csatornádhoz.",YOUTUBE_STUDIO_BROADCAST_NOT_EDITABLE:"Csak jövőbeli, még el nem indított ütemezett adás szerkeszthető.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_DIMENSIONS:"Négyzetes listaborítót válassz.",YOUTUBE_STUDIO_PLAYLIST_IMAGE_NOT_OWNED:"A borítókép már nem tartozik ehhez a listához.",YOUTUBE_STUDIO_CAPTION_FILE_INVALID:"Legfeljebb 2 MiB-os, időzített UTF-8 SRT vagy VTT felirat szükséges.",YOUTUBE_STUDIO_CAPTION_NOT_OWNED:"A felirat nem érhető el ezen a saját videón.",YOUTUBE_STUDIO_CAPTION_NOT_EDITABLE:"Ez a felirattípus nem módosítható.",YOUTUBE_STUDIO_BULK_LIMIT:"Legalább egy videó új mezője túllépi a YouTube korlátait. Rövidítsd a módosítást.",YOUTUBE_STUDIO_COMMENT_NOT_OWNED:"Ez a hozzászólás nem érhető el a saját videóidon.",YOUTUBE_STUDIO_COMMENT_REPLY_DISABLED:"A YouTube ezen a hozzászóláson nem enged válaszolni.",YOUTUBE_STUDIO_DEFAULT_LANGUAGE_REQUIRED:"Előbb állítsd be és mentsd az eredeti tartalom nyelvét.",YOUTUBE_STUDIO_WATERMARK_DIMENSIONS:"Négyzetes, 150–1920 képpontos vízjel szükséges.",YOUTUBE_STUDIO_SECTION_NOT_OWNED:"A szekció már nem található a saját csatornádon.",YOUTUBE_STUDIO_SECTION_PLAYLIST_NOT_PUBLIC:"A kezdőlapra csak saját nyilvános lejátszási lista helyezhető.",YOUTUBE_STUDIO_PLAYLIST_ITEM_NOT_OWNED:"A videó nem található a kiválasztott saját lejátszási listában.",YOUTUBE_STUDIO_READ_UNAVAILABLE:"A YouTube adatlekérése átmenetileg nem sikerült. Próbáld meg a Frissítés gombbal.",YOUTUBE_STUDIO_IMAGE_INVALID:"A kép nem érvényes vagy nem támogatott.",YOUTUBE_STUDIO_IMAGE_TOO_LARGE:"A kép meghaladja a platform méretkorlátját.",YOUTUBE_STUDIO_BANNER_DIMENSIONS:"A borítókép legalább 2048 × 1152 képpontos, 16:9 arányú legyen.",YOUTUBE_STUDIO_DISABLED:"Ez a munkaterület még nem aktív.",YOUTUBE_STUDIO_WRITE_SCOPE_REQUIRED:"A szerkesztési Google-jogosultság hiányzik.",YOUTUBE_STUDIO_CONNECTION_NOT_FOUND:"Nincs elérhető YouTube-kapcsolat ehhez a webhelyhez.",YOUTUBE_STUDIO_REAUTHORIZATION_REQUIRED:"A YouTube-kapcsolatot újra kell engedélyezni.",YOUTUBE_STUDIO_STALE_RESOURCE:"Az adat időközben változott. Frissíts, majd ellenőrizd újra a módosítást.",YOUTUBE_STUDIO_ACCESS_CHANGED:"A munkamenet vagy a csatornakapcsolat megváltozott.",YOUTUBE_STUDIO_WRITE_UNCONFIRMED:"A YouTube nem igazolta a módosítás eredményét. Ne küldd újra automatikusan; először frissíts és ellenőrizd az adatot.",YOUTUBE_STUDIO_SCHEDULE_CONFLICT:"Az időzítéshez privát videó szükséges; egy meglévő időzítést előbb külön kezelj.",YOUTUBE_STUDIO_RATE_LIMITED:"A YouTube API átmenetileg korlátozza a kéréseket.",YOUTUBE_STUDIO_PROVIDER_FORBIDDEN:"A YouTube ezt a műveletet nem engedélyezte.",YOUTUBE_STUDIO_INVALID_CURRENT_RESOURCE:"A YouTube nem adta vissza az összes szükséges mezőt. Az adatok megőrzése érdekében nem mentettünk."};
   let channel=null,canEdit=false,canAnalytics=false,canUpgradeAnalytics=false,busy=false,tab="channel";
   const panel=(title)=>{const node=el("section",undefined,"panel");node.append(el("h2",title));workspace.append(node);return node};
-  const message=(txt,error=false)=>{notice.textContent=txt;notice.dataset.error=String(error)};
+  const message=(txt,error=false)=>{notice.textContent=txt;notice.dataset.error=String(error);const feedback=workspace.querySelector("dialog.youtube-authoring-dialog[open] .youtube-dialog-feedback");if(feedback){feedback.textContent=txt;feedback.dataset.kind=error?"error":"info";}};
+  let dialogSequence=0;
+  function authoringDialog(parent,title,build,{label="+ "+title}={}){
+    const trigger=button(label,()=>{
+      if(busy||!canEdit||!trigger.isConnected)return;
+      if(workspace.querySelector("dialog.youtube-authoring-dialog[open]"))return;
+      const dialog=el("dialog",undefined,"admin-action-dialog youtube-authoring-dialog");
+      const heading=el("h2",title),header=el("div",undefined,"youtube-dialog-heading"),content=el("div",undefined,"youtube-dialog-content"),feedback=el("p",undefined,"youtube-dialog-feedback");
+      heading.id="youtube-dialog-title-"+(++dialogSequence);dialog.setAttribute("aria-labelledby",heading.id);
+      feedback.setAttribute("role","status");feedback.setAttribute("aria-live","polite");
+      const close=()=>{if(!busy&&dialog.open)dialog.close();};
+      header.append(heading,button("Bezárás",close));
+      const actions=el("div",undefined,"admin-dialog-actions");actions.append(button("Mégse",close));
+      dialog.append(header,content,feedback,actions);build(content);parent.append(dialog);
+      dialog.addEventListener("cancel",event=>{event.preventDefault();close();});
+      dialog.addEventListener("close",()=>{dialog.remove();if(trigger.isConnected&&!trigger.disabled)trigger.focus();});
+      dialog.showModal();content.querySelector("input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")?.focus();
+    },"primary");
+    trigger.disabled=!canEdit;trigger.setAttribute("aria-haspopup","dialog");trigger.dataset.adminDialogTrigger="";parent.append(trigger);
+    return trigger;
+  }
   const fail=cause=>message(errors[cause?.message]||"A művelet nem sikerült. Ellenőrizd a kapcsolatot és a megadott adatokat ("+String(cause?.message||"UNKNOWN").slice(0,100)+").",true);
   function lock(value){
     busy=value;
@@ -139,7 +159,7 @@
     const p=panel("Csatorna alapadatai");
     p.append(el("p","A csatornanevet, profillogót és @azonosítót a hivatalos YouTube Studio felületén lehet módosítani.","muted"));
     const brand=channel.brandingSettings?.channel;
-    if(brand)form(p,"Csatorna arculati adatai",brandFields,brand,patch=>mutation("channel",channel,patch));
+    if(brand){p.append(el("p",brand.description||"Nincs csatornaleírás.","muted"));authoringDialog(p,"Csatorna arculati adatai",content=>form(content,"Csatorna arculati adatai",brandFields,brand,patch=>mutation("channel",channel,patch)),{label:"Arculati adatok szerkesztése"});}
     else p.append(el("p","A csatorna arculati beállításai nem elérhetők."));
     const banner=panel("Csatornaborítókép");imageForm(banner,"Csatornaborítókép","banner",channel);
     const watermark=panel("Videós vízjel");watermark.append(el("p","A meglévő vízjel képe nem kérdezhető le ezen az API-n. Feltöltés előtt ellenőrizd a YouTube Studio felületén.","muted"));
@@ -301,7 +321,7 @@
     if(!data.items.length)p.append(el("p","Nincs lejátszási lista."));
     for(const list of data.items)row(p,list.snippet?.title||list.id,(list.status?.privacyStatus||"–")+" · "+(list.contentDetails?.itemCount??"–")+" videó",button("Részletek",()=>run(()=>editPlaylist(list.id))));
     if(data.nextPageToken)p.append(button("Következő oldal",()=>run(async()=>{workspace.replaceChildren();await renderPlaylists(data.nextPageToken)})));
-    const create=panel("Új lejátszási lista");form(create,"Új lista",playlistFields,{privacyStatus:"private"},patch=>mutation("playlist-create",null,patch),{create:true});
+    authoringDialog(p,"Új lejátszási lista",content=>form(content,"Új lista",playlistFields,{privacyStatus:"private"},patch=>mutation("playlist-create",null,patch),{create:true}));
   }
   const sectionTypes=[["recentUploads","Legújabb videók"],["popularUploads","Népszerű videók"],["singlePlaylist","Egy lejátszási lista"],["multiplePlaylists","Több lejátszási lista"]];
   function sectionForm(parent,section){
@@ -331,11 +351,11 @@
     for(const s of [...data.items].sort((a,b)=>(a.snippet?.position??0)-(b.snippet?.position??0))){
       const entry=el("section");p.append(entry);row(entry,s.snippet?.title||sectionTypes.find(x=>x[0]===s.snippet?.type)?.[1]||s.snippet?.type||"Szekció","Sorrend: "+(Number.isInteger(s.snippet?.position)?s.snippet.position+1:"–"));
       if(!s.etag)continue;
-      if(sectionTypes.some(x=>x[0]===s.snippet?.type))sectionForm(entry,s);
+      if(sectionTypes.some(x=>x[0]===s.snippet?.type))authoringDialog(entry,"Kezdőlapi szekció szerkesztése",content=>sectionForm(content,s),{label:"Szerkesztés"});
       else entry.append(el("p","Ez a szekciótípus a saját szerkesztőben nem módosítható.","muted"));
       actionDelete(entry,"Szekció eltávolítása","Eltávolítod ezt a kezdőlapi szekciót? A videók és lejátszási listák megmaradnak.",async()=>{await mutation("section-delete",s,null,{sectionId:s.id});await openTab("sections");message("Szekció eltávolítva.")});
     }
-    sectionForm(panel("Új kezdőlapi szekció"),null);
+    authoringDialog(p,"Új kezdőlapi szekció",content=>sectionForm(content,null));
   }
 
   let commentStatus="published",commentVideo="";
@@ -467,8 +487,8 @@
       if(item.etag&&["created","ready"].includes(item.status?.lifeCycleStatus)&&Date.parse(item.snippet?.scheduledStartTime)>Date.now()+60000)entry.append(button("Adás szerkesztése",()=>run(async()=>{const {broadcast}=await api({kind:"broadcast",id:item.id});workspace.replaceChildren();const edit=panel("Ütemezett adás szerkesztése");edit.append(button("← Élő adások",()=>run(()=>openTab("live"))));broadcastForm(edit,broadcast)})));
     }
     if(data.nextPageToken)p.append(button("Következő oldal",()=>run(async()=>{workspace.replaceChildren();await renderLive(data.nextPageToken)})));
-    broadcastForm(panel("Új ütemezett adás"),null);
-    const inputs=panel("OBS-bemenetek"),list=el("section");inputs.append(button("Bemenetek betöltése / frissítése",()=>run(()=>renderStreamList(list))),list);streamCreateForm(inputs);
+    authoringDialog(p,"Új ütemezett adás",content=>broadcastForm(content,null));
+    const inputs=panel("OBS-bemenetek"),list=el("section");inputs.append(button("Bemenetek betöltése / frissítése",()=>run(()=>renderStreamList(list))),list);authoringDialog(inputs,"Új OBS-bemenet",content=>streamCreateForm(content));
   }
 
   let uploadTask=null;
