@@ -32,7 +32,7 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube)return page;'));
   assert.ok(adminRouteBlock.includes('return rewrite.transform(page);'));
   assert.match(adminRouteBlock, /const showYoutube=youtubeStudioReadAllowed\(env,siteId\)&&!\(await requireSiteAdminAccess\(request,env,siteId\) instanceof Response\);/);
-  assert.match(adminRouteBlock, /if\(showYoutube\)rewrite\.on\([\s\S]*?element\.after\('<a class="nav-item" href="\/admin\/youtube"/);
+  assert.match(adminRouteBlock, /if\(showYoutube\)rewrite\.on\([\s\S]*?element\.replace\('<a class="nav-item" href="\/admin\/youtube"/);
   assert.match(worker, /if\(pathname==="\/admin\/youtube"\)\{[\s\S]*?youtubeStudioReadAllowed\(env,siteId\)[\s\S]*?requireSiteAdminAccess\(request,env,siteId\)[\s\S]*?tenantAdminAsset\(request,env,"\/admin-youtube-studio\.html"\)/);
   assert.ok(editorRouteBlock.includes("const user = await getAuthenticatedUser(request, env);"));
   assert.ok(editorRouteBlock.includes('if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);'));
@@ -221,7 +221,7 @@ test("dashboard includes responsive, keyboard and reduced-motion affordances", (
 test("future modules are visibly disabled rather than presented as implemented", () => {
   assert.match(dashboard, /href="\/admin\/media" data-nav-label="Média erőforrások/);
   assert.match(dashboard, /<details class="v3-nav-group" data-planned-group hidden><summary[^>]*>Üzlet<\/summary>/);
-  assert.match(dashboard, /<span class="nav-item v3-planned-nav">Mentett jelentések <small>Fejlesztés alatt<\/small><\/span>/);
+  assert.match(dashboard, /<span class="nav-item v3-planned-nav" data-planned-only hidden>Mentett jelentések <small>Fejlesztés alatt<\/small><\/span>/);
   assert.match(dashboard, /const showPlanned = homeSearchRole === "admin"/);
   assert.match(dashboard, /group\.hasAttribute\("data-planned-group"\)[\s\S]*?\? !showPlanned/);
   assert.match(dashboard, /for \(const planned of sidebar\.querySelectorAll\("\[data-planned-only\]"\)\) planned\.hidden = !showPlanned/);
@@ -229,7 +229,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261211-video-v1", "/assets/admin-home-v3.css?v=20261211-parity-v2", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/chatbot#bot-overlays", "/admin/chatbot#bot-overview", "/admin/chatbot#bot-timers", "/admin/chatbot#bot-moderation", "/admin/chatbot#cb-flow-faq", "/admin/chatbot#bot-setup-checks", "/admin/chatbot#bot-health", "/admin/chatbot#bot-points", "/admin/twitch#twitch-stream", "/admin/chatbot#bot-commands", "/admin/chatbot#bot-simulator", "/admin/schedule#edit-title", "/admin/integrations?provider=twitch", "/admin/integrations?provider=youtube", "/admin/integrations?provider=tiktok", "/admin-design-system.css?v=20261211-video-v1", "/assets/admin-home-v3.css?v=20261211-parity-v2", "/", "/schedule/", "#homePreferencePanel", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -248,12 +248,19 @@ test("every dashboard link targets the canonical Admin, Editor, public site, or 
 test("every enabled sidebar destination is a canonical, authenticated Admin route", () => {
   const nav = dashboard.match(/<nav class="nav-list"[\s\S]*?<\/nav>/)?.[0];
   assert.ok(nav, "Admin sidebar navigation must exist");
+  const videoOrder = ["Weboldal","Tartalom","Adás és csatornák","Chatbot","Közösség","Üzlet","Analitika","Működtetés","Beállítások"];
+  assert.deepEqual([...nav.matchAll(/<summary[^>]*>([^<]+)<\/summary>/g)].map(m=>m[1]),videoOrder);
+  for (const [marker,label] of [["data-youtube-module","YouTube-kezelés"],["data-community-module","Közös játék"],["data-giveaway-module","Nyereményjáték"]]) {
+    assert.ok(nav.includes(marker+" hidden>"+label),"provider availability is decided server-side, not bypassed by the menu");
+  }
+  assert.equal((nav.match(/class="nav-item(?: v3-planned-nav)?"/g)||[]).length,51,"50 v3 entries plus the explicitly separate planned footer");
+
 
   const destinations = [...nav.matchAll(/<a\b[^>]*href="([^"]+)"/g)].map((match) => match[1]);
   assert.ok(destinations.length > 0, "sidebar must expose at least one active destination");
   for (const destination of destinations) {
     assert.ok(
-      ["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/forms"].includes(destination),
+      ["/admin", "/admin/editor", "/admin/pages", "/admin/pages?workspace=navigation", "/admin/pages?workspace=templates", "/admin/pages?workspace=releases", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch", "/admin/chatbot", "/admin/chatbot#bot-overlays", "/admin/chatbot#bot-overview", "/admin/chatbot#bot-timers", "/admin/chatbot#bot-moderation", "/admin/chatbot#cb-flow-faq", "/admin/chatbot#bot-setup-checks", "/admin/chatbot#bot-health", "/admin/chatbot#bot-points", "/admin/forms"].includes(destination),
       `unexpected active sidebar destination: ${destination}`
     );
   }

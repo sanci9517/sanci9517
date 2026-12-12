@@ -132,4 +132,17 @@ function select(){
  ui.create.reset();
  info('Betöltés…');render();void load(true);poll();
 }
-ui.kind.addEventListener('change',select);ui.mode.addEventListener('change',select);select();
+function syncProgramHash(){
+ if(location.hash && location.hash!=='#nyeremenyjatek')return false;
+ const next=location.hash==='#nyeremenyjatek'?'giveaway':'game';
+ if(ui.kind.value!==next){ui.kind.value=next;select();return true;}
+ return false;
+}
+ui.kind.addEventListener('change',()=>{
+ const next=game()?'':'#nyeremenyjatek';
+ if(location.hash!==next)history.replaceState(null,'',location.pathname+location.search+next);
+ window.dispatchEvent(new Event('sanci-admin-subview'));select();
+});
+ui.mode.addEventListener('change',select);
+window.addEventListener('hashchange',syncProgramHash);
+if(!syncProgramHash())select();

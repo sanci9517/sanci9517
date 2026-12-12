@@ -250,14 +250,21 @@ export default {
       const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
       if(!showCommunity&&!showYoutube)return page;
       const rewrite=new HTMLRewriter();
-      if(showCommunity)rewrite.on('[data-community-module]', {
-        element(element) {
-          element.replace('<a class="nav-item" href="/admin/community" data-nav-label="Közösség közös játék nyereményjáték"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Admin</span></a>',{html:true});
-        }
-      });
-      if(showYoutube)rewrite.on('a.nav-item[href="/admin/twitch"]',{
+      if(showCommunity){
+        rewrite.on('[data-community-module]', {
+          element(element) {
+            element.replace('<a class="nav-item" href="/admin/community" data-nav-label="Közösség közös játék várólista" hidden><span class="nav-text">Közös játék</span></a>',{html:true});
+          }
+        });
+        rewrite.on('[data-giveaway-module]', {
+          element(element) {
+            element.replace('<a class="nav-item" href="/admin/community#nyeremenyjatek" data-nav-label="Közösség nyereményjáték sorsolás" hidden><span class="nav-text">Nyereményjáték</span></a>',{html:true});
+          }
+        });
+      }
+      if(showYoutube)rewrite.on('[data-youtube-module]',{
         element(element){
-          element.after('<a class="nav-item" href="/admin/youtube" data-nav-label="YouTube Management videók csatorna lejátszási listák megjelenés"><span class="nav-icon" aria-hidden="true">▶</span><span class="nav-text">YouTube Management</span><span class="nav-tag">Admin</span></a>',{html:true});
+          element.replace('<a class="nav-item" href="/admin/youtube" data-nav-label="YouTube Management videók csatorna lejátszási listák megjelenés" hidden><span class="nav-text">YouTube-kezelés</span></a>',{html:true});
         }
       });
       return rewrite.transform(page);

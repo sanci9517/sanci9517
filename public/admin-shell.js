@@ -65,15 +65,15 @@
 
   const groups = [
     { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Menükezelő", "/admin/pages?workspace=navigation"], ["Előnézet és kiadások", "/admin/pages?workspace=releases"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]], planned: ["SEO és nyelvek"] },
-    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"], ["Sablonkönyvtár", "/admin/pages?workspace=templates"]], planned: ["Napló és cikkek", "Tartalomnaptár", "Gyűjtemények"] },
-    { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]], planned: ["Adásvezérlő", "Kick-kezelés", "TikTok-kezelés", "OBS és overlay"] },
-    { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
-    { title: "Közösség", icon: "team", links: [["Közösség", "/admin/community"]] },
-    { title: "Üzlet", icon: "web", links: [], planned: ["Termékek", "Rendelések", "Tagság és támogatás", "Partnerek és szponzoráció"] },
-    { title: "Analitika", icon: "video", links: [], planned: ["Webhely és csatornák", "Mentett jelentések"] },
-    { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]], planned: ["Automatizációk", "Futási napló", "Értesítések", "AI segítség"] },
-    { title: "Beállítások", icon: "ops", links: [], planned: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"] },
+    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Arculat és elrendezés", "/admin/design"], ["Menükezelő", "/admin/pages?workspace=navigation"], ["Előnézet és kiadások", "/admin/pages?workspace=releases"], ["Űrlapok és megkeresések", "/admin/forms"], ["Visual Editor", "/admin/editor"]], planned: ["Lábléc", "SEO és nyelvek"], order: ["Oldalak", "Arculat és elrendezés", "Menükezelő", "Lábléc", "Előnézet és kiadások", "SEO és nyelvek", "Űrlapok és megkeresések", "Visual Editor"] },
+    { title: "Tartalom", icon: "video", links: [["Médiatár", "/admin/media"], ["Sablonkönyvtár", "/admin/pages?workspace=templates"]], planned: ["Videók és klipek", "Napló és cikkek", "Tartalomnaptár", "Gyűjtemények"], order: ["Videók és klipek", "Napló és cikkek", "Tartalomnaptár", "Gyűjtemények", "Médiatár", "Sablonkönyvtár"] },
+    { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch-kezelés", "/admin/twitch"], ["YouTube-kezelés", "/admin/youtube"], ["OBS és overlay", "/admin/chatbot#bot-overlays", true]], planned: ["Adásvezérlő", "Kick-kezelés", "TikTok-kezelés"], order: ["Adásvezérlő", "Adásrend", "Twitch-kezelés", "YouTube-kezelés", "Kick-kezelés", "TikTok-kezelés", "OBS és overlay"] },
+    { title: "Chatbot", icon: "bot", links: [["Bot állapota és próba", "/admin/chatbot#bot-overview", true], ["Parancsok", "/admin/chatbot"], ["Időzítők", "/admin/chatbot#bot-timers", true], ["Moderáció és szűrők", "/admin/chatbot#bot-moderation", true], ["FAQ és kulcsszavak", "/admin/chatbot#cb-flow-faq", true], ["Botfiókok és csatornák", "/admin/chatbot#bot-setup-checks", true], ["Teszt, kiadások és napló", "/admin/chatbot#bot-health", true]], planned: [], order: ["Bot állapota és próba", "Parancsok", "Időzítők", "Moderáció és szűrők", "FAQ és kulcsszavak", "Botfiókok és csatornák", "Teszt, kiadások és napló"] },
+    { title: "Közösség", icon: "team", links: [["Közös játék", "/admin/community"], ["Nyereményjáték", "/admin/community#nyeremenyjatek", true], ["Hűségpontok és jutalmak", "/admin/chatbot#bot-points", true]], planned: ["Események és Discord"], order: ["Közös játék", "Nyereményjáték", "Hűségpontok és jutalmak", "Események és Discord"] },
+    { title: "Üzlet", icon: "web", links: [], planned: ["Termékek", "Rendelések", "Tagság és támogatás", "Partnerek és szponzoráció"], order: ["Termékek", "Rendelések", "Tagság és támogatás", "Partnerek és szponzoráció"] },
+    { title: "Analitika", icon: "video", links: [], planned: ["Webhely és csatornák", "Mentett jelentések"], order: ["Webhely és csatornák", "Mentett jelentések"] },
+    { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]], planned: ["Automatizációk", "Futási napló", "Értesítések", "AI segítség"], order: ["Integrációk", "Automatizációk", "Futási napló", "Értesítések", "AI segítség"] },
+    { title: "Beállítások", icon: "ops", links: [], planned: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"], order: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"] },
   ];
   const path = route;
   const pageWorkspace=new URLSearchParams(location.search).get("workspace");
@@ -84,6 +84,16 @@
     ? "Twitch Management"
     : main.querySelector("h1")?.textContent?.trim() || document.title.split(/[·|]/u)[0].trim() || "Admin";
   const role = main.dataset.siteRole || "";
+  const firstSiteSubviews = !role && document.body.dataset.tenantManagedChatbot !== "true";
+  function activeDestination() {
+    const hash=location.hash;
+    if(path==="/admin/chatbot"){
+      if(hash==="#bot-commands")return path;
+      if(groups.some(g=>g.links.some(([,href,local])=>href===path+hash&&(!local||firstSiteSubviews))))return path+hash;
+    }
+    if(path==="/admin/community"&&hash==="#nyeremenyjatek"&&firstSiteSubviews)return path+hash;
+    return activePath;
+  }
   const items = role === "viewer"
     ? new Set(["/admin"])
     : role === "editor"
@@ -131,7 +141,7 @@
   nav.className = "admin-nav";
   nav.setAttribute("aria-label", "Admin főmenü");
   for (const group of groups) {
-    const visibleLinks = group.links.filter(([, href]) => !items || items.has(new URL(href,location.origin).pathname));
+    const visibleLinks = group.links.filter(([, href, local]) => (!local || firstSiteSubviews) && (!items || items.has(new URL(href,location.origin).pathname)));
     const plannedItems = !items ? group.planned || [] : [];
     if (!visibleLinks.length && !plannedItems.length) continue;
     const section = document.createElement("section");
@@ -140,7 +150,7 @@
       const link = document.createElement("a");
       link.href = href;
       link.textContent = title;
-      if (href === activePath) {
+      if (href === activeDestination()) {
         link.setAttribute("aria-current", "page");
       }
       container.append(link);
@@ -148,14 +158,17 @@
     if (visibleLinks.length + plannedItems.length > 1) {
       const disclosure = document.createElement("details");
       disclosure.className = "admin-nav-disclosure";
-      disclosure.open = visibleLinks.some(([, href]) => href === activePath);
+      disclosure.open = visibleLinks.some(([, href]) => href === activeDestination());
       const heading = document.createElement("summary");
       heading.textContent = group.title;
       heading.dataset.v3Icon = group.icon || "web";
       const links = document.createElement("div");
       links.className = "admin-nav-links";
-      for (const item of visibleLinks) addLink(links, item);
-      for (const title of plannedItems) {
+      const ordered=group.order||[...visibleLinks.map(([title])=>title),...plannedItems];
+      for (const title of ordered) {
+        const item=visibleLinks.find(([name])=>name===title);
+        if(item){addLink(links,item);continue;}
+        if(!plannedItems.includes(title))continue;
         const planned = document.createElement("span");
         planned.className = "admin-nav-planned";
         const name = document.createElement("span");
@@ -175,6 +188,18 @@
   }
   const authorizedLinks = new Map([...nav.querySelectorAll("a[href]")]
     .map(link => [new URL(link.href, location.origin).pathname, link]));
+  function syncNavLocation() {
+    const active=activeDestination();
+    for(const link of nav.querySelectorAll("a[href]")){
+      if(link.getAttribute("href")===active){
+        link.setAttribute("aria-current","page");
+        const disclosure=link.closest("details");if(disclosure)disclosure.open=true;
+      }else link.removeAttribute("aria-current");
+    }
+  }
+  window.addEventListener("hashchange",syncNavLocation);
+  window.addEventListener("popstate",syncNavLocation);
+  window.addEventListener("sanci-admin-subview",syncNavLocation);
   aside.append(nav);
   const preferencesDisclosure = document.createElement("details");
   preferencesDisclosure.className = "admin-preferences-disclosure";

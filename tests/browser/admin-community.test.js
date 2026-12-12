@@ -119,3 +119,22 @@ test('community v3 keeps draft input separate from live mode and never writes on
  assert.equal(calls.filter(c=>c.method!=='GET').length,0);
  assert.deepEqual(errors,[]);
 });
+
+test('V3 sidebar giveaway target lands in rehearsal mode and switching programs sends no writes',async t=>{
+ const {page,calls,errors,respond}=await fixture(t);
+ respond(()=>({ok:true,data:{round:null,entries:[],draws:[],canActivate:false,providerReady:false}}));
+ await page.goto(origin+'/admin/community#nyeremenyjatek');
+ await page.locator('#create-panel').waitFor();
+ assert.equal(await page.locator('#kind').inputValue(),'giveaway');
+ assert.equal(await page.locator('#mode').inputValue(),'test');
+ assert.ok(calls.some(c=>c.method==='GET'&&c.kind==='giveaway'&&c.mode==='test'));
+ await page.evaluate(()=>location.hash='main');
+ await page.waitForFunction(()=>location.hash==='#main');
+ assert.equal(await page.locator('#kind').inputValue(),'giveaway');
+ await page.locator('#kind').selectOption('game');
+ await page.waitForFunction(()=>location.hash==='');
+ assert.equal(await page.locator('#mode').inputValue(),'test');
+ assert.ok(calls.some(c=>c.method==='GET'&&c.kind==='game'&&c.mode==='test'));
+ assert.equal(calls.filter(c=>c.method!=='GET').length,0);
+ assert.deepEqual(errors,[]);
+});

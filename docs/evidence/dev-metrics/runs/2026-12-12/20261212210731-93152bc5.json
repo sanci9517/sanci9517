@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261212210731-93152bc5",
+  "task": "49.UX.3",
+  "trigger": "manual",
+  "started_at": "2026-12-12T21:07:31.483Z",
+  "finished_at": "2026-12-12T21:10:11.228Z",
+  "wall_seconds": 160,
+  "paused_seconds": 0,
+  "measured_seconds": 160,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "V3 menütérkép és közvetlen résznézetek; 55 helyi próba PASS",
+  "evidence": [
+    "docs/evidence/admin-v3-menu-coverage-2026-12-12.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ba9da415b05ff822f5f3246a93cf4f8ae93d482f",
+  "finished_revision": "ba9da415b05ff822f5f3246a93cf4f8ae93d482f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

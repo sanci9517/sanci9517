@@ -183,3 +183,21 @@ test('the shared profile remains outside the Visual Editor route and does not ch
   assert.match(shell,/if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u);
   assert.doesNotMatch(editor,/admin-experience|admin-design-system\.css|admin-shell\.css|admin-shell\.js/u);
 });
+
+test('the v3 menu uses ordered bot subviews, keeps planned rows inert and fits the mobile drawer',async t=>{
+ const {page,state}=await openExperiencePage(t);
+ const sidebar=page.locator('#adminSidebar'),groups=sidebar.locator('.admin-nav-disclosure > summary');
+ assert.deepEqual(await groups.allTextContents(),['Weboldal','Tartalom','Adás és csatornák','Chatbot','Közösség','Üzlet','Analitika','Működtetés','Beállítások']);
+ const chat=sidebar.locator('.admin-nav-disclosure').filter({has:page.locator("summary").filter({hasText:/^Chatbot$/})});
+ assert.deepEqual(await chat.locator('.admin-nav-links a').allTextContents(),['Bot állapota és próba','Parancsok','Időzítők','Moderáció és szűrők','FAQ és kulcsszavak','Botfiókok és csatornák','Teszt, kiadások és napló']);
+ assert.equal(await chat.locator('a[aria-current=page]').getAttribute('href'),'/admin/chatbot');
+ await page.evaluate(()=>location.hash='#bot-timers');
+ await page.waitForFunction(()=>document.querySelector('#adminSidebar a[aria-current=page]')?.getAttribute('href')==='/admin/chatbot#bot-timers');
+ const planned=sidebar.locator('.admin-nav-planned').filter({hasText:'Lábléc'});
+ assert.equal(await planned.evaluate(el=>el.tagName==='SPAN'&&el.tabIndex===-1&&!el.hasAttribute('href')&&!(el.querySelector('button,a,[tabindex]'))),true);
+ for(const width of [320,390,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout fits '+width);
+ }
+ assert.deepEqual(state.requests,[]);
+});
