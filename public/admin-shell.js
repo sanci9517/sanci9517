@@ -194,6 +194,13 @@
   actions.className = "admin-shell-actions";
   bar.append(menuButton, breadcrumb, actions);
 
+  // Keep page-specific draft/publish actions with their own workspace content.
+  // The global toolbar should stay compact on narrow screens and contain only
+  // cross-workspace controls.
+  const pageActions = document.createElement("div");
+  pageActions.className = "admin-page-actions";
+  pageActions.setAttribute("aria-label", "Munkaterület műveletei");
+
   const searchButton = document.createElement("button");
   searchButton.className = "admin-search-trigger";
   searchButton.type = "button";
@@ -254,9 +261,13 @@
   // only the inconsistent legacy page headers/navigation.
   for (const oldHeader of [...document.querySelectorAll("body > header")]) {
     const candidates = [...oldHeader.querySelectorAll("button, [data-admin-shell-action], a[target='_blank']")];
-    for (const node of candidates) actions.append(node);
+    for (const node of candidates) {
+      if (node.matches("#save, #publish, [data-admin-page-action]")) pageActions.append(node);
+      else actions.append(node);
+    }
     oldHeader.remove();
   }
+  if (pageActions.childElementCount && pageMain) pageMain.prepend(pageActions);
   document.body.prepend(aside, backdrop, bar);
   document.body.classList.add("admin-shell-ready");
 

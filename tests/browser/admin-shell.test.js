@@ -76,7 +76,9 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(primaryColors.bg, primaryColors.expected);
   assert.equal(primaryColors.color, 'rgb(255, 255, 255)');
   assert.equal(await page.locator('body > header:not(.admin-shell-bar)').count(),0);
-  for (const id of ['save','publish','logout']) assert.equal(await page.locator(`.admin-shell-actions #${id}`).count(),1);
+  for (const id of ['save','publish']) assert.equal(await page.locator(`main .admin-page-actions #${id}`).count(),1);
+  assert.equal(await page.locator('.admin-shell-actions #logout').count(),1);
+  assert.equal(await page.locator('main .admin-page-actions').getAttribute('aria-label'),'Munkaterület műveletei');
   const menuToggle = page.locator('.admin-menu-toggle');
   await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
   assert.equal(await page.locator('#adminSidebar').getAttribute('inert'),null);

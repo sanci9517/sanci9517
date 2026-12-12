@@ -133,6 +133,11 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-experience-control select { min-width: 0; min-height: 44px; padding: 7px 30px 7px 10px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); }
 .admin-shell-actions .admin-theme-toggle { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text); white-space: nowrap; }
 .admin-shell-actions .admin-theme-toggle:hover:not(:disabled) { border-color: var(--admin-accent); background: var(--admin-accent-soft); }
+.admin-page-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; }
+.admin-page-actions :is(a, button) { max-width: 100%; }
+.admin-page-actions button { padding: 8px 12px; border: 1px solid var(--admin-border-strong); border-radius: 10px; background: var(--admin-surface-raised); color: var(--admin-text); font-weight: 700; }
+.admin-page-actions button:hover:not(:disabled) { border-color: var(--admin-accent-strong); }
+.admin-page-actions button:disabled { opacity: .58; }
 .admin-theme-toggle > span:first-child { color: var(--admin-accent); font-size: 17px; line-height: 1; }
 .admin-experience-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .admin-experience-status.is-visible { position: static; width: auto; height: auto; max-width: 260px; overflow: visible; clip: auto; white-space: normal; color: var(--admin-warning); font-size: 11px; line-height: 1.35; }
@@ -176,6 +181,7 @@ body.admin-shell-ready[data-admin-experience="pro"] { --admin-content-width: 160
   .admin-theme-label { display: none; }
   body.admin-shell-ready main { padding: 18px 12px 36px; }
   .admin-shell-actions .admin-theme-toggle { width:44px; padding-inline:0; }
+  .admin-page-actions { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-sidebar, .admin-nav-group a, .admin-nav-disclosure > summary, .admin-nav-disclosure > summary::after, .admin-preferences-disclosure > summary, .admin-preferences-disclosure > summary::after, .admin-skip-link, .admin-experience-control select { transition: none !important; }

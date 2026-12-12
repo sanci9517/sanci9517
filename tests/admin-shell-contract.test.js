@@ -9,12 +9,12 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v17/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v17/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v18/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v18/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.match(home, /admin-shell\.js\?v=20261212-admin-shell-v17/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
+  assert.match(home, /admin-shell\.js\?v=20261212-admin-shell-v18/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);
@@ -65,6 +65,10 @@ test('shared navigation only links to Admin routes implemented in the Worker and
     'routed Admin pages load the mobile keyboard-aware dialog helper');
   assert.doesNotMatch(shell, /admin-mobile-bar|mobileBar/u, "shared shell does not inject bottom navigation");
   assert.match(shell, /className = "admin-menu-toggle"/u, "mobile navigation stays in the sticky top shell bar");
+  assert.match(shell, /node\.matches\("#save, #publish, \[data-admin-page-action\]"\)\) pageActions\.append\(node\)/u,
+    'page-specific save and publish controls stay with their content instead of overflowing the global toolbar');
+  assert.match(shellCss, /\.admin-page-actions\s*\{[^}]*flex-wrap:\s*wrap/u,
+    'page actions wrap in their workspace at narrow widths');
   assert.match(shell, /className = "admin-preferences-disclosure"[\s\S]*?Saját megjelenés/u,
     'personal display density controls live in an on-demand rail disclosure, not the global toolbar');
   assert.match(shell, /preferencesDisclosure\.append\(experienceLabel, experienceStatus\)[\s\S]*?actions\.append\(searchButton, themeToggle\)/u,
