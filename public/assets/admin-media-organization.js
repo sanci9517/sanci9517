@@ -29,7 +29,7 @@ export function mountMediaOrganization({ api, onChanged }) {
   const cancel = document.getElementById("mediaOrganizationCancel"), feedback = document.getElementById("mediaOrganizationDialogStatus");
   let creating = false;
   open.addEventListener("click", () => {
-    if (creating || dialog.open) return;
+    if (creating || acting || loading || dialog.open || actionDialog.open) return;
     form.reset(); feedback.textContent = ""; feedback.removeAttribute("data-kind");
     dialog.showModal(); form.elements.namedItem("kind").focus();
   });
@@ -39,7 +39,69 @@ export function mountMediaOrganization({ api, onChanged }) {
   const itemsList = document.getElementById("mediaOrganizationItems");
   const status = document.getElementById("mediaOrganizationStatus");
   const state = { folders: [], tags: [], collections: [] };
-  let loading = false;
+  let loading = false, activeKind = "", action = null, acting = false;
+  const kindBar = document.getElementById("mediaOrganizationKinds");
+  const actionDialog = document.getElementById("mediaOrganizationAction");
+  const actionForm = document.getElementById("mediaOrganizationActionForm");
+  const actionName = document.getElementById("mediaOrganizationActionName");
+  const actionNameLabel = document.getElementById("mediaOrganizationActionNameLabel");
+  const actionStatus = document.getElementById("mediaOrganizationActionStatus");
+  const actionCancel = document.getElementById("mediaOrganizationActionCancel");
+  const actionSubmit = document.getElementById("mediaOrganizationActionSubmit");
+  function openAction(kind, item, mode, trigger) {
+    if (acting || creating || loading || dialog.open || actionDialog.open) return;
+    action = { kind, item, mode, trigger };
+    const rename = mode === "rename";
+    document.getElementById("mediaOrganizationActionTitle").textContent = rename ? labels[kind] + " átnevezése" : labels[kind] + " törlése";
+    document.getElementById("mediaOrganizationActionScope").textContent = rename ? "Jelenlegi név: " + item.name : item.name + " · " + (kind === "folder" ? "A fájlok a gyökérmappába kerülnek." : "Csak a rendezési tagság szűnik meg.") + " Az R2-ben lévő fájlok megmaradnak.";
+    actionNameLabel.textContent = labels[kind] + " új neve: " + item.name;
+    actionName.hidden = actionNameLabel.hidden = !rename;
+    actionName.disabled = !rename; actionName.required = rename;
+    actionName.value = rename ? item.name : "";
+    actionSubmit.textContent = rename ? "Név mentése" : "Törlés megerősítése";
+    actionStatus.textContent = ""; actionStatus.removeAttribute("data-kind");
+    actionDialog.showModal(); (rename ? actionName : actionCancel).focus();
+  }
+  actionCancel.addEventListener("click", () => { if (!acting) actionDialog.close(); });
+  actionDialog.addEventListener("cancel", event => { if (acting) event.preventDefault(); });
+  actionDialog.addEventListener("close", () => {
+    const trigger = action?.trigger; action = null; actionName.value = ""; actionStatus.textContent = "";
+    if (trigger?.isConnected) trigger.focus(); else open.focus();
+  });
+  actionForm.addEventListener("submit", async event => {
+    event.preventDefault(); if (!action || !actionDialog.open || acting || creating) return;
+    const { kind, item, mode } = action, rename = mode === "rename";
+    const name = actionName.value.trim();
+    if (rename && !name) { actionStatus.textContent = "Adj meg egy nevet."; actionStatus.dataset.kind = "error"; return; }
+    if (rename && name === item.name) { actionStatus.textContent = "A név nem változott."; return; }
+    acting = actionSubmit.disabled = actionCancel.disabled = actionName.disabled = true;
+    actionStatus.textContent = "Mentés…"; actionStatus.removeAttribute("data-kind");
+    let accepted = false;
+    try {
+      if (rename) await api("/api/admin/media?organization=1", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, id: item.id, name }) });
+      else await api("/api/admin/media?" + new URLSearchParams({ organization: "1", kind, id: item.id }), { method: "DELETE" });
+      accepted = true; actionDialog.close();
+      await reload(); await onChanged();
+      status.textContent = rename ? labels[kind] + " átnevezve." : labels[kind] + " törölve; a fájlok megmaradtak.";
+      status.dataset.kind = "ok";
+    } catch (error) {
+      const target = accepted ? status : actionStatus;
+      target.textContent = accepted ? "A módosítás megtörtént, de a frissítés sikertelen. Töltsd újra a listát." : error instanceof Error ? error.message : "A módosítás sikertelen.";
+      target.dataset.kind = "error";
+    } finally { acting = actionSubmit.disabled = actionCancel.disabled = false; actionName.disabled = !rename; }
+  });
+  function renderKinds() {
+    const choices = [["", "Összes"], ["folder", "Mappák"], ["tag", "Címkék"], ["collection", "Gyűjtemények"]];
+    const buttons = choices.map(([kind, label]) => {
+      const button = document.createElement("button"); button.type = "button";
+      const count = kind ? state[kind+"s"].length : Object.values(state).reduce((sum, items) => sum + items.length, 0);
+      button.textContent = label + " (" + count + ")"; button.setAttribute("aria-label", label);
+      button.setAttribute("aria-pressed", String(activeKind === kind)); button.dataset.kind = kind;
+      button.addEventListener("click", () => { activeKind = kind; for (const b of kindBar.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.kind === kind)); renderItems(); });
+      return button;
+    });
+    kindBar.replaceChildren(...buttons);
+  }
 
   function fill(select, items, emptyLabel, selected = "") {
     const options = [option("", emptyLabel, !selected), ...items.map(item => option(item.id, item.name, item.id === selected))];
@@ -55,49 +117,25 @@ export function mountMediaOrganization({ api, onChanged }) {
 
   function renderItems() {
     const rows = [];
-    for (const kind of Object.keys(labels)) for (const item of state[kind + "s"]) {
-      const row = document.createElement("li"); row.className = "media-organization-item";
-      const title = document.createElement("span");
-      title.textContent = `${labels[kind]} · ${item.name} · ${item.asset_count || 0} médiafájl`;
-      const rename = document.createElement("button"); rename.type = "button"; rename.textContent = "Átnevezés";
-      rename.setAttribute("aria-label", `${labels[kind]} átnevezése: ${item.name}`);
-      const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Törlés";
-      remove.setAttribute("aria-label", `${labels[kind]} törlése: ${item.name}`);
-      rename.addEventListener("click", () => {
-        const editor = document.createElement("form");
-        const name = document.createElement("input"); name.maxLength = 80; name.required = true; name.value = item.name;
-        name.setAttribute("aria-label", `${labels[kind]} új neve: ${item.name}`);
-        const save = document.createElement("button"); save.type = "submit"; save.textContent = "Név mentése";
-        const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Mégse";
-        cancel.addEventListener("click", () => renderItems());
-        editor.addEventListener("submit", async event => {
-          event.preventDefault(); save.disabled = true;
-          try {
-            await api("/api/admin/media?organization=1", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, id: item.id, name: name.value }) });
-            await reload(); await onChanged();
-            status.textContent = `${labels[kind]} átnevezve.`; status.dataset.kind = "ok";
-          } catch (error) { status.textContent = error instanceof Error ? error.message : "Az átnevezés sikertelen."; status.dataset.kind = "error"; save.disabled = false; }
-        });
-        editor.append(name, save, cancel); row.replaceChildren(editor); name.focus();
-      });
-      let armed = false;
-      remove.addEventListener("click", async () => {
-        if (!armed) {
-          armed = true; remove.textContent = "Törlés megerősítése"; remove.dataset.confirm = "true";
-          const warning = document.createElement("p"); warning.className = "media-organization-warning";
-          warning.textContent = kind === "folder" ? "A fájlok a gyökérmappába kerülnek; az R2-ben lévő fájlok megmaradnak." : "Csak a címke/gyűjtemény-tagság törlődik; az R2-ben lévő fájlok megmaradnak.";
-          row.append(warning); remove.focus(); return;
-        }
-        remove.disabled = true;
-        const query = new URLSearchParams({ organization: "1", kind, id: item.id });
-        try {
-          await api("/api/admin/media?" + query, { method: "DELETE" });
-          await reload(); await onChanged();
-          status.textContent = `${labels[kind]} törölve; a fájlok megmaradtak.`; status.dataset.kind = "ok";
-        } catch (error) { status.textContent = error instanceof Error ? error.message : "A törlés sikertelen."; status.dataset.kind = "error"; remove.disabled = false; }
-      });
-      row.append(title, rename, remove); rows.push(row);
+    for (const kind of Object.keys(labels)) {
+      if (activeKind && activeKind !== kind) continue;
+      for (const item of state[kind + "s"]) {
+        const row = document.createElement("li"); row.className = "media-organization-item";
+        const title = document.createElement("span");
+        title.textContent = labels[kind] + " · " + item.name + " · " + (item.asset_count ?? item.assetCount ?? 0) + " médiafájl";
+        const actions = document.createElement("div"); actions.className = "media-organization-row-actions";
+        const rename = document.createElement("button"); rename.type = "button"; rename.textContent = "Átnevezés";
+        rename.setAttribute("aria-label", labels[kind] + " átnevezése: " + item.name);
+        rename.setAttribute("aria-haspopup", "dialog");
+        const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Törlés";
+        remove.setAttribute("aria-label", labels[kind] + " törlése: " + item.name);
+        remove.setAttribute("aria-haspopup", "dialog");
+        rename.addEventListener("click", () => openAction(kind, item, "rename", rename));
+        remove.addEventListener("click", () => openAction(kind, item, "delete", remove));
+        actions.append(rename, remove); row.append(title, actions); rows.push(row);
+      }
     }
+    if (!rows.length) { const empty = document.createElement("li"); empty.textContent = "Nincs rendezési elem ebben a nézetben."; rows.push(empty); }
     itemsList.replaceChildren(...rows);
   }
 
@@ -109,6 +147,7 @@ export function mountMediaOrganization({ api, onChanged }) {
       const result = await api("/api/admin/media?organization=1");
       for (const key of Object.keys(state)) state[key] = Array.isArray(result[key]) ? result[key] : [];
       updateFilters();
+      renderKinds();
       renderItems();
       [folderFilter, tagFilter, collectionFilter].forEach((control, index) => {
         if (selected[index] && [...control.options].some(item => item.value === selected[index])) control.value = selected[index];

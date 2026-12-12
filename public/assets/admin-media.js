@@ -2,7 +2,7 @@ import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261211-sa
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
 import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
 import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261208-media-recovery-v1";
-import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js?v=20261211-action-dialog-v1";
+import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js?v=20261212-v3-organization";
 let retentionStatus;
 let mediaOrganization;
 function refreshIfFiltered() {

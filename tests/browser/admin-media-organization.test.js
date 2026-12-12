@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 test('Media organization UI creates scoped groups, assigns assets and filters without mobile overflow',async t=>{
  const root=resolve(import.meta.dirname,'../../public');
  const folders=[],tags=[{id:'tag-0001',name:'Stream'},{id:'tag-long',name:'SANCI_Közösségi_szimbólum_és_adásborító_hosszú_címke'}],collections=[{id:'collection-1',name:'Klipek'}];
- const patches=[],queries=[];let nextId=1;
+ const patches=[],queries=[],organizationWrites=[];let nextId=1;
  let mediaViews=[],revision=0;
  const mediaViewWrites=[];
  const asset={id:'asset-0001',name:'cover.png',mimeType:'image/png',sizeBytes:321,altText:'',folderId:null,tagIds:[],collectionIds:[],archivedAt:null};
@@ -35,6 +35,7 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
    if(req.method==='GET')return res.end(JSON.stringify({ok:true,data:{folders,tags,collections}}));
    if(req.method==='POST'){
     let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
+    organizationWrites.push({method:'POST',...body});
     const group={id:`${body.kind}-${nextId++}`,name:body.name};
     ({folder:folders,tag:tags,collection:collections})[body.kind].push(group);
     res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{...group,kind:body.kind,assetCount:0}}));
@@ -43,13 +44,13 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
     let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
     const group=({folder:folders,tag:tags,collection:collections})[body.kind].find(item=>item.id===body.id);
     if(!group){res.statusCode=404;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_ORGANIZATION_NOT_FOUND'}}));}
-    group.name=body.name;return res.end(JSON.stringify({ok:true,data:{id:group.id,kind:body.kind,name:group.name}}));
+    organizationWrites.push({method:'PATCH',...body});group.name=body.name;return res.end(JSON.stringify({ok:true,data:{id:group.id,kind:body.kind,name:group.name}}));
    }
    if(req.method==='DELETE'){
     const kind=url.searchParams.get('kind'),id=url.searchParams.get('id');
     const list=({folder:folders,tag:tags,collection:collections})[kind],index=list.findIndex(item=>item.id===id);
     if(index<0){res.statusCode=404;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_ORGANIZATION_NOT_FOUND'}}));}
-    list.splice(index,1);if(kind==='folder')asset.folderId=null;if(kind==='tag')asset.tagIds=[];if(kind==='collection')asset.collectionIds=[];
+    organizationWrites.push({method:'DELETE',kind,id});list.splice(index,1);if(kind==='folder')asset.folderId=null;if(kind==='tag')asset.tagIds=[];if(kind==='collection')asset.collectionIds=[];
     return res.end(JSON.stringify({ok:true,data:{id,kind,deleted:true}}));
    }
   }
@@ -146,12 +147,29 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.getByLabel('Gyűjtemény szűrő').selectOption('');
  await page.waitForFunction(()=>document.querySelector('#mediaListStatus')?.textContent.includes('1 médiafájl'));
  if(!(await page.locator('#mediaOrganization').evaluate(node=>node.open))) await page.locator('#mediaOrganization summary').click();
- await page.getByRole('button',{name:'Mappa átnevezése: Adás borítók'}).click();
+ const groups=page.locator('#mediaOrganizationKinds');
+ await groups.getByRole('button',{name:'Gyűjtemények',exact:true}).click();
+ assert.equal(await page.locator('#mediaOrganizationItems .media-organization-item').count(),1);
+ assert.equal(await page.getByRole('button',{name:'Gyűjtemény átnevezése: Klipek'}).isVisible(),true);
+ await groups.getByRole('button',{name:'Összes',exact:true}).click();
+ const actionDialog=page.locator('#mediaOrganizationAction');
+ const renameFolder=page.getByRole('button',{name:'Mappa átnevezése: Adás borítók'});
+ const beforeCancel=organizationWrites.length;
+ await renameFolder.click();await actionDialog.getByLabel('Mappa új neve: Adás borítók').fill('Eldobott név');
+ await page.keyboard.press('Escape');await actionDialog.waitFor({state:'hidden'});
+ assert.equal(organizationWrites.length,beforeCancel);
+ await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Mappa átnevezése: Adás borítók');
+ await renameFolder.click();assert.equal(await actionDialog.getByLabel('Mappa új neve: Adás borítók').inputValue(),'Adás borítók');
+ const dialogBox=await actionDialog.boundingBox();assert.ok(dialogBox.x>=0&&dialogBox.x+dialogBox.width<=391);
+
  await page.getByLabel('Mappa új neve: Adás borítók').fill('Stream borítók');
  await page.getByRole('button',{name:'Név mentése'}).click();
  await page.getByText('Mappa átnevezve.').waitFor();
  await page.getByRole('button',{name:'Mappa törlése: Stream borítók'}).click();
+ await actionDialog.getByText(/R2-ben lévő fájlok megmaradnak/).waitFor();
+ await actionDialog.getByRole('button',{name:'Mégse'}).click();await actionDialog.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Mappa törlése: Stream borítók'}).click();
+ await actionDialog.getByRole('button',{name:'Törlés megerősítése'}).click();
  await page.getByText('Mappa törölve; a fájlok megmaradtak.').waitFor();
  assert.equal(asset.folderId,null,'deleting a folder returns its media to root, without deleting the object');
  await page.getByRole('button',{name:'Címke átnevezése: Stream'}).click();
@@ -159,14 +177,20 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.getByRole('button',{name:'Név mentése'}).click();
  await page.getByText('Címke átnevezve.').waitFor();
  await page.getByRole('button',{name:'Címke törlése: Élő adás'}).click();
+ await actionDialog.getByText(/R2-ben lévő fájlok megmaradnak/).waitFor();
+ await actionDialog.getByRole('button',{name:'Mégse'}).click();await actionDialog.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Címke törlése: Élő adás'}).click();
+ await actionDialog.getByRole('button',{name:'Törlés megerősítése'}).click();
  await page.getByText('Címke törölve; a fájlok megmaradtak.').waitFor();
  await page.getByRole('button',{name:'Gyűjtemény átnevezése: Klipek'}).click();
  await page.getByLabel('Gyűjtemény új neve: Klipek').fill('Klipválogatás');
  await page.getByRole('button',{name:'Név mentése'}).click();
  await page.getByText('Gyűjtemény átnevezve.').waitFor();
  await page.getByRole('button',{name:'Gyűjtemény törlése: Klipválogatás'}).click();
+ await actionDialog.getByText(/R2-ben lévő fájlok megmaradnak/).waitFor();
+ await actionDialog.getByRole('button',{name:'Mégse'}).click();await actionDialog.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'Gyűjtemény törlése: Klipválogatás'}).click();
+ await actionDialog.getByRole('button',{name:'Törlés megerősítése'}).click();
  await page.getByText('Gyűjtemény törölve; a fájlok megmaradtak.').waitFor();
  assert.equal(asset.collectionIds.length,0);
  assert.ok(queries.some(query=>query.folderId===folder.id));
