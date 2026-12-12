@@ -61,3 +61,8 @@ Az éles kezdőlapon a változtatás előtt a hét Chatbot nézetet egyetlen „
 | Beállítások | Súgó és tervezési jegyzetek | Tervezett, nem kattintható |
 
 **Ellenőrzés:** 55 Node/Chromium próba, 17 tervteszt, 3 hozzáférési próba, 396 forrásleképezés, typecheck és Wrangler dry run. D1 preflight: csak SELECT, 77 migráció és 0 írott sor. A kötelező teljes v3 elfogadást nem helyettesíti a menütérkép.
+
+## Éles visszaellenőrzés
+
+- Commit `88cd3799c53a7a905ddf5202984dd7b8a35f6484`, build `ad9209ca-692a-4a81-ab99-4d1bae92f5f8` sikeres, Worker `a97955be-f477-4442-8cdb-8ce57e463cfc` 100% forgalom. A három változott JS eszköz egyezett az éles forrással; health 200, anonim Home/Chatbot/Közösség 302.
+- Bejelentkezve a frissen betöltött kezdőlapon 9 csoport, 51 sor (ebből 27 szöveges tervezett; a Lábléc is `span`). A GYIK közvetlenül a látható GYIK részre nyílt, aktív menüjelöléssel. A Nyereményjáték a megfelelő programot választotta, próbamódban és aktív menüjelöléssel. Nem történt éles adatmentés. A 320/390 px ellenőrzés böngészős teszt, nem fizikai telefonos vagy kétvalósfiókos elfogadás.
