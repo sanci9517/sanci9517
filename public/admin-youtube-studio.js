@@ -106,7 +106,7 @@
     return api(null,{kind,confirmed:true,expectedChannelId:channel.id,...(resource?{expectedEtag:resource.etag}:{}),...(patch?{patch}:{}),...extra});
   }
   function row(parent,title,sub,action){
-    const item=el("article",undefined,"row"),details=el("div");details.append(el("h3",title),el("p",sub));item.append(details);if(action)item.append(action);parent.append(item);
+    const item=el("article",undefined,"row"),details=el("div");details.append(el("h3",title),el("p",sub));item.append(details);if(action)item.append(action);parent.append(item);return item;
   }
   function imageForm(parent,title,kind,resource,videoId){
     const form=el("form"),label=el("label",title),input=el("input"),note=el("p",kind==="watermark"?"Négyzetes PNG vagy JPEG, 150–1920 képpont, legfeljebb 1 MiB.":kind==="banner"?"JPEG vagy PNG, legalább 2048 × 1152, 16:9, legfeljebb 6 MiB.":"JPEG vagy PNG, legfeljebb 2 MiB. A csatorna és a videó YouTube-jogosultságait a szolgáltató ellenőrzi.","muted");
@@ -217,12 +217,20 @@
     const {video}=await api({kind:"video",id});workspace.replaceChildren();
     const p=panel(video.snippet?.title||"Videó");
     p.append(button("← Videók",()=>run(()=>openTab("videos"))));
-    if(video.snippet)form(p,"Videó adatai",metadataFields,video.snippet,patch=>mutation("video",video,patch,{videoId:id}));
+    if(video.snippet){
+      const edit=content=>form(content,"Videó adatai",metadataFields,video.snippet,patch=>mutation("video",video,patch,{videoId:id}));
+      if(canEdit){p.append(el("p",video.snippet.description||"Nincs videóleírás.","muted"));authoringDialog(p,"Videó adatai",edit,{label:"Videó adatainak szerkesztése"});}
+      else edit(p);
+    }
     localizationPanel("video",video,{videoId:id},()=>editVideo(id));
-    const thumb=panel("Videó bélyegképe");imageForm(thumb,"Videó bélyegképe","thumbnail",video,id);
+    const thumb=panel("Videó bélyegképe");if(canEdit)authoringDialog(thumb,"Videó bélyegképe",content=>imageForm(content,"Videó bélyegképe","thumbnail",video,id),{label:"Bélyegkép cseréje"});else imageForm(thumb,"Videó bélyegképe","thumbnail",video,id);
     captionPanel(video);
     const status=panel("Közzététel és besorolás");
-    if(video.status)form(status,"Videó közzétételi beállításai",statusFields,video.status,patch=>mutation("video-status",video,patch,{videoId:id}));
+    if(video.status){
+      const edit=content=>form(content,"Videó közzétételi beállításai",statusFields,video.status,patch=>mutation("video-status",video,patch,{videoId:id}));
+      if(canEdit){status.append(el("p","Láthatóság: "+(video.status.privacyStatus||"–")+(video.status.publishAt?" · Időzítés: "+video.status.publishAt:""),"muted"));authoringDialog(status,"Videó közzétételi beállításai",edit,{label:"Közzététel szerkesztése"});}
+      else edit(status);
+    }
   }
 
   function buildBulkVideoPatch(v,changes){
@@ -285,7 +293,16 @@
   async function renderVideos(cursor){
     const data=await api({kind:"videos",...(cursor?{cursor}:{})});
     const p=panel("Saját videók");if(!data.items.length)p.append(el("p","Nincs megjeleníthető videó."));
-    for(const v of data.items)row(p,v.snippet?.title||v.id,(v.status?.privacyStatus||"–")+" · "+(v.statistics?.viewCount??"–")+" megtekintés",button("Részletek",()=>run(()=>editVideo(v.id))));
+    if(data.items.length){
+      const filters=el("div",undefined,"youtube-video-filters"),search=el("input"),searchLabel=el("label","Cím keresése ezen az oldalon"),privacy=el("select"),privacyLabel=el("label","Láthatóság"),result=el("p",undefined,"muted"),list=el("div",undefined,"youtube-video-list");
+      search.type="search";search.placeholder="Videócím…";searchLabel.append(search);
+      for(const [key,name] of [["","Összes"],["private","Privát"],["unlisted","Nem nyilvános"],["public","Nyilvános"]]){const op=el("option",name);op.value=key;privacy.append(op);}
+      privacyLabel.append(privacy);result.setAttribute("role","status");result.setAttribute("aria-live","polite");filters.append(searchLabel,privacyLabel);p.append(filters,result,list);
+      const normalize=value=>String(value??"").normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("hu-HU");
+      const entries=data.items.map(v=>({v,node:row(list,v.snippet?.title||v.id,(v.status?.privacyStatus||"–")+" · "+(v.statistics?.viewCount??"–")+" megtekintés",button("Részletek",()=>run(()=>editVideo(v.id))))}));
+      function filter(){const query=normalize(search.value.trim());let count=0;for(const {v,node} of entries){node.hidden=!(normalize(v.snippet?.title||v.id).includes(query)&&(!privacy.value||v.status?.privacyStatus===privacy.value));if(!node.hidden)count++;}result.textContent=count+" / "+entries.length+" videó ezen az oldalon"+(count?"":" · Nincs találat");}
+      search.addEventListener("input",filter);privacy.addEventListener("change",filter);filter();
+    }
     if(data.items.length)bulkVideoPanel(data.items);
     if(data.nextPageToken)p.append(button("Következő oldal",()=>run(async()=>{workspace.replaceChildren();await renderVideos(data.nextPageToken)})));
   }

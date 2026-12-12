@@ -292,6 +292,14 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  const historyLinks=archiveTile.getByRole('link',{name:/Korábbi verzió/});
  await historyLinks.first().waitFor();
  assert.ok(await historyLinks.count()>=1,'the UI exposes the historical Editor revision that blocks archiving');
+ const referenceIds=new Set(usageAfterRemoval.references.filter(ref=>ref.source==='revision'&&!ref.archived).map(ref=>ref.pageId));
+ for(const href of await historyLinks.evaluateAll(links=>links.map(a=>a.href))){
+  const url=new URL(href);assert.equal(url.origin,new URL(base).origin);assert.equal(url.pathname,'/admin/editor');assert.ok(referenceIds.has(url.searchParams.get('pageId')));
+ }
+ // Generic cross-module links must still be removed, even inside the usage dialog.
+ await page.evaluate(()=>{for(const [id,href,parent] of [['probe-generic','/admin/editor?pageId=unrelated',document.querySelector('main')],['probe-invalid','/admin/editor',document.querySelector('dialog.v3-media-usage-dialog[open] .media-usage')],['probe-other','/admin/integrations',document.querySelector('dialog.v3-media-usage-dialog[open] .media-usage')]]){const a=document.createElement('a');a.id=id;a.href=href;a.textContent='Probe';parent.append(a);}});
+ await page.waitForFunction(()=>!document.querySelector('#probe-generic,#probe-invalid,#probe-other'));
+ assert.ok(await historyLinks.count()>=1,'generic navigation filtering preserves actual record references');
  await page.waitForFunction(()=>document.querySelector('.tile .media-usage')?.hidden===false,
   null,{timeout:10000});
  assert.deepEqual(await snapshot(),beforeArchive,'the real Media Library archive denial leaves D1 rows and R2 bytes unchanged');

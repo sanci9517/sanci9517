@@ -7,14 +7,15 @@ test('YouTube V3 native authoring dialogs preserve explicit consent and isolate 
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  async function fixture(letter,canEdit){
   const origin='https://youtube-'+letter.toLowerCase()+'.test',id='UC'+letter.repeat(22),writes=[],errors=[],items=[];
+  const videos=[{id:'abcdefghijk',etag:'video-'+letter,snippet:{title:'Árnyék '+letter,description:'Own video '+letter},status:{privacyStatus:'private',embeddable:true},statistics:{viewCount:'10'}},{id:'lmnopqrstuv',etag:'other-'+letter,snippet:{title:'Nyilvános '+letter},status:{privacyStatus:'public'},statistics:{viewCount:'20'}}];
   const page=await browser.newPage({viewport:{width:320,height:680}});
   page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());assert.equal(u.origin,origin);
    if(u.pathname==='/api/integrations/youtube/studio'){
     assert.equal(req.method()==='POST'||req.method()==='GET',true);
-    if(req.method()==='POST'){assert.equal(canEdit,true);const body=req.postDataJSON();assert.equal(body.confirmed,true);assert.equal(body.expectedChannelId,id);writes.push(body);if(body.kind==='playlist-create'){items.push({id:'playlist-local',snippet:{title:body.patch.title},status:{privacyStatus:body.patch.privacyStatus},contentDetails:{itemCount:0}});}return route.fulfill({json:{ok:true,data:{accepted:true}}});}
-    const kind=u.searchParams.get('kind');const data=kind==='channel'?{channel:{id,etag:'channel-'+letter,snippet:{title:'Creator '+letter},brandingSettings:{channel:{description:'Private '+letter}}},canEdit}:kind==='playlists'?{items}:['channel-sections','broadcasts','streams'].includes(kind)?{items:[]}:null;
+    if(req.method()==='POST'){assert.equal(canEdit,true);const body=req.postDataJSON();assert.equal(body.confirmed,true);assert.equal(body.expectedChannelId,id);writes.push(body);if(body.kind==='playlist-create'){items.push({id:'playlist-local',snippet:{title:body.patch.title},status:{privacyStatus:body.patch.privacyStatus},contentDetails:{itemCount:0}});}if(body.kind==='video'){const v=videos.find(v=>v.id===body.videoId);assert.ok(v);assert.equal(body.expectedEtag,v.etag);Object.assign(v.snippet,body.patch);}return route.fulfill({json:{ok:true,data:{accepted:true}}});}
+    const kind=u.searchParams.get('kind');const data=kind==='channel'?{channel:{id,etag:'channel-'+letter,snippet:{title:'Creator '+letter},brandingSettings:{channel:{description:'Private '+letter}}},canEdit}:kind==='playlists'?{items}:kind==='videos'?{items:videos}:kind==='video'?{video:videos.find(v=>v.id===u.searchParams.get('id'))}:['channel-sections','broadcasts','streams'].includes(kind)?{items:[]}:null;
     assert.ok(data,kind);return route.fulfill({json:{ok:true,data}});
    }
    const path=u.pathname==='/admin/youtube'?'admin-youtube-studio.html':u.pathname.slice(1);
@@ -42,5 +43,21 @@ test('YouTube V3 native authoring dialogs preserve explicit consent and isolate 
  await a.page.getByRole('button',{name:'Élő adások',exact:true}).click();await a.page.getByRole('button',{name:'+ Új OBS-bemenet',exact:true}).click();const stream=a.page.getByRole('dialog',{name:'Új OBS-bemenet',exact:true});
  await stream.getByLabel('Bemenet neve').fill('Test');await stream.getByLabel('Felbontás').selectOption('1080p');await stream.getByRole('button',{name:'Új OBS-bemenet létrehozása'}).click();assert.match(await stream.getByRole('status').textContent(),/együtt válaszd/);assert.equal(a.writes.length,1);
  await a.page.keyboard.press('Escape');await stream.waitFor({state:'detached'});await a.page.getByRole('button',{name:'+ Új ütemezett adás',exact:true}).click();assert.equal(await a.page.getByRole('dialog',{name:'Új ütemezett adás',exact:true}).isVisible(),true);await a.page.keyboard.press('Escape');
+ for(const f of [a,b])await f.page.getByRole('button',{name:'Videók',exact:true}).click();
+ await a.page.getByLabel('Cím keresése ezen az oldalon').fill('arnyek');
+ assert.equal(await a.page.locator('.youtube-video-list .row:visible').count(),1);
+ await a.page.getByLabel('Láthatóság',{exact:true}).selectOption('public');
+ assert.equal(await a.page.locator('.youtube-video-list .row:visible').count(),0);
+ await a.page.getByLabel('Láthatóság',{exact:true}).selectOption('private');
+ await a.page.locator('.youtube-video-list .row:visible').getByRole('button',{name:'Részletek'}).click();
+ const edit=a.page.getByRole('button',{name:'Videó adatainak szerkesztése'});
+ await edit.click();const video=a.page.getByRole('dialog',{name:'Videó adatai',exact:true});
+ await video.getByLabel('Videócím').fill('Discarded video');await a.page.keyboard.press('Escape');await video.waitFor({state:'detached'});
+ assert.equal(a.writes.length,1);await edit.click();assert.equal(await video.getByLabel('Videócím').inputValue(),'Árnyék A');
+ await video.getByLabel('Videócím').fill('Updated A');await video.getByRole('button',{name:'Módosítások mentése'}).click();
+ await a.page.locator('.youtube-video-list').getByText('Updated A',{exact:true}).waitFor();assert.equal(a.writes.length,2);
+ assert.equal(a.writes[1].kind,'video');assert.deepEqual(a.writes[1].patch,{title:'Updated A'});
+ await b.page.locator('.youtube-video-list .row').first().getByRole('button',{name:'Részletek'}).click();
+ await b.page.getByLabel('Videócím').waitFor();assert.equal(await b.page.getByLabel('Videócím').inputValue(),'Árnyék B');assert.equal(await b.page.getByLabel('Videócím').isDisabled(),true);assert.equal(b.writes.length,0);
  assert.equal(await a.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(a.errors,[]);assert.deepEqual(b.errors,[]);
 });

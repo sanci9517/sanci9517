@@ -10,7 +10,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   for (const page of pages) {
     const html = await read(`public/${page}`);
     assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v20/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v20/u, `${page} shell script`);
+    const scriptVersion=page==='admin-media.html'?'20261212-admin-shell-v20-media-ref-v1':'20261212-admin-shell-v20';
+    assert.ok(html.includes('/admin-shell.js?v='+scriptVersion+'"'), `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
@@ -48,7 +49,9 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /visibleLinks\.length \+ plannedItems\.length > 1[\s\S]*?document\.createElement\("details"\)[\s\S]*?disclosure\.open = visibleLinks\.some/u,
     'multi-route menu groups can collapse and the group containing the current route opens on entry');
   assert.ok(shell.includes('targetPath !== route') && shell.includes('link.remove()'),
-    'page content only keeps in-module Admin links; the shared navigation owns cross-module movement');
+    'page content only keeps in-module Admin links or a concrete record action; the shared navigation owns cross-module movement');
+  assert.match(shell, /route === "\/admin\/media" && targetPath === "\/admin\/editor"[\s\S]*?link\.closest\("dialog\.v3-media-usage-dialog \.media-usage"\)[\s\S]*?destination\.searchParams\.getAll\("pageId"\)\.length === 1[\s\S]*?targetPath !== route && !mediaReference/u,
+    'only a concrete media usage link in the usage dialog bypasses the generic navigation fence');
   assert.match(shell, /pageMain\.querySelectorAll\("a\[href\]"\)[\s\S]*?targetPath === "\/admin" \|\| targetPath\.startsWith\("\/admin\/"\)[\s\S]*?destination\.origin === location\.origin/u,
     'absolute and relative same-origin Admin links are filtered without treating /administrator as an Admin route');
   assert.doesNotMatch(shell, /relatedWorkspaces|admin-related|Kapcsolódó munkaterületek/u,

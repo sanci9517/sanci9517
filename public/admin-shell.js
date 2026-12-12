@@ -17,7 +17,14 @@
       catch { continue; }
       const targetPath = destination.pathname.replace(/\/$/u, "") || "/";
       const isAdminRoute = targetPath === "/admin" || targetPath.startsWith("/admin/");
-      if (destination.origin === location.origin && isAdminRoute && targetPath !== route) {
+      // A verified media usage record links to its concrete Editor page.
+      // Keep that resource action, not generic cross-workspace navigation.
+      const mediaReference = route === "/admin/media" && targetPath === "/admin/editor"
+        && link.closest("dialog.v3-media-usage-dialog .media-usage")
+        && destination.searchParams.getAll("pageId").length === 1
+        && [...destination.searchParams.keys()].length === 1
+        && Boolean(destination.searchParams.get("pageId")?.trim()) && !destination.hash;
+      if (destination.origin === location.origin && isAdminRoute && targetPath !== route && !mediaReference) {
         link.remove();
       }
     }

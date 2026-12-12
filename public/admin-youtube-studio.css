@@ -12,3 +12,9 @@
 .youtube-authoring-dialog button[type=submit]{justify-self:end}
 .youtube-authoring-dialog textarea{min-height:84px}
 @media(max-width:480px){.youtube-authoring-dialog button[type=submit]{width:100%}}
+
+/* V3: page-local video filters do not imply a provider-wide search. */
+.youtube-video-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.youtube-video-filters>*{min-width:0}
+.youtube-video-list .row[hidden]{display:none!important}
+@media(max-width:540px){.youtube-video-filters{grid-template-columns:minmax(0,1fr)}}
