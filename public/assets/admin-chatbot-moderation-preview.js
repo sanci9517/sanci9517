@@ -78,7 +78,7 @@
   field("emoteCount","Mesterséges emote-szám (üres: ismeretlen)","number",[0,500,""]);
   run=el("button","Próbafuttatás");run.type="button";run.id="chatbot-mod-lab-run";run.addEventListener("click",preview);
   status=el("p","A munkaterület ellenőrzésére vár.","note");status.id="chatbot-mod-lab-status";status.setAttribute("role","status");status.setAttribute("aria-live","polite");results=el("div");results.id="chatbot-mod-lab-results";
-  section.append(run,status,results);anchor.append(section);
+  section.append(run,status,results);($("moderation-lab-tools")||anchor).append(section);
   for(const name of ["input","change","chatbot-draft-changed"])editor.addEventListener(name,()=>clear("A piszkozat megváltozott."));
   new MutationObserver(sync).observe(save,{attributes:true,attributeFilter:["disabled"]});sync();if(revision!==null)status.textContent="Kész a helyi piszkozatpróbára.";
  }

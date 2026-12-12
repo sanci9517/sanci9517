@@ -11,7 +11,7 @@ function compile(draft){
 async function launch(t,existing=[]){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));
- const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css|assets\/admin-action-dialog\.css)$/;
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
@@ -64,24 +64,25 @@ test("FAQ inventory matches whole NFC words, shows configuration priority, prese
  await faq.locator("#cb-flow-faq-search").fill("másik");assert.equal(await list.locator("article").count(),1);
  assert.equal(await list.locator("article").getAttribute("data-flow-id"),"later");
  await faq.locator("#cb-flow-faq-search").fill("");await faq.locator("#cb-flow-faq-filter").selectOption("enabled");assert.equal(await list.locator("article").count(),2);await faq.locator("#cb-flow-faq-filter").selectOption("all");
+ await faq.locator("#cb-flow-faq-sample-box > summary").click();
  const testMessage=async value=>{await faq.locator("#cb-flow-faq-sample").fill(value);await faq.locator("#cb-flow-faq-test").click();return match.textContent();};
  assert.match(await testMessage("A\u0301RVI\u0301Z 🧩 menetrend."),/Első illeszkedő engedélyezett folyamat: menetrend/);
  assert.match(await match.textContent(),/Alacsonyabb prioritású találatok: árvíz/);
  assert.match(await testMessage("arviz és árvíz-info"),/Nincs engedélyezett találat/);
  assert.match(await testMessage("  !árvíz menetrend"),/Parancsüzenet: nincs kulcsszóindítás/);
- await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"árvíz · előrébb"}).click();
+ await list.locator('[data-flow-id="flood"]').locator("summary").click();await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"árvíz · előrébb"}).click();
  assert.deepEqual((await parse()).flows.map(f=>f.id),["flood","stream","schedule","later"]);assert.deepEqual((await parse()).flows[1],event);
  assert.match(await match.textContent(),/indíts helyi illeszkedési próbát/);
  assert.match(await testMessage("menetrend, ÁRVÍZ!"),/Első illeszkedő engedélyezett folyamat: árvíz/);
  assert.match(await match.textContent(),/Első válasz/);
- await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"Kikapcsolás a piszkozatban"}).click();
+ await list.locator('[data-flow-id="flood"]').locator("summary").click();await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"Kikapcsolás a piszkozatban"}).click();
  assert.equal((await parse()).flows[0].enabled,false);
  assert.match(await testMessage("árvíz"),/Nincs engedélyezett találat/);
- await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Engedélyezés a piszkozatban"}).click();
+ await list.locator('[data-flow-id="later"]').locator("summary").click();await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Engedélyezés a piszkozatban"}).click();
  assert.match(await testMessage("árvíz"),/Másik válasz/);
  // Graph edits on input must immediately update the FAQ projection, without
  // replacing the underlying graph model or waiting for the server.
- await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Szerkesztés a folyamatábrán"}).click();
+ await list.locator('[data-flow-id="later"]').locator("summary").click();await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Szerkesztés a folyamatábrán"}).click();
  await page.locator("#cb-flow-text").fill("Átdolgozott válasz.");
  assert.match(await list.locator('[data-flow-id="later"]').textContent(),/Átdolgozott válasz/);
  assert.match(await testMessage("árvíz"),/Átdolgozott válasz/);
@@ -93,6 +94,7 @@ test("FAQ inventory matches whole NFC words, shows configuration priority, prese
 test("FAQ phrase preview uses exact contiguous Unicode words and preserves configured order",async t=>{
  const {page,calls,errors}=await launch(t,[keywordFlow("phrase","nézői kérdés",true,"Pontos válasz."),keywordFlow("word","kérdés",true,"Általános válasz.")]);
  const faq=page.locator("#cb-flow-faq"),match=faq.locator("#cb-flow-faq-match");
+ await faq.locator("#cb-flow-faq-sample-box > summary").click();
  const sample=async value=>{await faq.locator("#cb-flow-faq-sample").fill(value);await faq.locator("#cb-flow-faq-test").click();return match.textContent();};
  assert.match(await sample("NÉZŐI\u00a0KÉRDÉS!"),/Pontos válasz/);assert.match(await sample("nézői, kérdés"),/Általános válasz/);assert.match(await sample("!nézői kérdés"),/Parancsüzenet/);assert.match(await sample("nézői-kérdés"),/Nincs engedélyezett találat/);
  const quick=page.locator("#cb-flow-quick-start");await quick.locator("#cb-flow-quick-keyword").fill("ÚJ KÉRDÉS");await quick.locator("#cb-flow-quick-preview").click();assert.ok(await quick.locator("#cb-flow-quick-apply").isEnabled());await quick.locator("#cb-flow-quick-apply").click();const draft=JSON.parse(await page.locator("#draft").inputValue());assert.equal(draft.flows.at(-1).trigger.reference,"új kérdés");assert.equal(draft.flows.at(-1).enabled,false);assert.equal(compile(draft).ok,true);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
@@ -141,4 +143,36 @@ test("managed keyword role/chance presets are disabled drafts, template-safe, br
  await quick.locator("#cb-flow-quick-chance").fill("25");await preview.click();assert.ok(await apply.isEnabled());await quick.locator("#cb-flow-quick-chance").fill("40");assert.ok(await apply.isDisabled());await preview.click();await apply.click();
  const d=await read();assert.equal(d.flows.length,2);assert.equal(d.flows[1].nodes[0].kind,"chance");assert.equal(d.flows[1].nodes[0].percent,40);assert.ok(d.flows.every(f=>!f.enabled));assert.equal(compile(d).ok,true);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+});
+
+test("V3 FAQ deep link is a focused inventory with a centered draft-only creation dialog",async t=>{
+ const original=keywordFlow("existing","adásrend",true,"A weboldalon.");
+ const {page,calls,errors}=await launch(t,[original]);
+ await page.evaluate(()=>location.hash="#cb-flow-faq");
+ await page.waitForFunction(()=>document.querySelector("#bot-automation-panel").classList.contains("v3-faq-only"));
+ const panel=page.locator("#cb-flow-faq"),dialog=panel.locator("#cb-flow-faq-dialog"),open=panel.locator("#cb-flow-faq-new");
+ assert.equal(await page.locator("#cb-flow-quick-start").isVisible(),false);
+ assert.equal(await panel.locator("#cb-flow-faq-list details[open]").count(),0);
+ assert.equal(await panel.locator("#cb-flow-faq-sample-box input").isVisible(),false);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:900});await open.click();
+  const b=await dialog.boundingBox();assert.ok(b&&b.x>=0&&b.x+b.width<=width&&Math.abs(b.x+b.width/2-width/2)<3);
+  assert.equal(await page.locator("#cb-flow-faq-new-keyword").evaluate(n=>n===document.activeElement),true);
+  await page.keyboard.press("Escape");assert.equal(await dialog.isVisible(),false);
+  await page.waitForFunction(()=>document.activeElement?.id==="cb-flow-faq-new");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ }
+ await open.click();const keyword=dialog.locator("#cb-flow-faq-new-keyword"),reply=dialog.locator("#cb-flow-faq-new-reply");
+ await keyword.fill("ADA\u0301SREND");await reply.fill("Piszkozat válasza.");
+ const add=dialog.getByRole("button",{name:"Hozzáadás a piszkozathoz"});await add.click();
+ assert.match(await dialog.locator("#cb-flow-faq-new-error").textContent(),/már szerepel/);assert.equal(await reply.inputValue(),"Piszkozat válasza.");
+ await keyword.fill("JÁTÉK");await reply.fill("/ban valaki");await add.click();
+ assert.match(await dialog.locator("#cb-flow-faq-new-error").textContent(),/perjeles parancs nélkül/);
+ await reply.fill("A játékról a weboldalon találsz infót.");await add.click();
+ assert.equal(await dialog.isVisible(),false);assert.match(await panel.locator("#cb-flow-faq-status").textContent(),/Még nincs mentve/);
+ const draft=JSON.parse(await page.locator("#draft").inputValue());assert.deepEqual(draft.flows[0],original);assert.equal(draft.flows[1].enabled,false);assert.equal(draft.flows[1].trigger.reference,"játék");assert.equal(compile(draft).ok,true);
+ const last=panel.locator("#cb-flow-faq-list article").last();await last.locator("summary").click();await last.getByRole("button",{name:"Szerkesztés a folyamatábrán"}).click();
+ assert.equal(await page.locator("#cb-flow-quick-start").isVisible(),true);assert.equal(new URL(page.url()).hash,"#bot-automation");
+ await page.goBack();assert.equal(await page.locator("#cb-flow-quick-start").isVisible(),false);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

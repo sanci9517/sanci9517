@@ -10,7 +10,7 @@
  const input=(type,value,onChange)=>{const f=node('input');f.type=type;if(type==='checkbox')f.checked=Boolean(value);else f.value=value??'';f.addEventListener('change',()=>onChange(type==='checkbox'?f.checked:type==='number'?Number(f.value):f.value));return f;};
  const select=(options,current,onChange)=>{const f=node('select');for(const [v,label] of options){const o=node('option',label);o.value=v;f.append(o);}f.value=current;f.addEventListener('change',()=>onChange(f.value));return f;};
  const changeDraft=fn=>{try{const d=JSON.parse(el('draft').value);fn(d);el('draft').value=JSON.stringify(d,null,2);el('draft').dispatchEvent(new Event('change'));el('draft').dispatchEvent(new Event('chatbot-draft-changed'));}catch{notice('Érvénytelen JSON – a módosítás nem történt meg.');}};
- const modLabels={phrase:'Kifejezésszűrő',link:'Linksűrő',caps:'Nagybetűk',repetition:'Ismétlés',symbol:'Szimbólumok',emote:'Emote',flood:'Üzenetáradat',duplicate:'Duplikált üzenet',long:'Hosszú üzenet'};
+ const modLabels={phrase:'Kifejezésszűrő',link:'Linkszűrő',caps:'Nagybetűk',repetition:'Ismétlés',symbol:'Szimbólumok',emote:'Emote',flood:'Üzenetáradat',duplicate:'Duplikált üzenet',long:'Hosszú üzenet'};
  const ruleDefaults={phrase:{terms:['tesztkifejezés'],exceptions:[],ignoreDiacritics:false},link:{allowDomains:[],allowSubdomains:false,minLinks:1},caps:{minLetters:12,minPercent:85},repetition:{minRun:8},symbol:{minCharacters:15,minPercent:80},emote:{minEmotes:12},flood:{windowSeconds:10,minMessages:5},duplicate:{windowSeconds:30,minMessages:3},long:{maxCharacters:400}};
  const numLabels={minLinks:'Minimum link',minLetters:'Minimum betű',minPercent:'Minimum arány (%)',minRun:'Minimum ismétlés',minCharacters:'Minimum karakter',minEmotes:'Minimum emote',windowSeconds:'Időablak (mp)',minMessages:'Minimum üzenet',maxCharacters:'Maximum karakter'};
  const textLabels={terms:'Tiltott kifejezések (vesszővel)',exceptions:'Kivételek (vesszővel)',allowDomains:'Engedélyezett domainek (vesszővel)',ignoreDiacritics:'Ékezetek figyelmen kívül hagyása',allowSubdomains:'Aldomainek engedélyezése'};
@@ -31,8 +31,8 @@
   ['links','Linkvédelem','Egy linkszűrő, a megbízható domainek később személyre szabhatók.',['link']],
   ['complete','Teljes kezdőcsomag','Mind a hét jelzésalapú szűrő. Tiltott kifejezéseket nem találunk ki helyetted.',['caps','repetition','symbol','flood','duplicate','emote','link']]
  ];
- const library=node('section',undefined,'moderation-library');library.id='moderation-preset-library';
- library.append(node('h3','Gyors beállítás · moderációs csomagok'),node('p','Az új szabályok kikapcsolt figyelmeztetésként kerülnek a piszkozatba. Nincs automatikus törlés, timeout vagy kitiltás. A már meglévő szabályok és a szabálymotor módja változatlanok.','note'));
+ const library=node('details',undefined,'moderation-library v3-chatbot-disclosure');library.id='moderation-preset-library';
+ library.append(node('summary','Gyors beállítás · moderációs csomagok'),node('p','Az új szabályok kikapcsolt figyelmeztetésként kerülnek a piszkozatba. Nincs automatikus törlés, timeout vagy kitiltás. A már meglévő szabályok és a szabálymotor módja változatlanok.','note'));
  const presetSelect=select(modPresets.map(([id,label])=>[id,label]),'light',()=>{refreshPresetDescription();invalidatePreset();});presetSelect.id='moderation-preset-select';library.append(field('Csomag',presetSelect));
  const presetDescription=node('p',modPresets[0][2],'note'),presetResults=node('div',undefined,'moderation-preset-results'),presetStatus=node('p',undefined,'note');presetStatus.id='moderation-preset-status';presetStatus.setAttribute('role','status');
  let presetPending=null;
@@ -40,7 +40,7 @@
  function refreshPresetDescription(){presetDescription.textContent=currentPreset()?.[2]||'';}
  function presetDraft(){const d=JSON.parse(el('draft').value),m=d?.moderation;if(!m||!Array.isArray(m.rules)||m.rules.some(r=>!r||typeof r.kind!=='string')||!['dry-run','enforce'].includes(m.mode))throw Error('Érvénytelen moderációs piszkozat.');return d;}
  function invalidatePreset(){presetPending=null;presetApply.disabled=true;presetResults.replaceChildren();presetStatus.textContent='A folytatáshoz készíts új előnézetet.';}
- const presetApply=button('Kijelölt szabályok hozzáadása',()=>{try{if(!ready||!presetPending)return;if(presetPending.snapshot!==el('draft').value){invalidatePreset();return;}const d=presetDraft(),used=new Set(d.moderation.rules.map(r=>r.kind)),selected=presetPending.rows.filter(r=>r.checkbox.checked&&!r.checkbox.disabled);if(!selected.length||selected.length+d.moderation.rules.length>32||selected.some(r=>used.has(r.kind))){invalidatePreset();return;}const rules=selected.map(({kind})=>{const {detail,...rule}=presetRules[kind];return {id:crypto.randomUUID(),enabled:false,exemptRoles:[],action:{kind:'warn'},steps:[],...structuredClone(rule)};});presetPending=null;presetApply.disabled=true;changeDraft(current=>current.moderation.rules.push(...rules));presetResults.replaceChildren();presetStatus.textContent=rules.length+' kikapcsolt figyelmeztetési szabály hozzáadva. Az alábbi szabályszerkesztőben ellenőrizd a kivételeket, engedélyezés után pedig próbáld ki a szimulátorban.';notice('Moderációs csomag hozzáadva a piszkozathoz; nincs éles módosítás.');}catch(e){presetStatus.textContent=e.message;}});
+ const presetApply=button('Kijelölt szabályok hozzáadása',()=>{try{if(!ready||!presetPending)return;if(presetPending.snapshot!==el('draft').value){invalidatePreset();return;}const d=presetDraft(),used=new Set(d.moderation.rules.map(r=>r.kind)),selected=presetPending.rows.filter(r=>r.checkbox.checked&&!r.checkbox.disabled);if(!selected.length||selected.length+d.moderation.rules.length>32||selected.some(r=>used.has(r.kind))){invalidatePreset();return;}const rules=selected.map(({kind})=>{const {detail,...rule}=presetRules[kind];return {id:crypto.randomUUID(),enabled:false,exemptRoles:[],action:{kind:'warn'},steps:[],...structuredClone(rule)};});presetPending=null;presetApply.disabled=true;changeDraft(current=>current.moderation.rules.push(...rules));presetResults.replaceChildren();presetStatus.textContent=rules.length+' kikapcsolt figyelmeztetési szabály hozzáadva. A fenti szabálylistában ellenőrizd a kivételeket, engedélyezés után pedig próbáld ki a szimulátorban.';notice('Moderációs csomag hozzáadva a piszkozathoz; nincs éles módosítás.');}catch(e){presetStatus.textContent=e.message;}});
  presetApply.id='moderation-preset-apply';presetApply.disabled=true;
  const presetPreview=button('Moderációs csomag előnézete',()=>{invalidatePreset();try{if(!ready)return;const d=presetDraft(),selected=currentPreset(),used=new Set(d.moderation.rules.map(r=>r.kind)),capacity=Math.max(0,32-d.moderation.rules.length),rows=[];let remaining=capacity;if(!selected)return;
  const update=()=>{const count=rows.filter(r=>r.checkbox.checked&&!r.checkbox.disabled).length;presetApply.disabled=!count||count>capacity;presetStatus.textContent=count+' kijelölve · '+rows.filter(r=>r.checkbox.disabled).length+' kihagyva · '+capacity+' szabad szabályhely.'+(count>capacity?' Csökkentsd a kijelölést.':'');};
@@ -49,20 +49,37 @@
  presetPending={snapshot:el('draft').value,rows};update();}catch(e){presetStatus.textContent=e.message;}});
  presetPreview.id='moderation-preset-preview';presetPreview.disabled=true;
  const presetActions=node('div',undefined,'bot-actions');presetActions.append(presetPreview,presetApply);const simulateLink=button('Ugrás a szimulátorhoz',()=>{el('bot-automation-tab')?.click();el('message')?.focus();});presetActions.append(simulateLink);
- library.append(presetDescription,presetActions,presetStatus,presetResults);el('moderationRules').before(library);
+ library.append(presetDescription,presetActions,presetStatus,presetResults);el('moderationRules').after(library);
  el('draft').addEventListener('chatbot-draft-changed',()=>{if(presetPending)invalidatePreset();});el('draft').addEventListener('input',()=>{if(presetPending)invalidatePreset();});
 
  function renderModeration(){let m;try{m=JSON.parse(el('draft').value).moderation;if(!m||!Array.isArray(m.rules))return;}catch{return;}
-  el('moderationMode').value=m.mode??'dry-run';el('moderationAllow').value=(m.allowUserIds??[]).join(', ');el('moderationRegular').value=(m.regularUserIds??[]).join(', ');let cards=el('moderationRules');cards.replaceChildren();
-  m.rules.forEach(r=>{const card=node('article',undefined,'bot-card bot-rule');card.append(node('h3',modLabels[r.kind]??r.kind));const mutate=fn=>changeDraft(d=>{const target=d.moderation.rules.find(x=>x.id===r.id);if(target)fn(target);});const enabled=input('checkbox',r.enabled,v=>mutate(x=>x.enabled=v));const enabledLabel=field('Engedélyezve',enabled);enabledLabel.className='bot-check';card.append(enabledLabel);
+  el('moderationMode').value=m.mode??'dry-run';el('moderationAllow').value=(m.allowUserIds??[]).join(', ');el('moderationRegular').value=(m.regularUserIds??[]).join(', ');
+  const cards=el('moderationRules'),previous=[...cards.querySelectorAll('.v3-rule-row')],active=document.activeElement,activeRow=active?.closest('.v3-rule-row');
+  const focusKey=active?.closest('label')?.firstChild?.textContent??(active?.matches('summary')?'summary':null);
+  const expanded=new Set(previous.filter(row=>row.open).map(row=>row.dataset.ruleId));
+  cards.replaceChildren();
+  const mode=m.mode==='enforce'?'Éles mód':'Próbaüzem';
+  el('moderation-list-count').textContent=m.rules.length+' szabály · '+m.rules.filter(r=>r?.enabled===true).length+' engedélyezett a piszkozatban · '+mode;
+  const actionLabels={warn:'Figyelmeztetés',delete:'Üzenettörlés',timeout:'Némítás',ban:'Kitiltás (csak próbaüzem)'};
+  m.rules.filter(r=>r&&typeof r.kind==='string').forEach(r=>{
+   const title=modLabels[r.kind]??'Ismeretlen szabály',row=node('details',undefined,'v3-rule-row');row.dataset.ruleId=r.id;row.open=expanded.has(row.dataset.ruleId);
+   const trigger=node('summary',undefined,'v3-rule-summary');
+   const signals=Object.keys(ruleDefaults[r.kind]??{}).flatMap(k=>typeof r[k]==='number'&&numLabels[k]?[numLabels[k]+': '+r[k]]:[]);
+   if(r.kind==='phrase'&&Array.isArray(r.terms))signals.push(r.terms.length+' tiltott kifejezés');
+   const action=r.action?.kind??'warn',effect=action==='timeout'?(r.action?.durationSeconds??'—')+' mp némítás':actionLabels[action]??'Ellenőrizendő';
+   trigger.append(node('strong',title),node('span',signals.join(' · ')||'Üzenetszűrés','v3-chatbot-preview'),node('span',effect),node('span',r.enabled===true?'Engedélyezett':'Kikapcsolt',r.enabled===true?'bot-pill good':'bot-pill'),node('span','Részletek','v3-rule-hint'));row.append(trigger);
+   const card=node('div',undefined,'bot-rule v3-rule-fields');
+   const mutate=fn=>{if(ready)changeDraft(d=>{const target=d.moderation.rules.find(x=>x.id===r.id);if(target)fn(target);});};
+   const enabled=input('checkbox',r.enabled,v=>mutate(x=>x.enabled=v));const enabledLabel=field('Engedélyezve',enabled);enabledLabel.className='bot-check';card.append(enabledLabel);
    for(const k of Object.keys(ruleDefaults[r.kind]??{})){const v=r[k];if(typeof v==='number')card.append(field(numLabels[k],input('number',v,n=>mutate(x=>x[k]=n))));else if(Array.isArray(v))card.append(field(textLabels[k],input('text',v.join(', '),s=>mutate(x=>x[k]=list(s)))));else if(typeof v==='boolean'){const l=field(textLabels[k],input('checkbox',v,b=>mutate(x=>x[k]=b)));l.className='bot-check';card.append(l);}}
    card.append(field('Intézkedés',select([['warn','Figyelmeztetés'],['delete','Üzenettörlés'],['timeout','Timeout'],['ban','Kitiltás (csak próbaüzem)']],r.action?.kind??'warn',v=>mutate(x=>{x.action=v==='timeout'?{kind:v,durationSeconds:60}:{kind:v};x.steps=[];}))));
    if(r.action?.kind==='timeout')card.append(field('Timeout (1–600 mp éles módban)',input('number',r.action.durationSeconds,v=>mutate(x=>x.action.durationSeconds=v))));
    const roleOptions=[['vip','VIP'],['subscriber','Feliratkozó'],['regular','Törzstag (explicit lista)']];const roleBox=node('fieldset');roleBox.append(node('legend','Szerepkör-kivételek'),node('p','A csatornatulajdonost és a moderátort a szabálymotor eleve védi. A kijelölt további szerepkörökre ez a szabály nem vonatkozik.','note'));for(const [role,label] of roleOptions){const l=field(label,input('checkbox',r.exemptRoles?.includes(role),checked=>mutate(x=>{const roles=new Set(x.exemptRoles||[]);if(checked)roles.add(role);else roles.delete(role);x.exemptRoles=[...roles];})));l.className='bot-check';roleBox.append(l);}card.append(roleBox);
    if(r.steps?.length)card.append(node('p',`${r.steps.length} haladó intézkedési lépcső – JSON-ban szerkeszthető. Akciótípus váltása törli a lépcsőket.`,'note'));
-   const remove=button('Szabály törlése',()=>changeDraft(d=>d.moderation.rules=d.moderation.rules.filter(x=>x.id!==r.id)));remove.className='danger';card.append(remove);cards.append(card);
+   const remove=button('Szabály törlése',()=>{if(!ready)return;changeDraft(d=>d.moderation.rules=d.moderation.rules.filter(x=>x.id!==r.id));el('moderationAdd').focus();});remove.className='danger';card.append(remove);row.append(card);cards.append(row);
+   if(activeRow?.dataset.ruleId===row.dataset.ruleId&&focusKey){const target=focusKey==='summary'?trigger:[...card.querySelectorAll('label')].find(l=>l.firstChild?.textContent===focusKey)?.querySelector('input,select');target?.focus({preventScroll:true});}
   });
-  if(!m.rules.length)cards.append(node('p','Még nincs szabály. Új szabály alapból kikapcsolt.','note'));
+  if(!cards.children.length)cards.append(node('p','Még nincs szabály. Új szabály alapból kikapcsolt.','note'));
  }
  el('moderationMode').onchange=()=>changeDraft(d=>d.moderation.mode=value('moderationMode'));
  el('moderationAllow').onchange=()=>changeDraft(d=>d.moderation.allowUserIds=list(value('moderationAllow')));

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261212212636-649125ae",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-12T21:26:36.095Z",
+  "finished_at": "2026-12-12T21:29:48.480Z",
+  "wall_seconds": 192,
+  "paused_seconds": 0,
+  "measured_seconds": 192,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "V3 szabálylista, GYIK nézet és válasz párbeszédablak; teljes admin elfogadás nyitott.",
+  "evidence": [
+    "docs/evidence/admin-v3-chatbot-moderation-faq-2026-12-12.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6c1bc73f0edd3049eff3f818d89228ba4bf7a45b",
+  "finished_revision": "6c1bc73f0edd3049eff3f818d89228ba4bf7a45b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

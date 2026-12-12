@@ -668,7 +668,7 @@ load();
   ["overview","Áttekintés","Kapcsolat és aktiválás",[by("connection")]],
   ["commands","Parancsok","Parancsok",[by("commands")]],
   ["timers","Időzítők","Ütemezett üzenetek",[by("timerStates")]],
-  ["moderation","Moderáció","Automatikus moderáció",[by("moderation-panel")]],
+  ["moderation","Moderáció","Moderáció és szűrők",[by("moderation-panel")]],
   ["automation","Automatizáció és teszt","Folyamatszerkesztő és szimulátor",[by("chatbot-flow-editor"),by("simulate")]],
   ["events","Twitch-események","Eseménykapcsolatok",[by("events-panel")]],
   ["points","Pontok és jutalmak","SANCI hűségprogram",[by("loyaltyPolicyFields"),by("loyalty-rewards")]],
@@ -714,7 +714,7 @@ load();
  }
  panels[0].insertBefore(quick,panels[0].children[1]||null);
  shell.append(content);content.prepend(rail);main.append(shell);$("draft").addEventListener("input",()=>{commandSelection.clear();updateCommandSelection();});$("draft").addEventListener("chatbot-draft-changed",updateCommandPolicy);document.addEventListener("chatbot-status",()=>filterCommandCards());new MutationObserver(updateCommandSelection).observe($("save"),{attributes:true,attributeFilter:["disabled"]});filterCommandCards();
- function activate(i,focus=false,historyChange=false){buttons.forEach((b,j)=>{b.setAttribute("aria-selected",String(i===j));b.tabIndex=i===j?0:-1;panels[j].hidden=i!==j;});if(historyChange&&location.hash!=="#bot-"+groups[i][0]){history.pushState(null,"","#bot-"+groups[i][0]);window.scrollTo(0,0);window.dispatchEvent(new Event("sanci-admin-subview"));}if(focus)buttons[i].focus();}
+ function activate(i,focus=false,historyChange=false){buttons.forEach((b,j)=>{b.setAttribute("aria-selected",String(i===j));b.tabIndex=i===j?0:-1;panels[j].hidden=i!==j;});if(historyChange&&location.hash!=="#bot-"+groups[i][0]){history.pushState(null,"","#bot-"+groups[i][0]);window.scrollTo(0,0);window.dispatchEvent(new Event("sanci-admin-subview"));}const faqOnly=i===4&&location.hash==="#cb-flow-faq";panels[4].classList.toggle("v3-faq-only",faqOnly);panels[4].querySelector(":scope > h2").textContent=faqOnly?"GYIK és kulcsszavak":groups[4][2];if(focus)buttons[i].focus();}
  const fromHash=()=>{const hash=location.hash.slice(1);let i=new URLSearchParams(location.search).has("managed_operator")?0:groups.findIndex(g=>"bot-"+g[0]===hash);if(i<0&&hash==="cb-flow-faq")i=4;if(i<0&&hash==="bot-setup-checks")i=0;if(i<0){const target=document.getElementById(hash);i=panels.findIndex(p=>target&&p.contains(target));}if(hash==="bot-simulator")i=4;activate(i<0?1:i);};
  buttons.forEach((b,i)=>{b.onclick=()=>activate(i,false,true);b.onkeydown=e=>{let j;if(["ArrowRight","ArrowDown"].includes(e.key))j=(i+1)%buttons.length;else if(["ArrowLeft","ArrowUp"].includes(e.key))j=(i+buttons.length-1)%buttons.length;else if(e.key==="Home")j=0;else if(e.key==="End")j=buttons.length-1;else return;e.preventDefault();activate(j,true,true);};});
  const orientation=()=>tabs.setAttribute("aria-orientation","horizontal");orientation();

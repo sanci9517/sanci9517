@@ -85,3 +85,35 @@
   #chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
   #chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar button{min-width:0;padding:.6rem;white-space:normal}
 }
+
+/* Dedicated v3 GYIK entry point; the graph remains available in Automatizáció. */
+#bot-automation-panel.v3-faq-only>.bot-panel:not(#chatbot-flow-editor),
+#bot-automation-panel.v3-faq-only #chatbot-flow-editor:has(#cb-flow-faq)>:not(#cb-flow-faq) {display:none}
+#bot-automation-panel.v3-faq-only #chatbot-flow-editor {padding:0;background:none;border:0}
+#chatbot-flow-editor #cb-flow-faq {background:var(--admin-surface,#171523);border-color:var(--admin-border,#625488);color:var(--admin-text,#eef0f6)}
+#chatbot-flow-editor #cb-flow-faq .cb-flow-hint {color:var(--admin-text-muted,#c7c0d8)}
+#chatbot-flow-editor #cb-flow-faq .cb-flow-ok {color:var(--admin-success,#6ee7a8)}
+#chatbot-flow-editor #cb-flow-faq .cb-flow-warn {color:var(--admin-warning,#ffd479)}
+#chatbot-flow-editor #cb-flow-faq .cb-flow-fail {color:var(--admin-danger,#ff939d)}
+#chatbot-flow-editor #cb-flow-faq :is(.cb-flow-notice,.cb-flow-faq-card,input,textarea,select,button:not(.admin-dialog-primary)) {
+  background:var(--admin-surface-soft,#1d1b2c);color:var(--admin-text,#eef0f6);border-color:var(--admin-border,#625488);
+}
+#chatbot-flow-editor #cb-flow-faq #cb-flow-faq-new:enabled,
+#chatbot-flow-editor #cb-flow-faq-dialog .admin-dialog-primary {
+  background:var(--admin-accent-fill,#a51e2b);color:var(--admin-accent-foreground,#fff);border-color:var(--admin-accent-fill,#a51e2b)
+}
+#chatbot-flow-editor #cb-flow-faq #cb-flow-faq-new-error:empty {display:none}
+#chatbot-flow-editor #cb-flow-faq-list {grid-template-columns:minmax(0,1fr);gap:8px}
+#chatbot-flow-editor #cb-flow-faq :is(.v3-faq-row,.v3-faq-table-head) {display:grid;align-items:center;grid-template-columns:minmax(0,.9fr) minmax(0,1.75fr) minmax(0,1.1fr) max-content;gap:8px 12px;padding:8px 12px;min-width:0}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-table-head {color:var(--admin-text-muted,#c7c0d8);border-bottom:1px solid var(--admin-border,#49445f);margin-bottom:8px;font-size:.82rem}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-filters {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-reply {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-row:has(details[open]) .v3-faq-reply {display:block}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-details[open] {grid-column:1/-1;border-top:1px solid var(--admin-border,#49445f)}
+#chatbot-flow-editor #cb-flow-faq .v3-faq-details[open]>p {margin-bottom:8px}
+@media(max-width:750px){
+  #chatbot-flow-editor #cb-flow-faq .v3-faq-table-head {display:none}
+  #chatbot-flow-editor #cb-flow-faq .v3-faq-row {grid-template-columns:minmax(0,1fr) max-content}
+  #chatbot-flow-editor #cb-flow-faq .v3-faq-row :is(h4,.v3-faq-reply) {grid-column:1/-1}
+}
+@media(max-width:490px){#chatbot-flow-editor #cb-flow-faq .v3-faq-filters {grid-template-columns:minmax(0,1fr)}}

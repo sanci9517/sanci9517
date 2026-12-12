@@ -30,6 +30,7 @@ async function mount(browser,siteId,tenant,term){
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);await page.locator('#bot-moderation-tab').click();
+ if(!tenant)await page.locator('#moderation-lab-tools > summary').click();
  const get=id=>page.locator('#'+lab+id),run=get('run');await run.waitFor({state:'visible'});await get('text').fill('secret alpha');
  const preview=async()=>{await run.click();await page.waitForFunction(()=>!document.getElementById('chatbot-mod-lab-run').disabled);};
  return {page,get,run,preview,requests,errors,deny:()=>{denied=true;},forge:()=>{forged=true;},defer(){let started,release;const sent=new Promise(r=>started=r),released=new Promise(r=>release=r);pending={started,released};return {sent,release};}};
