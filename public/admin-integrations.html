@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
   <title>Integrációk · SANCI9517 Creator Control Center</title>
-  <link rel="stylesheet" href="/admin-integrations.css?v=20261207-twitch-management-10">
+  <link rel="stylesheet" href="/admin-integrations.css?v=20261212-setup-disclosure-v1">
   <link rel="stylesheet" href="/admin-stream-workspace.css?v=1">
   <script src="/admin-integrations.js?v=20261211-connections-v3" defer></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20"><link rel="stylesheet" href="/assets/admin-twitch-public-counters.css?v=20261208-public-counters-v2"><script defer src="/assets/admin-twitch-public-counters.js?v=20261208-public-counters-v2"></script><link rel="stylesheet" href="/assets/admin-v3-provider-workspaces.css?v=1"><link rel="stylesheet" href="/assets/admin-v3-catalogs.css?v=2"></head>
@@ -63,12 +63,12 @@
       </fieldset>
       <p id="public-counters-status" class="panel-state" role="status" aria-live="polite">Először ellenőrizd a közzétételi állapotot. A panel nem kér adatot automatikusan.</p>
     </section>
-    <section class="setup" aria-labelledby="setupTitle"><div><p class="eyebrow">ADMIN BEÁLLÍTÁS</p><h2 id="setupTitle">OAuth-alkalmazások</h2><p>A kliensazonosítók és titkok kizárólag a Worker titkos konfigurációjában tárolhatók. Ezen a felületen token vagy secret soha nem jelenik meg.</p></div><ul>
+    <details class="setup" aria-labelledby="setupTitle"><summary id="setupTitle">OAuth-alkalmazások beállításai</summary><div><p>A kliensazonosítók és titkok kizárólag a Worker titkos konfigurációjában tárolhatók. Ezen a felületen token vagy secret soha nem jelenik meg.</p></div><ul>
       <li><strong>Twitch</strong><code>TWITCH_CLIENT_ID</code><code>TWITCH_CLIENT_SECRET</code><code>TWITCH_TOKEN_ENCRYPTION_KEY</code></li>
       <li><strong>YouTube</strong><code>YOUTUBE_CLIENT_ID</code><code>YOUTUBE_CLIENT_SECRET</code></li>
       <li><strong>TikTok</strong><code>TIKTOK_CLIENT_KEY</code><code>TIKTOK_CLIENT_SECRET</code></li>
       <li><strong>YouTube/TikTok tokenkulcs</strong><code>INTEGRATIONS_TOKEN_ENCRYPTION_KEY</code><span>legalább 32 karakter, titokként beállítva</span></li>
-    </ul><p class="note">A redirect URI-kat pontosan egyeztesd a provider portáljában: <code id="twitchRedirect"></code><code id="youtubeRedirect"></code><code id="tiktokRedirect"></code>. A TikTok <code>video.list</code> scope-ja csak app-jóváhagyás után kapcsolható be.</p></section>
+    </ul><p class="note">A redirect URI-kat pontosan egyeztesd a provider portáljában: <code id="twitchRedirect"></code><code id="youtubeRedirect"></code><code id="tiktokRedirect"></code>. A TikTok <code>video.list</code> scope-ja csak app-jóváhagyás után kapcsolható be.</p></details>
     <p class="footnote">A kért jogosultságokat és az utolsó ellenőrzés idejét minden platformnál külön látod. A leválasztás a provider visszavonási API-ját hívja; sikertelen visszavonás esetén a kapcsolatot nem jelöljük sikeresen eltávolítottnak.</p>
   </main>
 <script src="/admin-shell.js?v=20261212-admin-shell-v20" defer></script></body>

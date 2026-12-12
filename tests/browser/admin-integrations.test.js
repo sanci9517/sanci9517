@@ -1201,3 +1201,28 @@ test("first-site native EventSub recovery is explicit, exact-ID, mobile-safe and
   assert.equal(await panel.locator("img").count(),0);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+
+test('integration setup stays compact until requested and opens with the keyboard on mobile', async t => {
+  const html=await readFile(new URL('../../public/admin-integrations.html',import.meta.url),'utf8');
+  const css=await readFile(new URL('../../public/admin-integrations.css',import.meta.url),'utf8');
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:800}});
+  await page.setContent(html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu,''));
+  await page.addStyleTag({content:css});
+  const setup=page.locator('details.setup'), summary=setup.locator('summary');
+  assert.equal(await setup.getAttribute('open'),null);
+  assert.equal(await page.locator('#twitchRedirect').isVisible(),false);
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  assert.notEqual(await setup.getAttribute('open'),null);
+  assert.equal(await page.locator('#twitchRedirect').isVisible(),true);
+  for (const width of [320,390,1280]) {
+    await page.setViewportSize({width,height:800});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`page fits ${width}px`);
+  }
+  await summary.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await setup.getAttribute('open'),null);
+});
