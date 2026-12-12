@@ -13,7 +13,7 @@
 #linkReportStatus,#linkReportFindings{grid-column:1/-1;overflow-wrap:anywhere}#linkReportFindings{padding-left:20px;line-height:1.7}#linkReportFindings li{margin-top:8px}
 @media(max-width:600px){.v3-link-report{grid-template-columns:minmax(0,1fr)}.v3-link-report .v3-action-primary{width:100%;min-height:44px}}
 </style>
-<script defer src="/admin-shell.js?v=20261212-studio-frame"></script><script defer src="/admin-pages-catalog.js?v=5-v3-lifecycle"></script><script defer src="/assets/admin-link-report.js?v=20261211-v3-pages-v1"></script><link rel="stylesheet" href="/assets/admin-site-library.css?v=2"><script defer src="/assets/admin-site-library.js?v=2"></script></head>
+<script defer src="/admin-shell.js?v=20261212-studio-frame"></script><script defer src="/admin-pages-catalog.js?v=5-v3-lifecycle"></script><script defer src="/assets/admin-link-report.js?v=20261211-v3-pages-v1"></script><link rel="stylesheet" href="/assets/admin-site-library.css?v=3-v3-dialog"><script defer src="/assets/admin-site-library.js?v=3-v3-dialog"></script></head>
 <body data-v3-workspace="pages"><header><a href="/admin">Főoldal</a></header><main id="main">
 <section class="intro v3-workspace-head" aria-labelledby="pages-title">
 <div><p class="eyebrow">WEBOLDAL · TARTALOM</p><h1 id="pages-title">Oldalak</h1><p class="v3-workspace-help">A mentett piszkozatok és az éles oldalak áttekintése.</p></div>
@@ -24,7 +24,7 @@
 <button type="button" id="site-templates-open" aria-haspopup="dialog">Sablonkönyvtár</button>
 </section>
 <dialog id="site-library-dialog" class="admin-action-dialog site-library-dialog" aria-labelledby="site-library-title">
-<div class="site-library-head"><h2 id="site-library-title"></h2><button type="button" id="site-library-close">Bezárás</button></div>
+<div class="site-library-head"><h2 id="site-library-title"></h2><button type="button" id="site-library-close" aria-label="Bezárás">×</button></div>
 <p id="site-library-status" role="status" aria-live="polite"></p>
 <div id="site-library-body"></div>
 </dialog>
