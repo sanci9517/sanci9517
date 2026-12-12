@@ -14,7 +14,7 @@ if(workspaceHost&&Object.hasOwn(workspaceNames,requested)){
   document.title=workspaceNames[requested]+" · Creator Platform";
   $("pages-help").textContent=requested==="navigation"?"A webhely menüjének felépítése, piszkozata és közzététele.":requested==="templates"?"A saját és webhelyi sablonok kezelése.":"A mentett piszkozatok és az éles változatok ellenőrzése. A kiadás az oldal szerkesztőjében történik.";
   $("site-library-bar").hidden=true;
-  $("pages-editor-link").hidden=true;
+  if($("pages-editor-link"))$("pages-editor-link").hidden=true;
   if(standalone){$("page-catalog-workspace").hidden=true;workspaceHost.hidden=false;}
   else{$("page-list-title").textContent="Kiadási állapotok";}
 }
