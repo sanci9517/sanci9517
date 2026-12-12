@@ -166,7 +166,7 @@ test('desktop menu stays visible and tenant viewer/editor navigation fails close
   assert.deepEqual(await viewer.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(viewer.errors,[]);
   const editor=await openShell(t,{role:'editor'});
-  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Oldalak','Visual Editor','Médiatár','Űrlapok','Adásrend']);
+  assert.deepEqual(await editor.page.locator('.admin-nav a').allTextContents(),['Főoldal','Oldalak','Menükezelő','Előnézet és kiadások','Visual Editor','Médiatár','Űrlapok','Sablonkönyvtár','Adásrend']);
   assert.equal(await editor.page.locator('.admin-nav a[href="/admin/schedule"]').count(),1,
     'editors retain their documented schedule permission');
   assert.deepEqual(editor.errors,[]);
@@ -188,7 +188,7 @@ test('multi-link Admin groups are collapsible, the current route stays visible, 
   await page.keyboard.press('Space');
   assert.equal(await group.evaluate(node=>node.open),true,'keyboard activation reopens the group');
   assert.equal(await page.locator('.admin-nav-group a[aria-current="page"]').isVisible(),true);
-  assert.deepEqual(await group.locator('a').allTextContents(),['Oldalak','Visual Editor','Brand Kit','Médiatár','Űrlapok']);
+  assert.deepEqual(await group.locator('a').allTextContents(),['Oldalak','Menükezelő','Előnézet és kiadások','Visual Editor','Brand Kit','Médiatár','Űrlapok']);
   assert.deepEqual(errors,[]);
 });
 
@@ -260,13 +260,14 @@ test('light and dark themes switch on the v3 surfaces, persist per user/workspac
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
   await page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--admin-bg').trim()),'#101216');
-  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 28, 37)');
+  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 25, 34)');
   assert.equal(preferenceWrites.at(-1).method,'PUT');
   assert.equal(preferenceWrites.at(-1).body.theme,'dark');
   await toggle.click();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
   await page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
   assert.equal(preferenceWrites.at(-1).body.theme,'light');
+  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 25, 34)');
   assert.deepEqual(shell.errors,[]);
 });
 
