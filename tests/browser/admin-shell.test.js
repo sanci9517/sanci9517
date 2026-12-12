@@ -65,6 +65,9 @@ test('mobile admin navigation opens/closes accessibly, identifies the current ro
   assert.equal(await page.locator('.admin-breadcrumb strong').textContent(),'Twitch Management');
   assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/admin');
   assert.equal(await page.locator('.admin-mobile-bar').count(),0);
+  assert.ok((await page.locator('.admin-nav-planned').allTextContents()).includes('Termékek Fejlesztés alatt'));
+  assert.ok((await page.locator('.admin-nav-planned').allTextContents()).includes('Automatizációk Fejlesztés alatt'));
+  assert.equal(await page.locator('.admin-nav-planned a, .admin-nav-planned button').count(),0);
   assert.equal(await page.locator('.admin-menu-toggle').isVisible(),true);
   assert.equal(await page.locator('.admin-menu-toggle').evaluate(el => getComputedStyle(el).position), 'static');
   const primaryColors=await page.locator('#save').evaluate(el=>{
@@ -175,7 +178,7 @@ test('multi-link Admin groups are collapsible, the current route stays visible, 
   assert.equal(await group.count(),1);
   assert.equal(await group.locator('summary').textContent(),'Weboldal');
   assert.equal(await group.evaluate(node=>node.open),true,'the current workspace group is expanded on entry');
-  assert.equal(await page.locator('.admin-nav-disclosure').count(),2,'only groups with multiple authorized routes become disclosures');
+  assert.equal(await page.locator('.admin-nav-disclosure').count(),6,'working and planned workspaces are grouped in collapsible sections');
 
   const summary=group.locator('summary');
   await summary.focus();

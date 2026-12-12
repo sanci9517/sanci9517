@@ -97,6 +97,8 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#f5f5f8');
   assert.deepEqual(state.routeWrites.map(write=>write.body),[{ownerUserId:'user-a',path:'/admin/chatbot'}]);
   assert.deepEqual(state.requests[0].body,{ownerUserId:'user-a',baseRevision:8,theme:'light',experience:'advanced',focusModules:['live','media']});
+  await page.locator('.admin-menu-toggle').click();
+  await page.locator('.admin-sidebar.is-open').waitFor();
   await select.selectOption('beginner');
   await page.waitForFunction(()=>document.body.dataset.adminExperience==='beginner'&&document.querySelector('.admin-experience-status')?.textContent.includes('mentve'));
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'16px',width:'1240px'});
@@ -110,6 +112,8 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
     {ownerUserId:'user-a',baseRevision:10,theme:'light',experience:'pro',focusModules:['live','media']}
   ]);
   assert.ok(state.requests.every(request=>request.headers.origin===origin));
+  await page.keyboard.press('Escape');
+  await page.locator('.admin-sidebar.is-open').waitFor({state:'detached'});
   const [shell,shellStyle,design]=await Promise.all([
     readFile(new URL('public/admin-shell.js',root),'utf8'),
     readFile(new URL('public/admin-shell.css',root),'utf8'),

@@ -142,6 +142,7 @@ test('Admin home keeps the v3 overview read-only and saves the light/dark choice
   assert.equal(await page.locator('#recentWorkspaces').isVisible(),false);
   assert.equal(await page.locator('#homeTaskPaths').isVisible(),false);
   assert.equal(await page.locator('#platformCapabilities').isVisible(),false);
+  await page.locator('#sidebar .v3-nav-group').filter({has:page.getByText('Működtetés',{exact:true})}).locator('summary').click();
   assert.equal(await page.locator('#sidebar .nav-item[href="/admin/integrations"]').isVisible(),true,
     'the complete authorized module menu remains available');
   await page.locator('#themeToggle').click();
@@ -178,6 +179,17 @@ test('Home search opens precise tasks by keyboard and touch, excludes role-hidde
     await page.goto(origin+'/admin');
     await page.waitForFunction(()=>document.querySelector('#userRole')?.textContent!=='');
     await page.waitForFunction(expected=>document.querySelector('#userRole')?.textContent===expected,role);
+    const planned=page.locator('#sidebar [data-planned-group]');
+    assert.equal(await planned.first().evaluate(el=>el.hidden),role!=='admin','planned groups are shown only for a verified admin');
+    const plannedItem=page.locator('#sidebar [data-planned-only]').first();
+    assert.equal(await plannedItem.evaluate(el=>getComputedStyle(el).display==='none'),role!=='admin',
+      'planned entries in mixed groups remain hidden for editor and viewer');
+    if(role==='admin') {
+      await planned.filter({has:page.getByText('Üzlet',{exact:true})}).locator('summary').click();
+      const item=planned.getByText('Termékek',{exact:false});
+      assert.equal(await item.isVisible(),true);
+      assert.equal(await item.locator('a,button').count(),0,'planned entries have no interactive action');
+    }
     const input=page.getByRole('combobox',{name:'Funkció keresése'});
     if(width<600)await page.locator('#mobileSearch').tap();
     else await page.keyboard.press('Control+k');
@@ -288,6 +300,8 @@ test('Home keeps cross-module navigation in the shared menu and leaves no hidden
  assert.equal(await page.locator('#workspaceGrid [data-home-domain]').count(),0);
  assert.equal(await page.locator('[data-v3-provider]').count(),3,'Home shows read-only connection state only');
  assert.equal(await page.locator('.v3-connection-badge[href]').count(),0,'connection state is not a second route link');
+ await page.locator('#sidebar .v3-nav-group').filter({has:page.getByText('Chatbot',{exact:true})}).locator('summary').click();
+ await page.locator('#sidebar .v3-nav-group').filter({has:page.getByText('Működtetés',{exact:true})}).locator('summary').click();
  assert.ok(await page.locator('#sidebar a[href="/admin/chatbot"]').isVisible(),'module navigation stays in the shared menu');
  assert.equal(await page.locator('#sidebar a[href="/admin/integrations"]').isVisible(),true);
  assert.deepEqual(requests,['GET'],'Home requests only the read-only integration state');

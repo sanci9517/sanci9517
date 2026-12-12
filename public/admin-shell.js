@@ -63,11 +63,10 @@
     { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
     { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
     { title: "Közösség", icon: "team", links: [["Közösség", "/admin/community"]] },
-    { title: "Üzlet", links: [] },
-    { title: "Analitika", links: [] },
-    { title: "Automatizálás", links: [] },
-    { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]] },
-    { title: "Beállítások", links: [] },
+    { title: "Üzlet", icon: "web", links: [], planned: ["Termékek", "Rendelések", "Tagság és támogatás", "Partnerek és szponzoráció"] },
+    { title: "Analitika", icon: "video", links: [], planned: ["Webhely és csatornák", "Mentett jelentések"] },
+    { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]], planned: ["Automatizációk", "Futási napló", "Értesítések", "AI segítség"] },
+    { title: "Beállítások", icon: "ops", links: [], planned: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"] },
   ];
   const path = route;
   const activePath = path === "/admin/integrations" && document.body.dataset.v3Workspace !== "connections" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
@@ -118,7 +117,8 @@
   nav.setAttribute("aria-label", "Admin főmenü");
   for (const group of groups) {
     const visibleLinks = group.links.filter(([, href]) => !items || items.has(href));
-    if (!visibleLinks.length) continue;
+    const plannedItems = !items ? group.planned || [] : [];
+    if (!visibleLinks.length && !plannedItems.length) continue;
     const section = document.createElement("section");
     section.className = "admin-nav-group";
     const addLink = (container, [title, href]) => {
@@ -130,7 +130,7 @@
       }
       container.append(link);
     };
-    if (visibleLinks.length > 1) {
+    if (visibleLinks.length + plannedItems.length > 1) {
       const disclosure = document.createElement("details");
       disclosure.className = "admin-nav-disclosure";
       disclosure.open = visibleLinks.some(([, href]) => href === activePath);
@@ -140,6 +140,16 @@
       const links = document.createElement("div");
       links.className = "admin-nav-links";
       for (const item of visibleLinks) addLink(links, item);
+      for (const title of plannedItems) {
+        const planned = document.createElement("span");
+        planned.className = "admin-nav-planned";
+        const name = document.createElement("span");
+        name.textContent = title;
+        const status = document.createElement("small");
+        status.textContent = "Fejlesztés alatt";
+        planned.append(name, document.createTextNode(" "), status);
+        links.append(planned);
+      }
       disclosure.append(heading, links);
       section.append(disclosure);
     } else {

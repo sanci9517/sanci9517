@@ -9,12 +9,12 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v18/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v18/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v19/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v19/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.match(home, /admin-shell\.js\?v=20261212-admin-shell-v18/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
+  assert.match(home, /admin-shell\.js\?v=20261212-admin-shell-v19/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);
@@ -36,7 +36,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
 
 test('shared navigation only links to Admin routes implemented in the Worker and preserves capability-specific page ownership', async () => {
   const [shell, shellCss, worker] = await Promise.all([read('public/admin-shell.js'), read('public/admin-shell.css'), read('src/index.ts')]);
-  for (const group of ['Áttekintés','Weboldal','Tartalom','Adás és csatornák','Chatbot','Közösség','Üzlet','Analitika','Automatizálás','Működtetés','Beállítások']) {
+  for (const group of ['Áttekintés','Weboldal','Tartalom','Adás és csatornák','Chatbot','Közösség','Üzlet','Analitika','Működtetés','Beállítások']) {
     assert.ok(shell.includes(`title: "${group}"`), `navigation registry includes display group ${group}`);
   }
   for (const path of ['/admin','/admin/editor','/admin/design','/admin/media','/admin/forms','/admin/schedule','/admin/twitch','/admin/chatbot','/admin/community','/admin/integrations','/admin/youtube']) {
@@ -45,7 +45,7 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   }
   assert.match(shell, /role === "viewer"[\s\S]*?new Set\(\["\/admin"\]\)/u);
   assert.match(shell, /role === "editor"[\s\S]*?"\/admin\/forms"/u);
-  assert.match(shell, /visibleLinks\.length > 1[\s\S]*?document\.createElement\("details"\)[\s\S]*?disclosure\.open = visibleLinks\.some/u,
+  assert.match(shell, /visibleLinks\.length \+ plannedItems\.length > 1[\s\S]*?document\.createElement\("details"\)[\s\S]*?disclosure\.open = visibleLinks\.some/u,
     'multi-route menu groups can collapse and the group containing the current route opens on entry');
   assert.ok(shell.includes('targetPath !== route') && shell.includes('link.remove()'),
     'page content only keeps in-module Admin links; the shared navigation owns cross-module movement');

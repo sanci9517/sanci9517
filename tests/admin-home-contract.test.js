@@ -139,7 +139,7 @@ test("Admin red accents and primary action labels meet contrast on dark and ligh
 });
 
 test("dashboard keeps planned Creator OS areas discoverable", () => {
-  for (const area of ["Design Studio", "Stream Studio", "Publikálás", "Közösség", "Analitika", "Üzlet és tagság", "Automatizálás", "VOD és rövid videók", "AI-asszisztens", "Nyelvek és lokalizáció", "Fejlesztői eszközök"]) {
+  for (const area of ["Weboldal", "Tartalom", "Adás és csatornák", "Chatbot", "Közösség", "Üzlet", "Analitika", "Működtetés", "Beállítások", "Mentett jelentések", "Automatizációk", "AI segítség"]) {
     assert.ok(dashboard.includes(area), `missing planned module: ${area}`);
   }
 });
@@ -220,9 +220,11 @@ test("dashboard includes responsive, keyboard and reduced-motion affordances", (
 
 test("future modules are visibly disabled rather than presented as implemented", () => {
   assert.match(dashboard, /href="\/admin\/media" data-nav-label="Média erőforrások/);
-  assert.match(dashboard, /disabled data-nav-label="Publikálás/);
-  assert.match(dashboard, /disabled data-nav-label="Analitika/);
-  assert.match(dashboard, /Tervezett/);
+  assert.match(dashboard, /<details class="v3-nav-group" data-planned-group hidden><summary[^>]*>Üzlet<\/summary>/);
+  assert.match(dashboard, /<span class="nav-item v3-planned-nav">Mentett jelentések <small>Fejlesztés alatt<\/small><\/span>/);
+  assert.match(dashboard, /const showPlanned = homeSearchRole === "admin"/);
+  assert.match(dashboard, /group\.hasAttribute\("data-planned-group"\)[\s\S]*?\? !showPlanned/);
+  assert.match(dashboard, /for \(const planned of sidebar\.querySelectorAll\("\[data-planned-only\]"\)\) planned\.hidden = !showPlanned/);
 });
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {

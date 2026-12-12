@@ -100,6 +100,8 @@ body.admin-shell-ready :is(.muted, .subtle, .note, .help, .intro, .lede) { color
 .admin-nav-group a { display: flex; min-height: 42px; align-items: center; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--admin-muted) !important; font-size: 13px; font-weight: 600; text-decoration: none; transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 .admin-nav-group a:hover { border-color: var(--admin-border); background: var(--admin-surface); color: var(--admin-text) !important; }
 .admin-nav-group a[aria-current="page"] { border-color: color-mix(in srgb, var(--admin-accent) 42%, var(--admin-border)); background: var(--admin-accent-soft); color: var(--admin-text) !important; font-weight: 750; }
+.admin-nav-planned { display: flex; min-height: 42px; align-items: center; gap: 9px; padding: 8px 10px; color: var(--admin-subtle); font-size: 13px; font-weight: 600; }
+.admin-nav-planned small { margin-left: auto; font-size: 10px; font-weight: 600; text-align: right; }
 .admin-public-link { display: flex; min-height: 44px; align-items: center; margin-top: auto; padding: 9px 10px; border-top: 1px solid var(--admin-border); color: var(--admin-muted) !important; font-size: 12px; text-decoration: none; }
 .admin-public-link:hover { color: var(--admin-text) !important; }
 .admin-shell-bar { position: sticky; z-index: 40; top: 0; display: flex; min-height: 68px; align-items: center; gap: 15px; padding: 10px clamp(16px, 3vw, 36px); border-bottom: 1px solid var(--admin-border); background: color-mix(in srgb, var(--admin-bg) 94%, transparent); backdrop-filter: blur(16px); }

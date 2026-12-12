@@ -79,10 +79,14 @@
     .nav-item { display: flex; align-items: center; gap: 11px; min-height: 42px; width: 100%; padding: 0 11px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); text-align: left; }
     .nav-icon { display: grid; width: 24px; flex: 0 0 24px; place-items: center; color: currentColor; font-size: 15px; }
     .nav-text { min-width: 0; flex: 1; font-size: 12px; font-weight: 650; }
-    .nav-item:hover:not(:disabled) { border-color: var(--line); background: rgba(255,255,255,.035); color: var(--text); }
+    .nav-item:is(a,button):hover:not(:disabled) { border-color: var(--line); background: rgba(255,255,255,.035); color: var(--text); }
     .nav-item[aria-current="page"] { border-color: rgba(255,160,168,.42); background: linear-gradient(100deg, rgba(232,98,109,.24), rgba(232,98,109,.08)); color: var(--text); box-shadow: inset 3px 0 0 var(--accent-strong); }
     .nav-item[aria-current="page"] .nav-icon { color: var(--accent); }
     .nav-item:disabled { cursor: default; opacity: .76; }
+    .v3-planned-nav { color:var(--subtle); cursor:default; flex-wrap:wrap; gap:0 6px; padding-block:6px; }
+    #sidebar .nav-item.v3-planned-nav { display:flex; }
+    #sidebar .nav-item.v3-planned-nav[hidden] { display:none !important; }
+    .v3-planned-nav small { margin-left:auto; font-size:10px; white-space:nowrap; }
     .nav-item:disabled .nav-tag { background: var(--surface-raised); border-color: var(--line-strong); color: var(--muted); }
     .nav-item:disabled .nav-icon { color: var(--subtle); }
     .nav-tag { padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; color: var(--subtle); font-size: 8px; font-weight: 700; white-space: nowrap; }
@@ -634,23 +638,34 @@
       </div>
       <nav class="nav-list" aria-label="Főmenü">
         <a class="nav-item" href="/admin" aria-current="page" data-nav-label="Kezdőlap áttekintés"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-text">Kezdőlap</span></a>
-        <details class="v3-nav-group" ><summary data-v3-icon="web">Weboldal</summary><div><a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Oldalak</span></a><a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-text">Visual Editor</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-icon" aria-hidden="true">▧</span><span class="nav-text">Média és erőforrások</span><span class="nav-tag">Béta</span></a><a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-icon" aria-hidden="true">✳</span><span class="nav-text">Brand Kit</span><span class="nav-tag">Stílusok</span></a></div></details>
-        <details class="v3-nav-group" ><summary data-v3-icon="live">Adás és csatornák</summary><div><a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-text">Adásrend</span><span class="nav-tag">Editor</span></a><a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-icon" aria-hidden="true">T</span><span class="nav-text">Twitch Management</span><span class="nav-tag">Admin</span></a></div></details>
-        <a class="nav-item" href="/admin/chatbot" data-nav-label="Chatbot Studio bot parancs időzítő automatikus moderáció"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Chatbot Studio</span><span class="nav-tag">Admin</span></a>
-        <div class="v3-nav-community"><button class="nav-item v3-planned-nav" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Tervezett</span></button></div>
-        <a class="nav-item" href="/admin/forms" hidden data-nav-label="Űrlap beérkező üzenetek megkeresések"><span class="nav-icon" aria-hidden="true">⌑</span><span class="nav-text">Űrlapbeküldések</span></a>
-        <a class="nav-item" href="/admin/integrations" data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-icon" aria-hidden="true">⛓</span><span class="nav-text">Integrációk</span><span class="nav-tag">Admin</span></a>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Stream Studio OBS overlay alert"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-text">Stream Studio</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Publikálás social platform"><span class="nav-icon" aria-hidden="true">↗</span><span class="nav-text">Publikálás</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Analitika statisztika riport"><span class="nav-icon" aria-hidden="true">▥</span><span class="nav-text">Analitika</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Üzlet webshop merch tagság"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-text">Üzlet és tagság</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Közönség CRM email"><span class="nav-icon" aria-hidden="true">♧</span><span class="nav-text">Közönség és e-mail</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Automatizálás workflow"><span class="nav-icon" aria-hidden="true">⤳</span><span class="nav-text">Automatizálás</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="VOD videótár klipek shorts"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">VOD és rövid videók</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="AI asszisztens tartalomsegéd"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-text">AI-asszisztens</span><span class="nav-tag">Későbbi</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Beállítások domain biztonság jogosultság"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Beállítások és biztonság</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Nyelvek lokalizáció fordítás"><span class="nav-icon" aria-hidden="true">文</span><span class="nav-text">Nyelvek és lokalizáció</span><span class="nav-tag">Tervezett</span></button>
-        <button class="nav-item v3-planned-nav" type="button" disabled data-nav-label="Fejlesztői eszközök API bővítmények"><span class="nav-icon" aria-hidden="true">⌘</span><span class="nav-text">Fejlesztői eszközök</span><span class="nav-tag">Tervezett</span></button>
+        <details class="v3-nav-group"><summary data-v3-icon="web">Weboldal</summary><div>
+          <a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-text">Oldalak</span></a>
+          <a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-text">Arculat és elrendezés</span></a>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Menü és lábléc <small>Fejlesztés alatt</small></span>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Előnézet és kiadások <small>Fejlesztés alatt</small></span>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>SEO és nyelvek <small>Fejlesztés alatt</small></span>
+          <a class="nav-item" href="/admin/forms" data-nav-label="Űrlap beérkező üzenetek megkeresések"><span class="nav-text">Űrlapok és megkeresések</span></a>
+          <a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-text">Visual Editor</span></a>
+          <a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-text">Média és erőforrások</span></a>
+        </div></details>
+        <details class="v3-nav-group" data-planned-group hidden><summary data-v3-icon="web">Tartalom</summary><div>
+          <span class="nav-item v3-planned-nav">Videók és klipek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Napló és cikkek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Tartalomnaptár <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Gyűjtemények <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Sablonkönyvtár <small>Fejlesztés alatt</small></span>
+        </div></details>
+        <details class="v3-nav-group"><summary data-v3-icon="live">Adás és csatornák</summary><div>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Adásvezérlő <small>Fejlesztés alatt</small></span>
+          <a class="nav-item" href="/admin/schedule" data-nav-label="Adásrend stream időpont naptár"><span class="nav-text">Adásrend</span></a>
+          <a class="nav-item" href="/admin/twitch" data-nav-label="Twitch Management stream chat chatbot moderáció közösség analitika EventSub"><span class="nav-text">Twitch Management</span></a>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Kick-kezelés <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>TikTok-kezelés <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>OBS és overlay <small>Fejlesztés alatt</small></span>
+        </div></details>
+        <details class="v3-nav-group"><summary data-v3-icon="web">Chatbot</summary><div><a class="nav-item" href="/admin/chatbot" data-nav-label="Chatbot Studio bot parancs időzítő automatikus moderáció"><span class="nav-text">Chatbot Studio</span></a></div></details>
+        <details class="v3-nav-group"><summary data-v3-icon="web">Közösség</summary><div class="v3-nav-community"><button class="nav-item v3-planned-nav" type="button" disabled data-community-module data-nav-label="Közösség discord moderáció"><span class="nav-text">Közösség</span><span class="nav-tag">Fejlesztés alatt</span></button></div></details>
+        <details class="v3-nav-group" data-planned-group hidden><summary data-v3-icon="web">Üzlet</summary><div><span class="nav-item v3-planned-nav">Termékek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Rendelések <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Tagság és támogatás <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Partnerek és szponzoráció <small>Fejlesztés alatt</small></span></div></details>
+        <details class="v3-nav-group" data-planned-group hidden><summary data-v3-icon="web">Analitika</summary><div><span class="nav-item v3-planned-nav">Webhely és csatornák <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Mentett jelentések <small>Fejlesztés alatt</small></span></div></details>
+        <details class="v3-nav-group"><summary data-v3-icon="web">Működtetés</summary><div>
+          <a class="nav-item" href="/admin/integrations" data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-text">Integrációk</span></a>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Automatizációk <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>Futási napló <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>Értesítések <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>AI segítség <small>Fejlesztés alatt</small></span>
+        </div></details>
+        <details class="v3-nav-group" data-planned-group hidden><summary data-v3-icon="web">Beállítások</summary><div><span class="nav-item v3-planned-nav">Csapat és szerepkörök <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Webhelyeim <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Domain és közzététel <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Mentések és visszaállítás <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Biztonság és adatkezelés <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Választható modulok <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Súgó és tervezési jegyzetek <small>Fejlesztés alatt</small></span></div></details>
       </nav>
       <div class="sidebar-footer">
         <div class="user-row">
@@ -859,7 +874,7 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-  <script src="/admin-shell.js?v=20261212-admin-shell-v18" defer></script>
+  <script src="/admin-shell.js?v=20261212-admin-shell-v19" defer></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const root = document.documentElement;
@@ -1034,13 +1049,17 @@
       }
       const user = session.user || {};
       homeSearchRole = typeof user.id === "string" && user.id ? user.role : "";
+      const showPlanned = homeSearchRole === "admin";
       const editorRoutes = new Set(["/admin","/admin/editor","/admin/pages","/admin/media","/admin/forms","/admin/schedule"]);
       for (const link of sidebar.querySelectorAll(".nav-item[href]")) {
         const path=link.getAttribute("href");
         link.hidden = user.role !== "admin" && !(user.role === "editor" ? editorRoutes.has(path) : path === "/admin");
       }
-      for (const group of sidebar.querySelectorAll(".v3-nav-group,.v3-nav-community")) {
-        group.hidden = !group.querySelector("a[href]:not([hidden])");
+      for (const planned of sidebar.querySelectorAll("[data-planned-only]")) planned.hidden = !showPlanned;
+      for (const group of sidebar.querySelectorAll(".v3-nav-group")) {
+        group.hidden = group.hasAttribute("data-planned-group")
+          ? !showPlanned
+          : !group.querySelector("a[href]:not([hidden])") && !(showPlanned && group.querySelector("[data-planned-only], [data-community-module]"));
       }
 
       for (const control of document.querySelectorAll("[data-v3-access]")) {

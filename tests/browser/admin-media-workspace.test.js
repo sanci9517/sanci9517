@@ -28,6 +28,7 @@ test("media workspace separates library, upload, retention and read-only audits 
 
   const tabs = page.getByRole("tab");
   assert.equal(await tabs.count(), 4);
+  assert.equal(await page.locator('.media-workspace-tabs').evaluate(el => getComputedStyle(el).display), 'flex', 'workspace tabs match the compact v3 strip');
   assert.equal(await page.locator("#media-library-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.locator("#mediaLibraryPanel").getAttribute("aria-labelledby"), "media-library-tab");
   assert.equal(await page.locator("#mediaLibraryPanel").isVisible(), true);
@@ -68,5 +69,6 @@ test("media workspace separates library, upload, retention and read-only audits 
     const overflow = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
     assert.ok(overflow.scroll <= overflow.width + 2, `media workspace fits ${width}px: ${JSON.stringify(overflow)}`);
     assert.equal(await page.getByRole("tab", { name: /Tárolóellenőrzés/ }).isVisible(), true);
+    assert.ok(await page.locator('.media-workspace-tabs').evaluate(el => el.getBoundingClientRect().width <= innerWidth), `tab strip fits ${width}px`);
   }
 });
