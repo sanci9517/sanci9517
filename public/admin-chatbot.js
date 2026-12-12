@@ -703,7 +703,13 @@ load();
    for(const r of sorted){const t=d.timers.find(t=>t.id===r.id),card=make("article","","timer-agenda-item");const label=(t.rotation.items[0]?.value||"Időzítő").slice(0,80);card.append(make("strong",label),make("p",t.enabled?"Engedélyezett a piszkozatban":"Kikapcsolt a piszkozatban","note"));const due=Number.isSafeInteger(r.nextDueAt)&&r.nextDueAt>0?r.nextDueAt:null;if(due!==null){scheduled++;card.append(make("p",stampLabel(due,zone)+" · Budapest"),make("p",stampLabel(due,t.timezone)+" · "+t.timezone,"note"));}else card.append(make("p","Nincs következő időpont a próba szerint.","note"));card.append(make("p","Próba most: "+(r.decision==="run"?"küldési szándék szimulálva":timerReasons[r.reason]||"Nem küldene választ"),"note"));const edit=button("Szerkesztés",()=>focusTimer(t.id));edit.setAttribute("aria-label",label+" – időzítő szerkesztése");card.append(edit);const host=due===null?none:days.get(dateKey(due,zone))||later;host.append(card);}
    for(const list of days.values())if(!list.children.length)list.append(make("p","Nincs következő időpont","note"));calendarResults.append(week);for(const [title,list] of [["A következő 7 napon kívül",later],["Nincs következő időpont",none]])if(list.children.length){const block=make("section","","timer-agenda-other");block.append(make("h4",title),list);calendarResults.append(block);}calendarStatus.textContent=scheduled+" / "+d.timers.length+" időzítőhöz van következő ütemezett időpont. A próba nem használ valódi kategória-, aktivitás- vagy küldési adatot.";
   }catch(e){if(job===calendarJob)calendarStatus.textContent=e.message;}finally{calendarBusy=false;calendarPreview.disabled=!loaded||saving||loading;}});calendarPreview.id="timer-agenda-preview";calendarPreview.disabled=true;calendar.append(calendarLabel,calendarLive,calendarPreview,calendarStatus,calendarResults);
- section.append(title,intro,add,library,calendar,rows);host.before(section);
+ const timerHelp=make("details");
+ timerHelp.append(make("summary","Időzítési feltételek"),intro);
+ const draftCount=make("p","","note");
+ draftCount.id="timer-draft-count";
+ const header=make("div","","bot-actions");
+ header.append(title,add);
+ section.append(header,draftCount,rows,timerHelp,library,calendar);host.before(section);
  const open=new Set();
  const update=(id,fn)=>{try{const d=getDraft(),t=d.timers.find(x=>x.id===id);if(!t)return;fn(t,d);$("draft").value=JSON.stringify(d,null,2);$("draft").dispatchEvent(new Event("chatbot-draft-changed"));}catch{notice("Érvénytelen időzítő-piszkozat.");}};
  const defaultSchedule=k=>k==="weekly"?{kind:k,weekdays:[1,2,3,4,5],minuteOfDay:720}:k==="once"?{kind:k,localDate:new Date().toISOString().slice(0,10),minuteOfDay:720}:{kind:"interval",anchorAt:Date.now(),intervalSeconds:600};
@@ -731,7 +737,8 @@ load();
   }catch(e){error.textContent=e.message;}
  };
  function render(){
-  let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;preview.disabled=true;return;}
+  let d;try{d=getDraft();if(!Array.isArray(d.timers))throw Error();}catch{draftCount.textContent="";rows.replaceChildren(make("p","Érvénytelen JSON; az időzítők nem szerkeszthetők."));add.disabled=true;preview.disabled=true;return;}
+  draftCount.textContent=loaded ? "Piszkozat: "+d.timers.length+" időzítő, ebből "+d.timers.filter(timer=>timer?.enabled===true).length+" engedélyezett." : "";
   add.disabled=!loaded||d.timers.length>=30;preview.disabled=!loaded;rows.replaceChildren();if(!d.timers.length){rows.append(make("p","Még nincs időzítő."));return;}
   for(const t of d.timers){if(!t||!t.schedule||!t.rotation||!Array.isArray(t.rotation.items))continue;
    const box=make("details","","timer-editor-row");box.dataset.timerId=t.id;box.open=open.has(t.id);box.ontoggle=()=>{if(box.open)open.add(t.id);else open.delete(t.id);};

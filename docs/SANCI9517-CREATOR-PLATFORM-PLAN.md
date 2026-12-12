@@ -6382,3 +6382,5 @@ A kanonikus v2/foundation ágon az Oldalak munkaterület külön menükezelő é
 ### 49.UX.5 — Mobil űrlaplista és integrációs beállítások (részleges)
 
 Az Űrlapok beérkező listájában mobilon az űrlap- és állapotszűrő egy sorban használható, a kereső a teljes következő sort kapja. Az Integrációk oldalon az OAuth-alkalmazások üzemeltetési részleteit billentyűzettel is nyitható szakasz tartalmazza. A 320 és 390 px-es tördelést izolált Chromium-teszt ellenőrzi. Az összes adminoldal videó szerinti és két valódi felhasználós elfogadása nyitott.
+
+**49.UX.5 – Chatbot Studio, időzítők.** A létrehozógomb mellett a piszkozat listája és az engedélyezett időzítők száma az elsődleges. A részletes futási feltételek billentyűzettel nyithatók, az időzítősablon és a hétnapos szimuláció a lista után érhető el. Az engedélyezett darabszám a piszkozatot írja le. Az élő aktiválás külön művelet. Az 50 nézet és hét munkafolyamat együttes elfogadása továbbra is nyitott.

@@ -57,6 +57,12 @@ test("timer dialog dismisses without mutation and adds a real disabled timer aft
  await field.fill("Következő kör hamarosan");await page.locator("#timer-create-form [name=minutes]").fill("17");
  await page.locator("#timer-create-form [name=policy]").selectOption("always");
  await page.locator("#timer-create-submit").click();
+ assert.equal(await page.locator("#timer-draft-count").textContent(),"Piszkozat: 1 időzítő, ebből 0 engedélyezett.");
+ assert.ok(await page.locator("#timer-list").evaluate(list=>Boolean(list.compareDocumentPosition(document.getElementById("timer-library")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+ const help=page.getByText("Időzítési feltételek",{exact:true});
+ await help.focus();
+ await page.keyboard.press("Enter");
+ assert.ok(await help.evaluate(summary=>summary.parentElement.open));
  const [item]=(await parse()).timers;
  assert.equal(item.enabled,false);assert.equal(item.schedule.intervalSeconds,1020);
  assert.equal(item.livePolicy,"always");assert.equal(item.rotation.items[0].value,"Következő kör hamarosan");
