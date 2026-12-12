@@ -9,18 +9,18 @@
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=6">
   <link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1">
   <style>
-    #tenant-command-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-block:12px;flex-wrap:wrap}
-    #tenant-command-dialog .tenant-edit-form{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
-    #tenant-command-dialog .v3-command-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
-    #tenant-command-dialog .v3-command-dialog-header h3{margin:0;font-size:clamp(1.15rem,4vw,1.45rem)}
-    #tenant-command-dialog .admin-dialog-actions{margin-top:16px}
-    #tenant-command-dialog .v3-dialog-feedback{margin-block:12px;overflow-wrap:anywhere}
-    #tenant-command-dialog .v3-dialog-feedback[data-error=true]{color:var(--admin-danger,#a42d43)}
-    #tenant-command-dialog [hidden]{display:none!important}
-    @media(max-width:480px){#tenant-command-toolbar button{width:100%}#tenant-command-dialog .fields{grid-template-columns:minmax(0,1fr)}}
+    .v3-authoring-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-block:12px;flex-wrap:wrap}
+    dialog.v3-authoring-dialog .tenant-edit-form{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+    dialog.v3-authoring-dialog .v3-command-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    dialog.v3-authoring-dialog .v3-command-dialog-header h3{margin:0;font-size:clamp(1.15rem,4vw,1.45rem)}
+    dialog.v3-authoring-dialog .admin-dialog-actions{margin-top:16px}
+    dialog.v3-authoring-dialog .v3-dialog-feedback{margin-block:12px;overflow-wrap:anywhere}
+    dialog.v3-authoring-dialog .v3-dialog-feedback[data-error=true]{color:var(--admin-danger,#a42d43)}
+    dialog.v3-authoring-dialog [hidden]{display:none!important}
+    @media(max-width:480px){.v3-authoring-toolbar button{width:100%}dialog.v3-authoring-dialog .fields{grid-template-columns:minmax(0,1fr)}}
   </style>
   <script defer src="/assets/admin-chatbot-timer-preview.js?v=2"></script>
-  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-tenant-chatbot.js?v=26-v3-command-dialog"></script>
+  <script defer src="/assets/admin-chatbot-moderation-preview.js?v=1"></script><script defer src="/admin-chatbot-simulator.js?v=2"></script><script defer src="/assets/admin-tenant-chatbot.js?v=27-v3-authoring-dialogs"></script>
   <script defer src="/assets/admin-tenant-chatbot-rewards.js?v=1"></script>
   <script defer src="/assets/admin-chatbot-cost-holds.js?v=1"></script>
   <script defer src="/admin-managed-bot-registration.js?v=16"></script>
@@ -50,9 +50,9 @@
     <label for="tenant-prefix">Parancselőtag</label><input id="tenant-prefix" maxlength="1" placeholder="!" disabled>
     <details class="beginner-details tenant-simulation" id="twitch-starter-panel"><summary>Twitch alapcsomag · HU nemzetközi parancsok</summary><p class="note">Öt gyakori parancs magyar válaszokkal: uptime, schedule, social, lurk és back. A social a hitelesített saját webhelyre mutat, nem talál ki közösségi fiókokat. Nézd át a válaszokat és az aliasokat. Csak kijelölt, új, letiltott parancsok kerülnek a helyi piszkozatba.</p><div class="bot-actions"><button id="twitch-starter-preview" type="button" disabled>Alapcsomag előnézete</button><button id="twitch-starter-apply" type="button" disabled>Kijelöltek hozzáadása</button></div><p id="twitch-starter-status" class="note" role="status" aria-live="polite">Készíts előnézetet.</p><div id="twitch-starter-results" class="bot-cards"></div></details>
     <div class="tenant-list-tools"><div><label for="tenant-command-search">Parancsok keresése</label><input id="tenant-command-search" type="search" maxlength="160" placeholder="Név, alias, csoport, címke, szöveg" autocomplete="off" disabled></div><div><label for="tenant-command-filter">Állapot</label><select id="tenant-command-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><div class="tenant-list-tools"><div><label for="tenant-command-category-filter">Csoport</label><select id="tenant-command-category-filter" disabled><option value="all">Minden csoport</option></select></div><div><label for="tenant-command-tag-filter">Címke</label><select id="tenant-command-tag-filter" disabled><option value="all">Minden címke</option></select></div><div><label for="tenant-command-sort">Megjelenítési sorrend</label><select id="tenant-command-sort" disabled><option value="draft">Piszkozat sorrendje</option><option value="trigger">Parancsnév (A–Z)</option><option value="category">Csoport, majd parancsnév</option></select></div></div><p id="tenant-command-count" class="note" role="status" aria-live="polite"></p>
-    <div id="tenant-command-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-command-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-command-dialog" disabled>+ Új parancs</button></div>
+    <div id="tenant-command-toolbar" class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-command-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-command-dialog" disabled>+ Új parancs</button></div>
     <div id="tenant-command-list" class="bot-cards" aria-live="polite"></div>
-    <dialog id="tenant-command-dialog" class="admin-action-dialog" aria-labelledby="tenant-command-form-title">
+    <dialog id="tenant-command-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-command-form-title">
     <form id="tenant-command-form" class="tenant-edit-form">
       <div class="v3-command-dialog-header"><h3 id="tenant-command-form-title">Új szöveges parancs</h3><button type="button" id="tenant-command-close" aria-label="Parancsablak bezárása">Bezárás</button></div>
       <p class="note">A módosítás először a helyi piszkozatba kerül. A mentés és az aktiválás külön művelet.</p>
@@ -109,9 +109,11 @@
     <h2 id="tenant-faq-title">GYIK · teljes szavas kulcsszó- és kifejezésfolyamatok</h2>
     <p class="note">A közös bot egyszerű szöveges válasza vagy kétágú feltétele egy teljes kulcsszóra vagy legfeljebb öt egymást követő szóra illeszkedik, ékezet-érzékenyen, kis- és nagybetűtől függetlenül. A valódi parancselőtag elsőbbséget élvez. Több egyezésnél a mentett sorrend dönt, és a közös bot 60 másodperces várakozási időt, valamint küldési kvótát alkalmaz. Ez piszkozat: mentés és külön ellenőrzött aktiválás szükséges.</p>
     <div class="tenant-list-tools"><div><label for="tenant-faq-search">GYIK keresése</label><input id="tenant-faq-search" type="search" maxlength="160" placeholder="Kulcsszó, válasz, azonosító" autocomplete="off" disabled></div><div><label for="tenant-faq-filter">Állapot</label><select id="tenant-faq-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-faq-count" class="note" role="status" aria-live="polite"></p>
+    <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-faq-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-faq-dialog" disabled>+ Új válasz</button></div>
     <div id="tenant-faq-list" class="bot-cards" aria-live="polite"></div>
+    <dialog id="tenant-faq-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-faq-form-title">
     <form id="tenant-faq-form" class="tenant-edit-form">
-      <h3 id="tenant-faq-form-title">Új egyszerű GYIK-folyamat</h3>
+      <div class="v3-command-dialog-header"><h3 id="tenant-faq-form-title">Új egyszerű GYIK-folyamat</h3><button type="button" id="tenant-faq-close" aria-label="Szerkesztőablak bezárása">Bezárás</button></div>
       <label for="tenant-faq-keyword">Kulcsszó vagy kifejezés (1–5 teljes szó, max. 40 karakter)</label><input id="tenant-faq-keyword" required maxlength="80" placeholder="menetrend" disabled>
       <label for="tenant-faq-kind">Folyamat típusa</label><select id="tenant-faq-kind" disabled><option value="literal">Egyszerű szöveges válasz</option><option value="role">Szerepkör alapján</option><option value="chance">Valószínűség alapján</option><option value="clock">UTC-napszak alapján</option><option value="balance">Saját SANCI-pont alapján</option></select>
       <div id="tenant-faq-literal"><label for="tenant-faq-message">Egyszerű szöveges válasz (slash-parancs nélkül)</label><textarea id="tenant-faq-message" required maxlength="500" rows="3" disabled></textarea><button type="button" class="tenant-faq-insert" id="tenant-faq-insert-literal" disabled>Néző neve beillesztése a válaszba</button></div>
@@ -127,20 +129,26 @@
         <section class="bot-card" aria-label="Hamis ág"><label for="tenant-faq-no-kind">Hamis ág művelete</label><select id="tenant-faq-no-kind" disabled><option value="stop">Leállítás, válasz nélkül</option><option value="reply">Szöveges válasz</option></select><div id="tenant-faq-no-wrap" hidden><label for="tenant-faq-no-message">Hamis ág szövege</label><textarea id="tenant-faq-no-message" rows="3" maxlength="500" disabled></textarea><button type="button" class="tenant-faq-insert" id="tenant-faq-insert-no" disabled>Néző neve beillesztése a hamis ágba</button></div></section>
       </div>
       <p id="tenant-faq-variable-note" class="note" role="status" aria-live="polite"></p><label for="tenant-faq-enabled">Állapot a piszkozatban</label><select id="tenant-faq-enabled" disabled><option value="false">Letiltva</option><option value="true">Engedélyezve</option></select>
-      <div class="bot-actions"><button type="submit" id="tenant-faq-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-faq-cancel" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
+      <p id="tenant-faq-dialog-feedback" class="v3-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="bot-actions admin-dialog-actions"><button type="button" id="tenant-faq-cancel" hidden disabled>Mégse</button><button type="submit" id="tenant-faq-apply" class="admin-dialog-primary" disabled>Hozzáadás a piszkozathoz</button></div>
     </form>
+    </dialog>
   </section>
   <div id="bot-timers-panel">
     <section class="bot-panel" aria-labelledby="tenant-timers-title">
       <h2 id="tenant-timers-title">Időzítőpiszkozat</h2><p class="note">A hozzáadás nem élesít. Mentsd a piszkozatot, aktiváld a mentett parancskiadást, majd külön erősítsd meg az időzítők engedélyezését.</p>
       <div class="tenant-list-tools"><div><label for="tenant-timer-search">Időzítők keresése</label><input id="tenant-timer-search" type="search" maxlength="160" placeholder="Üzenet, azonosító, adásfeltétel" autocomplete="off" disabled></div><div><label for="tenant-timer-filter">Állapot</label><select id="tenant-timer-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-timer-count" class="note" role="status" aria-live="polite"></p>
+    <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-timer-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-timer-dialog" disabled>+ Új időzítő</button></div>
     <div id="tenant-timer-list" class="bot-cards" aria-live="polite"></div>
-      <form id="tenant-timer-form" class="tenant-edit-form">
-        <h3 id="tenant-timer-form-title">Új ismétlődő szöveges időzítő</h3><p class="note">Egyszerű szöveges időzítő. Csatorna-, webhely- és menetrendadat, illetve friss élő adásból származó adatok illeszthetők be. Offlinera csak az első három adattípus használható. A valódi adatot az éles futás ellenőrzi. Slash-parancsok nélkül. Szerkesztéskor az időzóna, az indulási idő, a csendes órák és más haladó beállítások megmaradnak. A másolat alapból letiltott.</p>
+      <dialog id="tenant-timer-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-timer-form-title">
+    <form id="tenant-timer-form" class="tenant-edit-form">
+        <div class="v3-command-dialog-header"><h3 id="tenant-timer-form-title">Új ismétlődő szöveges időzítő</h3><button type="button" id="tenant-timer-close" aria-label="Szerkesztőablak bezárása">Bezárás</button></div><p class="note">Egyszerű szöveges időzítő. Csatorna-, webhely- és menetrendadat, illetve friss élő adásból származó adatok illeszthetők be. Offlinera csak az első három adattípus használható. A valódi adatot az éles futás ellenőrzi. Slash-parancsok nélkül. Szerkesztéskor az időzóna, az indulási idő, a csendes órák és más haladó beállítások megmaradnak. A másolat alapból letiltott.</p>
         <label for="tenant-timer-message">Chatüzenet (egyetlen sor)</label><textarea id="tenant-timer-message" required maxlength="500" rows="3"></textarea><div class="tenant-list-tools"><div><label for="tenant-timer-variable">Válaszba illeszthető adat</label><select id="tenant-timer-variable" disabled><option value="channel.name">Csatorna neve</option><option value="site.url">Weboldal címe</option><option value="schedule.next">Következő tervezett adás</option><option value="stream.game">Jelenlegi játék</option><option value="stream.uptime">Adáshossz (másodperc)</option><option value="stream.uptime_human">Adáshossz (olvasható)</option></select></div><button id="tenant-timer-insert-variable" type="button" disabled>Beillesztés</button></div><p id="tenant-timer-variable-note" class="note" role="status" aria-live="polite"></p>
         <div class="fields"><div><label for="tenant-timer-minutes">Ismétlés percekben</label><input id="tenant-timer-minutes" type="number" min="1" max="10080" step="1" value="15" required></div><div><label for="tenant-timer-live">Adásfeltétel</label><select id="tenant-timer-live"><option value="always">Mindig</option><option value="live-only">Csak élő adásban</option><option value="offline-only">Csak offline</option></select></div></div><label for="tenant-timer-title-equals">Pontos élő adáscím – opcionális</label><input id="tenant-timer-title-equals" maxlength="280" autocomplete="off" disabled><p class="note">Kis- és nagybetűk számítanak. Üresen nincs címfeltétel. Offline időzítővel nem aktiválható.</p>
-        <div class="bot-actions"><button type="submit" id="tenant-add-timer" disabled>Időzítő a piszkozathoz</button><button type="button" id="tenant-cancel-timer" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
-      </form>
+        <p id="tenant-timer-dialog-feedback" class="v3-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="bot-actions admin-dialog-actions"><button type="button" id="tenant-cancel-timer" hidden disabled>Mégse</button><button type="submit" id="tenant-add-timer" class="admin-dialog-primary" disabled>Időzítő a piszkozathoz</button></div>
+    </form>
+    </dialog>
     </section>
   </div>
   <section class="bot-panel" id="bot-moderation-panel" aria-labelledby="tenant-mod-title">
@@ -150,9 +158,11 @@
     <button type="button" id="tenant-mod-dry-run" hidden disabled>Átváltás próbaüzemre a piszkozatban</button>
     <p class="note">A mentés és a közös bot kiadásának aktiválása külön lépés. A megfigyelések összesítése a <a href="#bot-health-panel">Diagnosztika</a> részen kérhető le.</p>
     <div class="tenant-list-tools"><div><label for="tenant-mod-search">Megfigyelési szabályok keresése</label><input id="tenant-mod-search" type="search" maxlength="160" placeholder="Típus, kifejezés, hostnév" autocomplete="off" disabled></div><div><label for="tenant-mod-filter">Állapot</label><select id="tenant-mod-filter" disabled><option value="all">Összes</option><option value="enabled">Engedélyezett</option><option value="disabled">Letiltva</option></select></div></div><p id="tenant-mod-count" class="note" role="status" aria-live="polite"></p>
+    <div class="v3-authoring-toolbar"><button type="button" class="v3-action-primary admin-dialog-primary" id="tenant-mod-open" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="tenant-mod-dialog" disabled>+ Új szabály</button></div>
     <div id="tenant-mod-list" class="bot-cards" aria-live="polite"></div>
+    <dialog id="tenant-mod-dialog" class="admin-action-dialog v3-authoring-dialog" aria-labelledby="tenant-mod-form-title">
     <form id="tenant-mod-form" class="tenant-edit-form">
-      <h3 id="tenant-mod-form-title">Új egyszerű megfigyelési szabály</h3>
+      <div class="v3-command-dialog-header"><h3 id="tenant-mod-form-title">Új egyszerű megfigyelési szabály</h3><button type="button" id="tenant-mod-close" aria-label="Szerkesztőablak bezárása">Bezárás</button></div>
       <p class="note">Az új szabály csak helyi figyelmeztetési javaslatot adhat, alapból letiltott. A szankciót javasló vagy fokozatos szabályok ezzel az egyszerű szerkesztővel nem módosíthatók.</p>
       <label for="tenant-mod-kind">Megfigyelés típusa</label><select id="tenant-mod-kind" disabled><option value="caps">Nagybetűs üzenet</option><option value="repetition">Ismétlődő karakterek</option><option value="symbol">Szimbólumok</option><option value="long">Hosszú üzenet</option><option value="emote">Igazolt emote-ok</option><option value="flood">Üzenetáradat</option><option value="duplicate">Azonos üzenetek</option><option value="link">Nem engedélyezett linkek</option><option value="phrase">Kifejezés vagy teljes szó</option></select>
       <div class="fields" id="tenant-mod-threshold-wrap"><div><label for="tenant-mod-threshold" id="tenant-mod-threshold-label">Küszöbérték</label><input id="tenant-mod-threshold" type="number" step="1" required disabled></div><div id="tenant-mod-secondary-wrap" hidden><label for="tenant-mod-secondary" id="tenant-mod-secondary-label">Második küszöbérték</label><input id="tenant-mod-secondary" type="number" step="1" disabled></div></div>
@@ -160,8 +170,10 @@
       <div id="tenant-mod-phrase" hidden><label for="tenant-mod-terms">Megfigyelt szavak és kifejezések (soronként egy, legfeljebb 64)</label><textarea id="tenant-mod-terms" rows="4" maxlength="12864" autocomplete="off" disabled></textarea><label for="tenant-mod-exceptions">Kivételes egész kifejezések (soronként egy, legfeljebb 64)</label><textarea id="tenant-mod-exceptions" rows="3" maxlength="12864" autocomplete="off" disabled></textarea><label for="tenant-mod-diacritics">Ékezetek kezelése</label><select id="tenant-mod-diacritics" disabled><option value="false">Ékezetérzékeny</option><option value="true">Ékezetfüggetlen</option></select><p class="note">Teljes szavak sorozata, kis- és nagybetűtől függetlenül. Az írásjelek szóhatárként működnek. A kivételben szereplő teljes találatok kimaradnak; a próba nem ismer fel minden nyelvi vagy elrejtett változatot.</p></div>
       <fieldset class="tenant-role-grid" aria-label="Megfigyelési szabály szerepkör-kivételei"><legend>További szerepkör-kivételek</legend><label><input id="tenant-mod-exempt-vip" type="checkbox" disabled> VIP</label><label><input id="tenant-mod-exempt-subscriber" type="checkbox" disabled> Feliratkozó</label><label><input id="tenant-mod-exempt-regular" type="checkbox" disabled> Törzstag (explicit lista)</label></fieldset><p class="note">A saját csatornatulajdonos, moderátor és bot eleve védett; ezeket a kivételeket nem lehet kikapcsolni.</p>
       <label for="tenant-mod-enabled">Állapot a piszkozatban</label><select id="tenant-mod-enabled" disabled><option value="false">Letiltva</option><option value="true">Engedélyezve</option></select>
-      <div class="bot-actions"><button type="submit" id="tenant-mod-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-mod-cancel" hidden disabled>Mégse</button><a href="#tenant-draft-title">Ugrás a piszkozat mentéséhez</a></div>
+      <p id="tenant-mod-dialog-feedback" class="v3-dialog-feedback" role="status" aria-live="polite"></p>
+      <div class="bot-actions admin-dialog-actions"><button type="button" id="tenant-mod-cancel" hidden disabled>Mégse</button><button type="submit" id="tenant-mod-apply" class="admin-dialog-primary" disabled>Hozzáadás a piszkozathoz</button></div>
     </form>
+    </dialog>
     <form id="tenant-mod-allow-form" class="tenant-edit-form">
       <h3>Teljes megfigyelési kivételek</h3><p class="note">Legfeljebb 200 pontos Twitch-felhasználóazonosító, soronként egy. Csak a saját piszkozatból kizárt felhasználók listáját módosítja, nem kér le fiókot és nem változtat Twitch-jogosultságot.</p>
       <label for="tenant-mod-allow-users">Felhasználóazonosítók, amelyekre a szabályok nem vonatkoznak</label><textarea id="tenant-mod-allow-users" rows="4" maxlength="6600" autocomplete="off" disabled></textarea><button type="submit" id="tenant-mod-allow-apply" disabled>Kivételek alkalmazása a piszkozatban</button>

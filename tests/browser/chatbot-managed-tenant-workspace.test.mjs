@@ -86,7 +86,9 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await newCommand.getByRole('button',{name:'Másolás letiltva',exact:true}).click();await pageA.locator('#tenant-command-filter').selectOption('disabled');assert.equal(await pageA.locator('#tenant-command-list article').count(),1);assert.match(await pageA.locator('#tenant-command-list article').textContent(),/szia-masolat/);
  assert.doesNotMatch(await pageA.locator('#tenant-command-list article').textContent(),/Aliasok:/);await pageA.locator('#tenant-command-list article').getByRole('button',{name:'Eltávolítás',exact:true}).click();await pageA.locator('#tenant-command-filter').selectOption('all');assert.equal(a.draft.commands.length,1);assert.equal(b.draft.commands.length,1);
 
- await pageA.locator('#tenant-timer-message').fill('Timer A');await pageA.locator('#tenant-add-timer').click();
+ await pageA.locator('#tenant-timer-open').click();
+ assert.equal(await pageA.locator('#tenant-timer-dialog').isVisible(),true);
+ await pageA.locator('#tenant-timer-message').fill('Timer A');await pageA.locator('#tenant-add-timer').click();assert.equal(await pageA.locator('#tenant-timer-dialog').isVisible(),false);
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
  const timerCard=pageA.locator('#tenant-timer-list article').first();
  await timerCard.getByRole('button',{name:'Szerkesztés',exact:true}).click();await pageA.locator('#tenant-timer-minutes').fill('23');await pageA.locator('#tenant-timer-message').fill('Timer A edited');await pageA.locator('#tenant-timer-live').selectOption('live-only');await pageA.locator('#tenant-add-timer').click();
@@ -100,13 +102,17 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#tenant-command-search').fill('!hello');assert.equal(await pageA.locator('#tenant-command-list article').count(),1);await pageA.locator('#tenant-command-search').fill('');
  assert.equal(await pageA.locator('#draft-indicator').getAttribute('data-dirty'),'true');assert.equal(await pageA.locator('#managed-command-activate').isDisabled(),true);
  assert.match(await pageA.locator('#tenant-faq-list').textContent(),/Haladó folyamat/);assert.equal(await pageA.locator('#tenant-faq-list button').count(),0);
+ await pageA.locator('#tenant-faq-open').click();
+ assert.equal(await pageA.locator('#tenant-faq-dialog').isVisible(),true);
  await pageA.locator('#tenant-faq-keyword').fill('KE\u0301RDE\u0301S');await pageA.locator('#tenant-faq-message').fill('A private FAQ');await pageA.locator('#tenant-faq-apply').click();
  const faqCard=pageA.locator('#tenant-faq-list article').last();assert.match(await faqCard.textContent(),/kérdés.*A private FAQ.*Letiltva/);assert.equal(a.draft.flows.length,1);
  await faqCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('#tenant-faq-message').fill('A updated FAQ');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
  assert.match(await faqCard.textContent(),/A updated FAQ.*Engedélyezett/);assert.doesNotMatch(await pageB.locator('#tenant-faq-list').textContent(),/A updated FAQ/);
  await pageA.locator('#tenant-faq-search').fill('KÉRDÉS');assert.equal(await pageA.locator('#tenant-faq-list article').count(),1);await pageA.locator('#tenant-faq-filter').selectOption('disabled');assert.equal(await pageA.locator('#tenant-faq-list article').count(),0);await pageA.locator('#tenant-faq-search').fill('');await pageA.locator('#tenant-faq-filter').selectOption('all');
+ await pageA.locator('#tenant-faq-open').click();
+ assert.equal(await pageA.locator('#tenant-faq-dialog').isVisible(),true);
  await pageA.locator('#tenant-faq-keyword').fill('kérdés');await pageA.locator('#tenant-faq-message').fill('Duplicate');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
- assert.match(await pageA.locator('#status').textContent(),/Már van engedélyezett folyamat/);assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
+ assert.match(await pageA.locator('#tenant-faq-dialog-feedback').textContent(),/Már van engedélyezett folyamat/);assert.equal(await pageA.locator('#tenant-faq-dialog').isVisible(),true);assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
  await pageA.locator('#tenant-faq-keyword').fill('másik');await pageA.locator('#tenant-faq-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
  // Role and chance are exact terminal two-branch keyword graphs. A stop
  // leaf is not a second action; unsupported advanced flow stays untouched.
@@ -117,11 +123,15 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await roleCard.getByRole('button',{name:'Szerkesztés'}).click();assert.equal(await pageA.locator('#tenant-faq-kind').isDisabled(),true);
  await pageA.locator('#tenant-faq-role-value').selectOption('false');await pageA.locator('#tenant-faq-no-kind').selectOption('reply');await pageA.locator('#tenant-faq-no-message').fill('A alternative');await pageA.locator('#tenant-faq-apply').click();
  const graphAfter=JSON.parse(await pageA.locator('#draft').inputValue()).flows[2];assert.deepEqual(graphAfter.nodes.map(n=>n.id),graphBefore.nodes.map(n=>n.id));assert.deepEqual(graphAfter.edges,graphBefore.edges);assert.equal(graphAfter.nodes[0].value,false);
+ await pageA.locator('#tenant-faq-open').click();
+ assert.equal(await pageA.locator('#tenant-faq-dialog').isVisible(),true);
  await pageA.locator('#tenant-faq-kind').selectOption('chance');await pageA.locator('#tenant-faq-keyword').fill('szerencse');await pageA.locator('#tenant-faq-chance').fill('0');
  await pageA.locator('#tenant-faq-yes-kind').selectOption('stop');await pageA.locator('#tenant-faq-apply').click();assert.match(await pageA.locator('#status').textContent(),/Legalább az egyik ág/);
  await pageA.locator('#tenant-faq-no-kind').selectOption('reply');await pageA.locator('#tenant-faq-no-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),3);
  await pageA.locator('#tenant-faq-no-message').fill('A chance reply');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
  assert.match(await pageA.locator('#tenant-faq-list article').last().textContent(),/0%.*Leállítás.*A chance reply/);
+ await pageB.locator('#tenant-faq-open').click();
+ assert.equal(await pageB.locator('#tenant-faq-dialog').isVisible(),true);
  await pageB.locator('#tenant-faq-kind').selectOption('role');await pageB.locator('#tenant-faq-keyword').fill('kedvezmény');await pageB.locator('#tenant-faq-role').selectOption('role.subscriber');await pageB.locator('#tenant-faq-yes-message').fill('B own graph');await pageB.locator('#tenant-faq-apply').click();
  assert.match(await pageB.locator('#tenant-faq-list article').last().textContent(),/B own graph/);assert.doesNotMatch(await pageA.locator('#tenant-faq-list').textContent(),/B own graph/);assert.doesNotMatch(await pageB.locator('#tenant-faq-list').textContent(),/A VIP reply|A chance reply/);
  await pageA.locator('#tenant-loyalty-enabled').selectOption('true');await pageA.locator('#tenant-loyalty-award').fill('60');await pageA.locator('#tenant-loyalty-cap').fill('50');await pageA.locator('#tenant-loyalty-apply').click();assert.match(await pageA.locator('#status').textContent(),/nem lehet nagyobb/);
@@ -133,14 +143,18 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#tenant-mod-list article').count(),1);assert.equal(await pageA.locator('#tenant-mod-list button').count(),0);
  assert.equal(await pageB.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageB.locator('#tenant-mod-dry-run').isVisible(),true);
  await pageB.locator('#tenant-mod-dry-run').click();assert.equal(await pageB.locator('#tenant-mod-apply').isDisabled(),false);assert.equal(b.draft.moderation.mode,'enforce');
+ await pageA.locator('#tenant-mod-open').click();
+ assert.equal(await pageA.locator('#tenant-mod-dialog').isVisible(),true);
  await pageA.locator('#tenant-mod-threshold').fill('15');await pageA.locator('#tenant-mod-secondary').fill('90');await pageA.locator('#tenant-mod-apply').click();
  const capsCard=pageA.locator('#tenant-mod-list article').last();assert.match(await capsCard.textContent(),/Letiltva/);assert.equal(a.draft.moderation.rules.length,1);
  await capsCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('#tenant-mod-threshold').fill('18');await pageA.locator('#tenant-mod-enabled').selectOption('true');await pageA.locator('#tenant-mod-apply').click();assert.match(await capsCard.textContent(),/Engedélyezett.*18/);
  // Editing JSON while a structured edit is open invalidates the old edit
  // selection instead of overwriting newer values.
- await capsCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('summary').filter({hasText:'Teljes konfiguráció'}).click();
- const modChange=JSON.parse(await pageA.locator('#draft').inputValue());modChange.moderation.rules[1].minLetters=19;await pageA.locator('#draft').fill(JSON.stringify(modChange,null,2));
+ await capsCard.getByRole('button',{name:'Szerkesztés'}).click();assert.equal(await pageA.locator('#tenant-mod-dialog').isVisible(),true);
+ const modChange=JSON.parse(await pageA.locator('#draft').inputValue());modChange.moderation.rules[1].minLetters=19;await pageA.locator('#draft').evaluate((field,value)=>{field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));},JSON.stringify(modChange,null,2));assert.equal(await pageA.locator('#tenant-mod-dialog').isVisible(),false);
  assert.equal(await pageA.locator('#tenant-mod-cancel').isVisible(),false);assert.match(await capsCard.textContent(),/19/);
+ await pageA.locator('#tenant-mod-open').click();
+ assert.equal(await pageA.locator('#tenant-mod-dialog').isVisible(),true);
  await pageA.locator('#tenant-mod-kind').selectOption('link');await pageA.locator('#tenant-mod-domains').fill('https://bad.example/path');await pageA.locator('#tenant-mod-apply').click();assert.match(await pageA.locator('#status').textContent(),/érvényes hostnév/);assert.equal(await pageA.locator('#tenant-mod-list article').count(),2);
  await pageA.locator('#tenant-mod-domains').fill('EXAMPLE.COM\nbücher.de');await pageA.locator('#tenant-mod-subdomains').selectOption('true');await pageA.locator('#tenant-mod-apply').click();
  assert.match(await pageA.locator('#tenant-mod-list article').last().textContent(),/example.com, xn--bcher-kva.de/);assert.equal(await pageB.locator('#tenant-mod-list article').count(),1);

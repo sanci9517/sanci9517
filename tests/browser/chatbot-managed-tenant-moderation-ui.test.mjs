@@ -106,9 +106,9 @@ test('tenant moderation native mobile Chromium: phrase inputs, role exceptions, 
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);
- const card=page.locator('#tenant-mod-list article').first();await card.getByRole('button',{name:'Szerkesztés',exact:true}).click();
+ const card=page.locator('#tenant-mod-list article').first();assert.equal(await page.locator('#tenant-mod-dialog').isVisible(),false);await card.getByRole('button',{name:'Szerkesztés',exact:true}).click();assert.equal(await page.locator('#tenant-mod-dialog').isVisible(),true);
  await page.locator('#tenant-mod-terms').fill('TÉSZTA');await page.locator('#tenant-mod-exceptions').fill('tészta recept');await page.locator('#tenant-mod-diacritics').selectOption('true');await page.locator('#tenant-mod-exempt-vip').check();
- await page.locator('#tenant-mod-apply').click();assert.match(await card.textContent(),/teszta.*teszta recept.*VIP/);assert.deepEqual(s.requests,[]);
+ await page.locator('#tenant-mod-apply').click();assert.equal(await page.locator('#tenant-mod-dialog').isVisible(),false);assert.match(await card.textContent(),/teszta.*teszta recept.*VIP/);assert.deepEqual(s.requests,[]);
  await card.getByRole('button',{name:'Másolás letiltva',exact:true}).click();await page.locator('#tenant-mod-filter').selectOption('disabled');assert.match(await page.locator('#tenant-mod-count').textContent(),/2 \/ 3/);await page.locator('#tenant-mod-filter').selectOption('all');
  await page.locator('#tenant-mod-sample-refresh').click();await page.getByText('Eltérő vagy mentetlen piszkozat', {exact:false}).waitFor();assert.deepEqual(s.requests,['managed-moderation-diagnostics']);
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,2);assert.deepEqual(s.requests,['managed-moderation-diagnostics','save']);

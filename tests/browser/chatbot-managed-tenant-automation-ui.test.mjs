@@ -116,6 +116,8 @@ test('tenant automation native mobile Chromium: safe picker and UTC condition, n
  const card=page.locator('#tenant-faq-list article').first();await card.getByRole('button',{name:'Szerkesztés',exact:true}).click();
  await page.locator('#tenant-faq-clock').fill('08:15');await page.locator('#tenant-faq-yes-message').fill('Szia ');await page.locator('#tenant-faq-insert-yes').click();assert.match(await page.locator('#tenant-faq-yes-message').inputValue(),/\{\{user.display_name\}\}/);
  await page.locator('#tenant-faq-apply').click();assert.match(await card.textContent(),/UTC-idő.*08:15.*user.display_name/);assert.equal(s.revision,1);assert.deepEqual(s.requests,[]);
+ await page.locator('#tenant-faq-open').click();
+ assert.equal(await page.locator('#tenant-faq-dialog').isVisible(),true);
  await page.locator('#tenant-faq-kind').selectOption('balance');await page.locator('#tenant-faq-keyword').fill('jutalom');await page.locator('#tenant-faq-enabled').selectOption('true');await page.locator('#tenant-faq-yes-message').fill('Próba');await page.locator('#tenant-faq-apply').click();assert.match(await page.locator('#status').textContent(),/pontszerzési piszkozat/);assert.equal(s.revision,1);
  await page.locator('#tenant-faq-enabled').selectOption('false');await page.locator('#tenant-faq-apply').click();assert.match(await page.locator('#tenant-faq-list article').last().textContent(),/Saját SANCI-pont.*Letiltva/);
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,2);assert.deepEqual(s.requests,['save']);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
