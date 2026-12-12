@@ -49,7 +49,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
     return route.fulfill({status:404});
    }
    const file=path==='/admin/chatbot'?'admin-tenant-chatbot.html':path.slice(1);
-   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-tenant-chatbot.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
+   const valid=['admin-tenant-chatbot.html','assets/admin-tenant-home.css','admin-chatbot.css','assets/admin-tenant-chatbot.css','assets/admin-action-dialog.css','assets/admin-tenant-chatbot.js','admin-chatbot-simulator.js','assets/admin-tenant-chatbot-rewards.js','admin-managed-bot-registration.js','admin-chatbot-health.js'];if(!valid.includes(file))return route.fulfill({status:404});
    return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
   });
   await page.goto(state.host+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);return page;
@@ -60,7 +60,21 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(await pageA.locator('#tenant-connect').isVisible(),true);assert.equal(await pageB.locator('#tenant-connect').isVisible(),false);
  assert.equal(await pageB.locator('#tenant-redirect').inputValue(),b.host+'/api/integrations/twitch/callback');
  assert.equal(await pageA.locator('a[href^="/admin/integrations"]').count(),0);
+ assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),false);
+ await pageA.locator('#tenant-command-open').click();
+ assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),true);
+ const beforeCancel=await pageA.locator('#draft').inputValue(),beforeCancelRequests=requests.length;
+ await pageA.locator('#tenant-command-trigger').fill('elvetett');await pageA.keyboard.press('Escape');
+ assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),false);
+ assert.equal(await pageA.locator('#draft').inputValue(),beforeCancel);assert.equal(requests.length,beforeCancelRequests);
+ await pageA.locator('#tenant-command-open').click();
+ assert.equal(await pageA.locator('#tenant-command-trigger').inputValue(),'');
+ await pageA.locator('#tenant-command-trigger').fill('hello');await pageA.locator('#tenant-command-template').fill('Duplicate');await pageA.locator('#tenant-add-command').click();
+ assert.match(await pageA.locator('#tenant-command-dialog-feedback').textContent(),/foglalt/);
+ assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),true);
+ assert.equal(await pageA.locator('#draft').inputValue(),beforeCancel);
  await pageA.locator('#tenant-command-trigger').fill('szia');await pageA.locator('#tenant-command-template').fill('A new response');await pageA.locator('#tenant-add-command').click();
+ assert.equal(await pageA.locator('#tenant-command-dialog').isVisible(),false);
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='true'&&document.getElementById('managed-command-activate').disabled);
  // Edit the new command without touching the other tenant's colliding hello.
  const newCommand=pageA.locator('#tenant-command-list article').last();await newCommand.getByRole('button',{name:'Szerkesztés',exact:true}).click();

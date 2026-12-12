@@ -85,6 +85,8 @@ test('tenant paid command authoring native mobile Chromium: explicit draft conse
   try{return route.fulfill({status:200,body:await readFile(new URL(name,base),'utf8'),contentType:name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html'});}catch{return route.fulfill({status:404});}
  });
  await page.goto(origin+'/admin/chatbot');await page.waitForFunction(()=>!document.getElementById('save').disabled);
+ await page.locator('#tenant-command-open').click();assert.equal(await page.locator('#tenant-command-dialog').isVisible(),true);
+ assert.equal(await page.locator('#tenant-command-dialog').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}),true);
  await page.locator('#tenant-command-trigger').fill('paid');await page.locator('#tenant-command-template').fill('Próba');await page.locator('#tenant-command-policy summary').click();await page.locator('#tenant-command-points-cost').fill('10');
  await page.locator('#tenant-add-command').click();assert.equal(s.revision,1);assert.deepEqual(s.requests,[]);assert.match(await page.locator('#tenant-command-list').textContent(),/10 virtuális pontköltség/);
  await page.locator('#save').click();await page.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false');assert.equal(s.revision,2);assert.equal(s.draft.commands.at(-1).pointsCost,10);assert.deepEqual(s.requests,['save']);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);

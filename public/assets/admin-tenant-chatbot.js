@@ -8,7 +8,8 @@
   let workspaceSuspended=false,pointsAdjustLocked=false,viewerReleaseEpoch=0,simulatorUi=null;
   let importEpoch=0,importReading=false,importPending=null,starterUi=null,communityQueueUi=null,commandCompatibility=null,commandArgumentUi=null;
   let loaded=false,busy=false,revision=0,snapshot='',state=null,editing=null,comparison=null,faqEdit=null,faqEditable=false,loyaltyEditable=false,modEditable=false,modSwitchAllowed=false,modEdit=null,timerEdit=null,timerEditable=false,commandEditable=false;
-  const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
+  const commandDialog=$('tenant-command-dialog'),commandOpen=$('tenant-command-open'),commandFeedback=$('tenant-command-dialog-feedback');
+  const notice=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);if(commandDialog.open){commandFeedback.textContent=message;commandFeedback.dataset.error=String(error);}};
   const format=value=>JSON.stringify(value,null,2);
   const integer=(value,min=0)=>Number.isSafeInteger(value)&&value>=min&&value<=maxRevision;
   const dirty=()=>!loaded||editor.value!==snapshot;
@@ -40,7 +41,7 @@
     for(const id of ['save','tenant-prefix','draft'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
     $('tenant-compare-commands').disabled=!loaded||busy;
-    for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
+    for(const id of ['tenant-command-trigger','tenant-command-template','tenant-command-category','tenant-command-tags','tenant-command-aliases','tenant-command-availability','tenant-command-reply-mode','tenant-command-global-cooldown','tenant-command-user-cooldown','tenant-command-owner-bypass','tenant-command-variable','tenant-command-insert-variable','tenant-add-command','tenant-cancel-command','tenant-command-open',...commandRoleInputs])$(id).disabled=!loaded||busy||!commandEditable;
     syncCostCommands();
     syncImport();
     starterUi?.sync();communityQueueUi?.sync();simulatorUi?.sync();
@@ -345,7 +346,7 @@
     const names=[trigger,...aliases];if(!trigger||aliases.length>10||isSubcommand(trigger)&&aliases.length||names.some(n=>!n)||new Set(names).size!==names.length)throw Error('Érvényes ASCII parancsnév és különböző ASCII aliasok szükségesek; az alparancs nem kaphat aliast.');
     if(d.commands.some(c=>c.id!==exclude&&commandTokens(c,d.prefix)?.some(n=>names.some(x=>commandConflict(n,x))))||d.viewerRewards?.enabled===true&&d.prefix==='!'&&names.some(n=>viewerRewardTriggers.includes(commandRoot(n))))throw Error('A parancsnév vagy alias már foglalt.');
   }
-  function clearEdit(){editing=null;$('tenant-command-form').reset();for(const id of commandRoleInputs)$(id).checked=false;$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';$('tenant-command-policy').open=false;$('tenant-command-variable-note').textContent='';}
+  function clearEdit(){if(commandDialog.open){if(typeof commandDialog.close==='function')commandDialog.close();else commandDialog.removeAttribute('open');}editing=null;commandFeedback.textContent='';commandFeedback.dataset.error='false';$('tenant-command-form').reset();for(const id of commandRoleInputs)$(id).checked=false;$('tenant-command-form-title').textContent='Új szöveges parancs';$('tenant-cancel-command').hidden=true;$('tenant-add-command').textContent='Hozzáadás a piszkozathoz';$('tenant-command-policy').open=false;$('tenant-command-variable-note').textContent='';}
   function remove(kind,id){if(!window.confirm('Eltávolítod a tételt a piszkozatból? A mentett és éles kiadás ettől még nem változik.'))return;if(kind==='commands'&&editing?.id===id)clearEdit();if(kind==='timers'&&timerEdit?.id===id)clearTimerEdit();mutate(kind,id,(rows,i)=>rows.splice(i,1));}
   function commandCurrent(id){const d=readDraft();if(!uniqueCommands(d))throw Error('A parancslista nem ellenőrizhető.');const c=d.commands.find(x=>x.id===id),projection=simpleCommand(c,d.prefix);if(!projection)throw Error('Ezt a haladó parancsot a teljes JSON-konfigurációban szerkeszd.');return {d,c,projection};}
   function editCommand(id){
@@ -353,8 +354,9 @@
     $('tenant-command-form-title').textContent='Szöveges parancs szerkesztése';$('tenant-command-trigger').value=p.trigger;$('tenant-command-template').value=c.template;$('tenant-command-aliases').value=p.aliases.join(', ');$('tenant-command-category').value=p.category;$('tenant-command-tags').value=p.tags.join('\n');
     $('tenant-command-availability').value=p.availability;$('tenant-command-reply-mode').value=p.replyMode;$('tenant-command-global-cooldown').value=String(p.globalCooldownSeconds);$('tenant-command-user-cooldown').value=String(p.userCooldownSeconds);$('tenant-command-points-cost').value=String(p.pointsCost);syncCostCommands();
     for(const kind of commandRoleKinds)for(const role of Object.keys(commandRoleNames))$('tenant-command-role-'+kind+'-'+role).checked=p.roles[kind].includes(role);
-    $('tenant-command-owner-bypass').value=String(p.roles.ownerBypass);$('tenant-add-command').textContent='Módosítás a piszkozatban';$('tenant-cancel-command').hidden=false;$('tenant-command-trigger').focus();
+    $('tenant-command-owner-bypass').value=String(p.roles.ownerBypass);$('tenant-add-command').textContent='Módosítás a piszkozatban';$('tenant-cancel-command').hidden=false;
     drawVariableNote('command');
+    showCommandDialog();
   }
   function duplicateCommand(id){
     const {d,c,projection}=commandCurrent(id);if(d.commands.length>=200)throw Error('A parancsok száma elérte a megengedett korlátot.');
@@ -921,7 +923,21 @@
     $('tenant-'+kind+'-variable').addEventListener('change',()=>drawVariableNote(kind));
     $('tenant-'+kind+'-insert-variable').addEventListener('click',()=>insertVariable(kind));
   }
+  function showCommandDialog(){
+    if(busy||!loaded||!commandEditable)return;
+    commandFeedback.textContent='';commandFeedback.dataset.error='false';
+    $('tenant-cancel-command').hidden=false;
+    if(!commandDialog.open){
+      if(typeof commandDialog.showModal==='function')commandDialog.showModal();
+      else commandDialog.setAttribute('open','');
+    }
+    $('tenant-command-trigger').focus();
+  }
+  commandOpen.addEventListener('click',()=>{if(busy||!loaded||!commandEditable)return;clearEdit();showCommandDialog();});
   $('tenant-cancel-command').addEventListener('click',clearEdit);
+  $('tenant-command-close').addEventListener('click',clearEdit);
+  commandDialog.addEventListener('cancel',e=>{e.preventDefault();clearEdit();});
+  commandDialog.addEventListener('close',()=>{if(!commandDialog.open&&(document.activeElement===document.body||!document.activeElement?.isConnected)&&!commandOpen.disabled)commandOpen.focus();});
   $('tenant-cancel-timer').addEventListener('click',clearTimerEdit);
   $('tenant-timer-form').addEventListener('submit',e=>{
     e.preventDefault();if(busy||!loaded||!timerEditable)return;
