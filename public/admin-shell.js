@@ -151,6 +151,12 @@
   const authorizedLinks = new Map([...nav.querySelectorAll("a[href]")]
     .map(link => [new URL(link.href, location.origin).pathname, link]));
   aside.append(nav);
+  const preferencesDisclosure = document.createElement("details");
+  preferencesDisclosure.className = "admin-preferences-disclosure";
+  const preferencesHeading = document.createElement("summary");
+  preferencesHeading.textContent = "Saját megjelenés";
+  preferencesDisclosure.append(preferencesHeading);
+  aside.append(preferencesDisclosure);
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";
   publicLink.href = "/";
@@ -241,7 +247,8 @@
   experienceStatus.setAttribute("aria-live", "polite");
   experienceStatus.textContent = "Nézet betöltése…";
   experienceLabel.append(experienceCaption, experienceSelect);
-  actions.append(searchButton, themeToggle, experienceLabel, experienceStatus);
+  preferencesDisclosure.append(experienceLabel, experienceStatus);
+  actions.append(searchButton, themeToggle);
 
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.

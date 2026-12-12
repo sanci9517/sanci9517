@@ -48,7 +48,7 @@ async function openExperiencePage(t, {session=defaultSession, preferences=defaul
     return route.fulfill({status:404,body:'Not found'});
   });
   await page.goto(origin+'/fixture');
-  await page.locator('#adminExperience').waitFor();
+  await page.locator('#adminExperience').waitFor({state:'attached'});
   return {page,state};
 }
 
@@ -62,6 +62,20 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   assert.deepEqual(await select.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value)),['beginner','advanced','pro']);
   assert.equal(await select.inputValue(),'advanced');
   assert.equal(await page.locator('body').getAttribute('data-admin-experience'),'advanced');
+  assert.equal(await select.locator('xpath=ancestor::details[contains(@class,"admin-preferences-disclosure")]').count(),1,
+    'personal display density is available from the rail settings, not the global action row');
+  assert.equal(await page.locator('.admin-shell-actions #adminExperience').count(),0);
+  const toolbar = await page.evaluate(() => {
+    const bar = document.querySelector('.admin-shell-bar');
+    const nodes = [bar.querySelector('.admin-menu-toggle'), bar.querySelector('.admin-breadcrumb'), bar.querySelector('.admin-shell-actions')];
+    const tops = nodes.map(node => node.getBoundingClientRect().top);
+    return {height: bar.getBoundingClientRect().height, spread: Math.max(...tops) - Math.min(...tops)};
+  });
+  assert.ok(toolbar.height <= 70 && toolbar.spread <= 2, `v3 mobile toolbar stays on one row: ${JSON.stringify(toolbar)}`);
+  await page.locator('.admin-menu-toggle').click();
+  await page.locator('.admin-sidebar.is-open').waitFor();
+  await page.locator('.admin-preferences-disclosure > summary').click();
+  assert.equal(await select.isVisible(),true,'the retained density setting is available inside the opened navigation drawer');
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('main')).fontSize==='15px');
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'15px',width:'1440px'});
   const themeToggle=page.locator('#adminThemeToggle');
@@ -113,6 +127,15 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   for(const width of [320,390,768,1366,1920]){
     await page.setViewportSize({width,height:900});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`no horizontal overflow at ${width}px`);
+    if(width===320||width===390){
+      const mobileToolbar=await page.evaluate(()=>{
+        const bar=document.querySelector('.admin-shell-bar');
+        const nodes=[bar.querySelector('.admin-menu-toggle'),bar.querySelector('.admin-breadcrumb'),bar.querySelector('.admin-shell-actions')];
+        const tops=nodes.map(node=>node.getBoundingClientRect().top);
+        return {height:bar.getBoundingClientRect().height,spread:Math.max(...tops)-Math.min(...tops)};
+      });
+      assert.ok(mobileToolbar.height<=70&&mobileToolbar.spread<=2,`v3 toolbar stays on one row at ${width}px: ${JSON.stringify(mobileToolbar)}`);
+    }
   }
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.match(await page.locator('.admin-shell-bar').evaluate(node=>getComputedStyle(node).animationDuration),/^(?:1e-05|0\.00001)s$/u);
@@ -128,6 +151,8 @@ test('preference owner mismatch fails closed and revision conflicts adopt the la
   const conflict={ok:false,error:{code:'PREFERENCES_CONFLICT',message:'Frissítsd a nézetet.'},data:{ownerUserId:'user-a',theme:'light',experience:'beginner',focusModules:['website'],recentRoutes:['/admin/chatbot'],revision:9}};
   const stale=await openExperiencePage(t,{conflict});
   await stale.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===false);
+  await stale.page.locator('.admin-menu-toggle').click();
+  await stale.page.locator('.admin-preferences-disclosure > summary').click();
   await stale.page.locator('#adminExperience').selectOption('pro');
   await stale.page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('közben'));
   assert.equal(await stale.page.locator('#adminExperience').inputValue(),'beginner');
@@ -136,6 +161,8 @@ test('preference owner mismatch fails closed and revision conflicts adopt the la
 
   const accountChanged=await openExperiencePage(t,{conflict:{ok:false,error:{code:'PREFERENCES_OWNER_CHANGED',message:'A fiók közben megváltozott.'}}});
   await accountChanged.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===false);
+  await accountChanged.page.locator('.admin-menu-toggle').click();
+  await accountChanged.page.locator('.admin-preferences-disclosure > summary').click();
   await accountChanged.page.locator('#adminExperience').selectOption('pro');
   await accountChanged.page.waitForFunction(()=>document.querySelector('#adminExperience')?.disabled===true&&document.querySelector('.admin-experience-status')?.textContent.includes('fiók vagy a munkaterület közben megváltozott'));
   assert.equal(await accountChanged.page.locator('body').getAttribute('data-admin-experience'),null);

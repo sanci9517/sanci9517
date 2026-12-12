@@ -9,12 +9,12 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261211-admin-shell-v16/u, `${page} shell css`);
-    assert.match(html, /\/admin-shell\.js\?v=20261211-admin-shell-v16/u, `${page} shell script`);
+    assert.match(html, /\/admin-shell\.css\?v=20261212-admin-shell-v17/u, `${page} shell css`);
+    assert.match(html, /\/admin-shell\.js\?v=20261212-admin-shell-v17/u, `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.match(home, /admin-shell\.js\?v=20261211-admin-shell-v16/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
+  assert.match(home, /admin-shell\.js\?v=20261212-admin-shell-v17/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);
@@ -35,7 +35,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
 });
 
 test('shared navigation only links to Admin routes implemented in the Worker and preserves capability-specific page ownership', async () => {
-  const [shell, worker] = await Promise.all([read('public/admin-shell.js'), read('src/index.ts')]);
+  const [shell, shellCss, worker] = await Promise.all([read('public/admin-shell.js'), read('public/admin-shell.css'), read('src/index.ts')]);
   for (const group of ['Áttekintés','Weboldal','Tartalom','Adás és csatornák','Chatbot','Közösség','Üzlet','Analitika','Automatizálás','Működtetés','Beállítások']) {
     assert.ok(shell.includes(`title: "${group}"`), `navigation registry includes display group ${group}`);
   }
@@ -65,6 +65,12 @@ test('shared navigation only links to Admin routes implemented in the Worker and
     'routed Admin pages load the mobile keyboard-aware dialog helper');
   assert.doesNotMatch(shell, /admin-mobile-bar|mobileBar/u, "shared shell does not inject bottom navigation");
   assert.match(shell, /className = "admin-menu-toggle"/u, "mobile navigation stays in the sticky top shell bar");
+  assert.match(shell, /className = "admin-preferences-disclosure"[\s\S]*?Saját megjelenés/u,
+    'personal display density controls live in an on-demand rail disclosure, not the global toolbar');
+  assert.match(shell, /preferencesDisclosure\.append\(experienceLabel, experienceStatus\)[\s\S]*?actions\.append\(searchButton, themeToggle\)/u,
+    'the mobile/desktop global toolbar keeps only route search and theme actions before existing page actions');
+  assert.match(shellCss, /@media \(max-width: 560px\)\s*\{\s*\.admin-shell-bar\s*\{\s*align-items:\s*center;\s*flex-wrap:\s*nowrap;/u,
+    'the approved mobile shell keeps the menu, breadcrumb and global actions on one row');
   assert.match(shell, /aria-current/u);
   assert.match(shell, /Escape/u);
   assert.match(shell, /event\.key === "Tab"[\s\S]*?aside\.contains\(document\.activeElement\)/u);
@@ -82,7 +88,6 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.doesNotMatch(shell, /localStorage|sessionStorage/u, 'preferences remain server-backed');
   assert.match(shell, /if \(route === "\/admin\/editor" \|\| route\.startsWith\("\/admin\/editor\/"\)\) return;/u,
     'the complete Visual Editor route bypasses profile injection');
-  const shellCss = await read('public/admin-shell.css');
   assert.match(shellCss, /admin-theme-toggle/u);
   assert.match(shellCss, /background: var\(--admin-surface\)/u, 'the shared shell uses theme tokens rather than fixed dark surfaces');
 });
