@@ -89,3 +89,13 @@
  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 15px
 }
 [data-v3-workspace="pages"] .v3-page-views-head h2 {margin:0;font-size:1.15rem}
+
+/* V3 page operations keep the list compact; the modal owns editing and consent. */
+.v3-page-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;padding:12px 15px}
+.v3-page-summary .page-summary-item{display:grid;gap:3px;text-align:left;min-width:0;background:var(--admin-surface-raised);border:1px solid var(--admin-border);border-radius:10px;color:var(--admin-text)}
+.page-summary-item strong{font-size:1.35rem}.page-summary-item span{font-size:.82rem;overflow-wrap:anywhere}
+.page-summary-item[aria-pressed=true]{border-color:var(--admin-accent);background:var(--admin-accent-soft)}
+.page-row-operations{display:block;max-width:100%;margin-top:4px}.page-row-operations summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}.page-row-operations .v3-row-action{margin:2px 4px 2px 0}
+#page-action-fields{display:grid;gap:10px}#page-action-fields label{display:grid;gap:4px}#page-action-fields textarea{min-height:90px;resize:vertical}
+.page-action-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.page-action-head h2{margin:0}#page-action-status:empty{display:none}
+@media(max-width:420px){.v3-page-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}

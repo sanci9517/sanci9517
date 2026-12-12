@@ -17,11 +17,12 @@ test('the authenticated media admin entry and retention module request the refre
     readFile(resolve(import.meta.dirname,'../public/admin-media.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/admin-media.js'),'utf8')
   ]);
-  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261211-action-dialog-v1';
+  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261212-v3-organization';
   assert.match(html,new RegExp(`<script type="module" src="/assets/admin-media\\.js\\?v=${entryVersion}"></script>`),
     'the protected media-admin HTML must request the cache-keyed entry');
   assert.match(entry,new RegExp(`from "\\./admin-media-retention\\.js\\?v=${version}"`),
     'the cache-keyed entry must request the fixed retention-pagination controller');
+  assert.match(entry,/admin-media-organization\.js\?v=20261212-v3-organization/,'the entry requests the new organization workflow');
   assert.match(entry,/admin-media-retention-actions\.js\?v=20261208-library-usage-v1/);
   assert.match(entry,/admin-media-integrity\.js\?v=20261208-media-recovery-v1/,'the cache-keyed entry requests the explicit media-recovery controller');
 });

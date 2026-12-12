@@ -10,19 +10,21 @@ const pageData=[
   {id:'page-draft',title:'Rólam',slug:'rolam',isPublished:false},
   {id:'page-broken',title:'<img src=x>',slug:'//example.com',isPublished:false}
 ];
-async function setup(t,key,{query=""}={}) {
+async function setup(t,key,{query="",lifecycle=false}={}) {
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  const requests=[],errors=[],writes=[];
  let viewState={ownerUserId:"local",theme:"light",experience:"advanced",focusModules:["website"],recentRoutes:[],revision:1,pageViews:[]};
- let deny=false;
+ let deny=false,actor='local';const pageWrites=[];let epoch='initial';
+ let active=pageData.map(p=>({...p,revision:1,lifecycleToken:'initial',description:'',parentPageId:null}));
+ let archived=[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00',revision:1,lifecycleToken:'initial',description:'',parentPageId:null}];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async r=>{
   const request=r.request(),u=new URL(request.url());
   if(u.origin!==origin)return r.abort();
   const ok=data=>r.fulfill({status:200,json:{ok:true,data}});
-  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:'local',role:'editor'}});
+  if(u.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:actor,role:'editor'}});
   if(u.pathname==='/api/admin/ui-preferences'){
    if(request.method()==='PUT'){const body=request.postDataJSON();writes.push(body);viewState={...viewState,revision:viewState.revision+1,pageViews:body.pageViews};}
    return ok(viewState);
@@ -31,7 +33,16 @@ async function setup(t,key,{query=""}={}) {
    requests.push([request.method(),u.pathname,u.search]);
    if(u.pathname==='/api/admin/pages'){
     if(deny)return r.fulfill({status:403,json:{ok:false,error:{code:'FORBIDDEN'}}});
-    return ok(u.searchParams.get('archived')==='1'?[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00'}]:pageData);
+    if(!lifecycle)return ok(u.searchParams.get('archived')==='1'?[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00'}]:pageData);
+    if(request.method()==='GET')return r.fulfill({json:{ok:true,listLifecycleToken:epoch,data:(u.searchParams.get('archived')==='1'?archived:active).map(p=>({...p,listLifecycleToken:epoch}))}});
+    const body=request.postDataJSON();pageWrites.push(body);assert.equal(body.expectedOwnerUserId,actor);assert.equal(body.expectedListLifecycleToken,epoch);
+    const item=[...active,...archived].find(p=>p.id===(body.id??body.sourcePageId));assert.ok(item);assert.equal(body.expectedLifecycleToken,item.lifecycleToken);assert.equal(body.expectedVersion,item.revision);
+    if(body.action==='archive'){active=active.filter(p=>p!==item);archived.push({...item,archivedAt:'2026-12-12T18:00:00Z',isPublished:false});}
+    else if(body.action==='restore'){archived=archived.filter(p=>p!==item);active.push({...item,archivedAt:null,isPublished:false});}
+    else if(body.action==='setParent'){assert.equal(body.expectedParentPageId,item.parentPageId);item.parentPageId=body.parentPageId;}
+    else if(request.method()==='POST')active.push({...item,id:'page-copy',title:body.title,slug:body.slug,description:body.description,isPublished:false,parentPageId:null});
+    else{item.title=body.title;item.slug=body.slug;item.description=body.description;item.revision++;}
+    return ok({accepted:true});
    }
    if(u.pathname==='/api/integrations')return ok({schemaReady:true,providers:[
      {provider:'twitch',configured:true,connection:{connected:true,status:'connected',account:{id:'123',name:'Példa Twitch'},scopes:[],lastValidatedAt:'2026-12-11T13:00:00Z',accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}},
@@ -48,7 +59,7 @@ async function setup(t,key,{query=""}={}) {
  });
  await page.goto(origin+'/admin/'+key+query);
  await page.locator('body.admin-shell-ready').waitFor();
- return {page,requests,errors,writes,deny(){deny=true}};
+ return {page,requests,errors,writes,pageWrites,deny(){deny=true},changeActor(value){actor=value}};
 }
 async function fit(page,label){
  for(const width of [320,390,850,1366]){
@@ -132,4 +143,26 @@ test('Oldalak saves personal list settings, reapplies them after reload and does
  assert.equal(await page.locator('#pages-filter').inputValue(),'changed');
  assert.equal(requests.filter(([method])=>method!=='GET').length,0);
  assert.deepEqual(errors,[]);
+});
+
+test('Oldalak V3 lifecycle uses saved revision and explicit scoped consent, never publishes a duplicate or restore',async t=>{
+ const {page,pageWrites,errors,changeActor}=await setup(t,'pages',{lifecycle:true});
+ const row=page.locator('#pages-rows tr').filter({hasText:'Rólam'});await row.waitFor();
+ const dialog=page.locator('#page-action-dialog');await row.getByText('További műveletek',{exact:true}).click();
+ await row.getByRole('button',{name:'Adatok szerkesztése: Rólam'}).click();await dialog.getByLabel('Oldalcím').fill('Eldobva');
+ await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});assert.equal(pageWrites.length,0);
+ await row.getByRole('button',{name:'Adatok szerkesztése: Rólam'}).click();assert.equal(await dialog.getByLabel('Oldalcím').inputValue(),'Rólam');
+ await dialog.getByLabel('Oldalcím').fill('Bemutatkozás');await dialog.getByRole('button',{name:'Piszkozat mentése'}).click();await page.locator('#pages-rows').getByText('Bemutatkozás',{exact:true}).waitFor();await dialog.waitFor({state:'hidden'});
+ assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].title,'Bemutatkozás');assert.equal(pageWrites[0].expectedVersion,1);
+ const edited=page.locator('#pages-rows tr').filter({hasText:'Bemutatkozás'});await edited.getByText('További műveletek',{exact:true}).click();await edited.getByRole('button',{name:'Másolás: Bemutatkozás'}).click();
+ await page.setViewportSize({width:320,height:680});assert.ok(await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}));
+ await dialog.getByRole('button',{name:'Másolat létrehozása'}).click();await page.locator('#pages-rows').getByText('Bemutatkozás másolat',{exact:true}).waitFor();await dialog.waitFor({state:'hidden'});
+ assert.equal(pageWrites[1].sourcePageId,'page-draft');assert.equal(pageWrites[1].expectedVersion,2);assert.equal('isPublished' in pageWrites[1],false);
+ const copy=page.locator('#pages-rows tr').filter({has:page.getByText('Bemutatkozás másolat',{exact:true})});await copy.getByText('További műveletek',{exact:true}).click();await copy.getByRole('button',{name:'Áthelyezés: Bemutatkozás másolat'}).click();
+ await dialog.getByLabel('Új szülőoldal').selectOption('page-home');await dialog.getByRole('button',{name:'Piszkozat mentése'}).click();await dialog.waitFor({state:'hidden'});await page.locator('#pages-refresh').waitFor();await page.waitForFunction(()=>!document.querySelector('#pages-refresh').disabled);
+ assert.equal(pageWrites[2].action,'setParent');assert.equal(pageWrites[2].parentPageId,'page-home');
+ await copy.getByText('További műveletek',{exact:true}).click();await copy.getByRole('button',{name:'Archiválás: Bemutatkozás másolat'}).click();await dialog.getByRole('button',{name:'Archiválás',exact:true}).click();await copy.waitFor({state:'detached'});
+ assert.equal(pageWrites[3].action,'archive');await page.locator('#pages-filter').selectOption('archive');await copy.waitFor();
+ await copy.getByRole('button',{name:'Visszaállítás: Bemutatkozás másolat'}).click();await dialog.getByRole('button',{name:'Visszaállítás piszkozatként'}).click();await copy.waitFor({state:'detached'});assert.equal(pageWrites[4].action,'restore');
+ await page.locator('#pages-filter').selectOption('all');await copy.waitFor();await copy.getByText('További műveletek',{exact:true}).click();await copy.getByRole('button',{name:'Archiválás: Bemutatkozás másolat'}).click();changeActor('other');await dialog.getByRole('button',{name:'Archiválás',exact:true}).click();await dialog.getByText(/fiók megváltozott/).waitFor();assert.equal(pageWrites.length,5);assert.deepEqual(errors,[]);
 });
