@@ -641,15 +641,15 @@
         <details class="v3-nav-group"><summary data-v3-icon="web">Weboldal</summary><div>
           <a class="nav-item" href="/admin/pages" data-nav-label="Oldalak tartalom cms"><span class="nav-text">Oldalak</span></a>
           <a class="nav-item" href="/admin/design" data-nav-label="Design Studio közös stílusok Brand Kit"><span class="nav-text">Arculat és elrendezés</span></a>
-          <span class="nav-item v3-planned-nav" data-planned-only hidden>Menü és lábléc <small>Fejlesztés alatt</small></span>
-          <span class="nav-item v3-planned-nav" data-planned-only hidden>Előnézet és kiadások <small>Fejlesztés alatt</small></span>
+          <a class="nav-item" href="/admin/pages?workspace=navigation" data-nav-label="Menükezelő navigáció"><span class="nav-text">Menükezelő</span></a>
+          <a class="nav-item" href="/admin/pages?workspace=releases" data-nav-label="Előnézet és kiadások"><span class="nav-text">Előnézet és kiadások</span></a>
           <span class="nav-item v3-planned-nav" data-planned-only hidden>SEO és nyelvek <small>Fejlesztés alatt</small></span>
           <a class="nav-item" href="/admin/forms" data-nav-label="Űrlap beérkező üzenetek megkeresések"><span class="nav-text">Űrlapok és megkeresések</span></a>
           <a class="nav-item" href="/admin/editor" data-nav-label="Visual Editor szerkesztés vászon"><span class="nav-text">Visual Editor</span></a>
           <a class="nav-item" href="/admin/media" data-nav-label="Média erőforrások fájlok"><span class="nav-text">Média és erőforrások</span></a>
         </div></details>
-        <details class="v3-nav-group" data-planned-group hidden><summary data-v3-icon="web">Tartalom</summary><div>
-          <span class="nav-item v3-planned-nav">Videók és klipek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Napló és cikkek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Tartalomnaptár <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Gyűjtemények <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav">Sablonkönyvtár <small>Fejlesztés alatt</small></span>
+        <details class="v3-nav-group"><summary data-v3-icon="web">Tartalom</summary><div>
+          <span class="nav-item v3-planned-nav" data-planned-only hidden>Videók és klipek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>Napló és cikkek <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>Tartalomnaptár <small>Fejlesztés alatt</small></span><span class="nav-item v3-planned-nav" data-planned-only hidden>Gyűjtemények <small>Fejlesztés alatt</small></span><a class="nav-item" href="/admin/pages?workspace=templates" data-nav-label="Sablonkönyvtár sablon"><span class="nav-text">Sablonkönyvtár</span></a>
         </div></details>
         <details class="v3-nav-group"><summary data-v3-icon="live">Adás és csatornák</summary><div>
           <span class="nav-item v3-planned-nav" data-planned-only hidden>Adásvezérlő <small>Fejlesztés alatt</small></span>
@@ -1052,7 +1052,7 @@
       const showPlanned = homeSearchRole === "admin";
       const editorRoutes = new Set(["/admin","/admin/editor","/admin/pages","/admin/media","/admin/forms","/admin/schedule"]);
       for (const link of sidebar.querySelectorAll(".nav-item[href]")) {
-        const path=link.getAttribute("href");
+        const path=new URL(link.getAttribute("href"),location.origin).pathname;
         link.hidden = user.role !== "admin" && !(user.role === "editor" ? editorRoutes.has(path) : path === "/admin");
       }
       for (const planned of sidebar.querySelectorAll("[data-planned-only]")) planned.hidden = !showPlanned;

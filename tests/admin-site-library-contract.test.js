@@ -12,10 +12,25 @@ test("V3 action form is compact, titled, keyboard-focused and returns to list wi
   const ui=read("public/assets/admin-site-library.js"), css=read("public/assets/admin-site-library.css"), html=read("public/admin-pages.html");
   assert.match(ui,/setView\("form",item\?"Menüpont szerkesztése":"Új menüpont"\)/);
   assert.match(ui,/body\.replaceChildren\(form\);label\.focus\(\)/);
-  assert.match(ui,/if\(dialog\.dataset\.libraryView==="form"\)\{render\(\);return\}if\(dirty\)/);
+  assert.match(ui,/if\(dialog\.dataset\.libraryView==="form"\)\{render\(\);[\s\S]*?return\}if\(dirty\)/);
   assert.match(ui,/submit\.className="admin-dialog-primary site-library-primary"/);
   assert.match(css,/dialog\.site-library-dialog\[data-library-view="form"\][\s\S]*?width:min\(590px,/);
   assert.match(css,/\.site-library-primary\s*\{width:100%/);
   assert.match(html,/id="site-library-close" aria-label="Bezárás">×<\/button>/);
-  assert.match(html,/admin-site-library\.js\?v=3-v3-dialog/);
+  assert.match(html,/admin-site-library\.js\?v=4-v3-workspaces/);
+});
+
+test("V3 lists have dedicated URLs while action forms use the existing dialog and authorization",()=>{
+  const html=read("public/admin-pages.html"),ui=read("public/assets/admin-site-library.js"),shell=read("public/admin-shell.js"),home=read("public/admin-home.html"),catalog=read("public/admin-pages-catalog.js"),css=read("public/assets/admin-site-library.css");
+  assert.match(html,/id="site-library-workspace"[\s\S]*?id="site-library-inline"/);
+  for(const name of ["navigation","templates","releases"]){
+    assert.ok(shell.includes("/admin/pages?workspace="+name));
+    assert.ok(home.includes("/admin/pages?workspace="+name));
+  }
+  assert.match(ui,/dialogHost\.append\(status,body\)/);
+  assert.match(ui,/listHost\.append\(status,body\)/);
+  assert.match(ui,/beforeunload/);
+  assert.match(catalog,/if\(\["navigation","templates"\]\.includes\(workspace\)\)return/);
+  assert.match(css,/#site-library-workspace\[hidden\]/);
+  new vm.Script(catalog);new vm.Script(shell);
 });

@@ -42,3 +42,22 @@ dialog.site-library-dialog[data-library-view="form"] {
   .site-library-dialog[data-library-view="form"] #site-library-body {padding:14px}
   .site-library-dialog[data-library-view="form"] #site-library-status {margin-inline:14px}
 }
+
+/* V3 video 00:45 / 02:15: management lists have their own workspace. */
+#site-library-workspace[hidden],#site-library-bar[hidden],#page-catalog-workspace[hidden],#pages-editor-link[hidden]{display:none!important}
+#site-library-workspace,#site-library-inline,#site-library-inline #site-library-body{min-width:0}
+#site-library-inline{padding:16px}
+#site-library-inline #site-library-status{margin:0 0 12px;color:var(--admin-muted);overflow-wrap:anywhere}
+#site-library-inline .site-library-actions{gap:8px;margin:8px 0 14px}
+#site-library-inline button{min-height:44px;padding:8px 12px;border:1px solid var(--admin-border);border-radius:8px;background:var(--admin-surface);color:var(--admin-text)}
+#site-library-inline button.v3-action-primary{background:var(--admin-accent-fill,#a51e2b);color:var(--admin-accent-foreground,#fff);border-color:transparent}
+#site-library-inline button:disabled{opacity:.55}
+#site-library-inline label{display:grid;gap:6px;max-width:480px;margin:12px 0;color:var(--admin-muted)}
+#site-library-inline input{width:100%;padding:8px 12px;border:1px solid var(--admin-border)}
+#site-library-inline ul{list-style:none;padding-inline-start:18px;margin:0}
+#site-library-inline li,#site-library-inline .site-library-row{border-top:1px solid var(--admin-border);padding:12px 8px;overflow-wrap:anywhere;min-width:0}
+#site-library-inline small{display:block;color:var(--admin-muted)}
+#site-library-inline .site-library-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(100px,.6fr);gap:10px;align-items:start}
+#site-library-inline .site-library-row p{margin:0}
+#site-library-inline details summary{cursor:pointer;min-height:44px;padding:9px 5px}
+@media(max-width:600px){#site-library-inline{padding:12px}#site-library-inline .site-library-row{grid-template-columns:minmax(0,1fr)}#site-library-inline ul{padding-inline-start:8px}#site-library-inline .site-library-actions button{max-width:100%;white-space:normal}}

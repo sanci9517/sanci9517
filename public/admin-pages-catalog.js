@@ -1,6 +1,9 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
+  const workspace=new URLSearchParams(location.search).get("workspace");
+  if(["navigation","templates"].includes(workspace))return;
+  const releases=workspace==="releases";
   const rows = $("pages-rows"), status = $("pages-status"), table = rows.closest("table");
   const input = $("pages-query"), scope = $("pages-filter"), reload = $("pages-refresh");
   const panel=$("page-views"), order=$("page-view-sort"), showPath=$("page-view-path"), showUpdated=$("page-view-updated");
@@ -223,6 +226,7 @@
         if(row.archivedAt)actionCell.append(actionButton("Visszaállítás",row,"restore"));
         else if(draftPath){
           const edit=node("button","Szerkesztő","v3-row-action");edit.type="button";edit.setAttribute("aria-label","Visual Editor: "+row.title);edit.onclick=()=>location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));actionCell.append(edit);
+          if(releases){tr.append(nameCell,routeCell,statusCell,updatedCell,actionCell);rows.append(tr);continue;}
           const operations=node("details",null,"page-row-operations");const summary=node("summary","További műveletek");operations.append(summary);
           operations.append(actionButton("Adatok szerkesztése",row,"metadata"),actionButton("Másolás",row,"duplicate"),actionButton("Áthelyezés",row,"parent"),actionButton("Archiválás",row,"archive"));actionCell.append(operations);
         }

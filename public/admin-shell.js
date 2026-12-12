@@ -65,8 +65,8 @@
 
   const groups = [
     { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]], planned: ["Menü és lábléc", "Előnézet és kiadások", "SEO és nyelvek"] },
-    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"]], planned: ["Napló és cikkek", "Tartalomnaptár", "Gyűjtemények", "Sablonkönyvtár"] },
+    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Menükezelő", "/admin/pages?workspace=navigation"], ["Előnézet és kiadások", "/admin/pages?workspace=releases"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]], planned: ["SEO és nyelvek"] },
+    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"], ["Sablonkönyvtár", "/admin/pages?workspace=templates"]], planned: ["Napló és cikkek", "Tartalomnaptár", "Gyűjtemények"] },
     { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]], planned: ["Adásvezérlő", "Kick-kezelés", "TikTok-kezelés", "OBS és overlay"] },
     { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
     { title: "Közösség", icon: "team", links: [["Közösség", "/admin/community"]] },
@@ -76,8 +76,11 @@
     { title: "Beállítások", icon: "ops", links: [], planned: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"] },
   ];
   const path = route;
-  const activePath = path === "/admin/integrations" && document.body.dataset.v3Workspace !== "connections" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
-  const label = activePath === "/admin/twitch"
+  const pageWorkspace=new URLSearchParams(location.search).get("workspace");
+  const pageWorkspaces={navigation:"Menükezelő",templates:"Sablonkönyvtár",releases:"Előnézet és kiadások"};
+  const pageWorkspaceActive=path==="/admin/pages"&&Object.hasOwn(pageWorkspaces,pageWorkspace);
+  const activePath = pageWorkspaceActive ? path+"?workspace="+pageWorkspace : path === "/admin/integrations" && document.body.dataset.v3Workspace !== "connections" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
+  const label = pageWorkspaceActive ? pageWorkspaces[pageWorkspace] : activePath === "/admin/twitch"
     ? "Twitch Management"
     : main.querySelector("h1")?.textContent?.trim() || document.title.split(/[·|]/u)[0].trim() || "Admin";
   const role = main.dataset.siteRole || "";
@@ -128,7 +131,7 @@
   nav.className = "admin-nav";
   nav.setAttribute("aria-label", "Admin főmenü");
   for (const group of groups) {
-    const visibleLinks = group.links.filter(([, href]) => !items || items.has(href));
+    const visibleLinks = group.links.filter(([, href]) => !items || items.has(new URL(href,location.origin).pathname));
     const plannedItems = !items ? group.planned || [] : [];
     if (!visibleLinks.length && !plannedItems.length) continue;
     const section = document.createElement("section");
