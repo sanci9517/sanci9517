@@ -8,3 +8,5 @@
 .site-library-dialog .site-library-row{border:1px solid var(--admin-border,#777);border-radius:8px;padding:12px;margin:8px 0}
 .site-library-dialog form{margin:12px 0}.site-library-dialog small{display:block;color:var(--admin-muted,inherit)}
 @media(max-width:600px){.site-library-dialog button{min-height:44px}.site-library-actions{gap:6px}.site-library-dialog ul{padding-inline-start:5px}}
+
+.site-library-dialog [hidden]{display:none!important}

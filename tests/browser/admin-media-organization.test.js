@@ -94,14 +94,14 @@ test('Media organization UI creates scoped groups, assigns assets and filters wi
  await page.locator('#mediaOrganizationNew').click();
  const box=await page.locator('#mediaOrganizationDialog').boundingBox();
  assert.ok(Math.abs(box.x+box.width/2-195)<2);
- await page.getByLabel('Új név').fill('Nincs mentés');
+ await page.locator('#mediaOrganizationDialog').getByLabel('Új név').fill('Nincs mentés');
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.activeElement?.id==='mediaOrganizationNew');
  assert.deepEqual(folders,[]);
  await page.locator('#mediaOrganizationNew').click();
- assert.equal(await page.getByLabel('Új név').inputValue(),'');
+ assert.equal(await page.locator('#mediaOrganizationDialog').getByLabel('Új név').inputValue(),'');
  await page.getByLabel('Elem típusa').selectOption('folder');
- await page.getByLabel('Új név').fill('Adás borítók');
+ await page.locator('#mediaOrganizationDialog').getByLabel('Új név').fill('Adás borítók');
  await page.getByRole('button',{name:'Létrehozás'}).click();
  await page.getByText('Mappa létrehozva.').waitFor();
  const folder=folders[0];assert.equal(folder.name,'Adás borítók');
