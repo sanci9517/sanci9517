@@ -77,7 +77,7 @@ test('shared Admin profile stays unavailable until server identity and tenant pr
   await page.locator('.admin-preferences-disclosure > summary').click();
   assert.equal(await select.isVisible(),true,'the retained density setting is available inside the opened navigation drawer');
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('main')).fontSize==='15px');
-  await page.locator('.admin-menu-toggle').click();
+  await page.keyboard.press('Escape');
   await page.locator('.admin-sidebar.is-open').waitFor({state:'detached'});
   assert.deepEqual(await page.locator('main').evaluate(el=>({font:getComputedStyle(el).fontSize,width:getComputedStyle(el).maxWidth})),{font:'15px',width:'1440px'});
   const themeToggle=page.locator('#adminThemeToggle');
