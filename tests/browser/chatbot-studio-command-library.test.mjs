@@ -37,8 +37,12 @@ test("the chatbot opens on the focused commands workspace and keeps task navigat
  assert.equal(await page.locator(".stream-shell").evaluate(el=>getComputedStyle(el).display),"block");
  assert.equal(await page.locator(".bot-tabs").getAttribute("aria-orientation"),"horizontal");
  assert.equal(await page.locator(".bot-tabs").evaluate(el=>getComputedStyle(el).display),"flex");
+ await page.setViewportSize({width:1280,height:900});
+ const headingLayout=await page.locator('.v3-command-panel-heading').evaluate(el=>{const title=el.querySelector('h2').getBoundingClientRect(),action=el.querySelector('#add').getBoundingClientRect();return {titleBottom:title.bottom,actionTop:action.top,actionLeft:action.left,titleRight:title.right};});
+ assert.ok(headingLayout.actionTop < headingLayout.titleBottom && headingLayout.actionLeft >= headingLayout.titleRight, 'new command action sits beside the list heading on desktop');
  await page.setViewportSize({width:320,height:800});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+ assert.equal(await page.locator('#bot-commands-panel .v3-command-panel-heading #add').isVisible(),true);
  await page.locator("#bot-timers-tab").click();assert.equal(new URL(page.url()).hash,"#bot-timers");
  await page.goBack();await page.waitForFunction(()=>document.getElementById("bot-commands-tab")?.getAttribute("aria-selected")==="true");
  assert.equal(await page.locator("#bot-commands-tab").getAttribute("aria-selected"),"true");assert.deepEqual(errors,[]);

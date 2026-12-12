@@ -189,6 +189,13 @@ async function save(event){
 $('prev-week').addEventListener('click',()=>{week=shiftScheduleWeek(week,-1);render()});
 $('next-week').addEventListener('click',()=>{week=shiftScheduleWeek(week,1);render()});
 $('current-week').addEventListener('click',()=>{week=currentBudapestMonday();render()});
+for(const [id,list] of [['calendar-week',false],['calendar-list',true]]){
+  $(id).addEventListener('click',()=>{
+    $('calendar').classList.toggle('is-list',list);
+    $('calendar-week').setAttribute('aria-pressed',String(!list));
+    $('calendar-list').setAttribute('aria-pressed',String(list));
+  });
+}
 trigger.addEventListener('click',()=>create(trigger));
 $('cancel-event').addEventListener('click',()=>{if(!busy)dialog.close();});
 dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});

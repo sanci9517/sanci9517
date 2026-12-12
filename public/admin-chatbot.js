@@ -634,7 +634,7 @@ load();
  groups.forEach(([id,label,title,nodes],i)=>{
   const panel=make("section","bot-group");panel.id="bot-"+id+"-panel";panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby","bot-"+id+"-tab");panel.append(make("h2","",title));panel.hidden=true;panel.tabIndex=0;
   const tab=make("button","bot-tab",label);tab.type="button";tab.id="bot-"+id+"-tab";tab.setAttribute("role","tab");tab.setAttribute("aria-controls",panel.id);tabs.append(tab);buttons.push(tab);panels.push(panel);content.append(panel);
-  const valid=nodes.filter(Boolean);if(id==="commands"){const header=make("div","v3-command-panel-actions");header.append($("add"));panel.append(header);}valid.forEach(n=>panel.append(n));entries.push({i,label,node:panel});for(const h of panel.querySelectorAll("h2,h3,legend"))entries.push({i,label:h.textContent,node:h});
+  const valid=nodes.filter(Boolean);if(id==="commands"){const heading=panel.querySelector("h2"),header=make("div","v3-command-panel-heading"),actions=make("div","v3-command-panel-actions");actions.append($("add"));header.append(heading,actions);panel.append(header);}valid.forEach(n=>panel.append(n));entries.push({i,label,node:panel});for(const h of panel.querySelectorAll("h2,h3,legend"))entries.push({i,label:h.textContent,node:h});
  });
  // Future panels are never lost if a new module does not yet have a tab mapping.
  direct.filter(n=>n.parentNode===main).forEach(n=>panels[8].append(n));

@@ -209,3 +209,8 @@ html[data-theme=light] dialog.v3-command-dialog {color-scheme:light}
 .v3-command-dialog #new-command-feedback[data-error=true] {color:var(--admin-danger,#ff939d)}
 @media(max-width:480px){.v3-command-dialog-actions button{flex:1 1 100%}}
 .v3-command-create-feedback {grid-column:1/-1;margin:0;font-weight:650;overflow-wrap:anywhere}
+/* Keep the primary action beside the current list title, as in the v3 workspace. */
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading h2 {min-width:0;margin:0;overflow-wrap:anywhere}
+body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading .v3-command-panel-actions {margin:0}
+@media(max-width:420px){body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-command-panel-heading .v3-command-panel-actions{max-width:100%}}

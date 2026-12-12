@@ -58,9 +58,9 @@
 
   const groups = [
     { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
-    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
-    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"]] },
-    { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]] },
+    { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]], planned: ["Menü és lábléc", "Előnézet és kiadások", "SEO és nyelvek"] },
+    { title: "Tartalom", icon: "video", links: [["YouTube Management", "/admin/youtube"]], planned: ["Napló és cikkek", "Tartalomnaptár", "Gyűjtemények", "Sablonkönyvtár"] },
+    { title: "Adás és csatornák", icon: "live", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"]], planned: ["Adásvezérlő", "Kick-kezelés", "TikTok-kezelés", "OBS és overlay"] },
     { title: "Chatbot", icon: "bot", links: [["Chatbot Studio", "/admin/chatbot"]] },
     { title: "Közösség", icon: "team", links: [["Közösség", "/admin/community"]] },
     { title: "Üzlet", icon: "web", links: [], planned: ["Termékek", "Rendelések", "Tagság és támogatás", "Partnerek és szponzoráció"] },

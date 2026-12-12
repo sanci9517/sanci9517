@@ -43,10 +43,18 @@ main{padding:35px 0 90px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;lett
 .item-actions button{min-height:40px;padding:7px 11px;border:1px solid #4a586a;background:#1b2736;border-radius:9px;color:white}
 .item-actions button.danger{color:#ffacb9;border-color:#714251}
 .help{font-size:12px;color:#9daec0;line-height:1.6}
+.calendar-mode{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--admin-border,var(--line));border-radius:9px;background:var(--admin-surface,var(--surface))}
+.calendar-mode button{min-height:38px;min-width:52px;padding:7px 12px;border:0;border-radius:6px;background:transparent;color:var(--admin-muted,var(--muted));font-weight:700}
+.calendar-mode button[aria-pressed="true"]{background:var(--admin-accent-soft,#30242e);color:var(--admin-text,var(--text))}
+body main .v3-schedule-layout .calendar.is-list{grid-template-columns:minmax(0,1fr);gap:6px}
+body main .v3-schedule-layout .calendar.is-list .day{min-height:0;display:grid;grid-template-columns:minmax(7rem,.32fr) minmax(0,1fr) auto;gap:8px;align-items:start}
+body main .v3-schedule-layout .calendar.is-list .day strong{margin:0}
+body main .v3-schedule-layout .calendar.is-list .day .event{grid-column:2;margin:0}
+@media(max-width:680px){body main .v3-schedule-layout .calendar.is-list .day{grid-template-columns:minmax(4.5rem,.48fr) minmax(0,1fr)}body main .v3-schedule-layout .calendar.is-list .day .action{grid-column:2}}
 @media(max-width:1060px){.calendar{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:850px){.layout{grid-template-columns:1fr}.calendar{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:430px){.form-two{grid-template-columns:1fr}.calendar{grid-template-columns:1fr}.day{min-height:auto}.topnav{width:100%}.topnav a{flex:1;justify-content:center}}
-</style><link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v19"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v1"><link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1"></head>
+</style><link rel="stylesheet" href="/admin-shell.css?v=20261212-admin-shell-v20"><link rel="stylesheet" href="/assets/admin-v3-workspaces.css?v=20261211-v1"><link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1"></head>
 <body><header class="top"><div class="wrap top-inner"><a class="brand" href="/admin">SANCI9517 / ADMIN</a>
 <nav class="topnav" aria-label="Admin navigáció"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><a href="/admin/media">Médiatár</a><a href="/p/schedule">Publikus menetrend</a></nav></div></header>
 <main class="wrap">
@@ -54,7 +62,7 @@ main{padding:35px 0 90px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;lett
  <div><p class="v3-kicker">ADÁS ÉS CSATORNÁK</p><h1>Adásrend</h1><p class="intro">A naptár Magyarország helyi idejét mutatja. Egy bejegyzés mentése nem indít adást.</p></div>
  <button class="v3-workspace-primary" type="button" id="new-event" data-admin-dialog-trigger aria-haspopup="dialog" aria-controls="event-dialog">+ Új adás</button>
 </div>
-<div class="layout v3-schedule-layout"><section class="panel" aria-labelledby="calendar-title"><div class="toolbar"><div><h2 id="calendar-title">Heti adásnaptár</h2><span id="week-label" class="help">Betöltés…</span></div><div class="week-actions"><button class="action" type="button" id="prev-week" aria-label="Előző hét">‹</button><button class="action" type="button" id="current-week">Ez a hét</button><button class="action" type="button" id="next-week" aria-label="Következő hét">›</button></div></div><div class="calendar" id="calendar" aria-live="polite"></div>
+<div class="layout v3-schedule-layout"><section class="panel" aria-labelledby="calendar-title"><div class="toolbar"><div><h2 id="calendar-title">Heti adásnaptár</h2><span id="week-label" class="help">Betöltés…</span></div><div class="week-actions"><button class="action" type="button" id="prev-week" aria-label="Előző hét">‹</button><button class="action" type="button" id="current-week">Ez a hét</button><button class="action" type="button" id="next-week" aria-label="Következő hét">›</button></div><div class="calendar-mode" role="group" aria-label="Naptár nézete"><button type="button" id="calendar-week" aria-pressed="true" aria-controls="calendar">Hét</button><button type="button" id="calendar-list" aria-pressed="false" aria-controls="calendar">Lista</button></div></div><div class="calendar" id="calendar" aria-live="polite"></div>
 <details class="v3-schedule-history"><summary>Összes rögzített adás</summary><div class="items" id="items" aria-live="polite"></div></details></section></div>
 <p id="status" class="status" role="status" aria-live="polite"></p>
 <dialog id="event-dialog" class="admin-action-dialog panel" aria-labelledby="edit-title"><h2 id="edit-title">Új adás felvétele</h2>
@@ -71,4 +79,4 @@ main{padding:35px 0 90px}h1{font-size:clamp(30px,5vw,52px);line-height:1.08;lett
 <p class="help">A képet a <a href="/admin/media">Médiatárban</a> tudod feltölteni. Az adás borítója a publikus heti naptárkártyán jelenik meg. Ha más elrendezést szeretnél, a <a href="/admin/editor">Visual Editorban</a> az egész naptár oldalát alakíthatod.</p>
 <p id="event-feedback" class="status" role="status"></p><div class="form-actions admin-dialog-actions"><button id="cancel-event" class="action" type="button">Mégse</button><button id="save-event" class="action admin-dialog-primary" type="submit">Adás mentése</button></div></form>
 </dialog></main>
-<script type="module" src="/assets/admin-schedule.js?v=20261211-dialog-v1"></script><script src="/admin-shell.js?v=20261212-admin-shell-v19" defer></script></body></html>
+<script type="module" src="/assets/admin-schedule.js?v=20261212-calendar-view-v1"></script><script src="/admin-shell.js?v=20261212-admin-shell-v20" defer></script></body></html>

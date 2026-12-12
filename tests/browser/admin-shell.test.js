@@ -178,7 +178,7 @@ test('multi-link Admin groups are collapsible, the current route stays visible, 
   assert.equal(await group.count(),1);
   assert.equal(await group.locator('summary').textContent(),'Weboldal');
   assert.equal(await group.evaluate(node=>node.open),true,'the current workspace group is expanded on entry');
-  assert.equal(await page.locator('.admin-nav-disclosure').count(),6,'working and planned workspaces are grouped in collapsible sections');
+  assert.equal(await page.locator('.admin-nav-disclosure').count(),7,'working and planned workspaces are grouped in collapsible sections');
 
   const summary=group.locator('summary');
   await summary.focus();

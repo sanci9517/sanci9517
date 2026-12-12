@@ -26,7 +26,10 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
  assert.match(await page.locator("#managed-overview-headline").innerText(),/beüzemelés/);assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);assert.equal(await page.locator("#bot-getting-started .beginner-step").count(),4);
  assert.ok(await page.locator("#activate").isDisabled());
- await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator("#new-command-trigger").fill("hello");await page.locator("#new-command-template").fill("Szia!");await page.locator("#new-command-stage").click();
+ await page.locator("#bot-commands-tab").click();
+ assert.equal(await page.locator('#bot-commands-panel .v3-command-panel-heading h2').textContent(),'Parancsok');
+ assert.equal(await page.locator('#bot-commands-panel .v3-command-panel-heading #add').count(),1);
+ await page.locator("#add").click();await page.locator("#new-command-trigger").fill("hello");await page.locator("#new-command-template").fill("Szia!");await page.locator("#new-command-stage").click();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
  await page.locator("#bot-automation-tab").click();
  await page.locator("#result-command").selectOption("!hello");await page.locator("#result-use-command").click();

@@ -32,6 +32,21 @@ test('the v3 Adásrend keeps real calendar and edit workflow usable on desktop a
   await page.locator('#calendar .day').first().waitFor();
   assert.equal(await page.locator('#calendar .day').count(),7);
   assert.equal(await page.locator('#calendar').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),7);
+  await page.getByRole('button',{name:'Lista',exact:true}).click();
+  assert.equal(await page.locator('#calendar-list').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#calendar-week').getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('#calendar .day').count(),7,'list mode retains the same seven days');
+  assert.equal(await page.locator('#calendar').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'list mode fits '+width);
+    assert.equal(await page.locator('#calendar .day').count(),7);
+  }
+  assert.deepEqual(writes,[],'changing view never saves an event');
+  await page.setViewportSize({width:1366,height:900});
+  await page.getByRole('button',{name:'Hét',exact:true}).click();
+  assert.equal(await page.locator('#calendar-week').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#calendar').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),7);
   const label=await page.locator('#week-label').textContent();
   await page.getByRole('button',{name:'Következő hét'}).click();
   assert.notEqual(await page.locator('#week-label').textContent(),label);
