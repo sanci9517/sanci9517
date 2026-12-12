@@ -102,7 +102,7 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     const row = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
     if (!row) return error("NAVIGATION_NOT_INITIALIZED", 503, "A navigációs adattár még nincs inicializálva.");
     const pages = await env.DB.prepare("SELECT id,title,slug,published_title,published_slug,is_published FROM pages WHERE archived_at IS NULL AND site_id=? ORDER BY sort_order,id").bind(siteId).all<PageRow>();
-    return ok({ draft: parseTree(row.draft_json), published: parseTree(row.published_json), revision: row.revision, publishedRevision: row.published_revision,
+    return ok({ siteId, ownerUserId: user.id, draft: parseTree(row.draft_json), published: parseTree(row.published_json), revision: row.revision, publishedRevision: row.published_revision,
       pages: pages.results.map(page => ({ id: page.id, title: page.title, slug: page.slug, isPublished: Boolean(page.is_published), publishedTitle: page.published_title, publishedSlug: page.published_slug })) });
   }
 
@@ -114,6 +114,11 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     body = value as Record<string, unknown>;
   } catch { return error("INVALID_JSON", 400); }
 
+  // Context-aware admin clients must not write a draft loaded by another actor or site.
+  if ("expectedOwnerId" in body || "expectedSiteId" in body) {
+    if (body.expectedOwnerId !== user.id || body.expectedSiteId !== siteId) return error("NAVIGATION_CONTEXT_CHANGED", 409);
+    if (request.headers.get("Origin") !== new URL(request.url).origin || request.headers.get("Sec-Fetch-Site") === "cross-site") return error("INVALID_ORIGIN", 403);
+  }
   if (request.method === "POST" && body.action !== "publish") return error("INVALID_NAVIGATION_ACTION", 400, "Ismeretlen navigációs művelet.");
 
   const expectedRevision = Number(body.expectedRevision);
