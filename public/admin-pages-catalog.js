@@ -10,6 +10,8 @@
   const selector=$("page-view-select"), viewName=$("page-view-name"), viewStatus=$("page-view-status");
   const saveView=$("page-view-save"), applyView=$("page-view-apply"), deleteView=$("page-view-delete");
   let preferences=null, waiting=false, preferenceEpoch=0;
+  // Release queue is a local view over existing server states, not a new saved-view state.
+  if(releases){scope.add(new Option("Kiadásra váró oldalak","pending"),0);scope.value="pending";order.value="updated";}
   const statesAllowed=["all","published","changed","draft","archive"];
   const sortsAllowed=["default","title","updated"];
   const key=name=>name.normalize("NFC").trim().toLocaleLowerCase("hu-HU");
@@ -104,6 +106,7 @@
   $("page-view-form").addEventListener("submit",event=>{
     event.preventDefault();if(!preferences||waiting)return;
     const name=viewName.value.trim(),query=input.value.trim();
+    if(releases&&scope.value==="pending"){viewStatus.textContent="A kiadási sor alapnézet. Mentett nézethez válassz egy konkrét állapotot.";return;}
     const view={name,query,state:scope.value,sort:order.value,showPath:showPath.checked,showUpdated:showUpdated.checked};
     if(!validView(view)||/[\u0000-\u001f\u007f]/u.test(name+query)){viewStatus.textContent="Adj meg egy nevet és legfeljebb 80 karakteres keresést.";return;}
     const views=preferences.views.slice(),index=views.findIndex(v=>key(v.name)===key(name));
@@ -125,6 +128,7 @@
   };
   const path = slug => typeof slug==="string"&&slug.length<=180&&slugPattern.test(slug)?"/p/"+encodeURIComponent(slug):null;
   const state = row => row.archivedAt?"archive":!row.isPublished?"draft":row.hasUnpublishedChanges?"changed":"published";
+  const matchesScope=(row,mode)=>mode==="all"||mode===state(row)||(releases&&mode==="pending"&&["draft","changed"].includes(state(row)));
   const states = {
     archive:["Archivált","neutral"],draft:["Piszkozat","neutral"],
     changed:["Éles · módosított piszkozat","warning"],published:["Éles","good"]
@@ -191,15 +195,15 @@
   function renderSummary(){
     const host=$("page-summary");host.replaceChildren();host.hidden=!loaded;
     if(!loaded)return;
-    const choices=archiveLoaded?[["archive","Archivált"]]:[["all","Aktív oldalak"],["published","Éles, naprakész"],["changed","Nem publikált változás"],["draft","Piszkozat"]];
-    for(const [key,label] of choices){const button=node("button",null,"page-summary-item");button.type="button";button.setAttribute("aria-pressed",String(scope.value===key));button.append(node("strong",String(pages.filter(row=>key==="all"||state(row)===key).length)),node("span",label));button.onclick=()=>{scope.value=key;changeScope()};host.append(button);}
+    const choices=archiveLoaded?[["archive","Archivált"]]:[...(releases?[["pending","Kiadásra váró"]]:[]),["all","Aktív oldalak"],["published","Éles, naprakész"],["changed","Nem publikált változás"],["draft","Piszkozat"]];
+    for(const [key,label] of choices){const button=node("button",null,"page-summary-item");button.type="button";button.setAttribute("aria-pressed",String(scope.value===key));button.append(node("strong",String(pages.filter(row=>matchesScope(row,key)).length)),node("span",label));button.onclick=()=>{scope.value=key;changeScope()};host.append(button);}
   }
   function render(){
     if(!loaded)return;
     renderSummary();
     const words=fold(input.value).trim().split(/\s+/u).filter(Boolean);
     const mode=scope.value;
-    const filtered=pages.filter(row=>(mode==="all"||mode===state(row))&&words.every(word=>fold([row.title,row.slug,row.publishedSlug].join(" ")).includes(word)));
+    const filtered=pages.filter(row=>matchesScope(row,mode)&&words.every(word=>fold([row.title,row.slug,row.publishedSlug].join(" ")).includes(word)));
     if(order.value==="title")filtered.sort((a,b)=>a.title.localeCompare(b.title,"hu"));
     if(order.value==="updated")filtered.sort((a,b)=>newest(b.updatedAt)-newest(a.updatedAt));
     rows.replaceChildren();
@@ -225,7 +229,7 @@
       if(actionable(row)){
         if(row.archivedAt)actionCell.append(actionButton("Visszaállítás",row,"restore"));
         else if(draftPath){
-          const edit=node("button","Szerkesztő","v3-row-action");edit.type="button";edit.setAttribute("aria-label","Visual Editor: "+row.title);edit.onclick=()=>location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));actionCell.append(edit);
+          const edit=node("button",releases?"Kiadás ellenőrzése":"Szerkesztő","v3-row-action");edit.type="button";edit.setAttribute("aria-label","Visual Editor: "+row.title);edit.onclick=()=>location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));actionCell.append(edit);
           if(releases){tr.append(nameCell,routeCell,statusCell,updatedCell,actionCell);rows.append(tr);continue;}
           const operations=node("details",null,"page-row-operations");const summary=node("summary","További műveletek");operations.append(summary);
           operations.append(actionButton("Adatok szerkesztése",row,"metadata"),actionButton("Másolás",row,"duplicate"),actionButton("Áthelyezés",row,"parent"),actionButton("Archiválás",row,"archive"));actionCell.append(operations);
