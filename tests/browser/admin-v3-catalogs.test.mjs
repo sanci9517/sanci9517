@@ -17,6 +17,9 @@ async function setup(t,key,{query="",lifecycle=false}={}) {
  const requests=[],errors=[],writes=[];
  let viewState={ownerUserId:"local",theme:"light",experience:"advanced",focusModules:["website"],recentRoutes:[],revision:1,pageViews:[]};
  let deny=false,actor='local';const pageWrites=[];let epoch='initial';
+ const libraryWrites=[];let navRevision=1,publishedRevision=1;
+ let navTree={schemaVersion:1,items:[{id:'nav-home',type:'page',label:'Kezdőlap',pageId:'page-home',children:[]}]};
+ let templateItems=[{id:'template-1',siteId:'site-local',revision:1,name:'Teszt sablon',category:'landing',description:'Piszkozat',visibilityScope:'user'}];
  let active=pageData.map(p=>({...p,revision:1,lifecycleToken:'initial',description:'',parentPageId:null}));
  let archived=[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00',revision:1,lifecycleToken:'initial',description:'',parentPageId:null}];
  page.on('pageerror',e=>errors.push(e.message));
@@ -31,6 +34,18 @@ async function setup(t,key,{query="",lifecycle=false}={}) {
   }
   if(u.pathname.startsWith('/api/')){
    requests.push([request.method(),u.pathname,u.search]);
+   if(u.pathname==='/api/admin/navigation'){
+    if(request.method()==='GET')return ok({ownerUserId:actor,siteId:'site-local',draft:navTree,revision:navRevision,publishedRevision,pages:pageData});
+    const body=request.postDataJSON();libraryWrites.push({method:request.method(),body});
+    assert.equal(body.expectedOwnerId,actor);assert.equal(body.expectedSiteId,'site-local');assert.equal(body.expectedRevision,navRevision);
+    if(request.method()==='PUT'){navTree=body.tree;navRevision++;return ok({draft:navTree,revision:navRevision,publishedRevision});}
+    assert.equal(body.action,'publish');publishedRevision=navRevision;return ok({published:true,publishedRevision});
+   }
+   if(u.pathname==='/api/admin/editor-templates'){
+    if(request.method()==='GET'){assert.equal(u.searchParams.get('expectedOwnerId'),actor);assert.equal(u.searchParams.get('expectedSiteId'),'site-local');return ok({items:u.searchParams.get('archived')==='1'?[]:templateItems});}
+    const body=request.postDataJSON();libraryWrites.push({method:request.method(),body});assert.equal(body.expectedOwnerId,actor);assert.equal(body.expectedSiteId,'site-local');
+    const row=templateItems.find(x=>x.id===body.id);assert.ok(row);assert.equal(body.expectedRevision,row.revision);assert.equal(body.action,'rename');row.name=body.name;row.revision++;return ok({id:row.id,siteId:row.siteId});
+   }
    if(u.pathname==='/api/admin/pages'){
     if(deny)return r.fulfill({status:403,json:{ok:false,error:{code:'FORBIDDEN'}}});
     if(!lifecycle)return ok(u.searchParams.get('archived')==='1'?[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00'}]:pageData);
@@ -59,7 +74,7 @@ async function setup(t,key,{query="",lifecycle=false}={}) {
  });
  await page.goto(origin+'/admin/'+key+query);
  await page.locator('body.admin-shell-ready').waitFor();
- return {page,requests,errors,writes,pageWrites,deny(){deny=true},changeActor(value){actor=value}};
+ return {page,requests,errors,writes,pageWrites,libraryWrites,deny(){deny=true},changeActor(value){actor=value}};
 }
 async function fit(page,label){
  for(const width of [320,390,850,1366]){
@@ -165,4 +180,59 @@ test('Oldalak V3 lifecycle uses saved revision and explicit scoped consent, neve
  assert.equal(pageWrites[3].action,'archive');await page.locator('#pages-filter').selectOption('archive');await copy.waitFor();
  await copy.getByRole('button',{name:'Visszaállítás: Bemutatkozás másolat'}).click();await dialog.getByRole('button',{name:'Visszaállítás piszkozatként'}).click();await copy.waitFor({state:'detached'});assert.equal(pageWrites[4].action,'restore');
  await page.locator('#pages-filter').selectOption('all');await copy.waitFor();await copy.getByText('További műveletek',{exact:true}).click();await copy.getByRole('button',{name:'Archiválás: Bemutatkozás másolat'}).click();changeActor('other');await dialog.getByRole('button',{name:'Archiválás',exact:true}).click();await dialog.getByText(/fiók megváltozott/).waitFor();assert.equal(pageWrites.length,5);assert.deepEqual(errors,[]);
+});
+
+test('V3 menu workspace separates local edits, revision save and explicit publish; mobile dialog stays bounded',async t=>{
+ const {page,libraryWrites,errors}=await setup(t,'pages',{query:'?workspace=navigation'});
+ const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
+ await inline.getByRole('table',{name:'Menüpontok'}).waitFor();
+ assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=navigation');
+ assert.ok(await page.locator('#page-catalog-workspace').isHidden());
+ await page.setViewportSize({width:390,height:740});
+ await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
+ await modal.waitFor();await modal.getByLabel('Felirat (belső oldalnál opcionális)').fill('Eldobva');
+ assert.ok(await modal.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}));
+ await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});assert.equal(libraryWrites.length,0);
+ await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
+ await modal.getByLabel('Felirat (belső oldalnál opcionális)').fill('Adások');
+ await modal.getByLabel('Céloldal').selectOption('page-live');
+ await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
+ await inline.getByRole('table',{name:'Menüpontok'}).getByText('Adások',{exact:true}).waitFor();assert.equal(libraryWrites.length,0);
+ assert.ok(await inline.getByRole('button',{name:'Menü közzététele…'}).isDisabled());
+ await inline.getByRole('button',{name:'Piszkozat mentése'}).click();
+ await inline.getByText('Piszkozat mentve. Az éles menü nem módosult.').waitFor();
+ assert.equal(libraryWrites.length,1);assert.equal(libraryWrites[0].method,'PUT');assert.equal(libraryWrites[0].body.expectedRevision,1);
+ await inline.getByRole('button',{name:'Menü közzététele…'}).click();await modal.waitFor();
+ assert.equal(libraryWrites.length,1);await modal.getByRole('button',{name:'Közzététel megerősítése'}).click();
+ await inline.getByText('A szerver visszaigazolta a közzétételt.').waitFor();
+ assert.equal(libraryWrites.length,2);assert.equal(libraryWrites[1].method,'POST');assert.equal(libraryWrites[1].body.expectedRevision,2);
+ await fit(page,'v3-menu-workspace');assert.deepEqual(errors,[]);
+});
+test('V3 template workspace supports scoped rename and blocks an account switch before a write',async t=>{
+ const {page,libraryWrites,errors,changeActor}=await setup(t,'pages',{query:'?workspace=templates'});
+ const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
+ const table=inline.getByRole('table',{name:'Sablonkönyvtár'});await table.waitFor();
+ assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=templates');
+ await table.getByText('Műveletek',{exact:true}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
+ await modal.getByLabel('Név',{exact:true}).fill('Új sablonnév');await modal.getByRole('button',{name:'Megerősítés'}).click();
+ await table.getByText('Új sablonnév',{exact:true}).waitFor();assert.equal(libraryWrites.length,1);assert.equal(libraryWrites[0].body.expectedRevision,1);
+ await inline.getByLabel('Keresés a sablonok között').fill('nincs ilyen');await inline.getByText('Nincs találat.',{exact:true}).waitFor();
+ await inline.getByLabel('Keresés a sablonok között').fill('Új sablonnév');
+ await table.getByText('Műveletek',{exact:true}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
+ await modal.getByLabel('Név',{exact:true}).fill('Tiltott módosítás');changeActor('other');await modal.getByRole('button',{name:'Megerősítés'}).click();
+ await inline.getByText(/A fiók vagy webhely megváltozott/).waitFor();assert.equal(libraryWrites.length,1);
+ await fit(page,'v3-template-workspace');assert.deepEqual(errors,[]);
+});
+test('V3 release workspace defaults to pending pages, keeps preview and never writes page data',async t=>{
+ const {page,requests,errors}=await setup(t,'pages',{query:'?workspace=releases',lifecycle:true});
+ await page.locator('#pages-rows tr').filter({hasText:'Adásrend'}).waitFor();
+ assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=releases');
+ assert.equal(await page.locator('#pages-filter').inputValue(),'pending');
+ assert.equal(await page.locator('#pages-rows tr').count(),3);
+ assert.equal(await page.locator('#pages-rows tr').filter({hasText:'Kezdőlap'}).count(),0);
+ assert.equal(await page.locator('#pages-rows').getByRole('button',{name:/Archiválás|Másolás/}).count(),0);
+ assert.equal(await page.locator('#pages-rows tr').filter({hasText:'Adásrend'}).getByRole('link',{name:/Mentett előnézet/}).getAttribute('href'),'/p/uj-adasrend?preview=1&pageId=page-live');
+ await page.locator('#pages-filter').selectOption('published');await page.locator('#pages-rows tr').filter({hasText:'Kezdőlap'}).waitFor();
+ assert.equal(await page.locator('#pages-rows tr').count(),1);await fit(page,'v3-release-workspace');
+ assert.equal(requests.filter(([method])=>method!=='GET').length,0);assert.deepEqual(errors,[]);
 });
