@@ -24,7 +24,7 @@ async function launch(t,{commands=initial,timers=[],flows=[]}={}){
   if(!allowed.test(file))return route.fulfill({status:404});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
- await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors,dialogs,confirm(){approve=true;},dismiss(){approve=false;}};
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();await page.locator("#command-refine > summary").click();await page.locator("#command-selection-tools > summary").click();return {page,calls,errors,dialogs,confirm(){approve=true;},dismiss(){approve=false;}};
 }
 
 test("presentation sort leaves the serialized draft unchanged and duplicate uses a free disabled trigger",async t=>{

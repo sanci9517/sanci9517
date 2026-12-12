@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261212210001-44d1d5e6",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-12T21:00:01.738Z",
+  "finished_at": "2026-12-12T21:02:20.695Z",
+  "wall_seconds": 139,
+  "paused_seconds": 0,
+  "measured_seconds": 139,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Parancstár elsőhelyes lista és kompakt eszközök; 27 Chromium próba PASS",
+  "evidence": [
+    "docs/evidence/admin-v3-command-list-2026-12-12.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3a43fed97aa0abd5200d2dc882c332d710392e02",
+  "finished_revision": "3a43fed97aa0abd5200d2dc882c332d710392e02",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

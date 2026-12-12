@@ -232,3 +232,23 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 #new-command-form > label {font-size:.875rem}
 #new-command-form .v3-command-dialog-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #new-command-save {grid-column:1/-1;width:100%}
+
+/* V3 Parancstár: keresés és lista először; ritkább műveletek külön. */
+#bot-commands-panel .v3-command-library {padding:clamp(10px,2vw,20px);margin:0 auto 16px}
+#bot-commands-panel .v3-command-library > h2 {margin:0 0 10px}
+.v3-command-filters {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px 12px}
+.v3-command-filters > div,.v3-command-filters :is(input,select) {min-width:0;width:100%;max-width:100%}
+.v3-command-filters label {display:block}
+.v3-command-refinements {display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0}
+.v3-command-refinements:has(details[open]) {display:block}
+.v3-command-refinements :is(summary,.v3-command-tools-link) {min-height:44px;padding:10px 0;color:var(--admin-text,#eef0f6);font-weight:650;font-size:.88rem;cursor:pointer}
+.v3-command-refinements .v3-command-tools-link {display:inline-flex;align-items:center;text-underline-offset:3px}
+.v3-command-refine .command-bulk {background:var(--admin-surface-soft,#171523);border-color:var(--admin-border,#625488)}
+#bot-commands-panel :is(#command-tools,#command-starter,#command-migration) {scroll-margin-top:85px}
+.v3-command-tools {border-top:1px solid var(--admin-border,#44445b);margin:16px 0 0;padding-top:10px}
+.v3-command-tools h3 {margin:.3rem 0 .45rem}
+#bot-commands-panel #command-search-count {margin:4px 0 8px}
+@media(max-width:540px){.v3-command-filters{grid-template-columns:minmax(0,1fr)}.v3-command-refinements{gap:0 10px}}
+#bot-commands-panel .v3-command-filters label {margin:2px 0 4px}
+#bot-commands-panel .v3-command-refine {margin:0}
+#bot-commands-panel .v3-command-refinements summary {padding-block:10px}

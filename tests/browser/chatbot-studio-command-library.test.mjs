@@ -33,6 +33,13 @@ test("the chatbot opens on the focused commands workspace and keeps task navigat
  assert.equal(await page.locator("#bot-overview-panel").isVisible(),false);
  assert.equal(await page.locator(".stream-navigation").evaluate(el=>el.parentElement.classList.contains("stream-content")),true);
  assert.equal(await page.locator("#bot-commands-panel #add").isVisible(),true);
+ assert.equal(await page.locator("#command-refine").getAttribute("open"),null);
+ assert.equal(await page.locator("#command-selection-tools").getAttribute("open"),null);
+ assert.equal(await page.locator(".v3-command-tools").evaluate(el=>!!(document.querySelector("#commands").compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)),true);
+ assert.equal(await page.locator("#command-tools #command-starter").count(),1);
+ assert.equal(await page.locator("#command-tools #command-migration").count(),1);
+ const opening=await page.locator("#commands").evaluate(el=>({offset:el.getBoundingClientRect().top-document.querySelector(".v3-command-panel-heading").getBoundingClientRect().bottom,above:[...el.parentElement.children].slice(0,[...el.parentElement.children].indexOf(el)).map(n=>[n.id||n.className||n.tagName,Math.round(n.getBoundingClientRect().height)])}));
+ assert.ok(opening.offset<325,"command list follows compact controls rather than secondary tools: "+JSON.stringify(opening)+"");
  await page.evaluate(()=>document.body.classList.add("admin-shell-ready"));
  assert.equal(await page.locator(".stream-shell").evaluate(el=>getComputedStyle(el).display),"block");
  assert.equal(await page.locator(".bot-tabs").getAttribute("aria-orientation"),"horizontal");
@@ -49,6 +56,7 @@ test("the chatbot opens on the focused commands workspace and keeps task navigat
 });
 test("bulk selection is scoped to visible filtered commands, confirms changes, and preserves unrelated fields",async t=>{
  const {page,calls,errors,dialogs,confirm}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ await page.locator("#command-refine > summary").click();await page.locator("#command-selection-tools > summary").click();
  const group=page.locator("#command-group-filter"),tag=page.locator("#command-tag-filter"),all=page.locator("#command-select-visible"),selected=page.locator("#command-selected-count");
  await all.check();assert.match(await selected.textContent(),/4 kijelölve/);await group.selectOption("value:közösség");assert.match(await selected.textContent(),/2 kijelölve/);await tag.selectOption("value:kezdők");assert.match(await selected.textContent(),/1 kijelölve/);
  await page.locator("#command-bulk-disable").click();assert.match(dialogs[0],/1 parancsot/);assert.equal((await parse()).commands[0].enabled,true);assert.match(await selected.textContent(),/1 kijelölve/);confirm();await page.locator("#command-bulk-disable").click();
