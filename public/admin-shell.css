@@ -244,3 +244,34 @@ html body dialog[open] {
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+/* Studio V3 reference 00:50: compact, sentence-case graphite rail.
+   Keep the existing touch-sized targets on narrow/touch viewports. */
+html body.admin-shell-ready .admin-sidebar {
+  background:#151922; --admin-surface:#151922; --admin-surface-raised:#202633;
+  --admin-accent-soft:#242b38; --admin-border:#303745;
+  padding:15px 12px 12px;gap:12px;box-shadow:none;
+}
+body.admin-shell-ready .admin-sidebar .admin-brand {gap:10px;padding-inline:8px;min-height:48px}
+body.admin-shell-ready .admin-sidebar .admin-brand strong {font-size:17px}
+body.admin-shell-ready .admin-sidebar .admin-brand small {font-size:12px;font-weight:400}
+body.admin-shell-ready .admin-sidebar .admin-nav {gap:4px;min-height:0;flex:1}
+body.admin-shell-ready .admin-sidebar .admin-nav-group {gap:2px}
+body.admin-shell-ready .admin-sidebar .admin-nav-disclosure {gap:2px}
+body.admin-shell-ready .admin-sidebar .admin-nav-disclosure > summary {
+  font-size:13px;font-weight:650;letter-spacing:0;text-transform:none;
+  color:var(--admin-muted);gap:10px;
+}
+body.admin-shell-ready .admin-sidebar .admin-nav-links {gap:2px;padding-inline-start:0}
+body.admin-shell-ready .admin-sidebar .admin-nav-links :is(a,.admin-nav-planned) {padding-inline-start:33px;font-weight:500}
+html body.admin-shell-ready .admin-sidebar .admin-nav-group a[aria-current="page"] {
+  border-color:transparent;background:#242b38;color:#f0f2f7!important;
+  box-shadow:inset 3px 0 #f47789;
+}
+body.admin-shell-ready .admin-sidebar .admin-public-link {margin-top:0}
+@media(min-width:901px) and (pointer:fine) {
+  body.admin-shell-ready .admin-sidebar .admin-nav-group :is(a,.admin-nav-planned),
+  body.admin-shell-ready .admin-sidebar .admin-nav-disclosure > summary {min-height:38px;padding-block:6px}
+}
+body.admin-shell-ready .admin-breadcrumb :is(a,span)::after {content:"›";margin-inline-start:8px;margin-inline-end:0}
+body.admin-shell-ready .admin-breadcrumb {gap:8px}
