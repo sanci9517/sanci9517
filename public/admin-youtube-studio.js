@@ -297,7 +297,7 @@
       const filters=el("div",undefined,"youtube-video-filters"),search=el("input"),searchLabel=el("label","Cím keresése ezen az oldalon"),privacy=el("select"),privacyLabel=el("label","Láthatóság"),result=el("p",undefined,"muted"),list=el("div",undefined,"youtube-video-list");
       search.type="search";search.placeholder="Videócím…";searchLabel.append(search);
       for(const [key,name] of [["","Összes"],["private","Privát"],["unlisted","Nem nyilvános"],["public","Nyilvános"]]){const op=el("option",name);op.value=key;privacy.append(op);}
-      privacyLabel.append(privacy);result.setAttribute("role","status");result.setAttribute("aria-live","polite");filters.append(searchLabel,privacyLabel);p.append(filters,result,list);
+      privacy.id="youtube-video-privacy-filter";privacyLabel.htmlFor=privacy.id;privacy.setAttribute("aria-label","Láthatóság");privacyLabel.append(privacy);result.setAttribute("role","status");result.setAttribute("aria-live","polite");filters.append(searchLabel,privacyLabel);p.append(filters,result,list);
       const normalize=value=>String(value??"").normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("hu-HU");
       const entries=data.items.map(v=>({v,node:row(list,v.snippet?.title||v.id,(v.status?.privacyStatus||"–")+" · "+(v.statistics?.viewCount??"–")+" megtekintés",button("Részletek",()=>run(()=>editVideo(v.id))))}));
       function filter(){const query=normalize(search.value.trim());let count=0;for(const {v,node} of entries){node.hidden=!(normalize(v.snippet?.title||v.id).includes(query)&&(!privacy.value||v.status?.privacyStatus===privacy.value));if(!node.hidden)count++;}result.textContent=count+" / "+entries.length+" videó ezen az oldalon"+(count?"":" · Nincs találat");}
