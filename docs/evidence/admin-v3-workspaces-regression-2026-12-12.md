@@ -1,0 +1,10 @@
+# Studio V3 – munkaterületek regressziós és éles readback kapuja (2026-12-12)
+
+Státusz: TEST / EVIDENCE SLICE, ACCEPTANCE OPEN. Nincs új runtime kiadás.
+
+- A korábbi élesített blokk után a F0 és Twitch ellenőrzés sikeres (3a43fed97aa0abd5200d2dc882c332d710392e02). A canonical plan és Editor Core ellenőrzés hibás volt: elavult public/admin-home.html source fingerprint, a régi admin-pages shell cache-verziót elváró szerződés, illetve a régi menüelemeket és grafit színt elváró browser assertions.
+- b79ab79286832bc1957550a67ce560299b4a3ed9: a home diff review után az előző, pontos SHA-256-tal egyező source fingerprint helyére a jelenlegi teljes forrás SHA-256-ja került. A 396 feature rekord változatlan. Az admin-pages külön cache-verziója explicit megengedett. Canonical Creator Platform Plan 49025727991, Canonical Plan Active Point Audit 49025727951, F0 49025727868: SUCCESS.
+- a1a464244b38b021aa04364d1d973855d24ce071: három Chromium fixture teszt a külön menü, sablon és kiadási nézethez. Menü: cancel, helyi draft, revision PUT, explicit POST publish, mobil méret. Sablon: szűrés, rename, fiókváltás előtti írás blokkolása. Kiadás: pending alapnézet, mentett előnézet, archiválás/másolás nélkül, csak olvasás. A fixture nem érint éles adatot.
+- 3a71ee57438b0069b17cb631f4a4d038eb4b0b95: pontos role-filtered navigációs listák és a V3 00:50 grafit rail (#151922) ellenőrzése mindkét témában. F0 49025938620: SUCCESS; Editor Core 49025938569 a rögzítéskor még futott.
+- 1cd596201b4e39097858fca962bf8f860f13eb78: a read-only production smoke mostantól mindig ellenőrzi az öt közös V3 shell/katalógus/site-library JS/CSS fájl pontos SHA-256 egyezését és az admin-home/admin-pages backing HTML 410-es tiltását. A smoke 49026021763 még nem igazolt.
+- A helyi Git DNS-hiba megismétlődött. Nem volt új runtime módosítás, új Worker deploy, D1 művelet vagy fizetős szolgáltatás. A teljes CI, böngészős fixture, éles forrás readback, tulajdonosi bejelentkezett vizuális és két valódi tenant elfogadás továbbra OPEN. A korábbi tervpontok nem változtak készre.
