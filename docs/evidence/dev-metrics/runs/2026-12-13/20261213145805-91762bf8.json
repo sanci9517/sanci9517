@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261213145805-91762bf8",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-13T14:58:05.617Z",
+  "finished_at": "2026-12-13T16:44:14.611Z",
+  "wall_seconds": 6369,
+  "paused_seconds": 0,
+  "measured_seconds": 6369,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 magasságváltás és rétegkijelölés éles, 3 Chromium PASS, fluid 1/1 helyi PASS, Editor Core FAIL",
+  "evidence": [
+    "docs/evidence/editor-d06-parity-height-2026-12-13.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "aa5b8a506aa373114662fb31497cbfdc19f3c050",
+  "finished_revision": "2d833928663e2c3ce0ce75f56ae3a7803f86a488",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

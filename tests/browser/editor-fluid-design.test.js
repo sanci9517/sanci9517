@@ -117,7 +117,7 @@ test('fluid typography and layout are edited with typed controls and computed at
     await choose(device);await viewer.setViewportSize({width:screen,height:900});await viewer.reload();
     const a=await visual(canvas),b=await visual(publicNode);for(const key of Object.keys(a))same(a[key],b[key],device+' '+key);
   }
-  await choose('mobile');await editor.locator('#canvasViewportMenu summary').click();
+  await choose('mobile');await editor.locator('#canvasViewportMenu > summary#canvasMode').click();
   await editor.locator('#canvasWidth').fill('600');await editor.locator('#canvasWidth').press('Enter');
   await viewer.setViewportSize({width:600,height:900});await viewer.reload();
   const custom=await visual(canvas),publicCustom=await visual(publicNode);

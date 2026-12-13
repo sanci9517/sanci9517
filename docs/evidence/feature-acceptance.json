@@ -359,8 +359,10 @@
     },
     {
       "id": "EDT-025",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-parity-height-2026-12-13.md"
+      ]
     },
     {
       "id": "EDT-026",
@@ -394,8 +396,10 @@
     },
     {
       "id": "EDT-032",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-parity-height-2026-12-13.md"
+      ]
     },
     {
       "id": "EDT-033",
