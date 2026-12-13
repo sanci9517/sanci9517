@@ -26,7 +26,9 @@ const ogg=readFileSync(resolve(import.meta.dirname,'../fixtures/editor-sample.og
 const webm=readFileSync(resolve(import.meta.dirname,'../fixtures/editor-sample.webm'));
 const digest=bytes=>createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 
-test('real Worker Media Library upload and Editor image/audio/video Save-reload-Publish lifecycle with local D1/R2', {timeout:240000},async t=>{
+// Independent Miniflare stores and browser contexts keep each lifecycle
+// reproducible on its own, including its cross-site negative checks.
+async function mediaWorkspace(t){
  const cleanups=[];
  // Node test-context after hooks run in registration order, so keep dependent
  // resources in one stack and tear them down in reverse acquisition order.
@@ -99,6 +101,57 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.equal((await login.json()).data.authenticated,true);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/admin/media');
+ const get=async query=>{const r=await context.request.get(base+'/api/admin/media'+query);assert.equal(r.status(),200);return (await r.json()).data};
+ return {DB,MEDIA,env,pending,context,page,base,calls,errors,get};
+}
+
+async function seedForeignMedia({DB,MEDIA,context,page,base},expectedIds){
+ // A verified second site owns real playable D1/R2 rows in this fixture. Its
+ // files must not leak into either the primary Media Library or its Editor
+ // asset picker, even though both requests share the same authenticated cookie.
+ const foreignPlayableAssets=[];
+ for(const fixture of [
+  {name:'secondary-private-audio.wav',mimeType:'audio/wav',bytes:wav,type:NODE_TYPES.AUDIO},
+  {name:'secondary-private-video.webm',mimeType:'video/webm',bytes:webm,type:NODE_TYPES.VIDEO}
+ ]){
+  const id=crypto.randomUUID(),extension=fixture.mimeType==='audio/wav'?'wav':'webm';
+  const key=`sites/site-secondary/media/${id}.${extension}`;
+  await MEDIA.put(key,fixture.bytes,{httpMetadata:{contentType:fixture.mimeType}});
+  await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
+   .bind(id,'site-secondary',key,fixture.name,fixture.mimeType,fixture.bytes.length,'secondary-site private fixture').run();
+  foreignPlayableAssets.push({...fixture,id});
+  assert.equal((await context.request.get(base+'/api/admin/media?id='+id)).status(),404,
+   'the primary site admin cannot privately fetch another site playable asset');
+  assert.equal((await context.request.get(base+'/media/'+id)).status(),404,
+   'another site playable asset remains unpublished and inaccessible');
+ }
+ // An empty DOM before the list response is not evidence of tenant isolation.
+ const [listing]=await Promise.all([
+  page.waitForResponse(response=>{
+   const url=new URL(response.url());
+   return response.request().method()==='GET'&&url.pathname==='/api/admin/media'&&url.searchParams.get('state')==='active';
+  }),
+  page.reload()
+ ]);
+ assert.equal(listing.status(),200);
+ assert.deepEqual((await listing.json()).data.assets.map(asset=>asset.id),expectedIds);
+ await page.locator('#mediaListStatus').filter({hasText:/^(?:Nincs találat\.|\d+ médiafájl betöltve)/}).waitFor();
+ assert.equal(await page.locator('#gallery .tile').count(),expectedIds.length);
+ for(const foreign of foreignPlayableAssets)assert.equal(await page.locator('.tile').filter({hasText:foreign.name}).count(),0,
+  'the real Media Library excludes playable files owned by the verified secondary site');
+ return foreignPlayableAssets;
+}
+
+async function checkWorkspace({DB,errors,page}){
+ assert.deepEqual((await DB.prepare('PRAGMA foreign_key_check').all()).results,[]);
+ assert.equal(await DB.prepare('PRAGMA quick_check').first('quick_check'),'ok');
+ assert.deepEqual(errors,[]);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'390px layout must not overflow');
+}
+
+test('real Worker image upload, draft usage navigation, Publish and archive with local D1/R2',{timeout:240000},async t=>{
+ const workspace=await mediaWorkspace(t);
+ const {DB,MEDIA,env,pending,context,page,base,calls,errors,get}=workspace;
  await page.getByRole('tab',{name:/Feltöltés/u}).click();
  await page.locator('#imageInput').setInputFiles({name:'isolated-acceptance.png',mimeType:'image/png',buffer:png});
  await page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click();
@@ -109,7 +162,6 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM media').first()).n,1);
  const row=await DB.prepare('SELECT * FROM media').first();
  assert.equal(digest(await (await MEDIA.get(row.object_key)).arrayBuffer()),digest(png));
- const get=async query=>{const r=await context.request.get(base+'/api/admin/media'+query);assert.equal(r.status(),200);return (await r.json()).data};
  const scan=async(mode,state,checked)=>{
   await page.getByRole('tab',{name:/Tárolóellenőrzés/u}).click();
   const panel=page.locator('[data-audit-mode="'+mode+'"]');await panel.locator('[data-audit-start]').click();
@@ -130,28 +182,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  const duplicate=await(await duplicateResponse).json();assert.equal(duplicate.data.duplicate,true);assert.equal(duplicate.data.id,row.id);
  assert.deepEqual(await snapshot(),before,'duplicate upload must reuse one D1 row and one R2 object');
  await page.getByRole('tab',{name:/Médiatár/u}).click();
- // A verified second site owns real playable D1/R2 rows in this fixture. Its
- // files must not leak into either the primary Media Library or its Editor
- // asset picker, even though both requests share the same authenticated cookie.
- const foreignPlayableAssets=[];
- for(const fixture of [
-  {name:'secondary-private-audio.wav',mimeType:'audio/wav',bytes:wav,type:NODE_TYPES.AUDIO},
-  {name:'secondary-private-video.webm',mimeType:'video/webm',bytes:webm,type:NODE_TYPES.VIDEO}
- ]){
-  const id=crypto.randomUUID(),extension=fixture.mimeType==='audio/wav'?'wav':'webm';
-  const key=`sites/site-secondary/media/${id}.${extension}`;
-  await MEDIA.put(key,fixture.bytes,{httpMetadata:{contentType:fixture.mimeType}});
-  await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
-   .bind(id,'site-secondary',key,fixture.name,fixture.mimeType,fixture.bytes.length,'secondary-site private fixture').run();
-  foreignPlayableAssets.push({...fixture,id});
-  assert.equal((await context.request.get(base+'/api/admin/media?id='+id)).status(),404,
-   'the primary site admin cannot privately fetch another site playable asset');
-  assert.equal((await context.request.get(base+'/media/'+id)).status(),404,
-   'another site playable asset remains unpublished and inaccessible');
- }
- await page.reload();
- for(const foreign of foreignPlayableAssets)assert.equal(await page.locator('.tile').filter({hasText:foreign.name}).count(),0,
-  'the real Media Library excludes playable files owned by the verified secondary site');
+ await seedForeignMedia(workspace,[row.id]);
  // Reuse the uploaded R2 object in the real Editor over the same Worker,
  // authenticated session, isolated D1 and isolated R2 bindings.
  const pageId=crypto.randomUUID(),fixturePage=createPage({id:pageId,name:'Háttérkép lifecycle',slug:'background-asset-fixture'});
@@ -214,7 +245,28 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
   pageBeforeDraftArchive,'a denied archive leaves both the saved draft and its published snapshot unchanged');
  assert.ok(calls.slice(draftArchiveCallIndex).some(call=>call.method==='GET'&&call.query.includes('usage='+row.id)),
   'the Media Library refreshes site-scoped usage after the Worker refuses the draft-only archive');
- await page.getByRole('dialog',{name:'Média használati helyei'}).getByRole('button',{name:'Bezárás'}).click();
+ const draftDialog=page.getByRole('dialog',{name:'Média használati helyei'});
+ const draftLink=draftDialog.getByRole('link',{name:/^Piszkozat: .*responsive\.desktop\.backgroundAssetId$/});
+ assert.equal(await draftLink.getAttribute('href'),'/admin/editor?pageId='+encodeURIComponent(pageId));
+ const [draftResponse]=await Promise.all([
+  page.waitForResponse(response=>{
+   const url=new URL(response.url());
+   return response.request().method()==='GET'&&url.pathname==='/api/admin/editor'&&url.searchParams.get('pageId')===pageId;
+  },{timeout:30000}),
+  draftLink.click()
+ ]);
+ assert.equal(draftResponse.status(),200);
+ assert.equal((await draftResponse.json()).data.page.id,pageId);
+ const linkedNode=page.locator(`.node[data-node-id="${targetNode.id}"]`);
+ await linkedNode.waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('pageId'),pageId);
+ assert.ok((await linkedNode.evaluate(el=>getComputedStyle(el).backgroundImage)).includes('/api/admin/media?id='+row.id),
+  'the usage link opens the saved draft with its original private asset');
+ assert.equal((await context.request.get(base+'/media/'+row.id)).status(),404,'opening a usage link cannot publish the asset');
+ assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(pageId).first(),
+  pageBeforeDraftArchive,'following the usage link changes neither draft nor publication');
+ await page.goBack();
+ await draftArchiveTile.waitFor();
  await editor.reload();await canvasNode.click();
  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
  assert.ok((await canvasBackground()).includes(`/api/admin/media?id=${row.id}`),'the draft asset remains after a real Editor reload');
@@ -537,6 +589,13 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  const retention=await get('?retentionStatus=1');
  assert.deepEqual(retention.requests,[],'retention status is read from the real Worker route');
  assert.ok(calls.slice(requestIndex).every(x=>x.method==='GET'),'status read has no write requests');
+ await checkWorkspace(workspace);
+});
+
+test('real Worker audio and video upload, Save-reload-Publish and playback with local D1/R2',{timeout:240000},async t=>{
+ const workspace=await mediaWorkspace(t);
+ const {DB,MEDIA,context,page,base,errors,get}=workspace;
+ const foreignPlayableAssets=await seedForeignMedia(workspace,[]);
  // D-06 plan coverage: the actual Media Library UI must persist supported
  // audio and video files to the same site-scoped D1/R2 pipeline. Before a
  // page explicitly publishes a reference, both stay private to the admin.
@@ -581,16 +640,13 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
    'uploaded audio/video remains private until a separate published page reference exists');
   playableAssets.push({...fixture,id:uploaded.id});
  }
- // The original image object was intentionally removed above to test missing
- // object diagnostics. Give the poster lifecycle its own active, private image
- // fixture so that an earlier negative storage test cannot poison this one.
+ // The poster uses its own private image in this workspace.
  const posterId=crypto.randomUUID(),posterKey=`sites/site-default/media/${posterId}.png`;
  await MEDIA.put(posterKey,png,{httpMetadata:{contentType:'image/png'}});
  await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
   .bind(posterId,'site-default',posterKey,'isolated-video-poster.png','image/png',png.length,'isolated video poster fixture').run();
  // Connect real uploads to the actual authored-content Inspector, then verify
- // draft persistence/reload independently from public publication. The image
- // background fixture above keeps its existing archive/history assertions.
+ // background and archive lifecycle is tested in the image workspace.
  const playablePageId=crypto.randomUUID(),playableSlug='playable-media-'+crypto.randomUUID().replaceAll('-','');
  const playablePage=createPage({id:playablePageId,name:'Audio és videó lifecycle',slug:playableSlug});
  const playableNodes=new Map();
@@ -809,9 +865,6 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
    assert.equal(playback.ended,false,'the published audio continues playing after more than one track duration');
   }
  }
- assert.deepEqual((await DB.prepare('PRAGMA foreign_key_check').all()).results,[]);
- assert.equal(await DB.prepare('PRAGMA quick_check').first('quick_check'),'ok');
- assert.deepEqual(errors,[]);
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'390px layout must not overflow');
+ await checkWorkspace(workspace);
  await page.screenshot({path:'/tmp/media-worker-storage-390.png',fullPage:true});
 });

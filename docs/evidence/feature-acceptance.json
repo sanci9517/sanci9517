@@ -309,13 +309,17 @@
     },
     {
       "id": "EDT-015",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-core-regression-2026-12-13.md"
+      ]
     },
     {
       "id": "EDT-016",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-core-regression-2026-12-13.md"
+      ]
     },
     {
       "id": "EDT-017",
@@ -588,18 +592,24 @@
     },
     {
       "id": "RES-008",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+      ]
     },
     {
       "id": "RES-009",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+      ]
     },
     {
       "id": "RES-010",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+      ]
     },
     {
       "id": "RES-011",
