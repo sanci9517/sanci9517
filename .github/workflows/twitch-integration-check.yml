@@ -57,3 +57,67 @@ jobs:
           COMMUNITY_WORKER_BUNDLE=/tmp/community-worker/index.js node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-managed-bot-community-worker.test.mjs
           EVENTSUB_WORKER_BUNDLE=/tmp/community-worker/index.js node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-native-eventsub-correlation-worker.test.mjs
           MODERATION_DELETE_WORKER_BUNDLE=/tmp/community-worker/index.js node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-managed-bot-moderation-delete-worker.test.mjs
+
+      - name: Verify Twitch production readiness and exact schema verifier contracts
+        run: node --test tests/twitch-production-readiness.test.mjs tests/twitch-production-schema-preflight.test.mjs
+
+  reviewed-twitch-release:
+    name: Deploy reviewed Twitch stage after exact-source CI
+    needs: twitch-integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/v2/foundation' && contains(github.event.head_commit.message, '[twitch-deploy]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    concurrency:
+      group: sanci-production-worker-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install locked dependencies and verify baseline
+        run: |
+          npm ci --no-audit --no-fund
+          npm run test:web013
+          python3 tests/plan-contract.test.py
+          python3 scripts/build-feature-traceability.py --check
+          python3 scripts/check-canonical-plan.py
+          node --test tests/twitch-production-readiness.test.mjs tests/twitch-production-schema-preflight.test.mjs
+          npm run deploy:safe -- --dry-run --outdir "$RUNNER_TEMP/twitch-release"
+      - name: Check release credentials, exact production schema and current branch head
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo 'BLOCK: production Cloudflare credential is not configured in GitHub Actions' >&2
+            exit 1
+          fi
+          test "$(git ls-remote origin refs/heads/v2/foundation | cut -f1)" = "$GITHUB_SHA"
+          node scripts/twitch-production-readiness.mjs --live
+          node scripts/twitch-production-schema-preflight.mjs --live
+      - name: Deploy exact tested source without replaying migrations
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/v2/foundation | cut -f1)" = "$GITHUB_SHA"
+          npm run deploy:safe
+      - name: Check live health and D1 after deployment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --retry 5 --retry-delay 3 --connect-timeout 5 --max-time 15 --fail --silent --show-error --output /dev/null "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=$GITHUB_SHA"
+          node scripts/twitch-production-schema-preflight.mjs --live

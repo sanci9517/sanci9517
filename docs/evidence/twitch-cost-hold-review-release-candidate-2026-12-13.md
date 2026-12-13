@@ -1,0 +1,7 @@
+# 2026-12-13 — staged cost-hold review release candidate
+
+Owner explicitly approved GitHub CI deployment. The exact production 0071/0072/0074 schema was compared against reviewed definitions: 19/19 objects, 3/3 columns, all three ledger markers, no outstanding cost holds and no native correlation attempts at preflight.
+
+The review administration gate is enabled in the release candidate only; paid native command admission and native EventSub correlation remain disabled. Review has no automatic Twitch send or point-charge action; authorization, same-site and expected-version fences and explicit operator decision remain intact. Existing offline real Worker + D1 and two-tenant fixture coverage does not certify actual two-live-account acceptance.
+
+A new exact SQL verifier uses fixed SELECT-only Wrangler queries with zero-write metadata validation, pinned manual source SQL, and token-level DDL comparison preserving quoted literals. GitHub CI must pass the existing Twitch integration suite, baseline and canonical tests, exact schema preflight, locked build, current branch head and production credential check before deploying. It uses only an explicit push commit marker, never PRs or ordinary pushes, and deploy:safe never replays schema migrations. Production health and schema readback are required after deploy. No secret values are committed. No success is claimed before actual CI and Cloudflare readback.
