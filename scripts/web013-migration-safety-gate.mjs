@@ -198,30 +198,33 @@ if(viewerRewardApplied){
  expectedNames.push(viewerRewardCandidate.name);expectedPaths.set(viewerRewardCandidate.name,viewerRewardCandidate.path);
  if(candidateManifest.some(e=>e.name===viewerRewardCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===viewerRewardCandidate.name))!==JSON.stringify(viewerRewardCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY!=="enabled"||!loyaltyApplied)throw new Error("0070 applied ledger or flag mismatch");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===viewerRewardCandidate.name))!==JSON.stringify(viewerRewardCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY==="enabled")throw new Error("0070 must stay exact review-only and disabled until verified manual apply");
-// 0071 is an isolated SQL primitive only: no runtime admission, no automatic
+// 0071 is a verified installed SQL primitive: no runtime admission, no automatic
 // replay and no production apply until the full audited settlement workflow.
 const costEscrowCandidate={"name":"0071_twitch_managed_cost_command_escrow.sql","path":"scripts/pending/0071_twitch_managed_cost_command_escrow.sql","sha256":"21ab289ac9c4871ab25f8f3cc0b5536e7365b597254af9c838e6e0302cbecfb5"};
-if(createHash("sha256").update(readFileSync(resolve(root,costEscrowCandidate.path))).digest("hex")!==costEscrowCandidate.sha256||migrations.includes(costEscrowCandidate.name)||manualManifest.some(e=>e.name===costEscrowCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY==="enabled")throw new Error("0071 must stay exact review-only and disabled");
+if(createHash("sha256").update(readFileSync(resolve(root,costEscrowCandidate.path))).digest("hex")!==costEscrowCandidate.sha256||migrations.includes(costEscrowCandidate.name)||candidateManifest.some(e=>e.name===costEscrowCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===costEscrowCandidate.name))!==JSON.stringify(costEscrowCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY==="enabled")throw new Error("0071 exact verified manual migration mismatch or runtime gate enabled before independent acceptance");
+expectedNames.push(costEscrowCandidate.name);expectedPaths.set(costEscrowCandidate.name,costEscrowCandidate.path);
 // 0072 adds immutable human review; no paid-command admission, production
 // readiness flag or manual/automatic ledger entry is authorized yet.
 const costHoldReviewCandidate={"name":"0072_twitch_managed_cost_hold_review.sql","path":"scripts/pending/0072_twitch_managed_cost_hold_review.sql","sha256":"bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"};
-if(createHash("sha256").update(readFileSync(resolve(root,costHoldReviewCandidate.path))).digest("hex")!==costHoldReviewCandidate.sha256||migrations.includes(costHoldReviewCandidate.name)||manualManifest.some(e=>e.name===costHoldReviewCandidate.name)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled")throw new Error("0072 must stay exact review-only and disabled");
+if(createHash("sha256").update(readFileSync(resolve(root,costHoldReviewCandidate.path))).digest("hex")!==costHoldReviewCandidate.sha256||migrations.includes(costHoldReviewCandidate.name)||candidateManifest.some(e=>e.name===costHoldReviewCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===costHoldReviewCandidate.name))!==JSON.stringify(costHoldReviewCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY==="enabled")throw new Error("0072 exact verified manual migration mismatch or runtime gate enabled before independent acceptance");
+expectedNames.push(costHoldReviewCandidate.name);expectedPaths.set(costHoldReviewCandidate.name,costHoldReviewCandidate.path);
 if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY==="enabled")throw new Error("Managed cost command runtime must stay disabled until reviewed 0071-0072 exact installation and independent release acceptance");
 // 0073 is reviewed additive component history. The runtime checks the exact
 // D1 marker/schema; automatic migration replay is never authorized.
 const componentHistoryCandidate={"name":"0073_editor_component_revision_history.sql","path":"scripts/pending/0073_editor_component_revision_history.sql","sha256":"1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"};
 if(createHash("sha256").update(readFileSync(resolve(root,componentHistoryCandidate.path))).digest("hex")!==componentHistoryCandidate.sha256||migrations.includes(componentHistoryCandidate.name)||candidateManifest.some(e=>e.name===componentHistoryCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===componentHistoryCandidate.name))!==JSON.stringify(componentHistoryCandidate))throw new Error("0073 exact verified manual migration mismatch");
 expectedNames.push(componentHistoryCandidate.name);expectedPaths.set(componentHistoryCandidate.name,componentHistoryCandidate.path);
-// 0074 is a review-only correlation registry and nullable receipt provenance.
+// 0074 is a verified installed correlation registry; runtime remains gated.
 const nativeEventSubCandidate={"name":"0074_twitch_native_eventsub_correlation.sql","path":"scripts/pending/0074_twitch_native_eventsub_correlation.sql","sha256":"7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856"};
-if(createHash("sha256").update(readFileSync(resolve(root,nativeEventSubCandidate.path))).digest("hex")!==nativeEventSubCandidate.sha256||migrations.includes(nativeEventSubCandidate.name)||manualManifest.some(e=>e.name===nativeEventSubCandidate.name)||activityConfig.vars?.TWITCH_EVENTSUB_CORRELATION_READY==="enabled")throw new Error("0074 must remain exact review-only and disabled");
+if(createHash("sha256").update(readFileSync(resolve(root,nativeEventSubCandidate.path))).digest("hex")!==nativeEventSubCandidate.sha256||migrations.includes(nativeEventSubCandidate.name)||candidateManifest.some(e=>e.name===nativeEventSubCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===nativeEventSubCandidate.name))!==JSON.stringify(nativeEventSubCandidate)||activityConfig.vars?.TWITCH_EVENTSUB_CORRELATION_READY==="enabled")throw new Error("0074 exact verified manual migration mismatch or runtime gate enabled before independent acceptance");
+expectedNames.push(nativeEventSubCandidate.name);expectedPaths.set(nativeEventSubCandidate.name,nativeEventSubCandidate.path);
 const adminUiPreferencesCandidate={"name":"0075_admin_ui_preferences.sql","path":"scripts/pending/0075_admin_ui_preferences.sql","sha256":"28b2413beff80b0d1a1f45a9737e6d0af1abda8aae408dee19567384ec6398b4"};
 const adminUiPreferencesSql=readFileSync(resolve(root,adminUiPreferencesCandidate.path),"utf8");
 const adminUiPreferencesApplied=manualManifest.some(e=>e.name===adminUiPreferencesCandidate.name);
 if(createHash("sha256").update(adminUiPreferencesSql).digest("hex")!==adminUiPreferencesCandidate.sha256||migrations.includes(adminUiPreferencesCandidate.name)||!adminUiPreferencesSql.includes("CREATE TABLE IF NOT EXISTS admin_ui_preferences")||!adminUiPreferencesSql.includes("PRIMARY KEY (user_id, site_id)")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(adminUiPreferencesSql))throw new Error("0075 Admin UI preferences must remain exact, additive and outside automatic migration replay");
 if(adminUiPreferencesApplied){expectedNames.push(adminUiPreferencesCandidate.name);expectedPaths.set(adminUiPreferencesCandidate.name,adminUiPreferencesCandidate.path);if(candidateManifest.some(e=>e.name===adminUiPreferencesCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===adminUiPreferencesCandidate.name))!==JSON.stringify(adminUiPreferencesCandidate))throw new Error("0075 verified manual migration registry mismatch");}
 else if(JSON.stringify(candidateManifest.find(e=>e.name===adminUiPreferencesCandidate.name))!==JSON.stringify(adminUiPreferencesCandidate))throw new Error("0075 must remain exact review-only until verified manual apply");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),costEscrowCandidate,costHoldReviewCandidate,nativeEventSubCandidate,...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[])];
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -252,7 +255,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[0123])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[012345])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0073 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
@@ -356,7 +359,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 and 0075 stay hash-pinned; 0071-0072 and 0074 remain review-only and outside automatic replay. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 and 0075 stay hash-pinned; 0071-0072 and 0074 are verified manual-only, outside automatic replay, with runtime gates still off. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

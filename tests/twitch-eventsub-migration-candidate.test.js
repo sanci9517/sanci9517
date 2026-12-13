@@ -35,11 +35,11 @@ test("0042 enforces tenant-scoped EventSub receipt deduplication and bounded pro
   } finally { db.close(); }
 });
 
-test("0074 native correlation candidate is exact pinned review-only, adds nullable provenance, never enables runtime",()=>{
+test("0074 native correlation is exact pinned verified manual-only, adds nullable provenance, runtime remains gated",()=>{
   const name="0074_twitch_native_eventsub_correlation.sql",path="scripts/pending/"+name;
   const bytes=readFileSync(new URL("../"+path,import.meta.url)),sql=bytes.toString("utf8");
-  assert.deepEqual(candidates.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(bytes).digest("hex")});
-  assert.ok(!JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json",import.meta.url),"utf8")).some(x=>x.name===name));
+  assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash("sha256").update(bytes).digest("hex")});
+  assert.ok(!candidates.some(x=>x.name===name));
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(name));
   const config=JSON.parse(readFileSync(new URL("../wrangler.jsonc",import.meta.url),"utf8"));
   assert.notEqual(config.vars?.TWITCH_EVENTSUB_CORRELATION_READY,"enabled");

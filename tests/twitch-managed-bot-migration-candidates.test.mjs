@@ -48,20 +48,20 @@ test("0069 exact manual-only trigger replacement is hash-pinned; no data deletio
  assert.equal((sql.match(/DROP TRIGGER/g)||[]).length,1);assert.match(sql,/DROP TRIGGER IF EXISTS chatbot_reward_reservation_guard;/);assert.ok(sql.indexOf('CREATE TRIGGER IF NOT EXISTS chatbot_reward_reservation_guard_v2')<sql.indexOf('DROP TRIGGER'));assert.doesNotMatch(sql,/DROP\s+(?:TABLE|INDEX)|DELETE\s+FROM|TRUNCATE/i);
  });
 
-test('0071 escrow primitive remains review-only, exact and absent from runtime/automatic chains',()=>{
+test('0071 escrow primitive is verified manual-only, exact and absent from runtime/automatic chains',()=>{
  const name='0071_twitch_managed_cost_command_escrow.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY,'enabled');
+ assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
+ assert.ok(!review.some(x=>x.name===name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY,'enabled');
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));assert.doesNotMatch(sql,/DROP\s+(?:TABLE|INDEX|TRIGGER)|DELETE\s+FROM|TRUNCATE/i);
 });
 
 
-test('0072 audited cost hold review stays exact review-only, fail-closed and outside automatic migration chain',()=>{
+test('0072 audited cost hold review stays exact verified manual-only, fail-closed and outside automatic migration chain',()=>{
  const name='0072_twitch_managed_cost_hold_review.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
- assert.deepEqual(review.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
- assert.ok(!manual.some(x=>x.name===name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,'enabled');assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,'enabled');
+ assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
+ assert.ok(!review.some(x=>x.name===name));assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,'enabled');assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,'enabled');
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
  assert.equal((sql.match(/DROP TRIGGER/g)||[]).length,1);assert.match(sql,/DROP TRIGGER IF EXISTS twitch_managed_cost_hold_update;/);
  assert.ok(sql.indexOf('CREATE TRIGGER IF NOT EXISTS twitch_managed_cost_review_apply')<sql.indexOf('DROP TRIGGER'));

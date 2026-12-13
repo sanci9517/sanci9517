@@ -195,9 +195,24 @@
     "sha256": "629bfa3ce1e627a8d390ec171435d0bcdff601afe271749239c1db83a614f804"
   },
   {
+    "name": "0071_twitch_managed_cost_command_escrow.sql",
+    "path": "scripts/pending/0071_twitch_managed_cost_command_escrow.sql",
+    "sha256": "21ab289ac9c4871ab25f8f3cc0b5536e7365b597254af9c838e6e0302cbecfb5"
+  },
+  {
+    "name": "0072_twitch_managed_cost_hold_review.sql",
+    "path": "scripts/pending/0072_twitch_managed_cost_hold_review.sql",
+    "sha256": "bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"
+  },
+  {
     "name": "0073_editor_component_revision_history.sql",
     "path": "scripts/pending/0073_editor_component_revision_history.sql",
     "sha256": "1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"
+  },
+  {
+    "name": "0074_twitch_native_eventsub_correlation.sql",
+    "path": "scripts/pending/0074_twitch_native_eventsub_correlation.sql",
+    "sha256": "7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856"
   },
   {
     "name": "0075_admin_ui_preferences.sql",
