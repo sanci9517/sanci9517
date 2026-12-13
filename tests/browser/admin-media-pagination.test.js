@@ -1,3 +1,4 @@
+import { serveMediaWorkspace } from './media-workspace-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -14,8 +15,7 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
   const requests=[],mutations=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),send=(result,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(result))};
-    if(url.pathname==='/api/auth/session')return send({ok:true,data:{authenticated:true,user:{id:"media-fixture",role:"admin"}}});
-    if(url.pathname==='/api/admin/ui-preferences')return send({ok:true,data:{ownerUserId:"media-fixture",theme:"light",experience:"advanced",focusModules:["media"],recentRoutes:[],revision:1}});
+    if (serveMediaWorkspace(url, res)) return;
     if(url.pathname==='/api/admin/media' && req.method==='GET' && url.searchParams.get('retentionStatus')==='1') {
       return send({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}});
     }
@@ -59,7 +59,7 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
   for(const width of [390,1366]){
     const page=await browser.newPage({viewport:{width,height:860}});page.setDefaultTimeout(6500);
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto('http://127.0.0.1:'+server.address().port+'/admin-media.html');
+    await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media');
     const tiles=page.locator('#gallery .tile');
     await page.waitForFunction(()=>document.querySelectorAll('#gallery .tile').length===50);
     assert.equal(await page.getByRole('button',{name:'További médiafájl betöltése'}).isVisible(),true);

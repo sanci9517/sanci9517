@@ -1,3 +1,4 @@
+import { serveMediaWorkspace } from './media-workspace-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
@@ -16,6 +17,7 @@ async function fixture(t,handler,width=390){
  const root=resolve(import.meta.dirname,'../../public'),calls=[],errors=[];
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if (serveMediaWorkspace(url, res)) return;
   if(url.pathname==='/api/admin/media'){
    calls.push({method:req.method,query:url.search,cache:req.headers['cache-control']});
    if(url.searchParams.has('retentionStatus'))return json(res,{ok:true,data:{migrationActive:true,requests:[],complete:true,nextCursor:null,permanentDeletionAuthorized:false}});
@@ -32,8 +34,9 @@ async function fixture(t,handler,width=390){
  t.after(async()=>{await browser?.close();await new Promise(done=>server.close(done));});
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
- await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);await page.locator('.tile').waitFor();
- const region=page.getByRole('region',{name:'Fájlok és nyilvántartás ellenőrzése'});
+ await page.goto(`http://127.0.0.1:${server.address().port}/admin/media`);await page.locator('.tile').waitFor();
+ await page.locator('#media-integrity-tab').click();
+ const region=page.getByRole('tabpanel',{name:/Tárol/});
  const panels={missing:region.getByRole('region',{name:'Hiányzó tárolt fájlok'}),orphan:region.getByRole('region',{name:'Nem nyilvántartott fájljelöltek'})};
  const state=(mode,value)=>page.waitForFunction(({mode,value})=>document.querySelector(`[data-audit-mode="${mode}"]`).dataset.state===value,{mode,value});
  const audits=()=>calls.filter(c=>/missingAudit|orphanAudit/.test(c.query));
@@ -48,9 +51,9 @@ for(const width of [390,1366])test(`integrity diagnostics start manually and sho
   if(url.searchParams.has('missingAudit')){finish=()=>json(res,{ok:true,data:missing([row(),{...row(2),archived:true}])});return;}
   json(res,{ok:true,data:orphan([long])});
  },width);
- const retention=f.page.getByRole('region',{name:'Adatmegőrzési kérelmek',exact:true});
+ const retention=f.page.locator('#mediaRetentionPanel');
  await f.page.waitForFunction(()=>document.querySelector('#mediaRetentionPanel').dataset.state==='empty');
- assert.equal(await retention.getByRole('status').textContent(),'Nincs adatmegőrzési kérelem.','both integrated panels load successfully');
+ assert.equal(await retention.getByRole('status',{includeHidden:true}).textContent(),'Nincs adatmegőrzési kérelem.','both integrated panels load successfully');
  assert.equal(f.audits().length,0,'page load must not scan storage');
  assert.match(await f.panels.orphan.textContent(),/folyamatban lévő feltöltés/);
  const start=f.panels.missing.locator('[data-audit-start]');
@@ -65,8 +68,10 @@ for(const width of [390,1366])test(`integrity diagnostics start manually and sho
  assert.equal(await f.panels.orphan.locator('li p').textContent(),'Tárolt fájl azonosítója: '+long);
  assert.equal(await f.panels.orphan.locator('a').count(),0,'private object keys must not turn into URLs');
  const scans=f.audits().length;
+ await f.page.locator('#media-retention-tab').click();
  await retention.getByRole('button',{name:'Állapot frissítése',exact:true}).click();
  await f.page.waitForFunction(()=>document.querySelector('#mediaRetentionPanel').dataset.state==='empty');
+ await f.page.locator('#media-integrity-tab').click();
  assert.equal(f.audits().length,scans,'retention refresh cannot start or repeat an integrity scan');
  assert.equal(await f.panels.missing.locator('li').count(),2);assert.equal(await f.panels.orphan.locator('li').count(),1,'both diagnostic results survive the other panel refresh');
  assert.ok(f.calls.every(c=>c.method==='GET'));assert.deepEqual(f.errors,[]);
@@ -162,8 +167,8 @@ test('a diagnostic response cannot steal focus from the library search',async t=
  let finish;
  const f=await fixture(t,(_req,res)=>{finish=()=>json(res,{ok:true,data:missing()});});
  await f.panels.missing.locator('[data-audit-start]').click();await f.state('missing','loading');
- const search=f.page.getByRole('searchbox',{name:'Keresés a médiafájlok között'});await search.focus();finish();await f.state('missing','empty');
- assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+ const libraryTab=f.page.locator('#media-library-tab');await libraryTab.focus();finish();await f.state('missing','empty');
+ assert.equal(await libraryTab.evaluate(el=>el===document.activeElement),true);
 });
 
 

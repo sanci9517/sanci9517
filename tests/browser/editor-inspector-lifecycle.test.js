@@ -334,7 +334,8 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   if(await editor.locator('.inspector-group-title[aria-expanded="false"]').filter({hasText:'Flex'}).count())await editor.locator('.inspector-group-title').filter({hasText:'Flex'}).click();
   await field('flex.direction').locator('select:not(.property-token-picker)').selectOption('column');
   await select(flexItemId);
-  await editor.locator('.inspector-group-title[aria-expanded="false"]').filter({hasText:'Flex-gyermek'}).click();
+  const childGroup=editor.locator('.inspector-group-title').filter({hasText:'Flex-gyermek'});
+  if(await childGroup.getAttribute('aria-expanded')==='false')await childGroup.click();
   await field('flex.basis').locator('select:not(.property-token-picker)').selectOption('%');
   await field('flex.basis').locator('input[type="number"]').fill('30');
   await field('flex.basis').locator('input').press('Tab');

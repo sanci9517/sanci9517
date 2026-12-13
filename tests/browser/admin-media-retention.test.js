@@ -1,3 +1,4 @@
+import { serveMediaWorkspace } from './media-workspace-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
@@ -21,6 +22,7 @@ async function fixture(t,onStatus,width=390,{onMedia,archived=false}={}){
  let statusCalls=0;
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
+  if (serveMediaWorkspace(url, res)) return;
   calls.push({path:url.pathname,query:url.search,method:req.method,origin:req.headers.origin,fetchSite:req.headers["sec-fetch-site"]});
   if(url.pathname==='/api/admin/media'){
    if(url.searchParams.has('retentionStatus'))return onStatus(req,res,++statusCalls);
@@ -39,8 +41,9 @@ async function fixture(t,onStatus,width=390,{onMedia,archived=false}={}){
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
  const page=await browser.newPage({viewport:{width,height:900},timezoneId:'Europe/Budapest'});page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(15000);
  page.on('pageerror',e=>pageErrors.push(e.message));
- await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);
- const panel=page.getByRole('region',{name:'Adatmegőrzési kérelmek'});
+ await page.goto(`http://127.0.0.1:${server.address().port}/admin/media`);
+ if(!archived)await page.locator('#media-retention-tab').click();
+ const panel=page.locator('#mediaRetentionPanel');
  const refresh=panel.getByRole('button',{name:'Állapot frissítése'});
  const state=async wanted=>page.waitForFunction(w=>document.querySelector('#mediaRetentionPanel').dataset.state===w,wanted);
  return {page,panel,refresh,state,calls,pageErrors,statusCount:()=>statusCalls};
@@ -52,7 +55,7 @@ for(const width of [390,1366])test(`retention loading, empty, all states and loc
  // The full serial browser suite starts many Chromium processes. Give only
  // this initial library paint extra headroom; interaction assertions below
  // continue to use the normal 5s deadline.
- await f.page.locator('.tile').waitFor({timeout:15000});
+ await f.page.locator('.tile').waitFor({state:'attached',timeout:15000});
  assert.equal(await f.refresh.isDisabled(),true);
  assert.match(await f.panel.getByRole('status').textContent(),/betöltése/);
  assert.equal(await f.panel.getAttribute('aria-busy'),'true');
@@ -135,11 +138,11 @@ test('a completed page read does not steal focus moved by the user while loading
  const next=f.panel.getByRole('button',{name:'További 100 kérelem betöltése'});
  await next.focus();await next.press('Enter');
  await f.page.waitForFunction(()=>document.querySelector('#mediaRetentionPanel').dataset.state==='loading-more');
- const search=f.page.getByRole('searchbox',{name:'Keresés a médiafájlok között'});
- await search.focus();assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+ const libraryTab=f.page.locator('#media-library-tab');
+ await libraryTab.focus();assert.equal(await libraryTab.evaluate(el=>el===document.activeElement),true);
  finishNext();await f.state('ready');
  assert.equal(await f.panel.locator('.retention-card').count(),101);
- assert.equal(await search.evaluate(el=>el===document.activeElement),true,'async completion leaves deliberate focus movement untouched');
+ assert.equal(await libraryTab.evaluate(el=>el===document.activeElement),true,'async completion leaves deliberate focus movement untouched');
  assert.deepEqual(f.pageErrors,[]);
 });
 
@@ -218,7 +221,7 @@ test('network failure is visible, does not break the library, and permits manual
  let offline=true;
  const f=await fixture(t,(_req,res)=>offline?res.destroy():json(res,{ok:true,data:data()}));
  await f.state('error');assert.match(await f.panel.getByRole('status').textContent(),/Ellenőrizd a kapcsolatot/);
- await f.page.locator('.tile').waitFor({timeout:15000});offline=false;await f.refresh.click();await f.state('empty');
+ await f.page.locator('.tile').waitFor({state:'attached',timeout:15000});offline=false;await f.refresh.click();await f.state('empty');
  assert.ok(f.calls.every(c=>c.method==='GET'));assert.deepEqual(f.pageErrors,[]);
 });
 
@@ -326,11 +329,11 @@ test('cancellation completion does not steal focus moved by the user while pendi
  await f.panel.getByRole('button',{name:'Kérelem visszavonása',exact:true}).click();
  await f.panel.getByRole('button',{name:'Visszavonás megerősítése'}).click();
  await f.panel.getByRole('status').filter({hasText:'Kérelem visszavonása…'}).waitFor();
- const search=f.page.getByRole('searchbox',{name:'Keresés a médiafájlok között'});
- await search.focus();assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+ const libraryTab=f.page.locator('#media-library-tab');
+ await libraryTab.focus();assert.equal(await libraryTab.evaluate(el=>el===document.activeElement),true);
  finish();
  await f.panel.getByRole('status').filter({hasText:'A kérelem visszavonva.'}).waitFor();
- assert.equal(await search.evaluate(el=>el===document.activeElement),true,'async cancellation and its status refresh must preserve deliberate focus movement');
+ assert.equal(await libraryTab.evaluate(el=>el===document.activeElement),true,'async cancellation and its status refresh must preserve deliberate focus movement');
  assert.equal(await f.panel.locator('.retention-card strong').textContent(),'Visszavonva');
  assert.equal(mutations(f).length,1);assert.deepEqual(f.pageErrors,[]);
 });

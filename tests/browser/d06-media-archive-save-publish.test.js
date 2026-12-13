@@ -1,3 +1,4 @@
+import { serveMediaWorkspace } from './media-workspace-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
@@ -46,6 +47,7 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
   const png=Buffer.from([137,80,78,71,13,10,26,10]);
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://'+req.headers.host);
+    if (serveMediaWorkspace(url, res)) return;
     const siteId=sites[url.hostname]||'site-default';
     if(url.pathname==='/api/admin/pages')return json(res,200,{ok:true,data:[{id:pageId,slug:'test',title:'Tesztoldal',content:draft,revision,isPublished:true}]});
     if(url.pathname==='/api/admin/editor'){
@@ -132,7 +134,7 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
   assert.match(await publicNode().getAttribute('src'),/\/media\/5a8d3ed2-8530-4b55-9a35-000000000001$/,'Save does not change public rendering');
 
   const mediaPage=await browser.newPage({viewport:{width:1366,height:900}});mediaPage.setDefaultTimeout(12000);
-  await mediaPage.goto(base+'/admin-media.html');await mediaPage.locator('.tile').first().waitFor();
+  await mediaPage.goto(base+'/admin/media');await mediaPage.locator('.tile').first().waitFor();
   const oldTile=mediaPage.locator('.tile').filter({hasText:'korabbi-kep.png'});
   assert.equal(await oldTile.count(),1,'the same-site active library still contains the published asset');
   await oldTile.getByRole('button',{name:'Médiafájl archiválása'}).click();

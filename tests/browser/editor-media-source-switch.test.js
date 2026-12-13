@@ -185,7 +185,7 @@ test('a revision conflict offers an export before explicitly discarding the dirt
  await f.editor.locator('#save').click();
  await f.editor.locator('#revisionConflict').waitFor({state:'visible'});
  assert.match(await f.editor.locator('#saveStatus').textContent(),/Verzióütközés.*helyi változat megőrizve/);
- assert.match(await f.editor.locator('#revisionConflictMessage').textContent(),/helyi módosításaid megmaradtak.*Exportáld/);
+ assert.match(await f.editor.locator('#revisionConflictMessage').textContent(),/helyi módosításaid megmaradtak.*külön piszkozatként.*töltsd le a JSON-t/);
  assert.equal(await imageField.inputValue(),'/revision-conflict-local-draft.svg','the conflicted local Inspector value remains visible');
  assert.deepEqual(f.draft(),previousDraft,'a conflict response does not replace the server draft');
  assert.equal(f.posts.length,0,'the rejected stale write is not recorded as a successful save');

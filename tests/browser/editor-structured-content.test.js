@@ -473,8 +473,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
   await select(ids.tabs);
  assert.equal(await editor.locator('.structured-inspector h3').textContent(),'Fülek');
  const first=editor.locator('.structured-item').first();
- await first.locator('input').fill('Bemutatkozás');
- await first.locator('input').press('Tab');
+ await first.getByLabel('Fül neve',{exact:true}).fill('Bemutatkozás');
+ await first.getByLabel('Fül neve',{exact:true}).press('Tab');
  assert.equal(draft.pages[pageId].nodes[ids.tabs].props.contentModel.items[0].label,'Első fül','draft snapshot is unchanged before Save');
  expectedModels.tabs.items[0].label='Bemutatkozás';
  const structuredFields=[

@@ -1,3 +1,4 @@
+import { serveMediaWorkspace } from './media-workspace-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
@@ -10,13 +11,7 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   const root=resolve(import.meta.dirname,'../../public'),patches=[],queries=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
-    res.setHeader('content-type','application/json');
-    const data=url.pathname.endsWith('/session')
-      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
-      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
-    return res.end(JSON.stringify({ok:true,data}));
-  }
+    if (serveMediaWorkspace(url, res)) return;
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
@@ -41,7 +36,7 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
   const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
-  await page.goto(`http://127.0.0.1:${server.address().port}/admin-media.html`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/admin/media`);
   await page.locator('.tile').waitFor();
   await page.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('portrait');
   await page.waitForTimeout(300);
@@ -75,13 +70,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const root=resolve(import.meta.dirname,'../../public');let uploads=0,saved=false;
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
-    res.setHeader('content-type','application/json');
-    const data=url.pathname.endsWith('/session')
-      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
-      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
-    return res.end(JSON.stringify({ok:true,data}));
-  }
+  if (serveMediaWorkspace(url, res)) return;
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
@@ -109,7 +98,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
- await page.goto('http://127.0.0.1:'+server.address().port+'/admin-media.html#mediaUploadPanel');
+ await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media#mediaUploadPanel');
  const file={name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')};
  await page.locator('#imageInput').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('not an image')});
  await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
@@ -151,13 +140,7 @@ test('Media library archives only after confirmation and restores in mobile and 
  const changes=[];
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(url.pathname==='/api/auth/session'||url.pathname==='/api/admin/ui-preferences'){
-    res.setHeader('content-type','application/json');
-    const data=url.pathname.endsWith('/session')
-      ? {authenticated:true,user:{id:'media-fixture',role:'admin'}}
-      : {ownerUserId:'media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1};
-    return res.end(JSON.stringify({ok:true,data}));
-  }
+  if (serveMediaWorkspace(url, res)) return;
     if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
     }
@@ -188,7 +171,7 @@ test('Media library archives only after confirmation and restores in mobile and 
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
- await page.goto('http://127.0.0.1:'+server.address().port+'/admin-media.html');
+ await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media');
  await page.locator('.tile').waitFor();
  const archive=page.getByRole('button',{name:'Médiafájl archiválása'});
  await archive.click();

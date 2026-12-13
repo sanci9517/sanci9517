@@ -150,7 +150,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.deepEqual(types,['input','textarea','checkbox','radio','select','slider','file','submit'],'all contextual Form actions remain visible, rather than being hidden as unimplemented placeholders');
   for(const type of types){
     const button=tab.locator(`#elementList [data-contextual-form-type="${type}"]`);
-    assert.equal(await button.locator('.element-capability').textContent(),'Űrlapmező');
+    assert.equal(await button.locator('.element-capability').textContent(),'Feltétel szükséges');
     assert.equal(await button.isDisabled(),true,'a contextual action requires a selected bound Form');
   }
   await category.selectOption('library');assert.equal(await tab.locator('#editorBlockLibrary').count(),1);assert.equal(await tab.locator('#elementList .element').count(),0);
@@ -894,8 +894,9 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
     assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
   }
   await editor.locator('.rail-btn[data-tab="elements"]').click();
-  const search=editor.locator('#elementList').locator('.element').filter({has:editor.locator('span').getByText('Táblázat',{exact:true})});
-  const tableGroup=editor.locator('.element-group').filter({has:search}).first();
+  const tableButton=editor.locator('.element').filter({has:editor.getByText('Táblázat',{exact:true})});
+  const tableGroup=editor.locator('#elementList .element-group').filter({has:tableButton});
+  const search=tableGroup.locator(tableButton);
   const title=tableGroup.locator('.element-group-title').first();
   if(await title.getAttribute('aria-expanded')==='false')await title.click();
   await clickWithTargetDiagnostics(editor,search,{selector:'#elementList .element',text:'Táblázat'});
@@ -915,7 +916,10 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.rows,[['Első cella','']]);
   await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   for(const [type,property] of [['flex','flex.direction'],['grid','grid.columns']]){
-    await editor.locator('.node[data-node-id="'+ids[type]+'"] > .node-head').click();
+    const row=editor.locator(`.layer-row[data-node-id="${ids[type]}"]`);
+    if(!await row.isVisible())await editor.locator('.rail-btn[data-tab="layers"]').click();
+    await row.click();
+    await editor.locator(`.page-canvas .node.selected[data-node-id="${ids[type]}"]`).waitFor();
     if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
     await editor.locator('.inspector-tabs button').first().click();
     await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
