@@ -1,0 +1,5 @@
+# 2026-12-13 — GitHub D1 release preflight transport repair
+
+Previous exact candidate 688be1ad Twitch Integration job 151023539292 succeeded, including staged Worker/D1 integration; release job 151024809293 failed at live readiness with INVALID_INPUT after baseline/dry-run. The previous diagnostic discarded lower-case fixed query keys, hiding the true sub-error; the actual underlying Wrangler failure is not established. Cloudflare credentials were present in the CI log (masked), but permission remains unproven.
+
+Use Cloudflare's documented D1 query API directly in CI with exact production DB identity, optional separately scoped read token, bounded fixed SELECTs, strict success and zero-write metadata, no redirects and sanitized typed errors. No fallback on an API failure. Manual local Wrangler read mode remains available without credentials. A 403 must block deployment; no tokens or provider error response bodies are printed. New tests cover the REST contract and failure/metadata behavior. No bypass of schema/tenant release gates, no database writes or provider mutation. New hosted CI result and deployment not yet verified.

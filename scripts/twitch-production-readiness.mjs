@@ -1,5 +1,6 @@
 // Read-only production readiness audit; no provider calls, writes or secrets.
 import { spawnSync } from "node:child_process";
+import {readD1Selects,safeD1Diagnostic} from "./twitch-production-d1-read.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -89,7 +90,7 @@ export function readSnapshotWithWrangler(run = spawnSync) {
   }
   return snapshot;
 }
-function main() {
+async function main() {
   // This catalog is intentionally a JSON literal followed by 'as const'.
   // Fail closed on format changes rather than silently accepting empty scope coverage.
   const source=readFileSync(new URL("../src/core/twitch-permission-catalog.ts",import.meta.url),"utf8");
@@ -97,11 +98,11 @@ function main() {
   if(!match) throw Error("CATALOG_FORMAT_CHANGED");
   const catalog=JSON.parse(match[1]).flatMap(group=>group.scopes);
   const args=process.argv.slice(2);
-  const snapshot=args.length===1 && args[0]==="--live" ? readSnapshotWithWrangler() : args.length===2 && args[0]==="--snapshot" ? JSON.parse(readFileSync(args[1],"utf8")) : (()=>{throw Error("USAGE: --live or --snapshot FILE");})();
+  const snapshot=args.length===1 && args[0]==="--live" ? (process.env.CI==="true"||process.env.CLOUDFLARE_API_TOKEN||process.env.CLOUDFLARE_D1_READ_API_TOKEN ? await readD1Selects(SQL) : readSnapshotWithWrangler()) : args.length===2 && args[0]==="--snapshot" ? JSON.parse(readFileSync(args[1],"utf8")) : (()=>{throw Error("USAGE: --live or --snapshot FILE");})();
   const report=buildTwitchProductionReadiness(snapshot,catalog);
   console.log(JSON.stringify(report,null,2));
   if(!report.scopeCoverage.allConnectedHaveCatalog || report.scopeCoverage.unexpectedScopeConnections || report.migrations.some(m=>m.state!=="present_not_certified")) process.exitCode=2;
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  try { main(); } catch(error) { console.error("Twitch readiness audit failed:",error instanceof Error && /^[A-Z0-9_: -]+$/u.test(error.message) ? error.message : "INVALID_INPUT"); process.exitCode=1; }
+  try { await main(); } catch(error) { console.error("Twitch readiness audit failed:",safeD1Diagnostic(error)); process.exitCode=1; }
 }

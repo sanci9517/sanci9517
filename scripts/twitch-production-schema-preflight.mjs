@@ -1,5 +1,6 @@
 // Read-only exact SQL schema verification for the reviewed Twitch releases.
 import {spawnSync} from "node:child_process";
+import {readD1Selects,safeD1Diagnostic} from "./twitch-production-d1-read.mjs";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
@@ -74,7 +75,8 @@ export function readPinnedSources(){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
   if(process.argv.length!==3||process.argv[2]!=="--live")throw Error("USAGE: --live");
-  const report=verifyProductionSchema(readSchemaSnapshot(),readPinnedSources());
+  const snapshot=process.env.CI==="true"||process.env.CLOUDFLARE_API_TOKEN||process.env.CLOUDFLARE_D1_READ_API_TOKEN ? await readD1Selects(SQL) : readSchemaSnapshot();
+  const report=verifyProductionSchema(snapshot,readPinnedSources());
   console.log(JSON.stringify(report,null,2));if(!report.ok)process.exitCode=2;
- }catch(error){console.error("Twitch schema preflight failed:",error instanceof Error&&/^[A-Z0-9_: -]+$/u.test(error.message)?error.message:"INVALID_INPUT");process.exitCode=1;}
+ }catch(error){console.error("Twitch schema preflight failed:",safeD1Diagnostic(error));process.exitCode=1;}
 }
