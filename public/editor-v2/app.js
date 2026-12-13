@@ -5013,7 +5013,7 @@ function readParityNodes(scope,rootId,scale=1){
 }
 function renderPublicParityResult(){
  const status=$('#publicParityStatus'),list=$('#publicParityResults'),current=page(),pending=publicParityPending;if(!status||!list||!current||!pending)return;
- if(pending.pageId!==current.id){status.textContent='Az oldal közben megváltozott; nyisd meg az összevetést újra.';closePublicParityChannel();return}
+ if(!isCurrentPublicParitySession(pending)){status.textContent='Az oldal, a fiók vagy a képernyőméret közben megváltozott; nyisd meg az összevetést újra.';list.replaceChildren();closePublicParityChannel();return}
  const canvasNodes=readParityNodes(canvas.querySelector('.page-canvas'),current.rootId,zoom);
  if(!canvasNodes){status.textContent='A szerkesztővászon gyökérrétege nem mérhető. Nyisd meg újra az összevetést.';return}
  const result=compareRenderedNodeGeometry(canvasNodes,pending.publicNodes,{tolerance:1});list.replaceChildren();
@@ -5027,6 +5027,9 @@ function renderPublicParityResult(){
 }
 let publicParityPending=null;
 function closePublicParityChannel(){publicParityChannel?.close();publicParityChannel=null;clearTimeout(publicParityTimer);publicParityTimer=null;publicParityPending=null}
+function isCurrentPublicParitySession(expected){
+ const current=page();return Boolean(expected&&state===expected.editorState&&!state.persistence.accountChanged&&current?.id===expected.pageId&&current.rootId===expected.rootId&&current.slug===expected.slug&&state.persistence.lastSavedRevision===expected.savedRevision&&state.viewport.device===expected.device&&sizes[expected.device]===expected.width);
+}
 function openPublicParity(){
  const current=page(),dialog=$('#publicParityDialog'),status=$('#publicParityStatus');if(!current||!dialog||!status)return;
  closePublicParityChannel();
@@ -5036,8 +5039,8 @@ function openPublicParity(){
  if(!bytes||typeof BroadcastChannel!=='function'){status.textContent='A biztonságos laponkénti adatcsatorna nem érhető el ebben a böngészőben. A publikus előnézetet külön is megnyithatod, automatikus összevetés nélkül.';return}
  const channelName='sanci9517-editor-parity-'+Array.from(bytes,value=>value.toString(16).padStart(2,'0')).join('');
  try{publicParityChannel=new BroadcastChannel(channelName)}catch{status.textContent='Az ideiglenes összevetési csatorna nem nyitható meg. Frissítsd az oldalt, majd próbáld újra.';return}
- publicParityPending={pageId:current.id,rootId:current.rootId,slug:current.slug,device,width,publicNodes:null};
- publicParityChannel.onmessage=event=>{const data=event?.data,expected=publicParityPending,active=page();if(!expected||!active||active.id!==expected.pageId||data?.type!=='sanci-public-parity'||data.pageId!==expected.pageId||data.slug!==expected.slug||data.rootId!==expected.rootId||data.device!==expected.device||data.width!==expected.width||!Array.isArray(data.nodes)||data.nodes.length>500)return;expected.publicNodes=data.nodes;renderPublicParityResult();closePublicParityChannel()};
+ publicParityPending={editorState:state,savedRevision:state.persistence.lastSavedRevision,pageId:current.id,rootId:current.rootId,slug:current.slug,device,width,publicNodes:null};
+ publicParityChannel.onmessage=event=>{const data=event?.data,expected=publicParityPending;if(!expected)return;if(!isCurrentPublicParitySession(expected)){status.textContent='Az oldal, a fiók vagy a képernyőméret közben megváltozott; nyisd meg az összevetést újra.';$('#publicParityResults')?.replaceChildren();closePublicParityChannel();return}if(data?.type!=='sanci-public-parity'||data.pageId!==expected.pageId||data.slug!==expected.slug||data.rootId!==expected.rootId||data.device!==expected.device||data.width!==expected.width||!Array.isArray(data.nodes)||data.nodes.length>500)return;expected.publicNodes=data.nodes;renderPublicParityResult();closePublicParityChannel()};
  publicParityTimer=setTimeout(()=>{if(!publicParityPending)return;status.textContent='A biztonságos összevetési válasz 30 másodpercen belül nem érkezett meg. Ellenőrizd, hogy a publikus előnézeti lap betöltött-e, majd próbáld újra.';closePublicParityChannel()},30000);
  status.textContent=state.persistence.dirty||pendingEditorInput()?'A vászon nem mentett módosításokat tartalmaz. Az összevetés a szerveren mentett piszkozatot mutatja; a két nézet eltérhet.':'A szerveren mentett piszkozat publikus renderelése töltődik.';
  $('#publicParityResults')?.replaceChildren();

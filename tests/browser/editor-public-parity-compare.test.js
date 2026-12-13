@@ -18,6 +18,7 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  const publicPage=structuredClone(canvasPage);publicPage.nodes[target.id].style.left='28px';
  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:canvasPage.id,revision:4,pages:{[canvasPage.id]:canvasPage}};
  const writes=[],errors=[],requests=[],unexpectedRequests=[],binding='a'.repeat(64),pageId=canvasPage.id;
+ let publicPageGate=null;
  const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost'),path=url.pathname;requests.push(url.pathname+url.search);
   const json=data=>{res.setHeader('content-type','application/json');res.setHeader('cache-control','no-store');return res.end(JSON.stringify(data))};
@@ -27,7 +28,7 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
   if(path==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'editor',displayName:'Teszt',role:'admin',email:'editor@example.test'}}});
   if(path==='/api/admin/editor/preferences')return json({ok:true,data:{version:1,paletteFavoriteTypes:[]}});
   if(path==='/api/public/presentation')return json({ok:true,data:{tokens:{}}});
-  if(path==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'parity-check',title:'Paritás',description:'',content:publicPage,preview:{binding,pageId}}});
+  if(path==='/api/public/pages'){if(publicPageGate)await publicPageGate;return json({ok:true,data:{id:pageId,slug:'parity-check',title:'Paritás',description:'',content:publicPage,preview:{binding,pageId}}})}
   if(path==='/p/parity-check'){
    let html=await readFile(resolve(publicRoot,'visual-page.html'),'utf8');
    html=html.replace('</head>',`<meta name="sanci-draft-binding" content="${binding}"><meta name="sanci-draft-page-id" content="${pageId}"></head>`).replace('data-sanci-shell="__SANCI_SHELL__"','data-sanci-shell="0"');
@@ -60,6 +61,17 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  assert.ok(await canvasNode.evaluate(element=>element.classList.contains('selected')));
  assert.deepEqual(writes.slice(writesBeforeComparison),[],'preview comparison and selecting a result do not Save, Publish, or write preferences');
  assert.deepEqual(unexpectedRequests,[]);assert.deepEqual(errors,[]);
+ let releasePublicPage;
+ publicPageGate=new Promise(resolve=>{releasePublicPage=resolve});
+ const stalePreviewPromise=context.waitForEvent('page');
+ await editor.getByRole('button',{name:'Publikus összevetés'}).click();
+ const stalePreview=await stalePreviewPromise;
+ await stalePreview.waitForURL(/\/p\/parity-check\?/);
+ await editor.evaluate(()=>document.querySelector('.canvas-device-btn[data-device="mobile"]').click());
+ releasePublicPage();publicPageGate=null;
+ await editor.waitForFunction(()=>/képernyőméret közben megváltozott/.test(document.querySelector('#publicParityStatus')?.textContent||''));
+ assert.equal(await dialog.locator('#publicParityResults li').count(),0,'a late desktop snapshot is never shown for the mobile canvas');
+ assert.deepEqual(writes.slice(writesBeforeComparison).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'rejecting a stale snapshot never writes the page or publishes it');
  const unbound=await context.newPage();
  await unbound.addInitScript(()=>{window.__parityChannelsCreated=0;const Native=window.BroadcastChannel;window.BroadcastChannel=class extends Native{constructor(name){super(name);window.__parityChannelsCreated++}}});
  await unbound.goto(`http://127.0.0.1:${server.address().port}/p/parity-check?preview=1&embed=1&inspectChannel=sanci9517-editor-parity-short`);

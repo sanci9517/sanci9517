@@ -1,0 +1,7 @@
+# D-06: késői publikus mérés elvetése — 2026-12-13
+
+- Forrás: `public/editor-v2/app.js`, `public/editor-v2/index.html`. Az összevetés csak az indításkori betöltött Editor-munkamenet, oldal, mentett revízió, eszköz és szélesség mellett jeleníti meg a külön előnézeti lap válaszát.
+- Regresszió: `tests/browser/editor-public-parity-compare.test.js` késlelteti a publikus piszkozat válaszát, közben asztaliról mobilra vált; az eltérő viewport válasza nem kerül az eredménylistába. A teszt ellenőrzi a Page Model írás és Publish hiányát.
+- Helyi kapuk: `CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-public-parity-compare.test.js tests/browser/editor-design-audit.test.js` 3/3 PASS; `npm run test:editor` 69/69 PASS; `npm run typecheck -- --pretty false` PASS; `node --test tests/editor-public-asset-cache-bust.test.js` PASS; `python3 tests/plan-contract.test.py` 17/17 PASS; `python3 scripts/check-canonical-plan.py` PASS; `python3 scripts/build-feature-traceability.py --check` 396/396 PASS; `wrangler deploy --dry-run` PASS.
+- Éles D1 preflight: kizárólag `SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`; 115 táblanév, `rows_written=0`, `changes=0`, `changed_db=false`. Nincs migráció, R2-művelet vagy új költség.
+- Runtime commit, hosted CI, Worker rollout, health és publikus asset-hash: PENDING. A részfunkció nem jelenti a teljes D-06 vagy Visual Editor elfogadását.
