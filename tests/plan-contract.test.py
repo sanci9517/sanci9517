@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from plan_contract import cursor, validate, MASTER, TRACE
+from plan_contract import cursor, validate, MASTER, TRACE, REFERENCE, ACCEPTANCE, validate_reference, validate_acceptance, catalog
 
 
 class PlanContractTest(unittest.TestCase):
@@ -16,7 +16,7 @@ class PlanContractTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for name in [MASTER, TRACE, *[f'docs/creator-master/part-{i:02d}-of-12.md' for i in range(1,13)]]:
+        for name in [MASTER, TRACE, REFERENCE, ACCEPTANCE, *[f'docs/creator-master/part-{i:02d}-of-12.md' for i in range(1,13)]]:
             dest = self.root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, dest)
@@ -37,20 +37,37 @@ class PlanContractTest(unittest.TestCase):
     def current_next_block(self):
         return cursor(self.root)['next']
 
-    def test_oversized_canonical_master_is_not_silently_truncated(self):
-        # GitHub Contents API may return encoding:none/empty content for files
-        # above 1 MiB. Treating that as the full original has twice erased
-        # the canonical 1.55 MB plan. Intentional compaction needs explicit
-        # review and an updated, independently validated byte contract.
-        master = ROOT / MASTER
-        self.assertGreaterEqual(
-            master.stat().st_size, 1_000_000,
-            'The canonical master plan was unexpectedly truncated below 1 MB',
-        )
-        text = master.read_text(encoding='utf-8')
+    def test_original_master_is_preserved_byte_for_byte(self):
+        text = (self.root / MASTER).read_text(encoding='utf-8')
+        validate_reference(self.root, text)
         self.assertIn('## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT', text)
         self.assertIn('creator-master/part-12-of-12.md', text)
         self.assertIn('77.44.7.D', text)
+        self.assertLess((self.root / MASTER).stat().st_size, 50_000)
+
+    def test_truncated_or_modified_reference_fails(self):
+        p = self.root / REFERENCE
+        original = p.read_bytes()
+        for data in (original[:1000], b'X' + original[1:]):
+            p.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, 'byte/hash mismatch'):
+                validate_reference(self.root, (self.root / MASTER).read_text())
+
+    def test_unlinked_reference_fails(self):
+        with self.assertRaisesRegex(ValueError, 'unlinked'):
+            validate_reference(self.root, 'no reference')
+
+    def test_acceptance_register_rejects_missing_id_and_unproven_claim(self):
+        p = self.root / ACCEPTANCE
+        data = json.loads(p.read_text())
+        data['features'][0]['status'] = 'VERIFIED'
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'requires evidence'):
+            validate_acceptance(self.root, catalog(self.root))
+        data['features'].pop()
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'each of the 396'):
+            validate_acceptance(self.root, catalog(self.root))
 
     def test_d_batches_reuse_hash_bound_evidence_before_repeating_audits(self):
         text = (self.root / MASTER).read_text(encoding='utf-8')

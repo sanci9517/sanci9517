@@ -32,7 +32,9 @@ The owner has granted standing approval (2026-12-01) for all development, releas
 
 Keep Save and Publish behavior separate. Do not claim a push, deployment, test pass, or production result until it has been directly verified.
 
-## Protect the oversized canonical master plan from silent truncation
+## Protect the canonical master and immutable reference from silent truncation
+
+The owner-authorized 2026-12-13 compaction keeps the original central master byte-for-byte at `docs/creator-master-reference-2026-12-13.md`; its Git blob and byte size are pinned by `scripts/plan_contract.py`. The short canonical entry remains `docs/SANCI9517-CREATOR-PLATFORM-PLAN.md`. Keep the 12 normative parts, reference and all 396 IDs; the reference is read-only, historical cursor statements are not active. Update only the short current state and relevant normative sections; store detailed evidence under `docs/evidence/`. The prior oversized-file precautions below still apply to the preserved reference and any oversized master part. The acceptance register is separate from source inventory; do not mark a feature VERIFIED without real evidence.
 
 - The ONE canonical `docs/SANCI9517-CREATOR-PLATFORM-PLAN.md` was **1,555,044 bytes** at verified Git blob `6388d6d67f4719cfcde6000e69976c9d09d071b0` on 2026-11-14. GitHub Contents API and `fetch_file` can return empty/partial text for files over 1 MiB, **while still returning a SHA**. **Never** append to or replace the canonical file from such a result using `update_file`/Contents API. An empty or implausibly short read is an error, NOT an empty plan.
 - For this file, require source byte-size and exact blob verification *before any write*, and a complete, lossless diff that preserves all existing sections and other agents' commits. Do not overwrite it if the complete source bytes are unavailable. Do not bypass the 12-part master/cursor/396-feature structural checks by adding `[skip ci]` to a risky rewrite.

@@ -1,0 +1,1996 @@
+{
+  "schema_version": 1,
+  "kind": "feature-acceptance-not-source-inventory",
+  "source": "docs/evidence/feature-traceability.json",
+  "note": "Kiindulás: nincs friss teljes ID-szintű acceptance újraminősítés. NOT_REVIEWED nem jelent hiányzó funkciót. Korábbi bizonyítékok megőrzöttek, egyenként értékelendők. VERIFIED csak exact source, releváns pozitív/negatív teszt és szükséges éles/tenant bizonyíték mellett.",
+  "allowed_statuses": [
+    "NOT_REVIEWED",
+    "MISSING",
+    "PARTIAL",
+    "IMPLEMENTED_TEST_PENDING",
+    "VERIFIED",
+    "EXTERNAL_BLOCKER"
+  ],
+  "features": [
+    {
+      "id": "ADM-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ADM-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-022",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-023",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-024",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-025",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-026",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-027",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-028",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-029",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-030",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-031",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "WEB-032",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-022",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-023",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-024",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-025",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-026",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-027",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-028",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-029",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-030",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-031",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-032",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-033",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-034",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-035",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-036",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-037",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-038",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-039",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-040",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-041",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-042",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-043",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "EDT-044",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DSN-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "RES-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "INT-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LIV-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OBS-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SCH-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CNT-022",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "COM-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "STO-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SUP-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "ANL-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "CAM-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AUT-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-013",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-014",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-015",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-016",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-017",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-018",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-019",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-020",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "AI-021",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEC-012",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "OPS-011",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "LOC-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "TEAM-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "MKT-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "MKT-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "MKT-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "MKT-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "MKT-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-009",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "QA-010",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SET-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SET-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SET-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SET-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-007",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DYN-008",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEO-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEO-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEO-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEO-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEO-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "DEV-006",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEARCH-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEARCH-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEARCH-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEARCH-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "SEARCH-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "NTF-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "NTF-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "NTF-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "NTF-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "NTF-005",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "HELP-001",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "HELP-002",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "HELP-003",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    },
+    {
+      "id": "HELP-004",
+      "status": "NOT_REVIEWED",
+      "evidence": []
+    }
+  ]
+}

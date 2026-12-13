@@ -8,6 +8,11 @@ import re
 
 MASTER = 'docs/SANCI9517-CREATOR-PLATFORM-PLAN.md'
 TRACE = 'docs/evidence/feature-traceability.json'
+REFERENCE = 'docs/creator-master-reference-2026-12-13.md'
+REFERENCE_GIT_SHA = 'ea447248a077c7e1040db16906362bfa4659cb05'
+REFERENCE_SIZE = 2341125
+ACCEPTANCE = 'docs/evidence/feature-acceptance.json'
+ACCEPTANCE_STATUSES = {'NOT_REVIEWED', 'MISSING', 'PARTIAL', 'IMPLEMENTED_TEST_PENDING', 'VERIFIED', 'EXTERNAL_BLOCKER'}
 ID = re.compile(r'^[A-Z]+-\d{3}$')
 
 
@@ -51,6 +56,33 @@ def cursor(root):
     return {'main': main[0], 'next': next_block[0]}
 
 
+def validate_reference(root, text):
+    path = root / REFERENCE
+    if not path.is_file() or REFERENCE.split('/', 1)[1] not in text:
+        raise ValueError('Missing or unlinked immutable master reference')
+    data = path.read_bytes()
+    fingerprint = hashlib.sha1(f'blob {len(data)}'.encode() + bytes([0]) + data).hexdigest()
+    if len(data) != REFERENCE_SIZE or fingerprint != REFERENCE_GIT_SHA:
+        raise ValueError('Immutable master reference byte/hash mismatch')
+
+
+def validate_acceptance(root, rows):
+    data = json.loads((root / ACCEPTANCE).read_text(encoding='utf-8'))
+    features = data['features']
+    if data.get('kind') != 'feature-acceptance-not-source-inventory' or data.get('source') != TRACE:
+        raise ValueError('Invalid acceptance register contract')
+    if len(features) != len(rows) or sorted(f['id'] for f in features) != sorted(r['id'] for r in rows):
+        raise ValueError('Acceptance register must contain each of the 396 IDs exactly once')
+    for feature in features:
+        if feature.get('status') not in ACCEPTANCE_STATUSES:
+            raise ValueError('Invalid feature acceptance status')
+        evidence = feature.get('evidence')
+        if not isinstance(evidence, list) or any(not isinstance(item, str) or not item.strip() for item in evidence):
+            raise ValueError('Invalid feature acceptance evidence')
+        if feature['status'] != 'NOT_REVIEWED' and not evidence:
+            raise ValueError('Feature acceptance decision requires evidence')
+
+
 def validate(root, require_trace=True):
     root = Path(root)
     text = (root / MASTER).read_text(encoding='utf-8')
@@ -61,8 +93,10 @@ def validate(root, require_trace=True):
             raise ValueError(f'Missing or empty master part: {name}')
         if 'creator-master/' + name not in text:
             raise ValueError(f'Master entry does not link to {name}')
+    validate_reference(root, text)
     current = cursor(root)
     rows = catalog(root)
+    validate_acceptance(root, rows)
     if require_trace:
         data = json.loads((root / TRACE).read_text(encoding='utf-8'))
         features = data['features']

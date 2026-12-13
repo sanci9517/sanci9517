@@ -19,7 +19,7 @@ A SANCI9517 Creator Platform **általános, moduláris Brand & Creator weboldal�
 - **Nem funkcionális követelmények:** tenantizoláció, role-based access, akadálymentesség, reszponzivitás, mobilhasználhatóság, SEO, strukturált adatok, biztonság, menthetőség, költség- és kvótakezelés, gyors publikus renderelés.
 - **Tervezési minták:** a Webflow komponenspropok, Shopify szekció/blokk szerkezete és Framer sablonindítása referenciák, nem automatikus technológiai függőségek. Külső kódot csak licenc-, karbantartási és biztonsági ellenőrzés után használunk.
 
-**Véglegesítés módja:** kizárólag a lent hivatkozott egyetlen kanonikus MASTER-be kerülhet a teljes feladathierarchia és valamennyi elfogadási teszt. Ez a README termékirányelv, **nem új terv és nem készre jelentett specifikáció**. A teljes MASTER biztonságos kiolvasása/egyesítése még szükséges; azt nem szabad részleges szöveggel felülírni.
+**Véglegesítés módja:** kizárólag a lent hivatkozott egyetlen kanonikus MASTER-be kerülhet a teljes feladathierarchia és valamennyi elfogadási teszt. Ez a README termékirányelv, **nem új terv és nem készre jelentett specifikáció**. A rövid aktív MASTER, a 12 részfájl és a hash-védett változatlan referencia-melléklet együtt őrzi a követelményeket; a korábbi napló nem új aktív terv. A tényleges funkcióelfogadást külön bizonyíték igazolja.
 
 ## Termékcél
 
