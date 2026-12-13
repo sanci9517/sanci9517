@@ -39,7 +39,7 @@ test('actual Inspector keeps unsaved Rich Text through Ctrl+S, reload and separa
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
-    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{displayName:'Editor',role:'editor'}}});
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'editor-test',displayName:'Editor',role:'admin'}}});
     if(url.pathname==='/api/admin/link-report'){
       const page=published?.pages?.[pageId],node=page?.nodes?.[nodeId],blocks=node?.props?.richText?.blocks||[];
       const links=blocks.flatMap(block=>block.children||[]).filter(run=>run.link?.href).map(run=>run.link.href);
@@ -326,7 +326,10 @@ test('actual Inspector keeps unsaved Rich Text through Ctrl+S, reload and separa
   // newer draft. A missing internal link must remain absent from the report
   // until explicit Publish, then appear beside the actual public link.
   const reportTab=await browser.newPage({viewport:{width:390,height:800}});
-  await reportTab.goto(base+'/admin-home.html');
+  const reportResponse=await reportTab.goto(base+'/admin-pages.html');
+  assert.equal(reportResponse?.status(),200,'admin pages fixture responds with its HTML');
+  assert.equal(await reportTab.locator('#refreshLinkReport').count(),1,`report button missing after document load; url=${reportTab.url()} title=${await reportTab.title()} html=${(await reportTab.locator('body').innerText()).slice(0,350)}`);
+  await reportTab.getByText('Webhelylinkek ellenőrzése',{exact:true}).click();
   const refreshReport=()=>reportTab.locator('#refreshLinkReport').click();
   const reportStatus=reportTab.locator('#linkReportStatus');
   await refreshReport();
