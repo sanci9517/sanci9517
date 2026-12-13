@@ -193,6 +193,7 @@ test('V3 menu workspace separates local edits, revision save and explicit publis
  await modal.waitFor();await modal.getByLabel('Felirat (belső oldalnál opcionális)').fill('Eldobva');
  assert.ok(await modal.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1}));
  await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});assert.equal(libraryWrites.length,0);
+ assert.equal(await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).evaluate(button=>button===document.activeElement),true);
  await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
  await modal.getByLabel('Felirat (belső oldalnál opcionális)').fill('Adások');
  await modal.getByLabel('Céloldal').selectOption('page-live');
@@ -214,6 +215,11 @@ test('V3 template workspace supports scoped rename and blocks an account switch 
  const table=inline.getByRole('table',{name:'Sablonkönyvtár'});await table.waitFor();
  assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=templates');
  await table.locator('tbody summary').filter({hasText:/^Műveletek$/}).click();await table.getByRole('button',{name:'Átnevezés…'}).click();
+ await modal.getByLabel('Név',{exact:true}).fill('Elvetett név');
+ await modal.getByRole('button',{name:'Mégse',exact:true}).click();
+ assert.equal(await table.getByRole('button',{name:'Átnevezés…'}).evaluate(button=>button===document.activeElement),true);
+ assert.equal(libraryWrites.length,0);
+ await page.keyboard.press('Enter');
  await modal.getByLabel('Név',{exact:true}).fill('Új sablonnév');await modal.getByRole('button',{name:'Megerősítés'}).click();
  await table.getByText('Új sablonnév',{exact:true}).waitFor();assert.equal(libraryWrites.length,1);assert.equal(libraryWrites[0].body.expectedRevision,1);
  await inline.getByLabel('Keresés a sablonok között').fill('nincs ilyen');await inline.getByText('Nincs találat.',{exact:true}).waitFor();
