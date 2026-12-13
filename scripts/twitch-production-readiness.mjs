@@ -36,17 +36,18 @@ export function buildTwitchProductionReadiness(snapshot, catalog) {
   }
   const ledger = names(snapshot.migrations), schema = names(snapshot.objects), columns = names(snapshot.eventColumns);
   const candidates = [
-    {name:"0071_twitch_managed_cost_command_escrow.sql", objects:["twitch_managed_chatbot_cost_holds","twitch_managed_cost_eligible","twitch_managed_cost_receipt_hold","twitch_managed_cost_ledger_guard"]},
-    {name:"0072_twitch_managed_cost_hold_review.sql", objects:["twitch_managed_chatbot_cost_reviews","twitch_managed_cost_review_apply","twitch_managed_cost_hold_update_v2"]},
+    {name:"0071_twitch_managed_cost_command_escrow.sql", objects:["twitch_managed_chatbot_cost_holds","twitch_managed_cost_active_account","twitch_managed_cost_active_site","twitch_managed_cost_eligible","twitch_managed_cost_ledger_guard","twitch_managed_cost_ledger_proof","twitch_managed_cost_hold_insert","twitch_managed_cost_hold_delete","twitch_managed_cost_hold_settle","twitch_managed_cost_receipt_finalize","twitch_managed_cost_receipt_purge","twitch_managed_cost_receipt_hold",ledger.has("0072_twitch_managed_cost_hold_review.sql") ? "twitch_managed_cost_hold_update_v2" : "twitch_managed_cost_hold_update"]},
+    {name:"0072_twitch_managed_cost_hold_review.sql", objects:["twitch_managed_chatbot_cost_reviews","twitch_managed_cost_review_insert_guard","twitch_managed_cost_review_no_update","twitch_managed_cost_review_no_delete","twitch_managed_cost_review_apply","twitch_managed_cost_hold_update_v2"], absentObjects:["twitch_managed_cost_hold_update"]},
     {name:"0074_twitch_native_eventsub_correlation.sql", objects:["twitch_native_eventsub_attempts"], columns:["correlation_attempt_id","correlation_connection_id","correlation_subscription_id"]}
   ];
   const migrations = candidates.map(candidate => {
     const recorded = ledger.has(candidate.name);
     const present = candidate.objects.filter(s => schema.has(s));
     const presentColumns = (candidate.columns ?? []).filter(s => columns.has(s));
-    const allPresent = present.length === candidate.objects.length && presentColumns.length === (candidate.columns ?? []).length;
+    const unexpectedObjects = (candidate.absentObjects ?? []).filter(s => schema.has(s));
+    const allPresent = present.length === candidate.objects.length && presentColumns.length === (candidate.columns ?? []).length && unexpectedObjects.length === 0;
     return {name:candidate.name, recorded, state:recorded && allPresent ? "present_not_certified" : !recorded && !present.length && !presentColumns.length ? "not_applied" : "partial_or_inconsistent",
-      missingObjects:candidate.objects.filter(s => !schema.has(s)), missingColumns:(candidate.columns ?? []).filter(s => !columns.has(s))};
+      missingObjects:candidate.objects.filter(s => !schema.has(s)), missingColumns:(candidate.columns ?? []).filter(s => !columns.has(s)), unexpectedObjects};
   });
   const aggregate = (rows,key,allowed) => {
     const result = {other:0};
