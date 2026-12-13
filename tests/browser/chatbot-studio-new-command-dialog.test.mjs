@@ -44,6 +44,7 @@ test('Új parancs: ellipszis nélkül, mobilon is, ütközés ellenőrzése és 
  await modal.waitFor();
  const name=modal.getByRole('textbox',{name:'Parancs neve',exact:true});
  const reply=modal.getByRole('textbox',{name:'Bot válasza',exact:true});
+ await modal.getByText('További műveletek',{exact:true}).click();
  await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
  await modal.getByText('Adj meg egy vagy két ékezet nélküli szót.',{exact:false}).waitFor();
  await name.fill('!regi');await reply.fill('Új válasz');

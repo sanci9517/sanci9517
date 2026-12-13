@@ -6399,3 +6399,5 @@ Az Űrlapok beérkező listájában mobilon az űrlap- és állapotszűrő egy s
 **49.UX.5 – Visszatérés a V3 katalógusokba (2026-12-13).** A Menükezelő és Sablonkönyvtár űrlapjának megszakítása az eredeti listát, nyitott sorműveleteket és indítógombot állítja vissza. Escape és Mégse után billentyűzettel ugyanonnan folytatható a munka. A 320/390 px-es katalóguspróbák és a szimulált fiókváltás ellenőrzése a teljes kétfiókos éles elfogadás részpróbái.
 
 **49.UX.5 – Parancsablak elsődleges művelete, 03:57 videó (részleges).** A mentés az űrlap alatti teljes szélességű piros főművelet. A próba és a mentés nélküli hozzáadás másodlagos, de továbbra elérhető művelet. Ez a videóhoz mért részleges megjelenési javítás; az 50 nézet és hét munkafolyamat teljes paritása továbbra OPEN.
+
+**49.UX.5 – Parancsablak másodlagos műveletei, videó 03:57 (részleges).** A videón látható alapállapotban a teljes szélességű Mentés a főművelet. A biztonságos szimuláció és a mentés nélküli hozzáadás a nyitható További műveletek részben található. Az 50 nézet és hét folyamat teljes vizuális elfogadása továbbra OPEN.

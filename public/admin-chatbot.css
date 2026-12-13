@@ -323,3 +323,8 @@ body.admin-shell-ready[data-v3-workspace="chatbot"] #bot-commands-panel .v3-comm
 /* Keep the video’s full-width save action directly below the form. */
 #new-command-form .v3-command-dialog-actions #new-command-save {order:-1;grid-column:1/-1;width:100%}
 #new-command-form .v3-command-dialog-actions :is(#new-command-preview,#new-command-stage) {background:transparent;color:var(--admin-muted);font-size:.82rem;border-color:transparent;text-decoration:underline}
+
+#new-command-form .v3-command-extra-actions {grid-column:1/-1;margin:0;padding:0;border:0;background:transparent}
+#new-command-form .v3-command-extra-actions > summary {min-height:44px;display:flex;align-items:center;color:var(--admin-muted);font-size:.85rem}
+#new-command-form .v3-command-extra-actions > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:480px){#new-command-form .v3-command-extra-actions > div {grid-template-columns:1fr}}
