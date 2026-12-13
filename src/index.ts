@@ -171,7 +171,17 @@ export default {
     if (pathname === "/api/auth/bootstrap") return authBootstrapRoute(request, env, siteId);
     if (pathname === "/api/auth/login") return authLoginRoute(request, env, siteId);
     if (pathname === "/api/auth/logout") return authLogoutRoute(request, env, siteId);
-    if (pathname === "/api/auth/session") return authSessionRoute(request, env, siteId);
+    if (pathname === "/api/auth/session") return authSessionRoute(request, env, siteId,
+      request.headers.get("X-SANCI-Admin-Navigation")==="1"?async role=>{
+        const firstSite=siteId===getCanonicalSiteContext().siteId;
+        const admin=role==="admin";
+        const basePaths=["/admin","/admin/design","/admin/editor","/admin/forms","/admin/integrations","/admin/media","/admin/pages","/admin/schedule"];
+        const paths=basePaths.filter(path=>tenantAdministrationAllowed(env,siteId,path,"GET"));
+        return {firstSite,siteName:site.siteName,paths,community:admin&&firstSite&&await homeCommunityAllowed(request,env,siteId),
+          youtube:admin&&await homeYoutubeAllowed(request,env,siteId),
+          twitch:admin&&tenantAdministrationAllowed(env,siteId,"/admin/twitch","GET"),
+          chatbot:admin&&tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")};
+      }:undefined);
     if (pathname === "/api/admin/presentation") return adminPresentationRoute(request, env, siteId);
     if (pathname === "/api/public/presentation") return publicPresentationRoute(request, env, siteId);
     if (pathname === "/admin/design") { const user=await presentationAccess(request,env,siteId);if(user instanceof Response)return user.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):user;return env.ASSETS.fetch(assetRequest("/admin-design.html",request)); }
@@ -245,8 +255,8 @@ export default {
       }
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
-      const showCommunity=communityEnabled(env,siteId)&&!(await communityAdminAccess(request,env,siteId) instanceof Response);
-      const showYoutube=youtubeStudioReadAllowed(env,siteId)&&!(await requireSiteAdminAccess(request,env,siteId) instanceof Response);
+      const showCommunity=await homeCommunityAllowed(request,env,siteId);
+      const showYoutube=await homeYoutubeAllowed(request,env,siteId);
       const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
       if(!showCommunity&&!showYoutube)return page;
       const rewrite=new HTMLRewriter();
@@ -438,6 +448,9 @@ const SANCI_HEADER_SIGNATURE = `<span class="sanci-public-signature" aria-hidden
   <path class="ink-swash" pathLength="1" d="M29 103C77 89 130 90 181 94C218 97 257 94 295 81"/>
  </svg>
 </span>`;
+
+const homeCommunityAllowed=async(request:Request,env:Env,siteId:string)=>communityEnabled(env,siteId)&&!(await communityAdminAccess(request,env,siteId) instanceof Response);
+const homeYoutubeAllowed=async(request:Request,env:Env,siteId:string)=>youtubeStudioReadAllowed(env,siteId)&&!(await requireSiteAdminAccess(request,env,siteId) instanceof Response);
 
 async function tenantAdminAsset(request:Request,env:Env,path:string):Promise<Response>{
   const asset=assetRequest(path,request),headers=new Headers(asset.headers);

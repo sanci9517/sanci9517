@@ -83,8 +83,9 @@
   const label = pageWorkspaceActive ? pageWorkspaces[pageWorkspace] : activePath === "/admin/twitch"
     ? "Twitch Management"
     : main.querySelector("h1")?.textContent?.trim() || document.title.split(/[·|]/u)[0].trim() || "Admin";
-  const role = main.dataset.siteRole || "";
-  const firstSiteSubviews = !role && document.body.dataset.tenantManagedChatbot !== "true";
+  let role = main.dataset.siteRole || "";
+  let firstSiteSubviews = !role && document.body.dataset.tenantManagedChatbot !== "true";
+  let availability=null;
   function activeDestination() {
     const hash=location.hash;
     if(path==="/admin/chatbot"){
@@ -94,11 +95,17 @@
     if(path==="/admin/community"&&hash==="#nyeremenyjatek"&&firstSiteSubviews)return path+hash;
     return activePath;
   }
-  const items = role === "viewer"
-    ? new Set(["/admin"])
-    : role === "editor"
-      ? new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/schedule", "/admin/media", "/admin/forms"])
-      : null;
+  function allowed(menuHref){
+    if(!availability)return true;
+    const dest=new URL(menuHref,location.origin).pathname;
+    if(dest==="/admin/youtube")return availability.youtube===true;
+    if(dest==="/admin/community")return availability.community===true;
+    if(dest==="/admin/twitch")return availability.twitch===true;
+    if(dest==="/admin/chatbot")return availability.chatbot===true;
+    if(Array.isArray(availability.paths))return availability.paths.includes(dest);
+    if(!availability.firstSite)return dest==="/admin";
+    return true;
+  }
 
   const skip = document.querySelector('a.skip-link, a.skip, a[href="#main"]') || (() => {
     const node = document.createElement("a");
@@ -136,13 +143,30 @@
   brandCopy.append(brandName, brandCaption);
   brand.append(brandMark, brandCopy);
   aside.append(brand);
+  const drawerClose=document.createElement("button");
+  drawerClose.type="button";drawerClose.className="admin-drawer-close";drawerClose.textContent="×";
+  drawerClose.setAttribute("aria-label","Menü bezárása");
+  aside.append(drawerClose);
+  const siteBadge=document.createElement("div");
+  siteBadge.className="admin-drawer-site";siteBadge.hidden=true;
+  const siteCaption=document.createElement("small");siteCaption.textContent="Aktuális webhely";
+  const siteName=document.createElement("strong");siteBadge.append(siteName,siteCaption);aside.append(siteBadge);
+
 
   const nav = document.createElement("nav");
   nav.className = "admin-nav";
   nav.setAttribute("aria-label", "Admin főmenü");
+  function renderNavigation() {
+    const items = role === "viewer"
+      ? new Set(["/admin"])
+      : role === "editor"
+        ? new Set(["/admin", "/admin/editor", "/admin/pages", "/admin/schedule", "/admin/media", "/admin/forms"])
+        : null;
+    nav.replaceChildren();
   for (const group of groups) {
-    const visibleLinks = group.links.filter(([, href, local]) => (!local || firstSiteSubviews) && (!items || items.has(new URL(href,location.origin).pathname)));
-    const plannedItems = !items ? group.planned || [] : [];
+    const visibleLinks = group.links.filter(([, href, local]) => (!local || firstSiteSubviews) && allowed(href) && (!items || items.has(new URL(href,location.origin).pathname)));
+    const missing=availability?.firstSite===true&&role==="admin"?group.links.filter(([,href])=>["/admin/youtube","/admin/community"].includes(new URL(href,location.origin).pathname)&&!allowed(href)).map(([title])=>title):[];
+    const plannedItems = !items&&availability?.firstSite!==false ? [...(group.planned || []),...missing] : [];
     if (!visibleLinks.length && !plannedItems.length) continue;
     const section = document.createElement("section");
     section.className = "admin-nav-group";
@@ -174,7 +198,7 @@
         const name = document.createElement("span");
         name.textContent = title;
         const status = document.createElement("small");
-        status.textContent = "Fejlesztés alatt";
+        status.textContent = missing.includes(title)?"Nem elérhető":"Fejlesztés alatt";
         planned.append(name, document.createTextNode(" "), status);
         links.append(planned);
       }
@@ -186,16 +210,18 @@
     }
     nav.append(section);
   }
-  const authorizedLinks = new Map([...nav.querySelectorAll("a[href]")]
-    .map(link => [new URL(link.href, location.origin).pathname, link]));
+  }
+  renderNavigation();
   function syncNavLocation() {
     const active=activeDestination();
+    let current=null;
     for(const link of nav.querySelectorAll("a[href]")){
       if(link.getAttribute("href")===active){
-        link.setAttribute("aria-current","page");
+        link.setAttribute("aria-current","page");current=link;
         const disclosure=link.closest("details");if(disclosure)disclosure.open=true;
       }else link.removeAttribute("aria-current");
     }
+    if(path==="/admin/chatbot"||path==="/admin/community")crumbCurrent.textContent=current?.textContent?.trim()||label;
   }
   window.addEventListener("hashchange",syncNavLocation);
   window.addEventListener("popstate",syncNavLocation);
@@ -341,7 +367,7 @@
     .toLocaleLowerCase("hu-HU")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-  const searchIndex = [...nav.querySelectorAll("a[href]")].flatMap((link) => {
+  const buildSearchIndex=()=>[...nav.querySelectorAll("a[href]")].flatMap((link) => {
     const url = new URL(link.href, location.origin);
     if (url.origin !== location.origin) return [];
     const title = link.textContent.trim();
@@ -357,11 +383,10 @@
     ["/admin/forms", "inbox", "Beérkező űrlapok", "uzenet ajanlatkeres megkereses inbox"],
     ["/admin/design", "controls", "Webhely arculatának szerkesztése", "brand kit szin betutipus"]
   ];
-  const taskSearchIndex = anchoredTasks.filter(([path]) => authorizedLinks.has(path))
-    .map(([path, target, title, aliases]) => ({
-      href: path + "#" + target, title, group: "Feladat · " + authorizedLinks.get(path).textContent.trim(),
-      terms: normalizeSearch(title + " " + aliases)
-    }));
+  const buildTaskSearchIndex=()=>anchoredTasks.filter(([path])=>searchIndex.some(item=>item.href===path))
+    .map(([path,target,title,aliases])=>({href:path+"#"+target,title,group:"Feladat · "+searchIndex.find(item=>item.href===path).title,terms:normalizeSearch(title+" "+aliases)}));
+  let searchIndex=buildSearchIndex(),taskSearchIndex=buildTaskSearchIndex();
+  syncNavLocation();
   const searchDialog = document.createElement("dialog");
   searchDialog.className = "admin-search-dialog";
   searchDialog.id = "adminSearchDialog";
@@ -414,7 +439,7 @@
   };
   const renderSearchResults = () => {
     const tokens = normalizeSearch(searchInput.value).split(/\s+/u).filter(Boolean);
-    const byPath = new Map(searchIndex.map(item => [new URL(item.href, location.origin).pathname, item]));
+    const byPath = new Map(searchIndex.filter(item=>!/[?#]/u.test(item.href)).map(item => [item.href,item]));
     const recentItems = (preferences?.recentRoutes || [])
       .filter(path => path !== route)
       .map(path => byPath.get(path))
@@ -522,9 +547,14 @@
       });
     }
   });
-  backdrop.addEventListener("click", () => { setOpen(false); menuButton.focus(); });
+  const closeAndFocus=()=>{setOpen(false);menuButton.focus();};
+  backdrop.addEventListener("click",closeAndFocus);
+  drawerClose.addEventListener("click",closeAndFocus);
   aside.addEventListener("click", (event) => {
-    if (event.target.closest("a")) setOpen(false);
+    const link=event.target.closest("a");if(!link)return;
+    const wasOpen=menuButton.getAttribute("aria-expanded")==="true";
+    setOpen(false);
+    if(wasOpen&&(link.target==="_blank"||new URL(link.href).pathname===location.pathname))menuButton.focus();
   });
   document.addEventListener("keydown", (event) => {
     if (!event.repeat && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLocaleLowerCase("en-US") === "k") {
@@ -538,7 +568,7 @@
       setOpen(false);
       menuButton.focus();
     } else if (event.key === "Tab" && open && mobile) {
-      const focusable = [...aside.querySelectorAll("a[href], button:not(:disabled), summary")].filter((node) => !node.hidden);
+      const focusable = [...aside.querySelectorAll("a[href], button:not(:disabled), summary")].filter(node => node.getClientRects().length && !node.closest("[hidden]") && ![...aside.querySelectorAll("details:not([open])")].some(details=>details.contains(node)&&details.firstElementChild!==node));
       const first = focusable[0];
       const last = focusable.at(-1);
       if (event.shiftKey && (document.activeElement === first || !aside.contains(document.activeElement))) {
@@ -550,10 +580,9 @@
       }
     }
   });
-  window.addEventListener("resize", () => setOpen(false), {passive:true});
-  const closeDrawerOnDesktop = (event) => {
-    if (!event.matches && menuButton.getAttribute("aria-expanded") === "true") setOpen(false);
-  };
+  // Mobile address-bar and keyboard height changes must not dismiss the menu.
+  // Only crossing the desktop breakpoint changes its interaction mode.
+  const closeDrawerOnDesktop = () => setOpen(false);
   if (typeof mobileViewport.addEventListener === "function") {
     mobileViewport.addEventListener("change", closeDrawerOnDesktop);
   } else {
@@ -605,7 +634,7 @@
   const loadExperience = async () => {
     try {
       const sessionResponse = await fetch("/api/auth/session", {
-        credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
+        credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", "X-SANCI-Admin-Navigation":"1" }
       });
       const session = await readJson(sessionResponse);
       const ownerUserId = session?.ok === true && session.data?.authenticated === true
@@ -616,6 +645,29 @@
         throw new Error("A munkamenet nem igazolható.");
       }
 
+      const verified=session?.data?.navigation;
+      if(verified&&typeof verified.firstSite==="boolean"){
+        availability=verified;
+        role=["admin","editor","viewer"].includes(session.data.user.role)?session.data.user.role:"viewer";
+        firstSiteSubviews=verified.firstSite&&role==="admin";
+        if(typeof verified.siteName==="string"&&verified.siteName.trim()){
+          siteName.textContent=verified.siteName;siteBadge.hidden=false;
+        }
+        if(!verified.firstSite){
+          logo.remove();brandMark.textContent="C";brandName.textContent="Creator Studio";
+          brand.setAttribute("aria-label","Creator Studio – vezérlőpult");
+        }
+        const openGroups=new Set([...nav.querySelectorAll("details[open] > summary")].map(node=>node.textContent));
+        const activeNav=nav.contains(document.activeElement)?document.activeElement:null;
+        renderNavigation();syncNavLocation();
+        for(const summary of nav.querySelectorAll("details > summary"))if(openGroups.has(summary.textContent))summary.parentElement.open=true;
+        if(activeNav){
+          const focused=[...nav.querySelectorAll("a[href], summary")].find(node=>node.tagName===activeNav.tagName&&node.textContent===activeNav.textContent);
+          (focused||brand).focus({preventScroll:true});
+        }
+        searchIndex=buildSearchIndex();taskSearchIndex=buildTaskSearchIndex();
+        if(searchDialog.open)renderSearchResults();
+      }
       const preferenceResponse = await fetch("/api/admin/ui-preferences", {
         credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
       });

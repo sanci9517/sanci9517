@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 
 const origin = 'https://admin-shell.test';
 const root = new URL('../../', import.meta.url);
-async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch', holdRecentWrite=false, existingShell=false}={}) {
+async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch', holdRecentWrite=false, existingShell=false, verifiedNavigation=null, menuRole=role}={}) {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined, args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width,height:844}});
@@ -28,7 +28,7 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
       const file = path === '/admin-shell.js' ? 'public/admin-shell.js' : path === '/admin-shell.css' ? 'public/admin-shell.css' : 'public/admin-design-system.css';
       return route.fulfill({status:200,contentType:path.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(file,root),'utf8')});
     }
-    if (path === '/api/auth/session') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{authenticated:true,user:{id:'fixture-user',role}}})});
+    if (path === '/api/auth/session') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{authenticated:true,user:{id:'fixture-user',role:menuRole},...(verifiedNavigation?{navigation:verifiedNavigation}:{})}})});
     if (path === '/api/admin/ui-preferences') {
       if (request.method()==='POST') {
         const body=request.postDataJSON();
@@ -263,14 +263,14 @@ test('light and dark themes switch on the v3 surfaces, persist per user/workspac
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
   await page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--admin-bg').trim()),'#101216');
-  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 25, 34)');
+  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 28, 37)');
   assert.equal(preferenceWrites.at(-1).method,'PUT');
   assert.equal(preferenceWrites.at(-1).body.theme,'dark');
   await toggle.click();
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
   await page.waitForFunction(()=>document.querySelector('.admin-experience-status')?.textContent.includes('Téma mentve'));
   assert.equal(preferenceWrites.at(-1).body.theme,'light');
-  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 25, 34)');
+  assert.equal(await page.locator('.admin-sidebar').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(25, 28, 37)');
   assert.deepEqual(shell.errors,[]);
 });
 
@@ -299,4 +299,48 @@ test('page content has no cross-module shortcut strip while global search still 
   assert.deepEqual(pages.errors,[]);
   const viewer=await openShell(t,{width:390,role:'viewer',url:'/admin/forms'});
   assert.equal(await viewer.page.getByRole('navigation',{name:'Kapcsolódó munkaterületek'}).count(),0);
+});
+
+test('subpage drawer stays open during mobile height changes and closes from its own visible button', async t=>{
+  const {page,errors}=await openShell(t,{width:390,url:'/admin/chatbot#bot-timers',verifiedNavigation:{firstSite:true,siteName:'SANCI',chatbot:true,twitch:true}});
+  const opener=page.locator('.admin-menu-toggle');
+  const aside=page.locator('#adminSidebar');
+  await aside.locator('.admin-drawer-site').waitFor({state:'attached'});
+  await page.waitForFunction(()=>!document.querySelector('.admin-drawer-site').hidden);
+  await opener.click();
+  const current=aside.locator('a[aria-current="page"]');
+  assert.equal(await current.getAttribute('href'),'/admin/chatbot#bot-timers');
+  assert.equal(await page.locator('.admin-breadcrumb strong').innerText(),'Időzítők');
+  await page.setViewportSize({width:390,height:570});
+  assert.equal(await opener.getAttribute('aria-expanded'),'true');
+  await page.setViewportSize({width:390,height:790});
+  await aside.getByRole('button',{name:'Menü bezárása',exact:true}).click();
+  assert.equal(await opener.getAttribute('aria-expanded'),'false');
+  assert.equal(await opener.evaluate(n=>n===document.activeElement),true);
+  await opener.click();
+  await aside.getByRole('link',{name:'FAQ és kulcsszavak',exact:true}).click();
+  assert.equal(await opener.getAttribute('aria-expanded'),'false');
+  await page.waitForFunction(()=>document.querySelector('.admin-nav a[aria-current=page]')?.getAttribute('href')==='/admin/chatbot#cb-flow-faq');
+  assert.equal(await page.locator('.admin-breadcrumb strong').innerText(),'FAQ és kulcsszavak');
+  await page.setViewportSize({width:1280,height:844});await page.waitForFunction(()=>!document.querySelector('#adminSidebar').inert);
+  assert.deepEqual(errors,[]);
+});
+test('subpage navigation and search honor verified Home availability and tenant role after loading', async t=>{
+  const caps={firstSite:true,siteName:'SANCI',youtube:false,community:false,twitch:true,chatbot:true};
+  const {page,errors}=await openShell(t,{width:1280,url:'/admin/pages',verifiedNavigation:caps});
+  const aside=page.locator('#adminSidebar');
+  await aside.locator('.admin-drawer-site').waitFor();
+  assert.equal(await aside.locator('.admin-nav a[href="/admin/youtube"],.admin-nav a[href^="/admin/community"]').count(),0);
+  assert.match((await aside.locator('.admin-nav-planned').allTextContents()).join(' '),/YouTube-kezelés Nem elérhető.*Közös játék Nem elérhető/s);
+  assert.equal(await aside.locator('.admin-nav-planned :is(a,button,[tabindex])').count(),0);
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('youtube');
+  assert.equal(await page.locator('#adminSearchResults a[href="/admin/youtube"]').count(),0);
+  assert.deepEqual(errors,[]);
+  const tenant=await openShell(t,{width:1280,url:'/admin/pages',role:'admin',menuRole:'viewer',verifiedNavigation:{...caps,firstSite:false,siteName:'Másik webhely'}});
+  await tenant.page.locator('.admin-drawer-site').waitFor();
+  assert.equal(await tenant.page.locator('.admin-drawer-site strong').innerText(),'Másik webhely');
+  assert.equal(await tenant.page.locator('.admin-brand img').count(),0);
+  assert.deepEqual(await tenant.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
+  assert.deepEqual(tenant.errors,[]);
 });

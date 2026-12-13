@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261213075626-e73a8243",
+  "task": "49.UX.5",
+  "trigger": "manual",
+  "started_at": "2026-12-13T07:56:26.530Z",
+  "finished_at": "2026-12-13T07:58:38.570Z",
+  "wall_seconds": 132,
+  "paused_seconds": 0,
+  "measured_seconds": 132,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "V3 aloldali menü, mobil magasságváltozás, aktív almenü és tenant-jogosultság egységesítve.",
+  "evidence": [
+    "docs/evidence/admin-v3-subpage-menu-2026-12-13.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "82d277da4be9f8dbbcd593438d6dae0dde71bbd8",
+  "finished_revision": "82d277da4be9f8dbbcd593438d6dae0dde71bbd8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -275,3 +275,40 @@ body.admin-shell-ready .admin-sidebar .admin-public-link {margin-top:0}
 }
 body.admin-shell-ready .admin-breadcrumb :is(a,span)::after {content:"›";margin-inline-start:8px;margin-inline-end:0}
 body.admin-shell-ready .admin-breadcrumb {gap:8px}
+
+/* Match the working Home rail. Keep these rules scoped to the shell so the
+   provider-specific nav/header styles cannot rearrange the Admin menu. */
+html body.admin-shell-ready .admin-sidebar {
+  background:#191c25;--admin-surface:#191c25;--admin-surface-raised:#303644;
+  --admin-accent-soft:#303644;--admin-border:#303644;
+  padding:15px 12px 12px;gap:8px;
+}
+body.admin-shell-ready .admin-sidebar > .admin-nav {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;justify-items:stretch;
+  width:100%;margin:0;padding:2px 2px 10px 0;gap:4px;
+}
+body.admin-shell-ready .admin-sidebar :is(.admin-nav-group,.admin-nav-disclosure,.admin-nav-links) {min-width:0}
+body.admin-shell-ready .admin-sidebar :is(.admin-nav-group a,.admin-nav-disclosure>summary,.admin-nav-planned) {
+  min-height:40px;border-radius:8px;line-height:1.35;overflow-wrap:anywhere;white-space:normal;
+}
+body.admin-shell-ready .admin-sidebar .admin-nav-disclosure>summary::after {content:"›";transform:none}
+body.admin-shell-ready .admin-sidebar .admin-nav-disclosure[open]>summary::after {transform:rotate(90deg)}
+body.admin-shell-ready .admin-sidebar .admin-nav-disclosure>summary:hover {background:#303644}
+html body.admin-shell-ready .admin-sidebar .admin-nav-group a[aria-current="page"] {background:#303644;border-color:#414857;color:#fff!important}
+body.admin-shell-ready .admin-sidebar .admin-drawer-site {
+  display:grid;gap:2px;padding:8px 10px;margin:3px 0 4px;line-height:1.25;
+  border:1px solid #404755;border-radius:9px;background:#252a36;overflow-wrap:anywhere
+}
+body.admin-shell-ready .admin-sidebar .admin-drawer-site[hidden] {display:none}
+body.admin-shell-ready .admin-sidebar .admin-drawer-site strong {font-size:13px;font-weight:650}
+body.admin-shell-ready .admin-sidebar .admin-drawer-site small {color:var(--admin-muted);font-size:11px}
+body.admin-shell-ready .admin-sidebar .admin-drawer-close {display:none}
+@media (max-width:900px){
+  html body.admin-shell-ready .admin-sidebar {width:min(300px,calc(100vw - 32px));height:100dvh}
+  body.admin-shell-ready .admin-sidebar .admin-brand {padding-inline-end:48px}
+  body.admin-shell-ready .admin-sidebar .admin-drawer-close {
+    position:absolute;z-index:1;inset:12px 10px auto auto;display:grid;place-items:center;
+    width:44px;height:44px;padding:0;background:#252a36;color:#fff;border:1px solid #404755;border-radius:9px;font-size:23px
+  }
+  body.admin-shell-ready .admin-sidebar :is(.admin-nav-group a,.admin-nav-disclosure>summary,.admin-nav-planned) {min-height:44px}
+}

@@ -9,8 +9,8 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261212-studio-frame/u, `${page} shell css`);
-    const scriptVersion='20261212-v3-menu';
+    assert.match(html, /\/admin-shell\.css\?v=20261213-v3-nav-parity/u, `${page} shell css`);
+    const scriptVersion='20261213-v3-nav-parity';
     assert.ok(html.includes('/admin-shell.js?v='+scriptVersion+'"'), `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
@@ -86,7 +86,7 @@ test('shared navigation only links to Admin routes implemented in the Worker and
   assert.match(shell, /\/api\/auth\/session[\s\S]*?\/api\/admin\/ui-preferences/u, 'profile loads authenticated identity before the tenant-scoped preference');
   assert.match(shell, /data\?\.ownerUserId !== ownerUserId/u, 'profile fails closed on identity mismatch');
   assert.match(shell, /themeToggle\.id = "adminThemeToggle"/u, 'every routed Admin module exposes the shared theme control');
-  assert.match(shell, /searchIndex = \[\.\.\.nav\.querySelectorAll\("a\[href\]"\)\]/u, 'global search is derived only from the visible, role-filtered navigation');
+  assert.match(shell, /buildSearchIndex=\(\)=>\[\.\.\.nav\.querySelectorAll\("a\[href\]"\)\]/u, 'global search is derived only from the visible, role-filtered navigation');
   assert.match(shell, /event\.ctrlKey \|\| event\.metaKey[\s\S]*?event\.key\.toLocaleLowerCase\("en-US"\) === "k"/u, 'the global palette has the Ctrl/Cmd+K shortcut');
   assert.match(shell, /normalize\("NFD"\)[\s\S]*?toLocaleLowerCase\("hu-HU"\)/u, 'search normalizes Hungarian accented input');
   assert.match(shell, /role", "combobox"[\s\S]*?aria-controls", "adminSearchResults"/u, 'the search control exposes accessible combobox/listbox semantics');
@@ -141,7 +141,7 @@ test('direct task search anchors are backed by actual Admin controls, and shortc
     assert.ok(shell.includes(`["${route}", "${id}",`));
     assert.ok((await read(path)).includes(`id="${id}"`), path);
   }
-  assert.match(shell,/anchoredTasks\.filter\(\(\[path\]\) => authorizedLinks\.has\(path\)\)/u);
+  assert.match(shell,/anchoredTasks\.filter\(\(\[path\]\)=>searchIndex\.some\(item=>item\.href===path\)\)/u);
   assert.doesNotMatch(shell,/relatedWorkspaces|admin-related/u,
     'global search remains the role-filtered route/task navigator; module content does not repeat its cross-page shortcuts');
   const media=await read('public/assets/admin-media-workspace.js');

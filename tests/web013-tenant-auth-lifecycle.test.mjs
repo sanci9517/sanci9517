@@ -140,3 +140,14 @@ test('versioned session namespace validates exact site and https origin without 
 
 // Native local D1 check is included in the existing WEB-013 route suite.
 import './web013-tenant-native-d1.test.mjs';
+
+test('opt-in navigation is projected only for the current host and verified membership role',async t=>{
+ const f=await fixture(t),first=bearer(await f.login(O1,A)),second=bearer(await f.login(O2,B)),calls=[];
+ const check=(origin,site,token)=>authSessionRoute(f.request(origin,'/api/auth/session','GET',token),f.env,site,async role=>{calls.push([site,role]);return{adminMenu:role==='admin'}});
+ assert.equal((await result(await f.session(O1,A,first))).navigation,undefined);
+ assert.equal((await result(await check(O1,A,first))).navigation.adminMenu,true);
+ assert.equal((await result(await check(O2,B,second))).navigation.adminMenu,false);
+ assert.equal((await result(await check(O2,B,first))).navigation,undefined);
+ assert.equal((await result(await check(O1,A,null))).navigation,undefined);
+ assert.deepEqual(calls,[[A,'admin'],[B,'viewer']]);
+});

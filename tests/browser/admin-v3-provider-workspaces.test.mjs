@@ -48,7 +48,7 @@ async function fit(page,label) {
   await page.setViewportSize({width,height:900});
   const sidebar=page.locator('.admin-sidebar');
   if(width<=900)await sidebar.waitFor({state:'hidden'});
-  else assert.equal(await sidebar.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(21, 25, 34)');
+  else assert.equal(await sidebar.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(25, 28, 37)');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' overflows at '+width);
   if(width===390&&process.env.SANCI_V3_SCREENSHOTS)await page.screenshot({path:'/tmp/sanci-v3-'+label+'-mobile.png'});
  }

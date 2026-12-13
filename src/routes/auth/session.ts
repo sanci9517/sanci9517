@@ -5,7 +5,7 @@ import {authSiteAllowed} from '../../core/auth/auth-route-context';
 import { error, ok } from "../../core/response";
 import type { Env } from "../../types/env";
 
-export async function authSessionRoute(request: Request, env: Env,siteId:string): Promise<Response> {
+export async function authSessionRoute(request: Request, env: Env,siteId:string,adminNavigation?: (role:string)=>Promise<Record<string,unknown>>): Promise<Response> {
   if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
   if(!await authSiteAllowed(request,env,siteId))return error('SITE_ACCESS_DENIED',403);
   try {
@@ -22,6 +22,7 @@ export async function authSessionRoute(request: Request, env: Env,siteId:string)
       user=grant.user;
     }else user=await getAuthenticatedUser(request,env,siteId);
     if(!user)return ok({authenticated:false,user:null,reason: "SESSION_INVALID"});
-    return ok({authenticated:true,user:{id:user.id,email:user.email,displayName:user.displayName,role:user.role}});
+    const navigation=adminNavigation?await adminNavigation(user.role):undefined;
+    return ok({authenticated:true,...(navigation?{navigation}:{}),user:{id:user.id,email:user.email,displayName:user.displayName,role:user.role}});
   }catch{return error('SESSION_CHECK_FAILED',500);}
 }
