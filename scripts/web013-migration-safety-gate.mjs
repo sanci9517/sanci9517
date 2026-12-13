@@ -198,16 +198,17 @@ if(viewerRewardApplied){
  expectedNames.push(viewerRewardCandidate.name);expectedPaths.set(viewerRewardCandidate.name,viewerRewardCandidate.path);
  if(candidateManifest.some(e=>e.name===viewerRewardCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===viewerRewardCandidate.name))!==JSON.stringify(viewerRewardCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY!=="enabled"||!loyaltyApplied)throw new Error("0070 applied ledger or flag mismatch");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===viewerRewardCandidate.name))!==JSON.stringify(viewerRewardCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_VIEWER_REWARDS_SCHEMA_READY==="enabled")throw new Error("0070 must stay exact review-only and disabled until verified manual apply");
-// 0071 is a verified installed SQL primitive: no paid-command admission or automatic replay.
+// 0071 is a verified installed SQL primitive; automatic replay is prohibited.
 const costEscrowCandidate={"name":"0071_twitch_managed_cost_command_escrow.sql","path":"scripts/pending/0071_twitch_managed_cost_command_escrow.sql","sha256":"21ab289ac9c4871ab25f8f3cc0b5536e7365b597254af9c838e6e0302cbecfb5"};
 if(createHash("sha256").update(readFileSync(resolve(root,costEscrowCandidate.path))).digest("hex")!==costEscrowCandidate.sha256||migrations.includes(costEscrowCandidate.name)||candidateManifest.some(e=>e.name===costEscrowCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===costEscrowCandidate.name))!==JSON.stringify(costEscrowCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMANDS_SCHEMA_READY==="enabled")throw new Error("0071 exact verified manual migration mismatch or runtime gate enabled before independent acceptance");
 expectedNames.push(costEscrowCandidate.name);expectedPaths.set(costEscrowCandidate.name,costEscrowCandidate.path);
 // 0072 is verified installed. Review administration is independently enabled;
-// paid-command runtime remains blocked and DDL is never automatically replayed.
+// paid admission requires the separate opt-in runtime gate, never automatic DDL replay.
 const costHoldReviewCandidate={"name":"0072_twitch_managed_cost_hold_review.sql","path":"scripts/pending/0072_twitch_managed_cost_hold_review.sql","sha256":"bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf"};
 if(createHash("sha256").update(readFileSync(resolve(root,costHoldReviewCandidate.path))).digest("hex")!==costHoldReviewCandidate.sha256||migrations.includes(costHoldReviewCandidate.name)||candidateManifest.some(e=>e.name===costHoldReviewCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===costHoldReviewCandidate.name))!==JSON.stringify(costHoldReviewCandidate)||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY!=="enabled")throw new Error("0072 exact verified manual migration or review-stage flag mismatch");
 expectedNames.push(costHoldReviewCandidate.name);expectedPaths.set(costHoldReviewCandidate.name,costHoldReviewCandidate.path);
-if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY==="enabled")throw new Error("Managed cost command runtime must stay disabled until reviewed 0071-0072 exact installation and independent release acceptance");
+// Opt-in paid virtual-point command capability: exact reviewed manual schema and independent CI/provider safeguards remain mandatory.
+if(activityConfig.vars?.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY!=="enabled"||activityConfig.vars?.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"||activityConfig.vars?.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY!=="enabled")throw new Error("Opt-in managed cost command stage requires all verified authorization, loyalty, tenant and review gates");
 // 0073 is reviewed additive component history. The runtime checks the exact
 // D1 marker/schema; automatic migration replay is never authorized.
 const componentHistoryCandidate={"name":"0073_editor_component_revision_history.sql","path":"scripts/pending/0073_editor_component_revision_history.sql","sha256":"1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7"};
@@ -358,7 +359,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 and 0075 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review-only administration enabled, paid admission and native correlation gated. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073 and 0075 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

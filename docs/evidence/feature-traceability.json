@@ -253,7 +253,7 @@
     "scripts/pending/0072_twitch_managed_cost_hold_review.sql": "bcc17a77a608df208fbdb093aff351d406dbcf4c52fa0220a653a1ef0f1e84cf",
     "scripts/pending/0073_editor_component_revision_history.sql": "1716473e91afc280f9c67d07a49db3a6183717803bcecf64b8a307d1b45008d7",
     "scripts/pending/0074_twitch_native_eventsub_correlation.sql": "7eb12257b800c98630984a03ffc2bd868dc1324273eb17cc8668266925504856",
-    "scripts/web013-migration-safety-gate.mjs": "267a250743deda51b8cf7b7f461615cac6647b4952b1eff3c856d0fe407fe173",
+    "scripts/web013-migration-safety-gate.mjs": "a3fa025cf0cb7d8feeb547ff162c81b0030c0dd81f3f579e889d725e1412d051",
     "src/core/audit.ts": "9321698ebcdc7bc0227df3d12e8a7485703011235836df936ce7b837bb4b67ba",
     "src/core/auth/admin-tenant-gate.ts": "47a79ccb3bb902f0986f83b14d21d2a9078e249b5298b2529d53d074b8b5d218",
     "src/core/auth/auth-route-context.ts": "87ecdaca3ab92fb763bad59caaa4c14c49c522afd05151a86306c1d53c380a2d",
@@ -476,9 +476,9 @@
     "tests/forms-upload-policy.test.js": "ad9605948b4f8b185b660fb549e9bada25bd18cadec427d5033d0aa5222283c7",
     "tests/media-api.test.js": "2cb429fee962b908e70d551795586f25f20049fe9ec18343acceb5f55919af1c",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
-    "tests/web013-live-activation-contract.test.js": "6417444d6ee92bd78412d2dfe3cffe524944440c8bf622e15f459eaea9efc911",
+    "tests/web013-live-activation-contract.test.js": "512d7d0acda1742ac60b8e112bfabe762ac83c8a1f320b784a387f7da0aebabd",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
-    "wrangler.jsonc": "8784f2708f40b50ed637ea7ae46a994a2e279e882551562c8ede8fba2feb34e4"
+    "wrangler.jsonc": "28c18c945a0da0dcd14b79a4834f58b139af69ccb716d16bdbfe29bbac3b41fc"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",

@@ -61,7 +61,7 @@ test('0072 audited cost hold review stays exact verified manual-only, fail-close
  const name='0072_twitch_managed_cost_hold_review.sql',path='scripts/pending/'+name,sql=read(path).toString();
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json')),config=JSON.parse(read('wrangler.jsonc'));
  assert.deepEqual(manual.find(x=>x.name===name),{name,path,sha256:createHash('sha256').update(sql).digest('hex')});
- assert.ok(!review.some(x=>x.name===name));assert.equal(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,'enabled');assert.notEqual(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,'enabled');
+ assert.ok(!review.some(x=>x.name===name));assert.equal(config.vars.TWITCH_MANAGED_BOT_COST_HOLD_REVIEW_SCHEMA_READY,'enabled');assert.equal(config.vars.TWITCH_MANAGED_BOT_COST_COMMAND_RUNTIME_READY,'enabled');for(const flag of ['SITE_MEMBERSHIP_ENFORCEMENT','TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY','TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY','TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY'])assert.equal(config.vars[flag],'enabled');
  assert.ok(!readdirSync(new URL('../migrations/',import.meta.url)).includes(name));
  assert.equal((sql.match(/DROP TRIGGER/g)||[]).length,1);assert.match(sql,/DROP TRIGGER IF EXISTS twitch_managed_cost_hold_update;/);
  assert.ok(sql.indexOf('CREATE TRIGGER IF NOT EXISTS twitch_managed_cost_review_apply')<sql.indexOf('DROP TRIGGER'));
