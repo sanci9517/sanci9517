@@ -187,6 +187,12 @@ test('V3 menu workspace separates local edits, revision save and explicit publis
  const {page,libraryWrites,errors}=await setup(t,'pages',{query:'?workspace=navigation'});
  const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
  await inline.getByRole('table',{name:'Menüpontok'}).waitFor();
+ const menuSearch=inline.getByRole('searchbox',{name:'Keresés a menüpontok között'});
+ await menuSearch.fill('adások');
+ assert.equal(await inline.getByRole('table',{name:'Menüpontok'}).locator('tbody tr').count(),1);
+ await menuSearch.fill('nincs-ilyen');
+ await inline.getByText('Nincs találat.',{exact:true}).waitFor();
+ await menuSearch.fill('');
  assert.equal(await page.locator('.admin-sidebar a[aria-current=page]').getAttribute('href'),'/admin/pages?workspace=navigation');
  assert.ok(await page.locator('#page-catalog-workspace').isHidden());
  await page.setViewportSize({width:390,height:740});

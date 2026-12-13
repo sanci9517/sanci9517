@@ -6403,3 +6403,5 @@ Az Űrlapok beérkező listájában mobilon az űrlap- és állapotszűrő egy s
 **49.UX.5 – Parancsablak másodlagos műveletei, videó 03:57 (részleges).** A videón látható alapállapotban a teljes szélességű Mentés a főművelet. A biztonságos szimuláció és a mentés nélküli hozzáadás a nyitható További műveletek részben található. Az 50 nézet és hét folyamat teljes vizuális elfogadása továbbra OPEN.
 
 **49.UX.5 – 2026-12-13 összehasonlítás, Twitch első képernyő (részleges).** A kapcsolt csatorna állapotát és fiókadatait a rögzített OAuth-jogosultságok hosszú listája követi. A jogosultságok lenyithatók, billentyűzettel elérhetők. Az admin első képernyője rövidebb; a teljes Twitch-listanézet és a V3 50 nézetének elfogadása nyitott.
+
+**49.UX.5 – Menükezelő táblázat keresése (2026-12-13, részleges).** A fejléc-menüpontok között felirat, céloldal, útvonal és szülőnév alapján, ékezetfüggetlenül lehet keresni. A találat hiánya egyértelmű üres állapot. A szűrés csak a jelenlegi webhely betöltött listáját érinti; a piszkozat mentése és közzététele külön marad. A lábléc önálló szerkesztése, a tömeges műveletek és a teljes V3-paritás nyitott.
