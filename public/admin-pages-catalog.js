@@ -137,6 +137,42 @@
   const epochValid=value=>typeof value==="string"&&(value==="initial"||/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value));
   const actionable=row=>Boolean(listOwner&&epochValid(listToken)&&epochValid(row.lifecycleToken)&&row.listLifecycleToken===listToken&&Number.isSafeInteger(row.revision)&&row.revision>=0&&pageIdPattern.test(row.id));
   const actionDialog=$("page-action-dialog"),actionFields=$("page-action-fields"),actionStatus=$("page-action-status"),actionSubmit=$("page-action-submit");
+  const review=$("release-review"),reviewContent=$("release-review-content");
+  let reviewOpener=null;
+  function clearReview(){if(review?.open)review.close();reviewContent?.replaceChildren();}
+  if(releases&&review){
+    table.setAttribute("aria-label","Kiadási sor");
+    table.querySelector("th").textContent="Kiadás / oldal";
+    table.querySelector("th[data-page-column=path]").textContent="Hatókör és útvonal";
+    $("release-review-close").onclick=()=>review.close();
+    $("release-review-back").onclick=()=>review.close();
+    review.addEventListener("close",()=>{reviewContent.replaceChildren();if(reviewOpener?.isConnected)reviewOpener.focus();else reload.focus();reviewOpener=null;});
+  }
+  function reviewRelease(row,trigger,draftPath,publicPath){
+    if(!review||review.open||!loaded||!pages.includes(row)||!actionable(row))return;
+    reviewOpener=trigger;
+    const details=node("dl",null,"v3-release-details");
+    const detail=(label,value)=>details.append(node("dt",label),node("dd",value));
+    detail("Hatókör","Csak ez az oldal");
+    detail("Piszkozat","v"+row.revision+" · "+draftPath);
+    detail("Éles kiadás",row.isPublished&&publicPath?(Number.isSafeInteger(row.publishedRevisionVersion)?"v"+row.publishedRevisionVersion+" · ":"")+publicPath:"Még nincs közzétéve");
+    detail("Állapot",states[state(row)][0]);
+    const changes=node("ul");
+    if(!row.isPublished)changes.append(node("li","Új oldal. Jelenleg nem nyilvános."));
+    else{
+      if(row.hasUnpublishedChanges)changes.append(node("li","Mentett módosítás vár kiadásra."));
+      else changes.append(node("li","A listában nincs jelzett kiadási eltérés."));
+      if(row.publishedSlug&&row.slug!==row.publishedSlug)changes.append(node("li","Az útvonalazonosító változott: "+row.publishedSlug+" → "+row.slug+"."));
+      if((row.parentPageId??null)!==(row.publishedParentPageId??null))changes.append(node("li","Az oldal helye változott a webhely szerkezetében."));
+    }
+    const links=node("div",null,"admin-dialog-actions");
+    links.append(link(draftPath+"?"+new URLSearchParams({preview:"1",pageId:row.id}),"Mentett előnézet",row.title));
+    if(row.isPublished&&publicPath)links.append(link(publicPath,"Éles változat",row.title));
+    const editor=node("button","Kiadás folytatása a Visual Editorban","v3-row-action");editor.type="button";editor.onclick=()=>{if(loaded&&pages.includes(row)&&actionable(row))location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));};links.append(editor);
+    reviewContent.replaceChildren(node("h3",row.title),details,node("h3","Jelzett változások"),changes,
+      node("p","Ez az összesítés az oldal adatait hasonlítja össze. A teljes megjelenést a két előnézetben ellenőrizheted. Innen nem történik közzététel vagy visszaállítás.","v3-release-note"),links);
+    review.showModal();$("release-review-close").focus();
+  }
   function actionButton(label,row,mode){
     const button=node("button",label,"v3-row-action");button.type="button";button.setAttribute("aria-label",label+": "+row.title);button.setAttribute("aria-haspopup","dialog");
     button.addEventListener("click",()=>openAction(row,mode,button));return button;
@@ -214,6 +250,7 @@
       const draftPath=path(row.slug), route=row.publishedPublicRoute;
       const publicPath=typeof route==="string"&&/^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*)?$/u.test(route)?route:path(row.publishedSlug??row.slug);
       nameCell.append(node("strong",row.title));
+      if(releases)routeCell.append(node("small","Egy oldal","v3-route-path"));
       routeCell.append(node("span",row.isPublished&&publicPath?publicPath:(draftPath??"—"),"v3-route-path"));
       if(publicPath&&draftPath&&publicPath!==draftPath&&row.hasUnpublishedChanges&&!row.archivedAt)routeCell.append(node("small","Mentett piszkozat: "+draftPath,"v3-route-path"));
       routeCell.dataset.pageColumn="path";updatedCell.dataset.pageColumn="updated";
@@ -221,15 +258,20 @@
       const raw=typeof row.updatedAt==="string"?row.updatedAt:"";
       const when=Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(raw)?raw.replace(" ","T")+"Z":raw);
       updatedCell.append(node("span",Number.isFinite(when)?date.format(when):"—"));
-      if(!row.archivedAt&&draftPath&&pageIdPattern.test(row.id)){
+      const reviewAvailable=releases&&draftPath&&!row.archivedAt&&actionable(row);
+      if(!reviewAvailable&&!row.archivedAt&&draftPath&&pageIdPattern.test(row.id)){
         const query = new URLSearchParams({preview:"1",pageId:row.id});
         actionCell.append(link(draftPath+"?"+query,"Mentett előnézet",row.title));
       }
-      if(!row.archivedAt&&publicPath&&row.isPublished)actionCell.append(link(publicPath,"Éles oldal",row.title));
+      if(!reviewAvailable&&!row.archivedAt&&publicPath&&row.isPublished)actionCell.append(link(publicPath,"Éles oldal",row.title));
       if(actionable(row)){
         if(row.archivedAt)actionCell.append(actionButton("Visszaállítás",row,"restore"));
         else if(draftPath){
-          const edit=node("button",releases?"Kiadás ellenőrzése":"Szerkesztő","v3-row-action");edit.type="button";edit.setAttribute("aria-label","Visual Editor: "+row.title);edit.onclick=()=>location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));actionCell.append(edit);
+          const edit=node("button",releases?"Kiadás áttekintése":"Szerkesztő","v3-row-action");edit.type="button";
+          edit.setAttribute("aria-label",(releases?"Kiadás áttekintése: ":"Visual Editor: ")+row.title);
+          if(releases){edit.setAttribute("aria-haspopup","dialog");edit.onclick=()=>reviewRelease(row,edit,draftPath,publicPath);}
+          else edit.onclick=()=>location.assign("/admin/editor?"+new URLSearchParams({pageId:row.id}));
+          actionCell.append(edit);
           if(releases){tr.append(nameCell,routeCell,statusCell,updatedCell,actionCell);rows.append(tr);continue;}
           const operations=node("details",null,"page-row-operations");const summary=node("summary","További műveletek");operations.append(summary);
           operations.append(actionButton("Adatok szerkesztése",row,"metadata"),actionButton("Másolás",row,"duplicate"),actionButton("Áthelyezés",row,"parent"),actionButton("Archiválás",row,"archive"));actionCell.append(operations);
@@ -242,6 +284,7 @@
     message(filtered.length?filtered.length+" oldal":(pages.length?"Nincs találat a szűrőkkel.":mode==="archive"?"Nincsenek archivált oldalak.":"Még nincs oldal."));
   }
   async function load(){
+    clearReview();
     const epoch=++loadId, archived=scope.value==="archive";
     currentRequest?.abort();
     const controller=new AbortController();currentRequest=controller;
@@ -272,7 +315,7 @@
   showPath.addEventListener("change",showColumns);
   showUpdated.addEventListener("change",showColumns);
   reload.addEventListener("click",load);
-  addEventListener("pagehide",()=>{++loadId;++preferenceEpoch;waiting=false;preferences=null;viewOptions();currentRequest?.abort();loaded=false;pages=[];listOwner=null;listToken=null;$("page-summary").hidden=true;rows.replaceChildren();table.hidden=true;message("Újraellenőrzés szükséges.")});
+  addEventListener("pagehide",()=>{clearReview();++loadId;++preferenceEpoch;waiting=false;preferences=null;viewOptions();currentRequest?.abort();loaded=false;pages=[];listOwner=null;listToken=null;$("page-summary").hidden=true;rows.replaceChildren();table.hidden=true;message("Újraellenőrzés szükséges.")});
   addEventListener("pageshow",event=>{if(event.persisted){void load();if(panel.open)void loadViews()}});
   void load();
 })();

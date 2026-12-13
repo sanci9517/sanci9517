@@ -61,3 +61,16 @@ dialog.site-library-dialog[data-library-view="form"] {
 #site-library-inline .site-library-row p{margin:0}
 #site-library-inline details summary{cursor:pointer;min-height:44px;padding:9px 5px}
 @media(max-width:600px){#site-library-inline{padding:12px}#site-library-inline .site-library-row{grid-template-columns:minmax(0,1fr)}#site-library-inline ul{padding-inline-start:8px}#site-library-inline .site-library-actions button{max-width:100%;white-space:normal}}
+
+/* V3 header preview and release review share a compact read-only hierarchy. */
+.v3-nav-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.v3-nav-preview section{border:1px solid var(--admin-border,#777);border-radius:8px;padding:10px;overflow-wrap:anywhere;min-width:0}
+.v3-nav-preview h3,.v3-nav-footer-plan h3{margin:0 0 6px;font-size:1rem}
+.v3-nav-preview-list{padding-inline-start:1.35rem}
+.v3-nav-preview-list li{padding:6px;overflow-wrap:anywhere}
+.v3-nav-footer-plan{padding:12px 0 0;margin-top:16px;border-top:1px solid var(--admin-border,#777)}
+.v3-nav-footer-plan p,.v3-release-note{color:var(--admin-muted,inherit);margin:0}
+.v3-release-details{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 14px;padding:12px;border:1px solid var(--admin-border,#777);border-radius:8px;overflow-wrap:anywhere}
+.v3-release-details dt{font-weight:600}.v3-release-details dd{margin:0}
+#release-review :is(h3,ul){margin-block:12px}#release-review a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:500px){.v3-nav-preview{grid-template-columns:minmax(0,1fr)}}

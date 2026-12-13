@@ -13,7 +13,7 @@
 #linkReportStatus,#linkReportFindings{grid-column:1/-1;overflow-wrap:anywhere}#linkReportFindings{padding-left:20px;line-height:1.7}#linkReportFindings li{margin-top:8px}
 @media(max-width:600px){.v3-link-report{grid-template-columns:minmax(0,1fr)}.v3-link-report .v3-action-primary{width:100%;min-height:44px}}
 </style>
-<script defer src="/admin-shell.js?v=20261212-v3-menu"></script><script defer src="/admin-pages-catalog.js?v=7-v3-pending-releases"></script><script defer src="/assets/admin-link-report.js?v=20261211-v3-pages-v1"></script><link rel="stylesheet" href="/assets/admin-site-library.css?v=4-v3-workspaces"><script defer src="/assets/admin-site-library.js?v=6-dialog-return"></script></head>
+<script defer src="/admin-shell.js?v=20261212-v3-menu"></script><script defer src="/admin-pages-catalog.js?v=8-v3-review"></script><script defer src="/assets/admin-link-report.js?v=20261211-v3-pages-v1"></script><link rel="stylesheet" href="/assets/admin-site-library.css?v=5-v3-preview"><script defer src="/assets/admin-site-library.js?v=7-v3-preview"></script></head>
 <body data-v3-workspace="pages"><header><a href="/admin">Főoldal</a></header><main id="main">
 <section class="intro v3-workspace-head" aria-labelledby="pages-title">
 <div><p class="eyebrow">WEBOLDAL · TARTALOM</p><h1 id="pages-title">Oldalak</h1><p class="v3-workspace-help" id="pages-help">A mentett piszkozatok és az éles oldalak áttekintése.</p></div>
@@ -53,6 +53,11 @@
 <p id="pages-status" role="status" aria-live="polite">Oldalak betöltése…</p>
 <details class="v3-page-link-report"><summary>Webhelylinkek ellenőrzése</summary><section class="v3-link-report" aria-labelledby="linkReportTitle"><div><h2 id="linkReportTitle">Belső hivatkozások ellenőrzése</h2><p>A publikált menü és oldaltartalom hibás vagy átirányított belső hivatkozásait vizsgálja. Csak olvasási műveletet végez.</p></div><button class="v3-action-primary" type="button" id="refreshLinkReport">Linkek ellenőrzése</button><p id="linkReportStatus" role="status" aria-live="polite">Az ellenőrzés indításához nyomd meg a gombot.</p><ul id="linkReportFindings"></ul></section></details>
 </section>
+<dialog id="release-review" class="admin-action-dialog" aria-labelledby="release-review-title">
+<div class="page-action-head"><h2 id="release-review-title">Kiadás áttekintése</h2><button id="release-review-close" type="button" aria-label="Bezárás">×</button></div>
+<div id="release-review-content"></div>
+<div class="admin-dialog-actions"><button id="release-review-back" type="button">Vissza a listához</button></div>
+</dialog>
 <dialog id="page-action-dialog" class="admin-action-dialog" aria-labelledby="page-action-title">
 <div class="page-action-head"><h2 id="page-action-title">Oldalművelet</h2><button id="page-action-close" type="button" aria-label="Bezárás">×</button></div>
 <p id="page-action-target"></p><p id="page-action-scope"></p>

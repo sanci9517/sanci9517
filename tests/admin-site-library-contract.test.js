@@ -17,7 +17,7 @@ test("V3 action form is compact, titled, keyboard-focused and returns to list wi
   assert.match(css,/dialog\.site-library-dialog\[data-library-view="form"\][\s\S]*?width:min\(590px,/);
   assert.match(css,/\.site-library-primary\s*\{width:100%/);
   assert.match(html,/id="site-library-close" aria-label="Bezárás">×<\/button>/);
-  assert.match(html,/admin-site-library\.js\?v=6-dialog-return/);
+  assert.match(html,/admin-site-library\.js\?v=7-v3-preview/);
 });
 
 test("V3 lists have dedicated URLs while action forms use the existing dialog and authorization",()=>{
@@ -37,7 +37,7 @@ test("V3 lists have dedicated URLs while action forms use the existing dialog an
 
 test("V3 semantic menu and template tables retain guarded action paths",()=>{
  const ui=read("public/assets/admin-site-library.js");
- assert.match(ui,/catalogTable\("Menüpontok",\["Menüpont","Cél","Állapot","Műveletek"\]\)/);
+ assert.match(ui,/catalogTable\("Menüpontok",\["Felirat","Hely","Cél","Láthatóság","Műveletek"\]\)/);
  assert.match(ui,/catalogTable\("Sablonkönyvtár",\["Sablon neve","Kategória","Hozzáférés","Verzió","Műveletek"\]\)/);
  assert.match(ui,/th\.scope="col"/);
  assert.match(ui,/actionMenu\(navControls\(/);

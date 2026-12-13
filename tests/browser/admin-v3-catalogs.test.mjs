@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 const origin='https://catalog-v3.test';
 const files={pages:'admin-pages.html',integrations:'admin-integrations.html'};
 const pageData=[
-  {id:'page-home',title:'Kezdőlap',slug:'kezdo',publishedSlug:'kezdo',publishedPublicRoute:'/',isPublished:true,updatedAt:'2026-12-10 16:00:00'},
+  {id:'page-home',title:'Kezdőlap',slug:'kezdo',publishedSlug:'kezdo',publishedPublicRoute:'/',publishedTitle:'Kezdőlap',isPublished:true,updatedAt:'2026-12-10 16:00:00'},
   {id:'page-live',title:'Adásrend',slug:'uj-adasrend',publishedSlug:'adasrend',isPublished:true,hasUnpublishedChanges:true,updatedAt:'2026-12-11 13:15:00'},
   {id:'page-draft',title:'Rólam',slug:'rolam',isPublished:false},
   {id:'page-broken',title:'<img src=x>',slug:'//example.com',isPublished:false}
@@ -19,6 +19,7 @@ async function setup(t,key,{query="",lifecycle=false}={}) {
  let deny=false,actor='local';const pageWrites=[];let epoch='initial';
  const libraryWrites=[];let navRevision=1,publishedRevision=1;
  let navTree={schemaVersion:1,items:[{id:'nav-home',type:'page',label:'Kezdőlap',pageId:'page-home',children:[]}]};
+ let liveNavTree=structuredClone(navTree);
  let templateItems=[{id:'template-1',siteId:'site-local',revision:1,name:'Teszt sablon',category:'landing',description:'Piszkozat',visibilityScope:'user'}];
  let active=pageData.map(p=>({...p,revision:1,lifecycleToken:'initial',description:'',parentPageId:null}));
  let archived=[{id:'page-arch',title:'Korábbi oldal',slug:'regi',isPublished:false,archivedAt:'2026-12-11 13:30:00',revision:1,lifecycleToken:'initial',description:'',parentPageId:null}];
@@ -35,11 +36,11 @@ async function setup(t,key,{query="",lifecycle=false}={}) {
   if(u.pathname.startsWith('/api/')){
    requests.push([request.method(),u.pathname,u.search]);
    if(u.pathname==='/api/admin/navigation'){
-    if(request.method()==='GET')return ok({ownerUserId:actor,siteId:'site-local',draft:navTree,revision:navRevision,publishedRevision,pages:pageData});
+    if(request.method()==='GET')return ok({ownerUserId:actor,siteId:'site-local',draft:navTree,published:liveNavTree,revision:navRevision,publishedRevision,pages:pageData});
     const body=request.postDataJSON();libraryWrites.push({method:request.method(),body});
     assert.equal(body.expectedOwnerId,actor);assert.equal(body.expectedSiteId,'site-local');assert.equal(body.expectedRevision,navRevision);
-    if(request.method()==='PUT'){navTree=body.tree;navRevision++;return ok({draft:navTree,revision:navRevision,publishedRevision});}
-    assert.equal(body.action,'publish');publishedRevision=navRevision;return ok({published:true,publishedRevision});
+    if(request.method()==='PUT'){navTree=body.tree;navRevision++;return ok({draft:navTree,published:liveNavTree,revision:navRevision,publishedRevision});}
+    assert.equal(body.action,'publish');publishedRevision=navRevision;liveNavTree=structuredClone(navTree);return ok({published:true,publishedRevision});
    }
    if(u.pathname==='/api/admin/editor-templates'){
     if(request.method()==='GET'){assert.equal(u.searchParams.get('expectedOwnerId'),actor);assert.equal(u.searchParams.get('expectedSiteId'),'site-local');return ok({items:u.searchParams.get('archived')==='1'?[]:templateItems});}
@@ -237,8 +238,48 @@ test('V3 release workspace defaults to pending pages, keeps preview and never wr
  assert.equal(await page.locator('#pages-rows tr').count(),3);
  assert.equal(await page.locator('#pages-rows tr').filter({hasText:'Kezdőlap'}).count(),0);
  assert.equal(await page.locator('#pages-rows').getByRole('button',{name:/Archiválás|Másolás/}).count(),0);
- assert.equal(await page.locator('#pages-rows tr').filter({hasText:'Adásrend'}).getByRole('link',{name:/Mentett előnézet/}).getAttribute('href'),'/p/uj-adasrend?preview=1&pageId=page-live');
+ assert.equal(await page.locator('#pages-rows tr').filter({hasText:'Adásrend'}).getByRole('button',{name:'Kiadás áttekintése: Adásrend'}).count(),1);
  await page.locator('#pages-filter').selectOption('published');await page.locator('#pages-rows tr').filter({hasText:'Kezdőlap'}).waitFor();
  assert.equal(await page.locator('#pages-rows tr').count(),1);await fit(page,'v3-release-workspace');
  assert.equal(requests.filter(([method])=>method!=='GET').length,0);assert.deepEqual(errors,[]);
+});
+
+test('Menükezelő previews real local and live header versions without writes; footer is inert',async t=>{
+ const {page,libraryWrites,errors}=await setup(t,'pages',{query:'?workspace=navigation'});
+ const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
+ const preview=inline.getByRole('button',{name:'Menü előnézete',exact:true});await preview.waitFor();
+ const footer=inline.locator('.v3-nav-footer-plan');assert.match(await footer.innerText(),/Lábléc.*Fejlesztés alatt/s);
+ assert.equal(await footer.locator(':is(a,button, [tabindex])').count(),0);
+ await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
+ await modal.getByLabel('Felirat').fill('Első tesztlink');
+ await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:900});await preview.click();await modal.waitFor({state:'visible'});
+  const rect=await modal.boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width&&Math.abs(rect.x+rect.width/2-width/2)<3);
+  assert.match(await modal.locator('.v3-nav-preview section').first().innerText(),/Helyi piszkozat.*Első tesztlink/s);
+  assert.match(await modal.locator('.v3-nav-preview section').last().innerText(),/Közzétett menü.*Kezdőlap/s);
+  assert.doesNotMatch(await modal.locator('.v3-nav-preview section').last().innerText(),/Első tesztlink/);
+  assert.equal(await modal.locator('.v3-nav-preview a').count(),0);
+  await page.keyboard.press('Escape');await modal.waitFor({state:'hidden'});assert.equal(await preview.evaluate(n=>n===document.activeElement),true);
+ }
+ assert.equal(libraryWrites.length,0);assert.deepEqual(errors,[]);
+});
+test('Kiadási sor opens a centered read-only scope and preview review with focus return',async t=>{
+ const {page,pageWrites,requests,errors}=await setup(t,'pages',{query:'?workspace=releases',lifecycle:true});
+ const open=page.getByRole('button',{name:'Kiadás áttekintése: Adásrend',exact:true}),modal=page.locator('#release-review');
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:900});await open.click();await modal.waitFor();
+  const rect=await modal.boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width&&Math.abs(rect.x+rect.width/2-width/2)<3);
+  assert.match(await modal.innerText(),/Csak ez az oldal.*adasrend → uj-adasrend/s);
+  assert.equal(await modal.getByRole('link',{name:/Mentett előnézet/}).getAttribute('href'),'/p/uj-adasrend?preview=1&pageId=page-live');
+  assert.equal(await modal.getByRole('link',{name:/Éles változat/}).getAttribute('href'),'/p/adasrend');
+  assert.equal(await modal.getByRole('button',{name:/Közzététel|Visszaállítás/}).count(),0);
+  assert.equal(await modal.getByRole('button',{name:'Kiadás folytatása a Visual Editorban'}).isEnabled(),true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Kiadás áttekintése: Adásrend');
+ }
+ await page.getByRole('button',{name:'Kiadás áttekintése: Rólam',exact:true}).click();
+ assert.match(await modal.innerText(),/Még nincs közzétéve/);assert.equal(await modal.getByRole('link',{name:/Éles változat/}).count(),0);
+ await modal.getByRole('button',{name:'Vissza a listához'}).click();
+ assert.equal(pageWrites.length,0);assert.equal(requests.filter(([method])=>method!=='GET').length,0);assert.deepEqual(errors,[]);
 });
