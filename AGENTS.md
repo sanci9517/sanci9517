@@ -90,6 +90,10 @@ For the SANCI9517 Creator Platform, defer user-facing manual acceptance and phys
 - Do not commit generated build directories, APK/AAB/AAR binaries, screenshots, or other reproducible outputs. Upload only artifacts needed to diagnose a failed check or preserve a current acceptance result; give them the shortest retention that still serves that purpose (normally 7 days for screenshots and 30 days for small audit text).
 - Before deleting an existing Actions artifact, verify its age, size, workflow/run, and whether current canonical evidence or a release/acceptance still references it. Preserve the newest useful exact-SHA evidence; remove only superseded completed-run artifacts, never source, release packages, or active-run outputs. If the available authenticated tools cannot delete artifacts, record that blocker and do not substitute deletion of workflow runs or repository source.
 
+## User-outcome delivery discipline
+
+Follow the short canonical master's `Végrehajtási és lezárási rend`. Deliver one user-visible, dependency-ready workflow at a time; ship verified increments within a phase, without falsely closing the parent requirement. If the same blocker is unchanged for two consecutive runs, stop repeating that attempt; record the exact blocker and unblock condition, then work on an independent dependency-ready part of the same outcome, or follow the canonical blocked-cursor rule. Do not start a parallel plan, create extra administrative micro-blocks, or treat a documentation change as product progress. Keep the 396-ID acceptance register current; VERIFIED requires schema-v2 evidence, not merely a reference string. The acceptance guard is structural only; validate the real tests and release evidence before marking complete.
+
 ## Uniform development status report
 
 At the end of every autonomous development block (including scheduled runs), report in Hungarian using the same concise, evidence-based fields:

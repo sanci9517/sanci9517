@@ -69,7 +69,7 @@ def validate_reference(root, text):
 def validate_acceptance(root, rows):
     data = json.loads((root / ACCEPTANCE).read_text(encoding='utf-8'))
     features = data['features']
-    if data.get('kind') != 'feature-acceptance-not-source-inventory' or data.get('source') != TRACE:
+    if data.get('schema_version') != 2 or data.get('kind') != 'feature-acceptance-not-source-inventory' or data.get('source') != TRACE:
         raise ValueError('Invalid acceptance register contract')
     if len(features) != len(rows) or sorted(f['id'] for f in features) != sorted(r['id'] for r in rows):
         raise ValueError('Acceptance register must contain each of the 396 IDs exactly once')
@@ -81,6 +81,26 @@ def validate_acceptance(root, rows):
             raise ValueError('Invalid feature acceptance evidence')
         if feature['status'] != 'NOT_REVIEWED' and not evidence:
             raise ValueError('Feature acceptance decision requires evidence')
+        if feature['status'] == 'VERIFIED':
+            verification = feature.get('verification')
+            if not isinstance(verification, dict) or not re.fullmatch(r'[0-9a-f]{40}', str(verification.get('source_sha', ''))):
+                raise ValueError('Verified feature requires exact source SHA')
+            for field in ('positive_test', 'negative_test', 'release_evidence'):
+                path = verification.get(field)
+                if not isinstance(path, str) or not path.startswith('docs/evidence/'):
+                    raise ValueError('Verified feature requires named evidence files')
+                resolved = (root / path).resolve()
+                directory = (root / 'docs/evidence').resolve()
+                if not resolved.is_relative_to(directory) or not resolved.is_file() or resolved == (root / ACCEPTANCE).resolve():
+                    raise ValueError('Verified feature requires existing independent evidence files')
+            if verification.get('release_kind') not in ('PRODUCTION', 'NON_RUNTIME'):
+                raise ValueError('Verified feature requires explicit release kind')
+            if verification['release_kind'] == 'NON_RUNTIME' and not str(verification.get('non_runtime_reason', '')).strip():
+                raise ValueError('Non-runtime verification requires justification')
+        if feature['status'] == 'EXTERNAL_BLOCKER':
+            for field in ('blocker_reason', 'unblock_condition'):
+                if not isinstance(feature.get(field), str) or not feature[field].strip():
+                    raise ValueError('External blocker requires reason and unblock condition')
 
 
 def validate(root, require_trace=True):

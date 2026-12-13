@@ -1,8 +1,8 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "kind": "feature-acceptance-not-source-inventory",
   "source": "docs/evidence/feature-traceability.json",
-  "note": "Kiindulás: nincs friss teljes ID-szintű acceptance újraminősítés. NOT_REVIEWED nem jelent hiányzó funkciót. Korábbi bizonyítékok megőrzöttek, egyenként értékelendők. VERIFIED csak exact source, releváns pozitív/negatív teszt és szükséges éles/tenant bizonyíték mellett.",
+  "note": "Kiindulás: nincs friss teljes ID-szintű acceptance újraminősítés. NOT_REVIEWED nem jelent hiányzó funkciót. Korábbi bizonyítékok megőrzöttek, egyenként értékelendők. VERIFIED csak exact source, releváns pozitív/negatív teszt és szükséges éles/tenant bizonyíték mellett. VERIFIED: verification.source_sha, positive_test, negative_test, release_evidence (docs/evidence fájlok), release_kind PRODUCTION vagy NON_RUNTIME (utóbbinál non_runtime_reason). EXTERNAL_BLOCKER: blocker_reason és unblock_condition. A mezőellenőrzés nem igazolja automatikusan a bizonyíték tartalmát.",
   "allowed_statuses": [
     "NOT_REVIEWED",
     "MISSING",

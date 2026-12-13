@@ -54,6 +54,20 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 6. 0 Ft új költség, csak v2/foundation ág, meglévő biztonságos release eljárás, tenant- és adatvédelem, kötelező kapuk. Nincs force push vagy rutinszerű destruktív migráció.
 7. Mérjük a lezárt felhasználói folyamatokat, a megmaradt kritikus hibákat és a tényleges release eredményét, nem a commitok mennyiségét.
 
+## Végrehajtási és lezárási rend
+
+**Egy szakasz, egy aktuális átadható eredmény.** A hat szakasz csak függőségi sorrend, nem hat óriási, egyben kiadandó csomag. Egy szakaszon belül a meglévő ID-kból válassz egy végponttól végpontig használható folyamatot. Az eredmény lezárása után azonnal a következő, függőség szerint készre vihető folyamattal haladj; nem kell a teljes szakasz befejezésére várni az egyes biztonságos kiadásokhoz. Az összes eredeti elfogadási kapu továbbra is kötelező.
+
+**Kiválasztás:** először kritikus adatvesztés, jogosultsági vagy éles működési hiba; utána a folyamatot megakasztó hiányzó/részleges funkció, majd a nem blokkoló használhatósági hibák. Új ötlet és kozmetikai finomítás csak akkor kerül sorra, ha az aktuális eredményhez szükséges. A még nem igazolt 396 ID teljes újraauditja nem előfeltétele a következő használható eredménynek.
+
+**Indítás és átadás:** a futás elején legfeljebb egy rövid aktuális feladatleírás az érintett ID-kkal, reprodukálható hibával vagy igazolt hiánnyal, konkrét sikerfeltétellel és a következő művelettel. Ne hozz létre új adminisztratív alblokkot, új tervet vagy külön backlogot. A munka végén ugyanitt csak a valóban nyitott következő műveletet frissítsd; a bizonyíték az evidence-ben és a meglévő acceptance-nyilvántartásban legyen. Kész csak akkor, ha a teljes érintett szerződés, pozitív/negatív teszt, szükséges böngészős/tenant és éles elfogadás igazolt. A már igazolt részfolyamat átadható, de nem örökíti a kész státuszt a teljes ID-ra vagy szakaszra.
+
+**Elakadás:** ha ugyanaz a konkrét akadály két egymást követő futásban érdemben változatlan, ne ismételd ugyanazt a próbát. Rögzítsd a reprodukciót, az utolsó bizonyított állapotot, a hiányzó jogosultságot/függőséget vagy a sikertelen parancsot, és válassz másik függőségkész részfolyamatot ugyanazon célon belül. Ha nincs ilyen, csak a szükséges tulajdonosi döntést kérd vagy a dokumentált kurzorváltási szabály szerint lépj tovább. A biztonsági kaput vagy a készültségi feltételt nem kerülheted meg.
+
+**Készültségi bizonyíték:** a feature-acceptance.json v2 VERIFIED státusza az ID teljes elfogadásához kötött. Kötelező a vizsgált forrás pontos 40 hexadecimális karakteres Git commit SHA-ja, a pozitív és negatív teszt, illetve a kiadás vagy igazoltan nem runtime jellegű elfogadás bizonyítékfájlja a docs/evidence/ alatt; a külső blokkolóhoz pontos ok és feloldási feltétel kell. A strukturális ellenőrzés a mezőket és a bizonyítékfájlok létezését vizsgálja, nem igazolja önmagában a tartalmuk valódiságát. Érintett kód vagy követelmény változásakor a korábbi igazolást felül kell vizsgálni; a változatlan, releváns eredmény újrahasználható.
+
+**Haladás:** a jelentésben a frissen átadott részfolyamat, a VERIFIED-re változott vagy visszanyitott ID-k, az éles hibák és a kiadás állapota szerepeljen. A NOT_REVIEWED nem hibajegy, a forrásleltár nem készültségi százalék. Ne jelents haladást puszta újabb tervszövegtől, ismételt audittól vagy commitdarabszámtól. A heti összesítés a meglévő acceptance-adatokból és release-evidence-ből készüljön, új kézi nyilvántartás nélkül.
+
 ## A MASTER 12 része
 
 - [1/12 – MASTER fejezetek](creator-master/part-01-of-12.md)

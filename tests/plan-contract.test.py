@@ -20,6 +20,14 @@ class PlanContractTest(unittest.TestCase):
             dest = self.root / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, dest)
+        acceptance = json.loads((self.root / ACCEPTANCE).read_text())
+        for row in acceptance['features']:
+            if row['status'] == 'VERIFIED':
+                for field in ('positive_test', 'negative_test', 'release_evidence'):
+                    name = row['verification'][field]
+                    dest = self.root / name
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(ROOT / name, dest)
         data = self.data()
         for row in data['features']:
             for name in row['implementation'] + row['test_candidates']:
@@ -61,6 +69,7 @@ class PlanContractTest(unittest.TestCase):
         p = self.root / ACCEPTANCE
         data = json.loads(p.read_text())
         data['features'][0]['status'] = 'VERIFIED'
+        data['features'][0]['evidence'] = []
         p.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, 'requires evidence'):
             validate_acceptance(self.root, catalog(self.root))
@@ -68,6 +77,45 @@ class PlanContractTest(unittest.TestCase):
         p.write_text(json.dumps(data))
         with self.assertRaisesRegex(ValueError, 'each of the 396'):
             validate_acceptance(self.root, catalog(self.root))
+
+    def test_verified_claim_needs_exact_sha_and_real_evidence_files(self):
+        p = self.root / ACCEPTANCE
+        data = json.loads(p.read_text())
+        row = data['features'][0]
+        row.update(status='VERIFIED', evidence=['claimed'])
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'exact source SHA'):
+            validate_acceptance(self.root, catalog(self.root))
+        row['verification'] = dict(source_sha='a'*40, positive_test='docs/evidence/test-positive.json',
+                                   negative_test='docs/evidence/test-negative.json',
+                                   release_evidence='docs/evidence/test-release.json', release_kind='PRODUCTION')
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'existing independent'):
+            validate_acceptance(self.root, catalog(self.root))
+        for field in ('positive_test', 'negative_test', 'release_evidence'):
+            (self.root / row['verification'][field]).write_text('{}')
+        validate_acceptance(self.root, catalog(self.root))
+        row['verification']['release_kind'] = 'NON_RUNTIME'
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'justification'):
+            validate_acceptance(self.root, catalog(self.root))
+        row['verification']['release_kind'] = 'PRODUCTION'
+        row['verification']['positive_test'] = ACCEPTANCE
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'independent'):
+            validate_acceptance(self.root, catalog(self.root))
+
+    def test_external_blocker_needs_actionable_reason(self):
+        p = self.root / ACCEPTANCE
+        data = json.loads(p.read_text())
+        row = data['features'][0]
+        row.update(status='EXTERNAL_BLOCKER', evidence=['provider rejected operation'])
+        p.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'unblock condition'):
+            validate_acceptance(self.root, catalog(self.root))
+        row.update(blocker_reason='Provider rejected required scope', unblock_condition='Provider approves required scope')
+        p.write_text(json.dumps(data))
+        validate_acceptance(self.root, catalog(self.root))
 
     def test_d_batches_reuse_hash_bound_evidence_before_repeating_audits(self):
         text = (self.root / MASTER).read_text(encoding='utf-8')
