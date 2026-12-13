@@ -8,7 +8,7 @@ export const names=["0071_twitch_managed_cost_command_escrow.sql","0072_twitch_m
 const correlationColumns=["correlation_attempt_id","correlation_connection_id","correlation_subscription_id"];
 export function normalizeDdl(sql){
  if(typeof sql!=="string")throw Error("INVALID_DDL");
- const tokens=(sql.match(/'(?:''|[^'])*'|"(?:\"\"|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|[A-Za-z0-9_]+|<=|>=|<>|!=|==|\|\||[^\s]/gu)??[]).filter(t=>!t.startsWith("--")&&!t.startsWith("/*"));
+ const tokens=(sql.match(/'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\/|[A-Za-z0-9_]+|<=|>=|<>|!=|==|\|\||[^\s]/gu)??[]).filter(t=>!t.startsWith("--")&&!t.startsWith("/*"));
  if(tokens[0]==="CREATE"&&tokens.slice(2,5).join(" ")==="IF NOT EXISTS")tokens.splice(2,3);
  if(tokens.at(-1)===";")tokens.pop();
  return JSON.stringify(tokens);
