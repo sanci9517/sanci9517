@@ -1618,16 +1618,17 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   const standalone=await browser.newPage({viewport:{width:1440,height:900}});
   standalone.on('pageerror',error=>errors.push('standalone: '+error.message));
   await live.setViewportSize({width:900,height:900});
-  for(const [device,width] of [['desktop',1440],['tablet',768],['mobile',390]]){
+  for(const [device,width,height,label] of [['desktop',1440,900,'Asztali'],['tablet',768,1024,'Tablet'],['mobile',390,844,'Telefon']]){
     await live.goto(base+'/p/test?preview=1&device='+device);
     const frame=live.locator('.preview-frame'),iframe=live.locator('iframe.preview-viewport');
     const embedded=iframe.contentFrame();
     await embedded.locator('.visual-root-authored').waitFor();
     assert.equal(await frame.evaluate(el=>el.getBoundingClientRect().width),width,'preview keeps the exact '+device+' width in a narrower parent');
     assert.equal(await iframe.evaluate(el=>el.contentWindow.innerWidth),width,'CSS viewport matches '+device);
-    assert.equal(await iframe.getAttribute('title'),'Weboldal előnézete');
+    assert.equal(await iframe.evaluate(el=>el.contentWindow.innerHeight),height);
+    assert.equal(await iframe.getAttribute('title'),label+' előnézet, '+width+' × '+height+' px');
     assert.match(await iframe.getAttribute('src'),/preview=1.*embed=1/,'embedded preview retains the preview API contract');
-    await standalone.setViewportSize({width,height:900});await standalone.goto(base+'/p/test');
+    await standalone.setViewportSize({width,height});await standalone.goto(base+'/p/test');
     await standalone.locator('.visual-root-authored').waitFor();
     const mediaMetrics=el=>({
       headerHeight:getComputedStyle(el.querySelector('.nav')).height,
