@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=6">
+  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=7-scopes">
   <link rel="stylesheet" href="/assets/admin-action-dialog.css?v=1">
   <style>
     .twitch-v3-create-toolbar{display:flex;justify-content:flex-end;margin-block:12px}
@@ -45,7 +45,7 @@
     <div class="tool-panel"><div class="tool-head"><h3>EventSub-események (csak olvasás)</h3><button type="button" id="eventsub-refresh">Lekérés</button></div><p class="note">A saját csatornához tartozó alkalmazás webhook- és conduit-előfizetések pillanatfelvétele, valamint a tárolt események. A tárolt előzmény legfeljebb 50 elem. A panel külön jelzi, hogy az előzmény az aktuális kapcsolathoz igazolt-e. A lista nem igazolja az élő kézbesítést. Nincs feliratkozási vagy törlési művelet ezen a felületen.</p><p id="eventsub-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="eventsub-items" class="item-list"></div></div>
     <h2>Kapcsolt Twitch-csatorna</h2><p id="connection-state" class="panel-state" role="status">Még nincs lekérés.</p>
     <dl id="connection-details" class="data-grid"></dl>
-    <h3>Rögzített hozzáférések</h3><div id="connection-scopes" class="scope-list"></div>
+    <details class="twitch-connection-scopes"><summary>Rögzített hozzáférések</summary><div id="connection-scopes" class="scope-list"></div></details>
     <p class="note">A tárolt jogosultság nem igazolja önmagában a szolgáltatói művelet sikerét. A Twitch az alkalmazás és a szerepkör jogosultságait kérésenként ellenőrzi. A többi művelet engedélyezéséhez külön ellenőrzés szükséges.</p>
     <p id="twitch-oauth-unavailable" class="note">Új Twitch-jóváhagyás ezen a munkaterületen még nem kérhető a Twitch Management felületéről.</p>
     <div id="twitch-oauth-panel" class="tool-panel" hidden>

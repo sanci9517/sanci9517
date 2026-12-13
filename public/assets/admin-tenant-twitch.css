@@ -6,3 +6,6 @@
 .moderation-request-text{white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border:1px solid var(--line);border-radius:8px;background:#111620}#moderation-target-panel button{min-height:44px;white-space:normal;max-width:100%}
 
 #ads-snooze-submit{min-height:44px;white-space:normal;max-width:100%;overflow-wrap:anywhere}#vod-clip-select{max-width:100%}#commercial-submit{border-color:#985252;color:#ffd0d0;background:#3c2228}
+.twitch-connection-scopes{border:1px solid var(--admin-border,#44445b);border-radius:8px;padding:8px 12px;margin:12px 0}
+.twitch-connection-scopes summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:650}
+.twitch-connection-scopes summary:focus-visible{outline:3px solid var(--admin-focus,#a51e2b);outline-offset:3px}
