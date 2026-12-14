@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214043829-0c6c86f3",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T04:38:29.163Z",
+  "finished_at": "2026-12-14T04:42:34.406Z",
+  "wall_seconds": 245,
+  "paused_seconds": 0,
+  "measured_seconds": 245,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 több szavas magyar médiakeresés éles, 27 teszt sikeres, éles bejelentkezés nyitott",
+  "evidence": [
+    "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dabbf6e6bf4fe356e4b61c58e0b869df4f744059",
+  "finished_revision": "3b81f0d4c994781deb84aa0f2aacb7f57519f158",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

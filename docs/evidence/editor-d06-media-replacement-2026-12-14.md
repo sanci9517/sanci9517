@@ -32,3 +32,12 @@ A 8c5ff3b206a97b373e2820ca6470ce472cf8b5bd alapon, az 53fe12d változatlan futta
 A További szerkesztőműveletek menüben a megerősítés elutasítása változatlan adatbázis-pillanatképet és nyilvános képet hagyott. Elfogadás után külön névtelen munkamenetben mindkét kép 404-et adott. A revíziószám és a piszkozat tartalma megmaradt. Újranyitáskor a szerkesztő megjelenítette a képeket, de csak a kifejezett újraközlés tette az aktív képet ismét nyilvánossá. A leváltott kép 404 maradt.
 
 A 7274973 Editor Core futása (49201953190) sikeres. Az éles verzió változatlan, D1 77 migráció, 0 írt sor. A bejelentkezett éles próba továbbra is nyitott.
+
+## Többszavas keresés a piszkozat médiahasználati helyein
+
+Forrás 3b81f0d4c994781deb84aa0f2aacb7f57519f158. A kereső magyar ékezetek nélkül, eltérő szórenddel, mezőnévvel és azonosítórészlettel együtt is használható. Az „assetId MASODIK” korábban üres találati listát adott, most megjelenik a „Második kép”. Az egyes szavak ugyanahhoz az előforduláshoz tartoznak. A találat kiválasztása az összes érintett helyet megmutatja. Másik réteg vagy azonosító szavai nem kapcsolhatók hozzá. A keresés helyi, fiókváltáskor törlődik.
+
+- PASS 27/27 – node --test --test-concurrency=1 tests/editor-public-asset-cache-bust.test.js tests/browser/editor-media-picker-pagination.test.js tests/browser/d06-media-archive-save-publish.test.js (390, 768, 1366 px).
+- PASS – npm run typecheck, npm run test:editor (728 JS teszt a záró csomagban), npm run test:web013:migration-gate, wrangler deploy --dry-run, 22 tervteszt, 396 leképezés, aktív tervpont audit. D1 SELECT 77 migráció, max(id) 77, 0 írt sor.
+- Az előző 53fe12d Editor Core 49204616873 sikeres. A teljes D-06 elfogadás továbbra is nyitott.
+- Cloudflare build f3a3796d-1479-4e5e-93df-825a1d9c0c95 (npm run deploy:safe) sikeres, deployment 886bce62-a664-41f8-83bb-ac0e706892a3, Worker 2587cee5-d96d-49c8-809d-5d4f26dc4247 100%. /api/health ok, a szerkesztő HTML, app.js és media-reference-replacement.js SHA-256 egyezett. GitHub F0 és két tervellenőrzés sikeres, Editor Core 49214031581 a méréskor futott.
