@@ -12,7 +12,7 @@
 - A Creator Editor `app.js` cache kulcsa `20261214-creator-component-library-v1`.
 - Célzott ellenőrzések: Creator Worker/Chromium `1/1 PASS`; `tests/editor-components-routes.test.js` `38/38 PASS`; komponens könyvtár UI/integráció Chromium `5/5 PASS`; `tests/editor-public-asset-cache-bust.test.js` `19/19 PASS`; `npm run typecheck`; migration gate; plan contract és 396 source mapping audit; `npx wrangler deploy --dry-run` — mind PASS.
 - Production `/api/health`: HTTP 200. A production `/editor-v2/app.js` SHA-256 `abc36a7688e94b8f1baeca927f7698345926d8f1147646b21bff7b346266dc3d`, egyezik a helyi fájllal.
-- A `21b79fe` exact-SHA Editor Core `49377723931`, Twitch `49377724079` és production source smoke `49377728748` az ellenőrzéskor fut; F0 `49377724108`, canonical plan `49377723904` és active-point audit `49377723978` PASS. A felváltott, régebbi `088d4dd` Editor Core `49366715425` a pontosabb új commit miatt cancel státuszt kapott.
+- A `21b79fe` exact-SHA production source smoke `49377728748`, F0 `49377724108`, canonical plan `49377723904` és active-point audit `49377723978` PASS. Editor Core `49377723931` és Twitch `49377724079` az ellenőrzéskor még futott. A felváltott, régebbi `088d4dd` Editor Core `49366715425` a pontosabb új commit miatt CANCELLED.
 - Nem történt production D1/R2 írás vagy migráció. A bejelentkezett, valós Creator sessionnel végzett éles használati elfogadás továbbra sem történt meg.
 
 ## Megvalósított folyamat
