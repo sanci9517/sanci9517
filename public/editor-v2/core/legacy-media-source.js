@@ -1,3 +1,4 @@
+import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 /* One source contract for legacy Page Model images in Editor and public pages.
  * Media-library image IDs have the same UUID shape as authored content fields.
  * A selected image takes precedence over any older external source URL.
@@ -30,7 +31,7 @@ export function legacyMediaInspectorValues(props){
 export function legacyImageSource(props,{editor=false}={}){
   const id=props?.assetId;
   if(typeof id==='string'&&MEDIA_ASSET_ID.test(id)){
-    return editor?'/api/admin/media?id='+encodeURIComponent(id):'/media/'+encodeURIComponent(id);
+    return mediaPath(id,editor);
   }
   // Old persisted Page Models can contain malformed structured src values.
   // Never coerce them to strings: custom conversion can throw or create a URL.
@@ -40,7 +41,7 @@ export function legacyImageSource(props,{editor=false}={}){
 /** Shared, non-coercing source check for old video and audio elements. */
 export function legacyPlayableSource(props,{editor=false}={}){
   const id=props?.assetId;
-  if(typeof id==='string'&&MEDIA_ASSET_ID.test(id))return editor?'/api/admin/media?id='+encodeURIComponent(id):'/media/'+encodeURIComponent(id);
+  if(typeof id==='string'&&MEDIA_ASSET_ID.test(id))return mediaPath(id,editor);
   return legacySource(props?.src,editor);
 }
 

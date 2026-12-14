@@ -90,7 +90,12 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  // The Escape handler restores the committed value synchronously. Assert that
  // key path directly so a missing event fails with the actual input value
  // instead of consuming a 15-second browser polling timeout.
- await title.press('Escape');
+ // On mobile the blocked save can return focus to the invalid date.
+ // Re-enter the actual rejected field before sending the keyboard action.
+ await title.click();
+ assert.equal(await title.getAttribute('aria-invalid'),'true');
+ assert.equal(await title.evaluate(el=>document.activeElement===el),true);
+ await editor.keyboard.press('Escape');
  assert.equal(await title.inputValue(),'Élő premier <script>alert(1)</script>','Escape discards the blocked title draft');
  for(const action of ['#save','#publish']){await editor.locator(action).click();assert.equal(posts.length,0,'invalid local time blocks all API writes');}
  await field.locator('input[type="datetime-local"]').fill(localDate);await field.locator('input[type="datetime-local"]').press('Tab');

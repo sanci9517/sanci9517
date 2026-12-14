@@ -1,3 +1,4 @@
+import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {parseInspectorGradient,formatInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
 import {GRADIENTS} from './state-styles.js?v=20261208-editor-d-function-v3';
 import {parseTokenReference} from './design-tokens.js';
@@ -61,7 +62,7 @@ export function backgroundImageValue(values, {editor=false,legacyBackground=true
   const layers=[];
   const id=values?.backgroundAssetId;
   if(typeof id==='string'&&MEDIA_ASSET_ID.test(id)) {
-    const path=editor?`/api/admin/media?id=${encodeURIComponent(id)}`:`/media/${encodeURIComponent(id)}`;
+    const path=mediaPath(id,editor);
     layers.push(`url("${path}")`);
   }
   const hasCanonicalImage=values?.backgroundImage!==undefined&&values.backgroundImage!==null&&values.backgroundImage!=='';

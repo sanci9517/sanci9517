@@ -13,6 +13,8 @@ import {pageEpochSelect,parsePageEpoch} from '../../core/page-lifecycle-epoch';
 import {starterHeading} from './creator-starter';
 import {SANCI_BRAND_ROUTES} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import {creatorPage} from './creator-page';
+import {adminMediaRoute,publishedMediaRoute} from '../admin/media';
+
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
 for(const route of SANCI_BRAND_ROUTES)reserved.add(route.path.split('/')[1]);
@@ -136,6 +138,23 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const origin=new URL(request.url).origin;
 
  if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name}});
+ if(action==='/media') {
+  const access={...fence,denial:async()=>{
+   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+   return valid?null:denied();
+  }};
+  const result=await adminMediaRoute(request,env,site.id,{user:{id:data.uid},fence:access});
+  const deniedNow=await access.denial();
+  if(deniedNow){await result.body?.cancel();return deniedNow;}
+  if(result.headers.get('Content-Type')?.includes('application/json')&&result.ok){
+   const payload=await result.json() as {data?:{assets?:Array<{id:string;previewUrl:string}>;id?:string;previewUrl?:string}};
+   const preview=(id:string)=>'/creator/'+slug+'/media?id='+encodeURIComponent(id);
+   for(const asset of payload.data?.assets||[])asset.previewUrl=preview(asset.id);
+   if(payload.data?.id&&payload.data.previewUrl)payload.data.previewUrl=preview(payload.data.id);
+   return Response.json(payload,{status:result.status,headers:{'Cache-Control':'private, no-store'}});
+  }
+  return result;
+ }
  const row=await db.prepare(`SELECT id,slug,title,description,content_json,sort_order,updated_at,published_at,published_title,published_description,published_slug,published_revision_id,is_published,${pageEpochSelect('pages')} epoch,
   (SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
   FROM pages WHERE site_id=? AND slug='kezdolap' AND archived_at IS NULL AND ${fence.sql}`)
@@ -146,7 +165,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   return creatorEditorHtml(env,origin,slug);
  }
  if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,fence});
- if(row&&action==='/preview')return creatorRender(env,origin,{...row,published_content_json:null},true);
+ if(row&&action==='/preview')return creatorRender(env,origin,slug,{...row,published_content_json:null},true);
  if(row&&action==='/pages')return Response.json({ok:true,listLifecycleToken:'initial',data:[{
   id:row.id,slug:row.slug,title:row.title,description:row.description,revision:row.version,isPublished:!!row.is_published,
   publishedRevisionId:row.published_revision_id,publishedSlug:row.published_slug,lifecycleToken:parsePageEpoch(row.epoch),listLifecycleToken:'initial'
@@ -180,15 +199,34 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!url.pathname.endsWith('/document')&&!url.pathname.endsWith('/editor'))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
+  const published=path.match(/^\/creator\/([a-z0-9-]+)\/published-media\/([0-9a-f-]{36})$/);
+  if(published&&handle(published[1])&&['GET','HEAD'].includes(request.method)){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(published[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   const asset=await publishedMediaRoute(request,env,site.id,published[2]);
+   asset.headers.set('Cache-Control','no-store');
+   return asset;
+  }
   const challengeReady=!!key&&/^[a-zA-Z0-9_-]+$/.test(key)&&!!env.CREATOR_TURNSTILE_SECRET;
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media))$/);
   if(editor&&handle(editor[1])){
-   if(request.method!=='GET'&&(editor[2]!=='/document'||!['POST','PUT'].includes(request.method)||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   if(editor[2]==='/media'){
+    const keys=[...url.searchParams.keys()];
+    const id=url.searchParams.get('id');
+    const isId=typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+    const allowed=new Set(['limit','q','before','mime','folderId','tagId','collectionId']);
+    const listed=request.method==='GET'&&keys.every(k=>allowed.has(k))&&new Set(keys).size===keys.length;
+    const asset=['GET','HEAD'].includes(request.method)&&keys.length===1&&keys[0]==='id'&&isId;
+    const organization=request.method==='GET'&&keys.length===1&&keys[0]==='organization'&&url.searchParams.get('organization')==='1';
+    const read=listed||asset||organization;
+    const upload=request.method==='POST'&&keys.length===1&&keys[0]==='name'&&!!url.searchParams.get('name')&&request.headers.get('Origin')===url.origin&&sameOriginAuthMutation(request);
+    if(!read&&!upload)return denied();
+   }else if(request.method!=='GET'&&(editor[2]!=='/document'||!['POST','PUT'].includes(request.method)||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter))?$/);

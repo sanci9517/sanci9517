@@ -694,12 +694,14 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
 }
 
 /** Private image storage API. Publication and asset-picker integration are separate gates. */
-export async function adminMediaRoute(request: Request, env: Env, siteId: string): Promise<Response> {
-  const grant = await grantEditor(request, env, siteId);
+export async function adminMediaRoute(request: Request, env: Env, siteId: string, context?: {user:{id:string};fence:EditorLibrarySessionFence}): Promise<Response> {
+  const grant = context?.user ?? await grantEditor(request, env, siteId);
   if (grant instanceof Response) return grant;
   const membershipEnforced=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
-  const writeFence=tenantMutationFence(siteId,grant.id,"editor",membershipEnforced);
+  const libraryFence=context?.fence;
+  const writeFence=libraryFence??tenantMutationFence(siteId,grant.id,"editor",membershipEnforced);
   const membershipDeniedAfterRace=async():Promise<Response|null>=>{
+    if(libraryFence)return libraryFence.denial();
     if(!membershipEnforced)return null;
     const current=await requireSiteGrant(request,env,siteId,"editor");
     return current instanceof Response?current:null;
@@ -760,7 +762,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const row = await env.DB.prepare(
       "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? AND archived_at IS NULL LIMIT 1"
     ).bind(id,siteId).first<MediaRow>();
-    if (!row || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type))
+    if (!row || context && row.archived_at || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type))
       return new Response(null,{status:404,headers:{"Cache-Control":"private, no-store","Vary":"Cookie","X-Content-Type-Options":"nosniff"}});
     let metadata: Awaited<ReturnType<typeof env.MEDIA.head>>;
     try { metadata = await env.MEDIA.head(row.object_key); }
@@ -1008,7 +1010,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const row = await env.DB.prepare(
       "SELECT id,site_id,object_key,original_name,mime_type,size_bytes,alt_text,created_at,archived_at FROM media WHERE id=? AND site_id=? LIMIT 1"
     ).bind(id, siteId).first<MediaRow>();
-    if (!row || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type)) {
+    if (!row || context && row.archived_at || !(MEDIA_MIMES as readonly string[]).includes(row.mime_type)) {
       return error("MEDIA_NOT_FOUND", 404);
     }
     const object = await env.MEDIA.get(row.object_key);

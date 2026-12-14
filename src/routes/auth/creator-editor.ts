@@ -4,10 +4,10 @@ import {readAuthJson} from '../../core/auth/auth-route-context';
 import {executeEditorAction} from '../admin/editor';
 import {mapPage,type PageRow} from '../public/pages';
 
-function headers(origin:string,scope?:string){
+function headers(origin:string,scope:string,media=scope+'/media'){
  return {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
  'X-Robots-Tag':scope?'noindex, nofollow':'noindex',
- 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/; font-src 'self' data:; connect-src ${scope?origin+scope+'/':"'none'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`};
+ 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':"'none'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`};
 }
 
 export async function creatorEditorHtml(env:Env,origin:string,slug:string){
@@ -22,7 +22,7 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
 
 // The existing renderer receives one immutable, already scoped page. It
 // must never fetch the platform host's default page or presentation.
-export async function creatorRender(env:Env,origin:string,row:PageRow,draft:boolean,fallback=''){
+export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback=''){
  const page=mapPage(row,draft);
  if(!page)return error('INVALID_PAGE',409);
  const shell=await env.ASSETS.fetch(origin+'/visual-page.html');
@@ -33,9 +33,9 @@ export async function creatorRender(env:Env,origin:string,row:PageRow,draft:bool
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const snapshot=JSON.stringify(page).replaceAll('<','\\u003c');
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Creator</title>${styles}</head>
- <body data-creator-snapshot="1">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
+ <body data-creator-snapshot="1" data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  <main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
- <script type="application/json" id="creator-snapshot">${snapshot}</script>${renderer}</body></html>`,{headers:headers(origin)});
+ <script type="application/json" id="creator-snapshot">${snapshot}</script>${renderer}</body></html>`,{headers:headers(origin,'','/creator/'+slug+(draft?'/media':'/published-media/'))});
 }
 
 type Context={slug:string;site:string;uid:string;id:string;fence:{sql:string;args:string[]}};

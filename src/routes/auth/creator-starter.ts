@@ -32,7 +32,7 @@ export async function publishedStarter(request:Request,env:Env,siteId:string,slu
  if(!row)return null;
  const title=starterHeading(JSON.parse(row.published_content_json),row.site_id,row.id);
  const text=title?.props.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
- const response=await creatorRender(env,url.origin,{...row,slug:'',title:'',description:'',updated_at:'',content_json:''},false,
+ const response=await creatorRender(env,url.origin,slug,{...row,slug:'',title:'',description:'',updated_at:'',content_json:''},false,
    text?`<noscript><h1>${text}</h1></noscript>`:'');
  return request.method==='HEAD'?new Response(null,response):response;
 }

@@ -1,3 +1,4 @@
+import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1';
 import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
 import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
@@ -315,7 +316,7 @@ export function contentAttributes(node,{pageNodes=null}={}){
 }
 export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,preview=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){
   const p=contentProperties(node),text=esc(p.text??p.content??node.name??''),id='creator-'+safeContentDomId(node.id);
-  const imageSource=item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(item.assetId)}`:editor?safeSrc(item.src):safePublishedMediaUrl(item.src);
+  const imageSource=item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?mediaPath(item.assetId,editor):editor?safeSrc(item.src):safePublishedMediaUrl(item.src);
   if(['section','grid'].includes(node.type))return catalogFilterMarkup(node,{editor,esc,childrenHtml});
   const extension=authoredExtensionFor(node.type);
   if(extension){
@@ -346,7 +347,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   if(node.type==='icon'){const icon=typeof p.icon==='string'?p.icon:'';return `<span aria-hidden="true">${({star:'★',heart:'♥',play:'▶',check:'✓',arrow:'➜',bolt:'ϟ',camera:'📷',music:'♫',globe:'◎',mail:'✉'})[icon]||'★'}</span>`}
   if(node.type==='image')return `<figure class="creator-authored-image"><div class="creator-image-frame"${['16 / 9','4 / 3','1 / 1','3 / 4'].includes(p.ratio)?` style="aspect-ratio:${p.ratio}"`:''}>${image(p)}</div>${imageCaption(p)?`<figcaption>${esc(imageCaption(p))}</figcaption>`:''}</figure>`;
   if(['video','audio'].includes(node.type)){
-    const asset=typeof p.assetId==='string'&&MEDIA_ASSET_ID.test(p.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(p.assetId)}`:'';const src=asset||(editor?safeSrc(p.src):safePublishedMediaUrl(p.src));if(!src)return `<span class="creator-media-empty">${editor?'Válassz fájlt a Médiatárból vagy adj meg médiaforrást.':'A média nem érhető el.'}</span>`;
+    const asset=typeof p.assetId==='string'&&MEDIA_ASSET_ID.test(p.assetId)?mediaPath(p.assetId,editor):'';const src=asset||(editor?safeSrc(p.src):safePublishedMediaUrl(p.src));if(!src)return `<span class="creator-media-empty">${editor?'Válassz fájlt a Médiatárból vagy adj meg médiaforrást.':'A média nem érhető el.'}</span>`;
     const tag=node.type,poster=tag==='video'?imageSource({assetId:p.posterAssetId,src:p.poster}):'',backgroundAutoplay=tag==='video'&&p.autoplay===true&&p.muted===true,autoplay=backgroundAutoplay&&!editor&&reducedMotion!==true,suppressAutoplay=editor||reducedMotion===true,controls=p.controls!==false||(backgroundAutoplay&&suppressAutoplay),motionAttrs=backgroundAutoplay?` data-reduced-motion-autoplay="true" data-reduced-motion-controls="${p.controls!==false?'true':'false'}"`:'';return `<${tag} src="${esc(src)}" preload="metadata"${motionAttrs}${controls?' controls':''}${p.loop?' loop':''}${p.muted?' muted':''}${autoplay?' autoplay':''}${tag==='video'?' playsinline':''}${poster?` poster="${esc(poster)}"`:''}></${tag}>`;
   }
   if(node.type==='breadcrumb'){

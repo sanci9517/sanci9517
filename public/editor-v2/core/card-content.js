@@ -1,3 +1,4 @@
+import {mediaPath} from './media-path.js?v=20261214-creator-media-v1';
 // Canonical static Card content. This does not introduce a second CMS or shop.
 // Explicitly authored cards opt in; legacy layout cards retain their behavior.
 import {safePublishedMediaUrl} from './element-content.js?v=20261208-editor-d-function-v3';
@@ -5,7 +6,7 @@ export const CARD_VARIANTS=Object.freeze(['solid','outline','glass']);
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function cardImageSrc(content,{editor=false}={}){
  const id=content?.imageAssetId;
- if(typeof id==='string'&&ASSET_ID.test(id))return editor?'/api/admin/media?id='+encodeURIComponent(id):'/media/'+encodeURIComponent(id);
+ if(typeof id==='string'&&ASSET_ID.test(id))return mediaPath(id,editor);
  const src=content?.imageSrc;
  return typeof src==='string'&&safeUrl(src,{image:true})?src.trim():'';
 }

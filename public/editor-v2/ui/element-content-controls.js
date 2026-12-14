@@ -3,6 +3,8 @@ import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261208-e
 import {getProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3';
 export {IMAGE_MIMES};
+const creatorMedia=globalThis.location?.pathname?.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+const mediaApi=creatorMedia?creatorMedia+'/media':'/api/admin/media';
 
 // Shared pure structure operations. The canonical authored field validator
 // runs before and after each edit, including row/column and JSON-size limits.
@@ -42,13 +44,13 @@ const MEDIA_FILTERS=[
   {key:'collectionId',group:'collections',label:'Gyűjtemény szűrő',empty:'Minden gyűjtemény'}
 ];
 async function loadMediaOrganization(){
-  const response=await fetch('/api/admin/media?organization=1',{credentials:'same-origin',headers:{Accept:'application/json'}});
+  const response=await fetch(mediaApi+'?organization=1',{credentials:'same-origin',headers:{Accept:'application/json'}});
   const payload=await response.json().catch(()=>null);
   if(!response.ok||payload?.ok!==true||!MEDIA_FILTERS.every(({group})=>Array.isArray(payload.data?.[group])))throw new Error('A médiatár rendezési adatai nem tölthetők be.');
   return payload.data;
 }
 async function loadAssets(query='',before=null,mimes=[],filters={}){
-  const url=new URL('/api/admin/media',location.origin);
+  const url=new URL(mediaApi,location.origin);
   url.searchParams.set('limit','50');
   if(query)url.searchParams.set('q',query);
   if(before)url.searchParams.set('before',before);
@@ -93,7 +95,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     const kindLabel=mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
     const preview=document.createElement(isImage?'img':'span');preview.className='editor-media-selected';
     if(isImage){
-      preview.src='/api/admin/media?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';
+      preview.src=mediaApi+'?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';
       // A draft can outlive an archived, deleted, or otherwise inaccessible
       // asset. Keep its recoverable ID visible, but explain why the preview is
       // empty and leave the explicit clear/reselect controls available.
@@ -105,7 +107,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
       // Restored playable IDs do not create a media element in the Inspector.
       // Probe only authenticated object metadata so unavailable drafts get the
       // same repair affordance as image drafts without transferring the asset.
-      const url='/api/admin/media?id='+encodeURIComponent(id);
+      const url=mediaApi+'?id='+encodeURIComponent(id);
       void fetch(url,{method:'HEAD',credentials:'same-origin'}).then(response=>{
         if(!response.ok)unavailable(preview,revision);
       }).catch(()=>unavailable(preview,revision,'A kiválasztott médiafájl állapota most nem ellenőrizhető. Válassz új fájlt, vagy próbáld újra később.'));
@@ -113,6 +115,27 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     const clear=associateDescription(document.createElement('button'));clear.type='button';clear.textContent=kindLabel==='médiafájl'?'Médiafájl eltávolítása':kindLabel[0].toLocaleUpperCase('hu-HU')+kindLabel.slice(1)+' eltávolítása';clear.disabled=disabled;
     clear.onclick=()=>{if(onSelect('')===false)return;renderSelected('');status.textContent='A kiválasztott médiafájl eltávolítva.';if(root.isConnected)open.focus({preventScroll:true})};
     selection.append(preview,clear);
+  };
+  const upload=document.createElement('input');
+  upload.type='file';
+  upload.accept=(mimes.length?mimes:IMAGE_MIMES).join(',');
+  upload.setAttribute('aria-label','Feltöltés a saját médiatárba');
+  upload.disabled=disabled;
+  upload.onchange=async()=>{
+    const file=upload.files?.[0],revision=selectionRevision;
+    if(!file||!creatorMedia||disabled)return;
+    upload.value='';
+    if(!file.size||file.size>4194304){status.textContent='Legfeljebb 4 MiB méretű fájlt válassz.';return;}
+    if(!(mimes.length?mimes:IMAGE_MIMES).includes(file.type)){status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return;}
+    status.textContent='Feltöltés…';upload.disabled=true;
+    try{
+      const response=await fetch(mediaApi+'?name='+encodeURIComponent(file.name),{method:'POST',credentials:'same-origin',body:file});
+      const asset=(await response.json()).data;
+      if(!root.isConnected||revision!==selectionRevision)return;
+      if(!response.ok||!MEDIA_ASSET_ID.test(asset?.id)||asset.mimeType!==file.type)throw Error();
+      if(onSelect(asset.id,asset)!==false){renderSelected(asset.id,asset);setOpen(false);status.textContent='Feltöltve: '+asset.name;}
+    }catch{status.textContent='A feltöltés nem sikerült. Ellenőrizd a fájlt és a bejelentkezést.'}
+    finally{upload.disabled=disabled}
   };
   const search=associateDescription(document.createElement('input'));search.type='search';search.placeholder='Keresés név vagy leírás alapján';search.setAttribute('aria-label','Keresés a Médiatárban');search.disabled=disabled;
   const open=associateDescription(document.createElement('button'));open.type='button';open.disabled=disabled;open.setAttribute('aria-controls',current.id);
@@ -217,6 +240,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
         :mimes.length
           ?nextCursor?'Ezen az oldalon nincs támogatott médiafájl. Tölts be további fájlokat.':'Nincs támogatott médiafájl. Tölts fel ilyen fájlt az Admin → Médiatár oldalon.'
           :nextCursor?'Ezen az oldalon nincs találat. Tölts be további fájlokat.':'Nincs találat. Tölts fel médiafájlt az Admin → Médiatár oldalon.';
+      if(creatorMedia&&!shown&&!nextCursor&&!filtered&&!query)status.textContent="Válassz fájlt a feltöltéshez (legfeljebb 4 MiB).";
       // Newly appended tiles precede the "Load more" button in DOM order.
       // Move keyboard focus there even when this was the final page and
       // the previously focused pagination button becomes hidden.
@@ -250,7 +274,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     event.preventDefault();event.stopPropagation();setOpen(false);open.focus({preventScroll:true});
   });
   more.onclick=()=>refresh(true);
-  renderSelected(selectedId);setOpen(false);root.append(selection,open,search,filterDetails,current,more,status);
+  renderSelected(selectedId);setOpen(false);root.append(selection,open,...(creatorMedia?[upload]:[]),search,filterDetails,current,more,status);
   selectionViews.set(root,id=>{renderSelected(id);setOpen(false);status.textContent=id?'Médiatár-kép kiválasztva.':'A Médiatár-kapcsolat eltávolítva.'});
   return root;
 }
