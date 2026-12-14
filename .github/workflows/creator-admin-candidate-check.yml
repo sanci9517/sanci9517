@@ -17,10 +17,10 @@ jobs:
       - name: Checkout exact reviewed candidate without changing production branch
         uses: actions/checkout@v4
         with:
-          ref: 'c1a0829ca910a44a9627c09df54f3fec50210689'
+          ref: 'f921dda21274aea98c451d24734367ddf1518fea'
           persist-credentials: false
       - name: Verify exact candidate SHA
-        run: test "$(git rev-parse HEAD)" = "c1a0829ca910a44a9627c09df54f3fec50210689"
+        run: test "$(git rev-parse HEAD)" = "f921dda21274aea98c451d24734367ddf1518fea"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -31,7 +31,7 @@ jobs:
       - name: Existing Admin preference route and migration regressions
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-ui-preferences-route.test.js tests/admin-ui-preferences-migration.test.js
       - name: Existing page lifecycle and media route regressions
-        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-pages-sort.test.js tests/f1-1-page-archive.test.js tests/media-api.test.js
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-pages-sort.test.js tests/f1-1-page-archive.test.js tests/media-api.test.js tests/web013-runtime.test.js
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Two-creator real Worker and Chromium regression
