@@ -163,7 +163,7 @@ test('path-bound Creator Home projects only audited own-site routes from the sha
   const run=(route,scope)=>projection(route,{querySelector:()=>({dataset:{creatorScope:scope}})});
   for(const scope of ['/creator/alpha','/creator/bravo','/creator/abc-def']){
     const result=run(scope,scope);
-    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'#pages',scope+'/editor',scope+'/security']);
+    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'#pages',scope+'/editor',scope+'#media',scope+'/security']);
     assert.deepEqual(result.planned,[]);
   }
   for(const [route,scope] of [['/creator/alpha','/creator/bravo'],['/creator/alpha/editor','/creator/alpha/editor'],

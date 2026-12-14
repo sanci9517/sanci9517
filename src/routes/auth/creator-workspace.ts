@@ -17,6 +17,7 @@ import {getAuthenticatedUser} from '../../core/auth/require-auth';
 import {authLoginRoute} from './login';
 import {creatorPage} from './creator-page';
 import {adminMediaRoute,publishedMediaRoute} from '../admin/media';
+import {adminUiPreferencesRoute} from '../admin/ui-preferences';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -260,6 +261,12 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const origin=new URL(request.url).origin;
 
  if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name}});
+ if(action==='/ui-preferences')return adminUiPreferencesRoute(request,env,site.id,{
+  user:{id:data.uid,role:'admin'},fence,denial:async()=>{
+   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+   return valid?null:denied();
+  }
+ });
  if(action==='/media') {
   const access={...fence,denial:async()=>{
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -351,7 +358,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -364,7 +371,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     const read=listed||asset||organization;
     const upload=request.method==='POST'&&keys.length===1&&keys[0]==='name'&&!!url.searchParams.get('name')&&request.headers.get('Origin')===url.origin&&sameOriginAuthMutation(request);
     if(!read&&!upload)return denied();
-   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||editor[2]==='/ui-preferences'&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter|security))?$/);

@@ -32,23 +32,35 @@ function actorPredicate(membershipEnforced: boolean, editorsOnly = false): strin
       WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1 AND u.role IN ${roles})`;
 }
 
-export async function adminUiPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID): Promise<Response> {
+// Trusted internal context from the path-bound Creator dashboard. Its SQL
+// predicate includes the exact active owner membership and session digest.
+type CreatorPreferenceContext = {
+  user: Pick<AuthUser,"id"|"role">;
+  fence: {sql:string;args:string[]};
+  denial: () => Promise<Response|null>;
+};
+export async function adminUiPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID, creator?: CreatorPreferenceContext): Promise<Response> {
   if (request.method !== "GET" && request.method !== "PUT" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
-  const user = await resolveUser(request, env, siteId);
+  if (creator && (siteId === DEFAULT_SITE_ID || !siteId.startsWith("creator_") ||
+      env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled" || creator.user.role !== "admin" ||
+      !["GET","PUT"].includes(request.method))) return error("SITE_ACCESS_DENIED",403);
+  const user = creator?.user ?? await resolveUser(request, env, siteId);
   if (user instanceof Response) return user;
-  const token = getSessionToken(request);
+  if (creator) { const denied = await creator.denial(); if (denied) return denied; }
+  const token = creator ? null : getSessionToken(request);
   const tokenHash = token ? await sessionLookupHash(request, env, token, siteId) : null;
-  if (!tokenHash) return error("UNAUTHORIZED", 401);
+  if (!creator && !tokenHash) return error("UNAUTHORIZED", 401);
   const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
-  const strictHost = membershipEnforced && env.SITE_TENANT_ADMIN_ENABLED === "enabled";
+  const strictHost = !creator && membershipEnforced && env.SITE_TENANT_ADMIN_ENABLED === "enabled";
   const host = strictHost ? requestHostSiteBinding(request, env) : null;
   if (strictHost && (!host || host.siteId !== siteId)) return error("SITE_ACCESS_DENIED", 403);
   const siteFence = host?.requiresVerifiedDomain
     ? " AND EXISTS (SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL)"
     : "";
-  let actor = actorPredicate(membershipEnforced) + siteFence;
-  const actorArgs = () => [tokenHash, new Date().toISOString(), user.id, ...(membershipEnforced ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
+  let actor = creator?.fence.sql ?? (actorPredicate(membershipEnforced) + siteFence);
+  const actorArgs = () => creator ? [...creator.fence.args] : [tokenHash, new Date().toISOString(), user.id, ...(membershipEnforced ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
   const verifyCurrentUser = async (): Promise<Response | null> => {
+    if (creator) return creator.denial();
     if (strictHost && (await resolveRequestSite(request, env))?.siteId !== siteId) return error("SITE_ACCESS_DENIED", 403);
     const current = await resolveUser(request, env, siteId);
     if (current instanceof Response) return current;
@@ -82,6 +94,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   try { body = JSON.parse(text); } catch { return error("INVALID_JSON", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
+  if (creator && Object.keys(record).some(key=>!["ownerUserId","baseRevision","theme","experience","focusModules"].includes(key))) return error("INVALID_PREFERENCES",400);
 
   if (request.method === "POST") {
     if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);

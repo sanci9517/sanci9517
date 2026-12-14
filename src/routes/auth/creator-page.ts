@@ -6,11 +6,12 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
  <section class="creator-summary"><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files} · 100 MB tárhely</p></section>
- <p><a href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
+ <p><a href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
  <div id="pages">${pageManager(site,nonce)}</div>
+ ${mediaPanel(site.slug,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <p id="creator-security-fallback"><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
- <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A médiatár az Editorból használható. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
+ <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A teljes médiarendezés és archiválás még nem elérhető. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -98,7 +99,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   <link rel="stylesheet" href="/admin-shell.css?v=20261213-v3-nav-parity">
   <style nonce="${nonce}">
   [hidden]{display:none!important}
-  body{margin:0;background:#f5f5f8;color:#20232b;font:15px/1.55 system-ui}
+  body{margin:0;background:var(--admin-bg,#f5f5f8);color:var(--admin-text,#20232b);font:15px/1.55 system-ui}
   main[data-creator-scope]{max-width:1100px;margin:auto;padding:24px;overflow-wrap:anywhere}
   body.admin-shell-ready main[data-creator-scope]{max-width:var(--admin-content-width);padding:26px clamp(16px,3vw,36px) 56px}
   main[data-creator-scope] section,main[data-creator-scope] details{background:var(--admin-surface,#fff);border:1px solid var(--admin-border,#d7d9e1);border-radius:12px;padding:16px;margin:12px 0}
@@ -109,13 +110,16 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   main[data-creator-scope] input{display:block;width:100%;margin-top:4px}
   main[data-creator-scope] summary{cursor:pointer;font-weight:600}
   main[data-creator-scope] a{color:var(--admin-accent,#a51e2b)}
-  main[data-creator-scope] #pages{scroll-margin-top:85px}
+  main[data-creator-scope] :is(#pages,#media){scroll-margin-top:85px}
+  #creator-media-items{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+  #creator-media-items li{border:1px solid var(--admin-border,#d7d9e1);padding:10px;border-radius:8px;overflow-wrap:anywhere}
+  #creator-media-items img{display:block;width:100%;height:100px;object-fit:contain;background:var(--admin-bg,#f5f5f8)}
   main[data-creator-scope] .creator-sample{background:var(--admin-bg,#f5f5f8);border-radius:8px;padding:24px;text-align:center;font-size:1.55rem}
   </style></head>
   <body><main data-creator-scope="${scope}" data-site-role="admin">${content}<p id="creator-feedback" role="status"></p><p id="creator-navigation-status" role="status"></p></main>
-  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v1" defer></script></body></html>`,{headers:{
+  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v2" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
-  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/ ${workspaceOrigin}${scope}/media; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
   }});
  }
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -196,4 +200,57 @@ function pageManager(site:Summary,nonce:string){
   button.disabled=false;
  };
  </script>`}`;
+}
+
+function mediaPanel(slug:string,nonce:string){
+ const scope='/creator/'+slug;
+ return `<section id="media" aria-labelledby="creator-media-title">
+ <h2 id="creator-media-title">Médiatár</h2><p id="creator-media-quota"></p>
+ <form id="creator-media-search"><label>Keresés a saját médiatárban<input name="query" type="search" maxlength="80"></label><button type="submit">Keresés</button></form>
+ <form id="creator-media-upload"><label>Fájl feltöltése a Médiatárba<input name="file" type="file" accept="image/*,video/*,audio/*" required></label><button type="submit">Feltöltés</button></form>
+ <p id="creator-media-feedback" role="status" aria-live="polite">A saját fájlok megnyitásához válaszd a keresést.</p>
+ <ul id="creator-media-items"></ul><button id="creator-media-more" type="button" hidden>További fájlok</button>
+ </section>
+ <script nonce="${nonce}">(()=>{
+ const scope=${JSON.stringify(scope)},search=document.getElementById('creator-media-search'),upload=document.getElementById('creator-media-upload'),list=document.getElementById('creator-media-items'),feedback=document.getElementById('creator-media-feedback'),quota=document.getElementById('creator-media-quota'),more=document.getElementById('creator-media-more');
+ let cursor=null,query='',busy=false,loaded=false;
+ function lock(value){busy=value;for(const form of [search,upload])for(const el of form.elements)el.disabled=value;more.disabled=value;}
+ async function api(url,options={}){
+  const res=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});
+  const result=await res.json().catch(()=>null);
+  if(!res.ok||result?.ok!==true)throw Error(result?.error?.message||'A médiaművelet nem érhető el.');
+  return result.data;
+ }
+ function append(asset){
+  if(typeof asset?.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(asset.id))return;
+  const li=document.createElement('li'),link=document.createElement('a'),info=document.createElement('p');
+  const url=scope+'/media?id='+encodeURIComponent(asset.id);
+  if(typeof asset.mimeType==='string'&&asset.mimeType.startsWith('image/')){
+   const img=document.createElement('img');img.src=url;img.alt=asset.altText||'';img.loading='lazy';li.append(img);
+  }
+  link.href=url;link.target='_blank';link.rel='noopener';link.textContent=String(asset.name||'Fájl');
+  info.textContent=String(asset.mimeType||'')+' · '+Math.ceil(Number(asset.sizeBytes||0)/1024)+' KB';
+  li.append(link,info);list.append(li);
+ }
+ async function load(reset){
+  const params=new URLSearchParams({limit:'30',q:query});if(!reset&&cursor)params.set('before',cursor);
+  const data=await api(scope+'/media?'+params);
+  if(!Array.isArray(data?.assets))throw Error('Érvénytelen médiaválasz.');
+  if(reset)list.replaceChildren();
+  for(const asset of data.assets)append(asset);
+  cursor=typeof data.nextCursor==='string'?data.nextCursor:null;more.hidden=!cursor;loaded=true;
+  const used=Number(data.quota?.usedBytes),total=Number(data.siteQuotaBytes);
+  if(Number.isFinite(used)&&Number.isFinite(total)&&total>0)quota.textContent=(used/1000000).toFixed(2)+' / '+(total/1000000).toFixed(0)+' MB tárhely';
+  feedback.textContent=list.children.length?list.children.length+' megjelenített fájl':'Nincs találat a saját Médiatárban.';
+ }
+ async function run(fn){if(busy)return;lock(true);try{await fn();}catch(e){feedback.textContent=e.message;}finally{lock(false);}}
+ search.addEventListener('submit',e=>{e.preventDefault();run(async()=>{query=search.elements.query.value.trim();await load(true);});});
+ more.addEventListener('click',()=>run(()=>load(false)));
+ upload.addEventListener('submit',e=>{e.preventDefault();const file=upload.elements.file.files[0];if(!file)return;run(async()=>{
+  await api(scope+'/media?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file});
+  upload.reset();query='';search.elements.query.value='';await load(true);feedback.textContent='Feltöltés ellenőrizve. '+feedback.textContent;
+ });});
+ function onLocation(){if(location.hash==='#media'&&!loaded)run(()=>load(true));}
+ window.addEventListener('hashchange',onLocation);onLocation();
+ })();</script>`;
 }

@@ -89,7 +89,8 @@
   const creatorDestinations = new Map([
     ["/admin", homePath],
     ["/admin/pages", homePath + "#pages"],
-    ["/admin/editor", homePath + "/editor"]
+    ["/admin/editor", homePath + "/editor"],
+    ["/admin/media", homePath + "#media"]
   ]);
   const groups = creatorScope ? canonicalGroups.map(group => ({
     ...group,
@@ -112,7 +113,7 @@
   let availability=null;
   function activeDestination() {
     const hash=location.hash;
-    if (creatorScope) return hash === "#pages" ? creatorScope + hash : creatorScope;
+    if (creatorScope) return ["#pages","#media"].includes(hash) ? creatorScope + hash : creatorScope;
     if(path==="/admin/chatbot"){
       if(hash==="#bot-commands")return path;
       if(groups.some(g=>g.links.some(([,href,local])=>href===path+hash&&(!local||firstSiteSubviews))))return path+hash;
@@ -260,7 +261,7 @@
   preferencesHeading.textContent = "Saját megjelenés";
   preferencesDisclosure.append(preferencesHeading);
   aside.append(preferencesDisclosure);
-  if (creatorScope) preferencesDisclosure.hidden = true;
+  if (creatorScope) preferencesDisclosure.hidden = true; // until own preferences are verified
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";
   publicLink.href = creatorScope ? "/" + creatorScope.slice("/creator/".length) : "/";
@@ -690,8 +691,28 @@
         searchButton.disabled = false;
         const fallbackSecurity = document.getElementById("creator-security-fallback");
         if (fallbackSecurity) fallbackSecurity.hidden = true;
-        // The path-bound preference API is not implemented. Do not fetch or
-        // persist preferences against the primary host's default tenant.
+        // Use the same preference schema and storage with the path-bound
+        // server authorization adapter, never the default site's API.
+        try {
+          const prefResponse = await fetch(creatorScope + "/ui-preferences", {
+            credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}
+          });
+          const result = await readJson(prefResponse);
+          if (!prefResponse.ok || result?.ok !== true || result.data?.ownerUserId !== user.id)
+            throw new Error("A saját megjelenítés nem igazolható.");
+          preferences = {ownerUserId:user.id};
+          if (!applyPreferences(result.data)) throw new Error("Érvénytelen megjelenítési beállítás.");
+          themeToggle.hidden = false;
+          preferencesDisclosure.hidden = false;
+          themeToggle.disabled = false;
+          experienceSelect.disabled = false;
+          experienceStatus.textContent = "A saját fiókod és webhelyed megjelenítése.";
+        } catch {
+          preferences = null;
+          const notice = document.getElementById("creator-navigation-status");
+          if (notice) notice.textContent = "A saját megjelenítés most nem érhető el. A navigáció továbbra is használható.";
+        }
+        // Canonical recent route history cannot yet represent Creator paths.
         return;
       }
       const sessionResponse = await fetch("/api/auth/session", {
@@ -801,7 +822,7 @@
     themeToggle.disabled = true;
     experienceStatus.textContent = pendingMessage;
     try {
-      const response = await fetch("/api/admin/ui-preferences", {
+      const response = await fetch(creatorScope ? creatorScope + "/ui-preferences" : "/api/admin/ui-preferences", {
         method: "PUT",
         credentials: "same-origin",
         cache: "no-store",
