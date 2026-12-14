@@ -97,7 +97,8 @@ let editorTokens=defaultTokens();
 function propertyInput(property,label,current,onChange,options={}){
   return renderPropertyInput(property,label,current,onChange,{tokens:editorTokens,...options});
 }
-async function loadEditorTokens(){try{const response=await fetch('/api/public/presentation?preview=1',{cache:'no-store',credentials:'same-origin'});const result=await response.json();if(response.ok&&result?.data?.tokens){editorTokens=result.data.tokens;const target=canvas.querySelector('.page-canvas');if(target)applyTokenVariables(target,editorTokens)}}catch{} }
+const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+async function loadEditorTokens(){if(creatorScope)return;try{const response=await fetch('/api/public/presentation?preview=1',{cache:'no-store',credentials:'same-origin'});const result=await response.json();if(response.ok&&result?.data?.tokens){editorTokens=result.data.tokens;const target=canvas.querySelector('.page-canvas');if(target)applyTokenVariables(target,editorTokens)}}catch{} }
 let statePreview='none';
 let activeMotionPreview=null,sharedMotionTimeline=null;
 let pendingLayerRename=null;
@@ -132,6 +133,14 @@ const groups=[
 ];
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const api=async(url,options={})=>{
  const {persistence=false,...requestOptions}=options;
+ if(creatorScope){
+  const method=options.method||'GET';
+  if(url==='/api/auth/session'&&method==='GET')url=creatorScope+'/session';
+  else if(url==='/api/admin/pages'&&method==='GET')url=creatorScope+'/pages';
+  else if(url==='/api/admin/pages?archived=1&meta=1'&&method==='GET')return {ok:true,data:[]};
+  else if(url.startsWith('/api/admin/editor?pageId='))url=creatorScope+'/document'+url.slice(url.indexOf('?'));
+  else throw new Error('Ez a művelet a Creator kezdőlapján még nem érhető el.');
+ }
  try{
   const request=async signal=>{
    const response=await fetch(url,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(requestOptions.headers||{})},...requestOptions,...(signal?{signal}:{})});
@@ -4997,7 +5006,7 @@ function openSavedPreview({compare=false,inspectChannel=null,allowStale=false,ta
  const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
  if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
  if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
- const url='/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
+ const url=creatorScope?creatorScope+'/preview':'/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
  if(targetWindow&&!targetWindow.closed){targetWindow.location.replace(url);return}
  window.open(url,'_blank','noopener,noreferrer');
 }

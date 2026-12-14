@@ -14,7 +14,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const schema=JSON.parse(readFileSync('docs/evidence/d1-ledger-postflight-2026-11-21.json')).result[0].results;
  for(const kind of ['table','index','trigger','view'])for(const row of schema.filter(x=>x.type===kind&&!x.name.startsWith('_cf_')))await DB.prepare(row.sql).run();
  const origin='https://platform.test';
- const env={DB,ASSETS:{fetch:async()=>new Response('Not found',{status:404})},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
+ const env={DB,ASSETS:{async fetch(req){
+ const path=new URL(typeof req==='string'?req:req.url).pathname;
+ if(!/^\/(assets\/|editor-v2\/|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
+ }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
  CREATOR_TURNSTILE_KEY:'fixture',CREATOR_TURNSTILE_SECRET:crypto.randomUUID(),CREATOR_SIGNUP_LIMIT:'3'};
  await DB.prepare("INSERT INTO sites(id,slug,name) VALUES('site-default','first','First')").run();
@@ -43,8 +47,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   const r=route.request();
   if(r.url().startsWith('https://challenges.cloudflare.com/'))return route.fulfill({contentType:'text/javascript',body:"document.querySelector('.cf-turnstile').innerHTML='<input type=hidden name=cf-turnstile-response value=test>'"});
   assert.equal(new URL(r.url()).origin,origin);
-  const res=await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postData()}),env,{});
-  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
+  const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postData()}),env,{});
+  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
  });
  await page.goto(origin+'/creator');
  await page.locator('[name=slug]').fill('Alpha');
@@ -114,6 +118,47 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await perform('Publikálás visszavonása','Privát változat');
  assert.equal((await call('/alpha/starter',{...edit,version:Number(edit.version),action:'publish',title:'Stale'},token)).status,409);
  assert.equal((await visitor('alpha')).status,404);
+ await page.setViewportSize({width:1366,height:900});
+ page.setDefaultTimeout(12000);
+ const errors=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ const docPath='/alpha/document?pageId='+initial.id;
+ assert.equal((await call('/alpha/editor',null,other)).status,403);
+ assert.equal((await call('/alpha/preview',null,other)).status,403);
+ assert.equal((await call(docPath,null,other)).status,403);
+ assert.equal((await call('/bravo/document?pageId='+initial.id,null,other)).status,404);
+ assert.equal((await call('/alpha/editor?pageId=foreign',null,token)).status,404);
+ assert.equal((await call(docPath,{pageId:initial.id,expectedOwnerUserId:'foreign'},token)).status,409);
+ await page.getByText('Visual Editor megnyitása').click();
+ assert.equal(await page.locator('.brand strong a').getAttribute('href'),'/creator/alpha');
+ const heading=page.locator('.node[data-content-type=heading]');
+ await heading.first().waitFor();
+ await heading.first().click();
+ await page.keyboard.press('Control+d');
+ await heading.nth(1).waitFor();
+ const persist=async id=>{
+  const [res]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/alpha/document?')),page.locator(id).click()]);
+  assert.equal(res.status(),200,await res.text());
+ };
+ await persist('#save');
+ await page.reload();await heading.nth(1).waitFor();
+ assert.equal((await visitor('alpha')).status,404);
+ await page.goto(origin+'/creator/alpha/preview');
+ await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ await page.goto(origin+'/creator/alpha/editor');
+ await heading.nth(1).waitFor();
+ await persist('#publish');
+ await page.goto(origin+'/alpha');
+ await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ assert.equal((await visitor('bravo')).status,404);
+ await page.goto(origin+'/creator/alpha/editor');
+ await heading.nth(1).waitFor();
+ await page.locator('.more-actions > summary').click();
+ await persist('#unpublish');
+ assert.equal((await visitor('alpha')).status,404);
+ assert.equal((await call('/alpha/preview',null,token)).status,200);
+ assert.deepEqual(errors,[]);
+ await page.goto(origin+'/creator/alpha');
  await DB.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=(SELECT id FROM sites WHERE slug='bravo')").run();
  assert.equal((await call('/bravo',null,other)).status,403);
  assert.equal((await call('/bravo/starter',initial,other)).status,403);

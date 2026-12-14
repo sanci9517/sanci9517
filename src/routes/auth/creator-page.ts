@@ -6,6 +6,7 @@ export function creatorPage(key:string,site?:Summary){
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
  <section><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files}</p></section>
+ <p><a style="color:#87efcf" href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{

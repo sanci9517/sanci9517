@@ -8,7 +8,7 @@ import { getCanonicalSiteContext } from "../../core/site-context";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import {isDraftPreviewRequested,withDraftPreviewHeaders,parseDraftPreviewRequest,savedDraftBinding,invalidDraftPreview,staleDraftPreview} from "../../core/draft-preview";
 
-type PageRow={id:string;slug:string;title:string;description:string;published_content_json:string|null;content_json:string;published_slug:string|null;published_title:string|null;published_description:string|null;sort_order:number;updated_at:string;published_at:string|null};
+export type PageRow={id:string;slug:string;title:string;description:string;published_content_json:string|null;content_json:string;published_slug:string|null;published_title:string|null;published_description:string|null;sort_order:number;updated_at:string;published_at:string|null};
 type PublishedPageMetadata={published_slug:string|null;published_title:string|null;published_description:string|null};
 const PUBLIC_PAGE_CATALOG_LIMIT=100;
 const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -19,7 +19,7 @@ function parse(value:string|null|undefined):any{try{return JSON.parse(value||'{}
 function stripAuthoringComponentLinks(nodes:Record<string,any>):Record<string,any>{
  return Object.fromEntries(Object.entries(nodes).map(([id,node])=>[id,node?.component?.kind==='pinned-instance'?{...node,component:null}:node]));
 }
-function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,nodes:stripAuthoringComponentLinks(content.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+export function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,nodes:stripAuthoringComponentLinks(content.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
 // A second, bounded indexed lookup only when the default-site renderer
 // requests its common shell. Never read or fall back to content_json (draft).
 async function publishedSiteShell(env:Env,siteId:string,slug:string){

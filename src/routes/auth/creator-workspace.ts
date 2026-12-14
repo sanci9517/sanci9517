@@ -1,3 +1,5 @@
+import {creatorDocument,creatorEditorHtml,creatorRender} from './creator-editor';
+import type {PageRow} from '../public/pages';
 import type {Env} from '../../types/env';
 import {DEFAULT_SITE_ID} from '../../core/site-context';
 import {error,ok} from '../../core/response';
@@ -131,10 +133,24 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   .bind(...args).first<{name:string;drafts:number;files:number;uid:string}>();
  if(!data)return denied();
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
- const row=await db.prepare(`SELECT id,content_json,is_published,${pageEpochSelect('pages')} epoch,
+ const origin=new URL(request.url).origin;
+
+ if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name}});
+ const row=await db.prepare(`SELECT id,slug,title,description,content_json,sort_order,updated_at,published_at,published_title,published_description,published_slug,published_revision_id,is_published,${pageEpochSelect('pages')} epoch,
   (SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
   FROM pages WHERE site_id=? AND slug='kezdolap' AND archived_at IS NULL AND ${fence.sql}`)
-  .bind(site.id,...fence.args).first<{id:string;content_json:string;is_published:number;epoch:string|null;version:number}>();
+  .bind(site.id,...fence.args).first<Omit<PageRow,"content_json"|"published_content_json">&{published_revision_id:string|null;content_json:string;is_published:number;epoch:string|null;version:number}>();
+ if(action==='/editor'){
+  const query=new URL(request.url).searchParams;
+  if(!row||query.size&&(query.size!==1||query.get('pageId')!==row.id))return unavailable();
+  return creatorEditorHtml(env,origin,slug);
+ }
+ if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,fence});
+ if(row&&action==='/preview')return creatorRender(env,origin,{...row,published_content_json:null},true);
+ if(row&&action==='/pages')return Response.json({ok:true,listLifecycleToken:'initial',data:[{
+  id:row.id,slug:row.slug,title:row.title,description:row.description,revision:row.version,isPublished:!!row.is_published,
+  publishedRevisionId:row.published_revision_id,publishedSlug:row.published_slug,lifecycleToken:parsePageEpoch(row.epoch),listLifecycleToken:'initial'
+ }]},{headers:{'Cache-Control':'no-store'}});
  const doc=row&&JSON.parse(row.content_json);
  const title=row&&starterHeading(doc,site.id,row.id);
  const epoch=row&&parsePageEpoch(row.epoch);
@@ -164,12 +180,17 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||url.search||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!url.pathname.endsWith('/document')&&!url.pathname.endsWith('/editor'))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled'||
     !key||!/^[a-zA-Z0-9_-]+$/.test(key)||!env.CREATOR_TURNSTILE_SECRET)return unavailable();
  try{
   const path=url.pathname;
   if(request.method==='GET'&&path==='/creator')return creatorPage(key);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview))$/);
+  if(editor&&handle(editor[1])){
+   if(request.method!=='GET'&&(editor[2]!=='/document'||!['POST','PUT'].includes(request.method)||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   return await dashboard(request,env,editor[1],editor[2]);
+  }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter))?$/);
   if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env,match[1],'');
   if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
