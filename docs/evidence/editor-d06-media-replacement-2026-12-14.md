@@ -22,3 +22,13 @@ Mindkét kiadás után /api/health ok, /editor-v2/, /editor-v2/app.js és /edito
 ## GitHub Actions és F0
 
 Az 53fe12d forráson a két tervellenőrzés, a Twitch és a Production Worker source smoke sikeres. Az Editor Core 49204616873 még futott a rögzítéskor, a Worker médiatesztje már átment. Az F0 49204616879 hibáját a publikálási teszt izolált környezetéből hiányzó médiapanel okozta. A hiba helyben reprodukálható volt. A teszt már ellenőrzi a 2. és 3. revízió megjelenését a frissítéskor. A javítással a 25 érintett teszt és az F0 munkafolyamat mind a 19 ellenőrző parancsa helyben sikeres. A tesztjavítás nem indít új távoli futást.
+
+## Publikálás visszavonása és újraközlés
+
+A 8c5ff3b206a97b373e2820ca6470ce472cf8b5bd alapon, az 53fe12d változatlan futtatott kódjával a helyi Worker, D1, R2 és Chromium célzott próbája sikeres.
+
+`node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern='D-06 bulk' tests/browser/media-worker-storage.test.mjs`
+
+A További szerkesztőműveletek menüben a megerősítés elutasítása változatlan adatbázis-pillanatképet és nyilvános képet hagyott. Elfogadás után külön névtelen munkamenetben mindkét kép 404-et adott. A revíziószám és a piszkozat tartalma megmaradt. Újranyitáskor a szerkesztő megjelenítette a képeket, de csak a kifejezett újraközlés tette az aktív képet ismét nyilvánossá. A leváltott kép 404 maradt.
+
+A 7274973 Editor Core futása (49201953190) sikeres. Az éles verzió változatlan, D1 77 migráció, 0 írt sor. A bejelentkezett éles próba továbbra is nyitott.

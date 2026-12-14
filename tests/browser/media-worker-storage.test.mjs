@@ -994,5 +994,31 @@ test('D-06 bulk replacement and revision restore keep public assets bound to exp
  await persist(true);
  await checkPublic(before,after);
  assert.ok((await get('?usage='+after)).references.some(ref=>ref.source==='revision'));
+ const visitor=await context.browser().newContext();
+ try{
+  const publicStatus=async id=>(await visitor.request.get(base+'/media/'+id)).status();
+  const published=await snapshot(),publishedVersion=await version();
+  const withdraw=editor.locator('#unpublish');
+  assert.equal(await publicStatus(before),200);
+  editor.once('dialog',dialog=>dialog.dismiss());
+  if(!await withdraw.isVisible())await editor.locator('.more-actions > summary').click();
+  await withdraw.click();
+  assert.deepEqual(await snapshot(),published);
+  assert.equal(await publicStatus(before),200);
+  editor.once('dialog',dialog=>dialog.accept());
+  if(!await withdraw.isVisible())await editor.locator('.more-actions > summary').click();
+  await withdraw.click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálás visszavonva'));
+  assert.equal(await version(),publishedVersion);
+  assert.equal((await snapshot()).content_json,published.content_json);
+  for(const id of [before,after])assert.equal(await publicStatus(id),404);
+  await editor.reload();
+  await verifyImages(editor,before);
+  assert.equal(await publicStatus(before),404);
+  await persist(true);
+  assert.equal(await publicStatus(before),200);
+  assert.equal(await publicStatus(after),404);
+  await checkPublic(before,after);
+ }finally{await visitor.close()}
  await checkWorkspace(workspace);
 });
