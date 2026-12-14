@@ -340,12 +340,13 @@ async function historicalComponentUsage(env:Env,siteId:string,row:ComponentRow,f
 }
 
 /** Site grant and expected context are independent: client IDs only constrain a trusted server grant. */
-export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
+export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string, scopedAccess?: { user: { id: string }; fence: EditorLibrarySessionFence }): Promise<Response> {
   if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+  if (scopedAccess && (siteId === "site-default" || !siteId.startsWith("creator_") || env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled")) return error("SITE_ACCESS_DENIED", 403);
   try {
-    const grant = await requireSiteGrant(request, env, siteId, "editor");
+    const grant = scopedAccess ? { user: scopedAccess.user } : await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
-    const fence = await editorLibrarySessionFence(request, env, siteId, grant.user.id);
+    const fence = scopedAccess?.fence ?? await editorLibrarySessionFence(request, env, siteId, grant.user.id);
     if (fence instanceof Response) return fence;
     const url = new URL(request.url);
     if (request.method === "GET") {

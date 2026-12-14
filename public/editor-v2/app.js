@@ -98,6 +98,12 @@ function propertyInput(property,label,current,onChange,options={}){
   return renderPropertyInput(property,label,current,onChange,{tokens:editorTokens,...options});
 }
 const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+const editorComponentFetch=(input,options)=>{
+ if(!creatorScope)return fetch(input,options);
+ const target=new URL(input,location.href);
+ if(target.origin!==location.origin||target.pathname!=='/api/admin/editor-components')return Promise.reject(new Error('Ez a művelet a Creator munkatérben nem érhető el.'));
+ return fetch(creatorScope+'/editor-components'+target.search,options);
+};
 async function loadEditorTokens(){if(creatorScope)return;try{const response=await fetch('/api/public/presentation?preview=1',{cache:'no-store',credentials:'same-origin'});const result=await response.json();if(response.ok&&result?.data?.tokens){editorTokens=result.data.tokens;const target=canvas.querySelector('.page-canvas');if(target)applyTokenVariables(target,editorTokens)}}catch{} }
 let statePreview='none';
 let activeMotionPreview=null,sharedMotionTimeline=null;
@@ -826,7 +832,7 @@ async function navigateLibraryUsage(target){
 function renderPersistentComponentLibrary(root,query){
  const relevant=!query||['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom'].some(label=>normalizePaletteSearch(label).includes(query));
  if(!relevant){persistentComponentLibrary?.hide();return;}
- if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onNavigateUsage:navigateLibraryUsage,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:(entry,baseEntry,resolutions)=>compareLibraryInstance(state.document,state.selection.primaryId,entry,baseEntry,resolutions),onUpdate:refreshLibraryComponent,onCompareBatch:(entry,nodeIds)=>compareLibraryInstanceBatch(state.document,nodeIds,entry),onRefreshBatch:refreshLibraryComponentBatch,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
+ if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,fetcher:editorComponentFetch,onNavigateUsage:navigateLibraryUsage,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:(entry,baseEntry,resolutions)=>compareLibraryInstance(state.document,state.selection.primaryId,entry,baseEntry,resolutions),onUpdate:refreshLibraryComponent,onCompareBatch:(entry,nodeIds)=>compareLibraryInstanceBatch(state.document,nodeIds,entry),onRefreshBatch:refreshLibraryComponentBatch,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
  const expanded=persistentComponentLibraryExpanded||Boolean(query),section=document.createElement('section');
  section.className='element-group persistent-component-library'+(expanded?'':' collapsed');section.id='editorPersistentComponentLibrary';
  const title=document.createElement('button');title.type='button';title.className='element-group-title';title.textContent='Saját komponenskönyvtár';title.setAttribute('aria-expanded',String(expanded));title.setAttribute('aria-controls','componentLibrary');

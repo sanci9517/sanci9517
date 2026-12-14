@@ -5,7 +5,8 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {handle} from '../../src/routes/auth/creator-workspace.ts';
-import {validateDocument} from '../../public/editor-v2/core/schema.js';
+import {validateDocument,createDocument,createNode,createPage} from '../../public/editor-v2/core/schema.js';
+import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js';
 
 test('registration, isolation, revocation and rollback on local D1 and Chromium',{timeout:150000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
@@ -206,6 +207,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.goto(origin+'/creator/bravo/editor');
  await secondPage.locator('#editorMenu').click();
  await secondPage.locator('#newPagePanel').waitFor({state:'visible'});
+ const templatesLoad=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-templates');
  await secondPage.locator('#newPagePanel').click();
  await secondPage.locator('#newPageDialog[open]').waitFor();
  await secondPage.locator('#newPageName').fill('Második saját oldal');
@@ -214,7 +216,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   secondPage.locator('#createNewPage').click()
  ]);
  assert.equal(createdResponse.status(),200,await createdResponse.text());
- assert.ok(secondRequests.includes('/creator/bravo/editor-templates'));
+ const templatesResponse=await templatesLoad;assert.equal(templatesResponse.status(),200,await templatesResponse.text());
  assert.ok(secondTemplateStatuses.length>0&&secondTemplateStatuses.every(status=>status===200),JSON.stringify(secondTemplateStatuses));
  const createdPayload=await createdResponse.json(),createdId=createdPayload.data.id;
  assert.ok(createdId);
@@ -224,6 +226,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(createdRow.is_published,0);
  assert.equal(createdRow.published_content_json,null);
  assert.equal(JSON.parse(createdRow.content_json).siteId,createdRow.site_id);
+ await secondPage.locator('.rail-btn[data-tab="elements"]').click();
+ const componentListResponse=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-components');
+ const componentToggle=secondPage.locator('#editorPersistentComponentLibrary .element-group-title');await componentToggle.waitFor();
+ if(await componentToggle.getAttribute('aria-expanded')!=='true')await componentToggle.click();
+ const componentUiResponse=await componentListResponse;assert.equal(componentUiResponse.status(),200,await componentUiResponse.text());
+ await secondPage.locator('#componentLibrary').getByText(/Még nincs mentett komponens/).waitFor();
  const publishAttempt=await call('/bravo/editor-pages',{...createdResponse.request().postDataJSON(),id:crypto.randomUUID(),title:'Tiltott publikálás',slug:'tiltott-publikacio',isPublished:true},other);
  assert.equal(publishAttempt.status,403);
  assert.equal(await DB.prepare('SELECT 1 FROM pages WHERE site_id=? AND slug=?').bind(createdRow.site_id,'tiltott-publikacio').first(),null);
@@ -478,6 +486,19 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await templateCall('alpha',other,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId='+encodeURIComponent(templateData.siteId))).status,403);
  assert.equal((await templateCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId=site-default')).status,409);
  assert.equal((await templateCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:templateData.siteId,sourcePageId:foreignPage.id,name:'Idegen oldal sablon',description:'Tiltott',category:'creator'})).status,404);
+ const componentPage=createPage({id:'component-source',name:'Creator komponens forrás',slug:'component-source'}),componentNode=createNode('heading',{id:'component-heading',name:'CTA',parentId:componentPage.rootId,props:{text:'Tina CTA'},metadata:{contentVersion:1}});
+ componentPage.nodes[componentNode.id]=componentNode;componentPage.nodes[componentPage.rootId].children.push(componentNode.id);
+ const componentDocument=createDocument(componentPage,{modern:true});componentDocument.siteId=ownSiteId;
+ const componentSnapshot=captureEditorBlock(componentDocument,componentNode.id,{siteId:ownSiteId});componentSnapshot.name='Tina CTA komponens';
+ const componentCall=(slug,cookie,method='GET',body,query='',source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/editor-components'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const componentCreate=await componentCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,snapshot:componentSnapshot});
+ assert.equal(componentCreate.status,200,await componentCreate.clone().text());const componentData=(await componentCreate.json()).data;
+ const componentList=await componentCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId='+encodeURIComponent(ownSiteId));
+ assert.equal(componentList.status,200,await componentList.clone().text());assert.equal((await componentList.json()).data.items.some(item=>item.id===componentData.id),true);
+ assert.equal((await componentCall('alpha',other,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId='+encodeURIComponent(ownSiteId))).status,403);
+ assert.equal((await componentCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId=site-default')).status,409);
+ assert.equal((await componentCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,snapshot:componentSnapshot},'','https://foreign.test')).status,403);
+ assert.equal((await componentCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,snapshot:{...componentSnapshot,clipboard:{...componentSnapshot.clipboard,siteId:'site-default'}}})).status,400);
  assert.equal((await pageCall('alpha',token,'DELETE',{id:'missing-page',expectedOwnerUserId:ownUser,expectedVersion:1,expectedLifecycleToken:'initial'})).status,404);
  // Renaming is a draft-only change; the old live path is kept until the
  // next explicit publish. The redirect targets the current live slug.

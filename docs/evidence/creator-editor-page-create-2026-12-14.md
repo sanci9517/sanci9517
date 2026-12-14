@@ -2,6 +2,17 @@
 
 Állapot: az oldal-létrehozás és a Creator Editor oldal-életciklus/sablon API-hídja productionben 100%-on, health és pontos asset-forrás ellenőrizve. A teljes 77.44.7.D elfogadás, az Editor Core/Twitch CI és a bejelentkezett éles felhasználói elfogadás nyitott.
 
+## Következő helyi részeredmény — Creator komponenskönyvtár
+
+Állapot: a komponenskönyvtár Creator tenant/session API-hídja és célzott tesztjei helyben PASS; ez a változás még nincs commitolva, kiadva vagy productionben ellenőrizve. Az előző, productionben futó kód továbbra is a fenti `088d4dd` állapot.
+
+- `public/editor-v2/app.js` a közös komponenskönyvtár adatlekérőjét Creator belépéskor a `/creator/{slug}/editor-components` útvonalra irányítja; Admin belépésnél megmarad a meglévő API.
+- A Creator útvonal a már használt `adminEditorComponentsRoute` validációt és kvótákat tartja meg, de a hitelesített Creator-fiók/session fence-jét adja át; csak `creator_*` tenantban és aktív membership enforcement mellett működik. GET/POST, Origin és same-origin mutation ellenőrzés van.
+- A kétfiókos böngészős teszt igazolja az Alpha saját komponensének létrehozását/listázását, a második Creator üres és elkülönített könyvtárát, az editor UI betöltését, valamint a másik session, idegen site, idegen Origin és idegen snapshot elutasítását.
+- A Creator Editor `app.js` cache kulcsa `20261214-creator-component-library-v1`.
+- Célzott ellenőrzések: Creator Worker/Chromium `1/1 PASS`; `tests/editor-components-routes.test.js` `38/38 PASS`; komponens könyvtár UI/integráció Chromium `5/5 PASS`; `tests/editor-public-asset-cache-bust.test.js` `19/19 PASS`; `npm run typecheck`; migration gate; plan contract és 396 source mapping audit; `npx wrangler deploy --dry-run` — mind PASS.
+- Az exact `088d4dd90d942e63866e27c1e6ce98e959c786ac` Editor Core futás `49366715425` a `Run Editor browser layout regression` lépésnél van; a lokális komponensmódosítás és release még nem követi le ezt a futást. Cloudflare Build/deployment és production asset SHA ellenőrzés a komponenshídra még nem történt.
+
 ## Megvalósított folyamat
 
 - A második Creator is a közös Visual Editor „Új oldal” sablonválasztóját használja; telefonon a szerkesztőmenü → Oldalak panel útvonalon.
