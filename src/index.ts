@@ -25,7 +25,7 @@ import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
 import { ownerSummary, platformPage } from "./routes/admin/platform";
 import { publishedStarter } from './routes/auth/creator-starter';
-import { creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
+import { creatorEntryReady, creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
 import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
 import { authLogoutRoute } from "./routes/auth/logout";
@@ -246,6 +246,15 @@ export default {
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
     if (pathname === "/admin/login") {
+      if(creatorEntryReady(url,env,siteId)){
+        const asset=await tenantAdminAsset(request,env,"/admin-login.html");
+        const limit=Number(env.CREATOR_SIGNUP_LIMIT);
+        const links=`<nav aria-label="Creator-fiók" style="border-top:1px solid var(--admin-border);padding-top:16px;text-align:center">
+          ${Number.isSafeInteger(limit)&&limit>0?'<a href="/creator" style="display:block;padding:12px;border:1px solid currentColor;border-radius:10px;font-weight:700;color:var(--admin-accent)">Új Creator-fiók regisztrációja</a>':''}
+          <a href="/creator#login" style="display:block;padding:12px 0;color:inherit">Belépés felhasználónévvel</a>
+        </nav>`;
+        return tenantAdminHtml(asset,html=>html.replace("</main>",links+"</main>"));
+      }
       const page=siteId===getCanonicalSiteContext().siteId?await env.ASSETS.fetch(assetRequest("/admin-login.html",request)):await tenantAdminAsset(request,env,"/admin-login.html");
       if(siteId===getCanonicalSiteContext().siteId)return page;
       return tenantAdminHtml(page,html=>html.replace("<title>Sanci9517 — Admin belépés</title>","<title>Creator Platform — Belépés</title>").replace("<p>Sanci9517 vezérlőfelület</p>","<p>Belépés a saját webhelyedhez</p>"));

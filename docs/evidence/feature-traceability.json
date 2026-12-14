@@ -390,7 +390,7 @@
     "src/core/twitch-user-extras.ts": "f115b825b35cdbf3c3f90726b92011a5fc8feff2583bb37b83658074c918e6fe",
     "src/core/youtube-studio.d.mts": "19031ad89d78fe8494ee7668d1f95ef54e0a6f650285a42160599c637a1c7db1",
     "src/core/youtube-studio.mjs": "1ec7e4f754c7b920050ee37455a8caff02a72406f0a021a39af41bfc5f117964",
-    "src/index.ts": "a8fcba4b6075d8286eee69887f5df21562c13f181a2aedb16e5e91a098e029f5",
+    "src/index.ts": "19593b39201f532558384010122b99205270b5a4ba02d6f5ac899c1f8f4a8a0e",
     "src/routes/admin/chatbot.ts": "249db69cf8636f24a2fcc549dad5a66e8cba93f6fcd32d8eee8c6444693f7b18",
     "src/routes/admin/community-participation.ts": "c4c9d262a9e87c0766446ef8cc709ae1bc1a01ffda14e6b0603b0e3c33698e61",
     "src/routes/admin/editor-components.ts": "6cecf591147e9b0510c1143a3db2e9cac2ee766bf83dfe9c9989b2e5b656f165",

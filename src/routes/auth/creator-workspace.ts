@@ -240,6 +240,12 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  return ok({version:ack.data.version,epoch:ack.data.lifecycleToken});
 }
 
+export function creatorEntryReady(url:URL,env:Env,hostSite:string){
+ return hostSite===DEFAULT_SITE_ID&&url.protocol==='https:'&&url.origin===env.CREATOR_SIGNUP_ORIGIN&&
+  env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'&&env.SITE_SCOPED_SETTINGS_ENABLED==='enabled'&&
+  !!env.CREATOR_TURNSTILE_KEY&&/^[a-zA-Z0-9_-]+$/.test(env.CREATOR_TURNSTILE_KEY)&&!!env.CREATOR_TURNSTILE_SECRET;
+}
+
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
  if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview'].some(path=>url.pathname.endsWith(path)))||
@@ -254,7 +260,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    asset.headers.set('Cache-Control','no-store');
    return asset;
   }
-  const challengeReady=!!key&&/^[a-zA-Z0-9_-]+$/.test(key)&&!!env.CREATOR_TURNSTILE_SECRET;
+  const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
   const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media))$/);
   if(editor&&handle(editor[1])){

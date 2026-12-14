@@ -36,6 +36,9 @@ export function creatorPage(key:string,site?:Summary){
   pw.autocomplete=login?'current-password':'new-password';
   button.textContent=login?'Bejelentkezés':'Munkatér létrehozása';
  }
+ function selectMode(){mode.value=location.hash==='#login'?'login':'register';change()}
+ selectMode();
+ window.addEventListener('hashchange',selectMode);
  mode.onchange=change;
  form.onsubmit=async e=>{
   e.preventDefault();

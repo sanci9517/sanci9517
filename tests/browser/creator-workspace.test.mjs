@@ -16,7 +16,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-login\.html$|admin-design-system\.css$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -50,7 +50,19 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
  });
- await page.goto(origin+'/creator');
+ const loginHtml=async overrides=>(await worker.fetch(new Request(origin+'/admin/login'),{...env,...overrides},{})).text();
+ assert.doesNotMatch(await loginHtml({CREATOR_TURNSTILE_SECRET:undefined}),/href="\/creator/);
+ assert.doesNotMatch(await loginHtml({CREATOR_SIGNUP_LIMIT:'0'}),/href="\/creator"/);
+ await page.goto(origin+'/admin/login');
+ await page.locator('#login-form #email').waitFor();
+ await page.getByRole('link',{name:'Belépés felhasználónévvel'}).click();
+ await page.waitForURL(origin+'/creator#login');
+ assert.equal(await page.locator('#mode').inputValue(),'login');
+ assert.ok(await page.locator('#brand').isHidden());
+ await page.goto(origin+'/admin/login');
+ await page.getByRole('link',{name:'Új Creator-fiók regisztrációja'}).click();
+ await page.waitForURL(origin+'/creator');
+ assert.equal(await page.locator('#mode').inputValue(),'register');
  await page.locator('[name=slug]').fill('Alpha');
  await page.locator('[name=name]').fill('Alpha Studio');
  await page.locator('[name=password]').fill(pw);
