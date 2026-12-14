@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214112517-fba5b10e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T11:25:17.360Z",
+  "finished_at": "2026-12-14T11:35:30.570Z",
+  "wall_seconds": 613,
+  "paused_seconds": 0,
+  "measured_seconds": 613,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Turnstile és két új munkatér éles engedélyezése, külön szerkeszthető aloldalak, helyi kétfiókos teszt, éles belépési felület és tiltások igazolva.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c26050e6c0929dd60741c3ee861d470b1d3030bc",
+  "finished_revision": "fa9305c9e7c75a6f4646a6237400c7ebc7bd0f4e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
