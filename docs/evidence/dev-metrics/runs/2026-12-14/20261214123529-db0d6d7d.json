@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214123529-db0d6d7d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T12:35:29.223Z",
+  "finished_at": "2026-12-14T12:41:12.210Z",
+  "wall_seconds": 343,
+  "paused_seconds": 0,
+  "measured_seconds": 343,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fiókbiztonság kiadva. Helyi jelszócsere és munkamenet-lezárás sikeres, éles belépés nélküli ellenőrzés sikeres. A postafiók igazolása nyitott.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3db6331ef1126c5425cbaa4b9fe61dee65b5021a",
+  "finished_revision": "f8540743f2e57fdc686e24affbc840397a9bdbae",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
