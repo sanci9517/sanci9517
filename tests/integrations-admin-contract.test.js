@@ -248,7 +248,7 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.doesNotMatch(editor, /twitchConnection|Integrációk kezelése/);
   assert.doesNotMatch(actionCatalog, /Integrációk kezelése/);
   assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
-  assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
+  assert.match(editorApp, /renderPalette\(\);editorBootReady=Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
   // The dedicated Editor asset-cache contract pins the exact currently released token.
   // This integration-navigation contract only requires the versioned module and is independent of parallel Editor releases.
