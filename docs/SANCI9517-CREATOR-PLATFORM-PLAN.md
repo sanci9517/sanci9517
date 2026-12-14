@@ -10,7 +10,9 @@
 
 **Utolsó igazolt részeredmény (2026-12-14):** a regisztrált Creator Home közös V3 shellje, saját oldalak/Visual Editor/Fiókbiztonság navigációja, keresés és mobil menü élesben kiadva (`e8a6cf270dc5e6ef547c71a93e0199ebfac7b0fa`). Kétfiókos izolált D1/R2/Chromium regresszió, TypeScript, Admin regresszió, migration gate és Wrangler dry-run PASS; Cloudflare 100% rollout és éles health/asset hash PASS. [Kiadási bizonyíték](evidence/creator-admin-shared-navigation-2026-12-14.md). Nem teljes admin- vagy termékelfogadás.
 
-**Következő konkrét teendő:** a közös V3 Home- és moduladapter bővítése a már létező saját oldalak/média funkciók teljes kezelésére és a fiókhoz/webhelyhez kötött megjelenítési beállításokra, a 48.A szerinti session-, jogosultság- és erőforrás-korlátok megőrzésével. Ezután a 77.44.7.D D-06 nyitott képesség- és életciklus-mátrixból a már létező funkciók befejezése és két valódi Creator elfogadása. Nem engedélyezünk nem ellenőrzött modulokat pusztán a menü megjelenítéséért. A Twitch/Chatbot folyamatban lévő release biztonsági lezárása megengedett, önálló új funkcióbővítés nem.
+**Igazolt második részeredmény (2026-12-14):** saját V3 téma és felületi részletesség mentése, saját médiatár listázás/keresés/lapozás/előnézet/feltöltés kiadva (`9ea750f2cc0d5930a489ad0ef0f7fb1d79d3cff2`). Célzott két-Creator CI, Wrangler dry-run, Cloudflare 100% rollout és éles forrás smoke PASS. [Kiadási bizonyíték](evidence/creator-admin-media-preferences-2026-12-14.md).
+
+**Következő konkrét teendő:** a saját oldalkezelés metaadat/sorrend/másolás/archívum és a média mappa/címke/gyűjtemény/archívum közös szerveroldali műveleteinek ellenőrzése és kiadása. A 48.A szerinti session-, jogosultság- és erőforrás-korlátok megőrzendők. Az aktív 77.44.7.D D-06 kurzor és a két valódi Creator elfogadási kapuja változatlan. Hierarchia, slug/redirect, további modulok és teljes Home-paritás OPEN. Nem engedélyezünk nem ellenőrzött modulokat pusztán a menü megjelenítéséért. A Twitch/Chatbot folyamatban lévő release biztonsági lezárása megengedett, önálló új funkcióbővítés nem.
 
 ---
 
