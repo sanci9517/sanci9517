@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214052252-86b4eca9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T05:22:52.085Z",
+  "finished_at": "2026-12-14T05:32:09.021Z",
+  "wall_seconds": 557,
+  "paused_seconds": 0,
+  "measured_seconds": 557,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Önkiszolgáló fiók és saját piszkozat helyi kétfiókos próba PASS, éles aktiválás nyitott",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "4c79df0cd62e1ffde50039a1d81dd31d5ea903de",
+  "finished_revision": "ba944340e854066c9245d5a9146ec93cafb1bf21",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
