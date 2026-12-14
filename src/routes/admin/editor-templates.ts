@@ -157,12 +157,12 @@ const templateRow = (env: Env, siteId: string, id: string, userId: string, fence
 const audit = (env: Env, userId: string, action: string, id: string, siteId: string, revision: number) => env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1`).bind(crypto.randomUUID(), userId, `editor-template.${action}`, "editor-template", id, JSON.stringify({ siteId, revision }));
 
 /** User-private by default; explicitly site-shared templates and immutable factory templates are distinct. */
-export async function adminEditorTemplatesRoute(request: Request, env: Env, siteId: string): Promise<Response> {
+export async function adminEditorTemplatesRoute(request: Request, env: Env, siteId: string, scopedAccess?: { user: { id: string }; fence: EditorLibrarySessionFence }): Promise<Response> {
   if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   try {
-    const grant = await requireSiteGrant(request, env, siteId, "editor");
+    const grant = scopedAccess ? { user: scopedAccess.user } : await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
-    const fence = await editorLibrarySessionFence(request, env, siteId, grant.user.id);
+    const fence = scopedAccess?.fence ?? await editorLibrarySessionFence(request, env, siteId, grant.user.id);
     if (fence instanceof Response) return fence;
     const url = new URL(request.url);
     if (request.method === "GET") {

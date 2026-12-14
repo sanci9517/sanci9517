@@ -143,6 +143,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  const secondRequests=[];
  secondPage.on('request',r=>secondRequests.push(new URL(r.url()).pathname));
+ const secondTemplateStatuses=[];
+ secondPage.on('response',r=>{if(new URL(r.url()).pathname==='/creator/bravo/editor-templates')secondTemplateStatuses.push(r.status())});
  await secondPage.route('**/*',async route=>{
   const r=route.request();
   assert.equal(new URL(r.url()).origin,origin);
@@ -212,6 +214,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   secondPage.locator('#createNewPage').click()
  ]);
  assert.equal(createdResponse.status(),200,await createdResponse.text());
+ assert.ok(secondRequests.includes('/creator/bravo/editor-templates'));
+ assert.ok(secondTemplateStatuses.length>0&&secondTemplateStatuses.every(status=>status===200),JSON.stringify(secondTemplateStatuses));
  const createdPayload=await createdResponse.json(),createdId=createdPayload.data.id;
  assert.ok(createdId);
  assert.equal(createdPayload.data.isPublished,false);
@@ -226,6 +230,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo/document?pageId='+createdId,null,other)).status,200);
  assert.equal((await call('/bravo/document?pageId='+createdId,null,token)).status,403);
  assert.equal(secondRequests.includes('/creator/bravo/editor-pages'),true);
+ assert.equal(secondRequests.includes('/creator/bravo/ui-preferences'),true);
  assert.equal(secondRequests.some(p=>p.startsWith('/api/admin/')),false);
  await secondPage.close();
  const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
@@ -463,6 +468,17 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await parentChange(copy,foreignPage.id,child)).status,409);
  assert.equal((await parentChange(initial.id,child,null)).status,409);
  assert.equal((await parentChange(copy,null,child)).status,200);
+ const templateCall=(slug,cookie,method='GET',body,query='')=>worker.fetch(new Request(origin+'/creator/'+slug+'/editor-templates'+query,{method,headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const ownSiteId=(await DB.prepare('SELECT site_id FROM pages WHERE id=?').bind(child).first()).site_id;
+ const templateCreate=await templateCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:ownSiteId,sourcePageId:child,name:'Alpha saját sablon',description:'Teszt sablon',category:'creator'});
+ assert.equal(templateCreate.status,200,await templateCreate.clone().text());
+ const templateData=(await templateCreate.json()).data;assert.equal(templateData.visibilityScope,'user');assert.equal(templateData.siteId,ownSiteId);
+ const templateList=await templateCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId='+encodeURIComponent(templateData.siteId));
+ assert.equal(templateList.status,200,await templateList.clone().text());assert.equal((await templateList.json()).data.items.some(item=>item.id===templateData.id),true);
+ assert.equal((await templateCall('alpha',other,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId='+encodeURIComponent(templateData.siteId))).status,403);
+ assert.equal((await templateCall('alpha',token,'GET',undefined,'?expectedOwnerId='+encodeURIComponent(ownUser)+'&expectedSiteId=site-default')).status,409);
+ assert.equal((await templateCall('alpha',token,'POST',{action:'create',expectedOwnerId:ownUser,expectedSiteId:templateData.siteId,sourcePageId:foreignPage.id,name:'Idegen oldal sablon',description:'Tiltott',category:'creator'})).status,404);
+ assert.equal((await pageCall('alpha',token,'DELETE',{id:'missing-page',expectedOwnerUserId:ownUser,expectedVersion:1,expectedLifecycleToken:'initial'})).status,404);
  // Renaming is a draft-only change; the old live path is kept until the
  // next explicit publish. The redirect targets the current live slug.
  await page.goto(origin+'/creator/alpha/editor?pageId='+copy);

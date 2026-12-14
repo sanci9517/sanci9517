@@ -136,9 +136,24 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
  if(creatorScope){
   const method=options.method||'GET';
   if(url==='/api/auth/session'&&method==='GET')url=creatorScope+'/session';
-  else if(url==='/api/admin/pages'&&method==='GET')url=creatorScope+'/pages';
-  else if(url==='/api/admin/pages'&&method==='POST')url=creatorScope+'/editor-pages';
-  else if(url==='/api/admin/pages?archived=1&meta=1'&&method==='GET')return {ok:true,data:[]};
+  else if((url==='/api/admin/pages'||url==='/api/admin/pages?meta=1')&&method==='GET')url=creatorScope+'/pages';
+  else if(url==='/api/admin/pages'&&method==='POST'){
+   let body;try{body=JSON.parse(requestOptions.body||'{}')}catch{throw new Error('Érvénytelen oldalkezelési kérés.')}
+   if(typeof body.sourcePageId==='string'){
+    url=creatorScope+'/page-management';if(!body.expectedOwnerUserId)body.expectedOwnerUserId=paletteFavoritesUserId;
+   }else url=creatorScope+'/editor-pages';
+   requestOptions.body=JSON.stringify(body);
+  }
+  else if((url==='/api/admin/pages?archived=1&meta=1'&&method==='GET')||url==='/api/admin/pages'&&['PATCH','DELETE'].includes(method)||url.startsWith('/api/admin/pages?archived=1&meta=1&')&&method==='GET'){
+   url=creatorScope+'/page-management'+(url.includes('?')?'?'+url.slice(url.indexOf('?')+1).replace('&meta=1',''):'');
+   if(method!=='GET'){
+    let body;try{body=JSON.parse(requestOptions.body||'{}')}catch{throw new Error('Érvénytelen oldalkezelési kérés.')}
+    if(!body.expectedOwnerUserId)body.expectedOwnerUserId=paletteFavoritesUserId;
+    requestOptions.body=JSON.stringify(body);
+   }
+  }
+  else if(url==='/api/admin/editor/preferences'||url.startsWith('/api/admin/editor/preferences?'))url=creatorScope+'/ui-preferences'+url.slice('/api/admin/editor/preferences'.length);
+  else if(url==='/api/admin/editor-templates'||url.startsWith('/api/admin/editor-templates?'))url=creatorScope+'/editor-templates'+url.slice('/api/admin/editor-templates'.length);
   else if(url.startsWith('/api/admin/editor?pageId='))url=creatorScope+'/document'+url.slice(url.indexOf('?'));
   else throw new Error('Ez a művelet a Creator munkatérben még nem érhető el.');
  }

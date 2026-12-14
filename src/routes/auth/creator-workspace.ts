@@ -20,6 +20,7 @@ import {adminMediaRoute,publishedMediaRoute} from '../admin/media';
 import {adminUiPreferencesRoute} from '../admin/ui-preferences';
 import {adminPagesRoute} from '../admin/pages';
 import {adminNavigationRoute} from '../admin/navigation';
+import {adminEditorTemplatesRoute} from '../admin/editor-templates';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -351,6 +352,8 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
       if(target.slug==='kezdolap')return error('CREATOR_HOME_REQUIRED',409,'A kezdőlap webcíme rögzített.');
      }
     }
+   }else if(request.method==='DELETE'){
+    if(Object.keys(body).some(k=>![...common,'id'].includes(k))||typeof body.id!=='string'||!body.id)return denied();
    }else if(request.method==='POST'){
     if(Object.keys(body).some(k=>![...common,'sourcePageId','title','slug','description'].includes(k))||
        typeof body.sourcePageId!=='string'||!body.sourcePageId||typeof body.slug!=='string'||body.slug==='kezdolap'||
@@ -369,6 +372,12 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const result=await adminPagesRoute(command,env,site.id,{user:{id:data.uid},fence:writeFence,denial:own});
   const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
   return result;
+ }
+ if(action==='/editor-templates'){
+  const own=async()=>{const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();return valid?null:denied();};
+  const result=await adminEditorTemplatesRoute(request,env,site.id,{user:{id:data.uid},fence:{...fence,denial:own}});
+  const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
+  result.headers.set('Cache-Control','private, no-store');return result;
  }
  const query=new URL(request.url).searchParams;
  if(query.size&&(query.size!==1||!query.get('pageId')))return unavailable();
@@ -431,7 +440,7 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview','/page-management'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview','/page-management','/editor-templates'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -445,7 +454,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -473,7 +482,9 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    }else if(editor[2]==='/page-management'){
     if(request.method==='GET'){
      if(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1')return denied();
-    }else if(!['POST','PATCH'].includes(request.method)||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
+    }else if(!['POST','PATCH','DELETE'].includes(request.method)||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
+   }else if(editor[2]==='/editor-templates'){
+    if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-pages'){
     if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
    }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||editor[2]==='/ui-preferences'&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
