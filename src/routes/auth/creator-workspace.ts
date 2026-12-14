@@ -1,3 +1,4 @@
+import {accountSecurity} from './account-security';
 import {creatorDocument,creatorEditorHtml,creatorRender} from './creator-editor';
 import type {PageRow} from '../public/pages';
 import type {Env} from '../../types/env';
@@ -241,6 +242,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  if(!site)return denied();
  const digest=await hashTenantSessionToken(cookie.token,site.id,request);
  if(!digest)return denied();
+ if(action==='/security')return accountSecurity(request,env,{site:site.id,digest,slug});
  if(action==='/logout'){
   await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(digest).run();
   const response=ok({loggedOut:true});
@@ -365,8 +367,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
-  const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter))?$/);
-  if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env,match[1],'');
+  const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter|security))?$/);
+  if(match&&handle(match[1])&&(!match[2]||match[2]==='/security')&&request.method==='GET')return await dashboard(request,env,match[1],match[2]||'');
   if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
   if(match&&match[2]&&handle(match[1]))return await dashboard(request,env,match[1],match[2]);
   if(path!=='/creator/register'&&path!=='/creator/login'||!challengeReady||!env.CREATOR_TURNSTILE_SECRET)return unavailable();

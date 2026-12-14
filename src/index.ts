@@ -25,6 +25,7 @@ import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
 import { ownerSummary, platformPage } from "./routes/admin/platform";
 import { publishedStarter } from './routes/auth/creator-starter';
+import { primarySecurity, primarySecurityReady } from "./routes/auth/account-security";
 import { creatorPage } from "./routes/auth/creator-page";
 import { creatorEntryReady, creatorReturn, creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
 import { creatorInviteRoute } from "./routes/auth/creator-invite";
@@ -252,6 +253,7 @@ export default {
         (TWITCH_EXTRA_ROUTES as readonly string[]).includes(integrationRoute[2]))) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2],siteId);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
+    if (pathname === "/admin/security") return primarySecurity(request,env,siteId);
     if (pathname === "/admin/login") {
       if(creatorEntryReady(url,env,siteId)){
         const limit=Number(env.CREATOR_SIGNUP_LIMIT);
@@ -277,8 +279,14 @@ export default {
       const showYoutube=await homeYoutubeAllowed(request,env,siteId);
       const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
       const owner=await ownerSummary(request,env,siteId,user.id);
-      if(!showCommunity&&!showYoutube&&!owner)return page;
+      const security=primarySecurityReady(url,env,siteId);
+      if(!showCommunity&&!showYoutube&&!owner&&!security)return page;
       const rewrite=new HTMLRewriter();
+      if(security)rewrite.on('#pageTitle',{
+        element(element){
+          element.after('<a class="small-btn" href="/admin/security">Fiókbiztonság</a>',{html:true});
+        }
+      });
       if(owner)rewrite.on('#pageTitle',{
         element(element){
           element.after('<a class="small-btn" href="/admin/platform">Platform áttekintése</a>',{html:true});

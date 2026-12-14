@@ -29,7 +29,9 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(adminRouteBlock.includes('if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);'));
   const dashboardFetch = adminRouteBlock.indexOf('const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));');
   assert.ok(dashboardFetch > adminRouteBlock.indexOf('if (!user) return Response.redirect('), "first-site dashboard asset must be served after authentication");
-  assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube&&!owner)return page;'));
+  assert.ok(adminRouteBlock.includes('const security=primarySecurityReady(url,env,siteId);'));
+  assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube&&!owner&&!security)return page;'));
+  assert.match(adminRouteBlock, /if\(security\)rewrite\.on\('#pageTitle'[\s\S]*?href="\/admin\/security"/);
   assert.ok(adminRouteBlock.includes('const transformed=rewrite.transform(page);'));
   assert.ok(adminRouteBlock.includes("if(owner)rewrite.on('#pageTitle'"));
   assert.ok(adminRouteBlock.includes("privatePage.headers.set('Cache-Control','private, no-store')"));

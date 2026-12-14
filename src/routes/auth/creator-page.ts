@@ -9,6 +9,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
  <p><a style="color:#87efcf" href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
  ${pageManager(site,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
+ <p><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -39,6 +40,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
   action=login?'login':'register';
   document.querySelector('#heading').textContent=login?'Bejelentkezés':'Regisztráció';
   document.querySelector('#intro').textContent=login?'Lépj be a saját munkateredbe.':'Egy e-mail-címhez egy fiók tartozhat. A regisztrációval saját webcímet, szerkesztőt és 100 MB tárhelyet kapsz.';
+  if(login&&location.hash==='#password-changed')document.querySelector('#intro').textContent='A jelszavad megváltozott. Lépj be az új jelszóval.';
   document.querySelector('#identity').textContent=login?'E-mail vagy felhasználónév':'Felhasználónév';
   for(const id of ['address','brand','repeat','hint','rules']){
    const item=document.getElementById(id);
