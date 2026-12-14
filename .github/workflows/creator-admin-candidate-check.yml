@@ -17,10 +17,10 @@ jobs:
       - name: Checkout exact reviewed candidate without changing production branch
         uses: actions/checkout@v4
         with:
-          ref: 'fd2709d952368cf893339af59843a1bd12827aba'
+          ref: 'c1a0829ca910a44a9627c09df54f3fec50210689'
           persist-credentials: false
       - name: Verify exact candidate SHA
-        run: test "$(git rev-parse HEAD)" = "fd2709d952368cf893339af59843a1bd12827aba"
+        run: test "$(git rev-parse HEAD)" = "c1a0829ca910a44a9627c09df54f3fec50210689"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
