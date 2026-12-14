@@ -30,7 +30,7 @@ Ez az egyetlen irányadó termék- és fejlesztési terv. Tartalmazza az ellenő
 1. **Meglévő technikai alap:** a repositoryban és a futó rendszerben már meglevő Worker/D1/R2, ownership, Page Model, Editor és integrációs szerződések; csak igazolt állapot jelölhető késznek.
 2. **A következő fejlesztési fókusz:** a meglévő Admin–Visual Editor–mentés/előnézet/publikálás–publikus weboldal folyamat teljes, megbízható lezárása.
 3. **A teljes Creator Platform:** integrációk, tartalomgyártás, közösség, commerce, OBS/streaming eszközök, analitika, automatizáció és SANCI AI fokozatos megvalósítása.
-4. **Későbbi platformosodás:** több creator/site, csapatmunka, billing, marketplace és kiterjesztések; ezek a végső terv részei, de nem előzik meg a stabil alapokat.
+4. **Későbbi platformosodás:** a 48.A szerint már az első eredménycsoportban működő, több creator/site és önkiszolgáló Admin-alap bővítése csapatmunkával, billinggel, marketplace-szel és kiterjesztésekkel; a többfelhasználós alap nem halasztható későbbre.
 
 ### 0.2. Változtatási szabály
 Új funkció a megfelelő modulba kerül. Meglévő képesség módosításakor meg kell őrizni az adatkapcsolatokat, jogosultságokat, hibaállapotokat és a korábbi használati eseteket. Funkciót csak kifejezett termékdöntéssel lehet kivezetni; a későbbre ütemezés nem törlést jelent.

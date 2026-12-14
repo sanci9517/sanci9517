@@ -4,11 +4,11 @@
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
 
-**Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti.
+**Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti. A közös V3 Admin azonos helyi szerepkörhöz és azonos igazolt képességekhez azonos navigációt és munkafolyamatot biztosít, a regisztráció módjától és a webhely címétől függetlenül. Külön korlátozott Creator-admin nem lehet végállapot.
 
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 
-**Következő konkrét teendő:** pontos GitHub HEAD és éles Worker/séma read-only összevetése; a jelenlegi folyamat első bizonyított blokkolójának javítása, tesztje és éles ellenőrzése. A D-06 nyitott képesség- és életciklus-mátrixból a már létező funkciókat kell befejezni, nem új Editor-dizájnt készíteni. A Twitch/Chatbot folyamatban lévő release biztonsági lezárása megengedett, önálló új funkcióbővítés nem.
+**Következő konkrét teendő:** a második Creator közös Adminba jutásának igazolt forrásbeli akadálya: a `/creator/{slug}` munkatér, a külön tenant Home és a fősite Admin eltérő route/session szerződése. Pontos GitHub HEAD és éles Worker/séma read-only összevetése; a 48.A szerinti közös, szerveroldalon tenant-ellenőrzött Admin-adapter és jogosult oldalak/média/Editor útvonalak integrációja, kétfiókos regressziója és éles ellenőrzése. A meglévő hozzáférési kapukat nem szabad pusztán a menü megjelenítéséért feloldani. A D-06 nyitott képesség- és életciklus-mátrixból a már létező funkciókat kell befejezni, nem új Editor-dizájnt készíteni. A Twitch/Chatbot folyamatban lévő release biztonsági lezárása megengedett, önálló új funkcióbővítés nem.
 
 ---
 
@@ -30,12 +30,12 @@ Többfelhasználós Brand & Creator rendszer; SANCI9517 az első tenant, nem kiv
 
 | Sorrend | Felhasználói eredmény | Kilépési feltétel |
 |---|---|---|
-| 1. Aktív | Stabil Admin, weboldal, Editor, média, publikálás | Teljes meglévő 77.44 acceptance, V3 navigációs akadályok, Save/Publish külön, tenantbiztonság és publikus paritás igazolt |
+| 1. Aktív | Stabil Admin, weboldal, Editor, média, publikálás | Teljes meglévő 77.44 acceptance, közös V3 Admin két külön fiókkal, önkiszolgáló indulás, Save/Publish külön, tenantbiztonság és publikus paritás igazolt |
 | 2. Következő | Twitch Management és chatbot együtt | Engedélyezett API-k, OAuth/EventSub, parancs, moderáció, pontok és biztonságos élő teszt |
 | 3. Vár | YouTube, Kick, TikTok, Discord | Providerenként végponttól végpontig használható engedélyezett funkciók; nincs szimulált jogosultság |
 | 4. Vár | Adás és tartalom | OBS/overlay, menetrend, média, VOD/Shorts és Content Studio összekapcsolt folyamat |
 | 5. Vár | Közösség és üzlet | Hűség, tagság, szponzoráció, támogatás, shop/merch, analitika, kampányok, automatizáció |
-| 6. Vár | Teljes platform | Önkiszolgálás, csapat, lokalizáció, marketplace, AI, további brand profilok, fenntartható SaaS |
+| 6. Vár | Teljes platform | Az első csoport önkiszolgáló alapjának bővítése, csapat, lokalizáció, marketplace, AI, további brand profilok, fenntartható SaaS |
 
 Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos masterek. Az eredeti részletes függőségek érvényesek; közös biztonság, tenantizoláció, a11y, lokalizálhatóság és üzemeltetés nem halasztható későbbre. A kurzor váltása csak az aktuális elfogadás vagy pontosan dokumentált, valóban független blokkoló alapján, a kanonikus ellenőrzések mellett történhet.
 
