@@ -1,4 +1,4 @@
-type Summary={pages:{id:string;slug:string;title:string;isPublished:boolean}[];slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
+type Summary={pages:{id:string;slug:string;title:string;isPublished:boolean;publishedSlug?:string|null;parentPageId?:string|null}[];slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function creatorPage(key:string,site?:Summary,admin=false,signup=true,workspaceOrigin?:string){
  const nonce=crypto.randomUUID();
@@ -11,7 +11,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  ${mediaPanel(site.slug,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <p id="creator-security-fallback"><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
- <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A fájlok rendezhetők mappába, címkékbe, gyűjteményekbe, és a nem használt fájlok archiválhatók. Az oldalak metaadatai, sorrendje, másolása és archiválása kezelhető; a hierarchia és a webcím átirányítása még nem elérhető. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
+ <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A fájlok rendezhetők mappába, címkékbe, gyűjteményekbe, és a nem használt fájlok archiválhatók. Az oldalak metaadatai, sorrendje, másolása és archiválása kezelhető; a szülőoldal és a webcím piszkozatban módosítható; a régi éles webcím az új publikálásakor átirányít. Az URL-ek jelenleg egyszintűek a saját webhely alatt. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -174,9 +174,12 @@ function pageManager(site:Summary,nonce:string){
  const scope='/creator/'+site.slug;
  const cards=site.pages.map(page=>{
   const query='?pageId='+encodeURIComponent(page.id);
-  const path='/'+site.slug+(page.slug==='kezdolap'?'':'/'+encodeURIComponent(page.slug));
+  const pathFor=(value:string)=>'/'+site.slug+(value==='kezdolap'?'':'/'+encodeURIComponent(value));
+  const path=pathFor(page.slug),live=page.isPublished&&page.publishedSlug?pathFor(page.publishedSlug):null;
+  const parent=site.pages.find(p=>p.id===page.parentPageId);
   return `<section><strong>${escape(page.title)}</strong> · ${page.isPublished?'Közzétéve':'Piszkozat'}
-   <p>${page.isPublished?'<a href="'+path+'" target="_blank" rel="noopener">'+path+' ↗</a>':path}</p>
+   ${parent?'<p>Szülőoldal: '+escape(parent.title)+'</p>':''}
+   <p>${live?'<a href="'+live+'" target="_blank" rel="noopener">'+live+' ↗</a>':path}${live&&live!==path?' · Piszkozat webcíme: '+path:''}</p>
    <a href="${scope}/editor${query}">Szerkesztés</a> · <a href="${scope}/preview${query}" target="_blank" rel="noopener">Előnézet</a></section>`;
  }).join('');
  return `<h2>Saját oldalak · ${site.pages.length}/10</h2>${cards}
@@ -330,7 +333,19 @@ function pageManagementPanel(slug:string,nonce:string){
    if(state.value==='archived'){button(card,'Visszaállítás piszkozatként',async()=>{await patch({action:'restore'});await finish();});continue;}
    const name=document.createElement('input');name.value=p.title;name.maxLength=80;control(card,'Oldal címe',name);
    const description=document.createElement('textarea');description.value=p.description||'';description.maxLength=500;control(card,'Oldal leírása',description);
-   button(card,'Metaadatok mentése',async()=>{await patch({title:name.value,description:description.value});await finish();});
+   const slugInput=document.createElement('input');slugInput.value=p.slug;slugInput.maxLength=48;slugInput.disabled=p.slug==='kezdolap';control(card,'Webcím (slug)',slugInput);
+   const live=document.createElement('p');live.textContent=p.isPublished?'Éles webcím: /'+scope.split('/').pop()+(p.publishedSlug==='kezdolap'?'':'/'+(p.publishedSlug||p.slug)):'Nem publikált oldal';card.append(live);
+   button(card,'Metaadatok mentése',async()=>{await patch({title:name.value,description:description.value,...(slugInput.disabled?{}:{slug:slugInput.value.trim()})});await finish();});
+   if(p.slug!=='kezdolap'){
+    const parent=document.createElement('select');parent.append(new Option('Nincs szülőoldal',''));
+    // Descendants are excluded in the picker; the server's trigger remains
+    // authoritative for concurrent moves and forged requests.
+    const byId=new Map(data.data.map(row=>[row.id,row]));
+    const isDescendant=row=>{let current=row,seen=new Set();while(current?.parentPageId&&!seen.has(current.id)){seen.add(current.id);if(current.parentPageId===p.id)return true;current=byId.get(current.parentPageId);}return false;};
+    for(const row of data.data)if(row.id!==p.id&&!isDescendant(row))parent.append(new Option(row.title,row.id));
+    parent.value=p.parentPageId||'';control(card,'Szülőoldal',parent);
+    button(card,'Hierarchia mentése',async()=>{await patch({action:'setParent',parentPageId:parent.value||null,expectedParentPageId:p.parentPageId??null});await finish();});
+   }
    if(index>0)button(card,'Fel',async()=>{await patch({sortOrder:index-1});await finish();});
    if(index<data.data.length-1)button(card,'Le',async()=>{await patch({sortOrder:index+1});await finish();});
    const copyTitle=document.createElement('input');copyTitle.maxLength=80;copyTitle.value=(p.title+' másolata').slice(0,80);control(card,'Másolat címe',copyTitle);

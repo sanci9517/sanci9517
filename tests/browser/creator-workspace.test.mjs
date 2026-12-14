@@ -407,7 +407,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const oldIntent=await intent(child);
  assert.equal((await pageCall('alpha',other,'GET')).status,403);
  assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'New'},'','https://foreign.test')).status,403);
- assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,slug:'unaudited'})).status,403);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,slug:'../invalid'})).status,400);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,slug:'kezdolap'})).status,400);
  assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'Kapcsolati oldal',description:'Saját leírás'})).status,200);
  assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'Elavult változat'})).status,409);
  assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(child),id:child,sortOrder:0})).status,200);
@@ -426,6 +427,38 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#creator-page-management summary').click();
  await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('heading',{name:'Másolat'}).waitFor();
  assert.equal(await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('button',{name:'Metaadatok mentése'}).count(),1);
+ const parentChange=async(id,parentPageId,expectedParentPageId)=>pageCall('alpha',token,'PATCH',{...await intent(id),id,action:'setParent',parentPageId,expectedParentPageId});
+ assert.equal((await parentChange(copy,child,null)).status,200);
+ assert.equal((await readPages()).data.find(p=>p.id===copy).parentPageId,child);
+ assert.equal((await parentChange(child,copy,null)).status,409);
+ assert.equal((await parentChange(copy,null,null)).status,409);
+ const foreignPage=(await (await call('/bravo/pages',null,other)).json()).data[0];
+ assert.equal((await parentChange(copy,foreignPage.id,child)).status,409);
+ assert.equal((await parentChange(initial.id,child,null)).status,409);
+ assert.equal((await parentChange(copy,null,child)).status,200);
+ // Renaming is a draft-only change; the old live path is kept until the
+ // next explicit publish. The redirect targets the current live slug.
+ await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
+ await heading.first().waitFor();
+ await persist('#publish');
+ assert.equal((await visitor('alpha/kapcsolat-masolat')).status,200);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(copy),id:copy,slug:'kapcsolat-uj'})).status,200);
+ assert.equal((await visitor('alpha/kapcsolat-masolat')).status,200);
+ assert.equal((await visitor('alpha/kapcsolat-uj')).status,404);
+ await page.goto(origin+'/creator/alpha');
+ assert.equal(await page.locator('#pages a[href="/alpha/kapcsolat-masolat"]').count(),1);
+ await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
+ await heading.first().waitFor();
+ await persist('#publish');
+ const alias=await visitor('alpha/kapcsolat-masolat');assert.equal(alias.status,308);assert.equal(alias.headers.get('Location'),origin+'/alpha/kapcsolat-uj');
+ assert.equal(alias.headers.get('Cache-Control'),'no-store');
+ assert.equal((await visitor('alpha/kapcsolat-uj')).status,200);
+ assert.equal((await visitor('bravo/kapcsolat-masolat')).status,404);
+ assert.equal((await call('/alpha/pages',{slug:'kapcsolat-masolat',title:'Foglalt'},token)).status,409);
+ await page.locator('.more-actions > summary').click();await persist('#unpublish');
+ assert.equal((await visitor('alpha/kapcsolat-masolat')).status,404);
+ assert.equal((await visitor('alpha/kapcsolat-uj')).status,404);
+ await page.goto(origin+'/creator/alpha');
  const race=await Promise.all(['a','a'].map(slug=>call('/alpha/pages',{slug,title:'A'},token)));
  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
  for(let i=4;i<10;i++)assert.equal((await call('/alpha/pages',{slug:'extra-'+i,title:'Extra'},token)).status,200);

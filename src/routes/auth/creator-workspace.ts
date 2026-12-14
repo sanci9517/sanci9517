@@ -68,8 +68,9 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
   db.prepare(`INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order)
     SELECT ?,?,?,?,?,0,(SELECT coalesce(max(sort_order),0)+1 FROM pages WHERE site_id=?)
     WHERE ${fence.sql} AND (SELECT count(*) FROM pages WHERE site_id=?)<10
-    AND NOT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND (slug=? OR published_slug=?))`)
-    .bind(id,site,slug,title,json,site,...fence.args,site,site,slug,slug),
+    AND NOT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND (slug=? OR published_slug=?))
+    AND NOT EXISTS(SELECT 1 FROM page_slug_redirects WHERE site_id=? AND from_slug=?)`)
+    .bind(id,site,slug,title,json,site,...fence.args,site,site,slug,slug,site,slug),
   db.prepare(`INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note)
     SELECT ?,id,1,content_json,?,'Új oldal' FROM pages WHERE id=? AND site_id=?`).bind(uuid(),uid,id,site),
   db.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
@@ -298,13 +299,27 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    if(request.method==='PATCH'){
     if(typeof body.id!=='string'||!body.id)return error('INVALID_PAGE_ID',400);
     if(body.action!==undefined){
-     if(!['archive','restore'].includes(String(body.action))||Object.keys(body).some(k=>![...common,'id','action'].includes(k)))return denied();
+     if(body.action==='setParent'){
+      if(Object.keys(body).some(k=>![...common,'id','action','parentPageId','expectedParentPageId'].includes(k))||
+         ![body.parentPageId,body.expectedParentPageId].every(v=>v===null||typeof v==='string'&&v.length>0&&v.length<=180))return error('INVALID_PAGE_PARENT',400);
+      const target=await db.prepare('SELECT slug FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND '+fence.sql).bind(body.id,site.id,...fence.args).first<{slug:string}>();
+      if(!target)return error('PAGE_NOT_FOUND',404);
+      if(target.slug==='kezdolap'&&body.parentPageId!==null)return error('CREATOR_HOME_REQUIRED',409,'A kezdőlap nem rendelhető másik oldal alá.');
+     }else if(!['archive','restore'].includes(String(body.action))||Object.keys(body).some(k=>![...common,'id','action'].includes(k)))return denied();
      if(body.action==='archive'){
       const target=await db.prepare('SELECT slug FROM pages WHERE id=? AND site_id=? AND '+fence.sql).bind(body.id,site.id,...fence.args).first<{slug:string}>();
       if(!target)return error('PAGE_NOT_FOUND',404);
       if(target.slug==='kezdolap')return error('CREATOR_HOME_REQUIRED',409,'A kezdőlapot nem lehet archiválni.');
      }
-    }else if(Object.keys(body).some(k=>![...common,'id','title','description','sortOrder'].includes(k)))return denied();
+    }else{
+     if(Object.keys(body).some(k=>![...common,'id','title','description','sortOrder','slug'].includes(k)))return denied();
+     if(body.slug!==undefined){
+      if(typeof body.slug!=='string'||body.slug==='kezdolap'||body.slug.length>48||!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(body.slug))return error('INVALID_PAGE_SLUG',400);
+      const target=await db.prepare('SELECT slug FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND '+fence.sql).bind(body.id,site.id,...fence.args).first<{slug:string}>();
+      if(!target)return error('PAGE_NOT_FOUND',404);
+      if(target.slug==='kezdolap')return error('CREATOR_HOME_REQUIRED',409,'A kezdőlap webcíme rögzített.');
+     }
+    }
    }else if(request.method==='POST'){
     if(Object.keys(body).some(k=>![...common,'sourcePageId','title','slug','description'].includes(k))||
        typeof body.sourcePageId!=='string'||!body.sourcePageId||typeof body.slug!=='string'||body.slug==='kezdolap'||
@@ -327,16 +342,16 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const query=new URL(request.url).searchParams;
  if(query.size&&(query.size!==1||!query.get('pageId')))return unavailable();
  const selected=query.get('pageId');
- let pages:{id:string;slug:string;title:string;isPublished:boolean}[]=[];
+ let pages:{id:string;slug:string;title:string;isPublished:boolean;publishedSlug:string|null;parentPageId:string|null;publishedParentPageId:string|null}[]=[];
  if(action==='/pages'||!action){
-  const {results}=await db.prepare(`SELECT id,slug,title,description,sort_order,is_published,published_revision_id,published_slug,
+  const {results}=await db.prepare(`SELECT id,slug,title,description,sort_order,is_published,published_revision_id,published_slug,parent_page_id,published_parent_page_id,
    ${pageEpochSelect('pages')} epoch,${listEpochSelect('pages.site_id')} listEpoch,(SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
    FROM pages WHERE site_id=? AND archived_at IS NULL AND ${fence.sql} ORDER BY sort_order,id`)
-   .bind(site.id,...fence.args).all<{id:string;slug:string;title:string;description:string;sort_order:number;version:number;is_published:number;published_revision_id:string|null;published_slug:string|null;epoch:string|null;listEpoch:string|null}>();
+   .bind(site.id,...fence.args).all<{id:string;slug:string;title:string;description:string;sort_order:number;version:number;is_published:number;published_revision_id:string|null;published_slug:string|null;parent_page_id:string|null;published_parent_page_id:string|null;epoch:string|null;listEpoch:string|null}>();
   const listLifecycleToken=parsePageEpoch(results[0]?.listEpoch??null);
   if(listLifecycleToken===null||results.some(r=>parsePageEpoch(r.epoch)===null))return error('PAGE_LIFECYCLE_UNAVAILABLE',503);
   pages=results.map(r=>({id:r.id,slug:r.slug,title:r.title,description:r.description,sortOrder:r.sort_order,
-   revision:r.version,isPublished:!!r.is_published,publishedRevisionId:r.published_revision_id,publishedSlug:r.published_slug,
+   revision:r.version,isPublished:!!r.is_published,publishedRevisionId:r.published_revision_id,publishedSlug:r.published_slug,parentPageId:r.parent_page_id,publishedParentPageId:r.published_parent_page_id,
    lifecycleToken:parsePageEpoch(r.epoch),listLifecycleToken}));
   if(action==='/pages')return Response.json({ok:true,listLifecycleToken,data:pages},{headers:{'Cache-Control':'private, no-store'}});
  }
