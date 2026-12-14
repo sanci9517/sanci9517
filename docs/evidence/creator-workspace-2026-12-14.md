@@ -34,3 +34,12 @@ A d2a1bc70e1e27e73dbc5f271e988f8a86ca1ddd6 forrás a munkatérből megnyitja a V
 - Helyi Worker, D1 és Chromium, szimulált Turnstile, két fiók. A tests/browser/creator-workspace.test.mjs sikeres. A szerkesztőben címsor duplázása, mentés, újranyitás, privát előnézet, közzététel és visszavonás történt. Idegen munkatér és idegen oldal elérése elutasítva.
 - Sikeres typecheck, test:web013 (160), test:editor:publish-guard (45), test:editor (26 + 27 + 3 + 728), migrációs ellenőrzés, Wrangler próbakiadás, 22 tervteszt és 396 leképezés. Éles D1 előellenőrzés SELECT lekérdezéssel, 77 migráció, 0 írt sor.
 - Sikeres Cloudflare build 0e304e72-1bf4-476e-a6ae-7548f2955b42, deployment 842a1541-eb3c-4af3-a8e2-3329b219688f, Worker 5fb15bba-c5d9-4c6b-92ec-2b13d40fbe9e 100%. A négy módosított éles statikus fájl SHA-256 értéke egyezik a forrással. Health OK, /admin és /admin/platform átirányít a belépőre, /admin/login 200, /creator 404.
+
+## Meglévő munkamenet Turnstile-konfiguráció változásakor
+
+A 6cb0d71068ff36d2ce1e3b0ff89cb15cc96dfdf1 javítás megőrzi a már bejelentkezett felhasználó munkatér- és Editor-hozzáférését, amikor a Turnstile-konfiguráció hiányos. A belépés és a regisztráció ilyenkor továbbra is lezárt. A host, origin, aktív tagság, tulajdon és érvényes munkamenet ellenőrzése változatlan.
+
+- PASS — npm run typecheck; tests/browser/creator-workspace.test.mjs teljes helyi D1/Chromium kétfiókos folyamat, hiányzó challenge-secret mellett saját munkatér és Editor 200, másik fiók és névtelen kérés 403, regisztráció és login 404.
+- PASS — npm run test:web013 160 teszt, 22 tervteszt, 396 forrásleképezés, aktív tervpont audit, migrációs kapu, Wrangler deploy --dry-run. SELECT-only éles D1 preflight 77 migráció, 0 írt sor.
+- Saját médiatár, nyilvános regisztráció aktiválása és bejelentkezett éles ellenőrzés továbbra is nyitott. D-06 OPEN. Új függőség, fizetős szolgáltatás és éles adatírás nem történt.
+- Cloudflare automatikus build 8ba9d1a6-58df-477a-9827-05d744ca5fe6 sikeres, deployment 02bb7e23-7e79-4ed4-a807-60a2d031d86e, Worker 092c7828-6fe2-40a4-853d-761258433231 100%. Health PASS, /admin és /admin/platform a belépőre irányít, /creator továbbra 404. Statikus fájl nem változott. CI F0 és Production Worker source smoke PASS, Editor Core és Twitch az ellenőrzéskor még futott.
