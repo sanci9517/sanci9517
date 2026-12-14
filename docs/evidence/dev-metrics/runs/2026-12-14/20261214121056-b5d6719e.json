@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214121056-b5d6719e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T12:10:56.312Z",
+  "finished_at": "2026-12-14T12:19:16.736Z",
+  "wall_seconds": 500,
+  "paused_seconds": 0,
+  "measured_seconds": 500,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Egységes belépés és egyszeri fiókfoglalás kiadva. Helyi kétfiókos próba és éles űrlapok sikeresek, postafiók igazolása nyitott.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e19057a5c10413368112a2ede62d753b9230ce82",
+  "finished_revision": "94a3e930da3538efad7e21b805554b3f0b4d94c8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
