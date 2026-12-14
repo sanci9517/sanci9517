@@ -1,17 +1,19 @@
 # Creator Visual Editor: sablonos oldal létrehozása – kiadási bizonyíték
 
-Állapot: az oldal-létrehozás és a Creator Editor oldal-életciklus/sablon API-hídja productionben 100%-on, health és pontos asset-forrás ellenőrizve. A teljes 77.44.7.D elfogadás, az Editor Core/Twitch CI és a bejelentkezett éles felhasználói elfogadás nyitott.
+Állapot: az oldal-létrehozás, oldal-életciklus/sablon és komponenskönyvtár Creator API-hídja productionben 100%-on; health és pontos `app.js` forrás hash ellenőrizve. A teljes 77.44.7.D elfogadás, az `21b79fe` Editor Core/Twitch/source-smoke CI és a bejelentkezett éles felhasználói elfogadás nyitott.
 
 ## Következő helyi részeredmény — Creator komponenskönyvtár
 
-Állapot: a komponenskönyvtár Creator tenant/session API-hídja és célzott tesztjei helyben PASS; ez a változás még nincs commitolva, kiadva vagy productionben ellenőrizve. Az előző, productionben futó kód továbbra is a fenti `088d4dd` állapot.
+Állapot: a komponenskönyvtár Creator tenant/session API-hídja kiadva és 100%-os production rollouton. Build: `124d7aab-6f24-4e19-87d7-29f78e55fa35` (`build_outcome=success`), commit: `21b79fe1b657dc511cab344cafc8366faa9923c3`. Deployment: `df41caf7-1246-42ad-a7e4-3a9c88fbb2ba`, version: `e48dd320-625e-49ad-9b22-1692cb08e461`, traffic 100%.
 
 - `public/editor-v2/app.js` a közös komponenskönyvtár adatlekérőjét Creator belépéskor a `/creator/{slug}/editor-components` útvonalra irányítja; Admin belépésnél megmarad a meglévő API.
 - A Creator útvonal a már használt `adminEditorComponentsRoute` validációt és kvótákat tartja meg, de a hitelesített Creator-fiók/session fence-jét adja át; csak `creator_*` tenantban és aktív membership enforcement mellett működik. GET/POST, Origin és same-origin mutation ellenőrzés van.
 - A kétfiókos böngészős teszt igazolja az Alpha saját komponensének létrehozását/listázását, a második Creator üres és elkülönített könyvtárát, az editor UI betöltését, valamint a másik session, idegen site, idegen Origin és idegen snapshot elutasítását.
 - A Creator Editor `app.js` cache kulcsa `20261214-creator-component-library-v1`.
 - Célzott ellenőrzések: Creator Worker/Chromium `1/1 PASS`; `tests/editor-components-routes.test.js` `38/38 PASS`; komponens könyvtár UI/integráció Chromium `5/5 PASS`; `tests/editor-public-asset-cache-bust.test.js` `19/19 PASS`; `npm run typecheck`; migration gate; plan contract és 396 source mapping audit; `npx wrangler deploy --dry-run` — mind PASS.
-- Az exact `088d4dd90d942e63866e27c1e6ce98e959c786ac` Editor Core futás `49366715425` a `Run Editor browser layout regression` lépésnél van; a lokális komponensmódosítás és release még nem követi le ezt a futást. Cloudflare Build/deployment és production asset SHA ellenőrzés a komponenshídra még nem történt.
+- Production `/api/health`: HTTP 200. A production `/editor-v2/app.js` SHA-256 `abc36a7688e94b8f1baeca927f7698345926d8f1147646b21bff7b346266dc3d`, egyezik a helyi fájllal.
+- A `21b79fe` exact-SHA Editor Core `49377723931`, Twitch `49377724079` és production source smoke `49377728748` az ellenőrzéskor fut; F0 `49377724108`, canonical plan `49377723904` és active-point audit `49377723978` PASS. A felváltott, régebbi `088d4dd` Editor Core `49366715425` a pontosabb új commit miatt cancel státuszt kapott.
+- Nem történt production D1/R2 írás vagy migráció. A bejelentkezett, valós Creator sessionnel végzett éles használati elfogadás továbbra sem történt meg.
 
 ## Megvalósított folyamat
 
