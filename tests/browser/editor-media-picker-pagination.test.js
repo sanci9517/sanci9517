@@ -420,6 +420,12 @@ test('page media replacement uses the real picker, explicit confirmation, active
   await search.fill('<img src=x>');
   assert.equal(await source.isDisabled(),true);
   assert.equal(await panel.locator('.media-reference-location').count(),0);
+  await search.fill('\u0301');
+  assert.equal(await source.isDisabled(),true);
+  await search.fill('elso masodik');
+  assert.equal(await source.isDisabled(),true);
+  await search.fill('assetId MASODIK');
+  assert.match(await source.locator('option').last().textContent(),/Második kép/);
   await search.fill('MÁSODIK');
   assert.match(await source.locator('option').last().textContent(),/Második kép/);
   assert.equal(requests.length,0,'search is local to the draft');
@@ -520,7 +526,11 @@ for(const width of [390,768,1366])test(`page media usage navigator opens the exa
   const panel=page.locator('.page-media-reference-replacement');await panel.locator(':scope > summary').click();
   const source=panel.getByRole('combobox',{name:'Cserélendő médiaazonosító'});
   const search=panel.getByRole('searchbox',{name:'Médiaforrás keresése'});
-  await search.fill('Mobil háttér');
+  await search.fill('mobil képek');
+  assert.equal(await source.isDisabled(),true,'words from unrelated references cannot combine');
+  await search.fill('hatter  MOBIL 0202');
+  assert.equal(await source.isDisabled(),true,'the ID must belong to the same source');
+  await search.fill('hatter  MOBIL 0101');
   await search.press('Enter');
   assert.equal(await source.inputValue(),old);
   assert.equal(await source.evaluate(el=>document.activeElement===el),true);

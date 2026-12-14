@@ -13,7 +13,7 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
   const guidance=document.createElement('p');guidance.className='content-field-help';guidance.textContent='A jelenlegi piszkozat média-használati helyei a pontos rétegútvonallal és mezővel láthatók. A kiválasztott helyhez ugorhatsz, vagy a régi média összes egyértelmű helyét egyetlen visszavonható művelettel cserélheted. A többi oldal, a Médiatár és a publikált változat nem módosul.';
   const filterLabel=document.createElement('label');filterLabel.className='field';
   const filter=document.createElement('input');filter.type='search';filter.maxLength=160;filter.autocomplete='off';
-  filter.placeholder='Rétegnév, mező vagy médiaazonosító';
+  filter.placeholder='Réteg, mező, azonosító – akár ékezet nélkül';
   filterLabel.append('Médiaforrás keresése',filter);
   const count=document.createElement('p');count.className='content-field-help';count.setAttribute('aria-live','polite');
   const sourceLabel=document.createElement('label');sourceLabel.className='field';sourceLabel.append(document.createTextNode('Cserélendő médiaazonosító'));
@@ -101,16 +101,24 @@ export function renderMediaReferenceReplacement({getDocument,getAccountScope,onA
   }
   // Filter sources only. Never narrow the impact list of a confirmed replacement.
   function listSources(previousId){
-    const query=filter.value.trim().toLocaleLowerCase('hu');
-    const matches=text=>String(text).toLocaleLowerCase('hu').includes(query);
-    const inLayer=entry=>matches(entry.nodeName)||matches(entry.label);
-    const items=report.sources.filter(item=>!query||matches(item.id)||item.references.some(inLayer)||item.blockers.some(inLayer));
-    source.replaceChildren(option('','Válassz médiaazonosítót…'),...items.map(item=>{
+    const normalize=text=>text.toLocaleLowerCase('hu').normalize('NFD').replace(/[\u0301\u0308\u030b]/gu,'');
+    const query=filter.value.trim();
+    const words=normalize(query).split(/\s+/u);
+    const items=[];
+    for(const item of report.sources){
       const locations=[...item.references,...item.blockers];
-      const first=(query&&locations.find(inLayer))||locations[0];
+      const id=normalize(item.id);
+      // All terms must describe one use of this asset, never a mix of layers.
+      const first=query?locations.find(entry=>{
+        const text=normalize([entry.nodeName,entry.label].join(' '));
+        return words.every(word=>word.length>0&&(id.includes(word)||text.includes(word)));
+      }):locations[0];
+      if(!query||first)items.push({item,locations,first});
+    }
+    source.replaceChildren(option('','Válassz médiaazonosítót…'),...items.map(({item,locations,first})=>{
       return option(item.id,`${first?.nodeName||'Média'} · ${item.id} · ${locations.length} hely${item.eligible?'': ' · külön javítandó'}`);
     }));
-    source.value=items.some(item=>item.id===previousId)?previousId:'';
+    source.value=items.some(({item})=>item.id===previousId)?previousId:'';
     count.textContent=query?`${items.length} / ${report.sources.length} médiaforrás. A csere a kiválasztott forrás összes felsorolt helyére érvényes.`:'';
   }
   function stopVerification(message){
