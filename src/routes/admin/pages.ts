@@ -1,6 +1,6 @@
 import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import { error, ok, json } from "../../core/response";
-import { pageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
+import { pageLifecycleAccess, type PageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
 import {pageEpochKey,listEpochKey,pageEpochSelect,listEpochSelect,parsePageEpoch,newPageEpoch,validatePageEpochInput,observeEpoch,epochFence,rotateEpoch,readEpoch,epochConflict,epochUnavailable} from "../../core/page-lifecycle-epoch";
 import { normalizeEditorDocument } from "../../core/page-model";
 import type { Env } from "../../types/env";
@@ -56,8 +56,10 @@ function duplicateDocument(source:PageRow,id:string,title:string,slug:string,des
  const nextDocument={...scopedDocument,activePageId:id,revision:1,pages:{[id]:nextPage}};
  return validateDraftStructure(nextDocument,id)?null:nextDocument;
 }
-async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promise<Response>{
- const access=await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return access;
+type ScopedPageAccess = Omit<PageLifecycleAccess,"user"> & {user:Pick<PageLifecycleAccess["user"],"id">};
+async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context?:ScopedPageAccess):Promise<Response>{
+ const access=context??await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return access;
+ if(context){const denied=await context.denial();if(denied)return denied;}
  const {user,fence:writeFence,denial:membershipDeniedAfterRace}=access;
  const listKey=listEpochKey(siteId),pageKey=(id:string)=>pageEpochKey(siteId,id);
  const epochColumns=(alias='pages')=>`${pageEpochSelect(alias)} AS lifecycleRaw,${listEpochSelect(`${alias}.site_id`)} AS listLifecycleRaw`;
@@ -267,8 +269,9 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
  return ok({id,slug,title,description,content:initialDocument,isPublished,version:1,revisionId,lifecycleToken,listLifecycleToken});
 }
 
-export async function adminPagesRoute(request:Request,env:Env,siteId:string=DEFAULT_SITE_ID):Promise<Response>{
- try{return await adminPagesRouteImpl(request,env,siteId)}catch(e){
+export async function adminPagesRoute(request:Request,env:Env,siteId:string=DEFAULT_SITE_ID,context?:ScopedPageAccess):Promise<Response>{
+ if(context&&(siteId===DEFAULT_SITE_ID||!siteId.startsWith("creator_")||env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"))return error("SITE_ACCESS_DENIED",403);
+ try{return await adminPagesRouteImpl(request,env,siteId,context)}catch(e){
   if(String(e).includes('ARCHIVED_MEDIA_REFERENCE'))return error('MEDIA_NOT_FOUND',409,'A kiválasztott médiafájl időközben archiválva lett.');
   if(String(e).includes('PAGE_SLUG_RESERVED'))return error('SLUG_RESERVED',409,'A slug egy másik oldal élő vagy korábbi URL-je. Válassz másikat.');
   if(String(e).includes('PAGE_HIERARCHY_CYCLE'))return error('PAGE_HIERARCHY_CYCLE',409,'Az oldal nem lehet saját maga vagy leszármazottja alá rendezve.');

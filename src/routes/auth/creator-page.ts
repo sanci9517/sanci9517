@@ -7,11 +7,11 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  <section class="creator-summary"><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files} · 100 MB tárhely</p></section>
  <p><a href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
- <div id="pages">${pageManager(site,nonce)}</div>
+ <div id="pages">${pageManager(site,nonce)}${pageManagementPanel(site.slug,nonce)}</div>
  ${mediaPanel(site.slug,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <p id="creator-security-fallback"><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
- <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A teljes médiarendezés és archiválás még nem elérhető. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
+ <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A fájlok rendezhetők mappába, címkékbe, gyűjteményekbe, és a nem használt fájlok archiválhatók. Az oldalak metaadatai, sorrendje, másolása és archiválása kezelhető; a hierarchia és a webcím átirányítása még nem elérhető. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -103,7 +103,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   main[data-creator-scope]{max-width:1100px;margin:auto;padding:24px;overflow-wrap:anywhere}
   body.admin-shell-ready main[data-creator-scope]{max-width:var(--admin-content-width);padding:26px clamp(16px,3vw,36px) 56px}
   main[data-creator-scope] section,main[data-creator-scope] details{background:var(--admin-surface,#fff);border:1px solid var(--admin-border,#d7d9e1);border-radius:12px;padding:16px;margin:12px 0}
-  main[data-creator-scope] :is(input,button){font:inherit;padding:10px 12px;border:1px solid var(--admin-border-strong,#b7bbc7);border-radius:8px;min-height:44px}
+  main[data-creator-scope] :is(input,button,select,textarea){font:inherit;padding:10px 12px;border:1px solid var(--admin-border-strong,#b7bbc7);border-radius:8px;min-height:44px}
   main[data-creator-scope] button{background:var(--admin-accent-fill,#a51e2b);color:white;cursor:pointer;margin:4px 4px 4px 0}
   main[data-creator-scope] button:disabled{opacity:.55;cursor:default}
   main[data-creator-scope] label{display:block;margin:10px 0}
@@ -206,34 +206,72 @@ function mediaPanel(slug:string,nonce:string){
  const scope='/creator/'+slug;
  return `<section id="media" aria-labelledby="creator-media-title">
  <h2 id="creator-media-title">Médiatár</h2><p id="creator-media-quota"></p>
- <form id="creator-media-search"><label>Keresés a saját médiatárban<input name="query" type="search" maxlength="80"></label><button type="submit">Keresés</button></form>
+ <form id="creator-media-search"><label>Keresés a saját médiatárban<input name="query" type="search" maxlength="80"></label><label>Állapot<select name="state"><option value="active">Aktív</option><option value="archived">Archivált</option></select></label><label>Típus<select name="mime"><option value="">Mind</option><option value="image">Kép</option><option value="video">Videó</option><option value="audio">Hang</option></select></label><label>Mappa<select name="folderId"></select></label><label>Címke<select name="tagId"></select></label><label>Gyűjtemény<select name="collectionId"></select></label><button type="submit">Keresés</button></form>
+ <details><summary>Mappák, címkék és gyűjtemények</summary><form id="creator-media-org"><label>Típus<select name="kind"><option value="folder">Mappa</option><option value="tag">Címke</option><option value="collection">Gyűjtemény</option></select></label><label>Meglévő elem<select name="id"></select></label><label>Név<input name="name" maxlength="80"></label><button type="submit">Létrehozás / átnevezés</button><button type="button" id="creator-media-org-delete">Csoport eltávolítása</button></form></details>
  <form id="creator-media-upload"><label>Fájl feltöltése a Médiatárba<input name="file" type="file" accept="image/*,video/*,audio/*" required></label><button type="submit">Feltöltés</button></form>
  <p id="creator-media-feedback" role="status" aria-live="polite">A saját fájlok megnyitásához válaszd a keresést.</p>
  <ul id="creator-media-items"></ul><button id="creator-media-more" type="button" hidden>További fájlok</button>
  </section>
  <script nonce="${nonce}">(()=>{
- const scope=${JSON.stringify(scope)},search=document.getElementById('creator-media-search'),upload=document.getElementById('creator-media-upload'),list=document.getElementById('creator-media-items'),feedback=document.getElementById('creator-media-feedback'),quota=document.getElementById('creator-media-quota'),more=document.getElementById('creator-media-more');
- let cursor=null,query='',busy=false,loaded=false;
- function lock(value){busy=value;for(const form of [search,upload])for(const el of form.elements)el.disabled=value;more.disabled=value;}
+ const scope=${JSON.stringify(scope)},search=document.getElementById('creator-media-search'),upload=document.getElementById('creator-media-upload'),list=document.getElementById('creator-media-items'),feedback=document.getElementById('creator-media-feedback'),quota=document.getElementById('creator-media-quota'),more=document.getElementById('creator-media-more'),org=document.getElementById('creator-media-org'),orgDelete=document.getElementById('creator-media-org-delete');
+ let cursor=null,query='',busy=false,loaded=false,groups={folders:[],tags:[],collections:[]},filters={state:'active',mime:'',folderId:'',tagId:'',collectionId:''};
+ function lock(value){busy=value;for(const form of [search,upload,org])for(const el of form.elements)el.disabled=value;for(const el of list.querySelectorAll('button,input,select'))el.disabled=value;more.disabled=value;}
  async function api(url,options={}){
   const res=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});
   const result=await res.json().catch(()=>null);
-  if(!res.ok||result?.ok!==true)throw Error(result?.error?.message||'A médiaművelet nem érhető el.');
+  if(!res.ok||result?.ok!==true)throw Error(result?.error?.message||result?.error?.code||'A médiaművelet nem érhető el.');
   return result.data;
  }
+ const collectionKey={folder:'folders',tag:'tags',collection:'collections'};
+ function fill(select,items,blank,selected=[],root=false){
+  select.replaceChildren();if(blank!==null){const o=new Option(blank,'');select.append(o);}if(root)select.append(new Option('Mappa nélkül','root'));
+  for(const item of items){const o=new Option(item.name,item.id);o.selected=selected.includes(item.id);select.append(o);}
+ }
+ function syncOrg(){const select=org.elements.id,previous=select.value;fill(select,groups[collectionKey[org.elements.kind.value]]||[],'Új elem',[previous]);if(!select.value)org.elements.name.value='';}
+ async function loadGroups(){
+  const data=await api(scope+'/media?organization=1');
+  for(const key of ['folders','tags','collections'])if(!Array.isArray(data?.[key]))throw Error('Érvénytelen rendezési adatok.');
+  groups=data;
+  for(const [field,key] of [['folderId','folders'],['tagId','tags'],['collectionId','collections']]){
+   const select=search.elements[field],previous=select.value;
+   fill(select,groups[key],'Mind',[previous],field==='folderId');
+   if(field==='folderId'&&previous==='root')select.value='root';
+   filters[field]=select.value;
+  }
+  syncOrg();
+ }
+ const json=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ function patch(asset,body){return api(scope+'/media?id='+encodeURIComponent(asset.id),json('PATCH',body));}
+ function action(parent,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>run(fn);parent.append(b);}
+ function control(parent,label,element){const l=document.createElement('label');l.textContent=label;l.append(element);parent.append(l);}
  function append(asset){
   if(typeof asset?.id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(asset.id))return;
   const li=document.createElement('li'),link=document.createElement('a'),info=document.createElement('p');
   const url=scope+'/media?id='+encodeURIComponent(asset.id);
-  if(typeof asset.mimeType==='string'&&asset.mimeType.startsWith('image/')){
+  if(!asset.archivedAt&&typeof asset.mimeType==='string'&&asset.mimeType.startsWith('image/')){
    const img=document.createElement('img');img.src=url;img.alt=asset.altText||'';img.loading='lazy';li.append(img);
   }
   link.href=url;link.target='_blank';link.rel='noopener';link.textContent=String(asset.name||'Fájl');
   info.textContent=String(asset.mimeType||'')+' · '+Math.ceil(Number(asset.sizeBytes||0)/1024)+' KB';
-  li.append(link,info);list.append(li);
+  if(asset.archivedAt){const name=document.createElement('strong');name.textContent=String(asset.name||'Fájl');li.append(name);}else li.append(link);
+  li.append(info);
+  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Fájl kezelése';details.append(summary);li.append(details);
+  const alt=document.createElement('input');alt.maxLength=500;alt.value=asset.altText||'';control(details,'Helyettesítő szöveg',alt);
+  action(details,'Szöveg mentése',async()=>{await patch(asset,{altText:alt.value});await load(true);feedback.textContent='Szöveg mentve.';});
+  const folder=document.createElement('select');fill(folder,groups.folders,'Mappa nélkül',[asset.folderId]);control(details,'Mappa',folder);
+  action(details,'Mappa mentése',async()=>{await patch(asset,{folderId:folder.value||null});await load(true);feedback.textContent='Mappa mentve.';});
+  for(const [key,items,label] of [['tagIds',groups.tags,'Címkék'],['collectionIds',groups.collections,'Gyűjtemények']]){
+   const select=document.createElement('select');select.multiple=true;fill(select,items,null,asset[key]||[]);control(details,label,select);
+   action(details,label+' mentése',async()=>{await patch(asset,{[key]:[...select.selectedOptions].map(o=>o.value)});await load(true);feedback.textContent=label+' mentve.';});
+  }
+  action(details,asset.archivedAt?'Visszaállítás':'Archiválás',async()=>{
+   if(!asset.archivedAt&&!confirm('Archiválod ezt a fájlt? A hivatkozott fájlokat a rendszer védi.'))return;
+   await patch(asset,{archived:!asset.archivedAt});await load(true);feedback.textContent=asset.archivedAt?'Fájl visszaállítva.':'Fájl archiválva.';
+  });
+  list.append(li);
  }
  async function load(reset){
-  const params=new URLSearchParams({limit:'30',q:query});if(!reset&&cursor)params.set('before',cursor);
+  const params=new URLSearchParams({limit:'30',q:query,state:filters.state});for(const key of ['mime','folderId','tagId','collectionId'])if(filters[key])params.set(key,filters[key]);if(!reset&&cursor)params.set('before',cursor);
   const data=await api(scope+'/media?'+params);
   if(!Array.isArray(data?.assets))throw Error('Érvénytelen médiaválasz.');
   if(reset)list.replaceChildren();
@@ -244,13 +282,65 @@ function mediaPanel(slug:string,nonce:string){
   feedback.textContent=list.children.length?list.children.length+' megjelenített fájl':'Nincs találat a saját Médiatárban.';
  }
  async function run(fn){if(busy)return;lock(true);try{await fn();}catch(e){feedback.textContent=e.message;}finally{lock(false);}}
- search.addEventListener('submit',e=>{e.preventDefault();run(async()=>{query=search.elements.query.value.trim();await load(true);});});
+ search.addEventListener('submit',e=>{e.preventDefault();run(async()=>{query=search.elements.query.value.trim();for(const key of Object.keys(filters))filters[key]=search.elements[key].value;await loadGroups();await load(true);});});
+ org.elements.kind.onchange=()=>{org.elements.id.value='';syncOrg();};
+ org.elements.id.onchange=()=>{org.elements.name.value=(groups[collectionKey[org.elements.kind.value]]||[]).find(x=>x.id===org.elements.id.value)?.name||'';};
+ org.onsubmit=e=>{e.preventDefault();run(async()=>{
+  const kind=org.elements.kind.value,id=org.elements.id.value,name=org.elements.name.value.trim();if(!name)throw Error('Adj meg nevet.');
+  await api(scope+'/media?organization=1',json(id?'PATCH':'POST',id?{kind,id,name}:{kind,name}));await loadGroups();await load(true);feedback.textContent='Rendezési elem mentve.';
+ });};
+ orgDelete.onclick=()=>{const kind=org.elements.kind.value,id=org.elements.id.value;if(!id||!confirm('Eltávolítod a csoportot? A médiafájlok megmaradnak.'))return;run(async()=>{
+  await api(scope+'/media?'+new URLSearchParams({organization:'1',kind,id}),{method:'DELETE'});await loadGroups();await load(true);feedback.textContent='Rendezési elem eltávolítva.';
+ });};
  more.addEventListener('click',()=>run(()=>load(false)));
  upload.addEventListener('submit',e=>{e.preventDefault();const file=upload.elements.file.files[0];if(!file)return;run(async()=>{
   await api(scope+'/media?name='+encodeURIComponent(file.name),{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file});
-  upload.reset();query='';search.elements.query.value='';await load(true);feedback.textContent='Feltöltés ellenőrizve. '+feedback.textContent;
+  upload.reset();query='';search.elements.query.value='';for(const key of Object.keys(filters)){filters[key]=key==='state'?'active':'';search.elements[key].value=filters[key];}await loadGroups();await load(true);feedback.textContent='Feltöltés ellenőrizve. '+feedback.textContent;
  });});
- function onLocation(){if(location.hash==='#media'&&!loaded)run(()=>load(true));}
+ function onLocation(){if(location.hash==='#media'&&!loaded)run(async()=>{await loadGroups();await load(true);});}
  window.addEventListener('hashchange',onLocation);onLocation();
+ })();</script>`;
+}
+
+function pageManagementPanel(slug:string,nonce:string){
+ const scope='/creator/'+slug;
+ return `<details id="creator-page-management"><summary>Oldalak rendezése, metaadatok és archívum</summary>
+ <label>Nézet<select id="creator-page-state"><option value="active">Aktív oldalak</option><option value="archived">Archivált oldalak</option></select></label>
+ <button type="button" id="creator-pages-load">Oldalak frissítése</button><div id="creator-page-actions"></div><p id="creator-pages-feedback" role="status"></p></details>
+ <script nonce="${nonce}">(()=>{
+ const scope=${JSON.stringify(scope)},panel=document.getElementById('creator-page-management'),state=document.getElementById('creator-page-state'),list=document.getElementById('creator-page-actions'),feedback=document.getElementById('creator-pages-feedback');
+ let owner='',epoch='',busy=false;
+ async function api(path,method='GET',body){
+  const res=await fetch(scope+path,{method,credentials:'same-origin',cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+  const data=await res.json().catch(()=>null);if(!res.ok||data?.ok!==true)throw Error(data?.error?.message||data?.error?.code||'A művelet nem igazolható.');return data;
+ }
+ async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){feedback.textContent=e.message;}finally{busy=false;}}
+ function control(parent,label,el){const l=document.createElement('label');l.textContent=label;l.append(el);parent.append(l);}
+ function button(parent,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>run(fn);parent.append(b);}
+ async function load(){
+  const s=await api('/session');owner=s.data.user.id;
+  const data=await api('/page-management'+(state.value==='archived'?'?archived=1':''));
+  if(!Array.isArray(data.data)||typeof data.listLifecycleToken!=='string')throw Error('Az oldallista nem igazolható.');
+  epoch=data.listLifecycleToken;list.replaceChildren();
+  for(const [index,p] of data.data.entries()){
+   const card=document.createElement('section'),title=document.createElement('h3');title.textContent=p.title;card.dataset.pageId=p.id;card.append(title);list.append(card);
+   const payload={expectedOwnerUserId:owner,expectedVersion:p.revision,expectedLifecycleToken:p.lifecycleToken,expectedListLifecycleToken:epoch};
+   const patch=body=>api('/page-management','PATCH',{...payload,id:p.id,...body});
+   const finish=async()=>{location.reload();};
+   if(state.value==='archived'){button(card,'Visszaállítás piszkozatként',async()=>{await patch({action:'restore'});await finish();});continue;}
+   const name=document.createElement('input');name.value=p.title;name.maxLength=80;control(card,'Oldal címe',name);
+   const description=document.createElement('textarea');description.value=p.description||'';description.maxLength=500;control(card,'Oldal leírása',description);
+   button(card,'Metaadatok mentése',async()=>{await patch({title:name.value,description:description.value});await finish();});
+   if(index>0)button(card,'Fel',async()=>{await patch({sortOrder:index-1});await finish();});
+   if(index<data.data.length-1)button(card,'Le',async()=>{await patch({sortOrder:index+1});await finish();});
+   const copyTitle=document.createElement('input');copyTitle.maxLength=80;copyTitle.value=(p.title+' másolata').slice(0,80);control(card,'Másolat címe',copyTitle);
+   const copySlug=document.createElement('input');copySlug.maxLength=48;copySlug.value=p.slug.slice(0,38)+'-masolat';control(card,'Másolat webcíme',copySlug);
+   button(card,'Másolás piszkozatként',async()=>{await api('/page-management','POST',{...payload,sourcePageId:p.id,title:copyTitle.value,slug:copySlug.value});await finish();});
+   if(p.slug!=='kezdolap')button(card,'Oldal archiválása',async()=>{if(confirm('Archiválod az oldalt? A nyilvános változat is visszavonásra kerül.')){await patch({action:'archive'});await finish();}});
+  }
+  feedback.textContent=data.data.length?data.data.length+' oldal':'Nincs oldal ebben a nézetben.';
+ }
+ document.getElementById('creator-pages-load').onclick=()=>run(load);state.onchange=()=>run(load);
+ panel.ontoggle=()=>{if(panel.open)run(load);};
  })();</script>`;
 }

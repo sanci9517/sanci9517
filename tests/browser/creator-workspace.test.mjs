@@ -13,8 +13,14 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const DB=await mf.getD1Database('DB');
  const schema=JSON.parse(readFileSync('docs/evidence/d1-ledger-postflight-2026-11-21.json')).result[0].results;
  for(const kind of ['table','index','trigger','view'])for(const row of schema.filter(x=>x.type===kind&&!x.name.startsWith('_cf_')))await DB.prepare(row.sql).run();
- // The November schema snapshot predates the already applied 0075 migration.
- for(const sql of readFileSync('scripts/pending/0075_admin_ui_preferences.sql','utf8').split(';').map(s=>s.trim()).filter(Boolean))await DB.prepare(sql).run();
+ // Match the already deployed library schema; the November snapshot predates
+ // these changes. Run real migration statements, including complete triggers,
+ // only against isolated Miniflare D1. Never omit reference guards.
+ for(const migration of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0075_admin_ui_preferences.sql']){
+  const source=readFileSync('scripts/pending/'+migration,'utf8').split('\n').filter(line=>!line.trimStart().startsWith('--')).join('\n');
+  for(const sql of source.split(/\n(?=(?:CREATE|ALTER)\s)/).map(s=>s.trim()).filter(Boolean))await DB.prepare(sql).run();
+  await DB.prepare('INSERT OR IGNORE INTO d1_migrations(name) VALUES(?)').bind(migration).run();
+ }
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
@@ -313,6 +319,44 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#creator-media-upload').getByRole('button',{name:'Feltöltés',exact:true}).click();
  await page.getByText(/Feltöltés ellenőrizve/).waitFor();
  assert.equal(await page.locator('#creator-media-items a').count(),1);
+ const mediaCall=(slug,cookie,query,method='GET',body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/media?'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const group=async(kind,name)=>{const res=await mediaCall('alpha',token,'organization=1','POST',{kind,name});assert.equal(res.status,201,await res.clone().text());return (await res.json()).data.id;};
+ const folder=await group('folder','Képek');
+ const tag=await group('tag','Stream');
+ const collection=await group('collection','Borítók');
+ assert.equal((await mediaCall('alpha',other,'organization=1','POST',{kind:'folder',name:'Tiltott'})).status,403);
+ assert.equal((await mediaCall('alpha',token,'organization=1','PATCH',{kind:'folder',id:folder,name:'Új képek'},'https://foreign.test')).status,403);
+ assert.equal((await mediaCall('alpha',token,'organization=1','PATCH',{kind:'folder',id:folder,name:'Új képek'})).status,200);
+ const assetPatch=(slug,cookie,id,body)=>mediaCall(slug,cookie,'id='+id,'PATCH',body);
+ assert.equal((await assetPatch('bravo',other,bravoAsset.id,{folderId:folder})).status,404);
+ assert.equal((await assetPatch('alpha',token,bravoAsset.id,{altText:'Tiltott'})).status,404);
+ assert.equal((await assetPatch('alpha',token,asset.id,{folderId:folder})).status,200);
+ assert.equal((await assetPatch('alpha',token,asset.id,{tagIds:[tag]})).status,200);
+ assert.equal((await assetPatch('alpha',token,asset.id,{collectionIds:[collection]})).status,200);
+ assert.equal((await assetPatch('alpha',token,asset.id,{altText:'Borító'})).status,200);
+ const listed=(await (await mediaCall('alpha',token,'folderId='+folder+'&tagId='+tag+'&collectionId='+collection)).json()).data.assets;
+ assert.equal(listed.length,1);assert.equal(listed[0].altText,'Borító');
+ assert.deepEqual((await (await mediaCall('bravo',other,'organization=1')).json()).data,{folders:[],tags:[],collections:[]});
+ assert.equal((await assetPatch('alpha',token,asset.id,{archived:true})).status,409,'historical Editor reference must protect asset');
+ const archived=await assetPatch('bravo',other,bravoAsset.id,{archived:true});assert.equal(archived.status,200,await archived.clone().text());
+ assert.equal((await call('/bravo/media?id='+bravoAsset.id,null,other)).status,404);
+ assert.deepEqual((await (await mediaCall('bravo',other,'state=archived')).json()).data.assets.map(a=>a.id),[bravoAsset.id]);
+ assert.equal((await assetPatch('bravo',other,bravoAsset.id,{archived:false})).status,200);
+ assert.equal((await call('/bravo/media?id='+bravoAsset.id,null,other)).status,200);
+ assert.equal((await mediaCall('bravo',other,'organization=1&kind=tag&id='+tag,'DELETE')).status,404);
+ const tagDelete=await mediaCall('alpha',token,'organization=1&kind=tag&id='+tag,'DELETE');
+ assert.equal(tagDelete.status,200,await tagDelete.clone().text());
+ assert.equal((await mediaCall('alpha',token,'organization=1&kind=tag&id='+tag,'DELETE')).status,404);
+ for(const [kind,id] of [['folder',folder],['collection',collection]]){
+  const deleted=await mediaCall('alpha',token,'organization=1&kind='+kind+'&id='+id,'DELETE');
+  assert.equal(deleted.status,200,await deleted.clone().text());
+ }
+ const afterGroups=(await (await mediaCall('alpha',token,'organization=1')).json()).data;
+ assert.deepEqual(afterGroups,{folders:[],tags:[],collections:[]});
+ const afterAsset=(await (await mediaCall('alpha',token,'')).json()).data.assets.find(a=>a.id===asset.id);
+ assert.equal(afterAsset.folderId,null);assert.deepEqual(afterAsset.tagIds,[]);assert.deepEqual(afterAsset.collectionIds,[]);
+ assert.equal((await call('/alpha/media?id='+asset.id,null,token)).status,200);
+ assert.equal((await mediaCall('alpha',token,'id='+asset.id,'DELETE')).status,403,'permanent deletion is not admitted');
  await page.getByLabel('Keresés a saját médiatárban').fill('nonexistent');
  await page.locator('#creator-media-search').getByRole('button',{name:'Keresés'}).click();
  await page.getByText('Nincs találat a saját Médiatárban.',{exact:true}).waitFor();
@@ -356,11 +400,38 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await visitor('alpha/kapcsolat')).status,404);
  assert.deepEqual(errors,[]);
  await page.goto(origin+'/creator/alpha');
+ const ownUser=(await (await call('/alpha/session',null,token)).json()).data.user.id;
+ const pageCall=(slug,cookie,method='GET',body,query='',source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/page-management'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const readPages=async(query='')=>{const res=await pageCall('alpha',token,'GET',undefined,query);assert.equal(res.status,200,await res.clone().text());return res.json();};
+ const intent=async id=>{const data=await readPages();const row=data.data.find(p=>p.id===id);assert.ok(row);return {expectedOwnerUserId:ownUser,expectedVersion:row.revision,expectedLifecycleToken:row.lifecycleToken,expectedListLifecycleToken:data.listLifecycleToken};};
+ const oldIntent=await intent(child);
+ assert.equal((await pageCall('alpha',other,'GET')).status,403);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'New'},'','https://foreign.test')).status,403);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,slug:'unaudited'})).status,403);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'Kapcsolati oldal',description:'Saját leírás'})).status,200);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...oldIntent,id:child,title:'Elavult változat'})).status,409);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(child),id:child,sortOrder:0})).status,200);
+ assert.equal((await readPages()).data[0].id,child);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(initial.id),id:initial.id,action:'archive'})).status,409);
+ const duplicate=await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Másolat',slug:'kapcsolat-masolat'});assert.equal(duplicate.status,200,await duplicate.clone().text());
+ const copy=(await duplicate.json()).data.id;
+ assert.equal((await visitor('alpha/kapcsolat-masolat')).status,404);
+ assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(copy),id:copy,action:'archive'})).status,200);
+ assert.equal((await call('/alpha/editor?pageId='+copy,null,token)).status,404);
+ const archivedPages=await readPages('?archived=1');assert.equal(archivedPages.data.length,1);const archivedRow=archivedPages.data[0];assert.equal(archivedRow.id,copy);
+ assert.equal((await pageCall('alpha',token,'PATCH',{id:copy,action:'restore',expectedOwnerUserId:ownUser,expectedVersion:archivedRow.revision,expectedLifecycleToken:archivedRow.lifecycleToken,expectedListLifecycleToken:archivedPages.listLifecycleToken})).status,200);
+ assert.equal((await visitor('alpha/kapcsolat-masolat')).status,404);
+ assert.equal((await pageCall('alpha',token,'DELETE',{id:copy})).status,403);
+ await page.reload();
+ await page.locator('#creator-page-management summary').click();
+ await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('heading',{name:'Másolat'}).waitFor();
+ assert.equal(await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('button',{name:'Metaadatok mentése'}).count(),1);
  const race=await Promise.all(['a','a'].map(slug=>call('/alpha/pages',{slug,title:'A'},token)));
  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
- for(let i=3;i<10;i++)assert.equal((await call('/alpha/pages',{slug:'extra-'+i,title:'Extra'},token)).status,200);
+ for(let i=4;i<10;i++)assert.equal((await call('/alpha/pages',{slug:'extra-'+i,title:'Extra'},token)).status,200);
  assert.equal((await call('/alpha/pages',{slug:'too-many',title:'Extra'},token)).status,409);
  assert.equal((await (await call('/alpha/pages',null,token)).json()).data.length,10);
+ assert.equal((await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Túl sok',slug:'tul-sok'})).status,409);
  assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,2);
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){
@@ -373,6 +444,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await DB.prepare("SELECT count(*) n FROM media WHERE original_name='revoked.png'").first()).n,0);
  assert.equal((await call('/bravo/media',null,other)).status,403);
  assert.equal((await call('/bravo/ui-preferences',null,other)).status,403);
+ assert.equal((await pageCall('bravo',other)).status,403);
+ assert.equal((await assetPatch('bravo',other,bravoAsset.id,{altText:'Visszavont'})).status,403);
  assert.equal((await call('/bravo',null,other)).status,403);
  assert.equal((await call('/bravo/starter',initial,other)).status,403);
  await page.getByRole('button',{name:'Kijelentkezés'}).click();

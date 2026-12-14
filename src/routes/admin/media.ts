@@ -194,7 +194,10 @@ async function mediaOrganization(request: Request, env: Env, siteId: string, url
       const kind = organizationKind(url.searchParams.get("kind")), id = url.searchParams.get("id") || "";
       if (!kind || !MEDIA_ASSET_ID.test(id)) return error("INVALID_MEDIA_ORGANIZATION",400);
       const result = await env.DB.prepare(`DELETE FROM ${ORGANIZATION_KINDS[kind]} WHERE id=? AND site_id=? AND ${writeFence.sql}`).bind(id.toLowerCase(),siteId,...writeFence.args).run();
-      if (Number(result.meta?.changes ?? 0) !== 1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_ORGANIZATION_NOT_FOUND",404);}
+      // The primary key selects at most one group. D1 can count cascading
+      // association removals (or SET NULL on folder members) as changes too.
+      // Zero still means no authorized group was removed.
+      if (!(Number(result.meta?.changes ?? 0) > 0)) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_ORGANIZATION_NOT_FOUND",404);}
       return ok({id:id.toLowerCase(),kind,deleted:true});
     }
     return error("METHOD_NOT_ALLOWED",405);
@@ -529,8 +532,8 @@ async function libraryUsage(env: Env, siteId: string, userId: string, assetId: s
   return {references,complete};
 }
 
-async function mediaUsage(request: Request, env: Env, siteId: string, assetId: string, userId: string): Promise<Response> {
-  const fence=await editorLibrarySessionFence(request,env,siteId,userId);
+async function mediaUsage(request: Request, env: Env, siteId: string, assetId: string, userId: string, contextFence?:EditorLibrarySessionFence): Promise<Response> {
+  const fence=contextFence??await editorLibrarySessionFence(request,env,siteId,userId);
   if(fence instanceof Response)return fence;
   const allowedOrigins = await mediaUrlOrigins(env, siteId, new URL(request.url).origin);
   if (!allowedOrigins) return error("MEDIA_USAGE_INCOMPLETE", 409);
@@ -933,7 +936,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     if (usageId !== null) {
       if (id !== null || url.searchParams.getAll("usage").length!==1 || !MEDIA_ASSET_ID.test(usageId)) return error("MEDIA_NOT_FOUND", 404);
       if(request.headers.get("Sec-Fetch-Site")==="cross-site" || request.headers.get("Origin") && request.headers.get("Origin")!==url.origin)return error("INVALID_ORIGIN",403);
-      return mediaUsage(request, env, siteId, usageId.toLowerCase(), grant.id);
+      return mediaUsage(request, env, siteId, usageId.toLowerCase(), grant.id,context?.fence);
     }
     if (!id) {
       for(const key of ["collectionId","folderId","tagId"]){
@@ -1070,14 +1073,14 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       if (!existing) return error('MEDIA_NOT_FOUND',404);
       if (Boolean(existing.archived_at)===archived) return ok({id,archived,changed:false});
       if (archived) {
-        const report=await mediaUsage(request,env,siteId,id,grant.id);
+        const report=await mediaUsage(request,env,siteId,id,grant.id,context?.fence);
         if (!report.ok) return report.status===401||report.status===403?report:error('MEDIA_USAGE_INCOMPLETE',409);
         const data=await report.json() as {data?:{complete?:boolean;references?:unknown[]}};
         if (!data.data?.complete) return error('MEDIA_USAGE_INCOMPLETE',409);
         if (data.data.references?.length) return error('MEDIA_ASSET_IN_USE',409);
         // Atomic predicates cover both page and library snapshots, including
         // private/archived templates and historical component revisions.
-        const libraryFence=await editorLibrarySessionFence(request,env,siteId,grant.id);
+        const libraryFence=context?.fence??await editorLibrarySessionFence(request,env,siteId,grant.id);
         if(libraryFence instanceof Response)return libraryFence;
         let changed;
         try { changed=await env.DB.prepare(
