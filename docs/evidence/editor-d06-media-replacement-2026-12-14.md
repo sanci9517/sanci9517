@@ -1,0 +1,24 @@
+# 77.44 / WEB-011 → 77.44.7.D D-06 – médiacsere, 2026-12-14
+
+Állapot PARTIAL. A v2/foundation ágon a 72749732cf18c90919e25b2e205124ebcfb5017f keresést ad réteg, mező és azonosító szerint. Egy találat Enterrel választható ki. Megszakítás, 15 másodperces időkorlát vagy fiókváltás után a késői válasz nem módosíthatja a dokumentumot. Az újrapróbálás ismételt jóváhagyást igényel.
+
+A 53fe12d6481c6cf848564bc229ee7593693eccb2 a mentés és közzététel visszaigazolásakor frissíti a médiahasználati listát. Előtte a közvetlenül ezután indított csere tévesen megváltozott hivatkozásokat jelzett. A hibát a helyi Workerrel reprodukáltuk, majd azonos műveletsorral ellenőriztük a javítást.
+
+## Helyi PASS
+
+- node --test --test-concurrency=1 tests/browser/d06-media-archive-save-publish.test.js tests/browser/editor-media-picker-pagination.test.js – 8 sikeres eset. Visszavonás, ismétlés, újranyitás, archiválás, fiókváltás, érintéses emuláció és billentyűzet 390, 768 és 1366 px szélességen.
+- npm run test:media:storage – 3 sikeres eset, izolált D1/R2 és Chromium. A másik tenant hozzáférése és a másolt privát előnézeti link névtelen használata tiltott. A verzió visszaállítása új piszkozatot készít. A publikus kép kizárólag újabb publikáláskor vált, a korábbi publikus elérés 404-et ad.
+- 33 célzott média- és gyorsítótárteszt, npm run typecheck, npm run test:editor, migrációs ellenőrzés, wrangler deploy --dry-run, tervszerződés (22), traceability és aktív tervpont audit sikeres.
+
+## Automatikus kiadások
+
+Mindkét kiadás előtt a D1 migrációs táblában 77 sor, max(id) 77, az ellenőrzés 0 sort írt. Mindkét build az npm run deploy:safe parancsot futtatta.
+
+- 7274973 – build be1f7dd2-d6ef-4df9-8bce-7d3349d4a768, Worker e8e07217-1d51-42d1-be84-4257a57b63f3 100%.
+- 53fe12d – build b76a5ae5-3fd6-4faf-93b0-d69ac0f5ec01, deployment e4a3b899-2546-4f71-953b-3247a8f28d2f, Worker a5e44651-027a-45fc-8b2c-ca8b92302532 100%.
+
+Mindkét kiadás után /api/health ok, /editor-v2/, /editor-v2/app.js és /editor-v2/ui/media-reference-replacement.js SHA-256 egyezett az adott forrással. A bejelentkezett éles Admin és Editor, a teljes tenant- és fizikai eszközmátrix továbbra is nyitott. Éles tartalmat a tesztek nem módosítottak.
+
+## GitHub Actions és F0
+
+Az 53fe12d forráson a két tervellenőrzés, a Twitch és a Production Worker source smoke sikeres. Az Editor Core 49204616873 még futott a rögzítéskor, a Worker médiatesztje már átment. Az F0 49204616879 hibáját a publikálási teszt izolált környezetéből hiányzó médiapanel okozta. A hiba helyben reprodukálható volt. A teszt már ellenőrzi a 2. és 3. revízió megjelenését a frissítéskor. A javítással a 25 érintett teszt és az F0 munkafolyamat mind a 19 ellenőrző parancsa helyben sikeres. A tesztjavítás nem indít új távoli futást.

@@ -328,8 +328,10 @@
     },
     {
       "id": "EDT-018",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+      ]
     },
     {
       "id": "EDT-019",
@@ -402,7 +404,8 @@
       "id": "EDT-032",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-parity-height-2026-12-13.md"
+        "docs/evidence/editor-d06-parity-height-2026-12-13.md",
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
       ]
     },
     {
@@ -594,21 +597,24 @@
       "id": "RES-008",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
       ]
     },
     {
       "id": "RES-009",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
       ]
     },
     {
       "id": "RES-010",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md"
+        "docs/evidence/editor-d06-media-usage-navigation-2026-12-13.md",
+        "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
       ]
     },
     {

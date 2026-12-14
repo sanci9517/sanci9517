@@ -14,15 +14,19 @@ function action(start,end,context){runInNewContext(app.slice(app.indexOf(start),
 function editor(){
  const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1,lifecycleToken:ACTIVE,listLifecycleToken:LIST};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false,lastSavedRevision:1,expectedParentPageId:null,expectedLifecycleToken:ACTIVE}};
  const context={state,filterPageCatalog,readPageLifecycleToken,verifyPageLifecycleAck,sanciPageRoute,isSanciSiteShell,SANCI_SITE_SHELL_SLUG,validatePublicSanciShell,loadedEditorScopes:new WeakMap(),localCrashSaveAcknowledged:()=>{},verifySaveResponse,failedWriteKind,persistenceBlocked:()=>Boolean(state.persistence.conflict||state.persistence.recovery),persistenceStatus:()=>state.persistence.dirty?'Nem mentett módosítás':'Mentve',pendingEditorInput:()=>false,beginPersistence:(s,op)=>{s.persistence.saving=true;s.persistence.operation=op},finishPersistence:s=>{s.persistence.saving=false;s.persistence.operation=null},clearPersistenceRecovery:()=>{state.persistence.recovery=null;state.persistence.conflict=null},showWriteRecovery:(e)=>{state.persistence.recovery={kind:failedWriteKind(e)}},renderRevisionPanel:()=>{},syncPublishControls:()=>{},pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async(_url,options)=>({data:{pageId:'p',version:JSON.parse(options.body).expectedVersion+1,revisionId:'r'+(JSON.parse(options.body).expectedVersion+1),lifecycleToken:ACTIVE}})};
+ context.mediaRefreshes=[];
+ context.mediaReferenceReplacement={refresh:()=>context.mediaRefreshes.push(context.pages[0].revision)};
  runInNewContext(lifecycleHelpers,context);
  return {context,statuses,alerts};
 }
 test('successful publish immediately marks a previously draft page LIVE; subsequent save keeps LIVE with pending draft',async()=>{
  const f=editor();const save=action('async function save(publish=false)','async function unpublishPage()',f.context);
  await save(true);assert.equal(f.context.pages[0].isPublished,true);assert.equal(f.context.pages[0].hasUnpublishedChanges,false);
+ assert.deepEqual(f.context.mediaRefreshes,[2]);
  assert.equal(f.context.pages[0].publishedSlug,'p');
  assert.equal(f.context.revisionHistory.length,1);assert.equal(f.context.revisionHistory[0].id,'r2');assert.equal(f.context.revisionHistory[0].version,2);
  f.context.state.document.pages.p.title='New';f.context.state.persistence.dirty=true;await save(false);assert.equal(f.context.pages[0].isPublished,true);assert.equal(f.context.pages[0].hasUnpublishedChanges,true);
+ assert.deepEqual(f.context.mediaRefreshes,[2,3]);
 });
 test('save and publish reject a previously blurred invalid property without any API request',async()=>{
  const f=editor();let requests=0;

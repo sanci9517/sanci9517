@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214025232-4bbbd50d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T02:52:32.587Z",
+  "finished_at": "2026-12-14T04:11:45.558Z",
+  "wall_seconds": 4753,
+  "paused_seconds": 2752,
+  "measured_seconds": 2001,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 médiacsere és revíziófrissítés élesítve, F0 teszt javítva, bejelentkezett ellenőrzés nyitott",
+  "evidence": [
+    "docs/evidence/editor-d06-media-replacement-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5f8a5bf496571ac7b01bc3141cd4d647aa472b71",
+  "finished_revision": "53fe12d6481c6cf848564bc229ee7593693eccb2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
