@@ -82,7 +82,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha#pages','/creator/alpha#navigation','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
  assert.equal(await page.locator('.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/alpha');
  assert.equal(await page.locator('#adminSidebar nav a[href^="/admin"]').count(),0);
@@ -152,7 +152,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.goto(origin+'/creator/bravo');
  await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo#pages','/creator/bravo#navigation','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
  assert.equal(await secondPage.locator('.admin-public-link').getAttribute('href'),'/bravo');
  assert.equal(await secondPage.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/bravo');
  assert.equal(await secondPage.locator('#adminSidebar nav a[href*="alpha"]').count(),0);
@@ -455,6 +455,43 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await visitor('alpha/kapcsolat-uj')).status,200);
  assert.equal((await visitor('bravo/kapcsolat-masolat')).status,404);
  assert.equal((await call('/alpha/pages',{slug:'kapcsolat-masolat',title:'Foglalt'},token)).status,409);
+ // The menu is a separate versioned publication, scoped to the site.
+ const navCall=(slug,cookie,method='GET',body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/navigation',{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const nav=async(slug='alpha',cookie=token)=>{const res=await navCall(slug,cookie);assert.equal(res.status,200,await res.clone().text());return (await res.json()).data;};
+ const nav0=await nav(),otherNav=await nav('bravo',other);
+ assert.equal(nav0.revision,1);assert.deepEqual(nav0.draft.items,[]);assert.deepEqual(otherNav.draft.items,[]);
+ assert.equal((await DB.prepare("SELECT count(*) n FROM site_navigation WHERE site_id GLOB 'creator_*'").first()).n,0,'GET does not initialize storage');
+ const navIntent={expectedOwnerId:nav0.ownerUserId,expectedSiteId:nav0.siteId,expectedRevision:nav0.revision};
+ const node=(id,pageId,children=[])=>({id,type:'page',pageId,children});
+ const external={id:'external',type:'external',label:'Külső & link',url:'https://example.org/',children:[]};
+ const tree={schemaVersion:1,items:[node('copy',copy,[external])]};
+ assert.equal((await navCall('alpha',other,'PUT',{...navIntent,tree})).status,403);
+ assert.equal((await navCall('alpha',token,'PUT',{...navIntent,tree},'https://foreign.test')).status,403);
+ assert.equal((await navCall('alpha',token,'PUT',{...navIntent,expectedSiteId:otherNav.siteId,tree})).status,409);
+ assert.equal((await navCall('alpha',token,'PUT',{...navIntent,tree:{schemaVersion:1,items:[node('foreign',foreignPage.id)]}})).status,400);
+ assert.equal((await navCall('alpha',token,'PUT',{...navIntent,tree:{schemaVersion:1,items:[{...external,url:'javascript:alert(1)'}]}})).status,400);
+ const saved=await navCall('alpha',token,'PUT',{...navIntent,tree});assert.equal(saved.status,200,await saved.clone().text());
+ assert.equal((await navCall('alpha',token,'PUT',{...navIntent,tree})).status,409);
+ assert.doesNotMatch(await (await visitor('alpha/kapcsolat-uj')).text(),/creator-published-menu/);
+ await page.goto(origin+'/creator/alpha#navigation');
+ await page.locator('#navigationItemList').getByText('Külső & link',{exact:true}).waitFor();
+ const navPublished=await navCall('alpha',token,'POST',{...navIntent,expectedRevision:2,action:'publish'});
+ assert.equal(navPublished.status,200,await navPublished.clone().text());
+ await page.goto(origin+'/alpha/kapcsolat-uj');
+ await page.locator('#creator-published-menu a[href="/alpha/kapcsolat-uj"]').waitFor();
+ assert.equal(await page.locator('#creator-published-menu a[href="https://example.org/"]').textContent(),'Külső & link');
+ assert.deepEqual((await nav('bravo',other)).published.items,[]);
+ // Remove the menu link before unpublishing its target; no published draft leak.
+ await page.goto(origin+'/creator/alpha#navigation');
+ await page.locator('#navigationItemList').getByText('Külső & link',{exact:true}).waitFor();
+ await page.locator('#navigationItemList').getByRole('button',{name:'Menüpont törlése'}).first().click();
+ await page.getByRole('button',{name:'Menüpiszkozat mentése'}).click();
+ await page.locator('#navigationStatus').getByText(/Piszkozat mentve/).waitFor();
+ await page.getByRole('button',{name:'Menü publikálása'}).click();
+ await page.locator('#navigationStatus').getByText(/Navigáció publikálva/).waitFor();
+ assert.deepEqual((await nav()).published.items,[]);
+ await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
+ await heading.first().waitFor();
  await page.locator('.more-actions > summary').click();await persist('#unpublish');
  assert.equal((await visitor('alpha/kapcsolat-masolat')).status,404);
  assert.equal((await visitor('alpha/kapcsolat-uj')).status,404);
@@ -478,6 +515,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo/media',null,other)).status,403);
  assert.equal((await call('/bravo/ui-preferences',null,other)).status,403);
  assert.equal((await pageCall('bravo',other)).status,403);
+ assert.equal((await navCall('bravo',other)).status,403);
  assert.equal((await assetPatch('bravo',other,bravoAsset.id,{altText:'Visszavont'})).status,403);
  assert.equal((await call('/bravo',null,other)).status,403);
  assert.equal((await call('/bravo/starter',initial,other)).status,403);

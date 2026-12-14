@@ -405,7 +405,7 @@
     "src/routes/admin/managed-bot-moderator.ts": "3776e44a5d07551fe14f15b4b36e691507ec2308f18f0dbde595b8f1fa56597e",
     "src/routes/admin/managed-bot-operator.ts": "f4c53f8854869f8d670adbb13b9ebd048dc1f490aeb7ecb5d3cf7cb4290a2ed6",
     "src/routes/admin/media.ts": "934a6bac782a7990523be26476de022c896204429d3d7bb4a3c5ba373ff6abb2",
-    "src/routes/admin/navigation.ts": "d2a522e2eea3bc713b39bf45caf074b7340587cea6da41fc4863c22d7618d073",
+    "src/routes/admin/navigation.ts": "1a5f7cef2001f2adb883981f06562eb0aaa0809d4123e7db462d0c20982f38ff",
     "src/routes/admin/pages.ts": "a21b60252d24ea116e8ca4db8b51d68f0610a3038b91933a91a5abb0eb1ca607",
     "src/routes/admin/presentation.ts": "98e5e252de165c9105f8ff8159330b3c2135b1494f815de3fd54c36b78a1e5dc",
     "src/routes/admin/schedule-media.ts": "bd7cf37154e37be61ea37f2dc3373d747564f2a654bbff719a01887a615e70cf",

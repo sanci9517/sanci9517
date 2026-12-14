@@ -8,10 +8,11 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files} · 100 MB tárhely</p></section>
  <p><a href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
  <div id="pages">${pageManager(site,nonce)}${pageManagementPanel(site.slug,nonce)}</div>
+ ${navigationPanel(site.slug,nonce)}
  ${mediaPanel(site.slug,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <p id="creator-security-fallback"><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
- <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A fájlok rendezhetők mappába, címkékbe, gyűjteményekbe, és a nem használt fájlok archiválhatók. Az oldalak metaadatai, sorrendje, másolása és archiválása kezelhető; a szülőoldal és a webcím piszkozatban módosítható; a régi éles webcím az új publikálásakor átirányít. Az URL-ek jelenleg egyszintűek a saját webhely alatt. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
+ <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A saját Médiatárban kereshetsz, megnyithatod a fájlokat és feltölthetsz újakat. A fájlok rendezhetők mappába, címkékbe, gyűjteményekbe, és a nem használt fájlok archiválhatók. Az oldalak metaadatai, sorrendje, másolása és archiválása kezelhető; a szülőoldal és a webcím piszkozatban módosítható; a régi éles webcím az új publikálásakor átirányít. Az URL-ek jelenleg egyszintűek a saját webhely alatt. A webhely menüje külön menthető és publikálható. A lábléc és a többi adminmodul ezen a munkatéren még nem elérhető; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -110,16 +111,16 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   main[data-creator-scope] input{display:block;width:100%;margin-top:4px}
   main[data-creator-scope] summary{cursor:pointer;font-weight:600}
   main[data-creator-scope] a{color:var(--admin-accent,#a51e2b)}
-  main[data-creator-scope] :is(#pages,#media){scroll-margin-top:85px}
+  main[data-creator-scope] :is(#pages,#media,#navigation){scroll-margin-top:85px}
   #creator-media-items{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
   #creator-media-items li{border:1px solid var(--admin-border,#d7d9e1);padding:10px;border-radius:8px;overflow-wrap:anywhere}
   #creator-media-items img{display:block;width:100%;height:100px;object-fit:contain;background:var(--admin-bg,#f5f5f8)}
   main[data-creator-scope] .creator-sample{background:var(--admin-bg,#f5f5f8);border-radius:8px;padding:24px;text-align:center;font-size:1.55rem}
   </style></head>
   <body><main data-creator-scope="${scope}" data-site-role="admin">${content}<p id="creator-feedback" role="status"></p><p id="creator-navigation-status" role="status"></p></main>
-  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v2" defer></script></body></html>`,{headers:{
+  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v3" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
-  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/ ${workspaceOrigin}${scope}/media; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js ${workspaceOrigin}/editor-v2/ui/navigation-editor.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/ ${workspaceOrigin}${scope}/media; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
   }});
  }
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -358,4 +359,15 @@ function pageManagementPanel(slug:string,nonce:string){
  document.getElementById('creator-pages-load').onclick=()=>run(load);state.onchange=()=>run(load);
  panel.ontoggle=()=>{if(panel.open)run(load);};
  })();</script>`;
+}
+
+function navigationPanel(slug:string,nonce:string){
+ const scope='/creator/'+slug;
+ return `<section id="navigation" data-creator-navigation="${scope}" aria-labelledby="creator-nav-title">
+ <h2 id="creator-nav-title">Menükezelő</h2><p>A menü piszkozatát külön mentheted és teheted közzé. Csak publikált saját oldalt lehet az élő menübe tenni.</p>
+ <label>Menübe felvehető oldal<select id="navigationPageSelect"><option value="">Válassz oldalt…</option></select></label>
+ <button type="button" id="navigationAddPage" disabled>Oldal hozzáadása a menühöz</button><button type="button" id="navigationAddExternal" disabled>Külső link hozzáadása</button>
+ <div id="navigationItemList"></div><p id="navigationStatus" role="status" aria-live="polite">Betöltés…</p>
+ <button type="button" id="navigationSave" disabled>Menüpiszkozat mentése</button><button type="button" id="navigationPublish" disabled>Menü publikálása</button><button type="button" id="navigationReload" hidden>Menü újratöltése</button>
+ </section><script nonce="${nonce}" type="module" src="/editor-v2/ui/navigation-editor.js?v=20261214-creator-nav-v1"></script>`;
 }

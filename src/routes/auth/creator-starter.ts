@@ -4,6 +4,7 @@ import type {Env} from '../../types/env';
 import {validateDraftStructure} from '../../core/editor-validation';
 import {DEFAULT_SITE_ID} from '../../core/site-context';
 import {resolvePublishedPageRedirect} from '../../core/page-redirects';
+import {publicNavigationRoute} from '../public/navigation';
 
 type Starter={siteId:string;activePageId:string;pages:Record<string,{rootId:string;nodes:Record<string,{
  type:string;children:string[];props:{text:string};visibility:Record<string,boolean>}>}>};
@@ -43,6 +44,32 @@ export async function publishedStarter(request:Request,env:Env,siteId:string,slu
  const title=starterHeading(JSON.parse(row.published_content_json),row.site_id,row.id);
  const text=title?.props.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const response=await creatorRender(env,url.origin,slug,{...row,slug:'',title:'',description:'',updated_at:'',content_json:''},false,
-   text?`<noscript><h1>${text}</h1></noscript>`:'');
+   text?`<noscript><h1>${text}</h1></noscript>`:'',await publishedMenu(env,row.site_id,slug));
  return request.method==='HEAD'?new Response(null,response):response;
+}
+
+type PublishedMenuItem={type:string;href:string;label:string;children:PublishedMenuItem[]};
+const escapeMenu=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+async function publishedMenu(env:Env,site:string,slug:string){
+ try{
+  const response=await publicNavigationRoute(env,site,slug);
+  if(!response.ok)return '';
+  const payload=await response.json<{data:{items:PublishedMenuItem[]}}>();
+  let count=0;
+  const render=(nodes:PublishedMenuItem[],depth=1):string=>{
+   if(!Array.isArray(nodes)||depth>5)return '';
+   const html=nodes.map(item=>{
+    if(++count>100||!item||typeof item.href!=='string'||typeof item.label!=='string')return '';
+    if(item.type==='page'){
+     if(item.href!=='/'+slug&&!item.href.startsWith('/'+slug+'/'))return '';
+    }else if(item.type==='external'){
+     const url=new URL(item.href);if(url.protocol!=='https:'||url.username||url.password)return '';
+    }else return '';
+    return '<li><a href="'+escapeMenu(item.href)+'"'+(item.type==='external'?' rel="noopener noreferrer"':'')+'>'+escapeMenu(item.label)+'</a>'+render(item.children,depth+1)+'</li>';
+   }).join('');
+   return html?'<ul>'+html+'</ul>':'';
+  };
+  const menu=render(payload.data.items);
+  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje" style="padding:12px 20px;overflow-wrap:anywhere">'+menu+'</nav>':'';
+ }catch{return '';}
 }

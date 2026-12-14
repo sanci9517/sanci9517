@@ -19,6 +19,7 @@ import {creatorPage} from './creator-page';
 import {adminMediaRoute,publishedMediaRoute} from '../admin/media';
 import {adminUiPreferencesRoute} from '../admin/ui-preferences';
 import {adminPagesRoute} from '../admin/pages';
+import {adminNavigationRoute} from '../admin/navigation';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -270,6 +271,19 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    return valid?null:denied();
   }
  });
+ if(action==='/navigation'){
+  const own=async()=>{const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();return valid?null:denied();};
+  let command=request;
+  if(request.method!=='GET'){
+   const body=await readAuthJson(request,180000);
+   if(!body||Object.keys(body).some(k=>!['expectedOwnerId','expectedSiteId','expectedRevision',...(request.method==='PUT'?['tree']:['action'])].includes(k)))return error('INVALID_NAVIGATION',400);
+   if(body.expectedOwnerId!==data.uid||body.expectedSiteId!==site.id)return error('NAVIGATION_CONTEXT_CHANGED',409);
+   command=new Request(request.url,{method:request.method,headers:request.headers,body:JSON.stringify(body)});
+  }
+  const response=await adminNavigationRoute(command,env,site.id,{user:{id:data.uid},fence,denial:own});
+  const revoked=await own();if(revoked){await response.body?.cancel();return revoked;}
+  response.headers.set('Cache-Control','private, no-store');return response;
+ }
  if(action==='/media') {
   const access={...fence,denial:async()=>{
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -414,7 +428,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|navigation))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -437,6 +451,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
       if(assetPatch&&(Object.keys(body).length!==1||!['altText','folderId','tagIds','collectionIds','archived'].includes(Object.keys(body)[0])))return denied();
      }
     }
+   }else if(editor[2]==='/navigation'){
+    if(url.search||!['GET','POST','PUT'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/page-management'){
     if(request.method==='GET'){
      if(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1')return denied();

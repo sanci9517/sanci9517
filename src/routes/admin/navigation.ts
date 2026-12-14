@@ -75,11 +75,18 @@ function parseTree(value: string): NavTree | null {
   return validateTree(parsed).tree ?? null;
 }
 
-async function adminNavigationRouteImpl(request: Request, env: Env, siteId: string): Promise<Response> {
+type CreatorNavigationAccess={user:{id:string};fence:{sql:string;args:string[]};denial:()=>Promise<Response|null>};
+const emptyNav=JSON.stringify({schemaVersion:1,items:[]});
+const virtualNav=():NavRow=>({draft_json:emptyNav,published_json:emptyNav,revision:1,published_revision:1});
+async function adminNavigationRouteImpl(request: Request, env: Env, siteId: string, context?:CreatorNavigationAccess): Promise<Response> {
   if (!siteId || !siteId.trim()) return error("SITE_CONTEXT_INVALID", 403);
-  let user: AuthUser;
+  let user: Pick<AuthUser,"id">;
   const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
-  if (membershipEnforced) {
+  if(context){
+    if(!membershipEnforced||siteId===DEFAULT_SITE_ID||!siteId.startsWith("creator_"))return error("SITE_ACCESS_DENIED",403);
+    const denied=await context.denial();if(denied)return denied;
+    user=context.user;
+  }else if (membershipEnforced) {
     const grant = await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
     user = grant.user;
@@ -91,15 +98,17 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     if (!hasRole(legacyUser, "editor")) return error("FORBIDDEN", 403, "Editor role required");
     user = legacyUser;
   }
-  const writeFence = tenantMutationFence(siteId, user.id, "editor", membershipEnforced);
+  const writeFence = context?.fence??tenantMutationFence(siteId, user.id, "editor", membershipEnforced);
   const membershipDeniedAfterRace = async (): Promise<Response | null> => {
+    if(context)return context.denial();
     if (!membershipEnforced) return null;
     const current = await requireSiteGrant(request, env, siteId, "editor");
     return current instanceof Response ? current : null;
   };
 
   if (request.method === "GET") {
-    const row = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
+    const stored = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
+    const row=stored??(context?virtualNav():null);
     if (!row) return error("NAVIGATION_NOT_INITIALIZED", 503, "A navigációs adattár még nincs inicializálva.");
     const pages = await env.DB.prepare("SELECT id,title,slug,published_title,published_slug,is_published FROM pages WHERE archived_at IS NULL AND site_id=? ORDER BY sort_order,id").bind(siteId).all<PageRow>();
     return ok({ siteId, ownerUserId: user.id, draft: parseTree(row.draft_json), published: parseTree(row.published_json), revision: row.revision, publishedRevision: row.published_revision,
@@ -115,7 +124,7 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
   } catch { return error("INVALID_JSON", 400); }
 
   // Context-aware admin clients must not write a draft loaded by another actor or site.
-  if ("expectedOwnerId" in body || "expectedSiteId" in body) {
+  if (context || "expectedOwnerId" in body || "expectedSiteId" in body) {
     if (body.expectedOwnerId !== user.id || body.expectedSiteId !== siteId) return error("NAVIGATION_CONTEXT_CHANGED", 409);
     if (request.headers.get("Origin") !== new URL(request.url).origin || request.headers.get("Sec-Fetch-Site") === "cross-site") return error("INVALID_ORIGIN", 403);
   }
@@ -123,7 +132,8 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
 
   const expectedRevision = Number(body.expectedRevision);
   if (!Number.isInteger(expectedRevision) || expectedRevision < 1) return error("EXPECTED_REVISION_REQUIRED", 428);
-  const row = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
+  const stored = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
+  const row=stored??(context?virtualNav():null);
   if (!row) return error("NAVIGATION_NOT_INITIALIZED", 503, "A navigációs adattár még nincs inicializálva.");
   if (row.revision !== expectedRevision) return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót.");
 
@@ -136,7 +146,9 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     const nextRevision = expectedRevision + 1;
     if (JSON.stringify(checked.tree).length > 180_000) return error("NAVIGATION_TOO_LARGE", 400, "A navigációs fa túl nagy a mentéshez.");
     const result = await env.DB.batch([
-      env.DB.prepare(`UPDATE site_navigation SET draft_json=?,revision=?,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}`).bind(JSON.stringify(checked.tree), nextRevision, siteId, expectedRevision, ...writeFence.args),
+      !stored&&context
+        ?env.DB.prepare(`INSERT INTO site_navigation(site_id,draft_json,published_json,revision,published_revision) SELECT ?,?,?,?,1 WHERE ${writeFence.sql} ON CONFLICT(site_id) DO NOTHING`).bind(siteId,JSON.stringify(checked.tree),emptyNav,nextRevision,...writeFence.args)
+        :env.DB.prepare(`UPDATE site_navigation SET draft_json=?,revision=?,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}`).bind(JSON.stringify(checked.tree), nextRevision, siteId, expectedRevision, ...writeFence.args),
       env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${writeFence.sql}`).bind(crypto.randomUUID(), user.id, "navigation.update", "site", siteId, JSON.stringify({ oldRevision: expectedRevision, revision: nextRevision, itemCount: checked.pageIds.length }), ...writeFence.args)
     ]);
     if (Number(result[0]?.meta?.changes ?? 0) !== 1) { const denied = await membershipDeniedAfterRace(); if (denied) return denied; return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót."); }
@@ -144,6 +156,7 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     return ok({ draft: checked.tree, revision: nextRevision, publishedRevision: row.published_revision });
   }
 
+  if(context&&!stored)return error("NAVIGATION_NOT_INITIALIZED",409,"Először mentsd a menü piszkozatát.");
   const tree = parseTree(row.draft_json);
   if (!tree) return error("INVALID_NAVIGATION", 409, "A mentett navigációs fa sérült.");
   const references: string[] = [];
@@ -154,7 +167,7 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
   if (references.some(id => !byId.get(id)?.is_published || !byId.get(id)?.published_slug)) return error("NAVIGATION_TARGET_UNPUBLISHED", 409, "Csak létező és publikált oldal tehető közzétett navigációba.");
 
   const result = await env.DB.batch([
-    env.DB.prepare(`UPDATE site_navigation SET published_json=draft_json,published_revision=revision,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}`).bind(siteId, expectedRevision, ...writeFence.args),
+    env.DB.prepare(`UPDATE site_navigation SET published_json=draft_json,published_revision=revision,updated_at=CURRENT_TIMESTAMP WHERE site_id=? AND revision=? AND ${writeFence.sql}${context?" AND NOT EXISTS(SELECT 1 FROM json_tree(draft_json) j WHERE j.key='pageId' AND j.type='text' AND NOT EXISTS(SELECT 1 FROM pages p JOIN editor_revisions r ON r.page_id=p.id AND r.id=p.published_revision_id WHERE p.id=j.value AND p.site_id=site_navigation.site_id AND p.archived_at IS NULL AND p.is_published=1 AND p.published_slug IS NOT NULL AND p.published_content_json IS NOT NULL))":""}`).bind(siteId, expectedRevision, ...writeFence.args),
     env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1 AND ${writeFence.sql}`).bind(crypto.randomUUID(), user.id, "navigation.publish", "site", siteId, JSON.stringify({ revision: expectedRevision }), ...writeFence.args)
   ]);
   if (Number(result[0]?.meta?.changes ?? 0) !== 1) { const denied = await membershipDeniedAfterRace(); if (denied) return denied; return error("REVISION_CONFLICT", 409, "A navigáció időközben módosult. Töltsd újra a legfrissebb verziót."); }
@@ -162,8 +175,8 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
   return ok({ published: true, revision: expectedRevision, publishedRevision: expectedRevision });
 }
 
-export async function adminNavigationRoute(request:Request,env:Env,siteId=DEFAULT_SITE_ID):Promise<Response>{
- try{return await adminNavigationRouteImpl(request,env,siteId)}catch(e){
+export async function adminNavigationRoute(request:Request,env:Env,siteId=DEFAULT_SITE_ID,context?:CreatorNavigationAccess):Promise<Response>{
+ try{return await adminNavigationRouteImpl(request,env,siteId,context)}catch(e){
   if(String(e).includes('NAVIGATION_TARGET_ARCHIVED'))return error('NAVIGATION_TARGET_ARCHIVED',409,'Archivált oldal nem szerepelhet a navigációban. Töltsd újra az oldallistát.');
   throw e;
  }

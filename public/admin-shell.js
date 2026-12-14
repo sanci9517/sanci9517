@@ -89,6 +89,7 @@
   const creatorDestinations = new Map([
     ["/admin", homePath],
     ["/admin/pages", homePath + "#pages"],
+    ["/admin/pages?workspace=navigation", homePath + "#navigation"],
     ["/admin/editor", homePath + "/editor"],
     ["/admin/media", homePath + "#media"]
   ]);
@@ -113,7 +114,7 @@
   let availability=null;
   function activeDestination() {
     const hash=location.hash;
-    if (creatorScope) return ["#pages","#media"].includes(hash) ? creatorScope + hash : creatorScope;
+    if (creatorScope) return ["#pages","#media","#navigation"].includes(hash) ? creatorScope + hash : creatorScope;
     if(path==="/admin/chatbot"){
       if(hash==="#bot-commands")return path;
       if(groups.some(g=>g.links.some(([,href,local])=>href===path+hash&&(!local||firstSiteSubviews))))return path+hash;

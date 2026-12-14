@@ -2,9 +2,17 @@ const $ = selector => document.querySelector(selector);
 const list = $('#navigationItemList');
 const status = $('#navigationStatus');
 if (list && status) {
-  const state = { tree: { schemaVersion: 1, items: [] }, pages: [], revision: 0, publishedRevision: 0, dirty: false, busy: false };
+  const marker=list.closest('[data-creator-navigation]');
+  const scope=marker?.dataset.creatorNavigation;
+  const creator=Boolean(scope&&scope===location.pathname&&/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(scope)&&scope.length<=41);
+  if(marker&&!creator)throw new Error('Érvénytelen Creator menükörnyezet.');
+  const state = { tree: { schemaVersion: 1, items: [] }, pages: [], revision: 0, publishedRevision: 0, dirty: false, busy: false, loaded:!creator, ownerUserId:null,siteId:null };
   const request = async (method = 'GET', body) => {
-    const response = await fetch('/api/admin/navigation', { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if(creator&&method!=='GET'){
+      if(!state.loaded||!state.ownerUserId||!state.siteId)throw new Error('A saját menü még nincs betöltve.');
+      body={...body,expectedOwnerId:state.ownerUserId,expectedSiteId:state.siteId};
+    }
+    const response = await fetch(creator?scope+'/navigation':'/api/admin/navigation', { method, credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     let payload = {};
     try { payload = await response.json(); } catch {}
     if (!response.ok || payload.ok === false) {
@@ -50,11 +58,11 @@ if (list && status) {
     list.replaceChildren();
     if (!state.tree.items.length) { const empty = document.createElement('p'); empty.className = 'navigation-tree-empty'; empty.textContent = 'A menü üres. Adj hozzá oldalt vagy külső hivatkozást.'; list.append(empty); }
     else list.append(renderItems(state.tree.items));
-    $('#navigationSave').disabled = state.busy || !state.dirty;
-    $('#navigationPublish').disabled = state.busy || state.dirty || state.revision === state.publishedRevision;
-    $('#navigationAddPage').disabled = state.busy || !$('#navigationPageSelect').value;
-    $('#navigationAddExternal').disabled = state.busy;
-    $('#navigationReload').hidden = !state.conflict;
+    $('#navigationSave').disabled = !state.loaded || state.busy || !state.dirty;
+    $('#navigationPublish').disabled = !state.loaded || state.busy || state.dirty || state.revision === state.publishedRevision;
+    $('#navigationAddPage').disabled = !state.loaded || state.busy || !$('#navigationPageSelect').value;
+    $('#navigationAddExternal').disabled = !state.loaded || state.busy;
+    $('#navigationReload').hidden = !state.conflict && state.loaded;
   }
   function editLabel(item) {
     const current = item.label || (item.type === 'page' ? pageMap().get(item.pageId)?.title || '' : item.url || '');
@@ -97,12 +105,14 @@ if (list && status) {
     try {
       const data = await request();
       if (!data.draft || data.draft.schemaVersion !== 1 || !Array.isArray(data.draft.items)) throw new Error('A szerver navigációs adata nem olvasható. A piszkozatot nem írtuk felül.');
+      if(creator&&(typeof data.ownerUserId!=='string'||!data.ownerUserId||typeof data.siteId!=='string'||!data.siteId.startsWith('creator_')))throw new Error('A saját menü jogosultsága nem igazolható.');
+      state.ownerUserId=data.ownerUserId;state.siteId=data.siteId;state.loaded=true;
       state.tree = data.draft; state.pages = data.pages || [];
       state.revision = Number(data.revision || 1); state.publishedRevision = Number(data.publishedRevision || 0); state.dirty = false; state.conflict = false;
       const select = $('#navigationPageSelect'); select.replaceChildren(new Option('Válassz oldalt…', ''));
       for (const page of state.pages) { const option = new Option(`${page.title} · ${page.isPublished ? 'publikált' : 'piszkozat'}`, page.id); select.append(option); }
       status.textContent = `Betöltve · piszkozat v${state.revision} · publikált v${state.publishedRevision}`;
-    } catch (error) { status.textContent = error.message; }
+    } catch (error) { if(creator)state.loaded=false;status.textContent = error.message; }
     finally { state.busy = false; render(); }
   }
   async function save() {

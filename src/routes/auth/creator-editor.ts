@@ -22,7 +22,7 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
 
 // The existing renderer receives one immutable, already scoped page. It
 // must never fetch the platform host's default page or presentation.
-export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback=''){
+export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback='',navigationHtml=''){
  const page=mapPage(row,draft);
  if(!page)return error('INVALID_PAGE',409);
  const shell=await env.ASSETS.fetch(origin+'/visual-page.html');
@@ -34,7 +34,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,row:PageRo
  const snapshot=JSON.stringify(page).replaceAll('<','\\u003c');
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Creator</title>${styles}</head>
  <body data-creator-snapshot="1" data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
- <main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
+ ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
  <script type="application/json" id="creator-snapshot">${snapshot}</script>${renderer}</body></html>`,{headers:headers(origin,'','/creator/'+slug+(draft?'/media':'/published-media/'))});
 }
 
