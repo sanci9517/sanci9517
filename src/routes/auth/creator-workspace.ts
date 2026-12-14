@@ -181,11 +181,11 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
  if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!url.pathname.endsWith('/document')&&!url.pathname.endsWith('/editor'))||
-    env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled'||
-    !key||!/^[a-zA-Z0-9_-]+$/.test(key)||!env.CREATOR_TURNSTILE_SECRET)return unavailable();
+    env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
-  if(request.method==='GET'&&path==='/creator')return creatorPage(key);
+  const challengeReady=!!key&&/^[a-zA-Z0-9_-]+$/.test(key)&&!!env.CREATOR_TURNSTILE_SECRET;
+  if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
   const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview))$/);
   if(editor&&handle(editor[1])){
    if(request.method!=='GET'&&(editor[2]!=='/document'||!['POST','PUT'].includes(request.method)||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
@@ -195,7 +195,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env,match[1],'');
   if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
   if(match&&match[2]&&handle(match[1]))return await dashboard(request,env,match[1],match[2]);
-  if(path!=='/creator/register'&&path!=='/creator/login')return unavailable();
+  if(path!=='/creator/register'&&path!=='/creator/login'||!challengeReady||!env.CREATOR_TURNSTILE_SECRET)return unavailable();
   const body=await readAuthJson(request,8192);
   if(!body||Object.keys(body).some(k=>!['slug','name','password','challenge'].includes(k)))return denied();
   const slug=handle(body.slug),password=body.password;

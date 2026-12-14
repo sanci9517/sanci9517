@@ -68,6 +68,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const second=await call('/login',payload('bravo'));
  assert.equal(second.status,200);
  const other=second.headers.get('set-cookie').split(';')[0];
+ const configuredSecret=env.CREATOR_TURNSTILE_SECRET;
+ delete env.CREATOR_TURNSTILE_SECRET;
+ assert.equal((await call('/alpha',null,token)).status,200);
+ assert.equal((await call('/alpha/editor',null,token)).status,200);
+ assert.equal((await call('/alpha',null,other)).status,403);
+ assert.equal((await call('/alpha')).status,403);
+ assert.equal((await call('/register',payload('closed'))).status,404);
+ assert.equal((await call('/login',payload('alpha'))).status,404);
+ env.CREATOR_TURNSTILE_SECRET=configuredSecret;
+
  assert.equal((await call('/bravo',null,other)).status,200);
  assert.equal((await call('/bravo',null,token)).status,403);
  assert.equal((await call('/alpha',null,other)).status,403);
