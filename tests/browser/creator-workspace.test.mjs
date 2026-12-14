@@ -25,7 +25,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-home\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -122,6 +122,17 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const second=await call('/login',credentials('bravo'));
  assert.equal(second.status,200);
  const other=second.headers.get('set-cookie').split(';')[0];
+ const formsCall=(slug,cookie,method='GET',body,query='',source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/forms'+query,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const formDefinition={schemaVersion:1,name:'Alpha kapcsolat',fields:[{id:'email',type:'email',label:'E-mail',required:true,maxLength:254}],consent:{text:'Hozzájárulok.',version:'creator-test-v1',privacyUrl:'https://platform.test/privacy'},successMessage:'Köszönjük.',retentionDays:30};
+ assert.equal((await formsCall('alpha',token,'GET')).status,200);
+ const createdFormResponse=await formsCall('alpha',token,'POST',{action:'create',definition:formDefinition});
+ assert.equal(createdFormResponse.status,200);
+ const createdForm=(await createdFormResponse.json()).data;
+ assert.equal((await formsCall('bravo',other,'GET')).status,200);
+ assert.deepEqual((await (await formsCall('bravo',other,'GET')).json()).data,[]);
+ assert.equal((await formsCall('bravo',other,'GET',undefined,'?formId='+encodeURIComponent(createdForm.id))).status,404);
+ assert.equal((await formsCall('alpha',token,'GET',undefined,'?formId='+encodeURIComponent(createdForm.id))).status,200);
+ assert.equal((await formsCall('alpha',token,'POST',{action:'create',definition:formDefinition},'','https://foreign.test')).status,403);
  assert.equal((await revisit(token.replace('alpha:', 'bravo:'))).headers.get('location'),origin+'/admin/login');
  assert.equal((await call('/bravo',null,token.replace('alpha:', 'bravo:'))).status,403);
  assert.equal((await call('/alpha',null,token.replace('alpha:', ''))).status,200);
@@ -139,11 +150,15 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(bravoHome.status,200);
  const bravoHtml=await bravoHome.text();
  assert.match(bravoHtml,/data-creator-scope="\/creator\/bravo"/);
+ assert.match(bravoHtml,/class="v3-dashboard"/);
+ assert.match(bravoHtml,/class="creator-legacy-workspace"/);
+ assert.match(bravoHtml,/<h1 id="pageTitle">bravo<\/h1>/i);
  assert.doesNotMatch(bravoHtml,/\/creator\/alpha|Alpha Studio/);
  const secondPage=await browser.newPage({viewport:{width:1366,height:900}});
  await secondPage.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  const secondRequests=[];
  secondPage.on('request',r=>secondRequests.push(new URL(r.url()).pathname));
+ secondPage.on('pageerror',error=>console.error('CREATOR_EDITOR_PAGEERROR',error.stack||error));
  const secondTemplateStatuses=[];
  secondPage.on('response',r=>{if(new URL(r.url()).pathname==='/creator/bravo/editor-templates')secondTemplateStatuses.push(r.status())});
  await secondPage.route('**/*',async route=>{
@@ -154,6 +169,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  });
  await secondPage.goto(origin+'/creator/bravo');
  await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
+ assert.ok(secondRequests.includes('/creator/bravo/home-settings'),JSON.stringify(secondRequests));
+ assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
+ assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
   ['/creator/bravo','/creator/bravo#pages','/creator/bravo#navigation','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
  assert.equal(await secondPage.locator('.admin-public-link').getAttribute('href'),'/bravo');
@@ -204,10 +222,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/register',payload('charlie'))).status,409);
  await DB.prepare('DROP TRIGGER stop_registration').run();
  await secondPage.setViewportSize({width:390,height:844});
+ const templatesLoad=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-templates');
  await secondPage.goto(origin+'/creator/bravo/editor');
  await secondPage.locator('#editorMenu').click();
  await secondPage.locator('#newPagePanel').waitFor({state:'visible'});
- const templatesLoad=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-templates');
  await secondPage.locator('#newPagePanel').click();
  await secondPage.locator('#newPageDialog[open]').waitFor();
  await secondPage.locator('#newPageName').fill('Második saját oldal');
@@ -242,6 +260,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(secondRequests.some(p=>p.startsWith('/api/admin/')),false);
  await secondPage.close();
  const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
+ await page.locator('.creator-legacy-workspace > summary').click();
  const input=page.getByLabel('Címsor');
  const initial={...await page.locator('#starter').evaluate(el=>({...el.dataset})),action:'save',title:'Attempt',version:1};
  assert.equal((await visitor('alpha')).status,404);
@@ -250,6 +269,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/starter',initial,token,'https://foreign.test')).status,403);
  assert.equal((await call('/alpha/starter',{...initial,siteId:'site-default'},token)).status,403);
  const perform=async(name,expected)=>{
+  if(!await page.locator('.creator-legacy-workspace').evaluate(details=>details.open))await page.locator('.creator-legacy-workspace > summary').click();
   await Promise.all([page.waitForNavigation(),page.getByRole('button',{name,exact:true}).click()]);
   assert.equal(await input.inputValue(),expected);
  };
@@ -262,6 +282,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await perform('Publikálás','Első & második');
  assert.match(await (await visitor('alpha')).text(),/<h1>Első &amp; második<\/h1>/);
  assert.equal((await visitor('bravo')).status,404);
+ if(!await page.locator('.creator-legacy-workspace').evaluate(details=>details.open))await page.locator('.creator-legacy-workspace > summary').click();
  await input.fill('Privát változat');
  await perform('Piszkozat mentése','Privát változat');
  assert.doesNotMatch(await (await visitor('alpha')).text(),/Privát/);
@@ -280,6 +301,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo/document?pageId='+initial.id,null,other)).status,404);
  assert.equal((await call('/alpha/editor?pageId=foreign',null,token)).status,404);
  assert.equal((await call(docPath,{pageId:initial.id,expectedOwnerUserId:'foreign'},token)).status,409);
+ if(!await page.locator('.creator-legacy-workspace').evaluate(details=>details.open))await page.locator('.creator-legacy-workspace > summary').click();
  await page.getByText('Visual Editor megnyitása').click();
  assert.equal(await page.locator('.brand strong a').getAttribute('href'),'/creator/alpha');
  const heading=page.locator('.node[data-content-type=heading]');
@@ -401,6 +423,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#creator-media-search').getByRole('button',{name:'Keresés'}).click();
  await page.getByText('Nincs találat a saját Médiatárban.',{exact:true}).waitFor();
  await page.goto(origin+'/creator/alpha');
+ if(!await page.locator('.creator-legacy-workspace').evaluate(details=>details.open))await page.locator('.creator-legacy-workspace > summary').click();
  const newPage={title:'Kapcsolat',slug:'kapcsolat'};
  assert.equal((await call('/alpha/pages',newPage,other)).status,403);
  assert.equal((await call('/alpha/pages',newPage,token,'https://foreign.test')).status,403);
@@ -464,6 +487,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await visitor('alpha/kapcsolat-masolat')).status,404);
  assert.equal((await pageCall('alpha',token,'DELETE',{id:copy})).status,403);
  await page.reload();
+ await page.locator('.creator-legacy-workspace > summary').click();
  await page.locator('#creator-page-management summary').click();
  await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('heading',{name:'Másolat'}).waitFor();
  assert.equal(await page.locator('#creator-page-actions [data-page-id="'+copy+'"]').getByRole('button',{name:'Metaadatok mentése'}).count(),1);
@@ -583,7 +607,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await assetPatch('bravo',other,bravoAsset.id,{altText:'Visszavont'})).status,403);
  assert.equal((await call('/bravo',null,other)).status,403);
  assert.equal((await call('/bravo/starter',initial,other)).status,403);
- await page.getByRole('button',{name:'Kijelentkezés'}).click();
+ await page.getByRole('button',{name:'Kilépés'}).click();
  await page.waitForURL(origin+'/admin/login');
  assert.equal((await call('/alpha',null,token)).status,403);
  assert.equal((await revisit(token)).headers.get('location'),origin+'/admin/login');

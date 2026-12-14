@@ -256,6 +256,11 @@
   window.addEventListener("popstate",syncNavLocation);
   window.addEventListener("sanci-admin-subview",syncNavLocation);
   aside.append(nav);
+  // The shared Creator shell replaces the hidden Admin sidebar, so retain its
+  // already-scoped logout control in the visible navigation. The Home script
+  // wires this button to the path-bound Creator session endpoint.
+  const creatorLogout=creatorScope?document.querySelector(".creator-home-shell-sentinel #logout"):null;
+  if(creatorLogout)aside.append(creatorLogout);
   const preferencesDisclosure = document.createElement("details");
   preferencesDisclosure.className = "admin-preferences-disclosure";
   const preferencesHeading = document.createElement("summary");

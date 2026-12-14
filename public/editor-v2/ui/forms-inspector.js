@@ -202,8 +202,8 @@ const defaultDefinition = () => ({
   successMessage: "Köszönöm, az üzenet megérkezett.", errorMessage: DEFAULT_ERROR_MESSAGE, retentionDays: 30
 });
 
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options });
+async function requestJson(url, options = {}, fetcher = fetch) {
+  const response = await fetcher(url, { credentials: "same-origin", cache: "no-store", ...options });
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.ok !== true) throw new Error(payload?.error?.message || "Az űrlapkezelő most nem érhető el.");
   return payload.data;
@@ -220,7 +220,8 @@ function control(tag, label, value, { type = "text", maxLength = 240 } = {}) {
   return { wrapper, input };
 }
 
-export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false, locked = false, draftSessions = new Map(), onPaletteStateChange = () => {}, onPreviewDefinition = () => {}, onDraftStateChange = () => {} } = {}) {
+export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false, locked = false, draftSessions = new Map(), onPaletteStateChange = () => {}, onPreviewDefinition = () => {}, onDraftStateChange = () => {}, fetcher = fetch } = {}) {
+  const formRequest = (url, options = {}) => requestJson(url, options, fetcher);
   const root = document.createElement("section"); root.className = "forms-inspector";
   const conditionDescriptionPrefix = `form-condition-help-${++formsInspectorSequence}`;
   const heading = document.createElement("h3"); heading.textContent = "Űrlap és beküldések";
@@ -466,7 +467,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   };
   const expectedScope = () => sameHistoryContext(selected?.historyContext, selected?.historyContext)
     ? { expectedOwnerId: selected.historyContext.ownerId, expectedSiteId: selected.historyContext.siteId } : {};
-  const jsonCall = (action, definition) => requestJson("/api/admin/forms", {
+  const jsonCall = (action, definition) => formRequest("/api/admin/forms", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition,
       ...expectedScope() })
@@ -521,7 +522,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       if (!active() || busy) return;
       setBusy(true); historyStatus.textContent = `v${version} betöltése…`; comparison.hidden = true; comparison.replaceChildren();
       try {
-        const source = await requestJson(url({revision: String(version)}));
+        const source = await formRequest(url({revision: String(version)}));
         if (!active()) return;
         if (!unchangedServer(source) || source.version !== version || !Array.isArray(source.definition?.fields)) { historyStatus.textContent = staleMessage; return; }
         const localFingerprint = historyFingerprint(form.definition);
@@ -552,7 +553,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
             // Revalidate authorization and canonical snapshot after explicit
             // confirmation; an in-flight response must never replace a new
             // selection or local edit.
-            const fresh = await requestJson(url({revision: String(version)}));
+            const fresh = await formRequest(url({revision: String(version)}));
             if (!active()) return;
             if (!unchangedServer(fresh) || fresh.version !== version || historyFingerprint(fresh.definition) !== sourceFingerprint || localFingerprint !== historyFingerprint(form.definition)) {
               historyStatus.textContent = staleMessage; return;
@@ -579,7 +580,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       if (reset) { before = null; list.replaceChildren(); comparison.hidden = true; comparison.replaceChildren(); }
       setBusy(true); historyStatus.textContent = "Verzióelőzmények betöltése…";
       try {
-        const result = await requestJson(url({history: "1", ...(!reset && before !== null ? {beforeVersion: String(before)} : {})}));
+        const result = await formRequest(url({history: "1", ...(!reset && before !== null ? {beforeVersion: String(before)} : {})}));
         if (!active()) return;
         if (!unchangedServer(result) || !Array.isArray(result.items)) { historyStatus.textContent = staleMessage; more.hidden = true; return; }
         for (const item of result.items) {
@@ -1335,7 +1336,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       if (appliedFilter.status) params.set("status", appliedFilter.status);
       if (!reset && inboxCursor) params.set("before", inboxCursor);
       try {
-        const result = await requestJson(`/api/admin/forms?${params}`);
+        const result = await formRequest(`/api/admin/forms?${params}`);
         if (!attached()) return;
         if (!sameResponseContext(result)) { clearInbox(); throw new Error(staleMessage); }
         const entries = Array.isArray(result.items) ? result.items : [];
@@ -1388,7 +1389,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
             if (!active() || inboxBusy || filterChanged() || submission.status === "archived" || newStatus === submission.status) return;
             setInboxBusy(true);
             try {
-              const result = await requestJson("/api/admin/forms", { method: "PATCH", headers: { "Content-Type": "application/json" },
+              const result = await formRequest("/api/admin/forms", { method: "PATCH", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ formId: form.id, submissionId: submission.id, status: newStatus, expectedStatus: submission.status, ...scoped }) });
               if (!attached()) return;
               if (!sameResponseContext(result) || result.id !== submission.id || result.status !== newStatus) { clearInbox(); throw new Error(staleMessage); }
@@ -1562,7 +1563,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     setLoading(true);
     const requestGeneration = ++selectionGeneration;
     try {
-      const result = await requestJson("/api/admin/forms");
+      const result = await formRequest("/api/admin/forms");
       if (disposed || requestGeneration !== selectionGeneration) return;
       items = Array.isArray(result) ? result : [];
       selector.replaceChildren();
@@ -1602,7 +1603,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       while (pendingOperations.has(id)) await pendingOperations.get(id);
       if (disposed || requestGeneration !== selectionGeneration) return;
       let value;
-      try { value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`); }
+      try { value = await formRequest(`/api/admin/forms?formId=${encodeURIComponent(id)}`); }
       catch (error) {
         if (disposed || requestGeneration !== selectionGeneration) return;
         selector.value = previousId || "";
@@ -1644,7 +1645,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     if (dirty && !confirm("Elveted a nem mentett űrlapmódosításokat az új űrlap létrehozása előtt?")) return;
     setSaving(true, "Az új űrlap létrehozása folyamatban…");
     try {
-      const created = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
+      const created = await formRequest("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "create", definition: defaultDefinition() }) });
       if (selected && dirty) { discardOwnDraft(selected.id); dirty = false; }
       announce("Az űrlap piszkozatként létrejött. Az oldal külön mentése szükséges a hozzárendeléshez.");
@@ -1692,7 +1693,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     publishButton.disabled = true;
     setSaving(true, "Az űrlap publikálása folyamatban…");
     try {
-      const published = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
+      const published = await formRequest("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "publish", formId: targetFormId, expectedVersion: publishVersion, ...expectedScope() }) });
       if (selected?.id !== targetFormId) return;
       selected.status = "published"; selected.publishedVersion = published.publishedVersion;
@@ -1712,7 +1713,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     archiveButton.disabled = true;
     setSaving(true, "Az űrlap archiválása folyamatban…");
     try {
-      await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
+      await formRequest("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "archive", formId: targetFormId, expectedVersion: archiveVersion, ...expectedScope() }) });
       if (selected?.id !== targetFormId) return;
       announce("Az űrlap archiválva; új beküldés nem fogadható.");

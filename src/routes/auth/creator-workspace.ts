@@ -22,6 +22,7 @@ import {adminPagesRoute} from '../admin/pages';
 import {adminNavigationRoute} from '../admin/navigation';
 import {adminEditorTemplatesRoute} from '../admin/editor-templates';
 import {adminEditorComponentsRoute} from '../admin/editor-components';
+import {adminFormsRoute} from '../admin/forms';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -258,13 +259,28 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  }
  const where=`${owner} AND s.id=? AND EXISTS(SELECT 1 FROM sessions WHERE user_id=u.id AND token_hash=? AND julianday(expires_at)>julianday('now'))`;
  const args=[slug,site.id,digest];
- const data=await db.prepare(`SELECT s.name,u.id uid,
+ const data=await db.prepare(`SELECT s.name,u.id uid,u.email,
   (SELECT count(*) FROM pages WHERE site_id=s.id AND archived_at IS NULL AND is_published=0) drafts,
   (SELECT count(*) FROM media WHERE site_id=s.id) files ${where}`)
-  .bind(...args).first<{name:string;drafts:number;files:number;uid:string}>();
+  .bind(...args).first<{name:string;drafts:number;files:number;uid:string;email:string}>();
  if(!data)return denied();
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
  const origin=new URL(request.url).origin;
+ const safeName=data.name.replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[char]||char));
+
+ if(action==='/home-settings'){
+  if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
+  const row=await db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id=? AND key='site' LIMIT 1").bind(site.id).first<{value_json:string}>();
+  if(!row)return ok({siteName:data.name,tagline:''});
+  try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:typeof value.siteName==='string'?value.siteName:data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
+  catch{return error('SITE_SETTINGS_UNAVAILABLE',503);}
+ }
+ if(action==='/home-schedule'){
+  if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
+  const rows=await db.prepare("SELECT id,title,platform,starts_at AS startsAt,ends_at AS endsAt,status FROM schedule_items WHERE site_id=? ORDER BY starts_at ASC LIMIT 500").bind(site.id).all();
+  const revoked=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  return revoked?ok(rows.results):denied();
+ }
 
  if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name}});
  if(action==='/ui-preferences')return adminUiPreferencesRoute(request,env,site.id,{
@@ -386,8 +402,14 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
   result.headers.set('Cache-Control','private, no-store');return result;
  }
+ if(action==='/forms'){
+  const own=async()=>{const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();return valid?null:denied();};
+  const result=await adminFormsRoute(request,env,site.id,{user:{id:data.uid,email:data.email,displayName:data.name,role:'admin'},fence:{...fence,denial:own}});
+  const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
+  result.headers.set('Cache-Control','private, no-store');return result;
+ }
  const query=new URL(request.url).searchParams;
- if(query.size&&(query.size!==1||!query.get('pageId')))return unavailable();
+ if(query.size&&!(action==='/pages'&&query.size===1&&query.get('meta')==='1')&&(query.size!==1||!query.get('pageId')))return unavailable();
  const selected=query.get('pageId');
  let pages:{id:string;slug:string;title:string;isPublished:boolean;publishedSlug:string|null;parentPageId:string|null;publishedParentPageId:string|null}[]=[];
  if(action==='/pages'||!action){
@@ -416,7 +438,36 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const title=row&&starterHeading(doc,site.id,row.id);
  const epoch=row&&parsePageEpoch(row.epoch);
  const starter=row&&title&&epoch?{id:row.id,title:title.props.text,version:row.version,epoch,live:!!row.is_published}:null;
- if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages},false,true,origin);
+ if(!action){
+  const asset=await env.ASSETS.fetch(origin+'/admin-home.html');
+  if(!asset.ok)return error('CREATOR_HOME_UNAVAILABLE',503);
+  const home=await asset.text();
+  const legacy=await creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages},false,true,origin).text();
+  const inner=legacy.match(/<main data-creator-scope="[^"]+" data-site-role="admin">([\s\S]*?)<\/main>/)?.[1];
+  if(!inner)return error('CREATOR_HOME_UNAVAILABLE',503);
+  const scope='/creator/'+slug;
+  const scoped=home.replace('<aside class="sidebar" id="sidebar" aria-label="Admin navigáció">','<aside class="creator-home-shell-sentinel" id="sidebar" hidden aria-label="Admin navigáció">')
+   .replace('<main class="main-content">',`<main class="main-content" data-creator-scope="${scope}" data-site-role="admin">`)
+   .replace('</main>',`<details class="creator-legacy-workspace"><summary>Oldalak, médiatár és további eszközök</summary>${inner}</details></main>`)
+   .replace('SANCI műszerfal',safeName)
+   .replace('<button class="theme-toggle" id="themeToggle"','<button hidden class="theme-toggle" id="themeToggle"')
+   .replace('<button class="mobile-menu" id="mobileMenu"','<button hidden class="mobile-menu" id="mobileMenu"')
+   .replace('<div class="search-wrap" id="searchWrap"','<div hidden class="search-wrap" id="searchWrap"')
+   .replace('<button class="icon-action mobile-search" id="mobileSearch"','<button hidden class="icon-action mobile-search" id="mobileSearch"')
+   .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
+   .replaceAll('href="/admin/pages?workspace=navigation"',`href="${scope}#navigation"`)
+   .replaceAll('href="/admin/pages"',`href="${scope}#pages"`)
+   .replaceAll('href="/admin/media"',`href="${scope}#media"`)
+   .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
+   .replaceAll('href="/"',`href="/${slug}"`)
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261214-creator-shell-v3" defer></script>`);
+  const nonce=crypto.randomUUID();
+  const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
+   .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
+   .replace('</body>',`<script nonce="${nonce}">(()=>{const details=document.querySelector('.creator-legacy-workspace');const sync=()=>{if(details)details.open=['#pages','#media','#navigation','#starter'].includes(location.hash)};sync();addEventListener('hashchange',sync)})()</script></body>`);
+  return new Response(nonceHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+   'Content-Security-Policy':`default-src 'none'; script-src 'self' 'nonce-${nonce}' ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${origin}/assets/; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'`}});
+ }
  if(action!=='/starter'||!starter||!row||!title)return unavailable();
  const body=await readAuthJson(request,2048);
  if(!body||Object.keys(body).some(k=>!['id','version','epoch','action','title'].includes(k))||
@@ -447,7 +498,7 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview','/page-management','/editor-templates','/editor-components'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -461,7 +512,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -494,6 +545,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-components'){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+  }else if(editor[2]==='/forms'){
+   if(!['GET','POST','PATCH','DELETE'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-pages'){
     if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
    }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||editor[2]==='/ui-preferences'&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();

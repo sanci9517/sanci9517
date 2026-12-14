@@ -27,8 +27,15 @@ type FormRow = {
 const hasOnlyKeys = (value: Record<string, unknown>, allowed: string[]) =>
   Object.keys(value).every(key => allowed.includes(key));
 
-async function authorize(request: Request, env: Env, siteId: string): Promise<AuthUser | Response> {
+type ScopedFormsAccess = { user: AuthUser; fence: EditorLibrarySessionFence };
+
+async function authorize(request: Request, env: Env, siteId: string, scopedAccess?: ScopedFormsAccess): Promise<AuthUser | Response> {
   if (!siteId.trim()) return error("SITE_CONTEXT_INVALID", 403);
+  if (scopedAccess) {
+    if (siteId === DEFAULT_SITE_ID || !siteId.startsWith("creator_") || env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled") return error("SITE_ACCESS_DENIED", 403);
+    const denied = await scopedAccess.fence.denial();
+    return denied || scopedAccess.user;
+  }
   if (env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled") {
     const grant = await requireSiteGrant(request, env, siteId, "editor");
     if (grant instanceof Response) return grant;
@@ -41,7 +48,12 @@ async function authorize(request: Request, env: Env, siteId: string): Promise<Au
   return user;
 }
 
-async function authorizeAdmin(request: Request, env: Env, siteId: string): Promise<AuthUser | Response> {
+async function authorizeAdmin(request: Request, env: Env, siteId: string, scopedAccess?: ScopedFormsAccess): Promise<AuthUser | Response> {
+  if (scopedAccess) {
+    if (siteId === DEFAULT_SITE_ID || !siteId.startsWith("creator_") || env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled") return error("SITE_ACCESS_DENIED", 403);
+    const denied = await scopedAccess.fence.denial();
+    return denied || scopedAccess.user;
+  }
   if (env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled") {
     const grant = await requireSiteGrant(request, env, siteId, "admin");
     if (grant instanceof Response) return grant;
@@ -284,19 +296,19 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
 // Scoped Inspector inbox operations must be bound to the exact initiating
 // editor session and site. Keep the existing standalone Admin API compatible.
 async function inboxScope(request: Request, env: Env, siteId: string, grant: AuthUser,
-  scope: { requested: boolean; owner: unknown; site: unknown }): Promise<EditorLibrarySessionFence | Response | null> {
+  scope: { requested: boolean; owner: unknown; site: unknown }, scopedFence?: EditorLibrarySessionFence): Promise<EditorLibrarySessionFence | Response | null> {
   if (!scope.requested) return null;
   if (scope.owner !== grant.id || scope.site !== siteId) return error("FORM_INBOX_CONTEXT_CHANGED", 409,
     "A megnyitott fiók vagy webhely megváltozott. Töltsd újra az űrlapszerkesztőt.");
-  return await editorLibrarySessionFence(request, env, siteId, grant.id);
+  return scopedFence ?? await editorLibrarySessionFence(request, env, siteId, grant.id);
 }
 
-async function listSubmissions(request: Request, env: Env, siteId: string, grant: AuthUser): Promise<Response> {
+async function listSubmissions(request: Request, env: Env, siteId: string, grant: AuthUser, scopedFence?: EditorLibrarySessionFence): Promise<Response> {
   const url = new URL(request.url);
   const fence = await inboxScope(request, env, siteId, grant, {
     requested: url.searchParams.has("expectedOwnerId") || url.searchParams.has("expectedSiteId"),
     owner: url.searchParams.get("expectedOwnerId"), site: url.searchParams.get("expectedSiteId")
-  });
+  }, scopedFence);
   if (fence instanceof Response) return fence;
   const formId = url.searchParams.get("submissions") || "";
   if (!/^[0-9a-f-]{36}$/i.test(formId)) return error("INVALID_FORM_ID", 400);
@@ -400,7 +412,7 @@ const validHistoryVersion = (value: string | null): number | null => {
 // no mutation, no audit side effect, and no authority to alter published data.
 // Bind both the actual initiating session and its current active site/editor
 // grant to the data SELECT, including the first creator's historical route.
-async function readFormHistory(request: Request, env: Env, siteId: string, grant: AuthUser): Promise<Response> {
+async function readFormHistory(request: Request, env: Env, siteId: string, grant: AuthUser, scopedFence?: EditorLibrarySessionFence): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const keys = [...params.keys()];
   const formId = params.get("formId") || "";
@@ -416,7 +428,7 @@ async function readFormHistory(request: Request, env: Env, siteId: string, grant
   const before = params.has("beforeVersion") ? validHistoryVersion(params.get("beforeVersion")) : null;
   const revision = isDetail ? validHistoryVersion(params.get("revision")) : null;
   if (params.has("beforeVersion") && before === null || isDetail && revision === null) return error("INVALID_FORM_HISTORY_VERSION", 400);
-  const fence = await editorLibrarySessionFence(request, env, siteId, grant.id);
+  const fence = scopedFence ?? await editorLibrarySessionFence(request, env, siteId, grant.id);
   if (fence instanceof Response) return fence;
   type HistoryRow = { id: string; status: FormRow["status"]; currentVersion: number; publishedVersion: number | null;
     revision: number | null; createdAt: string | null; ownRevision: number; definitionJson?: string | null };
@@ -459,23 +471,27 @@ async function readFormHistory(request: Request, env: Env, siteId: string, grant
   return ok({ ...context, ...meta(head), definition: definition.value });
 }
 
-export async function adminFormsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
-  const grant = await authorize(request, env, siteId);
+export async function adminFormsRoute(request: Request, env: Env, siteId: string, scopedAccess?: ScopedFormsAccess): Promise<Response> {
+  const grant = await authorize(request, env, siteId, scopedAccess);
   if (grant instanceof Response) return grant;
   const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
-  const writeFence = tenantMutationFence(siteId, grant.id, "editor", membershipEnforced);
-  const adminWriteFence = tenantMutationFence(siteId, grant.id, "admin", membershipEnforced);
+  const withScopedFence = (fence: ReturnType<typeof tenantMutationFence>) => scopedAccess ? {
+    sql: `(${fence.sql}) AND (${scopedAccess.fence.sql})`, args: [...fence.args, ...scopedAccess.fence.args]
+  } : fence;
+  const writeFence = withScopedFence(tenantMutationFence(siteId, grant.id, "editor", membershipEnforced));
+  const adminWriteFence = withScopedFence(tenantMutationFence(siteId, grant.id, "admin", membershipEnforced));
   const membershipDeniedAfterRace = async (requiredRole: "editor" | "admin"): Promise<Response | null> => {
     if (!membershipEnforced) return null;
+    if (scopedAccess) return await scopedAccess.fence.denial();
     const current = await requireSiteGrant(request, env, siteId, requiredRole);
     return current instanceof Response ? current : null;
   };
   try {
     if (request.method === "GET") {
       const url = new URL(request.url);
-      if (url.searchParams.has("history") || url.searchParams.has("revision") || url.searchParams.has("beforeVersion")) return await readFormHistory(request, env, siteId, grant);
+      if (url.searchParams.has("history") || url.searchParams.has("revision") || url.searchParams.has("beforeVersion")) return await readFormHistory(request, env, siteId, grant, scopedAccess?.fence);
       if (url.searchParams.has("newCount")) return await countNewSubmissions(env, siteId, url.searchParams.get("newCount") || "");
-      if (url.searchParams.has("submissions")) return await listSubmissions(request, env, siteId, grant);
+      if (url.searchParams.has("submissions")) return await listSubmissions(request, env, siteId, grant, scopedAccess?.fence);
       const selectedFormId = url.searchParams.get("formId");
       if (selectedFormId !== null) {
         if (!/^[0-9a-f-]{36}$/i.test(selectedFormId)) return error("INVALID_FORM_ID", 400);
@@ -508,7 +524,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       const action = body.action;
       if (action === "export") {
         if (!hasOnlyKeys(body, ["action", "formId", "query", "status"])) return error("INVALID_FORM_ACTION", 400);
-        const admin = await authorizeAdmin(request, env, siteId);
+        const admin = await authorizeAdmin(request, env, siteId, scopedAccess);
         if (admin instanceof Response) return admin;
         const formId = typeof body.formId === "string" ? body.formId : "";
         const query = typeof body.query === "string" ? body.query.trim() : "";
@@ -553,7 +569,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         // keep the existing versioned route contract.
         const scopedSave = Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId");
         if (scopedSave && (body.expectedOwnerId !== grant.id || body.expectedSiteId !== siteId)) return error("FORM_HISTORY_CONTEXT_CHANGED", 409);
-        const saveSessionFence = scopedSave ? await editorLibrarySessionFence(request, env, siteId, grant.id) : null;
+        const saveSessionFence = scopedSave ? (scopedAccess?.fence ?? await editorLibrarySessionFence(request, env, siteId, grant.id)) : null;
         if (saveSessionFence instanceof Response) return saveSessionFence;
         const saveFence = saveSessionFence || writeFence;
         const current = await env.DB.prepare("SELECT current_version AS version,status FROM forms WHERE id=? AND site_id=? LIMIT 1")
@@ -591,7 +607,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         if (!/^[0-9a-f-]{36}$/i.test(formId) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return error("INVALID_FORM_REVISION", 400);
         const scopedPublication = Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId");
         if (scopedPublication && (body.expectedOwnerId !== grant.id || body.expectedSiteId !== siteId)) return error("FORM_HISTORY_CONTEXT_CHANGED", 409);
-        const publicationSessionFence = scopedPublication ? await editorLibrarySessionFence(request, env, siteId, grant.id) : null;
+        const publicationSessionFence = scopedPublication ? (scopedAccess?.fence ?? await editorLibrarySessionFence(request, env, siteId, grant.id)) : null;
         if (publicationSessionFence instanceof Response) return publicationSessionFence;
         const publicationFence = publicationSessionFence || writeFence;
         const current = await env.DB.prepare(`SELECT f.current_version AS version,f.status,r.definition_json AS definitionJson
@@ -647,7 +663,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       const scopeFence = await inboxScope(request, env, siteId, grant, {
         requested: Object.hasOwn(body, "expectedOwnerId") || Object.hasOwn(body, "expectedSiteId") || Object.hasOwn(body, "expectedStatus"),
         owner: body.expectedOwnerId, site: body.expectedSiteId
-      });
+      }, scopedAccess?.fence);
       if (scopeFence instanceof Response) return scopeFence;
       if (scopeFence && (typeof body.expectedStatus !== "string" || !SUBMISSION_STATUSES.has(body.expectedStatus))) return error("INVALID_FORM_SUBMISSION_STATUS", 400);
       const existing = await env.DB.prepare(`SELECT id,status FROM form_submissions WHERE id=? AND form_id=? AND site_id=?${scopeFence ? ` AND expires_at>CURRENT_TIMESTAMP AND ${scopeFence.sql}` : ""} LIMIT 1`)
@@ -655,7 +671,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       if (scopeFence) { const denied = await scopeFence.denial(); if (denied) return denied; }
       if (!existing) return error("FORM_SUBMISSION_NOT_FOUND", 404);
       if (request.method === "DELETE") {
-        const admin = await authorizeAdmin(request, env, siteId);
+        const admin = await authorizeAdmin(request, env, siteId, scopedAccess);
         if (admin instanceof Response) return admin;
         const hasUploadTable = (await getFormUploadSchemaState(env)).tableExists;
         const deleteStatements = hasUploadTable ? [

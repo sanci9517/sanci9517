@@ -165,7 +165,7 @@ function starterForm(page:NonNullable<Summary['starter']>,slug:string,nonce:stri
    if(r.status===409){feedback.textContent='Az oldal megváltozott. Másold ki a címet és frissítsd az oldalt.';field.disabled=false;return}
    if(r.status===400){feedback.textContent='Érvénytelen címsor. A < és > jel nem használható.';field.disabled=false;controls.forEach(b=>b.disabled=false);return}
    if(!r.ok||!(await r.json()).data?.version)throw Error();
-   location.reload();
+   location.hash='#starter';location.reload();
   }catch{field.disabled=false;feedback.textContent='A művelet nem igazolható. Másold ki a címet, majd nyisd újra az oldalt.'}
  });
  </script>`;

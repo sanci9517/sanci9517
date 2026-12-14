@@ -980,8 +980,18 @@
       window.clearTimeout(toast.timer);
       toast.timer = window.setTimeout(() => { node.hidden = true; }, 4200);
     };
+    const creatorScope = document.querySelector('main[data-creator-scope]')?.dataset.creatorScope || "";
+    const creatorApiPath = (path) => {
+      if (!creatorScope) return path;
+      if (path === "/api/auth/session") return creatorScope + "/session";
+      if (path === "/api/admin/settings") return creatorScope + "/home-settings";
+      if (path === "/api/admin/pages?meta=1") return creatorScope + "/pages?meta=1";
+      if (path === "/api/admin/schedule") return creatorScope + "/home-schedule";
+      if (path === "/api/admin/ui-preferences") return creatorScope + "/ui-preferences";
+      return path;
+    };
     async function api(path, options = {}) {
-      const response = await fetch(path, { credentials: "same-origin", cache: "no-store", ...options });
+      const response = await fetch(creatorApiPath(path), { credentials: "same-origin", cache: "no-store", ...options });
       let payload;
       try { payload = await response.json(); } catch { throw new Error("A szerver válasza nem olvasható."); }
       if (!response.ok || payload?.ok === false) {
@@ -1047,6 +1057,11 @@
         badge.setAttribute("aria-label", name + " kapcsolati állapota: " + label);
       };
       const rows = [...document.querySelectorAll("[data-v3-provider]")];
+      if (creatorScope) {
+        document.querySelector(".integration-panel")?.setAttribute("hidden", "");
+        document.querySelector(".metric-twitch")?.setAttribute("hidden", "");
+        return;
+      }
       rows.forEach(row=>paint(row,"unknown","Betöltés…",row.querySelector("strong").textContent));
       if (!canRead) return;
       let overview;
@@ -1189,7 +1204,7 @@
     $("refresh").addEventListener("click", loadDashboard);
     $("logout").addEventListener("click", async () => {
       $("logout").disabled = true;
-      try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin", keepalive: true }); } catch {}
+      try { await fetch(creatorScope ? creatorScope + "/logout" : "/api/auth/logout", { method: "POST", credentials: "same-origin", keepalive: true }); } catch {}
       window.location.replace("/admin/login");
     });
     const sidebar = $("sidebar");

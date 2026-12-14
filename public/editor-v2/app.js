@@ -98,6 +98,12 @@ function propertyInput(property,label,current,onChange,options={}){
   return renderPropertyInput(property,label,current,onChange,{tokens:editorTokens,...options});
 }
 const creatorScope=location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/editor$/)?.[1];
+const editorFormsFetch=(input,options)=>{
+ if(!creatorScope)return fetch(input,options);
+ const target=new URL(input,location.href);
+ if(target.origin!==location.origin||target.pathname!=='/api/admin/forms')return Promise.reject(new Error('Ez a művelet a Creator munkatérben nem érhető el.'));
+ return fetch(creatorScope+'/forms'+target.search,options);
+};
 const editorComponentFetch=(input,options)=>{
  if(!creatorScope)return fetch(input,options);
  const target=new URL(input,location.href);
@@ -115,7 +121,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let state=null;let pages=[];let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let editorBootReady=Promise.resolve(false);let state=null;let pages=[];let archivedPages=[];let pageListLifecycleToken;let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorArchivedTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let savedEditorArchivedTemplatesLoaded=false;let savedEditorTemplateManagerOpen=false;let savedEditorTemplateArchiveOpen=false;let savedEditorTemplateMutationBusy=false;let savedEditorTemplateStatusMessage='';let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 const canvasAlignmentAccount=createCanvasAlignmentAccountSync({api:(...args)=>api(...args),onChange:next=>{canvasAlignmentPreferences=next;syncCanvasAlignmentControls()},onStatus:message=>{const target=$('#canvasAlignmentStatus');if(target)target.textContent=message},onInvalidated:()=>handleEditorAccountChanged()});
 let canvasAspectRatioLocked=false;
@@ -679,7 +685,7 @@ function refreshFormCanvasPreviews(){
   if(scope.inFlight>=2)break;
   if(scope.previews.has(id))continue;
   const entry={status:'A hozzárendelt űrlap előnézetének betöltése…'};scope.previews.set(id,entry);scope.inFlight++;
-  fetch('/api/admin/forms?formId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+  editorFormsFetch('/api/admin/forms?formId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'}).then(async response=>{
    const payload=await response.json();if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields))throw new Error('form-preview-unavailable');
    if(scope.previews.get(id)!==entry)return;
    scope.previews.set(id,{definition:payload.data.status==='archived'?null:payload.data.definition,formStatus:payload.data.status,currentVersion:payload.data.currentVersion,publishedVersion:payload.data.publishedVersion,fileUploadsEnabled:payload.data.fileUploadsEnabled===true,status:payload.data.status==='archived'?'Archivált űrlap · nem publikálható.':payload.data.currentVersion===payload.data.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
@@ -2767,7 +2773,7 @@ function renderExistingContentInspector(node){
     const panel=renderFormsInspector(node,{locked:isNodeEffectivelyLocked(page(),node),draftSessions:scope.drafts,onPropsChange:updateProps,onSelect:id=>{
       const fresh=getNode(page(),node.id);if(!fresh||fresh.props?.formId===id&&fresh.props?.formBindingVersion===1)return;
       updateProps({formId:id,formBindingVersion:1});
-    },onPaletteStateChange:()=>{syncContextualPalette();tryPendingFormPalette()},onPreviewDefinition:(definition,meta)=>{
+    },fetcher:editorFormsFetch,onPaletteStateChange:()=>{syncContextualPalette();tryPendingFormPalette()},onPreviewDefinition:(definition,meta)=>{
       if(featureScope()!==scope)return;
       scope.previews.set(meta.formId,{definition,formStatus:meta.status,currentVersion:meta.currentVersion,publishedVersion:meta.publishedVersion,dirty:meta.dirty===true,fileUploadsEnabled:meta.fileUploadsEnabled,status:meta.status==='archived'?'Archivált űrlap · nem publikálható.':meta.dirty?'Nem mentett űrlappiszkozat · külön mentendő.':meta.currentVersion===meta.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
       if(!inlineEditingId&&page()&&Object.values(page().nodes).some(candidate=>boundForm(candidate)===meta.formId))renderCanvas();
@@ -4788,7 +4794,7 @@ function initializeSaveTemplateDialog(){
   finally{button.disabled=false}
  });
 }
-async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;await loadSavedPageTemplates();renderPageStartCards();syncNewPageRouteChoice({reset:true});pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageTemplateView').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
+async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;const accountReady=await editorBootReady;if(!accountReady||!paletteFavoritesUserId){setStatus('A fiókellenőrzés még folyamatban van. Próbáld újra az új oldal létrehozását.');return}await loadSavedPageTemplates();renderPageStartCards();syncNewPageRouteChoice({reset:true});pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageTemplateView').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
 function commitActiveInspectorControl(){
   const input=document.activeElement;if(!state||!input||!inspector.contains(input)||!input.matches('input,textarea,select'))return true;
   if(typeof input.onchange==='function'&&input.dataset.focusValue!==String(input.type==='checkbox'?input.checked:input.value)){
@@ -5224,7 +5230,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      e.preventDefault();if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){execute(state,{type:e.shiftKey?'history.redo':'history.undo'});render()}
    }
  });
- renderPalette();Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>window.__sanciEditorBoot?.ready()).catch(showError);
+ renderPalette();editorBootReady=Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>{window.__sanciEditorBoot?.ready();return true}).catch(error=>{showError(error);return false});
 });
 
 loadEditorTokens();window.addEventListener('focus',()=>loadEditorTokens());
