@@ -14,7 +14,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const schema=JSON.parse(readFileSync('docs/evidence/d1-ledger-postflight-2026-11-21.json')).result[0].results;
  for(const kind of ['table','index','trigger','view'])for(const row of schema.filter(x=>x.type===kind&&!x.name.startsWith('_cf_')))await DB.prepare(row.sql).run();
  const origin='https://platform.test';
- const env={DB,SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
+ const env={DB,ASSETS:{fetch:async()=>new Response('Not found',{status:404})},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
  CREATOR_TURNSTILE_KEY:'fixture',CREATOR_TURNSTILE_SECRET:crypto.randomUUID(),CREATOR_SIGNUP_LIMIT:'3'};
  await DB.prepare("INSERT INTO sites(id,slug,name) VALUES('site-default','first','First')").run();
@@ -28,7 +28,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   assert.equal(init.body.get('secret'),env.CREATOR_TURNSTILE_SECRET);
   return Response.json({success:challenge!=='invalid',hostname:challenge==='foreign'?'other.test':'platform.test',action:challenge==='wrong'?'other':'creator'});
  });
- for(const bad of ['admin','API','a/b','a--b','first.','a%20b','-test'])assert.equal(handle(bad),'');
+ for(const bad of ['admin','adasrend','kozosseg','rolam','visual-page','chatbot-overlay','API','a/b','a--b','first.','a%20b','-test'])assert.equal(handle(bad),'');
  for(const challenge of ['invalid','foreign','wrong'])assert.equal((await call('/register',{...payload('demo'),challenge})).status,403);
  assert.equal((await worker.fetch(new Request('https://other.test/creator'),env,{})).status,421);
  assert.equal((await worker.fetch(new Request(origin+'/creator'),{...env,CREATOR_TURNSTILE_SECRET:undefined},{})).status,404);
@@ -53,7 +53,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.getByRole('button').click();
  await page.getByRole('heading',{name:'Alpha Studio'}).waitFor();
  assert.equal(page.url(),origin+'/creator/alpha');
- assert.match(await page.locator('section').textContent(),/Piszkozatok száma: 1/);
+ assert.match(await page.locator('section').filter({hasText:'Piszkozatok száma'}).textContent(),/Piszkozatok száma: 1/);
  assert.equal((await call('/register',payload('alpha'))).status,409);
  const cookie=(await page.context().cookies())[0];
  assert.ok(cookie.httpOnly&&cookie.secure&&cookie.sameSite==='Strict');
@@ -85,8 +85,38 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await DB.prepare('SELECT count(*) n FROM sites').first()).n,3);
  env.CREATOR_SIGNUP_LIMIT='2';
  assert.equal((await call('/register',payload('charlie'))).status,409);
+ await DB.prepare('DROP TRIGGER stop_registration').run();
+ const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
+ const input=page.getByLabel('Címsor');
+ const initial={...await page.locator('#starter').evaluate(el=>({...el.dataset})),action:'save',title:'Attempt',version:1};
+ assert.equal((await visitor('alpha')).status,404);
+ assert.equal((await call('/alpha/starter',initial,other)).status,403);
+ assert.equal((await call('/bravo/starter',initial,other)).status,409);
+ assert.equal((await call('/alpha/starter',initial,token,'https://foreign.test')).status,403);
+ assert.equal((await call('/alpha/starter',{...initial,siteId:'site-default'},token)).status,403);
+ const perform=async(name,expected)=>{
+  await Promise.all([page.waitForNavigation(),page.getByRole('button',{name,exact:true}).click()]);
+  assert.equal(await input.inputValue(),expected);
+ };
+ await input.fill('Első & második');
+ assert.equal(await page.locator('#sample').textContent(),'Első & második');
+ await perform('Piszkozat mentése','Első & második');
+ assert.equal((await call('/alpha/starter',initial,token)).status,409);
+ assert.equal((await visitor('alpha')).status,404);
+ page.on('dialog',dialog=>dialog.accept());
+ await perform('Publikálás','Első & második');
+ assert.match(await (await visitor('alpha')).text(),/<h1>Első &amp; második<\/h1>/);
+ assert.equal((await visitor('bravo')).status,404);
+ await input.fill('Privát változat');
+ await perform('Piszkozat mentése','Privát változat');
+ assert.doesNotMatch(await (await visitor('alpha')).text(),/Privát/);
+ const edit=await page.locator('#starter').evaluate(el=>({...el.dataset}));
+ await perform('Publikálás visszavonása','Privát változat');
+ assert.equal((await call('/alpha/starter',{...edit,version:Number(edit.version),action:'publish',title:'Stale'},token)).status,409);
+ assert.equal((await visitor('alpha')).status,404);
  await DB.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=(SELECT id FROM sites WHERE slug='bravo')").run();
  assert.equal((await call('/bravo',null,other)).status,403);
+ assert.equal((await call('/bravo/starter',initial,other)).status,403);
  await page.getByRole('button',{name:'Kijelentkezés'}).click();
  await page.waitForURL(origin+'/creator');
  assert.equal((await call('/alpha',null,token)).status,403);

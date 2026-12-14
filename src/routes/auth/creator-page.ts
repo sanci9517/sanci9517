@@ -1,4 +1,4 @@
-type Summary={slug:string;name:string;drafts:number;files:number};
+type Summary={slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function creatorPage(key:string,site?:Summary){
  const nonce=crypto.randomUUID();
@@ -6,7 +6,7 @@ export function creatorPage(key:string,site?:Summary){
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
  <section><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files}</p></section>
- <p>Az oldal szerkesztése és a feltöltés ezen a felületen még nem elérhető.</p>
+ ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
@@ -68,4 +68,38 @@ export function creatorPage(key:string,site?:Summary){
  'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; style-src 'nonce-${nonce}'; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
  }});
+}
+
+function starterForm(page:NonNullable<Summary['starter']>,slug:string,nonce:string){
+ const safe=(s:string)=>escape(s).replaceAll('"','&quot;');
+ return `<section id="starter" data-id="${safe(page.id)}" data-version="${page.version}" data-epoch="${safe(page.epoch)}">
+ <strong>Kezdőlap · v${page.version}</strong>
+ <p>${page.live?'<a style="color:#87efcf" href="/'+slug+'" target="_blank" rel="noopener">Nyilvános oldal megnyitása ↗</a>':'Még nincs közzétéve.'}</p>
+ <label>Címsor<input id="headline" value="${safe(page.title)}" maxlength="120" required></label>
+ <small>Előnézet</small>
+ <div style="background:#101627;border-radius:.6rem;overflow-wrap:anywhere;padding:2rem .5rem;text-align:center"><b style="font-size:1.55rem" id="sample">${escape(page.title)}</b></div>
+ <button data-command="save">Piszkozat mentése</button>
+ <button data-command="publish">Publikálás</button>
+ ${page.live?'<button data-command="unpublish">Publikálás visszavonása</button>':''}
+ <p id="feedback" aria-live="polite"></p></section>
+ <script nonce="${nonce}">
+ const panel=document.querySelector('#starter'),field=document.querySelector('#headline'),feedback=document.querySelector('#feedback');
+ const controls=panel.querySelectorAll('button');
+ field.oninput=()=>{document.querySelector('#sample').textContent=field.value;feedback.textContent='Nem mentett módosítás'};
+ controls.forEach(button=>button.onclick=async()=>{
+  const action=button.dataset.command;
+  if(action!=='unpublish'&&!field.value.trim()){feedback.textContent='Adj meg egy címsort.';return}
+  if(action==='unpublish'&&field.value!==field.defaultValue){feedback.textContent='Előbb mentsd a címsor módosítását.';return}
+  if(action!=='save'&&!confirm(action==='publish'?'A jelenlegi címsor nyilvánossá válik. Közzéteszed?':'Visszavonod a publikálást?'))return;
+  field.disabled=true;controls.forEach(b=>b.disabled=true);
+  try{
+   const r=await fetch('/creator/${slug}/starter',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:panel.dataset.id,version:Number(panel.dataset.version),epoch:panel.dataset.epoch,action,title:field.value})});
+   if(r.status===409){feedback.textContent='Az oldal megváltozott. Másold ki a címet és frissítsd az oldalt.';field.disabled=false;return}
+   if(r.status===400){feedback.textContent='Érvénytelen címsor. A < és > jel nem használható.';field.disabled=false;controls.forEach(b=>b.disabled=false);return}
+   if(!r.ok||!(await r.json()).data?.version)throw Error();
+   location.reload();
+  }catch{field.disabled=false;feedback.textContent='A művelet nem igazolható. Másold ki a címet, majd nyisd újra az oldalt.'}
+ });
+ </script>`;
 }

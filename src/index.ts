@@ -24,7 +24,8 @@ import { dbHealthRoute } from "./routes/db-health";
 import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
 import { ownerSummary, platformPage } from "./routes/admin/platform";
-import { creatorWorkspace } from "./routes/auth/creator-workspace";
+import { publishedStarter } from './routes/auth/creator-starter';
+import { creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
 import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
 import { authLogoutRoute } from "./routes/auth/logout";
@@ -446,6 +447,11 @@ export default {
     }
     // The raw backing asset is not an authenticated preview entry point.
     if(previewHtml)return draftPreviewErrorHtml(404);
+    const slug=pathname.slice(1);
+    if(!preview&&env.CREATOR_SIGNUP_ORIGIN===url.origin&&slug&&creatorHandle(slug)===slug){
+      const published=await publishedStarter(request,env,siteId,slug);
+      if(published)return published;
+    }
     return env.ASSETS.fetch(request);
   }
 };

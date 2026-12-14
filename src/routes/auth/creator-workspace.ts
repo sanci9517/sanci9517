@@ -6,9 +6,14 @@ import {generateSalt,bytesToBase64,hashPassword,verifyPassword} from '../../core
 import {generateTenantSessionToken,hashTenantSessionToken,SESSION_TTL_SECONDS} from '../../core/auth/session';
 import {validateDraftStructure} from '../../core/editor-validation';
 import {createPage,createDocument,createNode} from '../../../public/editor-v2/core/schema.js';
+import {executeEditorAction} from '../admin/editor';
+import {pageEpochSelect,parsePageEpoch} from '../../core/page-lifecycle-epoch';
+import {starterHeading} from './creator-starter';
+import {SANCI_BRAND_ROUTES} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import {creatorPage} from './creator-page';
 
-const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517'.split(' '));
+const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
+for(const route of SANCI_BRAND_ROUTES)reserved.add(route.path.split('/')[1]);
 export function handle(value:unknown){
  if(typeof value!=='string')return '';
  const slug=value.trim().toLowerCase();
@@ -104,25 +109,57 @@ function signedIn(slug:string,token:string){
  return response;
 }
 
-async function dashboard(request:Request,db:D1Database,slug:string,logout:boolean){
+async function dashboard(request:Request,env:Env,slug:string,action:string){
+ const db=env.DB;
  const cookies=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith('__Host-creator='));
  if(cookies.length!==1)return denied();
  const site=await db.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*'").bind(slug).first<{id:string}>();
  if(!site)return denied();
  const digest=await hashTenantSessionToken(cookies[0].slice('__Host-creator='.length),site.id,request);
  if(!digest)return denied();
- if(logout){
+ if(action==='/logout'){
   await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(digest).run();
   const response=ok({loggedOut:true});
   response.headers.set('Set-Cookie','__Host-creator=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
   return response;
  }
- const data=await db.prepare(`SELECT s.name,
+ const where=`${owner} AND s.id=? AND EXISTS(SELECT 1 FROM sessions WHERE user_id=u.id AND token_hash=? AND julianday(expires_at)>julianday('now'))`;
+ const args=[slug,site.id,digest];
+ const data=await db.prepare(`SELECT s.name,u.id uid,
   (SELECT count(*) FROM pages WHERE site_id=s.id AND archived_at IS NULL AND is_published=0) drafts,
-  (SELECT count(*) FROM media WHERE site_id=s.id) files
-  ${owner} AND s.id=? AND EXISTS(SELECT 1 FROM sessions WHERE user_id=u.id AND token_hash=? AND expires_at>?)`)
-  .bind(slug,site.id,digest,new Date().toISOString()).first<{name:string;drafts:number;files:number}>();
- return data?creatorPage('',{...data,slug}):denied();
+  (SELECT count(*) FROM media WHERE site_id=s.id) files ${where}`)
+  .bind(...args).first<{name:string;drafts:number;files:number;uid:string}>();
+ if(!data)return denied();
+ const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
+ const row=await db.prepare(`SELECT id,content_json,is_published,${pageEpochSelect('pages')} epoch,
+  (SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
+  FROM pages WHERE site_id=? AND slug='kezdolap' AND archived_at IS NULL AND ${fence.sql}`)
+  .bind(site.id,...fence.args).first<{id:string;content_json:string;is_published:number;epoch:string|null;version:number}>();
+ const doc=row&&JSON.parse(row.content_json);
+ const title=row&&starterHeading(doc,site.id,row.id);
+ const epoch=row&&parsePageEpoch(row.epoch);
+ const starter=row&&title&&epoch?{id:row.id,title:title.props.text,version:row.version,epoch,live:!!row.is_published}:null;
+ if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter});
+ if(action!=='/starter'||!starter||!row||!title)return unavailable();
+ const body=await readAuthJson(request,2048);
+ if(!body||Object.keys(body).some(k=>!['id','version','epoch','action','title'].includes(k))||
+    typeof body.action!=='string'||!['save','publish','unpublish'].includes(body.action))return denied();
+ if(body.id!==row.id||body.version!==row.version||body.epoch!==epoch)return error('REVISION_CONFLICT',409);
+ const next=typeof body.title==='string'?body.title.trim():'';
+ if(body.action!=='unpublish'){
+  if(!next||next.length>120||/[<>\x00-\x1f]/.test(next))return error('INVALID_TITLE',400);
+  title.props.text=next;
+ }
+ const payload={pageId:row.id,expectedVersion:row.version,expectedLifecycleToken:epoch,expectedOwnerUserId:data.uid,
+  ...(body.action==='unpublish'?{action:'unpublish'}:{document:doc,publish:body.action==='publish'})};
+ const command=new Request(request.url,{method:'POST',body:JSON.stringify(payload)});
+ const result=await executeEditorAction(command,env,site.id,{user:{id:data.uid},fence,denial:async()=>{
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  return valid?null:denied();
+ }});
+ if(!result.ok)return result;
+ const ack=await result.json<{data:{version:number;lifecycleToken:string}}>();
+ return ok({version:ack.data.version,epoch:ack.data.lifecycleToken});
 }
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
@@ -133,10 +170,10 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  try{
   const path=url.pathname;
   if(request.method==='GET'&&path==='/creator')return creatorPage(key);
-  const match=path.match(/^\/creator\/([a-z0-9-]+)(\/logout)?$/);
-  if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env.DB,match[1],false);
+  const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter))?$/);
+  if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env,match[1],'');
   if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
-  if(match&&match[2]&&handle(match[1]))return await dashboard(request,env.DB,match[1],true);
+  if(match&&match[2]&&handle(match[1]))return await dashboard(request,env,match[1],match[2]);
   if(path!=='/creator/register'&&path!=='/creator/login')return unavailable();
   const body=await readAuthJson(request,8192);
   if(!body||Object.keys(body).some(k=>!['slug','name','password','challenge'].includes(k)))return denied();

@@ -1,6 +1,6 @@
 import { error, ok } from "../../core/response";
 import {pageEpochKey,pageEpochSelect,parsePageEpoch,observeEpoch,newPageEpoch,epochFence,rotateEpoch,epochUnavailable,epochConflict} from "../../core/page-lifecycle-epoch";
-import { pageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
+import { pageLifecycleAccess, type PageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validateDraftStructure, validatePublishDocument } from "../../core/editor-validation";
 import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms, publicationFormCommitGuard } from "../../core/editor-publication";
@@ -22,6 +22,12 @@ async function rejectedRevisionWrite(env:Env,siteId:string,pageId:string):Promis
 
 async function adminEditorRouteImpl(request:Request,env:Env,siteId:string):Promise<Response>{
  const access=await pageLifecycleAccess(request,env,siteId);if(access instanceof Response)return access;
+ return executeEditorAction(request,env,siteId,access);
+}
+
+// Only called after route-specific authentication. The same SQL authorization
+// fence is applied to reads, revisions, publication and withdrawal.
+export async function executeEditorAction(request:Request,env:Env,siteId:string,access:Pick<PageLifecycleAccess,'denial'|'fence'>&{user:{id:string}}):Promise<Response>{
  const {user,denial:currentActorDenial}=access,writeFence={sql:` AND (${access.fence.sql})`,args:access.fence.args};
  const key=(id:string)=>pageEpochKey(siteId,id),epochColumn=pageEpochSelect('pages');
  const url=new URL(request.url),pageId=url.searchParams.get('pageId')||'';
