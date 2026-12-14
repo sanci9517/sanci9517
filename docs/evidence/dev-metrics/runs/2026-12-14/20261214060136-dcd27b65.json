@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214060136-dcd27b65",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T06:01:36.308Z",
+  "finished_at": "2026-12-14T06:09:18.792Z",
+  "wall_seconds": 462,
+  "paused_seconds": 0,
+  "measured_seconds": 462,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Visual Editor saját kezdőlaphoz, kétfiókos helyi teszt és éles kiadás. Regisztráció még zárt.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "8602104fb4d84e164f5b4029a647c53dd56cadb8",
+  "finished_revision": "d2a1bc70e1e27e73dbc5f271e988f8a86ca1ddd6",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -26,3 +26,11 @@ A címsorhoz azonnali előnézet, külön mentés, megerősített publikálás �
 - PASS – node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs. Helyi Chromium, Worker és D1, szimulált Turnstile. Két fiók, jogosulatlan módosítás tiltása, foglalt rendszerútvonalak, privát előnézet, mentés és újratöltés, ütköző revízió, nyilvános cím, eltérő új piszkozat, visszavonás és elavult publikálási kísérlet.
 - PASS – npm run typecheck, npm run test:web013 (160), npm run test:editor:publish-guard (45), npm run test:admin-home (29 + 8), npm run test:editor (záró JS csomag 728), migrációs kapu, wrangler deploy --dry-run, 22 tervteszt, 396 leképezés, aktív tervpont audit. D1 SELECT 77 migráció, 0 írt sor.
 - Cloudflare build a4731eb8-ddeb-4873-8450-4742e71bf3df sikeres, deployment 3485e62e-4581-43be-81ec-013b18687235, Worker 18c0226f-7398-43f2-af23-d0559ab182d0 100%. Health OK, főoldal és belépő 200, /admin és /admin/platform névtelenül 302 a belépőre, /creator 404. Statikus asset nem változott. Bejelentkezett éles próba nem történt.
+
+## Visual Editor a saját kezdőlaphoz
+
+A d2a1bc70e1e27e73dbc5f271e988f8a86ca1ddd6 forrás a munkatérből megnyitja a Visual Editort. A mentett privát előnézet és a nyilvános oldal ugyanazzal a megjelenítővel dolgozik, külön dokumentumváltozatból. A regisztráció éles engedélyezése, a saját média, a többoldalas kezelés és a bejelentkezett éles ellenőrzés még nyitott. Ez részleges D-06 eredmény.
+
+- Helyi Worker, D1 és Chromium, szimulált Turnstile, két fiók. A tests/browser/creator-workspace.test.mjs sikeres. A szerkesztőben címsor duplázása, mentés, újranyitás, privát előnézet, közzététel és visszavonás történt. Idegen munkatér és idegen oldal elérése elutasítva.
+- Sikeres typecheck, test:web013 (160), test:editor:publish-guard (45), test:editor (26 + 27 + 3 + 728), migrációs ellenőrzés, Wrangler próbakiadás, 22 tervteszt és 396 leképezés. Éles D1 előellenőrzés SELECT lekérdezéssel, 77 migráció, 0 írt sor.
+- Sikeres Cloudflare build 0e304e72-1bf4-476e-a6ae-7548f2955b42, deployment 842a1541-eb3c-4af3-a8e2-3329b219688f, Worker 5fb15bba-c5d9-4c6b-92ec-2b13d40fbe9e 100%. A négy módosított éles statikus fájl SHA-256 értéke egyezik a forrással. Health OK, /admin és /admin/platform átirányít a belépőre, /admin/login 200, /creator 404.
