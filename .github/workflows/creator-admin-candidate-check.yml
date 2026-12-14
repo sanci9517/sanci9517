@@ -17,10 +17,10 @@ jobs:
       - name: Checkout exact reviewed candidate without changing production branch
         uses: actions/checkout@v4
         with:
-          ref: 'f921dda21274aea98c451d24734367ddf1518fea'
+          ref: 'e061cad0e5a0a3c94ef60710885cc6839575f6c8'
           persist-credentials: false
       - name: Verify exact candidate SHA
-        run: test "$(git rev-parse HEAD)" = "f921dda21274aea98c451d24734367ddf1518fea"
+        run: test "$(git rev-parse HEAD)" = "e061cad0e5a0a3c94ef60710885cc6839575f6c8"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -32,6 +32,8 @@ jobs:
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-ui-preferences-route.test.js tests/admin-ui-preferences-migration.test.js
       - name: Existing page lifecycle and media route regressions
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-pages-sort.test.js tests/f1-1-page-archive.test.js tests/media-api.test.js tests/web013-runtime.test.js
+      - name: Existing navigation API and UI regressions
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/f1-1-navigation-route.test.js tests/f1-1-navigation-ui-contract.test.js tests/f1-1-navigation-migration.test.js tests/web013-tenant-navigation.test.js tests/public-navigation.test.js
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Two-creator real Worker and Chromium regression
