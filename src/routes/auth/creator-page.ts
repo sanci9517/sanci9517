@@ -1,6 +1,6 @@
 type Summary={pages:{id:string;slug:string;title:string;isPublished:boolean}[];slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function creatorPage(key:string,site?:Summary){
+export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
  const nonce=crypto.randomUUID();
  const content=site?`
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
@@ -12,59 +12,83 @@ export function creatorPage(key:string,site?:Summary){
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
- if(r.ok){location.replace('/creator');return}}catch{}
+ if(r.ok){location.replace('/admin/login');return}}catch{}
  document.querySelector('[role=status]').textContent='Nem sikerült kijelentkezni.'
  };</script>`:`
- <h1>Creator-fiók</h1>
- <p>Regisztráció után saját webcímet, szerkesztőt és 100 MB tárhelyet kapsz. Az oldalad csak akkor lesz nyilvános, ha közzéteszed.</p>
- <form method="post" action="/creator">
- <label>Művelet<select id="mode"><option value="register">Új munkatér létrehozása</option><option value="login">Bejelentkezés</option></select></label>
- <label>Felhasználónév<input name="slug" required autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z][A-Za-z0-9\\-]{2,31}"></label>
- <small>3–32 karakter. Kezdd betűvel, használj ékezet nélküli betűket, számokat és szimpla kötőjeleket.</small>
- <label id="brand">Webhely neve<input name="name" required maxlength="80"></label>
- <label>Jelszó<input name="password" type="password" required autocomplete="new-password" minlength="12" maxlength="200"></label>
- <small>Legalább 12 karakter. A jelszót őrizd meg, e-mailes helyreállítás még nincs.</small>
+ <h1 id="heading">Bejelentkezés</h1>
+ <p id="intro">Lépj be a saját munkateredbe.</p>
+ <form id="login-form" method="post" action="/creator">
+ <label id="address" hidden>E-mail-cím<input name="email" type="email" autocomplete="email" maxlength="254" disabled required></label>
+ <label><span id="identity">E-mail vagy felhasználónév</span><input id="email" name="slug" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="320"></label>
+ <small id="hint" hidden>Ez lesz a nyilvános webcímed. Használj 3–32 karaktert, ékezet nélküli betűket, számokat és szimpla kötőjeleket. Kezdd betűvel.</small>
+ <label id="brand" hidden>Webhely neve<input name="name" disabled required maxlength="80"></label>
+ <label>Jelszó<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="1024"></label>
+ <small id="rules" hidden>Legalább 12 karaktert használj. A jelszó különbözzön az e-mail-címedtől és a felhasználónevedtől. E-mailes helyreállítás még nincs.</small>
+ <label id="repeat" hidden>Jelszó megerősítése<input type="password" name="repeat" disabled required autocomplete="new-password" maxlength="200"></label>
  <div class="cf-turnstile" data-sitekey="${key}" data-action="creator" data-size="flexible"></div>
- <button>Munkatér létrehozása</button></form>
+ <button id="submit">Belépés</button></form>
+ <p id="switch">${signup?'<a id="register" href="/creator">Új Creator-fiók regisztrációja</a>':''}
+ <a id="login" hidden href="/admin/login">Már van fiókom · Belépés</a></p>
  <script nonce="${nonce}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
  <script nonce="${nonce}">
- const form=document.querySelector('form'),mode=document.querySelector('#mode'),button=form.querySelector('button');
- const brand=document.querySelector('#brand'),pw=form.elements.password;
- function change(){
-  const login=mode.value==='login';
-  brand.hidden=login;form.elements.name.disabled=login;
+ const form=document.querySelector('form'),button=form.querySelector('button');
+ const pw=form.elements.password,field=form.elements.slug;
+ let action;
+ function selectMode(){
+  const login=${admin||!signup}||location.hash==='#login';
+  action=login?'login':'register';
+  document.querySelector('#heading').textContent=login?'Bejelentkezés':'Regisztráció';
+  document.querySelector('#intro').textContent=login?'Lépj be a saját munkateredbe.':'Egy e-mail-címhez egy fiók tartozhat. A regisztrációval saját webcímet, szerkesztőt és 100 MB tárhelyet kapsz.';
+  document.querySelector('#identity').textContent=login?'E-mail vagy felhasználónév':'Felhasználónév';
+  for(const id of ['address','brand','repeat','hint','rules']){
+   const item=document.getElementById(id);
+   item.hidden=login;
+   const input=item.querySelector('input');
+   if(input)input.disabled=login;
+  }
+  const register=document.querySelector('#register');
+  if(register)register.hidden=!login;
+  document.querySelector('#login').hidden=login;
+  field.maxLength=login?320:32;
+  if(login)field.removeAttribute('pattern');else field.pattern='[A-Za-z][A-Za-z0-9\\\\-]{2,31}';
   pw.autocomplete=login?'current-password':'new-password';
-  button.textContent=login?'Bejelentkezés':'Munkatér létrehozása';
+  pw.minLength=login?1:12;
+  pw.maxLength=login?1024:200;
+  button.textContent=login?'Belépés':'Fiók létrehozása';
  }
- function selectMode(){mode.value=location.hash==='#login'?'login':'register';change()}
  selectMode();
- window.addEventListener('hashchange',selectMode);
- mode.onchange=change;
+ window.addEventListener('hashchange',()=>{form.reset();selectMode()});
  form.onsubmit=async e=>{
   e.preventDefault();
-  const status=document.querySelector('[role=status]'),action=mode.value;
+  const status=document.querySelector('[role=status]');
   if(button.disabled)return;
   const data=new FormData(form),challenge=data.get('cf-turnstile-response');
+  if(action==='register'&&pw.value!==form.elements.repeat.value){status.textContent='A két jelszó nem egyezik.';return}
   if(!challenge){status.textContent='Várd meg a robotellenőrzés végét.';return}
-  button.disabled=mode.disabled=true;
+  button.disabled=true;
   status.textContent='Ellenőrzés…';
   try{
    const r=await fetch('/creator/'+action,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({slug:data.get('slug'),name:data.get('name'),password:data.get('password'),challenge})});
+    body:JSON.stringify({slug:data.get('slug'),...(action==='register'?{name:data.get('name'),email:data.get('email')}:{}),password:pw.value,challenge})});
    const result=await r.json();
+   if(r.ok&&result.data?.admin===true){form.reset();location.replace('/admin');return}
    if(r.ok&&result.data?.slug){
     pw.value='';location.replace('/creator/'+result.data.slug);return
    }else if(result.alternative)status.textContent='Foglalt név. Próbáld ezt: '+result.alternative;
    else if(result.error?.code==='SIGNUP_FULL'||result.error?.code==='SIGNUP_CLOSED')status.textContent='Új regisztráció jelenleg nem érhető el.';
+   else if(result.error?.code==='ALREADY_SIGNED_IN')status.textContent='Már be vagy jelentkezve. A saját munkateredet az Admin oldalon találod.';
+   else if(result.error?.code==='ACCOUNT_CONFLICT')status.textContent='Ezzel az e-mail-címmel nem hozható létre új fiók. Ha már regisztráltál, jelentkezz be.';
+   else if(result.error?.code==='WEAK_PASSWORD')status.textContent='A jelszavad különbözzön a belépési azonosítóidtól.';
    else if(r.status>=500)throw Error();
+   else if(action==='login')status.textContent='Sikertelen belépés. Ellenőrizd az azonosítódat és a jelszavadat.';
    else status.textContent='Ellenőrizd az adatokat és a robotellenőrzést. A rendszercímek nem választhatók.';
   }catch{status.textContent='Az eredmény bizonytalan. Új regisztráció előtt próbálj bejelentkezni.'}
-  finally{button.disabled=mode.disabled=false;window.turnstile?.reset()}
+  finally{button.disabled=false;window.turnstile?.reset()}
  };
  </script>`;
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
- <title>Creator · Munkatér</title><style nonce="${nonce}">
- body{background:#101627;color:#eff4ff;font:1rem/1.45 system-ui;margin:0}
+ <title>Creator · ${site?"Munkatér":admin?"Belépés":"Fiók"}</title><style nonce="${nonce}">
+ [hidden]{display:none!important} #switch{text-align:center} #switch a{display:inline-block;padding:.65rem} .cf-turnstile{min-height:65px} body{background:#101627;color:#eff4ff;font:1rem/1.45 system-ui;margin:0}
  main{max-width:27rem;margin:4vh auto;padding:1.25rem;overflow-wrap:anywhere}
  a{color:#87efcf}section+section{margin-top:1rem}summary{cursor:pointer} h1{font-size:1.9rem;margin:.5rem 0}strong,[role=status]{color:#87efcf}
  label:not([hidden]),input,button,select{display:block;width:100%;box-sizing:border-box}

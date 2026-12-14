@@ -5,13 +5,15 @@ import {DEFAULT_SITE_ID} from '../../core/site-context';
 import {error,ok} from '../../core/response';
 import {readAuthJson,sameOriginAuthMutation} from '../../core/auth/auth-route-context';
 import {generateSalt,bytesToBase64,hashPassword,verifyPassword} from '../../core/auth/password';
-import {generateTenantSessionToken,hashTenantSessionToken,SESSION_TTL_SECONDS} from '../../core/auth/session';
+import {generateTenantSessionToken,hashTenantSessionToken,SESSION_TTL_SECONDS,clearSessionCookie,SESSION_COOKIE} from '../../core/auth/session';
 import {validateDraftStructure} from '../../core/editor-validation';
 import {createPage,createDocument,createNode} from '../../../public/editor-v2/core/schema.js';
 import {executeEditorAction} from '../admin/editor';
 import {pageEpochSelect,parsePageEpoch} from '../../core/page-lifecycle-epoch';
 import {starterHeading} from './creator-starter';
 import {SANCI_BRAND_ROUTES} from '../../../public/editor-v2/core/sanci-brand-routes.js';
+import {getAuthenticatedUser} from '../../core/auth/require-auth';
+import {authLoginRoute} from './login';
 import {creatorPage} from './creator-page';
 import {adminMediaRoute,publishedMediaRoute} from '../admin/media';
 
@@ -78,7 +80,32 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
  return ok({id,slug});
 }
 
-async function provision(db:D1Database,request:Request,slug:string,name:string,password:string,limit:number){
+// An address is a login identifier, never proof of mailbox ownership.
+function emailAddress(value:unknown){
+ if(typeof value!=='string')return '';
+ const email=value.trim().toLowerCase();
+ const [local,domain,...extra]=email.split('@');
+ if(extra.length||!domain||email.length>254||!local||local.length>64||local.startsWith('.')||
+    local.endsWith('.')||local.includes('..')||!/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+$/.test(local)||
+    !/^[a-z]{2,63}$/.test(domain.split('.').at(-1)!)||!domain.includes('.')||domain.endsWith('.invalid')||
+    domain.split('.').some(part=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)))return '';
+ if((domain==='gmail.com'||domain==='googlemail.com')&&!local.split('+')[0].replaceAll('.',''))return '';
+ return email;
+}
+
+// Compare aliases only for consumer Gmail. Retain the submitted address
+// for login and never fold dots or plus tags on unrelated domains.
+function gmailMailbox(email:string){
+ const [local,domain]=email.split('@');
+ return domain==='gmail.com'||domain==='googlemail.com'?local.split('+')[0].replaceAll('.',''):'';
+}
+const storedLocal="substr(lower(trim(email)),1,instr(trim(email),'@')-1)";
+const mailboxTaken=`SELECT 1 FROM users WHERE lower(trim(email))=? OR
+ (?<>'' AND substr(lower(trim(email)),instr(trim(email),'@')+1) IN ('gmail.com','googlemail.com')
+ AND replace(substr(${storedLocal},1,instr(${storedLocal}||'+','+')-1),'.','')=?)`;
+
+async function provision(db:D1Database,request:Request,slug:string,email:string,name:string,password:string,limit:number){
+ const mailbox=gmailMailbox(email);
  const site='creator_'+uuid(),user=uuid(),id=uuid(),salt=generateSalt();
  const draft=pageDraft(site,id,'kezdolap','Kezdőlap',name);
  const json=JSON.stringify(draft),hash=await hashPassword(password,salt);
@@ -89,10 +116,10 @@ async function provision(db:D1Database,request:Request,slug:string,name:string,p
  const result=await db.batch([
   db.prepare(`INSERT INTO sites(id,slug,name,status)
     SELECT ?,?,?,'active' WHERE (SELECT count(*) FROM sites WHERE id GLOB 'creator_*')<?
-      AND NOT EXISTS(SELECT 1 FROM sites WHERE lower(slug)=?) ON CONFLICT(slug) DO NOTHING`).bind(site,slug,name,limit,slug),
-  // The legacy email column is mandatory. Never claim an unverified address.
+      AND NOT EXISTS(${mailboxTaken})
+      AND NOT EXISTS(SELECT 1 FROM sites WHERE lower(slug)=?) ON CONFLICT(slug) DO NOTHING`).bind(site,slug,name,limit,email,mailbox,mailbox,slug),
   db.prepare(`INSERT INTO users(id,email,display_name,role,is_active,password_hash,password_salt)
-    SELECT ?,?,?,'viewer',1,?,? FROM sites WHERE id=?`).bind(user,user+'@creator.invalid',name,hash,bytesToBase64(salt),site),
+    SELECT ?,?,?,'viewer',1,?,? FROM sites WHERE id=?`).bind(user,email,name,hash,bytesToBase64(salt),site),
   db.prepare(`INSERT INTO site_memberships(site_id,user_id,role,status)
     SELECT id,?,'admin','active' FROM sites WHERE id=?`).bind(user,site),
   db.prepare(`INSERT INTO site_scoped_settings(site_id,key,value_json)
@@ -110,6 +137,7 @@ async function provision(db:D1Database,request:Request,slug:string,name:string,p
  if(!result[0].meta.changes){
   const count=await db.prepare("SELECT count(*) n FROM sites WHERE id GLOB 'creator_*'").first<{n:number}>();
   if(!count||count.n>=limit)return error('SIGNUP_FULL',409);
+  if(!await db.prepare('SELECT 1 FROM sites WHERE lower(slug)=?').bind(slug).first())return error('ACCOUNT_CONFLICT',409);
   const base=slug.slice(0,23).replace(/-$/,'');
   for(let i=0;i<3;i++){
    const alternative=base+'-'+uuid().slice(0,8);
@@ -119,7 +147,7 @@ async function provision(db:D1Database,request:Request,slug:string,name:string,p
   return error('NAME_TAKEN',409);
  }
  if(result.some(r=>r.meta.changes!==1))throw Error('INCOMPLETE');
- return signedIn(slug,session);
+ return signedIn(slug,session,request);
 }
 
 const owner=`FROM sites s JOIN site_memberships m ON m.site_id=s.id JOIN users u ON u.id=m.user_id
@@ -127,37 +155,96 @@ const owner=`FROM sites s JOIN site_memberships m ON m.site_id=s.id JOIN users u
  AND m.status='active' AND u.is_active=1
  AND EXISTS(SELECT 1 FROM audit_log a WHERE a.entity_id=s.id AND a.user_id=u.id AND a.action='creator.register')`;
 
-async function login(db:D1Database,request:Request,slug:string,password:string){
- const row=await db.prepare('SELECT s.id site,u.id uid,u.password_hash hash,u.password_salt salt '+owner)
-  .bind(slug).first<{site:string;uid:string;hash:string;salt:string}>();
- if(!row||!await verifyPassword(password,Uint8Array.from(atob(row.salt),c=>c.charCodeAt(0)),row.hash))return denied();
+// Resolve an identifier server-side. The primary site's session is still
+// issued exclusively by its existing password and membership checks.
+async function primaryLogin(env:Env,request:Request,identifier:string,password:string){
+ const alias=identifier==='sanci9517';
+ if(!alias&&!identifier.includes('@'))return denied();
+ const candidates=await env.DB.prepare(`SELECT u.id,u.email FROM users u
+  JOIN site_memberships m ON m.user_id=u.id WHERE m.site_id=? AND m.status='active'
+  AND u.is_active=1 AND (?=1 OR lower(u.email)=?)`)
+  .bind(DEFAULT_SITE_ID,alias?1:0,identifier).all<{id:string;email:string}>();
+ let account=alias?undefined:candidates.results.length===1?candidates.results[0]:undefined;
+ if(alias&&env.PLATFORM_OWNER_BINDING&&new URL(request.url).origin===env.PLATFORM_OWNER_ORIGIN){
+  for(const candidate of candidates.results){
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('platform-owner/v1:'+candidate.id));
+   if(bytesToBase64(new Uint8Array(digest))===env.PLATFORM_OWNER_BINDING){account=candidate;break}
+  }
+ }
+ if(!account)return denied();
+ const headers=new Headers(request.headers);
+ headers.delete('Content-Length');
+ const command=new Request(new URL('/api/auth/login',request.url),{method:'POST',headers,
+  body:JSON.stringify({email:account.email,password})});
+ const result=await authLoginRoute(command,env,DEFAULT_SITE_ID,account.id);
+ if(!result.ok)return result.status>=500?unavailableLogin():denied();
+ const cookie=result.headers.get('Set-Cookie');
+ if(!cookie)return unavailableLogin();
+ const response=ok({admin:true});
+ response.headers.set('Set-Cookie',cookie);
+ if(request.headers.get('Cookie')?.includes('__Host-creator='))response.headers.append('Set-Cookie',expiredCreatorCookie);
+ return response;
+}
+const unavailableLogin=()=>error('LOGIN_UNAVAILABLE',503);
+const expiredCreatorCookie='__Host-creator=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0';
+
+async function login(env:Env,request:Request,identifier:string,password:string){
+ const db=env.DB;
+ const byEmail=identifier.includes('@');
+ if(identifier==='sanci9517')return primaryLogin(env,request,identifier,password);
+ const query=byEmail?owner.replace('s.slug=?','lower(u.email)=?'):owner;
+ const rows=await db.prepare('SELECT s.slug,s.id site,u.id uid,u.password_hash hash,u.password_salt salt '+query+' LIMIT 2')
+  .bind(identifier).all<{slug:string;site:string;uid:string;hash:string;salt:string}>();
+ if(!rows.results.length)return primaryLogin(env,request,identifier,password);
+ if(rows.results.length!==1)return denied();
+ const row=rows.results[0],slug=row.slug;
+ if(!await verifyPassword(password,Uint8Array.from(atob(row.salt),c=>c.charCodeAt(0)),row.hash))return denied();
  const token=generateTenantSessionToken(),digest=await hashTenantSessionToken(token,row.site,request);
  if(!digest)return denied();
  const write=await db.prepare(`INSERT INTO sessions(id,user_id,token_hash,expires_at)
-  SELECT ?,u.id,?,? ${owner} AND s.id=? AND u.id=? AND u.password_hash=? AND u.password_salt=?`)
- .bind(uuid(),digest,new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),slug,row.site,row.uid,row.hash,row.salt).run();
+  SELECT ?,u.id,?,? ${owner} AND s.id=? AND u.id=? AND u.password_hash=? AND u.password_salt=? AND (?=0 OR lower(u.email)=?)`)
+ .bind(uuid(),digest,new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),slug,row.site,row.uid,row.hash,row.salt,byEmail?1:0,identifier).run();
  if(write.meta.changes!==1)return denied();
- return signedIn(slug,token);
+ return signedIn(slug,token,request);
 }
 
-function signedIn(slug:string,token:string){
+function signedIn(slug:string,token:string,request:Request){
  const response=ok({slug});
- response.headers.set('Set-Cookie','__Host-creator='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+SESSION_TTL_SECONDS);
+ response.headers.set('Set-Cookie','__Host-creator='+slug+':'+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+SESSION_TTL_SECONDS);
+ if(request.headers.get('Cookie')?.includes(SESSION_COOKIE+'='))response.headers.append('Set-Cookie',clearSessionCookie());
  return response;
+}
+
+function creatorCookie(request:Request){
+ const cookies=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith('__Host-creator='));
+ if(cookies.length!==1)return null;
+ const value=cookies[0].slice('__Host-creator='.length);
+ const split=value.indexOf(':');
+ return {slug:split<0?'':value.slice(0,split),token:value.slice(split+1)};
+}
+
+// A routing hint never grants access. Recheck the exact site-bound session
+// and membership before redirecting an otherwise unauthenticated Admin visit.
+export async function creatorReturn(request:Request,env:Env,hostSite:string){
+ const slug=creatorCookie(request)?.slug;
+ if(!slug||handle(slug)!==slug||!creatorEntryReady(new URL(request.url),env,hostSite))return null;
+ const result=await dashboard(request,env,slug,'/session');
+ if(!result.ok)return null;
+ return new Response(null,{status:302,headers:{Location:'/creator/'+slug,'Cache-Control':'private, no-store'}});
 }
 
 async function dashboard(request:Request,env:Env,slug:string,action:string){
  const db=env.DB;
- const cookies=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith('__Host-creator='));
- if(cookies.length!==1)return denied();
+ const cookie=creatorCookie(request);
+ if(!cookie||cookie.slug&&cookie.slug!==slug)return denied();
  const site=await db.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*'").bind(slug).first<{id:string}>();
  if(!site)return denied();
- const digest=await hashTenantSessionToken(cookies[0].slice('__Host-creator='.length),site.id,request);
+ const digest=await hashTenantSessionToken(cookie.token,site.id,request);
  if(!digest)return denied();
  if(action==='/logout'){
   await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(digest).run();
   const response=ok({loggedOut:true});
-  response.headers.set('Set-Cookie','__Host-creator=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+  response.headers.set('Set-Cookie',expiredCreatorCookie);
   return response;
  }
  const where=`${owner} AND s.id=? AND EXISTS(SELECT 1 FROM sessions WHERE user_id=u.id AND token_hash=? AND julianday(expires_at)>julianday('now'))`;
@@ -284,14 +371,23 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   if(match&&match[2]&&handle(match[1]))return await dashboard(request,env,match[1],match[2]);
   if(path!=='/creator/register'&&path!=='/creator/login'||!challengeReady||!env.CREATOR_TURNSTILE_SECRET)return unavailable();
   const body=await readAuthJson(request,8192);
-  if(!body||Object.keys(body).some(k=>!['slug','name','password','challenge'].includes(k)))return denied();
-  const slug=handle(body.slug),password=body.password;
-  if(!slug||typeof password!=='string'||password.length<12||password.length>200)return error('INVALID_INPUT',400);
+  const registering=path==='/creator/register';
+  const fields=registering?['slug','email','name','password','challenge']:['slug','password','challenge'];
+  if(!body||Object.keys(body).some(k=>!fields.includes(k)))return denied();
+  const raw=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';
+  const slug=handle(raw),password=body.password;
+  if(typeof password!=='string'||!password||password.length>1024)return error('INVALID_INPUT',400);
   if(!await challenge(env.CREATOR_TURNSTILE_SECRET,body.challenge,url.hostname))return denied();
-  if(path==='/creator/login')return await login(env.DB,request,slug,password);
+  if(!registering){
+   if(!raw||raw.length>320||(!slug&&raw!=='sanci9517'&&!raw.includes('@'))||raw.endsWith('@creator.invalid'))return denied();
+   return await login(env,request,raw,password);
+  }
+  if(await getAuthenticatedUser(request,env,hostSite)||await creatorReturn(request,env,hostSite))return error('ALREADY_SIGNED_IN',409);
+  const email=emailAddress(body.email);
   const name=typeof body.name==='string'?body.name.trim():'';
-  if(!name||name.length>80||/[<>\x00-\x1f]/.test(name))return error('INVALID_INPUT',400);
+  if(!slug||!email||password.trim().length<12||password.length>200||!name||name.length>80||/[<>\x00-\x1f]/.test(name))return error('INVALID_INPUT',400);
+  if([slug,email,email.split('@')[0]].includes(password.trim().toLowerCase()))return error('WEAK_PASSWORD',400);
   if(!Number.isSafeInteger(limit)||limit<1)return error('SIGNUP_CLOSED',403);
-  return await provision(env.DB,request,slug,name,password,limit);
+  return await provision(env.DB,request,slug,email,name,password,limit);
  }catch{return error('WORKSPACE_UNAVAILABLE',503)}
 }

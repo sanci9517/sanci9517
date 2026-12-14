@@ -25,7 +25,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await DB.prepare("INSERT INTO site_domains(hostname,site_id,status,verified_at,verification_method) VALUES('platform.test','site-default','verified',CURRENT_TIMESTAMP,'fixture')").run();
  const pw=crypto.randomUUID();
  const call=(path,body,cookie='',source=origin)=>worker.fetch(new Request(origin+'/creator'+path,{method:body?'POST':'GET',headers:{Origin:source,'Content-Type':'application/json',Cookie:cookie},body:body?JSON.stringify(body):undefined}),env,{});
- const payload=slug=>({slug,password:pw,name:slug,challenge:'test'});
+ const credentials=slug=>({slug,password:pw,challenge:'test'});
+ const payload=slug=>({...credentials(slug),name:slug,email:slug+'@example.com'});
  const fake=t.mock.method(globalThis,'fetch',async(url,init)=>{
   assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');
   const challenge=init.body.get('response');
@@ -55,31 +56,49 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.doesNotMatch(await loginHtml({CREATOR_SIGNUP_LIMIT:'0'}),/href="\/creator"/);
  await page.goto(origin+'/admin/login');
  await page.locator('#login-form #email').waitFor();
- await page.getByRole('link',{name:'Belépés felhasználónévvel'}).click();
- await page.waitForURL(origin+'/creator#login');
- assert.equal(await page.locator('#mode').inputValue(),'login');
+ assert.ok(await page.getByLabel('E-mail vagy felhasználónév').isVisible());
  assert.ok(await page.locator('#brand').isHidden());
- await page.goto(origin+'/admin/login');
+ assert.ok(await page.locator('#address').isHidden());
  await page.getByRole('link',{name:'Új Creator-fiók regisztrációja'}).click();
  await page.waitForURL(origin+'/creator');
- assert.equal(await page.locator('#mode').inputValue(),'register');
+ await page.locator('[name=email]').fill('Alpha@Example.COM');
  await page.locator('[name=slug]').fill('Alpha');
  await page.locator('[name=name]').fill('Alpha Studio');
  await page.locator('[name=password]').fill(pw);
+ await page.locator('[name=repeat]').fill('not-equal');
+ await page.getByRole('button').click();
+ assert.match(await page.locator('[role=status]').innerText(),/nem egyezik/);
+ await page.locator('[name=repeat]').fill(pw);
  await page.getByRole('button').click();
  await page.getByRole('heading',{name:'Alpha Studio'}).waitFor();
  assert.equal(page.url(),origin+'/creator/alpha');
  assert.match(await page.locator('section').filter({hasText:'Piszkozatok száma'}).textContent(),/Piszkozatok száma: 1/);
  assert.equal((await call('/register',payload('alpha'))).status,409);
+ for(const email of ['','not-an-address','a@b.invalid','a..b@example.com','a @example.com'])
+  assert.equal((await call('/register',{...payload('other'),email})).status,400);
+ assert.equal((await call('/register',{...payload('different'),email:' ALPHA@EXAMPLE.COM '})).status,409);
+ assert.equal((await call('/register',{...payload('longusername'),password:'longusername'})).status,400);
+ assert.equal((await call('/register',{...payload('sanci9517')})).status,400);
+ assert.equal((await call('/login',credentials('ALPHA@example.com'))).status,200);
+ assert.equal((await call('/login',credentials('ALPHA'))).status,200);
+ assert.equal((await call('/login',{...credentials('alpha@example.com'),password:crypto.randomUUID()})).status,403);
+ assert.equal((await call('/login',credentials('unknown@example.com'))).status,403);
  const cookie=(await page.context().cookies())[0];
  assert.ok(cookie.httpOnly&&cookie.secure&&cookie.sameSite==='Strict');
  const token=cookie.name+'='+cookie.value;
+ const revisit=cookie=>worker.fetch(new Request(origin+'/admin',{headers:{Cookie:cookie}}),env,{});
+ assert.equal((await revisit(token)).headers.get('location'),'/creator/alpha');
+ assert.equal((await call('/register',payload('extra'),token)).status,409);
+ assert.equal((await revisit(token+'; '+token)).headers.get('location'),origin+'/admin/login');
  const results=await Promise.all(['Bravo','bravo'].map(slug=>call('/register',payload(slug))));
  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
  assert.match((await results.find(r=>r.status===409).json()).alternative,/^bravo-/);
- const second=await call('/login',payload('bravo'));
+ const second=await call('/login',credentials('bravo'));
  assert.equal(second.status,200);
  const other=second.headers.get('set-cookie').split(';')[0];
+ assert.equal((await revisit(token.replace('alpha:', 'bravo:'))).headers.get('location'),origin+'/admin/login');
+ assert.equal((await call('/bravo',null,token.replace('alpha:', 'bravo:'))).status,403);
+ assert.equal((await call('/alpha',null,token.replace('alpha:', ''))).status,200);
  const configuredSecret=env.CREATOR_TURNSTILE_SECRET;
  delete env.CREATOR_TURNSTILE_SECRET;
  assert.equal((await call('/alpha',null,token)).status,200);
@@ -87,13 +106,13 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha',null,other)).status,403);
  assert.equal((await call('/alpha')).status,403);
  assert.equal((await call('/register',payload('closed'))).status,404);
- assert.equal((await call('/login',payload('alpha'))).status,404);
+ assert.equal((await call('/login',credentials('alpha'))).status,404);
  env.CREATOR_TURNSTILE_SECRET=configuredSecret;
 
  assert.equal((await call('/bravo',null,other)).status,200);
  assert.equal((await call('/bravo',null,token)).status,403);
  assert.equal((await call('/alpha',null,other)).status,403);
- assert.equal((await call('/login',{...payload('bravo'),password:crypto.randomUUID()})).status,403);
+ assert.equal((await call('/login',{...credentials('bravo'),password:crypto.randomUUID()})).status,403);
  const rows=(await DB.prepare('SELECT * FROM pages').all()).results;
  assert.equal(rows.length,2);
  assert.notEqual(rows[0].site_id,rows[1].site_id);
@@ -282,12 +301,43 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo',null,other)).status,403);
  assert.equal((await call('/bravo/starter',initial,other)).status,403);
  await page.getByRole('button',{name:'Kijelentkezés'}).click();
- await page.waitForURL(origin+'/creator');
+ await page.waitForURL(origin+'/admin/login');
  assert.equal((await call('/alpha',null,token)).status,403);
- await page.locator('#mode').selectOption('login');
- await page.locator('[name=slug]').fill('Alpha');
+ assert.equal((await revisit(token)).headers.get('location'),origin+'/admin/login');
+ await page.locator('[name=slug]').fill('Alpha@Example.com');
  await page.locator('[name=password]').fill(pw);
  await page.getByRole('button').click();
  await page.getByRole('heading',{name:'Alpha Studio'}).waitFor();
+ // A single atomic registration wins even with two different handles.
+ env.CREATOR_SIGNUP_LIMIT='5';
+ const attempts=await Promise.all(['charlie','delta'].map((slug,i)=>call('/register',{...payload(slug),email:i?' SHARED@example.com ':'shared@example.com'})));
+ assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await DB.prepare("SELECT count(*) n FROM sites WHERE slug IN ('charlie','delta')").first()).n,1);
+ // Exercise the existing principal without creating a second Creator identity.
+ await DB.prepare(`INSERT INTO users(id,email,display_name,role,is_active,password_hash,password_salt)
+ SELECT 'original','primary@example.com','Owner','admin',1,password_hash,password_salt FROM users WHERE email='alpha@example.com'`).run();
+ await DB.prepare("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-default','original','admin','active')").run();
+ env.PLATFORM_OWNER_BINDING=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('platform-owner/v1:original'))).toString('base64');
+ env.PLATFORM_OWNER_ORIGIN=origin;
+ assert.equal((await call('/register',{...payload('different'),email:'Primary@EXAMPLE.COM'})).status,409);
+ for(const id of ['primary@example.com','SANCI9517']){
+  const admin=await call('/login',credentials(id),token);
+  assert.equal(admin.status,200);
+  assert.equal((await admin.json()).data.admin,true);
+  assert.match(admin.headers.get('set-cookie'),/sanci9517_session=/);
+  const adminCookie=admin.headers.get('Set-Cookie').split(';')[0];
+  assert.equal((await call('/register',payload('extra'),adminCookie)).status,409);
+  const switched=await call('/login',credentials('alpha'),adminCookie);
+  assert.equal(switched.status,200);
+  assert.match(switched.headers.get('Set-Cookie'),/sanci9517_session=;/);
+  assert.match(admin.headers.get('set-cookie'),/__Host-creator=;/);
+ }
+ assert.equal((await call('/login',{...credentials('sanci9517'),password:crypto.randomUUID()})).status,403);
+ await DB.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id='original'").run();
+ assert.equal((await call('/login',credentials('sanci9517'))).status,403);
+ const mailbox=crypto.randomUUID().replaceAll('-','');
+ const aliases=[mailbox+'@gmail.com',mailbox.slice(0,5)+'.'+mailbox.slice(5)+'+tag@googlemail.com'];
+ const gmail=await Promise.all(aliases.map((email,i)=>call('/register',{...payload('creator'+i),email})));
+ assert.deepEqual(gmail.map(r=>r.status).sort(),[200,409]);
  assert.ok(fake.mock.callCount()>0);
 });

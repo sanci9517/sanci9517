@@ -25,7 +25,8 @@ import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
 import { ownerSummary, platformPage } from "./routes/admin/platform";
 import { publishedStarter } from './routes/auth/creator-starter';
-import { creatorEntryReady, creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
+import { creatorPage } from "./routes/auth/creator-page";
+import { creatorEntryReady, creatorReturn, creatorWorkspace, handle as creatorHandle } from "./routes/auth/creator-workspace";
 import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
 import { authLogoutRoute } from "./routes/auth/logout";
@@ -167,6 +168,12 @@ export default {
       (request.headers.get("Origin")!==url.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))))return new Response("Invalid origin",{status:403,headers:{"Cache-Control":"no-store"}});
     let tenantDenial:Response|null;
     try{tenantDenial=await enforceAdminTenantGate(request, env, siteId, pathname);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503}));throw cause;}
+    if (tenantDenial?.status===302&&pathname==='/admin'&&request.method==='GET'){
+      try{
+        const resume=await creatorReturn(request,env,siteId);
+        if(resume)return resume;
+      }catch{ /* Keep the original login redirect when the session cannot be checked. */ }
+    }
     if (tenantDenial) return previewFailure(tenantDenial);
     if(siteId!==getCanonicalSiteContext().siteId&&isManagedChatbotStatic(pathname,request.method))return env.ASSETS.fetch(request);
     if(isYoutubeStudioStatic(pathname,request.method)&&youtubeStudioReadAllowed(env,siteId))return env.ASSETS.fetch(request);
@@ -247,13 +254,8 @@ export default {
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
     if (pathname === "/admin/login") {
       if(creatorEntryReady(url,env,siteId)){
-        const asset=await tenantAdminAsset(request,env,"/admin-login.html");
         const limit=Number(env.CREATOR_SIGNUP_LIMIT);
-        const links=`<nav aria-label="Creator-fiók" style="border-top:1px solid var(--admin-border);padding-top:16px;text-align:center">
-          ${Number.isSafeInteger(limit)&&limit>0?'<a href="/creator" style="display:block;padding:12px;border:1px solid currentColor;border-radius:10px;font-weight:700;color:var(--admin-accent)">Új Creator-fiók regisztrációja</a>':''}
-          <a href="/creator#login" style="display:block;padding:12px 0;color:inherit">Belépés felhasználónévvel</a>
-        </nav>`;
-        return tenantAdminHtml(asset,html=>html.replace("</main>",links+"</main>"));
+        return creatorPage(env.CREATOR_TURNSTILE_KEY!,undefined,true,Number.isSafeInteger(limit)&&limit>0);
       }
       const page=siteId===getCanonicalSiteContext().siteId?await env.ASSETS.fetch(assetRequest("/admin-login.html",request)):await tenantAdminAsset(request,env,"/admin-login.html");
       if(siteId===getCanonicalSiteContext().siteId)return page;

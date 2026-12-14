@@ -14,7 +14,7 @@ type UserCredentialRow = {
   passwordSalt: string | null;
 };
 
-export async function authLoginRoute(request: Request, env: Env,siteId:string): Promise<Response> {
+export async function authLoginRoute(request: Request, env: Env,siteId:string,expectedUserId?:string): Promise<Response> {
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   if(!await authSiteAllowed(request,env,siteId))return error('SITE_ACCESS_DENIED',403);
   if(!sameOriginAuthMutation(request))return error('FORBIDDEN',403);
@@ -29,7 +29,7 @@ export async function authLoginRoute(request: Request, env: Env,siteId:string): 
       `SELECT id,email,display_name AS displayName,role,password_hash AS passwordHash,password_salt AS passwordSalt
        FROM users WHERE lower(email) = ? AND is_active = 1 LIMIT 1`
     ).bind(email).first<UserCredentialRow>();
-    if (!user?.passwordHash || !user.passwordSalt) return error("INVALID_CREDENTIALS", 401);
+    if (!user?.passwordHash || !user.passwordSalt || (expectedUserId!==undefined&&user.id!==expectedUserId)) return error("INVALID_CREDENTIALS", 401);
     const salt=base64ToBytes(user.passwordSalt);
     if(!await verifyPassword(password,salt,user.passwordHash))return error('INVALID_CREDENTIALS',401);
     const scoped=env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled';
