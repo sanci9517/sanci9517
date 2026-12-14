@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214051029-d2f96976",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T05:10:29.590Z",
+  "finished_at": "2026-12-14T05:15:56.015Z",
+  "wall_seconds": 326,
+  "paused_seconds": 0,
+  "measured_seconds": 326,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Zárt Creator meghívás kiadva, második ellenőrzött domain és modulhozzáférés nyitott",
+  "evidence": [
+    "docs/evidence/creator-invite-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3ef9210f6c8275d65101ff0ef57c3d3a275d38f1",
+  "finished_revision": "7282049142eaee4f252710395a37befb04169111",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
