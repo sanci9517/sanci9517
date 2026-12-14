@@ -4861,6 +4861,9 @@ async function save(publish=false){
     if(i>=0){const previous=pages[i];const savedDocument={...submittedDocument,revision:version,pages:{...submittedDocument.pages,[pageId]:{...submittedDocument.pages[pageId],revision:version}}};pages[i]={...previous,content:savedDocument,isPublished:publish||Boolean(previous.isPublished),hasUnpublishedChanges:!publish&&Boolean(previous.isPublished),publishedRevisionId:publish?result.data.revisionId:previous.publishedRevisionId,publishedParentPageId:publish?stateAtStart.persistence.expectedParentPageId:previous.publishedParentPageId,publishedSlug:publish?previous.slug:previous.publishedSlug,...(publish?{publishedPublicRoute:sanciPageRoute(submittedDocument.pages[pageId],submittedDocument.siteId)?.path??null,publishedSiteShell:isSanciSiteShell(submittedDocument.pages[pageId],submittedDocument.siteId)}:{}),publishedRevisionVersion:publish?version:Number(previous.publishedRevisionVersion??0),revision:version};}
     if(state===stateAtStart){
       clearPersistenceRecovery();renderPageList();renderRevisionPanel();syncPublishControls();
+      // The save response advances both revisions in place. Drop
+      // stale media confirmations without remounting an active Inspector.
+      mediaReferenceReplacement?.refresh();
       const revision=$('#revision');if(revision)revision.textContent=`Mentés verziója: ${version}`;
       // Do NOT remount canvas/Inspector on acknowledgment: text/IME edits
       // entered while the POST was pending still belong to the author.

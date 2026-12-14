@@ -10,7 +10,9 @@ import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-e
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
 
-test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery and site scope stay separate',async t=>{
+for(const bulk of [false,true])test(bulk
+  ? 'D-06 search, replace both image references, undo/redo, save, reopen, publish and archive'
+  : 'D-06 media usage, archive, Editor Save/reload, Publish, public delivery and site scope stay separate',async t=>{
   const editorState=createEditorState(createDocument());
   const pageId=editorState.document.activePageId;
   const rootId=activePage(editorState).rootId;
@@ -22,6 +24,8 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
   const newAssetId='5a8d3ed2-8530-4b55-9a35-000000000002';
   const foreignAssetId='5a8d3ed2-8530-4b55-9a35-000000000003';
   const nodeId=pageNode();
+  const ids=bulk?[nodeId,pageNode()]:[nodeId];
+  editorState.document.siteId='site-default';
   let draft=structuredClone(editorState.document),published=structuredClone(draft),revision=1;
   const posts=[],archiveChanges=[];
   const sites={'127.0.0.1':'site-default','site-other.local':'site-other'};
@@ -51,7 +55,7 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
     const siteId=sites[url.hostname]||'site-default';
     if(url.pathname==='/api/admin/pages')return json(res,200,{ok:true,data:[{id:pageId,slug:'test',title:'Tesztoldal',content:draft,revision,isPublished:true}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json(res,200,{ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]}});
+      if(req.method==='GET')return json(res,200,{ok:true,data:{ownerUserId:'media-fixture',page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+revision,version:revision}]}});
       let text='';for await(const part of req)text+=part;
       const body=JSON.parse(text);posts.push(body);draft=structuredClone(body.document);revision++;
       if(body.publish)published=structuredClone(body.document);
@@ -63,7 +67,7 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
       const report=usage(siteId,url.searchParams.get('usage'));
       return report?json(res,200,{ok:true,data:report}):json(res,404,{ok:false,error:{code:'MEDIA_NOT_FOUND'}});
     }
-    if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.has('id')){
+    if(url.pathname==='/api/admin/media'&&['GET','HEAD'].includes(req.method)&&url.searchParams.has('id')){
       const asset=assets.get(url.searchParams.get('id'));
       if(!asset||asset.siteId!==siteId||asset.archived)return json(res,404,{ok:false,error:{code:'MEDIA_NOT_FOUND'}});
       res.setHeader('content-type',asset.mimeType);return res.end(png);
@@ -117,18 +121,47 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
   await canvasNode().waitFor();await publicNode().waitFor();
   assert.equal(await publicNode().evaluate(node=>node.tagName.toLowerCase()),'img','the initial published image renders directly');
   assert.match(await publicNode().getAttribute('src'),/\/media\/5a8d3ed2-8530-4b55-9a35-000000000001$/,'the initial published image is served from the public media route');
-  await canvasNode().evaluate(node=>node.click());
-  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
-  await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
-  const inspector=editor.locator('.legacy-media-inspector');
-  await inspector.getByRole('button',{name:'Médiatár megnyitása'}).click();
-  await inspector.getByRole('button',{name:'uj-kep.png kiválasztása'}).click();
+  const checkImages=async (asset,live=false)=>{
+    for(const id of ids){
+      const image=live?viewer.locator(`[data-node-id="${id}"]`):editor.locator(`.node[data-node-id="${id}"] .media-preview img`);
+      assert.equal(await image.getAttribute('src'),(live?base+'/media/':'/api/admin/media?id=')+asset);
+    }
+  };
+  if(bulk){
+    await editor.locator('.rail-btn[data-tab="layers"]').click();
+    await editor.locator('#layerWorkControls > summary').click();
+    const panel=editor.locator('.page-media-reference-replacement');
+    await panel.locator(':scope > summary').click();
+    const search=panel.getByRole('searchbox',{name:'Médiaforrás keresése'});
+    await search.fill(oldAssetId);
+    await search.press('Enter');
+    assert.equal(await panel.locator('.media-reference-location').count(),2);
+    await panel.getByRole('button',{name:'Médiatár megnyitása'}).click();
+    await panel.getByRole('button',{name:'uj-kep.png kiválasztása'}).click();
+    await panel.getByRole('checkbox').check();
+    await panel.getByRole('button',{name:'Hivatkozások cseréje a piszkozatban'}).click();
+    await panel.getByRole('status').filter({hasText:'cserélve a piszkozatban'}).waitFor();
+    await checkImages(newAssetId);
+    await editor.locator('#undo').click();
+    await checkImages(oldAssetId);
+    await editor.locator('#redo').click();
+    await checkImages(newAssetId);
+    assert.deepEqual(posts,[],'no autosave during search, replace, Undo or Redo');
+  }else{
+    await canvasNode().evaluate(node=>node.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+    const inspector=editor.locator('.legacy-media-inspector');
+    await inspector.getByRole('button',{name:'Médiatár megnyitása'}).click();
+    await inspector.getByRole('button',{name:'uj-kep.png kiválasztása'}).click();
+  }
   assert.equal(await canvasNode().locator('.media-preview img').getAttribute('src'),'/api/admin/media?id='+newAssetId,'the Editor previews the replacement through the same-site private route');
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   assert.equal(posts.at(-1).publish,false,'Save persists a draft only');
-  assert.equal(refs(draft,newAssetId).length,1);assert.equal(refs(published,oldAssetId).length,1);
+  assert.equal(refs(draft,newAssetId).length,ids.length);assert.equal(refs(published,oldAssetId).length,ids.length);
   await editor.reload();await canvasNode().waitFor();
+  await checkImages(newAssetId);
   assert.equal(await canvasNode().locator('.media-preview img').getAttribute('src'),'/api/admin/media?id='+newAssetId,'reload restores the saved draft selection');
   await viewer.reload();await publicNode().waitFor();
   assert.match(await publicNode().getAttribute('src'),/\/media\/5a8d3ed2-8530-4b55-9a35-000000000001$/,'Save does not change public rendering');
@@ -149,6 +182,7 @@ test('D-06 media usage, archive, Editor Save/reload, Publish, public delivery an
   await viewer.reload();await publicNode().waitFor();
   assert.match(await publicNode().getAttribute('src'),/\/media\/5a8d3ed2-8530-4b55-9a35-000000000002$/,'Publish changes the public snapshot to the selected asset');
   assert.equal(refs(published,oldAssetId).length,0);
+  await checkImages(newAssetId,true);
   await mediaPage.reload();await mediaPage.locator('.tile').first().waitFor();
   const refreshedOldTile=mediaPage.locator('.tile').filter({hasText:'korabbi-kep.png'});
   await refreshedOldTile.getByRole('button',{name:'Médiafájl archiválása'}).click();

@@ -478,7 +478,7 @@ test('page media replacement uses the real picker, explicit confirmation, active
   assert.deepEqual(errors,[]);
 });
 
-test('page media usage navigator opens the exact authored row and responsive field, and clears stale account scope without a page write',async t=>{
+for(const width of [390,768,1366])test(`page media usage navigator opens the exact authored row and responsive field, and clears stale account scope without a page write at ${width}px`,async t=>{
   const {createDocument,createNode,createPage}=await import('../../public/editor-v2/core/schema.js');
   const old='00000000-0000-4000-8000-000000000101',other='00000000-0000-4000-8000-000000000202';
   const fixturePage=createPage({id:'usage-page',name:'Usage map',slug:'usage'}),draft=createDocument(fixturePage);draft.siteId='site-a';draft.revision=1;fixturePage.revision=1;
@@ -510,10 +510,12 @@ test('page media usage navigator opens the exact authored row and responsive fie
   await new Promise(done=>fixture.listen(0,'127.0.0.1',done));
   let browser;t.after(async()=>{await browser?.close();fixture.closeAllConnections();await new Promise(done=>fixture.close(done));});
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
-  const page=await browser.newPage({viewport:{width:1366,height:900}}),errors=[];page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));
+  const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<1024}),errors=[];page.setDefaultTimeout(8000);page.on('pageerror',error=>errors.push(error.message));
   await page.goto(`http://127.0.0.1:${fixture.address().port}/editor-v2/index.html?pageId=${fixturePage.id}`);
   await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
-  await page.locator('.rail-btn[data-tab="layers"]').click();
+  const layers=page.locator('.rail-btn[data-tab="layers"]');
+  if(!await layers.isVisible())await page.locator('#editorMenu').click();
+  await layers.click();
   await page.locator('#layerWorkControls > summary').click();
   const panel=page.locator('.page-media-reference-replacement');await panel.locator(':scope > summary').click();
   const source=panel.getByRole('combobox',{name:'Cserélendő médiaazonosító'});
@@ -526,7 +528,12 @@ test('page media usage navigator opens the exact authored row and responsive fie
   const row=panel.locator('.media-reference-location').filter({hasText:'props.items[2].assetId'});
   assert.match(await row.innerText(),/Képcsoport \[1\] › Képek \[1\]/);assert.match(await row.innerText(),/2\. elem · Médiafájl/);
   const revision=await page.locator('#revision').textContent();
-  await row.getByRole('button',{name:/Ugrás a mezőhöz/}).click();
+  const jump=async location=>{
+    const button=location.getByRole('button',{name:/Ugrás a mezőhöz/});
+    if(width<1024)await button.tap();
+    else await button.click();
+  };
+  await jump(row);
   await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Médiahasználati hely megnyitva.');
   assert.equal(await page.locator('#inspectorTabContent').getAttribute('aria-selected'),'true');
   assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${gallery.id}"]`).getAttribute('aria-selected'),'true');
@@ -534,19 +541,27 @@ test('page media usage navigator opens the exact authored row and responsive fie
   assert.equal(await repeater.evaluate(el=>el.open),true);
   const exactField=repeater.locator(':scope > fieldset').nth(1).locator('[data-inspector-key="props.items[].assetId"] button[aria-controls]');
   assert.equal(await exactField.evaluate(el=>document.activeElement===el),true,'focus is on the second repeated item, not the first picker');
+  if(width<1024){
+    await page.locator('#editorMenu').click();
+    if(!await search.isVisible())await layers.click();
+  }
+  // Mobile closes the Layers drawer when navigation opens the Inspector.
+  await row.getByRole('button',{name:/Ugrás a mezőhöz/}).evaluate(el=>{window.__staleMediaJump=el;});
   const backgroundRow=panel.locator('.media-reference-location').filter({hasText:'responsive.mobile.backgroundAssetId'});
   assert.match(await backgroundRow.innerText(),/Háttérkép · Mobil felülírás/);
-  await backgroundRow.getByRole('button',{name:/Ugrás a mezőhöz/}).click();
+  await jump(backgroundRow);
   await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Médiahasználati hely megnyitva.');
   assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('.device-btn[data-device="mobile"]').getAttribute('aria-pressed'),'true');
   assert.equal(await page.locator(`#layersTree .layer-row[data-node-id="${background.id}"]`).getAttribute('aria-selected'),'true');
   assert.equal(await page.locator('#inspectorBody [data-property-id="background.image"] .editor-media-picker button[aria-controls]').evaluate(el=>document.activeElement===el),true);
   assert.equal(await page.locator('#revision').textContent(),revision,'selection and breakpoint changes do not edit the page');
-  await row.getByRole('button',{name:/Ugrás a mezőhöz/}).evaluate(el=>{window.__staleMediaJump=el;});
   owner='account-b';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await page.waitForFunction(()=>document.querySelector('.page-media-reference-replacement select')?.disabled);
-  assert.equal(await source.inputValue(),'');assert.equal(await panel.locator('.media-reference-navigate').count(),0,'account change removes old locations');
+  // Inspect the closed drawer as well: hidden controls must not retain old account data.
+  assert.equal(await panel.locator('select').inputValue(),'');
+  assert.equal(await panel.locator('input[type=search]').inputValue(),'');
+  assert.equal(await panel.locator('.media-reference-navigate').count(),0,'account change removes old locations');
   await page.evaluate(()=>window.__staleMediaJump.click());
   assert.equal(await page.locator('#inspectorTabDesign').getAttribute('aria-selected'),'true','detached old-account action cannot navigate');
   assert.deepEqual(writes,[],'no page or media writes, Save or Publish during navigation');assert.deepEqual(errors,[]);

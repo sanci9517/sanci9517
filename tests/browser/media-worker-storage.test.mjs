@@ -134,7 +134,7 @@ async function seedForeignMedia({DB,MEDIA,context,page,base},expectedIds){
   page.reload()
  ]);
  assert.equal(listing.status(),200);
- assert.deepEqual((await listing.json()).data.assets.map(asset=>asset.id),expectedIds);
+ assert.deepEqual((await listing.json()).data.assets.map(asset=>asset.id).sort(),[...expectedIds].sort());
  await page.locator('#mediaListStatus').filter({hasText:/^(?:Nincs találat\.|\d+ médiafájl betöltve)/}).waitFor();
  assert.equal(await page.locator('#gallery .tile').count(),expectedIds.length);
  for(const foreign of foreignPlayableAssets)assert.equal(await page.locator('.tile').filter({hasText:foreign.name}).count(),0,
@@ -270,6 +270,28 @@ test('real Worker image upload, draft usage navigation, Publish and archive with
  await editor.reload();await canvasNode.click();
  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
  assert.ok((await canvasBackground()).includes(`/api/admin/media?id=${row.id}`),'the draft asset remains after a real Editor reload');
+ // The saved preview renders the private object in a real iframe. A public
+ // reader must not gain access to the page snapshot or bytes by copying it.
+ const [preview]=await Promise.all([context.waitForEvent('page'),editor.locator('#preview').click()]);
+ try{
+  preview.on('pageerror',error=>errors.push(error.message));
+  const frame=preview.frameLocator('iframe.preview-viewport');
+  const draftNode=frame.locator(`[data-node-id="${targetNode.id}"]`);
+  await draftNode.waitFor({timeout:15000});
+  assert.equal(new URL(preview.url()).searchParams.get('pageId'),pageId);
+  assert.ok((await draftNode.evaluate(el=>getComputedStyle(el).backgroundImage)).includes('/api/admin/media?id='+row.id));
+  const anonymous=await context.browser().newContext();
+  try{
+   const previewRequest=calls.findLast(call=>call.path==='/api/public/pages'&&new URLSearchParams(call.query).get('preview')==='1');
+   assert.ok(previewRequest,'the renderer requested the saved draft through the Worker');
+   const copied=await anonymous.request.get(base+previewRequest.path+previewRequest.query);
+   assert.ok([401,403,404].includes(copied.status()),'a copied preview URL cannot grant access to the draft');
+   assert.equal((await anonymous.request.get(base+'/media/'+row.id)).status(),404);
+   assert.ok([401,403,404].includes((await anonymous.request.get(base+'/api/admin/media?id='+row.id)).status()));
+  }finally{await anonymous.close()}
+  assert.deepEqual(await DB.prepare('SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id=?').bind(pageId).first(),
+   pageBeforeDraftArchive,'preview leaves the draft and the current publication untouched');
+ }finally{await preview.close()}
  await save(true);
  const publicResponse=await context.request.get(base+'/media/'+row.id);
  assert.equal(publicResponse.status(),200,'explicit Publish activates the public asset route');
@@ -867,4 +889,110 @@ test('real Worker audio and video upload, Save-reload-Publish and playback with 
  }
  await checkWorkspace(workspace);
  await page.screenshot({path:'/tmp/media-worker-storage-390.png',fullPage:true});
+});
+
+test('D-06 bulk replacement and revision restore keep public assets bound to explicit publication',{timeout:240000},async t=>{
+ const workspace=await mediaWorkspace(t);
+ const {DB,MEDIA,context,base,errors,calls,get}=workspace;
+ const seed=async name=>{
+  const id=crypto.randomUUID(),key=`sites/site-default/media/${id}.png`;
+  await MEDIA.put(key,png,{httpMetadata:{contentType:'image/png'}});
+  await DB.prepare('INSERT INTO media(id,site_id,object_key,original_name,mime_type,size_bytes,alt_text) VALUES(?,?,?,?,?,?,?)')
+   .bind(id,'site-default',key,name,'image/png',png.length,name).run();
+  return id;
+ };
+ const before=await seed('original.png'),after=await seed('replacement.png');
+ await seedForeignMedia(workspace,[before,after]);
+ const pageId=crypto.randomUUID(),model=createPage({id:pageId,name:'Képcsere',slug:'asset-rollback'});
+ const nodes=['Fejléc','Lábléc'].map(name=>{
+  const node=createNode(NODE_TYPES.IMAGE,{name,parentId:model.rootId,props:{assetId:before,src:'',alt:name}});
+  model.nodes[node.id]=node;model.nodes[model.rootId].children.push(node.id);
+  return node;
+ });
+ const create=await context.request.post(base+'/api/admin/pages',{data:{
+  id:pageId,title:model.name,slug:model.slug,description:'',document:createDocument(model,{modern:true})
+ }});
+ assert.equal(create.status(),200);
+ const editor=await context.newPage(),live=await context.newPage();
+ for(const tab of [editor,live]){
+  tab.setDefaultTimeout(15000);
+  tab.on('pageerror',err=>errors.push(err.message));
+ }
+ await editor.setViewportSize({width:1366,height:900});
+ const snapshot=()=>DB.prepare('SELECT content_json,published_content_json,published_revision_id FROM pages WHERE id=?').bind(pageId).first();
+ const version=async()=>Number((await DB.prepare('SELECT MAX(version) AS v FROM editor_revisions WHERE page_id=?').bind(pageId).first()).v);
+ const verifyImages=async (tab,id)=>{
+  for(const node of nodes){
+   const image=tab===live?tab.locator(`img[data-node-id="${node.id}"]`):tab.locator(`.node[data-node-id="${node.id}"] .media-preview img`);
+   assert.equal(await image.getAttribute('alt'),node.name);
+   assert.equal(new URL(await image.getAttribute('src'),base).href,base+(tab===live?'/media/':'/api/admin/media?id=')+id);
+  }
+ };
+ const persist=async publish=>{
+  const [response]=await Promise.all([
+   editor.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/admin/editor'),
+   editor.locator(publish?'#publish':'#save').click()
+  ]);
+  assert.equal(response.status(),200);
+  await editor.waitForFunction(p=>document.querySelector('#saveStatus')?.textContent.startsWith(p?'Publikálva':'Mentve'),publish);
+ };
+ const checkPublic=async (active,privateId)=>{
+  await live.goto(base+'/p/'+model.slug);
+  await verifyImages(live,active);
+  assert.equal((await context.request.get(base+'/media/'+active)).status(),200);
+  assert.equal((await context.request.get(base+'/media/'+privateId)).status(),404);
+ };
+ await editor.goto(base+'/admin/editor?pageId='+pageId);
+ await verifyImages(editor,before);
+ await persist(true);
+ const initialVersion=await version(),initial=await snapshot();
+ await checkPublic(before,after);
+ await editor.locator('.rail-btn[data-tab="layers"]').click();
+ await editor.locator('#layerWorkControls > summary').click();
+ const panel=editor.locator('.page-media-reference-replacement');
+ await panel.locator(':scope > summary').click();
+ const filter=panel.getByRole('searchbox',{name:'Médiaforrás keresése'});
+ await filter.fill('Lábléc');await filter.press('Enter');
+ assert.equal(await panel.locator('.media-reference-location').count(),2);
+ await panel.getByRole('button',{name:'Médiatár megnyitása'}).click();
+ const choice=panel.getByRole('button',{name:'replacement.png kiválasztása'});
+ await choice.waitFor();
+ assert.equal(await panel.getByText('secondary-private-video.webm',{exact:true}).count(),0);
+ await choice.click();
+ await panel.getByRole('checkbox').check();
+ const [probe]=await Promise.all([
+  editor.waitForResponse(r=>r.request().method()==='HEAD'&&new URL(r.url()).searchParams.get('id')===after),
+  panel.getByRole('button',{name:'Hivatkozások cseréje a piszkozatban'}).click()
+ ]);
+ assert.equal(probe.status(),200);
+ await editor.waitForFunction(()=>document.querySelector('.page-media-reference-replacement').getAttribute('aria-busy')==='false');
+ assert.match(await panel.locator('[data-media-replacement-status]').textContent(),/cserélve a piszkozatban/);
+ await verifyImages(editor,after);
+ assert.deepEqual(await snapshot(),initial,'the replacement itself is local');
+ await persist(false);
+ assert.equal((await snapshot()).published_revision_id,initial.published_revision_id);
+ await editor.reload();await verifyImages(editor,after);
+ await checkPublic(before,after);
+ await persist(true);
+ const second=await snapshot(),secondVersion=await version();
+ await checkPublic(after,before);
+ if(!await editor.locator('#revisionList').isVisible())await editor.locator('.rail-btn[data-tab="pages"]').click();
+ const restore=editor.locator('.revision-row').filter({has:editor.getByText('v'+initialVersion,{exact:true})}).locator('.revision-restore');
+ editor.once('dialog',dialog=>dialog.dismiss());
+ await restore.click();
+ assert.equal(await version(),secondVersion);
+ editor.once('dialog',dialog=>dialog.accept());
+ await restore.click();
+ await editor.waitForFunction(v=>document.querySelector('#saveStatus')?.textContent.includes('v'+v+' visszaállítva'),initialVersion);
+ assert.equal(await version(),secondVersion+1);
+ const restored=await snapshot();
+ assert.equal(restored.published_revision_id,second.published_revision_id);
+ assert.equal(restored.published_content_json,second.published_content_json);
+ assert.equal(calls.filter(c=>c.method==='PUT'&&c.path==='/api/admin/editor').length,1);
+ await editor.reload();await verifyImages(editor,before);
+ await checkPublic(after,before);
+ await persist(true);
+ await checkPublic(before,after);
+ assert.ok((await get('?usage='+after)).references.some(ref=>ref.source==='revision'));
+ await checkWorkspace(workspace);
 });
