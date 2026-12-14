@@ -179,7 +179,6 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await putPrefs(token,{...patch,baseRevision:0})).status,409);
  assert.equal((await putPrefs(token,patch)).status,200);
  assert.equal((await (await call(prefPath,null,token)).json()).data.experience,'advanced');
- await secondPage.close();
  assert.equal((await call('/bravo',null,token)).status,403);
  assert.equal((await call('/alpha',null,other)).status,403);
  assert.equal((await call('/login',{...credentials('bravo'),password:crypto.randomUUID()})).status,403);
@@ -201,6 +200,31 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  env.CREATOR_SIGNUP_LIMIT='2';
  assert.equal((await call('/register',payload('charlie'))).status,409);
  await DB.prepare('DROP TRIGGER stop_registration').run();
+ await secondPage.setViewportSize({width:390,height:844});
+ await secondPage.goto(origin+'/creator/bravo/editor');
+ await secondPage.locator('#editorMenu').click();
+ await secondPage.locator('#newPagePanel').waitFor({state:'visible'});
+ await secondPage.locator('#newPagePanel').click();
+ await secondPage.locator('#newPageDialog[open]').waitFor();
+ await secondPage.locator('#newPageName').fill('Második saját oldal');
+ const [createdResponse]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/editor-pages'),
+  secondPage.locator('#createNewPage').click()
+ ]);
+ assert.equal(createdResponse.status(),200,await createdResponse.text());
+ const createdPayload=await createdResponse.json(),createdId=createdPayload.data.id;
+ assert.ok(createdId);
+ assert.equal(createdPayload.data.isPublished,false);
+ const createdRow=await DB.prepare('SELECT site_id,slug,is_published,published_content_json,content_json FROM pages WHERE id=?').bind(createdId).first();
+ assert.equal(createdRow.slug,'masodik-sajat-oldal');
+ assert.equal(createdRow.is_published,0);
+ assert.equal(createdRow.published_content_json,null);
+ assert.equal(JSON.parse(createdRow.content_json).siteId,createdRow.site_id);
+ assert.equal((await call('/bravo/document?pageId='+createdId,null,other)).status,200);
+ assert.equal((await call('/bravo/document?pageId='+createdId,null,token)).status,403);
+ assert.equal(secondRequests.includes('/creator/bravo/editor-pages'),true);
+ assert.equal(secondRequests.some(p=>p.startsWith('/api/admin/')),false);
+ await secondPage.close();
  const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
  const input=page.getByLabel('Címsor');
  const initial={...await page.locator('#starter').evaluate(el=>({...el.dataset})),action:'save',title:'Attempt',version:1};
@@ -502,7 +526,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/pages',{slug:'too-many',title:'Extra'},token)).status,409);
  assert.equal((await (await call('/alpha/pages',null,token)).json()).data.length,10);
  assert.equal((await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Túl sok',slug:'tul-sok'})).status,409);
- assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,2);
+ assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,3);
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){
   const stored=await bucket.put(...args);

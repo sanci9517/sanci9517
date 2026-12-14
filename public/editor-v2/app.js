@@ -137,6 +137,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
   const method=options.method||'GET';
   if(url==='/api/auth/session'&&method==='GET')url=creatorScope+'/session';
   else if(url==='/api/admin/pages'&&method==='GET')url=creatorScope+'/pages';
+  else if(url==='/api/admin/pages'&&method==='POST')url=creatorScope+'/editor-pages';
   else if(url==='/api/admin/pages?archived=1&meta=1'&&method==='GET')return {ok:true,data:[]};
   else if(url.startsWith('/api/admin/editor?pageId='))url=creatorScope+'/document'+url.slice(url.indexOf('?'));
   else throw new Error('Ez a művelet a Creator munkatérben még nem érhető el.');

@@ -302,6 +302,22 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   return result;
  }
  if(action==='/pages'&&request.method==='POST')return addPage(request,db,site.id,data.uid,fence);
+ if(action==='/editor-pages'){
+  if(request.method!=='POST')return error('METHOD_NOT_ALLOWED',405);
+  const body=await readAuthJson(request,190000);
+  const allowed=['id','title','slug','description','isPublished','document','expectedListLifecycleToken','expectedOwnerUserId'];
+  if(!body||Object.keys(body).some(k=>!allowed.includes(k)))return denied();
+  if(body.expectedOwnerUserId!==undefined&&body.expectedOwnerUserId!==data.uid)return error('EDITOR_ACCOUNT_CHANGED',409);
+  const writeFence={sql:fence.sql+' AND (SELECT count(*) FROM pages WHERE site_id=?)<10',args:[...fence.args,site.id]};
+  const command=new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify({...body,expectedOwnerUserId:data.uid})});
+  const result=await adminPagesRoute(command,env,site.id,{user:{id:data.uid},fence:writeFence,denial:async()=>{
+   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+   return valid?null:denied();
+  }});
+  const stillOwned=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!stillOwned){await result.body?.cancel();return denied();}
+  return result;
+ }
  if(action==='/page-management'){
   const url=new URL(request.url);
   const own=async()=>{const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();return valid?null:denied();};
@@ -428,7 +444,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|navigation))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -457,6 +473,8 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     if(request.method==='GET'){
      if(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1')return denied();
     }else if(!['POST','PATCH'].includes(request.method)||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
+   }else if(editor[2]==='/editor-pages'){
+    if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
    }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||editor[2]==='/ui-preferences'&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }

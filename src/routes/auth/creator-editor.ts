@@ -15,8 +15,7 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
  if(!response.ok)return error('EDITOR_UNAVAILABLE',503);
  const scope='/creator/'+slug;
  const html=(await response.text()).replace('<title>Sanci9517 Visual Editor v2</title>','<title>Visual Editor · '+slug+'</title>');
- const scoped=html.replace('<strong>SANCI9517</strong>',`<strong><a style="color:inherit" href="${scope}" title="Vissza a munkatérhez">${slug}</a></strong>`)
-  .replace('<button id="newPage"', '<button hidden disabled id="newPage"');
+ const scoped=html.replace('<strong>SANCI9517</strong>',`<strong><a style="color:inherit" href="${scope}" title="Vissza a munkatérhez">${slug}</a></strong>`);
  return new Response(scoped,{headers:headers(origin,scope)});
 }
 
