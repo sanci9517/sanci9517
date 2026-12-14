@@ -1,0 +1,152 @@
+import type {Env} from '../../types/env';
+import {DEFAULT_SITE_ID} from '../../core/site-context';
+import {error,ok} from '../../core/response';
+import {readAuthJson,sameOriginAuthMutation} from '../../core/auth/auth-route-context';
+import {generateSalt,bytesToBase64,hashPassword,verifyPassword} from '../../core/auth/password';
+import {generateTenantSessionToken,hashTenantSessionToken,SESSION_TTL_SECONDS} from '../../core/auth/session';
+import {validateDraftStructure} from '../../core/editor-validation';
+import {createPage,createDocument,createNode} from '../../../public/editor-v2/core/schema.js';
+import {creatorPage} from './creator-page';
+
+const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517'.split(' '));
+export function handle(value:unknown){
+ if(typeof value!=='string')return '';
+ const slug=value.trim().toLowerCase();
+ return !slug.startsWith('admin')&&slug.length>=3&&slug.length<=32&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(slug)&&!reserved.has(slug)?slug:'';
+}
+const unavailable=()=>error('UNAVAILABLE',404);
+const denied=()=>error('ACCESS_DENIED',403);
+const uuid=()=>crypto.randomUUID();
+
+async function challenge(secret:string,token:unknown,host:string){
+ if(typeof token!=='string'||!token||token.length>2048)return false;
+ const response=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+  body:new URLSearchParams({secret,response:token})
+ });
+ if(!response.ok)return false;
+ const result=await response.json<{success:boolean;hostname:string;action:string}>();
+ return result.success===true&&result.hostname===host&&result.action==='creator';
+}
+
+async function provision(db:D1Database,request:Request,slug:string,name:string,password:string,limit:number){
+ const site='creator_'+uuid(),user=uuid(),id=uuid(),salt=generateSalt();
+ const page=createPage({id,name:'Kezdőlap',slug:'kezdolap'});
+ const title=createNode('heading',{name:'Webhely neve',parentId:page.rootId,props:{text:name,level:1},metadata:{contentVersion:1}});
+ page.nodes[title.id]=title;
+ page.nodes[page.rootId].children.push(title.id);
+ page.revision=1;
+ const draft=createDocument(page,{modern:true});
+ draft.siteId=site;draft.revision=1;
+ if(validateDraftStructure(draft,id))throw Error('INVALID_STARTER');
+ const json=JSON.stringify(draft),hash=await hashPassword(password,salt);
+ // Unique sites.slug serializes competing claims. No inserts after a lost
+ // claim. A failed statement rolls back the entire D1 batch.
+ const session=generateTenantSessionToken(),digest=await hashTenantSessionToken(session,site,request);
+ if(!digest)return denied();
+ const result=await db.batch([
+  db.prepare(`INSERT INTO sites(id,slug,name,status)
+    SELECT ?,?,?,'active' WHERE (SELECT count(*) FROM sites WHERE id GLOB 'creator_*')<?
+      AND NOT EXISTS(SELECT 1 FROM sites WHERE lower(slug)=?) ON CONFLICT(slug) DO NOTHING`).bind(site,slug,name,limit,slug),
+  // The legacy email column is mandatory. Never claim an unverified address.
+  db.prepare(`INSERT INTO users(id,email,display_name,role,is_active,password_hash,password_salt)
+    SELECT ?,?,?,'viewer',1,?,? FROM sites WHERE id=?`).bind(user,user+'@creator.invalid',name,hash,bytesToBase64(salt),site),
+  db.prepare(`INSERT INTO site_memberships(site_id,user_id,role,status)
+    SELECT id,?,'admin','active' FROM sites WHERE id=?`).bind(user,site),
+  db.prepare(`INSERT INTO site_scoped_settings(site_id,key,value_json)
+    SELECT id,'site',? FROM sites WHERE id=?`).bind(JSON.stringify({siteName:name,tagline:''}),site),
+  db.prepare(`INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order)
+    SELECT ?,id,'kezdolap','Kezdőlap',?,0,0 FROM sites WHERE id=?`).bind(id,json,site),
+  db.prepare(`INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note)
+    SELECT ?,id,1,content_json,?,'Kezdő piszkozat' FROM pages WHERE id=? AND site_id=?`).bind(uuid(),user,id,site),
+  db.prepare(`INSERT INTO sessions(id,user_id,token_hash,expires_at)
+    SELECT ?,user_id,?,? FROM site_memberships WHERE site_id=? AND user_id=? AND status='active'`)
+    .bind(uuid(),digest,new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),site,user),
+  db.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
+    SELECT ?,?,'creator.register','site',id,'{}' FROM sites WHERE id=?`).bind(uuid(),user,site)
+ ]);
+ if(!result[0].meta.changes){
+  const count=await db.prepare("SELECT count(*) n FROM sites WHERE id GLOB 'creator_*'").first<{n:number}>();
+  if(!count||count.n>=limit)return error('SIGNUP_FULL',409);
+  const base=slug.slice(0,23).replace(/-$/,'');
+  for(let i=0;i<3;i++){
+   const alternative=base+'-'+uuid().slice(0,8);
+   if(!await db.prepare('SELECT id FROM sites WHERE lower(slug)=?').bind(alternative).first())
+    return Response.json({alternative},{status:409,headers:{'Cache-Control':'no-store'}});
+  }
+  return error('NAME_TAKEN',409);
+ }
+ if(result.some(r=>r.meta.changes!==1))throw Error('INCOMPLETE');
+ return signedIn(slug,session);
+}
+
+const owner=`FROM sites s JOIN site_memberships m ON m.site_id=s.id JOIN users u ON u.id=m.user_id
+ WHERE s.id GLOB 'creator_*' AND s.slug=? AND s.status='active' AND m.role='admin'
+ AND m.status='active' AND u.is_active=1
+ AND EXISTS(SELECT 1 FROM audit_log a WHERE a.entity_id=s.id AND a.user_id=u.id AND a.action='creator.register')`;
+
+async function login(db:D1Database,request:Request,slug:string,password:string){
+ const row=await db.prepare('SELECT s.id site,u.id uid,u.password_hash hash,u.password_salt salt '+owner)
+  .bind(slug).first<{site:string;uid:string;hash:string;salt:string}>();
+ if(!row||!await verifyPassword(password,Uint8Array.from(atob(row.salt),c=>c.charCodeAt(0)),row.hash))return denied();
+ const token=generateTenantSessionToken(),digest=await hashTenantSessionToken(token,row.site,request);
+ if(!digest)return denied();
+ const write=await db.prepare(`INSERT INTO sessions(id,user_id,token_hash,expires_at)
+  SELECT ?,u.id,?,? ${owner} AND s.id=? AND u.id=? AND u.password_hash=? AND u.password_salt=?`)
+ .bind(uuid(),digest,new Date(Date.now()+SESSION_TTL_SECONDS*1000).toISOString(),slug,row.site,row.uid,row.hash,row.salt).run();
+ if(write.meta.changes!==1)return denied();
+ return signedIn(slug,token);
+}
+
+function signedIn(slug:string,token:string){
+ const response=ok({slug});
+ response.headers.set('Set-Cookie','__Host-creator='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+SESSION_TTL_SECONDS);
+ return response;
+}
+
+async function dashboard(request:Request,db:D1Database,slug:string,logout:boolean){
+ const cookies=(request.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith('__Host-creator='));
+ if(cookies.length!==1)return denied();
+ const site=await db.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*'").bind(slug).first<{id:string}>();
+ if(!site)return denied();
+ const digest=await hashTenantSessionToken(cookies[0].slice('__Host-creator='.length),site.id,request);
+ if(!digest)return denied();
+ if(logout){
+  await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(digest).run();
+  const response=ok({loggedOut:true});
+  response.headers.set('Set-Cookie','__Host-creator=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+  return response;
+ }
+ const data=await db.prepare(`SELECT s.name,
+  (SELECT count(*) FROM pages WHERE site_id=s.id AND archived_at IS NULL AND is_published=0) drafts,
+  (SELECT count(*) FROM media WHERE site_id=s.id) files
+  ${owner} AND s.id=? AND EXISTS(SELECT 1 FROM sessions WHERE user_id=u.id AND token_hash=? AND expires_at>?)`)
+  .bind(slug,site.id,digest,new Date().toISOString()).first<{name:string;drafts:number;files:number}>();
+ return data?creatorPage('',{...data,slug}):denied();
+}
+
+export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
+ const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||url.search||
+    env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled'||
+    !key||!/^[a-zA-Z0-9_-]+$/.test(key)||!env.CREATOR_TURNSTILE_SECRET)return unavailable();
+ try{
+  const path=url.pathname;
+  if(request.method==='GET'&&path==='/creator')return creatorPage(key);
+  const match=path.match(/^\/creator\/([a-z0-9-]+)(\/logout)?$/);
+  if(match&&handle(match[1])&&!match[2]&&request.method==='GET')return await dashboard(request,env.DB,match[1],false);
+  if(request.method!=='POST'||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
+  if(match&&match[2]&&handle(match[1]))return await dashboard(request,env.DB,match[1],true);
+  if(path!=='/creator/register'&&path!=='/creator/login')return unavailable();
+  const body=await readAuthJson(request,8192);
+  if(!body||Object.keys(body).some(k=>!['slug','name','password','challenge'].includes(k)))return denied();
+  const slug=handle(body.slug),password=body.password;
+  if(!slug||typeof password!=='string'||password.length<12||password.length>200)return error('INVALID_INPUT',400);
+  if(!await challenge(env.CREATOR_TURNSTILE_SECRET,body.challenge,url.hostname))return denied();
+  if(path==='/creator/login')return await login(env.DB,request,slug,password);
+  const name=typeof body.name==='string'?body.name.trim():'';
+  if(!name||name.length>80||/[<>\x00-\x1f]/.test(name))return error('INVALID_INPUT',400);
+  if(!Number.isSafeInteger(limit)||limit<1)return error('SIGNUP_CLOSED',403);
+  return await provision(env.DB,request,slug,name,password,limit);
+ }catch{return error('WORKSPACE_UNAVAILABLE',503)}
+}
