@@ -43,3 +43,12 @@ A 6cb0d71068ff36d2ce1e3b0ff89cb15cc96dfdf1 javítás megőrzi a már bejelentkez
 - PASS — npm run test:web013 160 teszt, 22 tervteszt, 396 forrásleképezés, aktív tervpont audit, migrációs kapu, Wrangler deploy --dry-run. SELECT-only éles D1 preflight 77 migráció, 0 írt sor.
 - Saját médiatár, nyilvános regisztráció aktiválása és bejelentkezett éles ellenőrzés továbbra is nyitott. D-06 OPEN. Új függőség, fizetős szolgáltatás és éles adatírás nem történt.
 - Cloudflare automatikus build 8ba9d1a6-58df-477a-9827-05d744ca5fe6 sikeres, deployment 02bb7e23-7e79-4ed4-a807-60a2d031d86e, Worker 092c7828-6fe2-40a4-853d-761258433231 100%. Health PASS, /admin és /admin/platform a belépőre irányít, /creator továbbra 404. Statikus fájl nem változott. CI F0 és Production Worker source smoke PASS, Editor Core és Twitch az ellenőrzéskor még futott.
+
+## Saját média a Visual Editorban
+
+77.44 / WEB-011 → 77.44.7.D D-06 OPEN. A c076b70a92893ebc56d467e1d2ed0f278ce87dd5 kiadásban a Creator a saját munkaterébe tölthet fel képet. A mentés és közzététel külön művelet. A nyilvános fájlelérés a közzétett hivatkozáshoz kötött.
+
+- Sikeres helyi Chromium, Miniflare D1 és R2 próba szimulált Turnstile mellett (tests/browser/creator-workspace.test.mjs). Két tulajdonos, külön médiatár, idegen fájl tiltása, érvénytelen fájl elutasítása, hozzáférés visszavonása feltöltés közben, kiválasztás, mentés, újranyitás, privát előnézet, közzététel és visszavonás.
+- A 49237032653 Editor Core futásban hibás Escape-próba most ellenőrzi a hibás mező fókuszát a billentyűesemény előtt. A tests/browser/editor-countdown.test.js mindkét esetben sikeres (Budapest 390 px és New York 1366 px). Az új 49274696378 CI-futás eredménye a kiadás ellenőrzésekor még függőben volt.
+- Sikeres typecheck, test:media (139), test:web013 (160), test:editor (26 + 27 + 3 + 728), test:editor:publish-guard (45), cache-bust (19), tervtesztek (22), aktív tervpont audit, forrásleképezés (396), Wrangler próbakiadás. Éles D1 SELECT 77 migráció, 0 írt sor.
+- Sikeres Cloudflare build 24bab107-4a2f-464c-a2aa-973066f1bf28, deployment 340d2b36-7532-4461-84be-d7e81b4de5de, Worker 1364c49a-46c9-458d-a027-beee7f4aa662 100%. Mind a nyolc módosított publikus fájl SHA-256 értéke egyezik. Health OK, /admin és /admin/platform 302 a belépőre, /admin/login 200, /creator 404. Az éles regisztráció konfigurálása, a bejelentkezett éles ellenőrzés és a többoldalas kezelés nyitott.

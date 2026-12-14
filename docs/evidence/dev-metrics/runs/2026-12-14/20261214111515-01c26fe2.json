@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214111515-01c26fe2",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T11:15:15.596Z",
+  "finished_at": "2026-12-14T11:23:28.463Z",
+  "wall_seconds": 493,
+  "paused_seconds": 0,
+  "measured_seconds": 493,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Creator médiatár és közzététel kiadva, kétfiókos helyi próba sikeres, éles regisztráció zárt.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "553668fb610f38877d7bfd4d5736a5721276243c",
+  "finished_revision": "c076b70a92893ebc56d467e1d2ed0f278ce87dd5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
