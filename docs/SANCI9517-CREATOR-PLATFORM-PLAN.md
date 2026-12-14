@@ -1,8 +1,10 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-13
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-14
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`
 **Állapot:** OPEN / NOT CERTIFIED. A terv szerkezeti egyszerűsítése nem termékelfogadás, nem runtime release és nem változtatja meg a jelenlegi Editor-kurzort.
+
+**Kötelező platformelv (2026-12-14, OPEN).** Minden meglévő és új modul többfelhasználós. Az ellenőrzött regisztráció automatikusan létrehozza a Creator saját munkaterét, webcímét és elkülönített szolgáltatásait. A második Creator teljes folyamatát az első eredménycsoportban kell igazolni a Visual Editorral együtt. A részletes követelményeket és az elfogadási próbát a 48.A rögzíti.
 
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 

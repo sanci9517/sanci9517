@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214052052-e654f300",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T05:20:52.021Z",
+  "finished_at": "2026-12-14T05:21:38.141Z",
+  "wall_seconds": 46,
+  "paused_seconds": 0,
+  "measured_seconds": 46,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "48.A többfelhasználós alapelv és automatikus Creator indulás előrehozva, 22 tervteszt PASS",
+  "evidence": [
+    "docs/creator-master/part-02-of-12.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2cc18e48614f8e2f065944069030f1abeb766192",
+  "finished_revision": "2cc18e48614f8e2f065944069030f1abeb766192",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
