@@ -17,10 +17,10 @@ jobs:
       - name: Checkout exact reviewed candidate without changing production branch
         uses: actions/checkout@v4
         with:
-          ref: '3d0ba2b31ca40eec3b4ddcfaf54ba29966b08082'
+          ref: '3c4d4180aeabbec11c2e17744b2e0d06620782b6'
           persist-credentials: false
       - name: Verify exact candidate SHA
-        run: test "$(git rev-parse HEAD)" = "3d0ba2b31ca40eec3b4ddcfaf54ba29966b08082"
+        run: test "$(git rev-parse HEAD)" = "3c4d4180aeabbec11c2e17744b2e0d06620782b6"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -28,6 +28,8 @@ jobs:
       - run: npm run typecheck
       - name: Admin shell contract
         run: node --test tests/admin-shell-contract.test.js
+      - name: Existing Admin preference route and migration regressions
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/admin-ui-preferences-route.test.js tests/admin-ui-preferences-migration.test.js
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Two-creator real Worker and Chromium regression
