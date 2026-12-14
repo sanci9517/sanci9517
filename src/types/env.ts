@@ -65,5 +65,6 @@ export interface Env {
   SITE_HOST_BINDINGS?: string;
   SITE_MEMBERSHIP_ENFORCEMENT?: string;
   SITE_TENANT_ADMIN_ENABLED?: string;
+  CREATOR_INVITE?: string;
   SITE_SCOPED_SETTINGS_ENABLED?: string;
 }

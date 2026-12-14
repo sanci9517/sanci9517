@@ -23,6 +23,7 @@ import { sitemapRoute, robotsRoute } from "./routes/public/seo";
 import { dbHealthRoute } from "./routes/db-health";
 import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
+import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
 import { authLogoutRoute } from "./routes/auth/logout";
 import { authSessionRoute } from "./routes/auth/session";
@@ -169,6 +170,7 @@ export default {
     if (pathname === "/robots.txt") return robotsRoute(request);
     if (pathname === "/api/db-health") return dbHealthRoute(env);
     if (pathname === "/api/auth/bootstrap") return authBootstrapRoute(request, env, siteId);
+    if (pathname === "/admin/creator-invite" || pathname === "/api/auth/creator-invite") return creatorInviteRoute(request,env,siteId);
     if (pathname === "/api/auth/login") return authLoginRoute(request, env, siteId);
     if (pathname === "/api/auth/logout") return authLogoutRoute(request, env, siteId);
     if (pathname === "/api/auth/session") return authSessionRoute(request, env, siteId,

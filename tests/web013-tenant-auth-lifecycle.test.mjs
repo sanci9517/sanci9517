@@ -151,3 +151,92 @@ test('opt-in navigation is projected only for the current host and verified memb
  assert.equal((await result(await check(O1,A,null))).navigation,undefined);
  assert.deepEqual(calls,[[A,'admin'],[B,'viewer']]);
 });
+
+import {issue} from '../scripts/creator-invite.mjs';
+import {creatorInviteRoute} from '../src/routes/auth/creator-invite.ts';
+import {tenantAdministrationAllowed} from '../src/core/tenant-admin-boundary.ts';
+async function invitation(t){
+ const f=await fixture(t);
+ f.db.exec("DELETE FROM site_memberships WHERE site_id='site-secondary'");
+ const email='invitee@test.invalid',invite=issue(B,'second.test',email);
+ Object.assign(f.env,{SITE_SCOPED_SETTINGS_ENABLED:'enabled',CREATOR_INVITE:invite.config});
+ const body={email,code:invite.code,password,displayName:'Second',confirm:'yes'};
+ const accept=(patch={},origin=O2,headers={})=>creatorInviteRoute(f.request(origin,'/api/auth/creator-invite','POST',null,{...body,...patch},headers),f.env,B);
+ return {...f,accept,invite,body};
+}
+test('creator invitation grants local admin once, retaining first-site isolation',async t=>{
+ const f=await invitation(t);
+ assert.equal(tenantAdministrationAllowed(f.env,B,'/admin/creator-invite','GET'),true);
+ assert.equal(tenantAdministrationAllowed(f.env,B,'/api/auth/creator-invite','GET'),false);
+ const page=await creatorInviteRoute(f.request(O2,'/admin/creator-invite'),f.env,B);
+ assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'no-store');
+ assert.ok(!(await page.text()).includes(f.invite.code));
+ assert.deepEqual((await Promise.all([f.accept(),f.accept()])).map(r=>r.status).sort(),[200,403]);
+ const login=await f.login(O2,B,'invitee'),token=bearer(login);
+ assert.equal((await result(login)).user.role,'admin');
+ assert.equal((await f.login(O1,A,'invitee')).status,403);
+ assert.equal((await result(await f.session(O1,A,token))).authenticated,false);
+ assert.equal(f.db.prepare("SELECT role FROM users WHERE email=?").get(f.body.email).role,'viewer');
+ f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-secondary'");
+ assert.ok(await requireSiteGrant(f.request(O2,'/api/admin/settings','GET',token),f.env,B,'admin') instanceof Response);
+ assert.equal((await f.accept()).status,403);
+ assert.equal((await f.login(O1,A)).status,200);
+});
+test('invitation refuses ambiguous, expired, wrong-host and cross-origin requests',async t=>{
+ const f=await invitation(t),n=count(f,'users');
+ for(const patch of [{siteId:A},{email:'someone@test.invalid'},{confirm:'no'},{code:'x'.repeat(43)},{role:'admin'},{password:'short'}])
+  assert.equal((await f.accept(patch)).status,403);
+ for(const origin of [O1,ALIAS,'https://unknown.test'])assert.equal((await f.accept({},origin)).status,403);
+ assert.equal((await f.accept({},O2,{Origin:O1})).status,403);
+ for(const config of [undefined,f.invite.config.replace(String(f.invite.expiry),'1')]){
+  f.env.CREATOR_INVITE=config;assert.equal((await f.accept()).status,403);
+ }
+ assert.equal(count(f,'users'),n);
+});
+test('invitation rechecks domain in the write and rolls back an audit failure',async t=>{
+ const f=await invitation(t),n=count(f,'users');
+ f.env.DB.beforeBatch=()=>f.db.exec("UPDATE site_domains SET status='revoked' WHERE hostname='second.test'");
+ assert.equal((await f.accept()).status,403);
+ f.db.exec("UPDATE site_domains SET status='verified' WHERE hostname='second.test'; CREATE TRIGGER reject_invite BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT,'audit unavailable'); END;");
+ assert.equal((await f.accept()).status,503);
+ assert.equal(count(f,'users'),n);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM site_memberships WHERE site_id=?").get(B).n,0);
+});
+if(process.env.CREATOR_INVITE_BROWSER==='1')test('creator invitation through Worker and mobile Chromium',async t=>{
+ const {default:worker}=await import('../src/index.ts');
+ const {chromium}=await import('playwright');
+ const {existsSync}=await import('node:fs');
+ const f=await invitation(t);
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ page.setDefaultTimeout(5000);
+ const paths=[];
+ await page.route('**/*',async route=>{
+  const r=route.request();
+  paths.push(r.url());
+  const res=await worker.fetch(new Request(r.url(),{method:r.method(),headers:r.headers(),body:r.postData()}),f.env,{});
+  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:await res.text()});
+ });
+ const path='/admin/creator-invite';
+ assert.equal((await page.goto(O1+path)).status(),403);
+ assert.equal((await page.goto(O2+path)).status(),200);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ for(const key of ['email','displayName','password','code'])await page.locator('[name='+key+']').fill(f.body[key]);
+ await page.getByRole('checkbox').check();
+ await page.getByRole('button').click();
+ await page.getByText('Elkészült a fiókod.',{exact:false}).waitFor();
+ assert.equal((await f.login(O2,B,'invitee')).status,200);
+ assert.ok(paths.every(path=>!path.includes(f.body.code)&&!path.includes(password)));
+});
+test('invitation cannot take over an existing user or a previously occupied site',async t=>{
+ const f=await invitation(t),n=count(f,'users');
+ const collision=issue(B,'second.test','shared@test.invalid');
+ f.env.CREATOR_INVITE=collision.config;
+ assert.equal((await f.accept({email:'SHARED@test.invalid',code:collision.code})).status,403);
+ f.env.CREATOR_INVITE=f.invite.config;
+ f.db.exec("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-secondary','shared','admin','revoked')");
+ assert.equal((await f.accept()).status,403);
+ assert.equal(count(f,'users'),n);
+ assert.equal((await f.login(O1,A)).status,200);
+});

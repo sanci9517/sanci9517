@@ -155,6 +155,7 @@ const TWITCH_MANAGEMENT_MEDIA_WRITE=new Set(["ads","commercial","markers","clips
 const TWITCH_MANAGEMENT_OAUTH=new Set(["/api/integrations/twitch/connect","/api/integrations/twitch/callback"]);
 const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/admin/login",["GET"]],["/admin",["GET"]],
+ ["/admin/creator-invite",["GET"]],["/api/auth/creator-invite",["POST"]],
  ["/api/auth/login",["POST"]],["/api/auth/logout",["POST"]],["/api/auth/session",["GET"]],
  ["/api/admin/settings",["GET","PUT"]],
  ["/api/admin/schedule",["GET","POST","PUT","DELETE"]],
