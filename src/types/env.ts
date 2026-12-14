@@ -66,6 +66,8 @@ export interface Env {
   SITE_MEMBERSHIP_ENFORCEMENT?: string;
   SITE_TENANT_ADMIN_ENABLED?: string;
   CREATOR_INVITE?: string;
+  PLATFORM_OWNER_BINDING?: string;
+  PLATFORM_OWNER_ORIGIN?: string;
   CREATOR_SIGNUP_ORIGIN?: string;
   CREATOR_SIGNUP_LIMIT?: string;
   CREATOR_TURNSTILE_KEY?: string;

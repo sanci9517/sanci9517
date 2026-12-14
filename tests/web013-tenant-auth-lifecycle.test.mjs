@@ -240,3 +240,30 @@ test('invitation cannot take over an existing user or a previously occupied site
  assert.equal(count(f,'users'),n);
  assert.equal((await f.login(O1,A)).status,200);
 });
+
+test('platform summary requires an explicit principal, exact origin, current session and active first-site admin',async t=>{
+ const {default:worker}=await import('../src/index.ts');
+ const f=await fixture(t);
+ const owner=bearer(await f.login(O1,A)),second=bearer(await f.login(O2,B));
+ const read=(token=owner,origin=O1,path='/admin/platform',method='GET')=>worker.fetch(f.request(origin,path,method,token),f.env,{});
+ f.env.PLATFORM_OWNER_ORIGIN=O1;
+ assert.equal((await read()).status,403);
+ f.env.PLATFORM_OWNER_BINDING=bytesToBase64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('platform-owner/v1:shared'))));
+ const page=await read(),html=await page.text();
+ assert.equal(page.status,200);assert.equal(page.headers.get('cache-control'),'private, no-store');
+ assert.match(html,/Aktív webhelyek<\/dt><dd>2/);assert.match(html,/Kikapcsolva/);
+ assert.doesNotMatch(html,/shared|secondary|test.invalid|Second/);
+ assert.equal((await read(owner,O2)).status,403);
+ assert.equal((await read(owner,'https://foreign.test')).status,421);
+ assert.equal((await read(second)).status,302);
+ assert.equal((await read('legacy-cookie')).status,403);
+ assert.equal((await read(owner,O1,'/admin/platform?siteId=site-secondary')).status,403);
+ assert.equal((await read(owner,O1,'/admin/platform','POST')).status,403);
+ f.db.exec("INSERT INTO site_memberships(site_id,user_id,role,status) VALUES('site-default','secondary','admin','active')");
+ const other=bearer(await f.login(O1,A,'secondary'));
+ assert.equal((await read(other)).status,403);
+ f.env.TWITCH_MANAGED_BOT_OPERATOR_USER_ID='secondary';
+ assert.equal((await read(other)).status,403);
+ f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='shared'");
+ assert.equal((await read()).status,403);
+});

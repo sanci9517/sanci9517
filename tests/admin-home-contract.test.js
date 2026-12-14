@@ -29,8 +29,11 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(adminRouteBlock.includes('if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);'));
   const dashboardFetch = adminRouteBlock.indexOf('const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));');
   assert.ok(dashboardFetch > adminRouteBlock.indexOf('if (!user) return Response.redirect('), "first-site dashboard asset must be served after authentication");
-  assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube)return page;'));
-  assert.ok(adminRouteBlock.includes('return rewrite.transform(page);'));
+  assert.ok(adminRouteBlock.includes('if(!showCommunity&&!showYoutube&&!owner)return page;'));
+  assert.ok(adminRouteBlock.includes('const transformed=rewrite.transform(page);'));
+  assert.ok(adminRouteBlock.includes("if(owner)rewrite.on('#pageTitle'"));
+  assert.ok(adminRouteBlock.includes("privatePage.headers.set('Cache-Control','private, no-store')"));
+  assert.ok(adminRouteBlock.includes('return privatePage;'));
   assert.match(adminRouteBlock, /const showYoutube=await homeYoutubeAllowed\(request,env,siteId\);/);
   assert.match(adminRouteBlock, /const showCommunity=await homeCommunityAllowed\(request,env,siteId\);/);
   assert.match(worker, /youtube:admin&&await homeYoutubeAllowed\(request,env,siteId\)/);

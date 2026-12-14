@@ -23,6 +23,7 @@ import { sitemapRoute, robotsRoute } from "./routes/public/seo";
 import { dbHealthRoute } from "./routes/db-health";
 import { healthRoute } from "./routes/health";
 import { authBootstrapRoute } from "./routes/auth/bootstrap";
+import { ownerSummary, platformPage } from "./routes/admin/platform";
 import { creatorWorkspace } from "./routes/auth/creator-workspace";
 import { creatorInviteRoute } from "./routes/auth/creator-invite";
 import { authLoginRoute } from "./routes/auth/login";
@@ -248,6 +249,7 @@ export default {
       if(siteId===getCanonicalSiteContext().siteId)return page;
       return tenantAdminHtml(page,html=>html.replace("<title>Sanci9517 — Admin belépés</title>","<title>Creator Platform — Belépés</title>").replace("<p>Sanci9517 vezérlőfelület</p>","<p>Belépés a saját webhelyedhez</p>"));
     }
+    if (pathname === "/admin/platform") return platformPage(request,env,siteId);
     if (pathname === "/admin") {
       if(siteId!==getCanonicalSiteContext().siteId){
         const grant=await requireSiteGrant(request,env,siteId,"viewer");
@@ -262,8 +264,14 @@ export default {
       const showCommunity=await homeCommunityAllowed(request,env,siteId);
       const showYoutube=await homeYoutubeAllowed(request,env,siteId);
       const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
-      if(!showCommunity&&!showYoutube)return page;
+      const owner=await ownerSummary(request,env,siteId,user.id);
+      if(!showCommunity&&!showYoutube&&!owner)return page;
       const rewrite=new HTMLRewriter();
+      if(owner)rewrite.on('#pageTitle',{
+        element(element){
+          element.after('<a class="small-btn" href="/admin/platform">Platform áttekintése</a>',{html:true});
+        }
+      });
       if(showCommunity){
         rewrite.on('[data-community-module]', {
           element(element) {
@@ -281,7 +289,11 @@ export default {
           element.replace('<a class="nav-item" href="/admin/youtube" data-nav-label="YouTube Management videók csatorna lejátszási listák megjelenés" hidden><span class="nav-text">YouTube-kezelés</span></a>',{html:true});
         }
       });
-      return rewrite.transform(page);
+      const transformed=rewrite.transform(page);
+      const privatePage=new Response(transformed.body,transformed);
+      privatePage.headers.set('Cache-Control','private, no-store');
+      privatePage.headers.delete('ETag');
+      return privatePage;
     }
     if (pathname === "/admin/community") {
       const access=await communityAdminAccess(request,env,siteId);
