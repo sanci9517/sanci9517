@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214053550-48a2f677",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T05:35:50.347Z",
+  "finished_at": "2026-12-14T05:41:06.984Z",
+  "wall_seconds": 317,
+  "paused_seconds": 0,
+  "measured_seconds": 317,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Elkülönített platformtulajdonosi összesítő kiadva. Bejelentkezett éles próba nyitott.",
+  "evidence": [
+    "docs/evidence/platform-owner-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b2b1145ab1732e661483ed474aa764b533a4dd3c",
+  "finished_revision": "a2d341d08c4762abe89289945c14aa19bca573db",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
