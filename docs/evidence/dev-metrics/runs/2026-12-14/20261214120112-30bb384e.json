@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261214120112-30bb384e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-14T12:01:12.575Z",
+  "finished_at": "2026-12-14T12:04:44.211Z",
+  "wall_seconds": 212,
+  "paused_seconds": 0,
+  "measured_seconds": 212,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin belépési oldalról regisztráció és felhasználóneves belépés élesítve, mindkét nézetben ellenőrizve.",
+  "evidence": [
+    "docs/evidence/creator-workspace-2026-12-14.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a7b5c58ee75e9fc5af9930123a92432b53576655",
+  "finished_revision": "dc0d9a3ce10c4f258d3a22a91a533fd998c2d707",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
