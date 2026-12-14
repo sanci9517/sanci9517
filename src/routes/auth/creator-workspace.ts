@@ -38,9 +38,8 @@ async function challenge(secret:string,token:unknown,host:string){
  return result.success===true&&result.hostname===host&&result.action==='creator';
 }
 
-async function provision(db:D1Database,request:Request,slug:string,name:string,password:string,limit:number){
- const site='creator_'+uuid(),user=uuid(),id=uuid(),salt=generateSalt();
- const page=createPage({id,name:'Kezdőlap',slug:'kezdolap'});
+function pageDraft(site:string,id:string,slug:string,label:string,name:string){
+ const page=createPage({id,name:label,slug});
  const title=createNode('heading',{name:'Webhely neve',parentId:page.rootId,props:{text:name,level:1},metadata:{contentVersion:1}});
  page.nodes[title.id]=title;
  page.nodes[page.rootId].children.push(title.id);
@@ -48,6 +47,40 @@ async function provision(db:D1Database,request:Request,slug:string,name:string,p
  const draft=createDocument(page,{modern:true});
  draft.siteId=site;draft.revision=1;
  if(validateDraftStructure(draft,id))throw Error('INVALID_STARTER');
+ return draft;
+}
+
+async function addPage(request:Request,db:D1Database,site:string,uid:string,fence:{sql:string;args:string[]}){
+ const body=await readAuthJson(request,2048);
+ if(!body||Object.keys(body).some(k=>!['slug','title'].includes(k)))return denied();
+ const slug=typeof body.slug==='string'?body.slug.trim().toLowerCase():'';
+ const title=typeof body.title==='string'?body.title.trim():'';
+ if(!title||title.length>80||/[<>\x00-\x1f]/.test(title)||slug==='kezdolap'||slug.length>48||
+    !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(slug))return error('INVALID_PAGE',400);
+ const id=uuid(),json=JSON.stringify(pageDraft(site,id,slug,title,title));
+ // The limit, reservation and session check share the insert's transaction.
+ const [created]=await db.batch([
+  db.prepare(`INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order)
+    SELECT ?,?,?,?,?,0,(SELECT coalesce(max(sort_order),0)+1 FROM pages WHERE site_id=?)
+    WHERE ${fence.sql} AND (SELECT count(*) FROM pages WHERE site_id=?)<10
+    AND NOT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND (slug=? OR published_slug=?))`)
+    .bind(id,site,slug,title,json,site,...fence.args,site,site,slug,slug),
+  db.prepare(`INSERT INTO editor_revisions(id,page_id,version,document_json,created_by,note)
+    SELECT ?,id,1,content_json,?,'Új oldal' FROM pages WHERE id=? AND site_id=?`).bind(uuid(),uid,id,site),
+  db.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
+    SELECT ?,?,'creator.page.create','page',id,? FROM pages WHERE id=? AND site_id=?`)
+    .bind(uuid(),uid,JSON.stringify({siteId:site}),id,site)
+ ]);
+ if(!created.meta.changes){
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  return valid?error('PAGE_TAKEN_OR_FULL',409):denied();
+ }
+ return ok({id,slug});
+}
+
+async function provision(db:D1Database,request:Request,slug:string,name:string,password:string,limit:number){
+ const site='creator_'+uuid(),user=uuid(),id=uuid(),salt=generateSalt();
+ const draft=pageDraft(site,id,'kezdolap','Kezdőlap',name);
  const json=JSON.stringify(draft),hash=await hashPassword(password,salt);
  // Unique sites.slug serializes competing claims. No inserts after a lost
  // claim. A failed statement rolls back the entire D1 batch.
@@ -155,26 +188,36 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   }
   return result;
  }
+ if(action==='/pages'&&request.method==='POST')return addPage(request,db,site.id,data.uid,fence);
+ const query=new URL(request.url).searchParams;
+ if(query.size&&(query.size!==1||!query.get('pageId')))return unavailable();
+ const selected=query.get('pageId');
+ let pages:{id:string;slug:string;title:string;isPublished:boolean}[]=[];
+ if(action==='/pages'||!action){
+  const {results}=await db.prepare(`SELECT id,slug,title,description,sort_order,is_published,published_revision_id,published_slug,
+   ${pageEpochSelect('pages')} epoch,(SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
+   FROM pages WHERE site_id=? AND archived_at IS NULL AND ${fence.sql} ORDER BY sort_order,id`)
+   .bind(site.id,...fence.args).all<{id:string;slug:string;title:string;description:string;sort_order:number;version:number;is_published:number;published_revision_id:string|null;published_slug:string|null;epoch:string|null}>();
+  pages=results.map(r=>({id:r.id,slug:r.slug,title:r.title,description:r.description,sortOrder:r.sort_order,
+   revision:r.version,isPublished:!!r.is_published,publishedRevisionId:r.published_revision_id,publishedSlug:r.published_slug,
+   lifecycleToken:parsePageEpoch(r.epoch),listLifecycleToken:'initial'}));
+  if(action==='/pages')return Response.json({ok:true,listLifecycleToken:'initial',data:pages},{headers:{'Cache-Control':'private, no-store'}});
+ }
  const row=await db.prepare(`SELECT id,slug,title,description,content_json,sort_order,updated_at,published_at,published_title,published_description,published_slug,published_revision_id,is_published,${pageEpochSelect('pages')} epoch,
   (SELECT max(version) FROM editor_revisions WHERE page_id=pages.id) version
-  FROM pages WHERE site_id=? AND slug='kezdolap' AND archived_at IS NULL AND ${fence.sql}`)
-  .bind(site.id,...fence.args).first<Omit<PageRow,"content_json"|"published_content_json">&{published_revision_id:string|null;content_json:string;is_published:number;epoch:string|null;version:number}>();
+  FROM pages WHERE site_id=? AND ${selected?'id=?':"slug='kezdolap'"} AND archived_at IS NULL AND ${fence.sql}`)
+  .bind(site.id,...(selected?[selected]:[]),...fence.args).first<Omit<PageRow,"content_json"|"published_content_json">&{published_revision_id:string|null;content_json:string;is_published:number;epoch:string|null;version:number}>();
  if(action==='/editor'){
-  const query=new URL(request.url).searchParams;
-  if(!row||query.size&&(query.size!==1||query.get('pageId')!==row.id))return unavailable();
+  if(!row)return unavailable();
   return creatorEditorHtml(env,origin,slug);
  }
- if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,fence});
+ if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,pageSlug:row.slug,fence});
  if(row&&action==='/preview')return creatorRender(env,origin,slug,{...row,published_content_json:null},true);
- if(row&&action==='/pages')return Response.json({ok:true,listLifecycleToken:'initial',data:[{
-  id:row.id,slug:row.slug,title:row.title,description:row.description,revision:row.version,isPublished:!!row.is_published,
-  publishedRevisionId:row.published_revision_id,publishedSlug:row.published_slug,lifecycleToken:parsePageEpoch(row.epoch),listLifecycleToken:'initial'
- }]},{headers:{'Cache-Control':'no-store'}});
  const doc=row&&JSON.parse(row.content_json);
  const title=row&&starterHeading(doc,site.id,row.id);
  const epoch=row&&parsePageEpoch(row.epoch);
  const starter=row&&title&&epoch?{id:row.id,title:title.props.text,version:row.version,epoch,live:!!row.is_published}:null;
- if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter});
+ if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages});
  if(action!=='/starter'||!starter||!row||!title)return unavailable();
  const body=await readAuthJson(request,2048);
  if(!body||Object.keys(body).some(k=>!['id','version','epoch','action','title'].includes(k))||
@@ -199,7 +242,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -226,7 +269,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     const read=listed||asset||organization;
     const upload=request.method==='POST'&&keys.length===1&&keys[0]==='name'&&!!url.searchParams.get('name')&&request.headers.get('Origin')===url.origin&&sameOriginAuthMutation(request);
     if(!read&&!upload)return denied();
-   }else if(request.method!=='GET'&&(editor[2]!=='/document'||!['POST','PUT'].includes(request.method)||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter))?$/);

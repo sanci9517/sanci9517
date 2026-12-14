@@ -19,16 +19,16 @@ export function starterHeading(doc:Starter,site:string,id:string){
  return title;
 }
 
-export async function publishedStarter(request:Request,env:Env,siteId:string,slug:string){
+export async function publishedStarter(request:Request,env:Env,siteId:string,slug:string,pageSlug='kezdolap'){
  const url=new URL(request.url);
  if(siteId!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||
     !['GET','HEAD'].includes(request.method))return null;
  const row=await env.DB.prepare(`SELECT p.id,p.site_id,p.published_content_json,p.published_slug,p.published_title,p.published_description,p.published_at,p.sort_order FROM sites s JOIN pages p ON p.site_id=s.id
    JOIN editor_revisions r ON r.page_id=p.id AND r.id=p.published_revision_id
    WHERE s.slug=? AND s.id GLOB 'creator_*' AND s.status='active' AND p.archived_at IS NULL
-   AND p.is_published=1 AND p.published_slug='kezdolap' AND p.published_content_json IS NOT NULL
+   AND p.is_published=1 AND p.published_slug=? AND p.published_content_json IS NOT NULL
    AND EXISTS(SELECT 1 FROM audit_log a WHERE a.entity_id=s.id AND a.action='creator.register')`)
-  .bind(slug).first<Pick<PageRow,'id'|'published_slug'|'published_title'|'published_description'|'published_at'|'sort_order'>&{site_id:string;published_content_json:string}>();
+  .bind(slug,pageSlug).first<Pick<PageRow,'id'|'published_slug'|'published_title'|'published_description'|'published_at'|'sort_order'>&{site_id:string;published_content_json:string}>();
  if(!row)return null;
  const title=starterHeading(JSON.parse(row.published_content_json),row.site_id,row.id);
  const text=title?.props.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

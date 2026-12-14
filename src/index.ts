@@ -447,9 +447,10 @@ export default {
     }
     // The raw backing asset is not an authenticated preview entry point.
     if(previewHtml)return draftPreviewErrorHtml(404);
-    const slug=pathname.slice(1);
-    if(!preview&&env.CREATOR_SIGNUP_ORIGIN===url.origin&&slug&&creatorHandle(slug)===slug){
-      const published=await publishedStarter(request,env,siteId,slug);
+    const [slug,subpage,...rest]=pathname.slice(1).split('/');
+    const validPath=!rest.length&&(subpage===undefined||(subpage!=='kezdolap'&&subpage.length<=48&&/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(subpage)));
+    if(validPath&&!preview&&env.CREATOR_SIGNUP_ORIGIN===url.origin&&slug&&creatorHandle(slug)===slug){
+      const published=await publishedStarter(request,env,siteId,slug,subpage);
       if(published)return published;
     }
     return env.ASSETS.fetch(request);

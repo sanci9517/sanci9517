@@ -1,12 +1,13 @@
-type Summary={slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
+type Summary={pages:{id:string;slug:string;title:string;isPublished:boolean}[];slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function creatorPage(key:string,site?:Summary){
  const nonce=crypto.randomUUID();
  const content=site?`
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
  <section><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
- <strong>Médiatár</strong><p>Fájlok száma: ${site.files}</p></section>
+ <strong>Médiatár</strong><p>Fájlok száma: ${site.files} · 100 MB tárhely</p></section>
  <p><a style="color:#87efcf" href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
+ ${pageManager(site,nonce)}
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
@@ -15,6 +16,7 @@ export function creatorPage(key:string,site?:Summary){
  document.querySelector('[role=status]').textContent='Nem sikerült kijelentkezni.'
  };</script>`:`
  <h1>Creator-fiók</h1>
+ <p>Regisztráció után saját webcímet, szerkesztőt és 100 MB tárhelyet kapsz. Az oldalad csak akkor lesz nyilvános, ha közzéteszed.</p>
  <form method="post" action="/creator">
  <label>Művelet<select id="mode"><option value="register">Új munkatér létrehozása</option><option value="login">Bejelentkezés</option></select></label>
  <label>Felhasználónév<input name="slug" required autocomplete="username" minlength="3" maxlength="32" pattern="[A-Za-z][A-Za-z0-9\\-]{2,31}"></label>
@@ -61,7 +63,7 @@ export function creatorPage(key:string,site?:Summary){
  <title>Creator · Munkatér</title><style nonce="${nonce}">
  body{background:#101627;color:#eff4ff;font:1rem/1.45 system-ui;margin:0}
  main{max-width:27rem;margin:4vh auto;padding:1.25rem;overflow-wrap:anywhere}
- h1{font-size:1.9rem;margin:.5rem 0}strong,[role=status]{color:#87efcf}
+ a{color:#87efcf}section+section{margin-top:1rem}summary{cursor:pointer} h1{font-size:1.9rem;margin:.5rem 0}strong,[role=status]{color:#87efcf}
  label:not([hidden]),input,button,select{display:block;width:100%;box-sizing:border-box}
  input,select,button,section{font:inherit;background:#192741;color:inherit;padding:.75rem;border:1px solid #61799b;border-radius:.6rem;margin:.35rem 0}
  label,.cf-turnstile,button{margin-top:1rem}small,p{color:#c3cee9}button{background:#87efcf;color:#10243b;font-weight:bold;cursor:pointer}
@@ -103,4 +105,36 @@ function starterForm(page:NonNullable<Summary['starter']>,slug:string,nonce:stri
   }catch{field.disabled=false;feedback.textContent='A művelet nem igazolható. Másold ki a címet, majd nyisd újra az oldalt.'}
  });
  </script>`;
+}
+
+function pageManager(site:Summary,nonce:string){
+ const scope='/creator/'+site.slug;
+ const cards=site.pages.map(page=>{
+  const query='?pageId='+encodeURIComponent(page.id);
+  const path='/'+site.slug+(page.slug==='kezdolap'?'':'/'+encodeURIComponent(page.slug));
+  return `<section><strong>${escape(page.title)}</strong> · ${page.isPublished?'Közzétéve':'Piszkozat'}
+   <p>${page.isPublished?'<a href="'+path+'" target="_blank" rel="noopener">'+path+' ↗</a>':path}</p>
+   <a href="${scope}/editor${query}">Szerkesztés</a> · <a href="${scope}/preview${query}" target="_blank" rel="noopener">Előnézet</a></section>`;
+ }).join('');
+ return `<h2>Saját oldalak · ${site.pages.length}/10</h2>${cards}
+ ${site.pages.length>=10?'<p>Elérted a tízoldalas keretet.</p>':`<details><summary>Új oldal létrehozása</summary>
+ <form id="add-page" method="post">
+ <label>Oldal címe<input name="title" maxlength="80" required></label>
+ <label>Webcím · /${site.slug}/<input name="slug" maxlength="48" required pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" autocapitalize="none"></label>
+ <small>Használj ékezet nélküli kisbetűket, számokat és szimpla kötőjeleket. A cím betűvel kezdődjön. Az új oldal privát marad a közzétételig.</small>
+ <button>Piszkozat létrehozása</button><p aria-live="polite"></p></form></details>
+ <script nonce="${nonce}">
+ document.getElementById('add-page').onsubmit=async event=>{
+  event.preventDefault();
+  const form=event.currentTarget,button=form.querySelector('button'),message=form.querySelector('p');
+  if(button.disabled)return;
+  button.disabled=true;
+  try{
+   const r=await fetch('${scope}/pages',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+   if(r.ok){location.assign('${scope}/editor?pageId='+encodeURIComponent((await r.json()).data.id));return}
+   message.textContent=r.status===409?'Foglalt webcím vagy betelt az oldalkeret.':r.status===400?'Ellenőrizd az oldal címét és webcímét.':'Frissítsd a munkateret és próbáld újra.';
+  }catch{message.textContent='Ellenőrizd az oldallistát az újrapróbálkozás előtt.'}
+  button.disabled=false;
+ };
+ </script>`}`;
 }

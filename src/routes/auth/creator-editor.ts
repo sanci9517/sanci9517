@@ -38,7 +38,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,row:PageRo
  <script type="application/json" id="creator-snapshot">${snapshot}</script>${renderer}</body></html>`,{headers:headers(origin,'','/creator/'+slug+(draft?'/media':'/published-media/'))});
 }
 
-type Context={slug:string;site:string;uid:string;id:string;fence:{sql:string;args:string[]}};
+type Context={pageSlug:string;slug:string;site:string;uid:string;id:string;fence:{sql:string;args:string[]}};
 export async function creatorDocument(request:Request,env:Env,ctx:Context){
  const {uid,id,site,fence}=ctx;
  const url=new URL(request.url);
@@ -50,7 +50,7 @@ export async function creatorDocument(request:Request,env:Env,ctx:Context){
   if(!body||body.pageId!==id||body.expectedOwnerUserId!==uid)return error('EDITOR_ACCOUNT_CHANGED',409);
   if(request.method==='POST'&&body.action!=='unpublish'){
    const doc=body.document as {siteId?:string;activePageId?:string;pages?:Record<string,{slug?:string}>}|undefined;
-   if(doc?.siteId!==site||doc.activePageId!==id||doc.pages?.[id]?.slug!=='kezdolap')return error('SITE_SCOPE_MISMATCH',403);
+   if(doc?.siteId!==site||doc.activePageId!==id||doc.pages?.[id]?.slug!==ctx.pageSlug)return error('SITE_SCOPE_MISMATCH',403);
   }
   command=new Request(request.url,{method:request.method,body:JSON.stringify(body)});
  }

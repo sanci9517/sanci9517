@@ -695,6 +695,8 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
 
 /** Private image storage API. Publication and asset-picker integration are separate gates. */
 export async function adminMediaRoute(request: Request, env: Env, siteId: string, context?: {user:{id:string};fence:EditorLibrarySessionFence}): Promise<Response> {
+  // The initial Creator rollout reserves 100 MB per new workspace.
+  const siteLimitBytes = siteId.startsWith('creator_') ? 100_000_000 : SITE_MEDIA_LIMIT_BYTES;
   const grant = context?.user ?? await grantEditor(request, env, siteId);
   if (grant instanceof Response) return grant;
   const membershipEnforced=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
@@ -1000,10 +1002,10 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
         assets: rows.results.slice(0,limit).map(dto),
         nextCursor: rows.results.length > limit ? rows.results[limit-1].id : null,
         maxUploadBytes: MAX_MEDIA_BYTES,
-        siteQuotaBytes: SITE_MEDIA_LIMIT_BYTES,
+        siteQuotaBytes: siteLimitBytes,
         quota: { usedBytes, archivedBytes,
           activeBytes: usedBytes - archivedBytes,
-          remainingBytes: Math.max(0, SITE_MEDIA_LIMIT_BYTES - usedBytes) }
+          remainingBytes: Math.max(0, siteLimitBytes - usedBytes) }
       });
     }
     if (!/^[0-9a-f-]{36}$/.test(id)) return error("MEDIA_NOT_FOUND", 404);
@@ -1175,7 +1177,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       "INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) " +
       "SELECT ?,?,?,?,?,?,? WHERE " +
       "(SELECT COALESCE(SUM(size_bytes),0) FROM media WHERE site_id=?) + ? <= ? AND " + writeFence.sql
-    ).bind(id,key,filename,mime,bytes.byteLength,"",siteId,siteId,bytes.byteLength,SITE_MEDIA_LIMIT_BYTES,...writeFence.args).run();
+    ).bind(id,key,filename,mime,bytes.byteLength,"",siteId,siteId,bytes.byteLength,siteLimitBytes,...writeFence.args).run();
     inserted = saved.meta?.changes === 1;
     confirmedNoInsert = saved.meta?.changes === 0;
   } catch {
@@ -1223,7 +1225,7 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const usage=await env.DB.prepare(
         "SELECT COALESCE(SUM(size_bytes),0) AS total FROM media WHERE site_id=?"
       ).bind(siteId).first<{total:number}>();
-      if (Number(usage?.total??0)+bytes.byteLength>SITE_MEDIA_LIMIT_BYTES) return error("MEDIA_QUOTA_EXCEEDED",409);
+      if (Number(usage?.total??0)+bytes.byteLength>siteLimitBytes) return error("MEDIA_QUOTA_EXCEEDED",409);
     } catch { /* Report metadata failure below. */ }
     return error("MEDIA_METADATA_FAILED",503);
   }
