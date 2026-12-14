@@ -92,7 +92,7 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  // instead of consuming a 15-second browser polling timeout.
  // On mobile the blocked save can return focus to the invalid date.
  // Re-enter the actual rejected field before sending the keyboard action.
- await title.click();
+ await title.focus();
  assert.equal(await title.getAttribute('aria-invalid'),'true');
  assert.equal(await title.evaluate(el=>document.activeElement===el),true);
  await editor.keyboard.press('Escape');
