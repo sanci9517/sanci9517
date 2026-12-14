@@ -220,6 +220,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(createdRow.is_published,0);
  assert.equal(createdRow.published_content_json,null);
  assert.equal(JSON.parse(createdRow.content_json).siteId,createdRow.site_id);
+ const publishAttempt=await call('/bravo/editor-pages',{...createdResponse.request().postDataJSON(),id:crypto.randomUUID(),title:'Tiltott publikálás',slug:'tiltott-publikacio',isPublished:true},other);
+ assert.equal(publishAttempt.status,403);
+ assert.equal(await DB.prepare('SELECT 1 FROM pages WHERE site_id=? AND slug=?').bind(createdRow.site_id,'tiltott-publikacio').first(),null);
  assert.equal((await call('/bravo/document?pageId='+createdId,null,other)).status,200);
  assert.equal((await call('/bravo/document?pageId='+createdId,null,token)).status,403);
  assert.equal(secondRequests.includes('/creator/bravo/editor-pages'),true);

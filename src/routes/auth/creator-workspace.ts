@@ -307,6 +307,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const body=await readAuthJson(request,190000);
   const allowed=['id','title','slug','description','isPublished','document','expectedListLifecycleToken','expectedOwnerUserId'];
   if(!body||Object.keys(body).some(k=>!allowed.includes(k)))return denied();
+  if(body.isPublished!==false)return denied();
   if(body.expectedOwnerUserId!==undefined&&body.expectedOwnerUserId!==data.uid)return error('EDITOR_ACCOUNT_CHANGED',409);
   const writeFence={sql:fence.sql+' AND (SELECT count(*) FROM pages WHERE site_id=?)<10',args:[...fence.args,site.id]};
   const command=new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify({...body,expectedOwnerUserId:data.uid})});
