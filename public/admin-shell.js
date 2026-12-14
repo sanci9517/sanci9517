@@ -9,6 +9,15 @@
   // global search are the navigation; page content must not duplicate it with
   // related-workspace strips or links into another module.
   const pageMain = document.querySelector("main");
+  // A registered Creator has a path-bound session rather than the primary
+  // host's cookie. Only an authenticated server-rendered Home may opt in.
+  const creatorScope = pageMain?.dataset.creatorScope === route &&
+    /^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(route) &&
+    route.slice("/creator/".length).length >= 3 && route.slice("/creator/".length).length <= 32
+    ? route : "";
+  if (route.startsWith("/creator/") && !creatorScope) return;
+  const homePath = creatorScope || "/admin";
+  let creatorVerified = false;
   const removeCrossModuleLinks = () => {
     if (!pageMain) return;
     for (const link of pageMain.querySelectorAll("a[href]")) {
@@ -63,7 +72,7 @@
     document.head.append(themeColor);
   }
 
-  const groups = [
+  const canonicalGroups = [
     { title: "Áttekintés", icon: "home", links: [["Főoldal", "/admin"]] },
     { title: "Weboldal", icon: "web", links: [["Oldalak", "/admin/pages"], ["Arculat és elrendezés", "/admin/design"], ["Menükezelő", "/admin/pages?workspace=navigation"], ["Előnézet és kiadások", "/admin/pages?workspace=releases"], ["Űrlapok és megkeresések", "/admin/forms"], ["Visual Editor", "/admin/editor"]], planned: ["Lábléc", "SEO és nyelvek"], order: ["Oldalak", "Arculat és elrendezés", "Menükezelő", "Lábléc", "Előnézet és kiadások", "SEO és nyelvek", "Űrlapok és megkeresések", "Visual Editor"] },
     { title: "Tartalom", icon: "video", links: [["Médiatár", "/admin/media"], ["Sablonkönyvtár", "/admin/pages?workspace=templates"]], planned: ["Videók és klipek", "Napló és cikkek", "Tartalomnaptár", "Gyűjtemények"], order: ["Videók és klipek", "Napló és cikkek", "Tartalomnaptár", "Gyűjtemények", "Médiatár", "Sablonkönyvtár"] },
@@ -75,6 +84,21 @@
     { title: "Működtetés", icon: "ops", links: [["Integrációk", "/admin/integrations"]], planned: ["Automatizációk", "Futási napló", "Értesítések", "AI segítség"], order: ["Integrációk", "Automatizációk", "Futási napló", "Értesítések", "AI segítség"] },
     { title: "Beállítások", icon: "ops", links: [], planned: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"], order: ["Csapat és szerepkörök", "Webhelyeim", "Domain és közzététel", "Mentések és visszaállítás", "Biztonság és adatkezelés", "Választható modulok", "Súgó és tervezési jegyzetek"] },
   ];
+  // Translate only implemented, site-bound destinations. No root Admin/API
+  // fallback, no inferred entitlement, and no new provider authorization.
+  const creatorDestinations = new Map([
+    ["/admin", homePath],
+    ["/admin/pages", homePath + "#pages"],
+    ["/admin/editor", homePath + "/editor"]
+  ]);
+  const groups = creatorScope ? canonicalGroups.map(group => ({
+    ...group,
+    links: group.title === "Beállítások" ? [["Fiókbiztonság", homePath + "/security"]]
+      : group.links.filter(([, href]) => creatorDestinations.has(href))
+        .map(([title, href]) => [title, creatorDestinations.get(href)]),
+    planned: [],
+    order: group.title === "Beállítások" ? ["Fiókbiztonság"] : group.order
+  })) : canonicalGroups;
   const path = route;
   const pageWorkspace=new URLSearchParams(location.search).get("workspace");
   const pageWorkspaces={navigation:"Menükezelő",templates:"Sablonkönyvtár",releases:"Előnézet és kiadások"};
@@ -88,6 +112,7 @@
   let availability=null;
   function activeDestination() {
     const hash=location.hash;
+    if (creatorScope) return hash === "#pages" ? creatorScope + hash : creatorScope;
     if(path==="/admin/chatbot"){
       if(hash==="#bot-commands")return path;
       if(groups.some(g=>g.links.some(([,href,local])=>href===path+hash&&(!local||firstSiteSubviews))))return path+hash;
@@ -96,6 +121,7 @@
     return activePath;
   }
   function allowed(menuHref){
+    if (creatorScope) return creatorVerified;
     if(!availability)return true;
     const dest=new URL(menuHref,location.origin).pathname;
     if(dest==="/admin/youtube")return availability.youtube===true;
@@ -121,23 +147,24 @@
   const aside = document.createElement("aside");
   aside.className = "admin-sidebar";
   aside.id = "adminSidebar";
-  aside.setAttribute("aria-label", "SANCI Studio navigáció");
+  aside.setAttribute("aria-label", creatorScope ? "Creator Studio navigáció" : "SANCI Studio navigáció");
   const brand = document.createElement("a");
   brand.className = "admin-brand";
-  brand.href = "/admin";
-  brand.setAttribute("aria-label", "SANCI Studio – vezérlőpult");
+  brand.href = homePath;
+  brand.setAttribute("aria-label", creatorScope ? "Creator Studio – vezérlőpult" : "SANCI Studio – vezérlőpult");
   const brandMark = document.createElement("span");
   brandMark.className = "admin-brand-mark";
   brandMark.setAttribute("aria-hidden", "true");
   const logo = document.createElement("img");
-  logo.src = "/assets/sanci-v3/sanci-logo.webp";
+  if (!creatorScope) logo.src = "/assets/sanci-v3/sanci-logo.webp";
   logo.alt = "";
   logo.width = 40;
   logo.height = 40;
-  brandMark.append(logo);
+  if (creatorScope) brandMark.textContent = "C";
+  else brandMark.append(logo);
   const brandCopy = document.createElement("span");
   const brandName = document.createElement("strong");
-  brandName.textContent = "SANCI Studio";
+  brandName.textContent = creatorScope ? "Creator Studio" : "SANCI Studio";
   const brandCaption = document.createElement("small");
   brandCaption.textContent = "Alkotói kezelőpult";
   brandCopy.append(brandName, brandCaption);
@@ -166,7 +193,7 @@
   for (const group of groups) {
     const visibleLinks = group.links.filter(([, href, local]) => (!local || firstSiteSubviews) && allowed(href) && (!items || items.has(new URL(href,location.origin).pathname)));
     const missing=availability?.firstSite===true&&role==="admin"?group.links.filter(([,href])=>["/admin/youtube","/admin/community"].includes(new URL(href,location.origin).pathname)&&!allowed(href)).map(([title])=>title):[];
-    const plannedItems = !items&&availability?.firstSite!==false ? [...(group.planned || []),...missing] : [];
+    const plannedItems = !creatorScope&&!items&&availability?.firstSite!==false ? [...(group.planned || []),...missing] : [];
     if (!visibleLinks.length && !plannedItems.length) continue;
     const section = document.createElement("section");
     section.className = "admin-nav-group";
@@ -221,7 +248,7 @@
         const disclosure=link.closest("details");if(disclosure)disclosure.open=true;
       }else link.removeAttribute("aria-current");
     }
-    if(path==="/admin/chatbot"||path==="/admin/community")crumbCurrent.textContent=current?.textContent?.trim()||label;
+    if(creatorScope||path==="/admin/chatbot"||path==="/admin/community")crumbCurrent.textContent=current?.textContent?.trim()||label;
   }
   window.addEventListener("hashchange",syncNavLocation);
   window.addEventListener("popstate",syncNavLocation);
@@ -233,9 +260,10 @@
   preferencesHeading.textContent = "Saját megjelenés";
   preferencesDisclosure.append(preferencesHeading);
   aside.append(preferencesDisclosure);
+  if (creatorScope) preferencesDisclosure.hidden = true;
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";
-  publicLink.href = "/";
+  publicLink.href = creatorScope ? "/" + creatorScope.slice("/creator/".length) : "/";
   publicLink.target = "_blank";
   publicLink.rel = "noopener noreferrer";
   publicLink.textContent = "Publikus webhely megtekintése ↗";
@@ -259,7 +287,7 @@
   const breadcrumb = document.createElement("div");
   breadcrumb.className = "admin-breadcrumb";
   const crumbRoot = document.createElement("a");
-  crumbRoot.href = "/admin";
+  crumbRoot.href = homePath;
   crumbRoot.textContent = "Főoldal";
   crumbRoot.setAttribute("aria-label", "Vissza a jogosult munkaterület főoldalára");
   const crumbCurrent = document.createElement("strong");
@@ -332,6 +360,7 @@
   experienceLabel.append(experienceCaption, experienceSelect);
   preferencesDisclosure.append(experienceLabel, experienceStatus);
   actions.append(searchButton, themeToggle);
+  if (creatorScope) { themeToggle.hidden = true; searchButton.disabled = true; }
 
   // Preserve actual controls (and their existing listeners) while replacing
   // only the inconsistent legacy page headers/navigation.
@@ -490,6 +519,7 @@
     syncActiveSearchResult();
   };
   const openSearch = () => {
+    if (creatorScope && !creatorVerified) return;
     if (searchDialog.open) {
       searchInput.focus();
       return;
@@ -633,6 +663,37 @@
   };
   const loadExperience = async () => {
     try {
+      if (creatorScope) {
+        const response = await fetch(creatorScope + "/session", {
+          credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" }
+        });
+        if (response.status === 401 || response.status === 403) {
+          location.replace("/admin/login");
+          return;
+        }
+        const session = await response.json().catch(() => null);
+        const user = session?.data?.user;
+        if (!response.ok || session?.ok !== true || session.data.authenticated !== true ||
+            user?.role !== "admin" || typeof user.id !== "string" || !user.id) {
+          throw new Error("A saját munkatér nem igazolható.");
+        }
+        role = "admin";
+        creatorVerified = true;
+        if (typeof user.displayName === "string" && user.displayName.trim()) {
+          siteName.textContent = user.displayName;
+          siteBadge.hidden = false;
+        }
+        renderNavigation();
+        syncNavLocation();
+        searchIndex = buildSearchIndex();
+        taskSearchIndex = buildTaskSearchIndex();
+        searchButton.disabled = false;
+        const fallbackSecurity = document.getElementById("creator-security-fallback");
+        if (fallbackSecurity) fallbackSecurity.hidden = true;
+        // The path-bound preference API is not implemented. Do not fetch or
+        // persist preferences against the primary host's default tenant.
+        return;
+      }
       const sessionResponse = await fetch("/api/auth/session", {
         credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", "X-SANCI-Admin-Navigation":"1" }
       });
@@ -693,6 +754,17 @@
     } catch (error) {
       experienceSelect.disabled = true;
       themeToggle.disabled = true;
+      if (creatorScope) {
+        creatorVerified = false;
+        const fallbackSecurity = document.getElementById("creator-security-fallback");
+        if (fallbackSecurity) fallbackSecurity.hidden = false;
+        searchButton.disabled = true;
+        renderNavigation();
+        searchIndex = buildSearchIndex();
+        taskSearchIndex = buildTaskSearchIndex();
+        const notice = document.getElementById("creator-navigation-status");
+        if (notice) notice.textContent = "A saját navigáció nem igazolható. Frissítsd az oldalt.";
+      }
       experienceStatus.classList.add("is-visible");
       experienceStatus.textContent = error instanceof Error
         ? error.message

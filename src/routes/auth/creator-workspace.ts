@@ -306,7 +306,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const title=row&&starterHeading(doc,site.id,row.id);
  const epoch=row&&parsePageEpoch(row.epoch);
  const starter=row&&title&&epoch?{id:row.id,title:title.props.text,version:row.version,epoch,live:!!row.is_published}:null;
- if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages});
+ if(!action)return creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages},false,true,origin);
  if(action!=='/starter'||!starter||!row||!title)return unavailable();
  const body=await readAuthJson(request,2048);
  if(!body||Object.keys(body).some(k=>!['id','version','epoch','action','title'].includes(k))||

@@ -1,20 +1,21 @@
 type Summary={pages:{id:string;slug:string;title:string;isPublished:boolean}[];slug:string;name:string;drafts:number;files:number;starter:{id:string;epoch:string;version:number;title:string;live:boolean}|null};
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
+export function creatorPage(key:string,site?:Summary,admin=false,signup=true,workspaceOrigin?:string){
  const nonce=crypto.randomUUID();
  const content=site?`
  <h1>${escape(site.name)}</h1><p>Lefoglalt webcím · /${site.slug}</p>
- <section><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
+ <section class="creator-summary"><strong>Oldalak</strong><p>Piszkozatok száma: ${site.drafts}</p>
  <strong>Médiatár</strong><p>Fájlok száma: ${site.files} · 100 MB tárhely</p></section>
- <p><a style="color:#87efcf" href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
- ${pageManager(site,nonce)}
+ <p><a href="/creator/${site.slug}/editor">Visual Editor megnyitása</a> · <a style="color:#87efcf" href="/creator/${site.slug}/preview" target="_blank" rel="noopener">Mentett előnézet</a></p>
+ <div id="pages">${pageManager(site,nonce)}</div>
  ${site.starter?starterForm(site.starter,site.slug,nonce):'<p>A kezdőlap gyorsszerkesztése nem érhető el.</p>'}
- <p><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
+ <p id="creator-security-fallback"><a href="/creator/${site.slug}/security">Fiókbiztonság</a></p>
+ <section class="creator-capabilities"><h2>Funkcióelérhetőség</h2><p>A saját oldalak és a Visual Editor elérhetők. A médiatár az Editorból használható. A további adminmodulok ezen a munkatéren még nem elérhetők; engedélyezésükhöz saját webhelyre ellenőrzött működés szükséges.</p></section>
  <button id="leave">Kijelentkezés</button>
  <script nonce="${nonce}">document.querySelector('#leave').onclick=async()=>{
  try{const r=await fetch(location.pathname+'/logout',{method:'POST',redirect:'error'});
  if(r.ok){location.replace('/admin/login');return}}catch{}
- document.querySelector('[role=status]').textContent='Nem sikerült kijelentkezni.'
+ document.querySelector('#creator-feedback').textContent='Nem sikerült kijelentkezni.'
  };</script>`:`
  <h1 id="heading">Bejelentkezés</h1>
  <p id="intro">Lépj be a saját munkateredbe.</p>
@@ -88,6 +89,35 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
   finally{button.disabled=false;window.turnstile?.reset()}
  };
  </script>`;
+ if(site&&workspaceOrigin){
+  // workspaceOrigin is derived by the authenticated Worker route; never read
+  // it from the request body or a query parameter.
+  const scope='/creator/'+site.slug;
+  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Creator Studio · Munkatér</title>
+  <link rel="stylesheet" href="/admin-shell.css?v=20261213-v3-nav-parity">
+  <style nonce="${nonce}">
+  [hidden]{display:none!important}
+  body{margin:0;background:#f5f5f8;color:#20232b;font:15px/1.55 system-ui}
+  main[data-creator-scope]{max-width:1100px;margin:auto;padding:24px;overflow-wrap:anywhere}
+  body.admin-shell-ready main[data-creator-scope]{max-width:var(--admin-content-width);padding:26px clamp(16px,3vw,36px) 56px}
+  main[data-creator-scope] section,main[data-creator-scope] details{background:var(--admin-surface,#fff);border:1px solid var(--admin-border,#d7d9e1);border-radius:12px;padding:16px;margin:12px 0}
+  main[data-creator-scope] :is(input,button){font:inherit;padding:10px 12px;border:1px solid var(--admin-border-strong,#b7bbc7);border-radius:8px;min-height:44px}
+  main[data-creator-scope] button{background:var(--admin-accent-fill,#a51e2b);color:white;cursor:pointer;margin:4px 4px 4px 0}
+  main[data-creator-scope] button:disabled{opacity:.55;cursor:default}
+  main[data-creator-scope] label{display:block;margin:10px 0}
+  main[data-creator-scope] input{display:block;width:100%;margin-top:4px}
+  main[data-creator-scope] summary{cursor:pointer;font-weight:600}
+  main[data-creator-scope] a{color:var(--admin-accent,#a51e2b)}
+  main[data-creator-scope] #pages{scroll-margin-top:85px}
+  main[data-creator-scope] .creator-sample{background:var(--admin-bg,#f5f5f8);border-radius:8px;padding:24px;text-align:center;font-size:1.55rem}
+  </style></head>
+  <body><main data-creator-scope="${scope}" data-site-role="admin">${content}<p id="creator-feedback" role="status"></p><p id="creator-navigation-status" role="status"></p></main>
+  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v1" defer></script></body></html>`,{headers:{
+  'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
+  }});
+ }
  return new Response(`<!doctype html><html lang="hu"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>Creator · ${site?"Munkatér":admin?"Belépés":"Fiók"}</title><style nonce="${nonce}">
  [hidden]{display:none!important} #switch{text-align:center} #switch a{display:inline-block;padding:.65rem} .cf-turnstile{min-height:65px} body{background:#101627;color:#eff4ff;font:1rem/1.45 system-ui;margin:0}
@@ -96,7 +126,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true){
  label:not([hidden]),input,button,select{display:block;width:100%;box-sizing:border-box}
  input,select,button,section{font:inherit;background:#192741;color:inherit;padding:.75rem;border:1px solid #61799b;border-radius:.6rem;margin:.35rem 0}
  label,.cf-turnstile,button{margin-top:1rem}small,p{color:#c3cee9}button{background:#87efcf;color:#10243b;font-weight:bold;cursor:pointer}
- </style><main><strong>CREATOR PLATFORM</strong>${content}<p role="status"></p></main></html>`,{headers:{
+ </style><main><strong>CREATOR PLATFORM</strong>${content}<p id="creator-feedback" role="status"></p></main></html>`,{headers:{
  'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
  'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; style-src 'nonce-${nonce}'; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
  }});
@@ -106,10 +136,10 @@ function starterForm(page:NonNullable<Summary['starter']>,slug:string,nonce:stri
  const safe=(s:string)=>escape(s).replaceAll('"','&quot;');
  return `<section id="starter" data-id="${safe(page.id)}" data-version="${page.version}" data-epoch="${safe(page.epoch)}">
  <strong>Kezdőlap · v${page.version}</strong>
- <p>${page.live?'<a style="color:#87efcf" href="/'+slug+'" target="_blank" rel="noopener">Nyilvános oldal megnyitása ↗</a>':'Még nincs közzétéve.'}</p>
+ <p>${page.live?'<a href="/'+slug+'" target="_blank" rel="noopener">Nyilvános oldal megnyitása ↗</a>':'Még nincs közzétéve.'}</p>
  <label>Címsor<input id="headline" value="${safe(page.title)}" maxlength="120" required></label>
  <small>Előnézet</small>
- <div style="background:#101627;border-radius:.6rem;overflow-wrap:anywhere;padding:2rem .5rem;text-align:center"><b style="font-size:1.55rem" id="sample">${escape(page.title)}</b></div>
+ <div class="creator-sample"><b id="sample">${escape(page.title)}</b></div>
  <button data-command="save">Piszkozat mentése</button>
  <button data-command="publish">Publikálás</button>
  ${page.live?'<button data-command="unpublish">Publikálás visszavonása</button>':''}

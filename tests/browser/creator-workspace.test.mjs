@@ -16,7 +16,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-login\.html$|admin-design-system\.css$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -72,6 +72,19 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.getByRole('button').click();
  await page.getByRole('heading',{name:'Alpha Studio'}).waitFor();
  assert.equal(page.url(),origin+'/creator/alpha');
+ await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
+ assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
+  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/editor','/creator/alpha/security']);
+ assert.equal(await page.locator('.admin-public-link').getAttribute('href'),'/alpha');
+ assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/alpha');
+ assert.equal(await page.locator('#adminSidebar nav a[href^="/admin"]').count(),0);
+ await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
+ assert.ok(await page.locator('#adminSidebar').isVisible());
+ await page.locator('#adminSidebar').getByText('Weboldal',{exact:true}).click();
+ await page.locator('#adminSidebar').getByRole('link',{name:'Oldalak',exact:true}).click();
+ await page.waitForURL(origin+'/creator/alpha#pages');
+ await page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/alpha#pages"]').waitFor({state:'attached'});
+ await page.goto(origin+'/creator/alpha');
  assert.match(await page.locator('section').filter({hasText:'Piszkozatok száma'}).textContent(),/Piszkozatok száma: 1/);
  assert.equal((await call('/register',payload('alpha'))).status,409);
  for(const email of ['','not-an-address','a@b.invalid','a..b@example.com','a @example.com'])
@@ -109,7 +122,35 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/login',credentials('alpha'))).status,404);
  env.CREATOR_TURNSTILE_SECRET=configuredSecret;
 
- assert.equal((await call('/bravo',null,other)).status,200);
+ const bravoHome=await call('/bravo',null,other);
+ assert.equal(bravoHome.status,200);
+ const bravoHtml=await bravoHome.text();
+ assert.match(bravoHtml,/data-creator-scope="\/creator\/bravo"/);
+ assert.doesNotMatch(bravoHtml,/\/creator\/alpha|Alpha Studio/);
+ const secondPage=await browser.newPage({viewport:{width:1366,height:900}});
+ await secondPage.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ const secondRequests=[];
+ secondPage.on('request',r=>secondRequests.push(new URL(r.url()).pathname));
+ await secondPage.route('**/*',async route=>{
+  const r=route.request();
+  assert.equal(new URL(r.url()).origin,origin);
+  const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
+  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
+ });
+ await secondPage.goto(origin+'/creator/bravo');
+ await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
+ assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
+  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/editor','/creator/bravo/security']);
+ assert.equal(await secondPage.locator('.admin-public-link').getAttribute('href'),'/bravo');
+ assert.equal(await secondPage.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/bravo');
+ assert.equal(await secondPage.locator('#adminSidebar nav a[href*="alpha"]').count(),0);
+ await secondPage.getByRole('button',{name:'Keresés a munkaterületek között'}).click();
+ await secondPage.getByRole('combobox',{name:'Admin-oldalak keresése'}).fill('Visual Editor');
+ assert.equal(await secondPage.locator('#adminSearchResults a').getAttribute('href'),'/creator/bravo/editor');
+ await secondPage.keyboard.press('Escape');
+ assert.ok(secondRequests.includes('/creator/bravo/session'));
+ assert.equal(secondRequests.some(p=>p.startsWith('/api/auth/')||p.startsWith('/api/admin/')),false);
+ await secondPage.close();
  assert.equal((await call('/bravo',null,token)).status,403);
  assert.equal((await call('/alpha',null,other)).status,403);
  assert.equal((await call('/login',{...credentials('bravo'),password:crypto.randomUUID()})).status,403);
@@ -366,7 +407,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call(security,change,device)).status,503);
  assert.equal((await DB.prepare("SELECT count(*) n FROM audit_log WHERE action='auth.password.changed'").first()).n,0);
  await DB.prepare('DROP TRIGGER stop_password').run();
- await page.getByRole('link',{name:'Fiókbiztonság'}).click();
+ await page.locator('#adminSidebar nav a[href="/creator/alpha/security"]').waitFor({state:'attached'});
+ assert.ok(await page.locator('#creator-security-fallback').isHidden());
+ assert.equal(await page.getByRole('link',{name:'Fiókbiztonság',exact:true}).count(),1);
+ await page.getByRole('link',{name:'Fiókbiztonság',exact:true}).click();
  await page.waitForURL(origin+'/creator/alpha/security');
  const currentField=page.locator('[name=current]');
  await currentField.fill(pw);

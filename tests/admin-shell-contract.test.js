@@ -148,3 +148,29 @@ test('direct task search anchors are backed by actual Admin controls, and shortc
   assert.match(media,/location\.hash\.slice\(1\)/u);
   assert.match(media,/addEventListener\('hashchange'/u);
 });
+
+test('path-bound Creator Home projects only audited own-site routes from the shared navigation', async () => {
+  const shell=await read('public/admin-shell.js');
+  const begin=shell.indexOf('  const pageMain = document.querySelector("main");');
+  const end=shell.indexOf('  const removeCrossModuleLinks',begin);
+  const startGroups=shell.indexOf('  const canonicalGroups = [');
+  const endGroups=shell.indexOf('  const path = route;',startGroups);
+  assert.ok(begin>=0&&end>begin&&startGroups>end&&endGroups>startGroups);
+  // Execute the actual navigation projection with a minimal document fixture.
+  // This is a unit check, not a substitute for the real Worker/browser test.
+  const projection=new Function('route','document',shell.slice(begin,end)+shell.slice(startGroups,endGroups)+
+    'return {creatorScope,homePath,links:groups.flatMap(g=>g.links),planned:groups.flatMap(g=>g.planned||[])};');
+  const run=(route,scope)=>projection(route,{querySelector:()=>({dataset:{creatorScope:scope}})});
+  for(const scope of ['/creator/alpha','/creator/bravo','/creator/abc-def']){
+    const result=run(scope,scope);
+    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'#pages',scope+'/editor',scope+'/security']);
+    assert.deepEqual(result.planned,[]);
+  }
+  for(const [route,scope] of [['/creator/alpha','/creator/bravo'],['/creator/alpha/editor','/creator/alpha/editor'],
+    ['/creator/ab','/creator/ab'],['/creator/a--b','/creator/a--b'],['/creator/alpha',undefined]])
+    assert.equal(run(route,scope),undefined);
+  const normal=run('/admin/media',undefined);
+  assert.ok(normal.links.some(([,href])=>href==='/admin/twitch'));
+  assert.ok(normal.links.some(([,href])=>href==='/admin/youtube'));
+  assert.match(shell,/if \(creatorScope && !creatorVerified\) return;/u);
+});
