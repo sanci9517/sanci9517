@@ -16,3 +16,13 @@ Az azonosítás felhasználónévvel és jelszóval történik. A régi kötelez
 ## Kiadás
 
 Cloudflare build 71b77ad1-46f9-4160-9ae9-dd229cc6a02a sikeres (npm run deploy:safe), deployment 0c8fc5e3-933c-4513-951c-19bdefbe4989, Worker 33ea9fd7-815b-42f1-88b5-aa3dd4b0bd03 100%. Health OK, /admin/login 200, /creator 404, editor-v2/core/schema.d.ts SHA-256 egyezett. Éles regisztráció nem történt.
+
+## Kezdőlap szerkesztése és közzététele
+
+A 991cb98922ae46a558970cddd23965b42c5f3a1a forrás az önkiszolgáló munkatérben az egyetlen címsorból álló kezdőlapot kezeli. A korábbi nyitott tételek közül az egyszerű kezdőlap /{név} útvonala és a címsor szerkesztése helyben igazolt. A teljes Visual Editor, a médiatár és az éles önkiszolgáló aktiválás nyitott.
+
+A címsorhoz azonnali előnézet, külön mentés, megerősített publikálás és visszavonás tartozik. A szerver a munkamenethez és webhelyhez kötött dokumentumot olvassa be, kizárólag a címsort módosítja, és a közös Editor műveletet hívja meg. A webhely, a tagság és a munkamenet érvényességét az írás SQL-feltétele is ellenőrzi. Az aktív webhely publikus nézete kizárólag a publikált pillanatkép látható címsorát jeleníti meg, szövegként. Összetett oldalhoz nem alkalmazza ezt az egyszerűsített megjelenítést.
+
+- PASS – node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs. Helyi Chromium, Worker és D1, szimulált Turnstile. Két fiók, jogosulatlan módosítás tiltása, foglalt rendszerútvonalak, privát előnézet, mentés és újratöltés, ütköző revízió, nyilvános cím, eltérő új piszkozat, visszavonás és elavult publikálási kísérlet.
+- PASS – npm run typecheck, npm run test:web013 (160), npm run test:editor:publish-guard (45), npm run test:admin-home (29 + 8), npm run test:editor (záró JS csomag 728), migrációs kapu, wrangler deploy --dry-run, 22 tervteszt, 396 leképezés, aktív tervpont audit. D1 SELECT 77 migráció, 0 írt sor.
+- Cloudflare build a4731eb8-ddeb-4873-8450-4742e71bf3df sikeres, deployment 3485e62e-4581-43be-81ec-013b18687235, Worker 18c0226f-7398-43f2-af23-d0559ab182d0 100%. Health OK, főoldal és belépő 200, /admin és /admin/platform névtelenül 302 a belépőre, /creator 404. Statikus asset nem változott. Bejelentkezett éles próba nem történt.
