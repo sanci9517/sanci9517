@@ -3,11 +3,12 @@ import {error} from '../../core/response';
 import {readAuthJson} from '../../core/auth/auth-route-context';
 import {executeEditorAction} from '../admin/editor';
 import {mapPage,type PageRow} from '../public/pages';
+import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
 
-function headers(origin:string,scope:string,media=scope+'/media'){
+function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean}){
  return {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
  'X-Robots-Tag':scope?'noindex, nofollow':'noindex',
- 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':"'none'"}; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`};
+ 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':"'none'"}; frame-ancestors ${view?.embedded?"'self'":"'none'"}; ${view&&!view.embedded?'frame-src '+origin+view.path+'; ':''}base-uri 'none'; form-action 'none'`};
 }
 
 export async function creatorEditorHtml(env:Env,origin:string,slug:string){
@@ -21,7 +22,34 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
 
 // The existing renderer receives one immutable, already scoped page. It
 // must never fetch the platform host's default page or presentation.
-export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback='',navigationHtml=''){
+type DraftView={pageId:string;binding:string;toolbar:boolean;embedded:boolean};
+const viewportKeys=['width','height','desktopWidth','tabletWidth','mobileWidth'];
+const previewKeys=['pageId','preview','embed','compare','device','binding','inspectChannel',...viewportKeys];
+
+export function parseCreatorPreview(query:URLSearchParams){
+ if([...query.keys()].some(key=>!previewKeys.includes(key))||previewKeys.some(key=>query.getAll(key).length>1))return null;
+ const pageId=query.get('pageId'),binding=query.get('binding'),device=query.get('device'),channel=query.get('inspectChannel');
+ const toolbar=query.get('preview')==='1',embedded=query.get('embed')==='1';
+ if(pageId!==null&&!DRAFT_PAGE_ID_PATTERN.test(pageId))return null;
+ if(!toolbar)return query.size===0||query.size===1&&pageId?{pageId,binding:null,toolbar:false,embedded:false}:null;
+ if(!pageId||binding!==null&&!DRAFT_BINDING_PATTERN.test(binding)||embedded&&!binding||
+    ['embed','compare'].some(key=>query.has(key)&&query.get(key)!=='1')||
+    embedded&&query.has('compare')||device!==null&&!['desktop','tablet','mobile'].includes(device)||
+    channel!==null&&!/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(channel)||
+    viewportKeys.some(key=>query.has(key)&&!/^\d{3,4}$/.test(query.get(key)!)))return null;
+ return {pageId,binding,toolbar,embedded};
+}
+
+export async function creatorPrivatePreview(env:Env,origin:string,slug:string,siteId:string,row:PageRow,view:NonNullable<ReturnType<typeof parseCreatorPreview>>){
+ const binding=await savedDraftBinding(siteId,{...row,content_json:row.content_json||''});
+ if(view.binding!==null&&view.binding!==binding){
+  const failed=draftPreviewErrorHtml(409);
+  return new Response((await failed.text()).replace('href="/admin/editor"',`href="/creator/${slug}/editor"`),{status:409,headers:failed.headers});
+ }
+ return creatorRender(env,origin,slug,row,true,'','',{pageId:row.id,binding,toolbar:view.toolbar,embedded:view.embedded});
+}
+
+export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback='',navigationHtml='',view?:DraftView){
  const page=mapPage(row,draft);
  if(!page)return error('INVALID_PAGE',409);
  const shell=await env.ASSETS.fetch(origin+'/visual-page.html');
@@ -31,10 +59,17 @@ export async function creatorRender(env:Env,origin:string,slug:string,row:PageRo
  const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0];
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const snapshot=JSON.stringify(page).replaceAll('<','\\u003c');
- return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Creator</title>${styles}</head>
- <body data-creator-snapshot="1" data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
+ const outer=view?.toolbar&&!view.embedded;
+ const escapeAttribute=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
+ const previewPath='/creator/'+slug+'/preview';
+ const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
+ const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined);
+ const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
+ return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}</head>
+ <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
- <script type="application/json" id="creator-snapshot">${snapshot}</script>${renderer}</body></html>`,{headers:headers(origin,'','/creator/'+slug+(draft?'/media':'/published-media/'))});
+ ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${renderer}</body></html>`,{headers:responseHeaders});
 }
 
 type Context={pageSlug:string;slug:string;site:string;uid:string;id:string;fence:{sql:string;args:string[]}};

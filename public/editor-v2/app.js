@@ -5034,7 +5034,7 @@ function openSavedPreview({compare=false,inspectChannel=null,allowStale=false,ta
  const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
  if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
  if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
- const url=creatorScope?creatorScope+'/preview?pageId='+encodeURIComponent(p.id):'/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
+ const url=creatorScope?creatorScope+'/preview?'+query.toString():'/p/'+encodeURIComponent(p.slug)+'?'+query.toString();
  if(targetWindow&&!targetWindow.closed){targetWindow.location.replace(url);return}
  window.open(url,'_blank','noopener,noreferrer');
 }

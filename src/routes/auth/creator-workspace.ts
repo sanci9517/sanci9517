@@ -1,5 +1,5 @@
 import {accountSecurity} from './account-security';
-import {creatorDocument,creatorEditorHtml,creatorRender} from './creator-editor';
+import {creatorDocument,creatorEditorHtml,creatorPrivatePreview,parseCreatorPreview} from './creator-editor';
 import type {PageRow} from '../public/pages';
 import type {Env} from '../../types/env';
 import {DEFAULT_SITE_ID} from '../../core/site-context';
@@ -524,7 +524,9 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   result.headers.set('Cache-Control','private, no-store');return result;
  }
  const query=new URL(request.url).searchParams;
- if(query.size&&!(action==='/pages'&&query.size===1&&query.get('meta')==='1')&&(query.size!==1||!query.get('pageId')))return unavailable();
+ const preview=action==='/preview'?parseCreatorPreview(query):null;
+ if(action==='/preview'&&!preview)return error('INVALID_PREVIEW_REQUEST',400);
+ if(action!=='/preview'&&query.size&&!(action==='/pages'&&query.size===1&&query.get('meta')==='1')&&(query.size!==1||!query.get('pageId')))return unavailable();
  const selected=query.get('pageId');
  let pages:{id:string;slug:string;title:string;isPublished:boolean;publishedSlug:string|null;parentPageId:string|null;publishedParentPageId:string|null}[]=[];
  if(action==='/pages'||!action){
@@ -548,7 +550,13 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   return creatorEditorHtml(env,origin,slug);
  }
  if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,pageSlug:row.slug,fence});
- if(row&&action==='/preview')return creatorRender(env,origin,slug,{...row,published_content_json:null},true);
+ if(preview){
+  if(!row)return unavailable();
+  const response=await creatorPrivatePreview(env,origin,slug,site.id,{...row,published_content_json:null},preview);
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!valid){await response.body?.cancel();return denied();}
+  return response;
+ }
  const doc=row&&JSON.parse(row.content_json);
  const title=row&&starterHeading(doc,site.id,row.id);
  const epoch=row&&parsePageEpoch(row.epoch);

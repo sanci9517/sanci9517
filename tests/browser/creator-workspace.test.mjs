@@ -313,6 +313,28 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(secondRequests.includes('/creator/bravo/editor-pages'),true);
  assert.equal(secondRequests.includes('/creator/bravo/ui-preferences'),true);
  assert.equal(secondRequests.some(p=>p.startsWith('/api/admin/')),false);
+ // The freshly registered Creator opens the same viewport toolbar from
+ // the real Editor. Capture its popup URL, then use the routed browser tab.
+ await secondPage.setViewportSize({width:1366,height:900});
+ await secondPage.locator('.canvas-device-btn[data-device="mobile"]').click();
+ await secondPage.evaluate(()=>{window.open=url=>{window.__creatorPreviewUrl=url;return null}});
+ await secondPage.locator('#preview').click();
+ const bravoUrl=await secondPage.evaluate(()=>window.__creatorPreviewUrl);
+ assert.match(bravoUrl,/^\/creator\/bravo\/preview\?preview=1&pageId=/);
+ const bravoQuery=new URL(bravoUrl,origin).searchParams;
+ assert.equal(bravoQuery.get('pageId'),createdId);
+ assert.equal(bravoQuery.get('device'),'mobile');
+ assert.equal((await call('/bravo/preview?'+bravoQuery,null,token)).status,403);
+ await secondPage.goto(origin+bravoUrl);
+ const mobilePreview=secondPage.locator('iframe[data-preview-viewport="mobile"]');
+ await mobilePreview.waitFor();
+ assert.equal(await mobilePreview.evaluate(el=>el.contentWindow.innerWidth),Number(bravoQuery.get('width')));
+ await secondPage.frameLocator('iframe[data-preview-viewport="mobile"]').locator('#content-canvas[data-node-id]').waitFor();
+ await secondPage.locator('#previewRotate').click();
+ await secondPage.locator('iframe[data-preview-viewport="tablet"], iframe[data-preview-viewport="desktop"]').waitFor();
+ await secondPage.locator('#previewCompare').click();
+ assert.equal(await secondPage.locator('iframe.preview-viewport').count(),3);
+ assert.equal((await worker.fetch(new Request(origin+'/bravo/masodik-sajat-oldal'),env,{})).status,404);
  await secondPage.close();
  const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
  await page.locator('.creator-legacy-workspace > summary').click();
@@ -413,13 +435,44 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.goto(origin+'/creator/alpha/preview');
  await loaded('#content-canvas img[src*="/alpha/media"]');
  await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ const oldUrl='/alpha/preview?preview=1&pageId='+encodeURIComponent(initial.id)+'&device=mobile&width=390&height=844';
+ await page.goto(origin+'/creator'+oldUrl);
+ const oldFrame=page.locator('iframe.preview-viewport');
+ await page.frameLocator('iframe.preview-viewport').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ const frozenPath=new URL(await oldFrame.getAttribute('src')).pathname.replace(/^\/creator/,'')+new URL(await oldFrame.getAttribute('src')).search;
+ const frozenResponse=await call(frozenPath,null,token);
+ assert.equal(frozenResponse.status,200);
+ assert.equal(frozenResponse.headers.get('x-frame-options'),'SAMEORIGIN');
+ assert.match(frozenResponse.headers.get('cache-control'),/no-store/);
+ assert.equal((await call(frozenPath,null,other)).status,403);
+ assert.equal((await call(frozenPath.replace(/&binding=[a-f0-9]{64}/,''),null,token)).status,400);
+ assert.equal((await call(oldUrl+'&pageId='+initial.id,null,token)).status,400);
+ await page.goto(origin+'/creator/alpha/editor');
+ await heading.nth(1).waitFor();
+ await heading.nth(1).click();
+ await page.keyboard.press('Control+d');
+ await heading.nth(2).waitFor();
+ // Save the next content version without publishing, then reject the
+ // previous toolbar's iframe binding instead of silently showing new data.
+ await page.evaluate(()=>{window.open=()=>null});
+ await page.locator('#preview').click();
+ const saveAndPreview=page.getByRole('button',{name:'Mentés és előnézet',exact:true});
+ const [savedPreviewResponse]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/alpha/document?')),
+  saveAndPreview.click()
+ ]);
+ assert.equal(savedPreviewResponse.status(),200,await savedPreviewResponse.text());
+ assert.equal(savedPreviewResponse.request().postDataJSON().publish,false);
+ await page.getByText('Piszkozat mentve. A böngésző nem nyitotta meg az új lapot;', {exact:false}).waitFor();
+ assert.equal((await call(frozenPath,null,token)).status,409);
+ assert.equal((await visitor('alpha')).status,404);
  await page.goto(origin+'/creator/alpha/editor');
  await heading.nth(1).waitFor();
  await persist('#publish');
  assert.equal((await publicAsset()).status,200);
  await page.goto(origin+'/alpha');
  await loaded('#content-canvas img[src*="/alpha/published-media/"]');
- await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(2).waitFor();
  assert.equal((await visitor('bravo')).status,404);
  await page.goto(origin+'/creator/alpha/editor');
  await heading.nth(1).waitFor();
