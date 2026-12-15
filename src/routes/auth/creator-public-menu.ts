@@ -121,13 +121,6 @@ body[data-creator-snapshot]{--creator-theme-accent:${accent};--creator-theme-bg:
 #creator-published-menu[data-directory-layout]~main .sanci-week-calendar button{background:var(--agenda-panel);border-color:var(--agenda-border);color:inherit}
 #creator-published-menu[data-directory-layout]~main .sanci-week-calendar button[aria-pressed=true]{color:#210919;background:var(--agenda-accent);border-color:var(--agenda-accent)}
 #creator-published-menu[data-directory-layout]~main .sanci-week-calendar button:focus-visible{outline:2px solid var(--agenda-accent);outline-offset:2px}
-@media(max-width:600px){
- #creator-published-menu[data-directory-layout]~main .sanci-week-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
- #creator-published-menu[data-directory-layout]~main .sanci-week-day{padding:7px;min-height:55px}
- #creator-published-menu[data-directory-layout]~main .sanci-week-day-header{display:grid;gap:2px;justify-content:center;text-align:center;padding:0;border:0}
- #creator-published-menu[data-directory-layout]~main .sanci-week-day-header strong{font-size:15px}
- #creator-published-menu[data-directory-layout]~main .sanci-week-day-empty{display:none}
-}
 @media(prefers-reduced-motion:no-preference){
  .creator-nav-more[open]>nav{animation:creator-nav-appear .16s ease-out both}
  .creator-nav-toggle-icon i{transition:transform .16s ease}

@@ -1,0 +1,84 @@
+/* A narrow weekly calendar is a week strip plus full-width event days.
+   Size the widget, not the viewport: previews and narrow desktop columns
+   use the same presentation as Creator and SANCI public pages. */
+.sanci-week-calendar { container: schedule-week / inline-size; }
+.sanci-week-strip { display: none; }
+@container schedule-week (max-width: 560px) {
+  .sanci-week-calendar .sanci-week-toolbar {
+    display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin-bottom: 12px;
+  }
+  .sanci-week-calendar .sanci-week-heading strong { font-size: clamp(16px, 6cqi, 23px); }
+  .sanci-week-calendar .sanci-week-heading span { font-size: 11px; }
+  .sanci-week-calendar .sanci-week-navigation {
+    width: 100%; display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 5px;
+  }
+  .sanci-week-calendar .sanci-week-views {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px;
+  }
+  .sanci-week-calendar :is(.sanci-week-navigation,.sanci-week-views) button {
+    min-height: 44px; min-width: 0; width: 100%; padding-inline: 8px;
+  }
+  .sanci-week-calendar .sanci-week-navigation :is([data-schedule-week-action="previous"],[data-schedule-week-action="next"]) { min-width: 44px; }
+  .sanci-week-calendar .sanci-week-strip {
+    display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px;
+    list-style: none; margin: 0 0 9px; padding: 0;
+  }
+  .sanci-week-strip-day {
+    position: relative; display: grid; justify-items: center; align-content: center;
+    min-width: 0; min-height: 43px; padding: 3px 0 7px; gap: 1px;
+    border-radius: 7px; border: 1px solid var(--agenda-border,#687084);
+    color: inherit; background: var(--agenda-panel,transparent);
+    font-size: 10px; line-height: 1.15; font-weight: 650;
+  }
+  .sanci-week-strip-day time { font-size: 13px; font-weight: 850; font-variant-numeric: tabular-nums; }
+  .sanci-week-strip-day.has-events::after {
+    content: ""; position: absolute; bottom: 3px; width: 5px; height: 5px;
+    border-radius: 50%; background: var(--agenda-accent,#ee7488);
+  }
+  .sanci-week-strip-day[aria-current="date"] {
+    border-color: var(--agenda-accent,#ee7488);
+    box-shadow: inset 0 0 0 1px var(--agenda-accent,#ee7488);
+  }
+  .sanci-week-strip-sr {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .sanci-week-calendar:has(.sanci-week-strip) .sanci-week-grid {
+    grid-template-columns: minmax(0,1fr); gap: 7px;
+  }
+  .sanci-week-calendar:has(.sanci-week-strip) .sanci-week-grid > .sanci-week-day:not(.has-events) { display: none; }
+  .sanci-week-calendar .sanci-week-grid > .sanci-week-day.has-events,
+  .sanci-week-calendar .sanci-week-list > .sanci-week-day {
+    min-height: 0; padding: 8px; gap: 6px;
+  }
+  .sanci-week-calendar .sanci-week-day-header {
+    display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 6px;
+  }
+  .sanci-week-calendar .sanci-week-event { padding: 8px 10px; }
+  .sanci-week-calendar :is(.sanci-week-event-link,.sanci-week-export) { min-height: 44px; }
+  .sanci-week-calendar .sanci-week-event-link { display: inline-flex; align-items: center; }
+  .sanci-week-calendar .sanci-week-global-empty { margin: 0; padding-top: 6px; }
+}
+
+/* Author view keeps a real add action for every date. Empty days use a
+   compact single row; only scheduled days need a full-width event card. */
+@media(max-width:680px) {
+  body main .v3-schedule-layout #calendar.calendar .day {
+    grid-template-columns: minmax(0,1fr) auto; align-items: center;
+    gap: 5px 8px; padding: 8px; min-height: 0;
+  }
+  body main .v3-schedule-layout #calendar.calendar .day > strong {
+    margin: 0; grid-column: 1; grid-row: 1; align-self: start;
+  }
+  body main .v3-schedule-layout #calendar.calendar .day > .empty {
+    grid-column: 1; grid-row: 2; align-self: start; font-size: 11px;
+  }
+  body main .v3-schedule-layout #calendar.calendar .day > .event {
+    grid-column: 1 / -1; margin: 0; min-height: 44px;
+  }
+  body main .v3-schedule-layout #calendar.calendar .day > .action {
+    grid-column: 2; grid-row: 1 / span 2; min-width: 44px; min-height: 44px; padding: 6px 9px;
+  }
+  body main .v3-schedule-layout #calendar.calendar .day:has(.event) > .action { grid-row: 1; }
+  body main .v3-schedule-layout #calendar.calendar .event img { max-height: 105px; }
+}

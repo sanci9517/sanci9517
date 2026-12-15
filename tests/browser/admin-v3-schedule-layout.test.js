@@ -59,7 +59,11 @@ test('the v3 Adásrend keeps real calendar and edit workflow usable on desktop a
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow at '+width);
     const box=await page.locator('#event-dialog').boundingBox();assert.ok(Math.abs(box.x+box.width/2-width/2)<2);
-    if(width<681)assert.equal(await page.locator('#calendar').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+    if(width<681){
+      assert.equal(await page.locator('#calendar').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+      const touch=await page.locator('#calendar .day .action').first().boundingBox();
+      assert.ok(touch&&touch.height>=44,'every date keeps a large Add button');
+    }
   }
   await page.locator('[name=title]').fill('Ne mentse');
   await page.keyboard.press('Escape');

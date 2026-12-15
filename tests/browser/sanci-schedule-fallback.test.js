@@ -68,6 +68,16 @@ test('published SANCI empty week shows one real clip; events and errors never sh
  assert.equal(await pick.count(),0);
  assert.equal(await weekdayGrid.isVisible(),true);
  assert.equal(await page.getByText('Példa: pénteki Fortnite').count(),1);
+ for(const width of [320,390,540]){
+   await page.setViewportSize({width,height:780});
+   const strip=page.locator('.sanci-week-strip');
+   assert.equal(await strip.isVisible(),true,'mobile week '+width);
+   assert.equal(await strip.locator('li').count(),7);
+   assert.equal(await strip.locator('li.has-events').count(),1);
+   assert.equal(await page.locator('.sanci-week-grid > .sanci-week-day:visible').count(),1,'empty weekdays do not take a row');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways scroll '+width);
+ }
+ await page.setViewportSize({width:320,height:780});
  assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Következő hét');
  await press('Aktuális hét');await pick.waitFor();assert.equal(await pick.count(),1);
  await press('Előző hét');
@@ -79,7 +89,8 @@ test('published SANCI empty week shows one real clip; events and errors never sh
  await page.setViewportSize({width:1280,height:850});
  await pick.waitFor();
  await weekdayGrid.waitFor();
- assert.equal(await page.locator('.sanci-week-day').count(),7,'empty desktop keeps date context');
+ assert.equal(await page.locator('.sanci-week-day:visible').count(),7,'empty desktop keeps date context');
+ assert.equal(await page.locator('.sanci-week-strip').isVisible(),false);
  await page.goto(url+'/p/other');
  await week('empty').waitFor();
  assert.equal(await pick.count(),0,'enhancement is limited to the public SANCI Adásrend');

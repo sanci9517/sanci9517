@@ -73,6 +73,7 @@ const STATIC_SHELL_ASSETS=[
  '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
  '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-runtime-parity-v1">',
  '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-runtime-parity-v1">',
+ '<link rel="stylesheet" href="/assets/schedule-compact.css?v=20261215-mobile-week-v1">',
  '<script type="module" src="/assets/page-renderer.js?v=20261215-footer-render-v1"></script>'
 ].join('');
 /** Attach only inert published Page Model data to the repository-owned fixed
