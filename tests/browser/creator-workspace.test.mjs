@@ -169,6 +169,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoHome=await call('/bravo',null,other);
  assert.equal(bravoHome.status,200);
  const bravoHtml=await bravoHome.text();
+ const ownPresentation=await call('/bravo/editor-presentation',null,other);
+ assert.equal(ownPresentation.status,200);
+ assert.match(ownPresentation.headers.get('cache-control'),/no-store/);
+ const bravoPresentation=(await ownPresentation.json()).data;
+ assert.ok(bravoPresentation.tokens);
+ const alphaPresentation=(await (await call('/alpha/editor-presentation',null,token)).json()).data;
+ assert.notEqual(bravoPresentation.siteId,alphaPresentation.siteId);
+ assert.equal((await call('/bravo/editor-presentation',null,token)).status,403);
+ assert.equal((await call('/bravo/editor-presentation',null)).status,403);
+
  assert.match(bravoHtml,/data-creator-scope="\/creator\/bravo"/);
  assert.match(bravoHtml,/class="v3-dashboard"/);
  for (const destination of ['brand','inbox','releases']) {

@@ -110,7 +110,17 @@ const editorComponentFetch=(input,options)=>{
  if(target.origin!==location.origin||target.pathname!=='/api/admin/editor-components')return Promise.reject(new Error('Ez a művelet a Creator munkatérben nem érhető el.'));
  return fetch(creatorScope+'/editor-components'+target.search,options);
 };
-async function loadEditorTokens(){if(creatorScope)return;try{const response=await fetch('/api/public/presentation?preview=1',{cache:'no-store',credentials:'same-origin'});const result=await response.json();if(response.ok&&result?.data?.tokens){editorTokens=result.data.tokens;const target=canvas.querySelector('.page-canvas');if(target)applyTokenVariables(target,editorTokens)}}catch{} }
+async function loadEditorTokens(){
+ const endpoint=creatorScope?creatorScope+'/editor-presentation':'/api/public/presentation?preview=1';
+ try{
+  const response=await fetch(endpoint,{cache:'no-store',credentials:'same-origin'});
+  const result=await response.json();
+  if(!response.ok||!result?.data?.tokens)return;
+  editorTokens=result.data.tokens;
+  const target=canvas.querySelector('.page-canvas');
+  if(target)applyTokenVariables(target,editorTokens);
+ }catch{}
+}
 let statePreview='none';
 let activeMotionPreview=null,sharedMotionTimeline=null;
 let pendingLayerRename=null;

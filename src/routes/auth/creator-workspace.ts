@@ -1,3 +1,5 @@
+import {loadPresentation} from '../../core/site-presentation';
+import {withDraftPreviewHeaders} from '../../core/draft-preview';
 import {accountSecurity} from './account-security';
 import {creatorDocument,creatorEditorHtml,creatorPrivatePreview,parseCreatorPreview} from './creator-editor';
 import type {PageRow} from '../public/pages';
@@ -270,6 +272,12 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
  const origin=new URL(request.url).origin;
  const scope='/creator/'+slug;
+ if(action==='/editor-presentation'){
+  const presentation=await loadPresentation(env,site.id);
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!valid)return denied();
+  return withDraftPreviewHeaders(ok({siteId:site.id,tokens:presentation.draft.tokens}));
+ }
  if(action==='/brand')return creatorAdminBrandRoute(request,env,site.id,scope,data.name,fence);
  const brand=!action||action==='/session'||action==='/home-settings'?await readCreatorAdminBrand(env,site.id,data.name,fence):null;
  const safeName=brandEscape(brand?.name??data.name);
@@ -660,7 +668,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
