@@ -171,6 +171,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoHtml=await bravoHome.text();
  assert.match(bravoHtml,/data-creator-scope="\/creator\/bravo"/);
  assert.match(bravoHtml,/class="v3-dashboard"/);
+ for (const destination of ['brand','inbox','releases']) {
+  assert.ok(bravoHtml.includes('href="/creator/bravo/'+destination+'"'));
+ }
+
  assert.match(bravoHtml,/class="creator-legacy-workspace"/);
  assert.match(bravoHtml,/<h1 id="pageTitle">bravo<\/h1>/i);
  assert.doesNotMatch(bravoHtml,/\/creator\/alpha|Alpha Studio/);

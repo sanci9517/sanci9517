@@ -1316,7 +1316,21 @@
         focusModules: [...document.querySelectorAll("[data-home-focus-option]:checked")].map(input => input.value)
       };
     }
+    const creatorHomeModuleRoutes = new Map([
+      ["/admin/pages", "/page-catalog"],
+      ["/admin/schedule", "/schedule"],
+      ["/admin/media", "/library"],
+      ["/admin/design", "/brand"],
+      ["/admin/forms", "/inbox"]
+    ]);
+    function homeModuleHref(module) {
+      if (!creatorScope) return module.href;
+      if (module.external) return creatorScope.slice("/creator".length);
+      const destination = creatorHomeModuleRoutes.get(module.href);
+      return destination ? creatorScope + destination : null;
+    }
     function canShowHomeModule(module, user) {
+      if (creatorScope) return Boolean(homeModuleHref(module)) && (!module.adminOnly || user?.role === "admin");
       if (module.external) return true;
       const navigationHrefs = new Set([...document.querySelectorAll("#sidebar .nav-item[href]")].map(link => link.getAttribute("href")));
       if (module.adminOnly && user?.role !== "admin") return false;
@@ -1382,7 +1396,7 @@
       for (const [index, module] of modules.entries()) {
         const card = document.createElement("a");
         card.className = `workspace-card${module.id === "website" && index === 0 ? " workspace-card-primary" : ""}`;
-        card.href = module.href;
+        card.href = homeModuleHref(module);
         card.dataset.homeDomain = module.id;
         if (module.external) { card.target = "_blank"; card.rel = "noopener noreferrer"; }
         const icon = document.createElement("span");
