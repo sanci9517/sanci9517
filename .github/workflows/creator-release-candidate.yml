@@ -1,0 +1,69 @@
+name: Creator release candidate preflight
+
+# Run only when the reviewed candidate pin or preflight changes. This workflow
+# has no production secrets, does not create branches and never deploys.
+on:
+  push:
+    branches: [v2/foundation]
+    paths:
+      - '.github/workflows/creator-release-candidate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  candidate-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CANDIDATE_SHA: '3522b1b8e7c6fd2b45f086dfee1cf18c5705cf96'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout exact reviewed candidate without write credentials
+        uses: actions/checkout@v4
+        with:
+          ref: '3522b1b8e7c6fd2b45f086dfee1cf18c5705cf96'
+          persist-credentials: false
+
+      - name: Verify the tested commit
+        run: test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install existing project dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript and migration safety
+        run: |
+          node tests/workerd-linux-optional-lock.test.js
+          npm run typecheck
+          npm run test:web013:migration-gate
+
+      - name: Canonical plan and exact source traceability
+        run: |
+          python3 tests/plan-contract.test.py
+          python3 scripts/build-feature-traceability.py --check
+          python3 scripts/check-canonical-plan.py
+
+      - name: Schedule and shared Admin regressions
+        run: |
+          npm run test:schedule
+          npm run test:admin-home
+
+      - name: Install Chromium
+        run: npx playwright install chromium
+
+      - name: Full-source schedule UI and two-Creator Worker D1 R2 lifecycle
+        run: |
+          python3 scripts/run-with-linux-subreaper.py node --test --test-concurrency=1 tests/browser/admin-v3-schedule-layout.test.js
+          python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-workspace.test.mjs
+
+      - name: Local-only Wrangler dry-run
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/creator-release-candidate"
+
+      - name: Verify tested source is unchanged
+        run: |
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git diff --exit-code -- src public docs tests
