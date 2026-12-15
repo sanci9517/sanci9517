@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261215192431-4334de00",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-15T19:24:31.774Z",
+  "finished_at": "2026-12-15T19:27:09.808Z",
+  "wall_seconds": 158,
+  "paused_seconds": 0,
+  "measured_seconds": 158,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Pinned Creator Editor preview to the last acknowledged revision and shipped it through the authorized fast-forward and Cloudflare Worker release; targeted checks and production source readback pass, exact Editor Core and Twitch CI plus manual QA remain open.",
+  "evidence": [
+    "docs/evidence/editor-preview-revision-pin-2026-12-15.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "304d62e1b86f6bc481a83c2c24a5597146dd9b08",
+  "finished_revision": "304d62e1b86f6bc481a83c2c24a5597146dd9b08",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
