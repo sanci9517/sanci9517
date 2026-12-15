@@ -423,7 +423,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace(/<title>[^<]*<\/title>/u,'<title>Adásrend · Creator Studio</title>')
    .replace(/<header class="top">[^]*?<\/header>/u,`<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`)
-   .replaceAll('href="/admin/media"',`href="${scope}#media"`)
+   .replaceAll('href="/admin/media"',`href="${scope}/library"`)
    .replaceAll('href="/admin/schedule',`href="${scope}/schedule`)
    .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
    .replace('https://www.twitch.tv/sanci9517','https://www.twitch.tv/')
@@ -431,11 +431,30 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
    .replace('Egy bejegyzés mentése nem indít adást.','Egy bejegyzés mentése nem indít adást, és itt nem teszi közzé az időpontot.')
    .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-menu-v1');
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-library-v1');
   if(!await own())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"}});
+ }
+ if(action==='/library'){
+  const asset=await env.ASSETS.fetch(origin+'/admin-media.html');
+  if(!asset.ok)return error('CREATOR_LIBRARY_UNAVAILABLE',503);
+  const template=await asset.text();
+  if(!template.includes('<main>'))return error('CREATOR_LIBRARY_UNAVAILABLE',503);
+  const html=template.replace('<main>',`<main data-creator-scope="${scope}" data-site-role="admin">`)
+   .replace(/<title>[^<]*<\/title>/u,'<title>Médiatár · Creator Studio</title>')
+   .replace(/<header>[^]*?<\/header>/u,'')
+   .replace(/<a class="media-workspace-tab" id="media-(?:retention|integrity)-tab"[^>]*>[^]*?<\/a>/gu,'')
+   .replace(/<section class="panel retention-panel" id="mediaRetentionPanel"[^>]*>[^]*?(?=<p class="note">)/u,'')
+   .replace('Kezdeti webhelykvóta: 5 GB.','Webhelykvóta: 100 MB.')
+   .replace('/assets/admin-media.js?v=20261212-v3-organization','/assets/admin-media.js?v=20261215-creator-library-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-library-v1');
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!valid)return denied();
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"}});
  }
  if(action==='/menu'){
   const asset=await env.ASSETS.fetch(origin+'/admin-pages.html');
@@ -445,7 +464,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-menu-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-library-v1')
    .replace('/assets/admin-site-library.js?v=7-v3-preview','/assets/admin-site-library.js?v=20261215-creator-menu-v1')
    .replace(/<script defer src="\/(?:admin-pages-catalog|assets\/admin-link-report)\.js\?[^"]*"><\/script>/gu,'')
    .replace('<section class="site-library-bar" id="site-library-bar"','<section hidden class="site-library-bar" id="site-library-bar"')
@@ -466,7 +485,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-menu-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-library-v1')
    .replace('/admin-pages-catalog.js?v=8-v3-review','/admin-pages-catalog.js?v=20261215-creator-pages-v1')
    .replace(/<script defer src="\/assets\/admin-(?:link-report|site-library)\.js\?[^"]*"><\/script>/gu,'')
    .replace(/<section class="site-library-bar" id="site-library-bar"[^>]*>[^]*?<\/section>/u,'')
@@ -488,7 +507,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-menu-v1')
+    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-library-v1')
     .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
     .replace(/<header class="top">[^]*?<\/header>/u,
      `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
@@ -574,10 +593,10 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
    .replaceAll('href="/admin/pages?workspace=navigation"',`href="${scope}/menu"`)
    .replaceAll('href="/admin/pages"',`href="${scope}/page-catalog"`)
-   .replaceAll('href="/admin/media"',`href="${scope}#media"`)
+   .replaceAll('href="/admin/media"',`href="${scope}/library"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-menu-v1" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-library-v1" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
@@ -629,7 +648,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -639,7 +658,9 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     const listed=request.method==='GET'&&keys.every(k=>allowed.has(k))&&new Set(keys).size===keys.length;
     const asset=['GET','HEAD'].includes(request.method)&&keys.length===1&&keys[0]==='id'&&isId;
     const organization=request.method==='GET'&&keys.length===1&&keys[0]==='organization'&&url.searchParams.get('organization')==='1';
-    const read=listed||asset||organization;
+    const usageId=url.searchParams.get('usage');
+    const usage=request.method==='GET'&&keys.length===1&&keys[0]==='usage'&&typeof usageId==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(usageId);
+    const read=listed||asset||organization||usage;
     const sameOrigin=request.headers.get('Origin')===url.origin&&sameOriginAuthMutation(request);
     const upload=request.method==='POST'&&keys.length===1&&keys[0]==='name'&&!!url.searchParams.get('name')&&sameOrigin;
     const orgWrite=['POST','PATCH'].includes(request.method)&&keys.length===1&&url.searchParams.get('organization')==='1';

@@ -26,7 +26,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages|media)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -84,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha/library','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -201,7 +201,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo/library','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -795,7 +795,48 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await visitor('alpha')).status,404);
  assert.ok(catalogRequests.includes('/creator/alpha/page-management')&&catalogRequests.includes('/creator/bravo/page-management'));
  assert.ok(!catalogRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(catalogRequests));
- page.off('request',watchCatalog);await catalogPeer.close();
+ page.off('request',watchCatalog);catalogPeer.off('request',watchCatalog);
+ const libraryRequests=[];
+ const watchLibrary=r=>libraryRequests.push(new URL(r.url()).pathname);
+ page.on('request',watchLibrary);catalogPeer.on('request',watchLibrary);
+ assert.equal((await call('/alpha/library',null,other)).status,403);
+ assert.equal((await call('/alpha/media?usage='+asset.id,null,token)).status,200);
+ assert.equal((await call('/bravo/media?usage='+asset.id,null,other)).status,404);
+ await page.goto(origin+'/creator/alpha/library');
+ const firstTile=page.locator('#gallery article').filter({hasText:'alpha.png'});
+ await firstTile.waitFor();
+ assert.equal(await firstTile.locator('a').first().getAttribute('href'),'/creator/alpha/media?id='+asset.id);
+ assert.equal(await page.locator('#mediaRetentionPanel, #mediaIntegrityPanel').count(),0);
+ await firstTile.getByRole('button',{name:'Használati helyek',exact:true}).click();
+ await page.locator('dialog.v3-media-usage-dialog[open] .media-usage').getByText(/Piszkozat|Korábbi verzió/).first().waitFor();
+ await page.locator('dialog.v3-media-usage-dialog[open]').getByRole('button',{name:'Bezárás',exact:true}).click();
+ await firstTile.getByRole('textbox',{name:'alpha.png leírása'}).fill('V3 saját képleírás');
+ await firstTile.getByRole('button',{name:'Leírás mentése',exact:true}).click();
+ await firstTile.getByText('Mentve',{exact:true}).waitFor();
+ await page.locator('#mediaSavedViews input').fill('Alpha saját média');
+ await page.locator('[data-media-view-save]').click();
+ await page.getByText('A nézet mentve.',{exact:false}).waitFor();
+ await page.getByRole('tab',{name:/Feltöltés/}).click();
+ await page.locator('#imageInput').setInputFiles({name:'v3-upload.png',mimeType:'image/png',buffer:Buffer.concat([png,Buffer.from([3])])});
+ await page.locator('#uploadButton').click();
+ await page.getByText('A médiafájl sikeresen bekerült a privát médiatárba.',{exact:true}).waitFor();
+ await page.getByRole('tab',{name:/Médiatár/}).click();
+ const newTile=page.locator('#gallery article').filter({hasText:'v3-upload.png'});
+ await newTile.getByRole('button',{name:'Médiafájl archiválása',exact:true}).click();
+ await newTile.getByRole('button',{name:'Archiválás megerősítése',exact:true}).click();
+ await newTile.waitFor({state:'detached'});
+ await page.locator('#mediaState').selectOption('archived');
+ await newTile.getByRole('button',{name:'Médiafájl visszaállítása',exact:true}).click();
+ await newTile.waitFor({state:'detached'});
+ await page.locator('#mediaState').selectOption('active');
+ await newTile.waitFor();
+ await catalogPeer.goto(origin+'/creator/bravo/library');
+ await catalogPeer.locator('#gallery article').first().waitFor();
+ assert.equal(await catalogPeer.locator('#gallery article').filter({hasText:'v3-upload.png'}).count(),0);
+ await catalogPeer.getByText('Nevezd el és mentsd el a jelenlegi szűrőket.',{exact:true}).waitFor();
+ assert.ok(libraryRequests.includes('/creator/alpha/media')&&libraryRequests.includes('/creator/bravo/media'));
+ assert.ok(!libraryRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(libraryRequests));
+ page.off('request',watchLibrary);await catalogPeer.close();
  await page.goto(origin+'/creator/alpha');
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){

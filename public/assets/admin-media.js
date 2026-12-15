@@ -1,8 +1,13 @@
-import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261211-saved-views-v1";
+import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261215-creator-library-v1";
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
 import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
 import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261208-media-recovery-v1";
 import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js?v=20261212-v3-organization";
+const creatorScope=document.querySelector("main")?.dataset.creatorScope;
+const scoped=typeof creatorScope==="string"&&/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(creatorScope)&&location.pathname===creatorScope+"/library";
+if(location.pathname.startsWith("/creator/")&&!scoped)throw new Error("A saját médiatár nem igazolható.");
+const mediaEndpoint=scoped?creatorScope+"/media":"/api/admin/media";
+const editorEndpoint=scoped?creatorScope+"/editor":"/admin/editor";
 let retentionStatus;
 let mediaOrganization;
 function refreshIfFiltered() {
@@ -110,7 +115,12 @@ function explain(code) {
   return messages[code] || "A kérés sikertelen. Próbáld újra.";
 }
 async function api(url, options = {}) {
-  const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options });
+  const target=new URL(url,location.origin);
+  // Shared subcomponents still address the canonical API. On a Creator path
+  // translate only that exact same-origin path, never a fallback root request.
+  if(scoped&&target.origin===location.origin&&target.pathname==="/api/admin/media")target.pathname=mediaEndpoint;
+  if(scoped&&(target.origin!==location.origin||target.pathname!==mediaEndpoint))throw new Error("A kérés nem ehhez a médiatárhoz tartozik.");
+  const response = await fetch(target.href, { credentials: "same-origin", cache: "no-store", ...options });
   let payload;
   try { payload = await response.json(); } catch { throw new Error("A szerver nem megfelelő választ adott."); }
   if (!response.ok || !payload.ok) throw new Error(explain(payload?.error?.code));
@@ -152,10 +162,12 @@ async function refresh(query = "", append = false) {
     const tiles = assets.map(asset => {
       const card = document.createElement("article"); card.className = "tile";
       const link = document.createElement("a");
-      link.href = "/api/admin/media?id=" + encodeURIComponent(asset.id);
+      link.href = mediaEndpoint + "?id=" + encodeURIComponent(asset.id);
       link.target = "_blank"; link.rel = "noopener noreferrer";
       link.setAttribute("aria-label", asset.name + " megtekintése");
-      if (!asset.mimeType || asset.mimeType.startsWith("image/")) {
+      if (scoped&&asset.archivedAt) {
+        link.removeAttribute("href");link.removeAttribute("target");link.textContent="Archiválva · előnézet visszaállítás után";
+      } else if (!asset.mimeType || asset.mimeType.startsWith("image/")) {
         const img = document.createElement("img");
         img.src = link.href; img.alt = asset.altText || asset.name; img.loading = "lazy"; link.append(img);
       } else {
@@ -206,10 +218,10 @@ async function refresh(query = "", append = false) {
                 // conservative dependency candidate, not an exact page path.
                 item.textContent=`${librarySource[ref.source]}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.libraryName || "Könyvtári elem"} · lehetséges médiafüggőség`;
               } else {
-                const source = {draft:"Piszkozat",published:"Publikált",revision:"Korábbi verzió"}[ref.source] || ref.source;
+                const source = scoped&&ref.pageId?.startsWith("schedule:") ? "Privát adásrend" : {draft:"Piszkozat",published:"Publikált",revision:"Korábbi verzió"}[ref.source] || ref.source;
                 const label = `${source}${ref.version ? ` v${ref.version}` : ""}${ref.archived ? " · archivált" : ""}: ${ref.pageTitle || ref.slug || ref.pageId} / ${ref.nodeName} / ${ref.path}`;
                 if (ref.archived || typeof ref.pageId!=="string" || ref.pageId.startsWith("schedule:")) item.textContent = label;
-                else { const target = document.createElement("a"); target.href = "/admin/editor?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
+                else { const target = document.createElement("a"); target.href = editorEndpoint + "?pageId=" + encodeURIComponent(ref.pageId); target.textContent = label; item.append(target); }
               }
               list.append(item);
             }
@@ -246,7 +258,7 @@ async function refresh(query = "", append = false) {
         }
       };
       details.append(name,size,alt,saveAlt,feedback,usageButton,usageDialog,lifecycle,lifecycleStatus);
-      mountRetentionRequest(details, asset, {
+      if (!scoped) mountRetentionRequest(details, asset, {
         api, onChanged: () => retentionStatus?.refresh(),
         setLifecycleBusy: busy => { lifecycle.disabled = busy; }
       });
@@ -296,7 +308,7 @@ function uploadMedia(file) {
     const xhr = new XMLHttpRequest();
     let settled = false;
     const finish = (error, data) => { if (settled) return; settled = true; error ? reject(error) : resolve(data); };
-    xhr.open("POST", "/api/admin/media?name=" + encodeURIComponent(file.name));
+    xhr.open("POST", mediaEndpoint + "?name=" + encodeURIComponent(file.name));
     xhr.responseType = "json";
     xhr.setRequestHeader("Content-Type", file.type);
     xhr.timeout = 120000;
@@ -395,7 +407,7 @@ const integrityPanel = document.getElementById("mediaIntegrityPanel");
 if (integrityPanel) mountMediaIntegrity(integrityPanel);
 mediaOrganization = mountMediaOrganization({ api, onChanged: refreshMediaList });
 try { await mediaOrganization.reload({ preserveFilters: false }); } catch {}
-void mountMediaSavedViews({controls:{
+void mountMediaSavedViews({...(scoped?{sessionEndpoint:creatorScope+"/session",preferencesEndpoint:creatorScope+"/ui-preferences"}:{}),controls:{
   query:search, state:mediaState, folderId:document.getElementById("mediaFolderFilter"),
   tagId:document.getElementById("mediaTagFilter"), collectionId:document.getElementById("mediaCollectionFilter")
 }, refresh:() => { clearTimeout(searchTimer); return refresh(search.value.trim()); }});

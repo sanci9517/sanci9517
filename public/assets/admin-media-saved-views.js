@@ -13,7 +13,7 @@ async function preferenceRequest(path, init) {
   return payload.data;
 }
 
-export async function mountMediaSavedViews({ controls, refresh }) {
+export async function mountMediaSavedViews({ controls, refresh, sessionEndpoint = "/api/auth/session", preferencesEndpoint = "/api/admin/ui-preferences" }) {
   const root = document.getElementById("mediaSavedViews");
   if (!root || Object.values(controls).some(control => !control)) return;
   const selector = root.querySelector("select");
@@ -23,7 +23,7 @@ export async function mountMediaSavedViews({ controls, refresh }) {
   const save = root.querySelector("[data-media-view-save]");
   const remove = root.querySelector("[data-media-view-delete]");
   const status = root.querySelector("[role=status]");
-  const uri = "/api/admin/ui-preferences";
+  const uri = preferencesEndpoint;
   const defaultFilters = {query:"", state:"active", folderId:"", tagId:"", collectionId:""};
   let owner = "", views = [], pending = false;
   const filters = () => Object.fromEntries(Object.entries(controls).map(([field, control]) => [field, control.value.trim()]));
@@ -113,7 +113,7 @@ export async function mountMediaSavedViews({ controls, refresh }) {
   root.hidden = false;
   render();
   try {
-    const session = await preferenceRequest("/api/auth/session");
+    const session = await preferenceRequest(sessionEndpoint);
     if (!session?.authenticated || !session.user?.id) throw new Error("A mentett nézetekhez jelentkezz be.");
     owner = session.user.id;
     adopt(await preferenceRequest(uri));
