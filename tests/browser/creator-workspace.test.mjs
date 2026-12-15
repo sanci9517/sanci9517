@@ -682,6 +682,17 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await persist('#publish');
  const alias=await visitor('alpha/kapcsolat-masolat');assert.equal(alias.status,308);assert.equal(alias.headers.get('Location'),origin+'/alpha/kapcsolat-uj');
  assert.equal(alias.headers.get('Cache-Control'),'no-store');
+ const publishedMetadata=await visitor('alpha/kapcsolat-uj?utm_source=test');
+ assert.equal(publishedMetadata.status,200);
+ assert.equal(publishedMetadata.headers.get('x-robots-tag'),null);
+ const publishedHtml=await publishedMetadata.text();
+ assert.match(publishedHtml,/<title>[^<]+<\/title>/u);
+ assert.doesNotMatch(publishedHtml,/<title>Creator<\/title>/u);
+ assert.ok(publishedHtml.includes('<link rel="canonical" href="'+origin+'/alpha/kapcsolat-uj">'));
+ assert.ok(publishedHtml.includes('<meta property="og:url" content="'+origin+'/alpha/kapcsolat-uj">'));
+ const privateMetadata=await call('/alpha/preview?pageId='+encodeURIComponent(initial.id),null,token);
+ assert.match(privateMetadata.headers.get('x-robots-tag'),/noindex/);
+ assert.doesNotMatch(await privateMetadata.text(),/rel="canonical"|property="og:title"/);
  assert.equal((await visitor('alpha/kapcsolat-uj')).status,200);
  assert.equal((await visitor('bravo/kapcsolat-masolat')).status,404);
  assert.equal((await call('/alpha/pages',{slug:'kapcsolat-masolat',title:'Foglalt'},token)).status,409);

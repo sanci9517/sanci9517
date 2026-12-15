@@ -4,6 +4,7 @@ import type { Env } from "../../types/env";
 import { getCanonicalSiteContext } from "../../core/site-context";
 
 const validSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const creatorSlug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const xmlEscape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 export async function sitemapRoute(request: Request, env: Env, siteId = getCanonicalSiteContext().siteId): Promise<Response> {
@@ -35,6 +36,25 @@ export async function sitemapRoute(request: Request, env: Env, siteId = getCanon
       afterSlug = pages.results[pages.results.length - 1].published_slug;
     }
     if (!complete || locations.length > 50000) throw new Error("SITEMAP_LIMIT_EXCEEDED");
+    if(siteId===getCanonicalSiteContext().siteId&&origin===env.CREATOR_SIGNUP_ORIGIN){
+      const available=50000-locations.length;
+      const creatorPages=await env.DB.prepare(`
+        SELECT s.slug AS creator_slug,p.published_slug FROM pages p
+        JOIN sites s ON s.id=p.site_id AND s.status='active'
+        JOIN editor_revisions r ON r.page_id=p.id AND r.id=p.published_revision_id
+        WHERE s.id GLOB 'creator_*' AND p.archived_at IS NULL AND p.is_published=1
+          AND p.published_slug IS NOT NULL AND p.published_content_json IS NOT NULL
+          AND EXISTS(SELECT 1 FROM audit_log a WHERE a.entity_id=s.id AND a.action='creator.register')
+        ORDER BY s.slug,p.published_slug LIMIT ?
+      `).bind(available+1).all<{creator_slug:string;published_slug:string}>();
+      if(creatorPages.results.length>available)throw new Error("SITEMAP_LIMIT_EXCEEDED");
+      for(const row of creatorPages.results){
+        if(!creatorSlug.test(row.creator_slug)||row.creator_slug.length<3||row.creator_slug.length>32||
+           !creatorSlug.test(row.published_slug)||row.published_slug.length>48)continue;
+        locations.push(origin+'/'+row.creator_slug+(row.published_slug==='kezdolap'?'':'/'+row.published_slug));
+      }
+    }
+
     const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
       locations.map(location => "  <url><loc>" + xmlEscape(location) + "</loc></url>").join("\n") +
       "\n</urlset>\n";

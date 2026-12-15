@@ -220,6 +220,39 @@ test('old published URLs redirect once; sitemap and robots exclude draft, archiv
   assert.match(await robots.text(), /Disallow: \/admin\nDisallow: \/api\/\nSitemap: https:\/\/example\.test\/sitemap\.xml/);
 });
 
+test('platform sitemap lists only current published Creator URLs', async t => {
+  const {db,env}=await fixture(t);
+  db.exec(`
+    ALTER TABLE sites ADD COLUMN slug TEXT;
+    ALTER TABLE pages ADD COLUMN published_revision_id TEXT;
+    CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT);
+    CREATE TABLE audit_log(entity_id TEXT,action TEXT);
+    INSERT INTO sites VALUES ('creator_own','Studio','active','studio'),('creator_inactive','Offline','inactive','offline'),('creator_unregistered','Other','active','unregistered');
+    INSERT INTO audit_log VALUES ('creator_own','creator.register'),('creator_inactive','creator.register');
+  `);
+  const add=(id,site,slug,published,archived,revision)=>{
+    db.prepare(`INSERT INTO pages(id,site_id,slug,published_slug,is_published,archived_at,published_content_json,published_revision_id)
+      VALUES (?,?,?, ?,?,?,?,?)`).run(id,site,'private-draft-name',slug,published,archived,published?'{}':null,revision);
+    if(revision)db.prepare('INSERT INTO editor_revisions VALUES (?,?)').run(revision,id);
+  };
+  add('own-home','creator_own','kezdolap',1,null,'rev-home');
+  add('own-live','creator_own','kapcsolat',1,null,'rev-live');
+  add('own-draft','creator_own','never-public',0,null,null);
+  add('own-archived','creator_own','archived-creator',1,'2026-10-01','rev-archive');
+  add('own-unbound','creator_own','unbound-creator',1,null,null);
+  add('offline-home','creator_inactive','kezdolap',1,null,'rev-offline');
+  add('unregistered-home','creator_unregistered','kezdolap',1,null,'rev-unregistered');
+  const creatorEnv={...env,CREATOR_SIGNUP_ORIGIN:origin};
+  const response=await sitemapRoute(new Request(origin+'/sitemap.xml'),creatorEnv);
+  assert.equal(response.status,200);
+  const xml=await response.text();
+  assert.ok(xml.includes('<loc>'+origin+'/studio</loc>'));
+  assert.ok(xml.includes('<loc>'+origin+'/studio/kapcsolat</loc>'));
+  assert.doesNotMatch(xml,/private-draft-name|never-public|archived-creator|unbound-creator|studio\/kezdolap|\/offline|\/unregistered/);
+  const otherHost=await sitemapRoute(new Request('https://other.example.test/sitemap.xml'),creatorEnv,'other-site');
+  assert.doesNotMatch(await otherHost.text(),/\/studio/);
+});
+
 test('sitemap includes published pages beyond the former 1000-page cutoff', async t => {
   const { db, fetch } = await fixture(t);
   const insert = db.prepare(`INSERT INTO pages(id,site_id,slug,title,description,content_json,published_content_json,

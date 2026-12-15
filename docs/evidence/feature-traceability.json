@@ -431,7 +431,7 @@
     "src/routes/public/pages.ts": "335649a5738821f97abfbb04a4ce3c46fb45ead3dba492c33c7274b78b47b3c3",
     "src/routes/public/presentation.ts": "4ed07b7d3a29c5d59f00b03d234dfbf96e0facb0344d40a485a29bc69b91a57f",
     "src/routes/public/sanci-brand.ts": "61e59648dcffe835adf3d16463c898bba3f4baa4d79ebaa402ca334fc6e557d3",
-    "src/routes/public/seo.ts": "2d32891b7983c0de32b78fb39865fd9632e2116ef6d40aae4fcaf945052a6731",
+    "src/routes/public/seo.ts": "ec79b4153f00a2e713635e38d58db8d4d59424d61fd27f1f879d8a41671d1dc3",
     "src/routes/public/twitch-videos.ts": "e57dd24f4d8c6eda00fbda492317f3124616938afdefd525d540ae211057d8f9",
     "src/types/env.ts": "28fd6cb2b92540af32e05c5d8f01e0fd0aac65ed54b1f987e53a400f693db3d6",
     "tests/browser/admin-forms-inbox.test.js": "fa4e7c2f52865edcc8757171fe47d2505dfd7e301c3c5c90eef1b86b8049d083",

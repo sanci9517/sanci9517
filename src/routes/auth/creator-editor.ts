@@ -67,13 +67,34 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const outer=view?.toolbar&&!view.embedded;
  const footer=draft?'':await renderCreatorFooter(env,siteId,slug,page.slug).catch(()=> '');
  const escapeAttribute=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ const headTitle=draft?'Mentett piszkozat előnézete':page.title.trim()||'Creator';
+ const canonical=draft?'':new URL('/'+encodeURIComponent(slug)+(page.slug==='kezdolap'?'':'/'+encodeURIComponent(page.slug)),origin).href;
+ const description=draft?'':page.description.trim();
+ const seo=canonical?[
+  `<link rel="canonical" href="${escapeAttribute(canonical)}">`,
+  `<meta property="og:url" content="${escapeAttribute(canonical)}">`,
+  '<meta property="og:type" content="website">',
+  `<meta property="og:title" content="${escapeAttribute(headTitle)}">`,
+  '<meta name="twitter:card" content="summary">',
+  ...(description?[
+   `<meta name="description" content="${escapeAttribute(description)}">`,
+   `<meta property="og:description" content="${escapeAttribute(description)}">`
+  ]:[])
+ ].join(''):'<meta name="robots" content="noindex, nofollow">';
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
  const previewPath='/creator/'+slug+'/preview';
  const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
  const schedulePath=outer?undefined:'/creator/'+slug+(draft?'/editor-schedule':'/published-schedule');
  const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined,schedulePath);
- const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
- return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
+ const responseHeaders=new Headers(renderHeaders);
+ if(draft){
+  responseHeaders.set('X-Robots-Tag','noindex, nofollow');
+  responseHeaders.set('Vary','Cookie');
+  responseHeaders.set('X-Content-Type-Options','nosniff');
+  responseHeaders.set('Cross-Origin-Resource-Policy','same-origin');
+  responseHeaders.set('X-Frame-Options',view?.embedded?'SAMEORIGIN':'DENY');
+ }else responseHeaders.delete('X-Robots-Tag');
+ return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeAttribute(headTitle)}</title>${seo}${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>${footer}
  ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${renderer}</body></html>`,{headers:responseHeaders});
