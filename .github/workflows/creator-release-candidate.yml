@@ -16,13 +16,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CANDIDATE_SHA: 'f8b61a6b1d4b1bc128fb7c55060db99e9c61ed2c'
+      CANDIDATE_SHA: '8536399723e62d5e532e76c6957c45a7f5a5cce9'
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout exact reviewed candidate without write credentials
         uses: actions/checkout@v4
         with:
-          ref: 'f8b61a6b1d4b1bc128fb7c55060db99e9c61ed2c'
+          ref: '8536399723e62d5e532e76c6957c45a7f5a5cce9'
           persist-credentials: false
 
       - name: Verify the tested commit
