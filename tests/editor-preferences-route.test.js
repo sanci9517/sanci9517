@@ -132,6 +132,40 @@ test('account workspace settings round-trip independently from page content and 
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n, 1);
 });
 
+test('path-bound Creator Editor preferences keep their workspace state separate from Admin UI preferences', async t => {
+  const f = await fixture(t);
+  f.db.exec("CREATE TABLE admin_ui_preferences(user_id TEXT,site_id TEXT,preferences_json TEXT,revision INTEGER,updated_at TEXT)");
+  f.db.prepare("INSERT INTO sites VALUES ('creator_alpha','alpha','Alpha Studio','active')").run();
+  f.db.prepare("INSERT INTO site_memberships VALUES ('creator_alpha','user-a','admin','active')").run();
+  const creator = {
+    user: { id: 'user-a', role: 'admin' },
+    fence: { sql: "EXISTS(SELECT 1 FROM site_memberships WHERE site_id=? AND user_id=? AND role='admin' AND status='active')", args: ['creator_alpha','user-a'] },
+    denial: async () => null
+  };
+  const workspace = {
+    version: 1,
+    appearance: { version: 2, layout: 'custom', theme: 'graphite', colorMode: 'dark', density: 'comfortable', accent: '#5b8cff', dockOrder: 'left-canvas-right', panelMode: 'separate', panelSide: 'right', floatingPosition: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }, profiles: [] },
+    dock: { leftOpen: false, rightOpen: true, leftTab: 'elements', leftTabOrder: ['pages','elements','layers','schedule','navigation'], inspectorTab: 'content', panelActive: 'right', leftWidth: 310, rightWidth: 352 },
+    viewport: { device: 'desktop', zoom: 1, widths: { desktop: 1440, tablet: 768, mobile: 390 } }
+  };
+  const request = (method, body) => new Request('https://example.test/creator/alpha/editor-preferences', {
+    method,
+    headers: method === 'PUT' ? { Origin: 'https://example.test', 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' } : {},
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const initial = await editorPreferencesRoute(request('GET'), f.env, 'creator_alpha', creator);
+  assert.equal(initial.status, 200);
+  const saved = await editorPreferencesRoute(request('PUT', { ownerUserId:'user-a', workspace, baseRevisions:{workspace:0} }), f.env, 'creator_alpha', creator);
+  assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
+  assert.deepEqual((await saved.json()).data.workspace.viewport, workspace.viewport);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n, 1);
+  const revoked = await editorPreferencesRoute(request('PUT', { ownerUserId:'user-a', paletteFavoriteTypes:['heading'], baseRevisions:{paletteFavoriteTypes:0} }), f.env, 'creator_alpha', {
+    ...creator, denial: async () => new Response(null, { status: 403 })
+  });
+  assert.equal(revoked.status, 403, 'revoked Creator sessions cannot update Editor workspace state');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM admin_ui_preferences').get().n, 0, 'Editor state never enters the Admin UI preference record');
+});
+
 test('collapsed layer state persists per account and page without entering the Page Model', async t => {
   const f = await fixture(t);
   const tree = { 'page-one': ['section-a', 'group-b'], 'page-two': ['section-c'] };

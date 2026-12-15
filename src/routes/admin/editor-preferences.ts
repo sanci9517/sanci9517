@@ -42,6 +42,11 @@ type StoredPreferences = {
   revisions: Record<PreferenceField, number>;
 };
 type PreferenceRow = { preferences_json: string; updated_at: string };
+type CreatorEditorPreferenceContext = {
+  user: Pick<AuthUser,"id"|"role">;
+  fence: {sql:string;args:unknown[]};
+  denial: () => Promise<Response|null>;
+};
 
 function defaults(): StoredPreferences {
   return { version: 1, paletteFavoriteTypes: [], templateFavoriteIds: [], recentTemplateIds: [], workspace: null, layerTreeByPage: {}, canvasAlignment: null, customDevicePresets: [], revisions: { paletteFavoriteTypes: 0, templateFavoriteIds: 0, recentTemplateIds: 0, workspace: 0, layerTreeByPage: 0, canvasAlignment: 0, customDevicePresets: 0 } };
@@ -296,31 +301,33 @@ async function resolveEditorUser(request: Request, env: Env, siteId: string): Pr
   return user;
 }
 
-export async function editorPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID): Promise<Response> {
+export async function editorPreferencesRoute(request: Request, env: Env, siteId = DEFAULT_SITE_ID, creator?: CreatorEditorPreferenceContext): Promise<Response> {
   if (request.method !== "GET" && request.method !== "PUT") return error("METHOD_NOT_ALLOWED", 405);
-  const user = await resolveEditorUser(request, env, siteId);
+  if (creator && (siteId === DEFAULT_SITE_ID || !siteId.startsWith("creator_") || env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled" || creator.user.role !== "admin")) return error("SITE_ACCESS_DENIED",403);
+  const user = creator?.user ?? await resolveEditorUser(request, env, siteId);
   if (user instanceof Response) return user;
-  const token = getSessionToken(request);
+  const token = creator ? null : getSessionToken(request);
   const tokenHash = token ? await sessionLookupHash(request, env, token, siteId) : null;
-  if (!tokenHash) return error("UNAUTHORIZED", 401);
+  if (!creator && !tokenHash) return error("UNAUTHORIZED", 401);
   // Bind the actual SQLite read/write to the current session, user and site
   // role, not just the authorization check before bounded body parsing.
   const strict = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
-  const strictHost = strict && env.SITE_TENANT_ADMIN_ENABLED === "enabled";
+  const strictHost = !creator && strict && env.SITE_TENANT_ADMIN_ENABLED === "enabled";
   const host = strictHost ? requestHostSiteBinding(request, env) : null;
   if (strictHost && (!host || host.siteId !== siteId)) return error("SITE_ACCESS_DENIED", 403);
   const domainFence = host?.requiresVerifiedDomain
     ? " AND EXISTS (SELECT 1 FROM site_domains d WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL)"
     : "";
-  const actorFence = (strict
+  const actorFence = creator ? creator.fence.sql : (strict
     ? `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
       JOIN site_memberships m ON m.user_id=u.id JOIN sites s ON s.id=m.site_id
       WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1
       AND s.id=? AND s.status='active' AND m.status='active' AND m.role IN ('editor','admin'))`
     : `EXISTS (SELECT 1 FROM sessions sess JOIN users u ON sess.user_id=u.id
       WHERE sess.token_hash=? AND sess.expires_at>? AND u.id=? AND u.is_active=1 AND u.role IN ('editor','admin'))`) + domainFence;
-  const actorArgs = () => [tokenHash, new Date().toISOString(), user.id, ...(strict ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
+  const actorArgs = () => creator ? [...creator.fence.args] : [tokenHash, new Date().toISOString(), user.id, ...(strict ? [siteId] : []), ...(host?.requiresVerifiedDomain ? [host.hostname, siteId] : [])];
   const checkCurrentActor = async () => {
+    if (creator) return creator.denial();
     if (strictHost && (await resolveRequestSite(request, env))?.siteId !== siteId) return error("SITE_ACCESS_DENIED", 403);
     const current = await resolveEditorUser(request, env, siteId);
     return current instanceof Response ? current : current.id === user.id ? null : error("PREFERENCES_OWNER_CHANGED", 409);

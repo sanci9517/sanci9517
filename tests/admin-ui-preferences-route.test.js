@@ -100,6 +100,33 @@ test("Admin experience and focus modules persist per authenticated user and site
     "another account cannot overwrite or read this user's home layout");
 });
 
+test("path-bound Creator sessions can record only allowlisted recent routes inside their own site preference", async t => {
+  const f = await fixture(t);
+  f.db.prepare("INSERT INTO sites VALUES (?,?,?,'active')").run("creator_alpha", "alpha", "Alpha Studio");
+  f.db.prepare("INSERT INTO site_memberships VALUES (?,?,?,'active')").run("creator_alpha", "one", "admin");
+  const creator = {
+    user: { id: "one", role: "admin" },
+    fence: { sql: "EXISTS(SELECT 1 FROM site_memberships WHERE site_id=? AND user_id=? AND role='admin' AND status='active')", args: ["creator_alpha", "one"] },
+    denial: async () => null
+  };
+  const request = (method, body) => new Request("https://example.test/creator/alpha/ui-preferences", {
+    method,
+    headers: method === "POST" ? { Origin: "https://example.test", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" } : {},
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const saved = await adminUiPreferencesRoute(request("POST", { ownerUserId: "one", path: "/admin/media" }), f.env, "creator_alpha", creator);
+  assert.equal(saved.status, 200, JSON.stringify(await saved.clone().json()));
+  assert.deepEqual((await saved.json()).data.recentRoutes, ["/admin/media"]);
+  const rejected = await adminUiPreferencesRoute(request("POST", { ownerUserId: "one", path: "/admin/platform" }), f.env, "creator_alpha", creator);
+  assert.equal(rejected.status, 400, "Creator history cannot store operator or arbitrary routes");
+  const revoked = await adminUiPreferencesRoute(request("POST", { ownerUserId: "one", path: "/admin/forms" }), f.env, "creator_alpha", {
+    ...creator, denial: async () => new Response(null, { status: 403 })
+  });
+  assert.equal(revoked.status, 403, "a revoked Creator session cannot write recent history");
+  assert.deepEqual((await (await adminUiPreferencesRoute(request("GET"), f.env, "creator_alpha", creator)).json()).data.recentRoutes, ["/admin/media"]);
+  assert.deepEqual((await (await f.call("GET", "one")).json()).data.recentRoutes, [], "the first site's preference remains separate");
+});
+
 test("Admin UI preferences reject untrusted, stale, unauthorized, or invalid changes", async t => {
   const f = await fixture(t);
   assert.equal((await f.call("GET", null)).status, 401);

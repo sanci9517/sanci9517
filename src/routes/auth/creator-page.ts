@@ -97,7 +97,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   const scope='/creator/'+site.slug;
   return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Creator Studio · Munkatér</title>
-  <link rel="stylesheet" href="/admin-shell.css?v=20261213-v3-nav-parity">
+  <link rel="stylesheet" href="/admin-shell.css?v=20261215-creator-recent-routes-v1">
   <style nonce="${nonce}">
   [hidden]{display:none!important}
   body{margin:0;background:var(--admin-bg,#f5f5f8);color:var(--admin-text,#20232b);font:15px/1.55 system-ui}
@@ -118,7 +118,7 @@ export function creatorPage(key:string,site?:Summary,admin=false,signup=true,wor
   main[data-creator-scope] .creator-sample{background:var(--admin-bg,#f5f5f8);border-radius:8px;padding:24px;text-align:center;font-size:1.55rem}
   </style></head>
   <body><main data-creator-scope="${scope}" data-site-role="admin">${content}<p id="creator-feedback" role="status"></p><p id="creator-navigation-status" role="status"></p></main>
-  <script nonce="${nonce}" src="/admin-shell.js?v=20261214-creator-shell-v3" defer></script></body></html>`,{headers:{
+  <script nonce="${nonce}" src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':`default-src 'none'; script-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.js ${workspaceOrigin}/assets/admin-dialog-viewport.js ${workspaceOrigin}/editor-v2/ui/navigation-editor.js; style-src 'nonce-${nonce}' ${workspaceOrigin}/admin-shell.css ${workspaceOrigin}/admin-design-system.css; img-src ${workspaceOrigin}/assets/sanci-v3/glyphs/ ${workspaceOrigin}${scope}/media; connect-src ${workspaceOrigin}${scope}/; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`
   }});

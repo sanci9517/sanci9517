@@ -9,13 +9,13 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   const pages = ['admin-tenant-home.html','admin-integrations.html','admin-chatbot.html','admin-media.html','admin-schedule.html','admin-forms.html','admin-design.html','admin-community.html','admin-pages.html','admin-tenant-twitch.html','admin-tenant-chatbot.html','admin-youtube-studio.html'];
   for (const page of pages) {
     const html = await read(`public/${page}`);
-    assert.match(html, /\/admin-shell\.css\?v=20261213-v3-nav-parity/u, `${page} shell css`);
-    const scriptVersion=page==='admin-forms.html'?'20261215-creator-inbox-v1':page==='admin-design.html'?'20261215-creator-design-nav-v2':'20261213-v3-nav-parity';
+    assert.match(html, /\/admin-shell\.css\?v=20261215-creator-recent-routes-v1/u, `${page} shell css`);
+    const scriptVersion='20261215-creator-recent-routes-v1';
     assert.ok(html.includes('/admin-shell.js?v='+scriptVersion+'"'), `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
   assert.match(home, /class="sidebar"/u);
-  assert.match(home, /admin-shell\.js\?v=20261212-v3-menu/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
+  assert.match(home, /admin-shell\.js\?v=20261215-creator-recent-routes-v1/u, 'the existing Home shell also applies the route-content boundary without replacing its navigation');
   for (const page of ['admin-tenant-twitch.html','admin-tenant-chatbot.html']) {
     const html = await read(`public/${page}`);
     assert.match(html, /<main[^>]*data-site-role="admin"/u, `${page} role comes from its admin-only route`);

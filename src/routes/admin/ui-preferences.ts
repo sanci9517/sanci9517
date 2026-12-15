@@ -43,7 +43,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   if (request.method !== "GET" && request.method !== "PUT" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   if (creator && (siteId === DEFAULT_SITE_ID || !siteId.startsWith("creator_") ||
       env.SITE_MEMBERSHIP_ENFORCEMENT !== "enabled" || creator.user.role !== "admin" ||
-      !["GET","PUT"].includes(request.method))) return error("SITE_ACCESS_DENIED",403);
+      !["GET","PUT","POST"].includes(request.method))) return error("SITE_ACCESS_DENIED",403);
   const user = creator?.user ?? await resolveUser(request, env, siteId);
   if (user instanceof Response) return user;
   if (creator) { const denied = await creator.denial(); if (denied) return denied; }
@@ -94,7 +94,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   try { body = JSON.parse(text); } catch { return error("INVALID_JSON", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
-  if (creator && Object.keys(record).some(key=>!["ownerUserId","baseRevision","theme","experience","focusModules","formViews","pageViews","mediaViews"].includes(key))) return error("INVALID_PREFERENCES",400);
+  if (creator && Object.keys(record).some(key=>!["ownerUserId","baseRevision","theme","experience","focusModules","formViews","pageViews","mediaViews",...(request.method === "POST" ? ["path"] : [])].includes(key))) return error("INVALID_PREFERENCES",400);
 
   if (request.method === "POST") {
     if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);

@@ -60,7 +60,7 @@ export async function creatorAdminBrandRoute(request:Request,env:Env,siteId:stri
  <img data-brand-preview alt="Logó előnézete"${brand.logoId?` src="${scope}/media?id=${brand.logoId}"`:' hidden'}>
  <p>PNG, JPG vagy WebP. Ha nincs még logód a listában, tölts fel egy képet a <a href="${scope}/library#mediaUploadPanel">Médiatárban</a>.</p>
  <button type="submit">Arculat mentése</button><p role="status" aria-live="polite"></p>
- </form></main><script src="/admin-shell.js?v=20261215-creator-design-nav-v2" defer></script>
+ </form></main><script src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script>
  <script src="/assets/creator-admin-brand.js?v=1" defer></script></body></html>`,{headers:{
   'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"

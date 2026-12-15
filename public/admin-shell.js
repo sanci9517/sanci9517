@@ -97,6 +97,18 @@
     ["/admin/pages?workspace=templates", homePath + "/templates"],
     ["/admin/schedule", homePath + "/schedule"]
   ]);
+  // Store the canonical Admin route identifiers, then resolve recent items
+  // back to this Creator's path-bound destinations in the shared shell.
+  const recentPreferenceRoutes = ["/admin", "/admin/design", "/admin/media", "/admin/forms", "/admin/schedule"];
+  const creatorRecentRoutes = creatorScope
+    ? new Map(recentPreferenceRoutes.flatMap(canonical => {
+      const href = creatorDestinations.get(canonical);
+      return href ? [[canonical, href]] : [];
+    }))
+    : null;
+  const creatorRecentRouteForPath = creatorRecentRoutes
+    ? new Map([...creatorRecentRoutes].map(([canonical, href]) => [href.split(/[?#]/u, 1)[0], canonical]))
+    : null;
   const groups = creatorScope ? canonicalGroups.map(group => ({
     ...group,
     links: group.title === "Beállítások" ? [["Fiókbiztonság", homePath + "/security"]]
@@ -293,7 +305,7 @@
   preferencesHeading.textContent = "Saját megjelenés";
   preferencesDisclosure.append(preferencesHeading);
   aside.append(preferencesDisclosure);
-  if (creatorScope) preferencesDisclosure.hidden = true; // until own preferences are verified
+  if (creatorScope) preferencesDisclosure.hidden = true; // shown after the path-bound preference record is verified
   const publicLink = document.createElement("a");
   publicLink.className = "admin-public-link";
   publicLink.href = creatorScope ? "/" + creatorScope.slice("/creator/".length) : "/";
@@ -502,8 +514,15 @@
   const renderSearchResults = () => {
     const tokens = normalizeSearch(searchInput.value).split(/\s+/u).filter(Boolean);
     const byPath = new Map(searchIndex.filter(item=>!/[?#]/u.test(item.href)).map(item => [item.href,item]));
+    if (creatorRecentRoutes) {
+      for (const [canonical, href] of creatorRecentRoutes) {
+        const item = searchIndex.find(candidate => candidate.href === href);
+        if (item) byPath.set(canonical, item);
+      }
+    }
+    const currentRecentPath = creatorRecentRouteForPath?.get(route) || route;
     const recentItems = (preferences?.recentRoutes || [])
-      .filter(path => path !== route)
+      .filter(path => path !== currentRecentPath)
       .map(path => byPath.get(path))
       .filter(Boolean)
       .slice(0, 5);
@@ -689,7 +708,7 @@
         !Array.isArray(data?.recentRoutes) ||
         !Number.isSafeInteger(data?.revision) || data.revision < 0) return false;
     preferences = { ...preferences, theme: data.theme, experience: data.experience,
-      focusModules: [...data.focusModules], recentRoutes: data.recentRoutes.filter(path => searchIndex.some(item => new URL(item.href, location.origin).pathname === path)), revision: data.revision };
+      focusModules: [...data.focusModules], recentRoutes: data.recentRoutes.filter(path => creatorRecentRoutes?.has(path) || searchIndex.some(item => new URL(item.href, location.origin).pathname === path)), revision: data.revision };
     applyTheme(preferences.theme);
     applyExperience(preferences.experience);
     return true;
@@ -754,6 +773,8 @@
             throw new Error("A saját megjelenítés nem igazolható.");
           preferences = {ownerUserId:user.id};
           if (!applyPreferences(result.data)) throw new Error("Érvénytelen megjelenítési beállítás.");
+          preferences.recentRoutes = result.data.recentRoutes.filter(path => creatorRecentRoutes?.has(path));
+          recentRoutesAvailable = true;
           themeToggle.hidden = false;
           preferencesDisclosure.hidden = false;
           themeToggle.disabled = false;
@@ -764,7 +785,7 @@
           const notice = document.getElementById("creator-navigation-status");
           if (notice) notice.textContent = "A saját megjelenítés most nem érhető el. A navigáció továbbra is használható.";
         }
-        // Canonical recent route history cannot yet represent Creator paths.
+        recentRouteWrite = recordRecentRoute(user.id);
         return;
       }
       const sessionResponse = await fetch("/api/auth/session", {
@@ -846,12 +867,14 @@
     }
   };
   const recordRecentRoute = async ownerUserId => {
-    if (!preferences || preferences.ownerUserId !== ownerUserId || !searchIndex.some(item => new URL(item.href, location.origin).pathname === route)) return;
+    const preferencePath = creatorRecentRouteForPath?.get(route) || route;
+    if (!preferences || preferences.ownerUserId !== ownerUserId || !searchIndex.some(item => new URL(item.href, location.origin).pathname === route) ||
+        creatorScope && !creatorRecentRoutes?.has(preferencePath)) return;
     try {
-      const response = await fetch("/api/admin/ui-preferences", {
+      const response = await fetch(creatorScope ? creatorScope + "/ui-preferences" : "/api/admin/ui-preferences", {
         method: "POST", credentials: "same-origin", cache: "no-store",
         headers: { Accept: "application/json", "Content-Type": "application/json", Origin: location.origin },
-        body: JSON.stringify({ ownerUserId, path: route })
+        body: JSON.stringify({ ownerUserId, path: preferencePath })
       });
       const result = await readJson(response);
       if (!response.ok || result?.ok !== true || result.data?.ownerUserId !== ownerUserId || !applyPreferences(result.data)) {

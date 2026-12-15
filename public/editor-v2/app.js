@@ -180,7 +180,7 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
     requestOptions.body=JSON.stringify(body);
    }
   }
-  else if(url==='/api/admin/editor/preferences'||url.startsWith('/api/admin/editor/preferences?'))url=creatorScope+'/ui-preferences'+url.slice('/api/admin/editor/preferences'.length);
+  else if(url==='/api/admin/editor/preferences'||url.startsWith('/api/admin/editor/preferences?'))url=creatorScope+'/editor-preferences'+url.slice('/api/admin/editor/preferences'.length);
   else if(url==='/api/admin/editor-templates'||url.startsWith('/api/admin/editor-templates?'))url=creatorScope+'/editor-templates'+url.slice('/api/admin/editor-templates'.length);
   else if(url.startsWith('/api/admin/editor?pageId='))url=creatorScope+'/document'+url.slice(url.indexOf('?'));
   else throw new Error('Ez a művelet a Creator munkatérben még nem érhető el.');

@@ -5,21 +5,23 @@ import {chromium} from 'playwright';
 
 const origin = 'https://admin-shell.test';
 const root = new URL('../../', import.meta.url);
-async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch', holdRecentWrite=false, existingShell=false, verifiedNavigation=null, menuRole=role}={}) {
+async function openShell(t, {width=390, role='admin', url='/admin/integrations?provider=twitch', holdRecentWrite=false, existingShell=false, verifiedNavigation=null, menuRole=role, creatorScope=null}={}) {
   const browser = await chromium.launch({headless:true, executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined, args:['--no-sandbox']});
   t.after(() => browser.close());
   const page = await browser.newPage({viewport:{width,height:844}});
   const errors=[];
   const pagePath = new URL(url, origin).pathname;
   const pageTitle = pagePath === '/admin/forms' ? 'Űrlapbeküldések' : 'Integrációk';
-  const preferences={ownerUserId:'fixture-user',theme:'light',experience:'advanced',focusModules:['website','live'],recentRoutes:['/admin/twitch','/admin/media','/admin/forms'],revision:4};
+  const preferences={ownerUserId:'fixture-user',theme:'light',experience:'advanced',focusModules:['website','live'],recentRoutes:creatorScope?[]:['/admin/twitch','/admin/media','/admin/forms'],revision:4};
+  const preferenceEndpoint=creatorScope?creatorScope+'/ui-preferences':'/api/admin/ui-preferences';
+  const locationBootstrap=creatorScope?'':`history.replaceState(null,'',${JSON.stringify(url)});`;
   const preferenceWrites=[];
   let releaseRecentWrite;
   const recentWriteGate=new Promise(resolve=>{releaseRecentWrite=resolve});
   let notifyRecentRouteStarted;
   const recentRouteStarted=new Promise(resolve=>{notifyRecentRouteStarted=resolve});
   page.on('pageerror', error => errors.push(error.message));
-  page.on('request',request=>{if(new URL(request.url()).pathname==='/api/admin/ui-preferences'&&request.method()==='POST')notifyRecentRouteStarted();});
+  page.on('request',request=>{if(new URL(request.url()).pathname===preferenceEndpoint&&request.method()==='POST')notifyRecentRouteStarted();});
   await page.route('**/*', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     if (new URL(request.url()).origin !== origin) return route.abort();
@@ -28,8 +30,9 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
       const file = path === '/admin-shell.js' ? 'public/admin-shell.js' : path === '/admin-shell.css' ? 'public/admin-shell.css' : 'public/admin-design-system.css';
       return route.fulfill({status:200,contentType:path.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(file,root),'utf8')});
     }
+    if (creatorScope && path === creatorScope+'/session') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{authenticated:true,user:{id:'fixture-user',role:'admin',displayName:'Creator'},branding:{name:'Creator'}}})});
     if (path === '/api/auth/session') return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{authenticated:true,user:{id:'fixture-user',role:menuRole},...(verifiedNavigation?{navigation:verifiedNavigation}:{})}})});
-    if (path === '/api/admin/ui-preferences') {
+    if (path === preferenceEndpoint) {
       if (request.method()==='POST') {
         const body=request.postDataJSON();
         preferenceWrites.push({method:'POST',body});
@@ -43,12 +46,12 @@ async function openShell(t, {width=390, role='admin', url='/admin/integrations?p
         Object.assign(preferences,{theme:body.theme,experience:body.experience,focusModules:body.focusModules});
         preferences.revision++;
       }
-      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:preferences})});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data:{...preferences,ownerUserId:'fixture-user'}})});
     }
-    if (path === '/fixture') return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>history.replaceState(null,'',${JSON.stringify(url)});window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id)?.addEventListener('click',()=>window.actions.push(id))})</script></head><body>${existingShell?'<div class="app-shell"><aside class="sidebar"><nav aria-label="Meglévő menü"><a href="/admin/chatbot">Chatbot</a></nav>':'<header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save" class="primary">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header>'}<main id="main" data-site-role="${role}"><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p><a id="cross-module-link" href="/admin/chatbot">Másik modul</a><a id="absolute-cross-module-link" href="${origin}/admin/chatbot?from=module">Teljes URL-es másik modul</a><a id="same-module-link" href="${pagePath}?view=local">Ugyanaz a modul</a><a id="public-link" href="/schedule/">Publikus oldal</a><a id="non-admin-prefix-link" href="/administrator/status">Nem Admin útvonal</a><a id="local-link" href="#details">Oldalon belüli nézet</a></section></main>${existingShell?'</div>':''}<script src="/admin-shell.js" defer></script></body></html>`});
+    if (path === '/fixture' || creatorScope && path.startsWith(creatorScope)) return route.fulfill({status:200,contentType:'text/html',body:`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle} · Creator Platform</title><link rel="stylesheet" href="/admin-shell.css"><script>${locationBootstrap}window.actions=[];document.addEventListener('DOMContentLoaded',()=>{for(const id of ['save','publish','logout'])document.getElementById(id)?.addEventListener('click',()=>window.actions.push(id))})</script></head><body>${existingShell?'<div class="app-shell"><aside class="sidebar"><nav aria-label="Meglévő menü"><a href="/admin/chatbot">Chatbot</a></nav>':'<header><a href="/admin">Oldalanként eltérő márkajelzés</a><nav aria-label="Régi menü"><a href="/admin">Vezérlőpult</a><button type="button" id="save" class="primary">Piszkozat mentése</button><button type="button" id="publish">Publikálás</button></nav><button type="button" id="logout">Kilépés</button></header>'}<main id="main" ${creatorScope?`data-creator-scope="${creatorScope}" data-site-role="admin"`:`data-site-role="${role}"`}><h1>${pageTitle}</h1><section class="panel"><p>Meglévő oldal tartalma.</p><a id="cross-module-link" href="/admin/chatbot">Másik modul</a><a id="absolute-cross-module-link" href="${origin}/admin/chatbot?from=module">Teljes URL-es másik modul</a><a id="same-module-link" href="${pagePath}?view=local">Ugyanaz a modul</a><a id="public-link" href="/schedule/">Publikus oldal</a><a id="non-admin-prefix-link" href="/administrator/status">Nem Admin útvonal</a><a id="local-link" href="#details">Oldalon belüli nézet</a></section></main>${existingShell?'</div>':''}<script src="/admin-shell.js" defer></script></body></html>`});
     return route.fulfill({status:404,body:'Not found'});
   });
-  await page.goto(origin+'/fixture');
+  await page.goto(origin+(creatorScope?url:'/fixture'));
   if(existingShell){
     await page.waitForFunction(()=>!document.getElementById('cross-module-link'));
   }else{
@@ -343,4 +346,21 @@ test('subpage navigation and search honor verified Home availability and tenant 
   assert.equal(await tenant.page.locator('.admin-brand img').count(),0);
   assert.deepEqual(await tenant.page.locator('.admin-nav a').allTextContents(),['Főoldal']);
   assert.deepEqual(tenant.errors,[]);
+});
+
+test('Creator workspace search records canonical recents and resolves them only inside that Creator path', async t=>{
+  const bravo=await openShell(t,{width:1280,url:'/creator/bravo/library',creatorScope:'/creator/bravo'});
+  await Promise.race([bravo.recentRouteStarted,new Promise(resolve=>setTimeout(resolve,10000))]);
+  assert.ok(bravo.preferenceWrites.some(write=>write.method==='POST'&&write.body.path==='/admin/media'));
+  await bravo.page.locator('#adminSidebar nav a[href="/creator/bravo"]').click();
+  await bravo.page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/bravo"]').waitFor();
+  await bravo.page.keyboard.press('Control+k');
+  await bravo.page.locator('#adminSearchResults a[href="/creator/bravo/library"]').waitFor();
+  assert.deepEqual(bravo.errors,[]);
+
+  const alpha=await openShell(t,{width:1280,url:'/creator/alpha',creatorScope:'/creator/alpha'});
+  await alpha.page.locator('.admin-shell-bar .admin-search-trigger').click();
+  assert.equal(await alpha.page.locator('#adminSearchResults a[href="/creator/alpha/library"]').count(),0,
+    'a different Creator workspace never inherits another tenant’s recent routes');
+  assert.deepEqual(alpha.errors,[]);
 });
