@@ -16,13 +16,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CANDIDATE_SHA: 'afc07a1268b26bc8b0c09d459c747293aadf3189'
+      CANDIDATE_SHA: 'f8b61a6b1d4b1bc128fb7c55060db99e9c61ed2c'
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - name: Checkout exact reviewed candidate without write credentials
         uses: actions/checkout@v4
         with:
-          ref: 'afc07a1268b26bc8b0c09d459c747293aadf3189'
+          ref: 'f8b61a6b1d4b1bc128fb7c55060db99e9c61ed2c'
           persist-credentials: false
 
       - name: Verify the tested commit
@@ -47,17 +47,19 @@ jobs:
           python3 scripts/build-feature-traceability.py --check
           python3 scripts/check-canonical-plan.py
 
-      - name: Schedule and shared Admin regressions
+      - name: Navigation, page lifecycle, schedule and shared Admin regressions
         run: |
           npm run test:schedule
           npm run test:admin-home
+          npm run test:web013
+          node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/f1-1-navigation-route.test.js tests/f1-1-page-navigation-usage.test.js tests/public-navigation.test.js tests/f1-1-navigation-ui-contract.test.js
 
       - name: Install Chromium
         run: npx playwright install chromium
 
-      - name: Full-source schedule UI and two-Creator Worker D1 R2 lifecycle
+      - name: Full-source shared navigation, schedule UI and two-Creator lifecycle
         run: |
-          python3 scripts/run-with-linux-subreaper.py node --test --test-concurrency=1 tests/browser/admin-v3-schedule-layout.test.js
+          python3 scripts/run-with-linux-subreaper.py node --test --test-concurrency=1 tests/browser/admin-v3-schedule-layout.test.js tests/browser/admin-v3-catalogs.test.mjs tests/browser/editor-authored-navigation.test.js
           python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/creator-workspace.test.mjs
 
       - name: Local-only Wrangler dry-run
