@@ -1,0 +1,7 @@
+# Live second-account Creator Home check — 2026-12-15
+
+The second authorized Creator account opened all seven current navigation destinations. The shared Forms inbox reached its own empty state; Visual Editor loaded the account's own Home page. Pages, Navigation and Media are still anchors into the shared Home compatibility panel, not full V3 module parity. No production content was changed by the browser checks.
+
+Found: the Home hero's public schedule link incorrectly led to the first site's schedule, and embedded navigation did not explicitly focus its target. Replaced the link with the creator's own public site, removed first-site branding from the creator Home, and opened, scrolled and focused the three named section destinations. Each section and focus, the corrected browser title and the site-scoped link were verified after rollout in the same real second account.
+
+Source `f0321ce39b474d3169bbf2b208ab72ec46000b31`. Two-account local D1/Chromium, typecheck, canonical plan audits, migration safety gate and Wrangler dry-run passed. Select-only D1 preflight wrote zero rows. Cloudflare build `946c34ec-bacb-4277-b41c-7f9e83a2aff0` succeeded, deployment `282181e7-736b-43e8-a03b-91afcae22baf` serves 100% via version `e08cc9e6-2ed3-4065-819c-a9a00063d806`. Health returned 200; production source smoke run `49454508434` passed. Full feature parity and real dual-account write/publish acceptance remain open.
