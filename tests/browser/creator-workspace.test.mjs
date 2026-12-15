@@ -84,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -201,7 +201,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -625,13 +625,48 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(await page.locator('#creator-published-menu a[href="https://example.org/"]').textContent(),'Külső & link');
  assert.deepEqual((await nav('bravo',other)).published.items,[]);
  // Remove the menu link before unpublishing its target; no published draft leak.
- await page.goto(origin+'/creator/alpha#navigation');
- await page.locator('#navigationItemList').getByText('Külső & link',{exact:true}).waitFor();
- await page.locator('#navigationItemList').getByRole('button',{name:'Menüpont törlése'}).first().click();
- await page.getByRole('button',{name:'Menüpiszkozat mentése'}).click();
- await page.locator('#navigationStatus').getByText(/Piszkozat mentve/).waitFor();
- await page.getByRole('button',{name:'Menü publikálása'}).click();
- await page.locator('#navigationStatus').getByText(/Navigáció publikálva/).waitFor();
+ const navRequests=[];
+ const watchMenu=r=>navRequests.push([new URL(r.url()).pathname,r.method()]);
+ page.on('request',watchMenu);
+ assert.equal((await call('/alpha/menu',null,other)).status,403);
+ assert.equal((await call('/alpha/menu')).status,403);
+ await page.goto(origin+'/creator/alpha/menu');
+ const menuList=page.locator('#site-library-inline'),menuDialog=page.locator('#site-library-dialog');
+ const menuTable=menuList.getByRole('table',{name:'Menüpontok'});
+ await menuTable.getByText('Külső & link',{exact:true}).waitFor();
+ assert.equal(await page.locator('#adminSidebar nav a[aria-current="page"]').getAttribute('href'),'/creator/alpha/menu');
+ await menuList.getByRole('button',{name:'Menü előnézete',exact:true}).click();
+ await menuDialog.getByText('/alpha/kapcsolat-uj',{exact:true}).first().waitFor();
+ await menuDialog.locator('#site-library-body').getByRole('button',{name:'Vissza a listához',exact:true}).click();
+ assert.ok(!navRequests.some(([,method])=>method!=='GET'));
+ await menuList.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
+ await menuDialog.getByLabel('Felirat (belső oldalnál opcionális)').fill('Új saját menüpont');
+ await menuDialog.getByLabel(/^Típus/u).selectOption('external');
+ await menuDialog.getByLabel('HTTPS cím',{exact:true}).fill('https://example.com/fixture');
+ assert.ok(await menuDialog.evaluate(el=>{const box=el.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+1}));
+ await menuDialog.getByRole('button',{name:'Hozzáadás a piszkozathoz',exact:true}).click();
+ await menuTable.getByText('Új saját menüpont',{exact:true}).waitFor();
+ assert.ok(await menuList.getByRole('button',{name:'Menü közzététele…'}).isDisabled());
+ await menuList.getByRole('button',{name:'Piszkozat mentése',exact:true}).click();
+ await menuList.getByText('Piszkozat mentve. Az éles menü nem módosult.',{exact:true}).waitFor();
+ assert.equal((await nav()).draft.items.at(-1).label,'Új saját menüpont');
+ assert.equal((await nav()).published.items.length,1);
+ assert.deepEqual((await nav('bravo',other)).draft.items,[]);
+ await menuList.getByRole('button',{name:'Menü közzététele…'}).click();
+ assert.ok(!navRequests.some(([,method])=>method==='POST'));
+ await menuDialog.getByRole('button',{name:'Közzététel megerősítése',exact:true}).click();
+ await menuList.getByText('A szerver visszaigazolta a közzétételt.',{exact:true}).waitFor();
+ assert.equal((await nav()).published.items.at(-1).label,'Új saját menüpont');
+ assert.doesNotMatch(JSON.stringify((await nav('bravo',other)).published),/Új saját menüpont/);
+ assert.ok(navRequests.some(([path,method])=>path==='/creator/alpha/navigation'&&method==='POST'));
+ assert.ok(!navRequests.some(([path])=>path.startsWith('/api/admin/')));
+ page.off('request',watchMenu);
+ // Unpublish no live fixture page while a menu points at it.
+ const currentNav=await nav();
+ const clear=await navCall('alpha',token,'PUT',{...navIntent,expectedRevision:currentNav.revision,tree:{schemaVersion:1,items:[]}});
+ assert.equal(clear.status,200,await clear.clone().text());
+ const cleared=await clear.json();
+ assert.equal((await navCall('alpha',token,'POST',{...navIntent,expectedRevision:cleared.data.revision,action:'publish'})).status,200);
  assert.deepEqual((await nav()).published.items,[]);
  await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
  await heading.first().waitFor();

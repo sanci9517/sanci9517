@@ -50,6 +50,8 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **Közös Creator Oldalak és kiadási áttekintés (2026-12-15):** az Oldalak már önálló, a V3-mal közös oldallistát nyit kereséssel, állapotszűrőkkel, saját mentett nézetekkel és oldalankénti műveletekkel. A kiadási áttekintés a saját piszkozat, mentett előnézet és közzétett változat adatait mutatja; a szerkesztés és a publikálás továbbra is az Editorban külön művelet. A Creator Médiatár és Menükezelő teljes egyezése, a sablonkezelő és a linkellenőrző átvezetése nyitott.
 
+**Közös Creator Menükezelő (2026-12-15):** a Weboldal → Menükezelő önálló, V3 listanézetet nyit. A menüpontok hozzáadása, szerkesztése, rendezése és előnézete a saját oldalakat és a saját mentett menüt használja. A piszkozat mentése nem módosítja a közzétett fejlécet; az élesítés külön megerősítést és a mentett verzió ellenőrzését igényli. A lábléc külön kezelése és a Médiatár teljes V3-átvezetése nyitott.
+
 **Következő konkrét teendő:** zárjuk le vagy diagnosztizáljuk a `d686676574aca7e34a177ab29a2abc8da89000d4` Editor Core CI (`49387379006`) teljes layout lépését; a d686 F0 és Twitch eredmény PASS. Ezután folytassuk a D-06 következő bizonyított Editor-folyamatával, továbbra is Save ≠ Publish szabállyal és két tenantos negatív tesztekkel. A közös V3 Creator Home első átvezetése kész, de a Creator Home fennmaradó oldalak/médiatár/navigációs eszközei kompatibilitási disclosure alatt maradnak. Az összes Admin-modul Creator-fiókokhoz kötése, a teljes Admin Home és a nested URL/SEO továbbra OPEN. Két valódi Creator teljes, bejelentkezett, desktop/Android elfogadása szintén nyitott; fizikai vagy kézi elfogadást nem állítunk a helyi D1/Chromium teszt alapján.
 
 ---

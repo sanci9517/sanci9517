@@ -163,13 +163,14 @@ test('path-bound Creator Home projects only audited own-site routes from the sha
   const run=(route,scope)=>projection(route,{querySelector:()=>({dataset:{creatorScope:scope}})});
   for(const scope of ['/creator/alpha','/creator/bravo','/creator/abc-def']){
     const result=run(scope,scope);
-    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'/page-catalog',scope+'/brand',scope+'#navigation',scope+'/releases',scope+'/inbox',scope+'/editor',scope+'#media',scope+'/schedule',scope+'/security']);
+    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'/page-catalog',scope+'/brand',scope+'/menu',scope+'/releases',scope+'/inbox',scope+'/editor',scope+'#media',scope+'/schedule',scope+'/security']);
     assert.deepEqual(result.planned,[]);
     assert.deepEqual(run(scope+'/inbox',scope),result);
     assert.deepEqual(run(scope+'/brand',scope),result);
     assert.deepEqual(run(scope+'/schedule',scope),result);
     assert.deepEqual(run(scope+'/page-catalog',scope),result);
     assert.deepEqual(run(scope+'/releases',scope),result);
+    assert.deepEqual(run(scope+'/menu',scope),result);
   }
   for(const [route,scope] of [['/creator/alpha','/creator/bravo'],['/creator/alpha/editor','/creator/alpha/editor'],
     ['/creator/ab','/creator/ab'],['/creator/a--b','/creator/a--b'],['/creator/alpha',undefined]])
