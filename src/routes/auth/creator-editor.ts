@@ -28,20 +28,22 @@ export async function creatorEditorHtml(env:Env,origin:string,slug:string){
 // must never fetch the platform host's default page or presentation.
 type DraftView={pageId:string;binding:string;toolbar:boolean;embedded:boolean};
 const viewportKeys=['width','height','desktopWidth','tabletWidth','mobileWidth'];
-const previewKeys=['pageId','preview','embed','compare','device','binding','inspectChannel',...viewportKeys];
+const previewKeys=['pageId','preview','embed','compare','device','binding','revision','inspectChannel',...viewportKeys];
 
 export function parseCreatorPreview(query:URLSearchParams){
  if([...query.keys()].some(key=>!previewKeys.includes(key))||previewKeys.some(key=>query.getAll(key).length>1))return null;
- const pageId=query.get('pageId'),binding=query.get('binding'),device=query.get('device'),channel=query.get('inspectChannel');
+ const pageId=query.get('pageId'),binding=query.get('binding'),device=query.get('device'),channel=query.get('inspectChannel'),rawRevision=query.get('revision');
+ const revision=rawRevision===null?null:/^(?:0|[1-9]\d{0,15})$/.test(rawRevision)&&Number.isSafeInteger(Number(rawRevision))?Number(rawRevision):undefined;
+ if(revision===undefined)return null;
  const toolbar=query.get('preview')==='1',embedded=query.get('embed')==='1';
  if(pageId!==null&&!DRAFT_PAGE_ID_PATTERN.test(pageId))return null;
- if(!toolbar)return query.size===0||query.size===1&&pageId?{pageId,binding:null,toolbar:false,embedded:false}:null;
+ if(!toolbar)return query.size===0||query.size===1&&pageId?{pageId,binding:null,revision:null,toolbar:false,embedded:false}:null;
  if(!pageId||binding!==null&&!DRAFT_BINDING_PATTERN.test(binding)||embedded&&!binding||
     ['embed','compare'].some(key=>query.has(key)&&query.get(key)!=='1')||
     embedded&&query.has('compare')||device!==null&&!['desktop','tablet','mobile'].includes(device)||
     channel!==null&&!/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(channel)||
     viewportKeys.some(key=>query.has(key)&&!/^\d{3,4}$/.test(query.get(key)!)))return null;
- return {pageId,binding,toolbar,embedded};
+ return {pageId,binding,revision,toolbar,embedded};
 }
 
 export async function creatorPrivatePreview(env:Env,origin:string,slug:string,siteId:string,row:PageRow,view:NonNullable<ReturnType<typeof parseCreatorPreview>>){

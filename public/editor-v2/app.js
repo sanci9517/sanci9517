@@ -5047,8 +5047,10 @@ function showSavedPreviewChoice(){
 }
 function openSavedPreview({compare=false,inspectChannel=null,allowStale=false,targetWindow=null}={}){
  const p=page(),device=state?.viewport?.device||'desktop';if(!p)return;
+ const savedRevision=state?.persistence?.lastSavedRevision;
+ if(!Number.isSafeInteger(savedRevision)||savedRevision<0){setStatus('A mentett verzió nem ellenőrizhető; töltsd újra az oldalt az előnézet előtt.');targetWindow?.close();return}
  if(state.persistence.dirty||pendingEditorInput()){if(!compare&&!allowStale){showSavedPreviewChoice();return}setStatus('A mentett piszkozat előnézete; a nem mentett helyi módosítások nem láthatók.');}
- const query=new URLSearchParams({preview:'1',pageId:p.id,device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
+ const query=new URLSearchParams({preview:'1',pageId:p.id,revision:String(savedRevision),device,width:String(sizes[device]),height:String(canvasViewportView(device).height)});
  if(compare){query.set('compare','1');for(const view of Object.keys(VIEWPORT_WIDTHS))query.set(view+'Width',String(sizes[view]))}
  if(typeof inspectChannel==='string'&&/^sanci9517-editor-parity-[a-f0-9]{64}$/.test(inspectChannel))query.set('inspectChannel',inspectChannel);
  const url=creatorScope?creatorScope+'/preview?'+query.toString():'/p/'+encodeURIComponent(p.slug)+'?'+query.toString();

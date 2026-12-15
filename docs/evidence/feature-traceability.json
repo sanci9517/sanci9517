@@ -64,7 +64,7 @@
     "public/chatbot-overlay.html": "bb08ef1e8c46e709cea067003c94657db6432234841d1a680e19af6e2de46997",
     "public/chatbot-overlay.js": "c7ba150c9c6c06122b4a0738c9409e6c924b73904fbd4be895b356aabe832bab",
     "public/editor-v2/action-help.css": "591c1a09dd8602196329d7a2f21d692091174a4b2c2ade2b734e65a7631f8602",
-    "public/editor-v2/app.js": "3fc6602a23d59f48093baca42dc81ec55a5f2493062456bdb8eba57dea89b082",
+    "public/editor-v2/app.js": "82cde60ca8d4d43da027a0a013adeef363572edfbb767d90fb2980ffb356235e",
     "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
     "public/editor-v2/component-library.css": "2bcce6a3bbe03b68dd1971abc47482ab15c1daf31ecf6e2d721ad428a582e854",
     "public/editor-v2/core/authored-community-state.js": "69be1b93b041735f73123a0000e0f47f0c42b66fd05fa4ac28f6c50e0156ffbe",
@@ -167,7 +167,7 @@
     "public/editor-v2/editor.css": "556d3af88a88d53f864d3198f482e08d57ea48c9b4e27cb006efe95546758e82",
     "public/editor-v2/element-content.css": "c360e867c85de24e9eaeed12b47c5c2b74b4807f909a2f7015f908f3f95cc756",
     "public/editor-v2/form-appearance.css": "69bbe1c9fd647db280ef7ab5ac806314f44b80fa7beabfb8d8c84de4ac039bc5",
-    "public/editor-v2/index.html": "cde72bc26e153f651e81191469220a63b388aa6eb05c4c86e2b034784fa4ca56",
+    "public/editor-v2/index.html": "1ab024eb0a7a3706fd4b2b3a3199da808243704cf1a3ba15025cebb5f946c199",
     "public/editor-v2/live-content.css": "46871950d39590e79f9c4bda41835ac92b60cdded9912abe3dbc2f7cdeeb5b71",
     "public/editor-v2/mobile-workspace.css": "c8ad1333ecd3b135113c22d32cd303a1bbf07d0fe88d5be81dadc7dee092fc96",
     "public/editor-v2/modal-content.css": "7a5d08e18b8c73931ccf4b40b629f362289db5dc01f5a30d819c5604ae17b986",
@@ -412,6 +412,8 @@
     "src/routes/admin/schedule.ts": "35b665fce06cd0986bfe80e8a32b2c2b62bfc5b8a79a8dc55b2c85addc024142",
     "src/routes/admin/settings.ts": "2ca9ea6c86575d4d5aa287e48a1a3459042863e5d37e189fdaef61b3e6099ba5",
     "src/routes/admin/twitch-public-counters.ts": "c3b36558a039e10036e2f4b462e8c4df09bfa4bc32020e574e63850eb27faae2",
+    "src/routes/auth/creator-editor.ts": "6d0a38ffb656675a9a794be3504a1be45c06b51339e043934fcc2cbea0eff4d1",
+    "src/routes/auth/creator-workspace.ts": "bf169195b2f0f2d22248940c8a961d963e24e17f30648000cf857cd55a867908",
     "src/routes/auth/login.ts": "cb5ea5d034033bf3bfb02a420a3cc19d98bb5a3c9871643478c24ef4837ce2a0",
     "src/routes/auth/logout.ts": "61b1689ae856266f7dfcd76f22021ef576804719b44f38aed0e882567f370738",
     "src/routes/auth/session.ts": "e7188e51f2d37a1420ee3aec2878d83902f7f438c460e4fb1416e91b3ca4ecba",
@@ -463,7 +465,7 @@
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "0cb5936206853a59ebaaebd681dc28d8c959049eadb89d5c15844250aaedbf4e",
     "tests/editor-preferences-route.test.js": "6762d9150935d1594b3e10c81079e2ea84f2e8997a57b8936aa125c790964991",
-    "tests/editor-public-asset-cache-bust.test.js": "778b691382e4ce9a65401aaf88f0c6e43ef489878f16b69e07859df9e73750d8",
+    "tests/editor-public-asset-cache-bust.test.js": "293daed059bfd204f936be947d445bf0a1fa34652afe2c285e2ce68ef457fc9f",
     "tests/editor-workspace-appearance.test.js": "17eb28f4984771d16fd1169c74423b659e1aeca8581196d171ddbb7935b0806f",
     "tests/f0-3-route-integration.test.js": "a530bd63fb6cf6560be3f042bfa53aad49d5565cfa80a104aa1dd1e246f0a564",
     "tests/forms-contract.test.js": "4bf6962333bcb61563eaa6798e5e8b37541e69bc8cd3736513f58322caca5053",
@@ -1310,7 +1312,10 @@
         "public/editor-v2/core/canvas-interaction-state.js",
         "public/editor-v2/core/authored-content.js",
         "public/editor-v2/element-content.css",
-        "public/editor-v2/core/page-catalog-filter.js"
+        "public/editor-v2/core/page-catalog-filter.js",
+        "src/routes/auth/creator-editor.ts",
+        "src/routes/auth/creator-workspace.ts",
+        "src/core/draft-preview.ts"
       ],
       "test_candidates": [
         "tests/f0-3-route-integration.test.js",
@@ -1339,7 +1344,10 @@
         "public/editor-v2/tests/carousel-pills-link-glyph.test.js",
         "public/editor-v2/tests/stretched-link.test.js",
         "public/editor-v2/tests/page-catalog-filter.test.js",
-        "tests/browser/editor-page-paths.test.js"
+        "tests/browser/editor-page-paths.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-draft-preview-binding.test.js",
+        "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -8726,11 +8734,17 @@
         "public/editor-v2/app.js",
         "tests/browser/editor-layout.test.js",
         "public/editor-v2/ui/shell.js",
-        "public/editor-v2/mobile-workspace.css"
+        "public/editor-v2/mobile-workspace.css",
+        "src/routes/auth/creator-editor.ts",
+        "src/routes/auth/creator-workspace.ts",
+        "src/core/draft-preview.ts"
       ],
       "test_candidates": [
         "tests/browser/editor-layout.test.js",
-        "tests/browser/editor-mobile-workspace-focus.test.js"
+        "tests/browser/editor-mobile-workspace-focus.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-draft-preview-binding.test.js",
+        "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -8764,14 +8778,20 @@
         "tests/editor-preferences-route.test.js",
         "tests/editor-public-asset-cache-bust.test.js",
         "tests/browser/editor-workspace-appearance.test.js",
-        "public/editor-v2/mobile-workspace.css"
+        "public/editor-v2/mobile-workspace.css",
+        "public/editor-v2/app.js",
+        "src/routes/auth/creator-editor.ts",
+        "src/routes/auth/creator-workspace.ts",
+        "src/core/draft-preview.ts"
       ],
       "test_candidates": [
         "tests/editor-workspace-appearance.test.js",
         "tests/editor-preferences-route.test.js",
         "tests/editor-public-asset-cache-bust.test.js",
         "tests/browser/editor-workspace-appearance.test.js",
-        "tests/browser/editor-mobile-workspace-focus.test.js"
+        "tests/browser/editor-mobile-workspace-focus.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-draft-preview-binding.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9185,7 +9205,10 @@
         "public/editor-v2/ui/action-catalog.js",
         "public/editor-v2/ui/command-palette.js",
         "public/editor-v2/core/structure-diagnostics.js",
-        "public/editor-v2/editor-refresh.css"
+        "public/editor-v2/editor-refresh.css",
+        "src/routes/auth/creator-editor.ts",
+        "src/routes/auth/creator-workspace.ts",
+        "src/core/draft-preview.ts"
       ],
       "test_candidates": [
         "tests/browser/editor-diagnostics-redaction.test.js",
@@ -9199,7 +9222,10 @@
         "tests/browser/editor-local-draft-recovery.test.js",
         "public/editor-v2/tests/design-audit.test.js",
         "public/editor-v2/tests/structure-diagnostics.test.js",
-        "tests/browser/editor-design-audit.test.js"
+        "tests/browser/editor-design-audit.test.js",
+        "tests/browser/creator-workspace.test.mjs",
+        "tests/browser/editor-draft-preview-binding.test.js",
+        "tests/editor-public-asset-cache-bust.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

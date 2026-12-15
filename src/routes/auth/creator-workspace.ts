@@ -2,7 +2,7 @@ import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
 import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
-import {withDraftPreviewHeaders} from '../../core/draft-preview';
+import {draftPreviewErrorHtml,withDraftPreviewHeaders} from '../../core/draft-preview';
 import {accountSecurity} from './account-security';
 import {creatorDocument,creatorEditorHtml,creatorPrivatePreview,parseCreatorPreview} from './creator-editor';
 import type {PageRow} from '../public/pages';
@@ -622,6 +622,10 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  if(row&&action==='/document')return creatorDocument(request,env,{slug,site:site.id,uid:data.uid,id:row.id,pageSlug:row.slug,fence});
  if(preview){
   if(!row)return unavailable();
+  if(preview.revision!==null&&preview.revision!==row.version){
+   const failed=draftPreviewErrorHtml(409);
+   return new Response((await failed.text()).replace('href="/admin/editor"',`href="/creator/${slug}/editor"`),{status:409,headers:failed.headers});
+  }
   const response=await creatorPrivatePreview(env,origin,slug,site.id,{...row,published_content_json:null},preview);
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid){await response.body?.cancel();return denied();}
