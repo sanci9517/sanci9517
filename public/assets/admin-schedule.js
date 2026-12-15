@@ -10,6 +10,8 @@ const dialog=$('event-dialog'),trigger=$('new-event'),feedback=$('event-feedback
 let opener=null;
 const form=$('event-form'),status=$('status'),select=$('image-select'),preview=$('image-preview');
 const LABELS={scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'};
+const PUBLICATION_LABELS={private:'Privát',published:'Közzétéve',modified:'Nem közzétett módosítás',invalid:'Közzététel javítandó'};
+function publicationState(item){return Object.hasOwn(PUBLICATION_LABELS,item.publicationState)?item.publicationState:item.published?'published':'private';}
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let events=[],artwork=[],week=currentBudapestMonday(),editingId=null,mediaLoaded=false,busy=false,pendingImageId='';
 
@@ -93,8 +95,8 @@ function edit(item,source){
   }
   selectImage(item.imageAssetId||'');
   $('save-event').textContent='Módosítás mentése';
-  message(own?'A módosítás a saját adminnaptáradban jelenik meg.':'A módosítás után az adásadatok a publikus menetrendben frissülnek.');
   openForm(source);
+  message(own?PUBLICATION_LABELS[publicationState(item)]+'. A mentés csak a saját naptárat frissíti; a nyilvános módosítás külön közzétételt igényel.':'A módosítás után az adásadatok a publikus menetrendben frissülnek.');
 }
 async function remove(item){
   if(busy||!confirm('Biztosan törlöd ezt az adást?\n'+item.title+'\n'+item.startsAt))return;
@@ -118,6 +120,12 @@ async function setPublication(item,publish,button){
     await request(scope+'/schedule-publication',{method:'PUT',body:JSON.stringify({id:item.id,publish})});
     await loadEvents();
     message(publish?'Az adás közzétéve.':'Közzététel visszavonva.','success');
+    // Rendering replaces the original button. Restore keyboard focus without
+    // stealing it if the user moved elsewhere while the request was pending.
+    if(!button.isConnected&&document.activeElement===document.body){
+      const row=[...$('items').children].find(node=>node.dataset.scheduleId===item.id);
+      (row?.querySelector('[data-schedule-publish]')||$('new-event')).focus();
+    }
   }catch(error){message(error.message,'error');}
   finally{busy=false;button.disabled=false;}
 }
@@ -156,6 +164,7 @@ function render(){
         if(img)button.prepend(img);
         const meta=document.createElement('small');
         meta.textContent=item.platform+' · '+(LABELS[item.status]||item.status);
+        if(own)meta.textContent+=' · '+PUBLICATION_LABELS[publicationState(item)];
         button.append(meta);
         section.append(button);
       }
@@ -166,17 +175,20 @@ function render(){
   const all=$('items');all.replaceChildren();
   if(!events.length){const empty=document.createElement('p');empty.textContent='Még nincs rögzített adás. Az Új adás gombbal adhatsz hozzá egyet.';all.append(empty);return}
   for(const item of [...events].sort((a,b)=>a.startsAt.localeCompare(b.startsAt))){
-    const container=document.createElement('article');container.className='item';
+    const container=document.createElement('article');container.className='item';container.dataset.scheduleId=item.id;
     const summary=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');
     name.textContent=item.title;
     meta.textContent=item.startsAt.replace('T',' ')+' · '+item.platform+' · '+(LABELS[item.status]||item.status)+(item.imageAssetId?' · Van borító':'');
-    if(own)meta.textContent+=item.published?" · Közzétéve":" · Privát";
+    if(own)meta.textContent+=' · '+PUBLICATION_LABELS[publicationState(item)];
     summary.append(name,meta);
     const actions=document.createElement('div');actions.className='item-actions';
     actions.append(itemButton('Szerkesztés',button=>edit(item,button)),itemButton('Törlés',()=>remove(item),'danger'));
     if(own){
-      actions.append(itemButton(item.published?"Frissítés nyilvánosan":"Közzététel",button=>setPublication(item,true,button)));
-      if(item.published)actions.append(itemButton("Közzététel visszavonása",button=>setPublication(item,false,button)));
+      const state=publicationState(item);
+      const publishButton=itemButton(state==='private'?'Közzététel':state==='invalid'?'Közzététel javítása':state==='modified'?'Módosítások közzététele':'Újbóli közzététel',button=>setPublication(item,true,button));
+      publishButton.dataset.schedulePublish='true';
+      actions.append(publishButton);
+      if(state!=='private')actions.append(itemButton("Közzététel visszavonása",button=>setPublication(item,false,button)));
     }
     container.append(summary,actions);all.append(container);
   }

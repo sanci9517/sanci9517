@@ -7,7 +7,25 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { scheduleArtworkKey, SCHEDULE_ARTWORK_JOIN, SCHEDULE_ARTWORK_SELECT, validScheduleArtworkId } from "../../core/schedule-artwork.ts";
 
 type ScheduleBody = { id?: unknown; title?: unknown; platform?: unknown; startsAt?: unknown; endsAt?: unknown; status?: unknown; url?: unknown; notes?: unknown };
-type ScheduleRow = { id: string; title: string; platform: string; starts_at: string; ends_at: string | null; status: string; url: string | null; notes: string; image_asset_id: string | null; published?:number };
+type PublicationState = 'private' | 'published' | 'modified' | 'invalid';
+// Compare only the public snapshot fields; private notes and artwork are excluded.
+const SCHEDULE_PUBLICATION_STATE = `COALESCE((SELECT CASE
+  WHEN NOT json_valid(p.value_json) THEN 'invalid'
+  WHEN json_type(p.value_json,'$.title') IS NOT 'text'
+    OR json_type(p.value_json,'$.platform') IS NOT 'text'
+    OR json_type(p.value_json,'$.startsAt') IS NOT 'text'
+    OR json_type(p.value_json,'$.status') IS NOT 'text'
+    OR COALESCE(json_type(p.value_json,'$.endsAt'),'missing') NOT IN ('text','null')
+    OR COALESCE(json_type(p.value_json,'$.url'),'missing') NOT IN ('text','null') THEN 'invalid'
+  WHEN json_extract(p.value_json,'$.title') IS e.title
+    AND json_extract(p.value_json,'$.platform') IS e.platform
+    AND json_extract(p.value_json,'$.startsAt') IS e.starts_at
+    AND json_extract(p.value_json,'$.endsAt') IS e.ends_at
+    AND json_extract(p.value_json,'$.status') IS e.status
+    AND json_extract(p.value_json,'$.url') IS e.url THEN 'published'
+  ELSE 'modified' END
+  FROM site_settings p WHERE p.key=('schedule-publication:' || e.site_id || ':' || e.id)), 'private')`;
+type ScheduleRow = { id: string; title: string; platform: string; starts_at: string; ends_at: string | null; status: string; url: string | null; notes: string; image_asset_id: string | null; publication_state?:PublicationState };
 const STATUSES = new Set(["scheduled", "live", "completed", "cancelled"]);
 
 function normalize(body: ScheduleBody) {
@@ -49,8 +67,8 @@ export async function adminScheduleRoute(request: Request, env: Env, siteId: str
   const audit=(action:string,id:string,metadata:unknown)=>env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),user.id,action,"schedule_item",id,JSON.stringify(metadata));
   const committed=(results:D1Result[])=>results[0]?.meta.changes===1&&results[1]?.meta.changes===1;
   if (request.method === "GET") {
-    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT}${scoped?", EXISTS(SELECT 1 FROM site_settings p WHERE p.key=('schedule-publication:' || e.site_id || ':' || e.id)) AS published":""} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=?${scoped?' AND '+scoped.fence.sql:''} ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId,...(scoped?.fence.args??[])).all<ScheduleRow>();
-    return ok(rows.results.map(row=>scoped?{...mapRow(row),published:row.published===1}:mapRow(row)));
+    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT}${scoped?", "+SCHEDULE_PUBLICATION_STATE+" AS publication_state":""} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=?${scoped?' AND '+scoped.fence.sql:''} ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId,...(scoped?.fence.args??[])).all<ScheduleRow>();
+    return ok(rows.results.map(row=>scoped?{...mapRow(row),published:row.publication_state!=='private',publicationState:row.publication_state??'private'}:mapRow(row)));
   }
   if(request.headers.get("Origin")!==new URL(request.url).origin||request.headers.get("Sec-Fetch-Site")==="cross-site")
     return error("INVALID_ORIGIN",403);
@@ -93,7 +111,9 @@ export async function adminScheduleRoute(request: Request, env: Env, siteId: str
     const results=await env.DB.batch([
       env.DB.prepare(`DELETE FROM schedule_items WHERE id=? AND site_id=? AND ${fence.sql}`).bind(id,siteId,...fence.args),
       audit("schedule.delete",id,{siteId}),
-      env.DB.prepare("DELETE FROM site_settings WHERE key=? AND changes()=1").bind(scheduleArtworkKey(siteId,id))
+      scoped
+        ?env.DB.prepare("DELETE FROM site_settings WHERE key IN (?,?) AND changes()=1").bind(scheduleArtworkKey(siteId,id),'schedule-publication:'+siteId+':'+id)
+        :env.DB.prepare("DELETE FROM site_settings WHERE key=? AND changes()=1").bind(scheduleArtworkKey(siteId,id))
     ]);
     if(!committed(results))return error("SCHEDULE_WRITE_CONFLICT",409);
     return ok({ id, deleted: true });

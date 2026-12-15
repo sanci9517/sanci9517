@@ -907,6 +907,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(privateEvents.length,1);
  const event=privateEvents[0];
  assert.equal(event.imageAssetId,asset.id);
+ assert.equal(event.publicationState,'private');
+ assert.equal(event.published,false);
  const ownSite=await DB.prepare("SELECT id FROM sites WHERE slug='alpha'").first();
  assert.deepEqual(await readPublicSchedule(DB,{siteId:ownSite.id,mode:'all'}),[]);
  assert.equal((await visitor('creator/alpha/published-media/'+asset.id)).status,404);
@@ -937,6 +939,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const changePublication=(cookie,publish)=>scheduleCall('alpha',cookie,'schedule-publication','PUT',{id:event.id,publish});
  assert.equal((await changePublication(other,true)).status,403);
  assert.equal((await changePublication(token,true)).status,200);
+ assert.equal((await (await scheduleCall('alpha',token)).json()).data[0].publicationState,'published');
  const snapshot=(await (await publicCalendar('alpha')).json()).data;
  assert.equal(snapshot[0].title,'Alpha módosított adás');
  assert.equal(snapshot[0].notes,'');
@@ -944,7 +947,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.deepEqual((await (await publicCalendar('bravo')).json()).data,[]);
  assert.equal((await scheduleCall('alpha',token,'schedule-data','PUT',{...eventData,id:event.id,title:'Privát módosítás'})).status,200);
  assert.deepEqual((await (await publicCalendar('alpha')).json()).data,snapshot);
+ const modified=(await (await scheduleCall('alpha',token)).json()).data[0];
+ assert.equal(modified.publicationState,'modified');
+ assert.equal(modified.published,true);
+ assert.equal((await changePublication(other,false)).status,403);
+ assert.deepEqual((await (await publicCalendar('alpha')).json()).data,snapshot);
+ assert.equal((await changePublication(token,true)).status,200);
+ assert.equal((await (await publicCalendar('alpha')).json()).data[0].title,'Privát módosítás');
+ assert.equal((await (await scheduleCall('alpha',token)).json()).data[0].publicationState,'published');
  assert.equal((await changePublication(token,false)).status,200);
+ assert.equal((await (await scheduleCall('alpha',token)).json()).data[0].publicationState,'private');
  assert.deepEqual((await (await publicCalendar('alpha')).json()).data,[]);
  assert.equal((await scheduleCall('alpha',token,'schedule-data','PUT',{...eventData,id:event.id,title:'Alpha módosított adás'})).status,200);
 
@@ -966,13 +978,18 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  }finally{
   await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(priorDraft.content_json,initial.id,ownSite.id).run();
  }
+ // Publish again so the real Worker deletion has a publication sidecar to remove.
+ assert.equal((await changePublication(token,true)).status,200);
+ const snapshotKey='schedule-publication:'+ownSite.id+':'+event.id;
+ assert.ok(await DB.prepare('SELECT key FROM site_settings WHERE key=?').bind(snapshotKey).first());
  await page.goto(origin+'/creator/alpha/schedule');
-
-
  if(!await page.locator('#items').isVisible())await page.getByText('Összes rögzített adás',{exact:true}).click();
  await page.locator('#items').getByRole('button',{name:'Törlés',exact:true}).click();
  await page.getByText('Az adás törölve. A médiatárban tárolt kép megmaradt.',{exact:true}).waitFor();
  assert.deepEqual((await (await scheduleCall('alpha',token)).json()).data,[]);
+ assert.deepEqual((await (await publicCalendar('alpha')).json()).data,[]);
+ assert.equal(await DB.prepare('SELECT key FROM site_settings WHERE key=?').bind(snapshotKey).first(),null);
+ assert.equal(await DB.prepare('SELECT key FROM site_settings WHERE key=?').bind('schedule-artwork:'+ownSite.id+':'+event.id).first(),null);
  assert.equal((await call('/alpha/media?id='+asset.id,null,token)).status,200);
  assert.ok(scheduleRequests.includes('/creator/alpha/schedule-data')&&scheduleRequests.includes('/creator/alpha/schedule-artwork'));
  assert.ok(!scheduleRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(scheduleRequests));

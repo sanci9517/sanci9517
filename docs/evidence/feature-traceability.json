@@ -409,7 +409,7 @@
     "src/routes/admin/pages.ts": "a21b60252d24ea116e8ca4db8b51d68f0610a3038b91933a91a5abb0eb1ca607",
     "src/routes/admin/presentation.ts": "16e6f92e1e709b7a41487f6cb2b8bfe44dc587d0b5295e8815df416fc36bac8d",
     "src/routes/admin/schedule-media.ts": "139c579cebf4767b244edb9ea58e7398198a168598203a3ac1d7d2b3c67f8ed2",
-    "src/routes/admin/schedule.ts": "3a64b624b8569e442a1164daff41825129de45f1baab750dc1898e4ec3107fed",
+    "src/routes/admin/schedule.ts": "35b665fce06cd0986bfe80e8a32b2c2b62bfc5b8a79a8dc55b2c85addc024142",
     "src/routes/admin/settings.ts": "2ca9ea6c86575d4d5aa287e48a1a3459042863e5d37e189fdaef61b3e6099ba5",
     "src/routes/admin/twitch-public-counters.ts": "c3b36558a039e10036e2f4b462e8c4df09bfa4bc32020e574e63850eb27faae2",
     "src/routes/auth/login.ts": "cb5ea5d034033bf3bfb02a420a3cc19d98bb5a3c9871643478c24ef4837ce2a0",

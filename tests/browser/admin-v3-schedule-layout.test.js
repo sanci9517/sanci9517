@@ -78,3 +78,61 @@ test('the v3 Adásrend keeps real calendar and edit workflow usable on desktop a
   assert.equal(writes.length,1);
   assert.deepEqual(errors,[]);
 });
+
+test('Creator publication status is visible in both calendar views and actions wrap on mobile',async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1366,height:900}});
+  const scope='/creator/fixture',writes=[],errors=[];
+  const now=new Date();
+  const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+  let item={id:'1d084f6e-12f2-45f7-9154-007bdb0b1833',title:'Próbaadás',platform:'Twitch',startsAt:day+'T18:00',endsAt:null,status:'scheduled',notes:'Privát',url:null,imageAssetId:null,published:true,publicationState:'modified'};
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('dialog',d=>d.accept());
+  await page.route('**/*',async route=>{
+    const req=route.request(),u=new URL(req.url());
+    if(u.origin!==origin)return route.abort();
+    const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,data})});
+    if(u.pathname===scope+'/schedule-data')return json([item]);
+    if(u.pathname===scope+'/media')return json({assets:[]});
+    if(u.pathname===scope+'/schedule-publication'){
+      assert.equal(req.method(),'PUT');const data=req.postDataJSON();writes.push(data);
+      item={...item,published:data.publish,publicationState:data.publish?'published':'private'};return json({id:item.id,published:data.publish});
+    }
+    if(u.pathname===scope+'/schedule'){
+      const template=(await file('admin-schedule.html')).toString('utf8');
+      // Keep the real schedule HTML and styles; omit unrelated Admin shell.
+      const body=template.replace('<main class="wrap">','<main class="wrap" data-creator-scope="'+scope+'">').replace(/<script src="\/admin-shell\.js[^"]*" defer><\/script>/,'');
+      return route.fulfill({status:200,contentType:'text/html',body});
+    }
+    try{return route.fulfill({status:200,contentType:u.pathname.endsWith('.css')?'text/css':'text/javascript',body:await file(u.pathname.slice(1))});}
+    catch{return route.fulfill({status:404,body:''});}
+  });
+  await page.goto(origin+scope+'/schedule');
+  const card=page.locator('#calendar .event');
+  await card.waitFor();
+  assert.match(await card.textContent(),/Nem közzétett módosítás/);
+  await page.locator('#calendar-list').click();
+  assert.match(await card.textContent(),/Nem közzétett módosítás/);
+  await card.click();assert.match(await page.locator('#event-feedback').textContent(),/külön közzétételt igényel/);
+  await page.locator('#cancel-event').click();
+  await page.locator('.v3-schedule-history summary').click();
+  const row=page.locator('#items .item');
+  const publish=row.locator('[data-schedule-publish]');
+  assert.equal(await publish.textContent(),'Módosítások közzététele');
+  for(const width of [320,390,850]){
+    await page.setViewportSize({width,height:844});
+    const fits=await row.evaluate(el=>{const box=el.getBoundingClientRect();return [...el.querySelectorAll('.item-actions button')].every(b=>{const r=b.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1;});});
+    assert.ok(fits,'publication actions fit their card at '+width);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no document overflow at '+width);
+  }
+  await publish.focus();await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('[data-schedule-publish]')?.textContent==='Újbóli közzététel');
+  assert.match(await card.textContent(),/Közzétéve/);
+  await page.waitForFunction(()=>document.activeElement?.dataset.schedulePublish==='true');
+  await row.getByRole('button',{name:'Közzététel visszavonása',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-schedule-publish]')?.textContent==='Közzététel');
+  assert.match(await card.textContent(),/Privát/);
+  assert.deepEqual(writes,[{id:item.id,publish:true},{id:item.id,publish:false}]);
+  assert.deepEqual(errors,[]);
+});

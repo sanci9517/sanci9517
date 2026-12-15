@@ -219,3 +219,5 @@ test('API reads both write and audit result metadata before reporting artwork su
 
 // Include publication snapshot isolation in the existing test:schedule entry point.
 import './creator-schedule-publication-sql.test.mjs';
+
+import './creator-schedule-lifecycle.test.mjs';
