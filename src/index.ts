@@ -252,7 +252,7 @@ export default {
     if (integrationRoute && ((integrationRoute[1] === "youtube" && integrationRoute[2] === "studio") || /^(?:connect|callback|connection|validation|disconnect|disconnect-reconcile|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub)$/.test(integrationRoute[2]) ||
         (TWITCH_EXTRA_ROUTES as readonly string[]).includes(integrationRoute[2]))) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2],siteId);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
-    if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
+    if (pathname === "/api/public/navigation") return url.searchParams.get("placement")==="footer"?publicNavigationRoute(env, siteId,undefined,"footer"):publicNavigationRoute(env, siteId);
     if (pathname === "/admin/security") return primarySecurity(request,env,siteId);
     if (pathname === "/admin/login") {
       if(creatorEntryReady(url,env,siteId)){

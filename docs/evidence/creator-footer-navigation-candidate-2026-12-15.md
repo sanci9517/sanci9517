@@ -1,0 +1,7 @@
+# Footer and navigation publication candidate — 2026-12-15
+
+Canonical 77.44.7.D, OPEN / NOT CERTIFIED. Base 863449102b1124ed35283eb2cac6061e77fdce2d, runtime candidate b79086ad6ea6d2de0c360266963341b164f63bc5. No production write or release yet.
+
+Shared footer placement in the existing menu UI, independently saved and published site-scoped snapshots using site_settings, strict actor/site/revision guard and same-origin writes, commit-time page ownership/publication validation, page archive/delete guard, public projections and accessible responsive Creator footer. Existing native footer preserved; optional configured navigation links appended by the standard visual page renderer. No schema migration or new dependency. Unsaved changes prevent placement switching. Two-Creator real Worker/Chromium fixture extended for separate revisions, foreign target/actor rejection, save without publication, explicit publish/withdraw, mobile layout. Header preview contract updated to expect the active footer entry instead of an inert placeholder.
+
+All changes are release candidates; full source tests, TypeScript, live D1 preflight, Wrangler dry-run, production smoke and real logged-in acceptance not yet verified. Native static routes outside the visual renderer and comprehensive lifecycle race checks remain to be verified. No feature marked VERIFIED. Existing 396-row traceability updated only for the already-tracked changed file hashes; master reference untouched.

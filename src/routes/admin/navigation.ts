@@ -1,4 +1,5 @@
 import { error, ok } from "../../core/response";
+import { footerNavigationRoute } from "./footer-navigation";
 import { auditStatement } from "../../core/audit";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
@@ -22,7 +23,7 @@ function parse(value: string): unknown {
   try { return JSON.parse(value); } catch { return null; }
 }
 
-function validateTree(value: unknown): { tree?: NavTree; pageIds: string[]; code?: string } {
+export function validateTree(value: unknown): { tree?: NavTree; pageIds: string[]; code?: string } {
   if (!value || typeof value !== "object") return { pageIds: [], code: "INVALID_NAVIGATION" };
   const root = value as Record<string, unknown>;
   if (root.schemaVersion !== 1 || !Array.isArray(root.items)) return { pageIds: [], code: "INVALID_NAVIGATION" };
@@ -106,6 +107,11 @@ async function adminNavigationRouteImpl(request: Request, env: Env, siteId: stri
     return current instanceof Response ? current : null;
   };
 
+  const placement=new URL(request.url).searchParams;
+  if(placement.size){
+    if(placement.size!==1||placement.get("placement")!=="footer")return error("INVALID_NAVIGATION_PLACEMENT",400);
+    return footerNavigationRoute(request,env,siteId,user.id,writeFence,membershipDeniedAfterRace,validateTree);
+  }
   if (request.method === "GET") {
     const stored = await env.DB.prepare("SELECT draft_json,published_json,revision,published_revision FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<NavRow>();
     const row=stored??(context?virtualNav():null);

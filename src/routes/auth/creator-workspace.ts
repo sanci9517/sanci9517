@@ -502,7 +502,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
    .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2')
-   .replace('/assets/admin-site-library.js?v=7-v3-preview','/assets/admin-site-library.js?v=20261215-creator-templates-v1')
+   .replace('/assets/admin-site-library.js?v=8-footer-v1','/assets/admin-site-library.js?v=20261215-footer-v1')
    .replace(/<script defer src="\/(?:admin-pages-catalog|assets\/admin-link-report)\.js\?[^"]*"><\/script>/gu,'')
    .replace('<section class="site-library-bar" id="site-library-bar"','<section hidden class="site-library-bar" id="site-library-bar"')
    .replace('<section id="page-catalog-workspace"','<section hidden id="page-catalog-workspace"')
@@ -683,7 +683,7 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms','/navigation'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -731,7 +731,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
      }
     }
    }else if(editor[2]==='/navigation'){
-    if(url.search||!['GET','POST','PUT'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+    if((url.search&&(url.searchParams.size!==1||url.searchParams.get('placement')!=='footer'))||!['GET','POST','PUT'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/page-management'){
     if(request.method==='GET'){
      if(url.searchParams.size>1||url.searchParams.size===1&&url.searchParams.get('archived')!=='1')return denied();

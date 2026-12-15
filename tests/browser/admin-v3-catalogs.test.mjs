@@ -250,15 +250,15 @@ test('V3 release workspace defaults to pending pages, keeps preview and never wr
  assert.equal(requests.filter(([method])=>method!=='GET').length,0);assert.deepEqual(errors,[]);
 });
 
-test('Menükezelő previews real local and live header versions without writes; footer is inert',async t=>{
+test('Menükezelő previews real local and live header versions without writes; separate footer entry is available',async t=>{
  const {page,libraryWrites,errors}=await setup(t,'pages',{query:'?workspace=navigation'});
  const inline=page.locator('#site-library-inline'),modal=page.locator('#site-library-dialog');
  const preview=inline.getByRole('button',{name:'Menü előnézete',exact:true});await preview.waitFor();
- const footer=inline.locator('.v3-nav-footer-plan');assert.match(await footer.innerText(),/Lábléc.*Fejlesztés alatt/s);
- assert.equal(await footer.locator(':is(a,button, [tabindex])').count(),0);
+ const footer=inline.getByRole('button',{name:'Lábléc',exact:true});assert.ok(await footer.isEnabled());
  await inline.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
  await modal.getByLabel('Felirat').fill('Első tesztlink');
  await modal.getByRole('button',{name:'Hozzáadás a piszkozathoz'}).click();
+ assert.ok(await footer.isDisabled(),'unsaved header prevents accidental footer switch');
  for(const width of [320,390,1366]){
   await page.setViewportSize({width,height:900});await preview.click();await modal.waitFor({state:'visible'});
   const rect=await modal.boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width&&Math.abs(rect.x+rect.width/2-width/2)<3);

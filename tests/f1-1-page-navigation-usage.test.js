@@ -118,3 +118,16 @@ test('page deletion only checks navigation belonging to the same site', async t 
   const response = await f.remove('youtube');
   assert.equal(response.status, 200);
 });
+
+test('footer draft and published page references protect only the owning site',async t=>{
+ const f=await fixture(t);
+ const empty={schemaVersion:1,items:[]},tree={schemaVersion:1,items:[{id:'foot',type:'page',pageId:'unused',children:[]}]};
+ const set=(site,draft,published)=>f.db.prepare('INSERT OR REPLACE INTO site_settings(key,value_json) VALUES(?,?)').run('navigation-footer:'+site,JSON.stringify({draft,published,revision:2,publishedRevision:1}));
+ set('site-default',tree,empty);
+ assert.equal((await f.remove('unused')).status,409);
+ set('site-default',empty,tree);
+ assert.equal((await f.remove('unused')).status,409);
+ set('site-default',empty,empty);set('other-site',tree,tree);
+ assert.equal((await f.remove('unused')).status,200);
+ assert.equal(f.db.prepare('SELECT id FROM pages WHERE id=?').get('unused'),undefined);
+});

@@ -17,7 +17,7 @@ test("V3 action form is compact, titled, keyboard-focused and returns to list wi
   assert.match(css,/dialog\.site-library-dialog\[data-library-view="form"\][\s\S]*?width:min\(590px,/);
   assert.match(css,/\.site-library-primary\s*\{width:100%/);
   assert.match(html,/id="site-library-close" aria-label="Bezárás">×<\/button>/);
-  assert.match(html,/admin-site-library\.js\?v=7-v3-preview/);
+  assert.match(html,/admin-site-library\.js\?v=8-footer-v1/);
 });
 
 test("V3 lists have dedicated URLs while action forms use the existing dialog and authorization",()=>{

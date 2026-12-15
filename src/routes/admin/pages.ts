@@ -1,5 +1,6 @@
 import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import { error, ok, json } from "../../core/response";
+import {footerPageReferenceSql} from "../../core/footer-navigation";
 import { pageLifecycleAccess, type PageLifecycleAccess } from "../../core/auth/page-lifecycle-access";
 import {pageEpochKey,listEpochKey,pageEpochSelect,listEpochSelect,parsePageEpoch,newPageEpoch,validatePageEpochInput,observeEpoch,epochFence,rotateEpoch,readEpoch,epochConflict,epochUnavailable} from "../../core/page-lifecycle-epoch";
 import { normalizeEditorDocument } from "../../core/page-model";
@@ -62,6 +63,8 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
  if(context){const denied=await context.denial();if(denied)return denied;}
  const {user,fence:writeFence,denial:membershipDeniedAfterRace}=access;
  const listKey=listEpochKey(siteId),pageKey=(id:string)=>pageEpochKey(siteId,id);
+ const footerUses=async(id:string)=>Boolean(await env.DB.prepare(`SELECT 1 FROM pages WHERE site_id=? AND id=? AND ${footerPageReferenceSql}`).bind(siteId,id).first());
+ const footerInUse=()=>error('PAGE_IN_USE',409,'Az oldal a mentett vagy közzétett láblécben szerepel. Távolítsd el, majd publikáld a lábléc módosítását.');
  const epochColumns=(alias='pages')=>`${pageEpochSelect(alias)} AS lifecycleRaw,${listEpochSelect(`${alias}.site_id`)} AS listLifecycleRaw`;
  if(request.method==='GET'){
   const url=new URL(request.url),metaOnly=url.searchParams.get('meta')==='1',archived=url.searchParams.get('archived')==='1';
@@ -117,10 +120,11 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
   if(body.expectedVersion!==row.version)return error('REVISION_CONFLICT',409,'Az oldal időközben módosult. Töltsd újra az oldallistát.');
   const epochError=checkEpochs(row);if(epochError)return epochError;const guard=observedGuards(id,row);
   const archive=body.action==='archive';const lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
+  if(archive&&await footerUses(id))return footerInUse();
   if(archive===Boolean(row.archived_at)){const denied=await verifyNoop(id,row,row.version);if(denied)return denied;return ok({id,archivedAt:row.archived_at,isPublished:Boolean(row.is_published),changed:false,lifecycleToken:parsePageEpoch(row.lifecycleRaw),listLifecycleToken:parsePageEpoch(row.listLifecycleRaw)});}
   try{
    const result=await env.DB.batch([
-    env.DB.prepare(`UPDATE pages SET archived_at=${archive?'CURRENT_TIMESTAMP':'NULL'},sort_order=${archive?'sort_order':'(SELECT COALESCE(MAX(p.sort_order),-1)+1 FROM pages p WHERE p.site_id=pages.site_id AND p.archived_at IS NULL)'},is_published=0,published_content_json=NULL,published_revision_id=NULL,published_parent_page_id=NULL,published_slug=NULL,published_title=NULL,published_description=NULL,published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS ? AND is_published=? AND published_revision_id IS ? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND ${guard.sql} AND ${writeFence.sql}`).bind(id,siteId,row.archived_at,row.is_published,row.published_revision_id,id,row.version,...guard.args,...writeFence.args),
+    env.DB.prepare(`UPDATE pages SET archived_at=${archive?'CURRENT_TIMESTAMP':'NULL'},sort_order=${archive?'sort_order':'(SELECT COALESCE(MAX(p.sort_order),-1)+1 FROM pages p WHERE p.site_id=pages.site_id AND p.archived_at IS NULL)'},is_published=0,published_content_json=NULL,published_revision_id=NULL,published_parent_page_id=NULL,published_slug=NULL,published_title=NULL,published_description=NULL,published_at=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS ? AND is_published=? AND published_revision_id IS ? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND ${guard.sql} AND ${writeFence.sql}${archive?' AND NOT '+footerPageReferenceSql:''}`).bind(id,siteId,row.archived_at,row.is_published,row.published_revision_id,id,row.version,...guard.args,...writeFence.args),
     env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,archive?'page.archive':'page.restore','page',id,'{}'),
     rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken),
     ...(archive?[env.DB.prepare('UPDATE pages SET sort_order=sort_order-1 WHERE site_id=? AND archived_at IS NULL AND changes()=1 AND sort_order>(SELECT sort_order FROM pages WHERE id=?)').bind(siteId,id)]:[])
@@ -145,11 +149,12 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string,context
   const epochError=checkEpochs(existing);if(epochError)return epochError;const guard=observedGuards(id,existing),lifecycleToken=newPageEpoch(),listLifecycleToken=newPageEpoch();
   const count=async()=>Number((await env.DB.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=? AND archived_at IS NULL').bind(siteId).first<{count:number}>())?.count||0);
   if(await count()<=1)return error('LAST_PAGE',409,'Az utolsó oldal nem törölhető.');
+  if(await footerUses(id))return footerInUse();
   // Recheck the active page count and observed revision/order at write time.
   // The audit and compaction run only when this delete wins; a concurrent
   // archive/delete/save must not create accidental secondary writes.
   const statements=[
-   env.DB.prepare(`DELETE FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND sort_order=? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND (SELECT COUNT(*) FROM pages WHERE site_id=? AND archived_at IS NULL)>1 AND ${guard.sql} AND ${writeFence.sql}`).bind(id,siteId,existing.sort_order,id,existing.version,siteId,...guard.args,...writeFence.args),
+   env.DB.prepare(`DELETE FROM pages WHERE id=? AND site_id=? AND archived_at IS NULL AND sort_order=? AND (SELECT COALESCE(MAX(version),0) FROM editor_revisions WHERE page_id=?)=? AND (SELECT COUNT(*) FROM pages WHERE site_id=? AND archived_at IS NULL)>1 AND ${guard.sql} AND ${writeFence.sql} AND NOT ${footerPageReferenceSql}`).bind(id,siteId,existing.sort_order,id,existing.version,siteId,...guard.args,...writeFence.args),
    env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.delete','page',id,'{}'),
    rotateEpoch(env,pageKey(id),lifecycleToken),rotateEpoch(env,listKey,listLifecycleToken),
    env.DB.prepare('UPDATE pages SET sort_order=sort_order-1 WHERE site_id=? AND archived_at IS NULL AND changes()=1 AND sort_order>?').bind(siteId,existing.sort_order)

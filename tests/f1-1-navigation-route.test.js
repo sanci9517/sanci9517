@@ -13,6 +13,8 @@ async function fixture(t) {
   t.after(() => db.close());
   db.exec(`
     PRAGMA foreign_keys=ON;
+    CREATE TABLE site_settings(key TEXT PRIMARY KEY,value_json TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT NOT NULL);
     CREATE TABLE sites(id TEXT PRIMARY KEY,slug TEXT NOT NULL UNIQUE,name TEXT NOT NULL);
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
@@ -24,6 +26,9 @@ async function fixture(t) {
   `);
   db.exec(migration);
   db.exec('ALTER TABLE pages ADD COLUMN archived_at TEXT');
+  db.exec('ALTER TABLE pages ADD COLUMN published_revision_id TEXT');
+  db.exec('ALTER TABLE pages ADD COLUMN published_content_json TEXT');
+  db.exec("INSERT INTO editor_revisions VALUES('rev-youtube','youtube'); UPDATE pages SET published_revision_id='rev-youtube',published_content_json='{}' WHERE id='youtube'");
   const insertSession=db.prepare('INSERT INTO sessions VALUES(?,?,?)');
   insertSession.run(await hashSessionToken('editor-token'),'editor','2999-01-01');
   insertSession.run(await hashSessionToken('viewer-token'),'viewer','2999-01-01');
@@ -109,4 +114,32 @@ test('public navigation resolves only published pages and preserves nested order
   assert.equal(data.items[0].href,'https://example.org');
   assert.deepEqual(data.items[0].children.map(item=>item.href),['/p/youtube-renamed']);
   assert.equal(response.headers.get('Cache-Control'),'no-store');
+});
+
+test('footer has independent revisions, rejects foreign and unpublished targets and rolls back an audit failure',async t=>{
+ const f=await fixture(t),env={DB:f.DB};
+ const request=(method='GET',body,cookie='editor-token',origin='https://example.test')=>new Request('https://example.test/api/admin/navigation?placement=footer',{method,headers:{Cookie:'sanci9517_session='+cookie,'Content-Type':'application/json',Origin:origin},body:body===undefined?undefined:JSON.stringify(body)});
+ const call=(method,body,cookie,origin)=>adminNavigationRoute(request(method,body,cookie,origin),env);
+ const load=async()=>{const r=await call('GET');assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
+ const init=await load(),intent={expectedOwnerId:init.ownerUserId,expectedSiteId:init.siteId,expectedRevision:1};
+ const before=f.db.prepare('SELECT * FROM site_navigation WHERE site_id=?').get(init.siteId);
+ const tree=(pageId)=>({schemaVersion:1,items:[{id:'one',type:'page',pageId,children:[]}]});
+ const live=async()=>{const r=await publicNavigationRoute(env,init.siteId,undefined,'footer');assert.equal(r.status,200,await r.clone().text());return (await r.json()).data.items;};
+ assert.deepEqual(init.draft.items,[]);assert.deepEqual(await live(),[]);
+ assert.equal((await call('PUT',{...intent,tree:tree('foreign')})).status,409);
+ assert.equal((await call('PUT',{...intent,tree:tree('youtube')},'viewer-token')).status,403);
+ assert.equal((await call('PUT',{...intent,tree:tree('youtube')},'editor-token','https://foreign.test')).status,403);
+ assert.equal((await call('PUT',{...intent,expectedSiteId:'other-site',tree:tree('youtube')})).status,409);
+ assert.equal((await call('PUT',{...intent,tree:tree('draft')})).status,200);
+ assert.equal((await call('POST',{...intent,expectedRevision:2,action:'publish'})).status,409);
+ assert.deepEqual(await live(),[]);
+ assert.equal((await call('PUT',{...intent,expectedRevision:2,tree:tree('youtube')})).status,200);
+ assert.equal((await call('PUT',{...intent,expectedRevision:2,tree:tree('draft')})).status,409);
+ assert.deepEqual(await live(),[]);
+ assert.equal((await call('POST',{...intent,expectedRevision:3,action:'publish'})).status,200);
+ assert.deepEqual((await live()).map(item=>item.href),['/p/youtube']);
+ assert.deepEqual(f.db.prepare('SELECT * FROM site_navigation WHERE site_id=?').get(init.siteId),before);
+ f.db.exec("CREATE TRIGGER fail_footer_audit BEFORE INSERT ON audit_log WHEN NEW.action='footer.update' BEGIN SELECT RAISE(FAIL,'footer audit unavailable'); END");
+ await assert.rejects(()=>call('PUT',{...intent,expectedRevision:3,tree:{schemaVersion:1,items:[]}}),/footer audit unavailable/);
+ assert.equal((await load()).revision,3);assert.equal((await live()).length,1);
 });

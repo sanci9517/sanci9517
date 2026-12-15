@@ -1043,3 +1043,15 @@ const pageSignature=JSON.stringify([p.id,page]);const preservedForms=capturePubl
 if(reducedMotionQuery){const updateVideoPlayback=()=>applyReducedMotionVideoPlayback(document.getElementById('content-canvas'),{reducedMotion:prefersReducedMotion()});if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateVideoPlayback);else reducedMotionQuery.addListener?.(updateVideoPlayback)}
  ensureStyle();if(!setupPreview())loadPage();
 })();
+
+;(()=>{if(document.body.dataset.creatorSnapshot==='1'||new URLSearchParams(location.search).has('preview'))return;
+ const build=async()=>{try{const r=await fetch('/api/public/navigation?placement=footer',{cache:'no-store',credentials:'omit'});if(!r.ok)return;const data=(await r.json()).data;if(!Array.isArray(data?.items)||!data.items.length)return;
+ const nav=document.createElement('nav');nav.setAttribute('aria-label','Lábléc navigáció');nav.id='published-footer-navigation';nav.style.cssText='max-width:1180px;margin:auto;padding:16px;';let count=0;
+ const list=(items,depth=1)=>{const ul=document.createElement('ul');ul.style.cssText='display:flex;flex-wrap:wrap;gap:8px 20px;list-style:none;padding:0;';if(depth>4||!Array.isArray(items))return ul;
+ for(const item of items){if(!item||++count>100||typeof item.href!=='string'||typeof item.label!=='string')continue;let u;try{u=new URL(item.href,location.origin)}catch{continue}
+ if(item.type==='page'){if(u.origin!==location.origin||!u.pathname.startsWith('/p/'))continue;}else if(item.type==='external'){if(u.protocol!=='https:'||u.username||u.password)continue;}else continue;
+ const li=document.createElement('li'),a=document.createElement('a');a.textContent=item.label;a.href=u.href;a.style.cssText='display:inline-flex;min-height:44px;align-items:center;color:inherit;overflow-wrap:anywhere;';if(item.type==='external')a.rel='noopener noreferrer';if(item.type==='page'&&u.pathname===location.pathname)a.setAttribute('aria-current','page');li.append(a);const children=list(item.children,depth+1);if(children.childElementCount)li.append(children);ul.append(li);}
+ return ul;};const links=list(data.items);if(!links.childElementCount||document.getElementById(nav.id))return;nav.append(links);const wrapper=document.createElement('footer');wrapper.dataset.publishedFooterLinks='1';wrapper.append(nav);document.body.append(wrapper);
+ }catch{}};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build,{once:true});else void build();
+})();

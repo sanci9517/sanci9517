@@ -9,7 +9,7 @@ import {validateDocument,createDocument,createNode,createPage} from '../../publi
 import {readPublicSchedule} from '../../src/core/schedule-read.ts';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js';
 
-test('registration, isolation, revocation and rollback on local D1 and Chromium',{timeout:150000},async t=>{
+test('registration, isolation, revocation and rollback on local D1 and Chromium',{timeout:240000},async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'',r2Buckets:['MEDIA'],d1Databases:{DB:'signup-local'}}));
  t.after(()=>mf.dispose());
  const DB=await mf.getD1Database('DB');
@@ -775,6 +775,48 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(navRequests.some(([path,method])=>path==='/creator/alpha/navigation'&&method==='POST'));
  assert.ok(!navRequests.some(([path])=>path.startsWith('/api/admin/')));
  page.off('request',watchMenu);
+ // Independent footer snapshots share the real menu UI and tenant guards.
+ const footerCall=(slug,cookie,method='GET',body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+slug+'/navigation?placement=footer',{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ const footer=async(slug='alpha',cookie=token)=>{const response=await footerCall(slug,cookie);assert.equal(response.status,200,await response.clone().text());return (await response.json()).data;};
+ const f0=await footer(),fOther=await footer('bravo',other),headerBefore=await nav();
+ assert.deepEqual(f0.draft.items,[]);assert.deepEqual(fOther.published.items,[]);
+ const footerIntent={expectedOwnerId:f0.ownerUserId,expectedSiteId:f0.siteId,expectedRevision:1};
+ assert.equal((await footerCall('alpha',other,'PUT',{...footerIntent,tree})).status,403);
+ assert.equal((await footerCall('alpha',token,'PUT',{...footerIntent,tree},'https://foreign.test')).status,403);
+ assert.equal((await footerCall('alpha',token,'PUT',{...footerIntent,tree:{schemaVersion:1,items:[node('foreign-footer',foreignPage.id)]}})).status,409);
+ assert.equal((await footerCall('alpha',token,'PUT',{...footerIntent,tree:{schemaVersion:1,items:[{...external,url:'javascript:alert(1)'}]}})).status,400);
+ await menuList.getByRole('button',{name:'Lábléc',exact:true}).click();
+ await menuList.getByRole('heading',{name:'Lábléc',exact:true}).waitFor();
+ await menuList.getByRole('button',{name:'+ Új menüpont',exact:true}).click();
+ await menuDialog.getByLabel('Felirat (belső oldalnál opcionális)').fill('Saját lábléc link');
+ await menuDialog.getByLabel(/^Típus/u).selectOption('external');
+ await menuDialog.getByLabel('HTTPS cím',{exact:true}).fill('https://example.com/footer');
+ await menuDialog.getByRole('button',{name:'Hozzáadás a piszkozathoz',exact:true}).click();
+ assert.ok(await menuList.getByRole('button',{name:'Fejléc',exact:true}).isDisabled());
+ await menuList.getByRole('button',{name:'Menü előnézete',exact:true}).click();
+ await menuDialog.getByText('Saját lábléc link',{exact:true}).waitFor();
+ await menuDialog.locator('#site-library-body').getByRole('button',{name:'Vissza a listához',exact:true}).click();
+ await menuList.getByRole('button',{name:'Piszkozat mentése',exact:true}).click();
+ await menuList.getByText('Piszkozat mentve. Az éles menü nem módosult.',{exact:true}).waitFor();
+ assert.equal((await footer()).draft.items[0].label,'Saját lábléc link');
+ assert.deepEqual((await footer()).published.items,[]);
+ assert.doesNotMatch(await (await visitor('alpha/kapcsolat-uj')).text(),/creator-published-footer/);
+ assert.equal((await footerCall('alpha',token,'PUT',{...footerIntent,tree})).status,409);
+ await menuList.getByRole('button',{name:'Menü közzététele…'}).click();
+ await menuDialog.getByRole('button',{name:'Közzététel megerősítése',exact:true}).click();
+ await menuList.getByText('A szerver visszaigazolta a közzétételt.',{exact:true}).waitFor();
+ assert.deepEqual(await nav(),headerBefore);
+ assert.deepEqual((await footer('bravo',other)).published.items,[]);
+ assert.doesNotMatch(await (await visitor('bravo')).text(),/Saját lábléc link/);
+ await page.goto(origin+'/alpha/kapcsolat-uj');
+ await page.getByRole('navigation',{name:'Lábléc navigáció'}).getByRole('link',{name:'Saját lábléc link'}).waitFor();
+ assert.equal(await page.getByRole('navigation',{name:'Lábléc navigáció'}).getByRole('link',{name:'Saját lábléc link'}).getAttribute('href'),'https://example.com/footer');
+ for(const width of [320,390,1366]){await page.setViewportSize({width,height:844});assert.ok(await page.locator('#creator-published-footer').evaluate(el=>el.scrollWidth<=el.clientWidth));}
+ const fCurrent=await footer();const fClear=await footerCall('alpha',token,'PUT',{...footerIntent,expectedRevision:fCurrent.revision,tree:{schemaVersion:1,items:[]}});
+ assert.equal(fClear.status,200,await fClear.clone().text());
+ assert.match(await (await visitor('alpha/kapcsolat-uj')).text(),/Saját lábléc link/);
+ assert.equal((await footerCall('alpha',token,'POST',{...footerIntent,expectedRevision:fCurrent.revision+1,action:'publish'})).status,200);
+ assert.doesNotMatch(await (await visitor('alpha/kapcsolat-uj')).text(),/creator-published-footer/);
  // Unpublish no live fixture page while a menu points at it.
  const currentNav=await nav();
  const clear=await navCall('alpha',token,'PUT',{...navIntent,expectedRevision:currentNav.revision,tree:{schemaVersion:1,items:[]}});

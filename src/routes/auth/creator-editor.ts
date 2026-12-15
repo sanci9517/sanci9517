@@ -5,6 +5,7 @@ import {readAuthJson} from '../../core/auth/auth-route-context';
 import {executeEditorAction} from '../admin/editor';
 import {mapPage,type PageRow} from '../public/pages';
 import {creatorMenuPresentation} from './creator-public-menu';
+import {renderCreatorFooter} from './creator-footer';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
 
 function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean},schedulePath?:string){
@@ -58,12 +59,13 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-published-schedule-v1');
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-footer-render-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
  const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;
  const snapshot=JSON.stringify({...page,tokens}).replaceAll('<','\\u003c');
  const outer=view?.toolbar&&!view.embedded;
+ const footer=draft?'':await renderCreatorFooter(env,siteId,slug,page.slug).catch(()=> '');
  const escapeAttribute=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
  const previewPath='/creator/'+slug+'/preview';
@@ -73,7 +75,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
- ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
+ ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>${footer}
  ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${renderer}</body></html>`,{headers:responseHeaders});
 }
 
