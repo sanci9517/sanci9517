@@ -26,7 +26,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages|media)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages|media|design)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -168,6 +168,26 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
 
  const bravoHome=await call('/bravo',null,other);
  assert.equal(bravoHome.status,200);
+ const presentationRequest=(slug,cookie,body)=>worker.fetch(new Request(origin+'/creator/'+slug+'/presentation',{
+  method:body?'PUT':'GET',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},
+  body:body?JSON.stringify(body):undefined
+ }),env,{});
+ const originalDesign=(await (await presentationRequest('bravo',other)).json()).data;
+ assert.equal(originalDesign.revision,0);
+ const draftDesign=await presentationRequest('bravo',other,{expectedRevision:0,tokens:originalDesign.draft.tokens});
+ assert.equal(draftDesign.status,200);
+ assert.equal((await draftDesign.json()).data.published,null);
+ assert.equal((await presentationRequest('bravo',token)).status,403);
+ assert.equal((await presentationRequest('bravo',token,{expectedRevision:1,tokens:originalDesign.draft.tokens,publish:true})).status,403);
+ assert.equal((await presentationRequest('bravo',other,{expectedRevision:0,tokens:originalDesign.draft.tokens})).status,409);
+ const alphaDesign=(await (await presentationRequest('alpha',token)).json()).data;
+ assert.equal(alphaDesign.revision,0);
+ const publishedDesign=await presentationRequest('bravo',other,{expectedRevision:1,tokens:originalDesign.draft.tokens,publish:true});
+ assert.equal(publishedDesign.status,200);
+ assert.equal((await publishedDesign.json()).data.published.revision,2);
+ const designPage=await call('/bravo/design',null,other);
+ assert.equal(designPage.status,200);
+ assert.match(await designPage.text(),/data-creator-scope="\/creator\/bravo"/);
  const bravoHtml=await bravoHome.text();
  const ownPresentation=await call('/bravo/editor-presentation',null,other);
  assert.equal(ownPresentation.status,200);

@@ -1,3 +1,4 @@
+import {loadPresentation} from '../../core/site-presentation';
 import type {Env} from '../../types/env';
 import {error} from '../../core/response';
 import {readAuthJson} from '../../core/auth/auth-route-context';
@@ -47,19 +48,21 @@ export async function creatorPrivatePreview(env:Env,origin:string,slug:string,si
   const failed=draftPreviewErrorHtml(409);
   return new Response((await failed.text()).replace('href="/admin/editor"',`href="/creator/${slug}/editor"`),{status:409,headers:failed.headers});
  }
- return creatorRender(env,origin,slug,row,true,'','',{pageId:row.id,binding,toolbar:view.toolbar,embedded:view.embedded});
+ return creatorRender(env,origin,slug,siteId,row,true,'','',{pageId:row.id,binding,toolbar:view.toolbar,embedded:view.embedded});
 }
 
-export async function creatorRender(env:Env,origin:string,slug:string,row:PageRow,draft:boolean,fallback='',navigationHtml='',view?:DraftView){
+export async function creatorRender(env:Env,origin:string,slug:string,siteId:string,row:PageRow,draft:boolean,fallback='',navigationHtml='',view?:DraftView){
  const page=mapPage(row,draft);
  if(!page)return error('INVALID_PAGE',409);
  const shell=await env.ASSETS.fetch(origin+'/visual-page.html');
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-agenda-v1');
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-design-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
- const snapshot=JSON.stringify(page).replaceAll('<','\\u003c');
+ const presentation=await loadPresentation(env,siteId).catch(()=>null);
+ const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;
+ const snapshot=JSON.stringify({...page,tokens}).replaceAll('<','\\u003c');
  const outer=view?.toolbar&&!view.embedded;
  const escapeAttribute=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';

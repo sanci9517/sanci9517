@@ -1,3 +1,4 @@
+import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
 import {withDraftPreviewHeaders} from '../../core/draft-preview';
 import {accountSecurity} from './account-security';
@@ -272,6 +273,22 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
  const origin=new URL(request.url).origin;
  const scope='/creator/'+slug;
+ if(action==='/design'||action==='/presentation'){
+  const authorize=async()=>Boolean(await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first());
+  if(action==='/presentation'){
+   const response=await adminPresentationRoute(request,env,site.id,{userId:data.uid,fence,authorize});
+   if(!await authorize()){await response.body?.cancel();return denied();}
+   return withDraftPreviewHeaders(response);
+  }
+  const asset=await env.ASSETS.fetch(origin+'/admin-design.html');
+  if(!asset.ok)return error('CREATOR_DESIGN_UNAVAILABLE',503);
+  const html=(await asset.text())
+   .replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
+   .replace('href="/admin"',`href="${scope}"`);
+  if(!await authorize())return denied();
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+ }
  if(action==='/editor-presentation'){
   const presentation=await loadPresentation(env,site.id);
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -668,7 +685,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -710,7 +727,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    if(!['GET','POST','PATCH','DELETE'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-pages'){
     if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
-   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||['/ui-preferences','/brand'].includes(editor[2])&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||['/ui-preferences','/brand','/presentation'].includes(editor[2])&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter|security))?$/);

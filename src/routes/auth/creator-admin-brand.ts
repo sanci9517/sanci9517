@@ -52,6 +52,7 @@ export async function creatorAdminBrandRoute(request:Request,env:Env,siteId:stri
  <link rel="stylesheet" href="/admin-shell.css?v=20261215-creator-brand-v1">
  <style>.creator-brand-panel{max-width:680px;padding:20px;background:var(--admin-surface);border:1px solid var(--admin-border)}.creator-brand-panel label{display:grid;gap:6px;margin:12px 0}.creator-brand-panel :is(input,select){width:100%;padding:8px;min-width:0}.creator-brand-panel img{display:block;width:64px;height:64px;object-fit:contain;margin:12px 0}.creator-brand-panel [hidden]{display:none}.creator-brand-panel button{cursor:pointer;padding:7px 16px}.creator-brand-panel p{overflow-wrap:anywhere}</style></head>
  <body><main data-creator-scope="${scope}" data-site-role="admin"><h1>Admin arculat</h1>
+ <p><a href="${scope}/design">Webhely közös stílusainak szerkesztése</a></p>
  <p>A név és a logó csak ennek a webhelynek az adminfelületén jelenik meg. A webcím, a fióknév és a nyilvános oldal nem változik.</p>
  <form id="creator-brand-form" class="panel creator-brand-panel" data-brand-revision="${brand.revision}" action="${scope}/brand" method="post">
  <label>Megjelenő stúdiónév<input name="name" maxlength="64" required value="${brandEscape(brand.name)}"></label>

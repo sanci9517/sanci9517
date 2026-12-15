@@ -1,10 +1,13 @@
 import {TOKEN_SPECS,defaultTokens,normalizeTokens,tokenValue,applyTokenVariables} from '../editor-v2/core/design-tokens.js';
 const $=selector=>document.querySelector(selector);
+const creatorScope=$('main')?.dataset.creatorScope;
+const sessionEndpoint=creatorScope?creatorScope+'/session':'/api/auth/session';
+const presentationEndpoint=creatorScope?creatorScope+'/presentation':'/api/admin/presentation';
 let documentState=null,tokens=defaultTokens(),dirty=false,undo=[],invalid=new Set(),busy=false,actorId=null,activeGroup='colors',pendingAction=null;
 const groupNames={colors:'Színek',typography:'Tipográfia',spacing:'Térközök',radii:'Lekerekítés',shadows:'Árnyékok'};
 const status=message=>{$('#status').textContent=message;if($('#brand-action-dialog').open)$('#brand-action-status').textContent=message};
 async function currentActor(){
- const response=await fetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'}),body=await response.json();
+ const response=await fetch(sessionEndpoint,{cache:'no-store',credentials:'same-origin'}),body=await response.json();
  if(!response.ok||body?.data?.authenticated!==true||typeof body.data.user?.id!=='string'||!body.data.user.id.trim())throw new Error('A munkamenetet nem sikerült igazolni. Jelentkezz be újra.');
  return body.data.user.id;
 }
@@ -65,7 +68,7 @@ async function load(){
   if(busy)return;busy=true;preview();
   try{
   const owner=await currentActor();
-  const response=await fetch('/api/admin/presentation',{cache:'no-store',credentials:'same-origin'}),body=await response.json();
+  const response=await fetch(presentationEndpoint,{cache:'no-store',credentials:'same-origin'}),body=await response.json();
   if(!response.ok||!body.ok)throw new Error(response.status===403?'A közös webhelystílusok kezeléséhez adminisztrátori jogosultság szükséges.':body.error?.message||'A stíluskészlet nem tölthető be.');
   if(await currentActor()!==owner)throw new Error('A munkamenet időközben megváltozott.');
   actorId=owner;documentState=body.data;tokens=normalizeTokens(documentState.draft.tokens);dirty=false;undo=[];
@@ -77,7 +80,7 @@ async function write(publish=false,restoreRevision){
   if(!documentState||invalid.size||busy)return;const before=structuredClone(tokens);busy=true;preview();let succeeded=false;
   try{
     if(await currentActor()!==actorId)throw new Error('A munkamenet megváltozott. Frissítsd az oldalt; a műveletet nem küldtük el.');
-    const response=await fetch('/api/admin/presentation',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:documentState.revision,...(restoreRevision!==undefined?{restoreRevision:Number(restoreRevision)}:{tokens,publish})})}),body=await response.json();
+    const response=await fetch(presentationEndpoint,{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:documentState.revision,...(restoreRevision!==undefined?{restoreRevision:Number(restoreRevision)}:{tokens,publish})})}),body=await response.json();
     if(!response.ok||!body.ok){if(response.status===409)$('#reload').hidden=false;throw new Error(body.error?.message||'A mentés nem sikerült.')}
     documentState=body.data;tokens=normalizeTokens(documentState.draft.tokens);dirty=false;undo.push(before);try{localStorage.removeItem(storageKey())}catch{}controls();succeeded=true;status(restoreRevision!==undefined?'Korábbi változat visszaállítva piszkozatként.':publish?'A közös webhelystílusok publikálva.':'Piszkozat mentve. Az élő oldalak változatlanok.');
   }catch(error){tokens=before;dirty=true;persistLocal();status(error.message)}finally{busy=false;preview();if(succeeded&&$('#brand-action-dialog').open)$('#brand-action-dialog').close()}
