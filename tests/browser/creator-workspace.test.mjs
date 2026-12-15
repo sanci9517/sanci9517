@@ -685,11 +685,24 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await disclosure.press('Enter');
  assert.equal(await childLink.getAttribute('href'),'https://example.org/');
  await childLink.waitFor();
+ const compact=publicMenu.getByRole('button',{name:'Menü',exact:true});
+ assert.equal(await compact.isVisible(),false);
  await page.setViewportSize({width:390,height:844});
- assert.equal(await publicMenu.evaluate(nav=>{const r=nav.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&nav.scrollWidth<=nav.clientWidth}),true);
- await disclosure.press('Enter');
+ await compact.waitFor();
+ assert.equal(await compact.getAttribute('aria-expanded'),'false');
  await childLink.waitFor({state:'hidden'});
+ await compact.press('Enter');
+ assert.equal(await compact.getAttribute('aria-expanded'),'true');
+ await disclosure.press('Enter');
+ await childLink.waitFor();
+ assert.equal(await publicMenu.evaluate(nav=>{const r=nav.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&nav.scrollWidth<=nav.clientWidth}),true);
+ await childLink.press('Escape');
+ await childLink.waitFor({state:'hidden'});
+ await disclosure.press('Escape');
+ assert.equal(await compact.getAttribute('aria-expanded'),'false');
+ assert.equal(await compact.evaluate(el=>el.ownerDocument.activeElement===el),true);
  await page.setViewportSize({width:1366,height:900});
+ await compact.waitFor({state:'hidden'});
  assert.deepEqual((await nav('bravo',other)).published.items,[]);
  // Remove the menu link before unpublishing its target; no published draft leak.
  const navRequests=[];

@@ -74,6 +74,6 @@ async function publishedMenu(env:Env,site:string,slug:string,pageSlug:string){
    return html?'<ul>'+html+'</ul>':'';
   };
   const menu=render(payload.data.items);
-  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje">'+menu+'</nav>':'';
+  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje"><button type="button" class="creator-menu-toggle" aria-controls="creator-menu-links" aria-expanded="false" hidden>Menü <span aria-hidden="true">☰</span></button>'+menu.replace('<ul>','<ul id="creator-menu-links">')+'</nav><script defer src="/assets/creator-public-menu.js?v=20261215-motion-v1"></script>':'';
  }catch{return '';}
 }
