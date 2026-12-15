@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261215152546-04953f26",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-15T15:25:46.548Z",
+  "finished_at": "2026-12-15T16:59:39.125Z",
+  "wall_seconds": 5633,
+  "paused_seconds": 3504,
+  "measured_seconds": 2129,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Open Graph cím/leírás Editor slice implementálva, tesztelve és élesítve; exact-SHA Editor Core CI a hosszú Chromium layout lépésben még futott.",
+  "evidence": [
+    "docs/evidence/creator-page-og-metadata-2026-12-15.md",
+    "48d3ce0562c800724bf208a8a459b9e462df6090"
+  ],
+  "checks": "Editor 730/730; web013 161/161; typecheck; két tenant Chromium 1/1; tervkapuk PASS; Worker build/deploy és production smoke PASS; Editor Core CI IN_PROGRESS",
+  "started_revision": "38aaec2fda4b6abb477529736092ff3859c02ca4",
+  "finished_revision": "48d3ce0562c800724bf208a8a459b9e462df6090",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
