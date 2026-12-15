@@ -370,7 +370,8 @@ function portablePageDocument(raw,siteId,name,description,{exporting=false}={}){
   keys(page,['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes','revision'],'page',['id','name','slug','status','metadata','settings','schemaVersion','rootId','nodes']);
   if(page.id!==document.activePageId||page.schemaVersion!==1||!validId(page.rootId)||!plain(page.nodes)||!validName(page.name)||typeof page.slug!=='string')fail('Érvénytelen sablonoldal.');
   keys(page.metadata,['title','description','canonical','openGraph'],'page metadata');
-  keys(page.metadata.openGraph??{},[],'openGraph');
+  keys(page.metadata.openGraph??{},['title','description'],'openGraph');
+  if(page.metadata.openGraph?.title!==undefined&&(typeof page.metadata.openGraph.title!=='string'||page.metadata.openGraph.title.length>120)||page.metadata.openGraph?.description!==undefined&&(typeof page.metadata.openGraph.description!=='string'||page.metadata.openGraph.description.length>300))fail('Érvénytelen Open Graph metaadat.');
   for(const key of ['title','description','canonical'])if(page.metadata[key]!==undefined&&typeof page.metadata[key]!=='string')fail('Érvénytelen oldalmetaadat.');
   keys(page.settings,['templateId','access','customCode'],'page settings',['access','customCode']);
   keys(page.settings.customCode,['head','bodyStart','bodyEnd'],'customCode',['head','bodyStart','bodyEnd']);

@@ -428,7 +428,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('.tool-rail [data-tab="elements"]').click();
  await page.locator('#elementList [data-palette-add-type="image"]').first().evaluate(el=>el.click());
  await page.locator('.node[data-content-type=image]').first().evaluate(el=>el.click());
- if(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await page.locator('#openInspector').click();
+ if(await page.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await page.locator('#openInspector').click();
  await page.locator('.inspector-tabs button').nth(1).click();
  const upload=page.locator('[data-content-key=assetId],.legacy-media-inspector').getByLabel('Feltöltés a saját médiatárba').first();
  const [stored]=await Promise.all([page.waitForResponse(r=>r.url().includes('/alpha/media?name=')),upload.setInputFiles({name:'alpha.png',mimeType:'image/png',buffer:png})]);
@@ -670,8 +670,43 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  // next explicit publish. The redirect targets the current live slug.
  await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
  await heading.first().waitFor();
+ const seoPage=JSON.parse((await DB.prepare('SELECT content_json FROM pages WHERE id=?').bind(copy).first()).content_json).pages[copy];
+ const publishedSeoBeforeSave=(await DB.prepare('SELECT published_content_json FROM pages WHERE id=?').bind(copy).first()).published_content_json;
+ await page.locator(`.node[data-node-id="${seoPage.rootId}"]`).click();
+ const activateInspector=async target=>{
+  const dock=target.locator('#rightDock'),state=()=>dock.evaluate(el=>({closed:el.classList.contains('closed'),hidden:el.getAttribute('aria-hidden')==='true',canvasFocus:el.closest('.workspace')?.classList.contains('canvas-focus')}));
+  let current=await state();
+  if(current.closed||current.canvasFocus)await target.locator('#openInspector').click();
+  current=await state();
+  if(current.hidden){const tab=target.locator('#workspacePanelTabRight');if(await tab.isVisible())await tab.click()}
+  await target.locator('#inspectorTabAdvanced').waitFor({state:'visible'});
+ };
+ await activateInspector(page);
+ await page.locator('#inspectorTabAdvanced').click();
+ const socialTitle=page.getByLabel('Megosztási cím'),socialDescription=page.getByLabel('Megosztási leírás');
+ await socialTitle.waitFor({state:'visible'});
+ await socialTitle.fill('Alpha & <Creator>');await socialTitle.press('Tab');
+ await socialDescription.fill('Külön Alpha megosztási leírás');await socialDescription.press('Tab');
+ assert.match(await page.locator('#saveStatus').innerText(),/mentés és publikálás külön művelet/iu);
+ await persist('#save');
+ const savedOg=JSON.parse((await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=?').bind(copy).first()).content_json);
+ assert.equal(savedOg.pages[copy].metadata.openGraph.title,'Alpha & <Creator>');
+ assert.equal((await DB.prepare('SELECT published_content_json FROM pages WHERE id=?').bind(copy).first()).published_content_json,publishedSeoBeforeSave,'Save must not change the live snapshot');
+ const bravoPage=(await DB.prepare("SELECT id,content_json FROM pages WHERE site_id=(SELECT id FROM sites WHERE slug='bravo') AND archived_at IS NULL ORDER BY sort_order LIMIT 1").first());
+ await page.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await page.goto(origin+'/creator/bravo/editor?pageId='+bravoPage.id);
+ const bravoRoot=JSON.parse(bravoPage.content_json).pages[bravoPage.id].rootId;
+ await page.locator(`.node[data-node-id="${bravoRoot}"]`).click();
+ await activateInspector(page);
+ await page.locator('#inspectorTabAdvanced').click();
+ assert.equal(await page.getByLabel('Megosztási cím').inputValue(),'','Another tenant must not inherit Alpha SEO metadata');
+ assert.equal(await page.getByLabel('Megosztási leírás').inputValue(),'');
+ await page.context().addCookies([{name:'__Host-creator',value:token.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await page.goto(origin+'/creator/alpha/editor?pageId='+copy);
+ await heading.first().waitFor();
  await persist('#publish');
- assert.equal((await visitor('alpha/kapcsolat-masolat')).status,200);
+ const publishedSeoResponse=await visitor('alpha/kapcsolat-masolat');assert.equal(publishedSeoResponse.status,200);
+ const publishedSeoHtml=await publishedSeoResponse.text();assert.match(publishedSeoHtml,/<meta property="og:title" content="Alpha &amp; &lt;Creator&gt;">/);assert.match(publishedSeoHtml,/<meta property="og:description" content="Külön Alpha megosztási leírás">/);
  assert.equal((await pageCall('alpha',token,'PATCH',{...await intent(copy),id:copy,slug:'kapcsolat-uj'})).status,200);
  assert.equal((await visitor('alpha/kapcsolat-masolat')).status,200);
  assert.equal((await visitor('alpha/kapcsolat-uj')).status,404);
@@ -690,6 +725,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.doesNotMatch(publishedHtml,/<title>Creator<\/title>/u);
  assert.ok(publishedHtml.includes('<link rel="canonical" href="'+origin+'/alpha/kapcsolat-uj">'));
  assert.ok(publishedHtml.includes('<meta property="og:url" content="'+origin+'/alpha/kapcsolat-uj">'));
+ assert.ok(publishedHtml.includes('<meta property="og:title" content="Alpha &amp; &lt;Creator&gt;">'));
+ assert.ok(publishedHtml.includes('<meta property="og:description" content="Külön Alpha megosztási leírás">'));
  const privateMetadata=await call('/alpha/preview?pageId='+encodeURIComponent(initial.id),null,token);
  assert.match(privateMetadata.headers.get('x-robots-tag'),/noindex/);
  assert.doesNotMatch(await privateMetadata.text(),/rel="canonical"|property="og:title"/);

@@ -27,6 +27,7 @@ import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-com
 import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261208-editor-d-function-v3';
 import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle} from './property-registry.js?v=20261208-editor-d-function-v3';
 import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-function-v3';
+import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-page-seo-v1';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261208-editor-d-function-v3';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
 import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261208-editor-d-function-v3';
@@ -306,6 +307,7 @@ function bumpRevision(document) {
 }
 
 export const commands = Object.freeze(Object.assign(Object.create(null),{
+  'page.open-graph.set':(state,{value}={})=>commit(state,{type:'page.open-graph.set',payload:{value:structuredClone(value)}},draft=>{const page=requirePage(draft),next=normalizeOpenGraphMetadata(value);if(JSON.stringify(next)===JSON.stringify(page.metadata?.openGraph||{}))return;page.metadata={...(page.metadata||{}),openGraph:next};bumpRevision(draft.document)}),
   'media.references.replace':(state,payload)=>commit(state,{type:'media.references.replace',payload:structuredClone(payload)},draft=>{replacePageMediaReferences(draft.document,payload);bumpRevision(draft.document)}),
   'motion.keyframes.set':(state,{nodeId,device,value}={})=>commit(state,{type:'motion.keyframes.set',payload:{nodeId,device,value:structuredClone(value)}},draft=>{const {node}=requireNode(draft,nodeId);const metadata=patchMotionKeyframes(node,device,value);if(JSON.stringify(metadata)===JSON.stringify(node.metadata))return;node.metadata=metadata;bumpRevision(draft.document)}),
   'states.set':(state,{nodeId,state:mode,device,patch}={})=>commit(state,{type:'states.set',payload:{nodeId,state:mode,device,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.states=normalizeStatePatch(node,mode,device,patch);node.metadata={...node.metadata,stateVersion:1};bumpRevision(draft.document)}),

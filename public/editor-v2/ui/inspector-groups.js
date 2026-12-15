@@ -10,7 +10,7 @@ function groupKey(group, title) {
 // Multi-selection has a dedicated animation workspace. Open it on first use,
 // but preserve an explicit user collapse across rerenders and search.
 function defaultGroupOpen(group) {
-  return group.classList.contains('bulk-motion-controls');
+  return group.classList.contains('bulk-motion-controls') || group.classList.contains('page-seo-inspector');
 }
 
 function setGroupOpen(group, title, open) {

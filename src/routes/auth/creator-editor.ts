@@ -7,6 +7,7 @@ import {mapPage,type PageRow} from '../public/pages';
 import {creatorMenuPresentation} from './creator-public-menu';
 import {renderCreatorFooter} from './creator-footer';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
+import {normalizeOpenGraphMetadata} from '../../../public/editor-v2/core/seo-metadata.js';
 
 function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean},schedulePath?:string){
  return {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
@@ -68,18 +69,20 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const footer=draft?'':await renderCreatorFooter(env,siteId,slug,page.slug).catch(()=> '');
  const escapeAttribute=(value:string)=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const headTitle=draft?'Mentett piszkozat előnézete':page.title.trim()||'Creator';
+ let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(page.content?.metadata?.openGraph)}catch{}
+ const openGraphTitle=!draft&&(openGraph.title||headTitle),openGraphDescription=!draft&&(openGraph.description||page.description.trim());
  const canonical=draft?'':new URL('/'+encodeURIComponent(slug)+(page.slug==='kezdolap'?'':'/'+encodeURIComponent(page.slug)),origin).href;
  const description=draft?'':page.description.trim();
  const seo=canonical?[
   `<link rel="canonical" href="${escapeAttribute(canonical)}">`,
   `<meta property="og:url" content="${escapeAttribute(canonical)}">`,
   '<meta property="og:type" content="website">',
-  `<meta property="og:title" content="${escapeAttribute(headTitle)}">`,
+  `<meta property="og:title" content="${escapeAttribute(openGraphTitle||headTitle)}">`,
   '<meta name="twitter:card" content="summary">',
-  ...(description?[
+   ...(description?[
    `<meta name="description" content="${escapeAttribute(description)}">`,
-   `<meta property="og:description" content="${escapeAttribute(description)}">`
-  ]:[])
+   ]:[]),
+   ...(openGraphDescription?[`<meta property="og:description" content="${escapeAttribute(openGraphDescription)}">`]:[])
  ].join(''):'<meta name="robots" content="noindex, nofollow">';
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
  const previewPath='/creator/'+slug+'/preview';

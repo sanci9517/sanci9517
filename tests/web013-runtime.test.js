@@ -106,10 +106,13 @@ async function fixture(t) {
     ]] },
     { type: 'table', rows: [{cells:[{header:true,children:[{type:'text',text:'Reference',marks:[]}]},{header:false,children:[{type:'text',text:'Missing table link',marks:[],link:{href:'/p/missing-table'}}]}]}] }
   ] };
-  const homePublished = document('home', {
+  let homePublished = document('home', {
     content: { id: 'content', props: { html: richText, url: 'https://example.test/p/foreign' } },
     structured: { id: 'structured', type: 'richtext', props: { richText: structuredRichText } }
   });
+  const homePublishedDocument=JSON.parse(homePublished);
+  homePublishedDocument.pages.home.metadata={title:'Live & <Now>',description:'Published "safe" & useful',canonical:'',openGraph:{title:'Megosztás & <barátok>',description:'Nézd meg & oszd tovább'}};
+  homePublished=JSON.stringify(homePublishedDocument);
   const homeDraft = document('home', { content: { id: 'content', props: { href: '/p/draft-secret' } } });
   const rows = [
     ['home', 'site-default', 'youtube-draft', 'Draft secret', 'Draft description', homeDraft, homePublished, 1, 'youtube', 'Live & <Now>', 'Published "safe" & useful', null],
@@ -160,7 +163,9 @@ test('published HTML exposes only published SEO metadata, escaped for HTML', asy
   assert.match(html, /<title>Live &amp; &lt;Now&gt;<\/title>/);
   assert.match(html, /<meta name="description" content="Published &quot;safe&quot; &amp; useful">/);
   assert.match(html, /<link rel="canonical" href="https:\/\/example\.test\/p\/youtube">/);
-  assert.match(html, /<meta property="og:title" content="Live &amp; &lt;Now&gt;">/);
+  assert.doesNotMatch(html, /<meta property="og:title" content="Live &amp; &lt;Now&gt;">/);
+  assert.match(html, /<meta property="og:title" content="Megosztás &amp; &lt;barátok&gt;">/);
+  assert.match(html, /<meta property="og:description" content="Nézd meg &amp; oszd tovább">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/example\.test\/p\/youtube">/);
   assert.doesNotMatch(html, /Draft secret|youtube-draft|source=test/);
 });

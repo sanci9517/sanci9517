@@ -15,7 +15,7 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261209-editor-qa-round2-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261215-editor-page-seo-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';
@@ -45,12 +45,13 @@ import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBloc
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
 import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-function-v3';
 import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261208-editor-d-function-v3';
-import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261208-editor-d-function-v3';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261215-editor-page-seo-v1';
 import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-function-v3';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-function-v3';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261208-editor-d-function-v3';
 import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261208-editor-d-function-v3';
 import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261208-editor-d-function-v3';
+import {renderPageSeoInspector} from './ui/page-seo-inspector.js?v=20261215-editor-page-seo-v1';
 import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-import.js?v=20261208-editor-d-function-v3';
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,richTextTableRangeActionState,editRichTextTableRange,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-function-v3';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-function-v3';
@@ -3649,6 +3650,7 @@ function renderInspector(){
   }else{
     inspector.append(renderRegistryInspector(node,'advanced'));
     inspector.append(renderAccessibilityInspector(node),renderStatesInspector(node));
+    if(node.type==='root')inspector.append(renderPageSeoInspector(page(),{disabled:isNodeEffectivelyLocked(page(),node),onChange:value=>{if(command('page.open-graph.set',{value}))setStatus('Megosztási metaadat módosítva — mentés és publikálás külön művelet.')}}));
     inspector.append(field('Node ID',node.id,()=>{},true),field('Típus',node.type,()=>{},true),field('Szülő ID',node.parentId||'',()=>{},true));
   }
   const actions=document.createElement('div');actions.className='inspector-actions';const del=document.createElement('button');del.type='button';del.className='danger-action';del.dataset.inspectorCommand='element.delete';del.dataset.inspectorNodeId=node.id;const deleteIds=[node.id],pageNodes=page()?.nodes??{};for(let index=0;index<deleteIds.length;index++)deleteIds.push(...(pageNodes[deleteIds[index]]?.children??[]));del.dataset.inspectorKeys=JSON.stringify([...deleteIds.map(id=>`nodes.${id}`),...(node.parentId?[`nodes.${node.parentId}.children`]:[])]);del.textContent='Törlés';const lockedParent=isLockedParent(page(),node);const lockedSubtree=containsLockedNode(page(),node.id);del.disabled=node.id===page()?.rootId||isNodeEffectivelyLocked(page(),node)||lockedParent||lockedSubtree;del.title=lockedParent?'A zárolt szülő gyerekei nem törölhetők':del.disabled?'A gyökér vagy zárolt elemet tartalmazó réteg nem törölhető':'Kijelölt elem és teljes al-fája törlése';del.onclick=()=>{if(del.disabled)return;const current=page();if(!current||!confirmNodeDeletion(current,[node.id])){if(current)setStatus('A törlés megszakítva.');return}command('element.delete',{nodeId:node.id})};actions.append(del);inspector.append(actions);

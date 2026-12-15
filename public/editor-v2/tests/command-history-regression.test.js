@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDocument, createNode } from '../core/schema.js';
+import { createDocument, createNode, createPage } from '../core/schema.js';
 import { createEditorState, activePage, markSaved, selectedNodes, setSelection, HISTORY_LIMIT } from '../core/state.js';
 import { commands, execute, executeBatch, executeCoalesced, beginTransaction, commitTransaction, rollbackTransaction, MAX_BATCH_ACTIONS } from '../core/commands.js';
 import { assertValidEditorDocument } from '../core/validation.js';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_HIERARCHY_DEPTH } from '../core/hierarchy-limits.js';
+import {normalizeOpenGraphMetadata} from '../core/seo-metadata.js';
 
 const snapshot=state=>structuredClone({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence});
 function unchanged(state,fn,pattern){
@@ -136,4 +137,22 @@ test('history stays bounded with a full-width/depth valid document, rejects one 
   assert.equal(activePage(state).nodes[lastId].props.text,'Edition 1');for(let i=0;i<3;i++)redo(state);assert.deepEqual(state.document,final);
   assertValidEditorDocument(state.document);
   const small=createEditorState();const id=add(small);for(let i=0;i<HISTORY_LIMIT+10;i++)edit(small,id,String(i));assert.equal(small.history.past.length,HISTORY_LIMIT);
+});
+
+test('Open Graph page metadata is bounded, normalized and rejects unsafe values',()=>{
+ assert.deepEqual(normalizeOpenGraphMetadata({title:'  Megosztás  ',description:'  Leírás  '}),{title:'Megosztás',description:'Leírás'});
+ assert.deepEqual(normalizeOpenGraphMetadata({title:'',description:''}),{});
+ for(const value of [null,[],{title:4},{title:'x'.repeat(121)},{description:'x'.repeat(301)},{description:'ok\u0000bad'}])assert.throws(()=>normalizeOpenGraphMetadata(value));
+});
+
+test('page Open Graph edits use one Page Model command, save-dirty tracking and Undo/Redo',()=>{
+ const document=createDocument(createPage({id:'seo-page'}));document.siteId='site-a';
+ const state=createEditorState(document),initial=structuredClone(activePage(state).metadata.openGraph);
+ execute(state,{type:'page.open-graph.set',payload:{value:{title:'Saját megosztási cím',description:'Rövid megosztási leírás'}}});
+ assert.deepEqual(activePage(state).metadata.openGraph,{title:'Saját megosztási cím',description:'Rövid megosztási leírás'});
+ assert.equal(state.persistence.dirty,true);
+ undo(state);assert.deepEqual(activePage(state).metadata.openGraph,initial);
+ redo(state);assert.deepEqual(activePage(state).metadata.openGraph,{title:'Saját megosztási cím',description:'Rövid megosztási leírás'});
+ assert.throws(()=>execute(state,{type:'page.open-graph.set',payload:{value:{title:'x'.repeat(121)}}}));
+ assert.equal(activePage(state).metadata.openGraph.title,'Saját megosztási cím');
 });

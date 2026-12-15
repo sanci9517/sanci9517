@@ -478,7 +478,7 @@ export default {
 function assetRequest(pathname: string, request: Request): Request { const url = new URL(pathname, request.url); url.search = new URL(request.url).search; return new Request(url.toString(), { method: "GET", headers: request.headers }); }
 
 type DraftPreviewMeta={pageId:string;revision:number|null;binding:string};
-type PublicPageSeo = { title?: string; description?: string;preview?:DraftPreviewMeta };
+type PublicPageSeo = { title?: string; description?: string;openGraphTitle?:string;openGraphDescription?:string;preview?:DraftPreviewMeta };
 const escapeHtml = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 // The hand-drawn SANCI mark is decorative; it adds no second link or accessible name.
@@ -520,14 +520,16 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   const canonicalUrl = canonicalPath && !noIndex ? new URL(canonicalPath, request.url).toString() : null;
   const title = seo?.title?.trim() || (siteId===getCanonicalSiteContext().siteId?"Sanci9517":"Webhely");
   const description = seo?.description?.trim() || "";
+  const openGraphTitle=seo?.openGraphTitle?.trim()||title;
+  const openGraphDescription=seo?.openGraphDescription?.trim()||description;
   let html = (await asset.text()).replace("<title>Sanci9517</title>", `<title>${escapeHtml(title)}</title>`)
     .replace('<meta name="robots" content="index,follow">', noIndex ? '<meta name="robots" content="noindex,nofollow">' : '<meta name="robots" content="index,follow">');
   const headTags = [
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">` : "",
     canonicalUrl && canonicalPageSlug && !draft ? `<meta name="sanci-page-slug" content="${escapeHtml(canonicalPageSlug)}">` : "",
-    canonicalUrl && seo ? `<meta property="og:title" content="${escapeHtml(title)}"><meta property="og:url" content="${escapeHtml(canonicalUrl)}">` : "",
-    canonicalUrl && description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
+    canonicalUrl && seo ? `<meta property="og:title" content="${escapeHtml(openGraphTitle)}"><meta property="og:url" content="${escapeHtml(canonicalUrl)}">` : "",
+    canonicalUrl && openGraphDescription ? `<meta property="og:description" content="${escapeHtml(openGraphDescription)}">` : "",
     draft&&seo?.preview ? `<meta name="sanci-draft-binding" content="${escapeHtml(seo.preview.binding)}"><meta name="sanci-draft-page-id" content="${escapeHtml(seo.preview.pageId)}">${seo.preview.revision===null?'':`<meta name="sanci-draft-revision" content="${seo.preview.revision}">`}` : ""
   ].join("");
   // Brand imagery is explicitly canonical-site scoped. Future creator tenants receive
