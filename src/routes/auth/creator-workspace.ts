@@ -284,7 +284,8 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!asset.ok)return error('CREATOR_DESIGN_UNAVAILABLE',503);
   const html=(await asset.text())
    .replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
-   .replace('href="/admin"',`href="${scope}"`);
+   .replace('href="/admin"',`href="${scope}"`)
+   .replace('</section>',`<p><a href="${scope}/brand">Admin név és logó beállítása</a></p></section>`);
   if(!await authorize())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
@@ -456,7 +457,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
    .replace('Egy bejegyzés mentése nem indít adást.','Egy bejegyzés mentése nem indít adást, és itt nem teszi közzé az időpontot.')
    .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-templates-v1');
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2');
   if(!await own())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
@@ -474,7 +475,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace(/<section class="panel retention-panel" id="mediaRetentionPanel"[^>]*>[^]*?(?=<p class="note">)/u,'')
    .replace('Kezdeti webhelykvóta: 5 GB.','Webhelykvóta: 100 MB.')
    .replace('/assets/admin-media.js?v=20261212-v3-organization','/assets/admin-media.js?v=20261215-creator-library-v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-templates-v1');
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2');
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
   if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -489,7 +490,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-templates-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2')
    .replace('/assets/admin-site-library.js?v=7-v3-preview','/assets/admin-site-library.js?v=20261215-creator-templates-v1')
    .replace(/<script defer src="\/(?:admin-pages-catalog|assets\/admin-link-report)\.js\?[^"]*"><\/script>/gu,'')
    .replace('<section class="site-library-bar" id="site-library-bar"','<section hidden class="site-library-bar" id="site-library-bar"')
@@ -510,7 +511,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
    .replace('href="/admin/editor"',`href="${scope}/editor"`)
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-templates-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2')
    .replace('/admin-pages-catalog.js?v=8-v3-review','/admin-pages-catalog.js?v=20261215-creator-pages-v1')
    .replace(/<script defer src="\/assets\/admin-(?:link-report|site-library)\.js\?[^"]*"><\/script>/gu,'')
    .replace(/<section class="site-library-bar" id="site-library-bar"[^>]*>[^]*?<\/section>/u,'')
@@ -532,7 +533,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-templates-v1')
+    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-design-nav-v2')
     .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
     .replace(/<header class="top">[^]*?<\/header>/u,
      `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
@@ -628,12 +629,12 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/pages?workspace=templates"',`href="${scope}/templates"`)
    .replaceAll('href="/admin/pages?workspace=releases"',`href="${scope}/releases"`)
    .replaceAll('href="/admin/forms"',`href="${scope}/inbox"`)
-   .replaceAll('href="/admin/design"',`href="${scope}/brand"`)
+   .replaceAll('href="/admin/design"',`href="${scope}/design"`)
    .replaceAll('href="/admin/pages"',`href="${scope}/page-catalog"`)
    .replaceAll('href="/admin/media"',`href="${scope}/library"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-templates-v1" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-design-nav-v2" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)

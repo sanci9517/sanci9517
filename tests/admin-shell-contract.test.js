@@ -10,7 +10,7 @@ test('all routed Admin subpages use the shared shell while dashboard and full-sc
   for (const page of pages) {
     const html = await read(`public/${page}`);
     assert.match(html, /\/admin-shell\.css\?v=20261213-v3-nav-parity/u, `${page} shell css`);
-    const scriptVersion=page==='admin-forms.html'?'20261215-creator-inbox-v1':page==='admin-design.html'?'20261215-creator-design-v1':'20261213-v3-nav-parity';
+    const scriptVersion=page==='admin-forms.html'?'20261215-creator-inbox-v1':page==='admin-design.html'?'20261215-creator-design-nav-v2':'20261213-v3-nav-parity';
     assert.ok(html.includes('/admin-shell.js?v='+scriptVersion+'"'), `${page} shell script`);
   }
   const home = await read('public/admin-home.html');
@@ -163,10 +163,11 @@ test('path-bound Creator Home projects only audited own-site routes from the sha
   const run=(route,scope)=>projection(route,{querySelector:()=>({dataset:{creatorScope:scope}})});
   for(const scope of ['/creator/alpha','/creator/bravo','/creator/abc-def']){
     const result=run(scope,scope);
-    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'/page-catalog',scope+'/brand',scope+'/menu',scope+'/releases',scope+'/inbox',scope+'/editor',scope+'/library',scope+'/templates',scope+'/schedule',scope+'/security']);
+    assert.deepEqual(result.links.map(([,href])=>href),[scope,scope+'/page-catalog',scope+'/design',scope+'/menu',scope+'/releases',scope+'/inbox',scope+'/editor',scope+'/library',scope+'/templates',scope+'/schedule',scope+'/security']);
     assert.deepEqual(result.planned,[]);
     assert.deepEqual(run(scope+'/inbox',scope),result);
     assert.deepEqual(run(scope+'/brand',scope),result);
+    assert.deepEqual(run(scope+'/design',scope),result);
     assert.deepEqual(run(scope+'/schedule',scope),result);
     assert.deepEqual(run(scope+'/page-catalog',scope),result);
     assert.deepEqual(run(scope+'/releases',scope),result);
