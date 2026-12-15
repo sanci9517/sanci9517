@@ -26,7 +26,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule)\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule|pages)\.html$|admin-pages-catalog\.js$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -84,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -103,8 +103,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(await page.locator('#adminSidebar').isVisible());
  await page.locator('#adminSidebar').getByText('Weboldal',{exact:true}).click();
  await page.locator('#adminSidebar').getByRole('link',{name:'Oldalak',exact:true}).click();
- await page.waitForURL(origin+'/creator/alpha#pages');
- await page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/alpha#pages"]').waitFor({state:'attached'});
+ await page.waitForURL(origin+'/creator/alpha/page-catalog');
+ await page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/alpha/page-catalog"]').waitFor({state:'attached'});
+ await page.getByRole('heading',{name:'Oldallista',exact:true}).waitFor();
+ await page.locator('#pages-rows').getByText('Kezdőlap',{exact:true}).waitFor();
+ assert.equal(await page.locator('.creator-legacy-workspace').count(),0);
+ await page.goto(origin+'/creator/alpha#pages');
  await page.waitForFunction(()=>document.activeElement?.id==='pages');
  assert.ok(await page.locator('#pages').evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<innerHeight));
  await page.goto(origin+'/creator/alpha');
@@ -197,7 +201,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -713,6 +717,50 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(scheduleRequests.includes('/creator/alpha/schedule-data')&&scheduleRequests.includes('/creator/alpha/schedule-artwork'));
  assert.ok(!scheduleRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(scheduleRequests));
  page.off('request',watchSchedule);
+ await page.goto(origin+'/creator/alpha');
+ // The independent V3 catalog and release review must stay in the
+ // selected workspace, including preview URLs and personal saved views.
+ const catalogPeer=await browser.newPage({viewport:{width:1366,height:900}});
+ await catalogPeer.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
+ await catalogPeer.route('**/*',async route=>{
+  const r=route.request();
+  assert.equal(new URL(r.url()).origin,origin);
+  const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
+  await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
+ });
+ const catalogRequests=[];
+ const watchCatalog=r=>catalogRequests.push(new URL(r.url()).pathname);
+ page.on('request',watchCatalog);catalogPeer.on('request',watchCatalog);
+ assert.equal((await call('/alpha/page-catalog',null,other)).status,403);
+ assert.equal((await call('/alpha/releases')).status,403);
+ await page.goto(origin+'/creator/alpha/page-catalog');
+ await page.locator('#pages-rows').getByText('Kezdőlap',{exact:true}).waitFor();
+ await page.locator('#page-views-open').click();
+ await page.locator('#page-view-name').fill('Alpha saját oldallista');
+ await page.locator('#page-view-save').click();
+ await page.getByText('Saját nézet mentve.',{exact:true}).waitFor();
+ await page.locator('#page-views-close').click();
+ const homeRow=page.locator('#pages-rows tr').filter({hasText:'Kezdőlap'});
+ await homeRow.getByText('További műveletek',{exact:true}).click();
+ await homeRow.getByRole('button',{name:'Adatok szerkesztése: Kezdőlap',exact:true}).click();
+ assert.equal(await page.locator('#page-action-slug').evaluate(el=>el.readOnly),true);
+ await page.locator('#page-action-name').fill('Alpha katalóguspróba');
+ await page.locator('#page-action-submit').click();
+ await page.locator('#pages-rows').getByText('Alpha katalóguspróba',{exact:true}).waitFor();
+ await catalogPeer.goto(origin+'/creator/bravo/page-catalog');
+ await catalogPeer.locator('#pages-rows').getByText('Kezdőlap',{exact:true}).waitFor();
+ assert.equal(await catalogPeer.locator('#pages-rows').getByText('Alpha katalóguspróba',{exact:true}).count(),0);
+ await catalogPeer.locator('#page-views-open').click();
+ await catalogPeer.getByText('0 mentett nézet az öt lehetségesből.',{exact:true}).waitFor();
+ await page.goto(origin+'/creator/alpha/releases');
+ await page.getByRole('heading',{name:'Előnézet és kiadások',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Kiadás áttekintése: Alpha katalóguspróba',exact:true}).click();
+ const previewHref=await page.locator('#release-review').getByRole('link',{name:/Mentett előnézet/}).getAttribute('href');
+ assert.match(previewHref,/^\/creator\/alpha\/preview\?pageId=/);
+ assert.equal((await visitor('alpha')).status,404);
+ assert.ok(catalogRequests.includes('/creator/alpha/page-management')&&catalogRequests.includes('/creator/bravo/page-management'));
+ assert.ok(!catalogRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(catalogRequests));
+ page.off('request',watchCatalog);await catalogPeer.close();
  await page.goto(origin+'/creator/alpha');
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){

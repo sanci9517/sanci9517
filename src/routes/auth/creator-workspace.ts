@@ -431,8 +431,30 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
    .replace('Egy bejegyzés mentése nem indít adást.','Egy bejegyzés mentése nem indít adást, és itt nem teszi közzé az időpontot.')
    .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-v1')
-   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-schedule-v1');
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-pages-v1');
   if(!await own())return denied();
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"}});
+ }
+ if(action==='/page-catalog'||action==='/releases'){
+  const asset=await env.ASSETS.fetch(origin+'/admin-pages.html');
+  if(!asset.ok)return error('CREATOR_CATALOG_UNAVAILABLE',503);
+  const template=await asset.text(),releases=action==='/releases';
+  if(!template.includes('<main id="main">'))return error('CREATOR_CATALOG_UNAVAILABLE',503);
+  const html=template.replace('<main id="main">',`<main id="main" data-creator-scope="${scope}" data-site-role="admin">`)
+   .replace('href="/admin">Főoldal',`href="${scope}">Főoldal`)
+   .replace('href="/admin/editor"',`href="${scope}/editor"`)
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-pages-v1')
+   .replace('/admin-pages-catalog.js?v=8-v3-review','/admin-pages-catalog.js?v=20261215-creator-pages-v1')
+   .replace(/<script defer src="\/assets\/admin-(?:link-report|site-library)\.js\?[^"]*"><\/script>/gu,'')
+   .replace(/<section class="site-library-bar" id="site-library-bar"[^>]*>[^]*?<\/section>/u,'')
+   .replace(/<details class="v3-page-link-report">[^]*?<\/details>/u,'')
+   .replace('data-v3-workspace="pages"',`data-v3-workspace="${releases?'releases':'pages'}"`)
+   .replace('<h1 id="pages-title">Oldalak</h1>',`<h1 id="pages-title">${releases?'Előnézet és kiadások':'Oldalak'}</h1>`)
+   .replace('<title>Oldalak · Creator Platform</title>',`<title>${releases?'Előnézet és kiadások':'Oldalak'} · Creator Platform</title>`);
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!valid)return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
    'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"}});
@@ -445,7 +467,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-schedule-v1')
+    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-pages-v1')
     .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
     .replace(/<header class="top">[^]*?<\/header>/u,
      `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
@@ -530,11 +552,11 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/schedule',`href="${scope}/schedule`)
    .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
    .replaceAll('href="/admin/pages?workspace=navigation"',`href="${scope}#navigation"`)
-   .replaceAll('href="/admin/pages"',`href="${scope}#pages"`)
+   .replaceAll('href="/admin/pages"',`href="${scope}/page-catalog"`)
    .replaceAll('href="/admin/media"',`href="${scope}#media"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-schedule-v1" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-pages-v1" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
@@ -586,7 +608,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];

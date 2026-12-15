@@ -94,7 +94,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   try { body = JSON.parse(text); } catch { return error("INVALID_JSON", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
-  if (creator && Object.keys(record).some(key=>!["ownerUserId","baseRevision","theme","experience","focusModules","formViews"].includes(key))) return error("INVALID_PREFERENCES",400);
+  if (creator && Object.keys(record).some(key=>!["ownerUserId","baseRevision","theme","experience","focusModules","formViews","pageViews"].includes(key))) return error("INVALID_PREFERENCES",400);
 
   if (request.method === "POST") {
     if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
@@ -159,7 +159,7 @@ export async function adminUiPreferencesRoute(request: Request, env: Env, siteId
   if (isPagePatch && (!pageViews || Object.keys(record).some(key=>!["ownerUserId","baseRevision","pageViews"].includes(key)))) {
     return error("INVALID_PAGE_VIEWS",400,"A mentett oldalnézet nem érvényes.");
   }
-  if(isPagePatch) actor = actorPredicate(membershipEnforced,true) + siteFence;
+  if(isPagePatch && !creator) actor = actorPredicate(membershipEnforced,true) + siteFence;
   const patch = isMediaPatch || isFormPatch || isPagePatch ? null : validateAdminUiPreferencePatch(record);
   if (!isMediaPatch && !isFormPatch && !isPagePatch && !patch) return error("INVALID_PREFERENCES", 400, "Válassz érvényes kezdő, haladó vagy profi nézetet és legalább egy főoldali munkaterületet.");
   if (record.ownerUserId !== user.id) return error("PREFERENCES_OWNER_CHANGED", 409);
