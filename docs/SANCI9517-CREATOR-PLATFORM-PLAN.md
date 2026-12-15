@@ -18,6 +18,8 @@
 
 A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése, a 396 meglévő ID, a 48.A/49.UX többi előírása és a biztonságos release/migrációs sorrend változatlan. Ez követelményrögzítés, nem megvalósítási vagy éles elfogadási bizonyíték.
 
+**Igazolt részkiadás (2026-12-15, EDT-025):** a Visual Editor közös asztali/tablet/mobil, egyedi méretű és háromnézetes privát előnézete az alkotói munkatérben is működik, saját mentett piszkozathoz kötve. Az éles második fiókban és izolált kétfiókos regresszióban ellenőrizve. [Bizonyíték és fennmaradó kapuk](evidence/creator-editor-private-preview-2026-12-15.md). A teljes D-06 és az Editor-elfogadás továbbra is OPEN.
+
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 
 **Utolsó igazolt részeredmény (2026-12-14):** a regisztrált Creator Home közös V3 shellje, saját oldalak/Visual Editor/Fiókbiztonság navigációja, keresés és mobil menü élesben kiadva (`e8a6cf270dc5e6ef547c71a93e0199ebfac7b0fa`). Kétfiókos izolált D1/R2/Chromium regresszió, TypeScript, Admin regresszió, migration gate és Wrangler dry-run PASS; Cloudflare 100% rollout és éles health/asset hash PASS. [Kiadási bizonyíték](evidence/creator-admin-shared-navigation-2026-12-14.md). Nem teljes admin- vagy termékelfogadás.
