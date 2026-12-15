@@ -29,7 +29,7 @@ import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261208-editor-d-function-v3';
-import {renderSchedulePreview} from './core/schedule-preview.js?v=20261209-editor-qa-fix-v1';
+import {renderSchedulePreview} from './core/schedule-preview.js?v=20261215-creator-schedule-source-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261208-editor-d-function-v3';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261208-editor-d-function-v3';
@@ -110,6 +110,11 @@ const editorComponentFetch=(input,options)=>{
  if(target.origin!==location.origin||target.pathname!=='/api/admin/editor-components')return Promise.reject(new Error('Ez a művelet a Creator munkatérben nem érhető el.'));
  return fetch(creatorScope+'/editor-components'+target.search,options);
 };
+function editorScheduleFetch(input,options){
+ if(!creatorScope)return fetch(input,options);
+ const query=new URL(input,location.href).search;
+ return fetch(creatorScope+'/editor-schedule'+query,{...options,credentials:'same-origin'});
+}
 async function loadEditorTokens(){
  const endpoint=creatorScope?creatorScope+'/editor-presentation':'/api/public/presentation?preview=1';
  try{
@@ -1679,7 +1684,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
    else if(node.type===NODE_TYPES.BADGE){c.textContent=node.props?.text||'Címke';c.classList.add('visual-badge');}
    else{const q=document.createElement('blockquote');q.className='visual-quote';const p=document.createElement('p');p.textContent=node.props?.text||'';q.append(p);if(node.props?.attribution){const cite=document.createElement('cite');cite.textContent=node.props.attribution;q.append(cite)}c.append(q)}
    el.append(c);
- }else if(node.type===NODE_TYPES.SCHEDULE){const c=document.createElement('div');c.className='node-content schedule-preview-host';renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
+ }else if(node.type===NODE_TYPES.SCHEDULE){const c=document.createElement('div');c.className='node-content schedule-preview-host';renderSchedulePreview(c,node.props?.schedule,{scopeKey:JSON.stringify([state?.document?.siteId||location.origin,currentPage.id,node.id]),allowSource:visibility.effectiveVisible,fetchImpl:editorScheduleFetch,creatorScope});el.append(c)}else if([NODE_TYPES.IMAGE,NODE_TYPES.VIDEO,NODE_TYPES.AUDIO].includes(node.type)&&!isAuthoredContent(node)){
     const src=node.type===NODE_TYPES.IMAGE?legacyImageSource(node.props,{editor:true}):legacyPlayableSource(node.props,{editor:true});const c=document.createElement('div');c.className='node-content media-preview';
     if(src){
       const media=document.createElement(node.type===NODE_TYPES.IMAGE?'img':node.type===NODE_TYPES.VIDEO?'video':'audio');

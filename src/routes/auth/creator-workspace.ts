@@ -1,3 +1,4 @@
+import {publicScheduleRoute} from "../public/schedule";
 import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
 import {withDraftPreviewHeaders} from '../../core/draft-preview';
@@ -306,6 +307,14 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!row)return ok({siteName:brand?.name??data.name,tagline:''});
   try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:brand?.name??data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
   catch{return error('SITE_SETTINGS_UNAVAILABLE',503);}
+ }
+ if(action==='/editor-schedule'){
+  const params=new URL(request.url).searchParams;
+  const keys=[...params.keys()];
+  if(keys.some(key=>!['mode','limit','statuses','platforms','order','weekStart'].includes(key))||new Set(keys).size!==keys.length)return error('INVALID_SCHEDULE_QUERY',400);
+  const response=await publicScheduleRoute(request,env,site.id,{workspacePreview:true});
+  if(!await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first()){await response.body?.cancel();return denied();}
+  return withDraftPreviewHeaders(response);
  }
  if(action==='/home-schedule'){
   if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
@@ -672,7 +681,7 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
@@ -686,7 +695,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-schedule|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];

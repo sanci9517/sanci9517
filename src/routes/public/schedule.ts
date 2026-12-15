@@ -7,7 +7,7 @@ const parseList = (value: string | null) => value
   ? value.split(",").map(item => item.trim()).filter(Boolean)
   : undefined;
 
-export async function publicScheduleRoute(request: Request, env: Env, siteId = getCanonicalSiteContext().siteId): Promise<Response> {
+export async function publicScheduleRoute(request: Request, env: Env, siteId = getCanonicalSiteContext().siteId, options?: {workspacePreview?:boolean}): Promise<Response> {
   const url = new URL(request.url);
 
   try {
@@ -19,7 +19,7 @@ export async function publicScheduleRoute(request: Request, env: Env, siteId = g
       platforms: parseList(url.searchParams.get("platforms")),
       order: url.searchParams.get("order") ?? undefined,
       weekStart: url.searchParams.get("weekStart") ?? undefined
-    });
+    }, options);
     return ok(items);
   } catch {
     return error("INVALID_SCHEDULE_QUERY", 400, "Invalid schedule query");

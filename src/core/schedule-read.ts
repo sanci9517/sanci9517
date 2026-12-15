@@ -91,10 +91,10 @@ function plusDays(day: string, amount: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export async function readPublicSchedule(db: D1Database, input: ScheduleReadConfig = {}): Promise<PublicScheduleItem[]> {
+export async function readPublicSchedule(db: D1Database, input: ScheduleReadConfig = {}, {workspacePreview=false}={}): Promise<PublicScheduleItem[]> {
   const config = normalizeScheduleReadConfig(input);
   // Creator self-service events are private until an explicit publish flow exists.
-  if (config.siteId.startsWith("creator_")) return [];
+  if (config.siteId.startsWith("creator_") && !workspacePreview) return [];
   const where = ["e.site_id = ?"]; // The requested status list controls cancellations.
   const binds: unknown[] = [config.siteId ?? DEFAULT_SITE_ID];
 

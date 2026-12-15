@@ -52,7 +52,7 @@ function sourceState(scopeKey,query){
   return state;
 }
 
-export function renderSchedulePreview(container, config = {}, {scopeKey=null,allowSource=true,fetchImpl=globalThis.fetch}={}) {
+export function renderSchedulePreview(container, config = {}, {scopeKey=null,allowSource=true,fetchImpl=globalThis.fetch,creatorScope}={}) {
   container.replaceChildren();container.classList.add('schedule-preview');
   let normalized,query,weekStart;
   try{
@@ -70,6 +70,10 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
   const refresh=document.createElement('button');refresh.type='button';refresh.className='schedule-preview-source-refresh';refresh.style.minHeight='44px';refresh.style.cursor='pointer';refresh.style.marginBottom='8px';refresh.style.touchAction='manipulation';refresh.style.pointerEvents='auto';for(const type of ['pointerdown','pointermove','pointerup','pointercancel','dblclick'])refresh.addEventListener(type,event=>event.stopPropagation());refresh.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' ')event.stopPropagation()});
   const content=document.createElement('div');content.className='schedule-preview-source-content';
   container.append(status);if(allowSource)container.append(refresh);container.append(content);
+  const sourceLabel=creatorScope?'Saját munkatér adásrendje':'Nyilvános adatforrás';
+  const artworkPaths=html=>creatorScope
+    ?html.replace(/src="\/media\/([0-9a-f-]{36})"/g,`src="${creatorScope}/media?id=$1"`)
+    :html;
   const paint=()=>{
     const stale=state.lastRead instanceof Date&&Date.now()-state.lastRead.getTime()>=60_000;
     container.dataset.schedulePreviewState=stale?'stale':state.status;
@@ -78,17 +82,17 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
     container.setAttribute('aria-busy',String(loading));
     refresh.disabled=loading;
     refresh.textContent=sample?'Valós adásrend betöltése':loading?'Betöltés…':state.status==='error'?'Újrapróbálás':'Valós adásrend frissítése';
-    status.textContent=sample?'Szerkezeti minta — nem valós adások.':loading?'A nyilvános menetrend betöltése…':state.status==='error'?'Az adásrend forrása most nem érhető el. Nem jelenítünk meg helyette mintaadatot.':`${stale?'Korábban lekért adat':'Nyilvános adatforrás'} · lekérve: ${previewStamp.format(state.lastRead)} (Budapest)`;
+    status.textContent=sample?'Szerkezeti minta — nem valós adások.':loading?'Az adásrend betöltése…':state.status==='error'?'Az adásrend forrása most nem érhető el. Nem jelenítünk meg helyette mintaadatot.':`${stale?'Korábban lekért adat':sourceLabel} · lekérve: ${previewStamp.format(state.lastRead)} (Budapest)`;
     if(!allowSource&&sample)status.textContent='Szerkezeti minta — ebben a nézetben rejtett elem, nem kérünk le adatot.';
     content.replaceChildren();
     if(loading||state.status==='error')return;
     const items=sample?getSchedulePreviewItems(normalized):state.items;
     if(normalized.mode==='week'){
-      content.innerHTML=renderScheduleWeek(sample?[]:items,weekStart,normalized,undefined,{editor:true});
+      content.innerHTML=artworkPaths(renderScheduleWeek(sample?[]:items,weekStart,normalized,undefined,{editor:true}));
       content.querySelectorAll('[data-schedule-week-action]').forEach(button=>{button.disabled=true});
       // Canvas links are inert even after explicit real-source preview.
       content.querySelectorAll('a[href]').forEach(anchor=>{anchor.removeAttribute('href');anchor.removeAttribute('target');anchor.removeAttribute('rel')});
-    }else content.innerHTML=renderScheduleList(items,normalized,{editor:true});
+    }else content.innerHTML=artworkPaths(renderScheduleList(items,normalized,{editor:true}));
   };
   refresh.onclick=event=>{
     event.stopPropagation();if(state.pending)return;

@@ -923,6 +923,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#save-event').click();
  await page.getByText('Az adás mentve.',{exact:true}).waitFor();
  assert.equal((await (await scheduleCall('alpha',token)).json()).data[0].title,'Alpha módosított adás');
+ const previewSchedule=(slug,cookie,query='mode=all')=>worker.fetch(new Request(origin+'/creator/'+slug+'/editor-schedule?'+query,{headers:{Cookie:cookie}}),env,{});
+ const alphaSchedule=await previewSchedule('alpha',token);
+ assert.equal(alphaSchedule.status,200);
+ assert.match(alphaSchedule.headers.get('cache-control'),/no-store/);
+ assert.equal((await alphaSchedule.json()).data[0].title,'Alpha módosított adás');
+ assert.deepEqual((await (await previewSchedule('bravo',other)).json()).data,[]);
+ assert.equal((await previewSchedule('alpha',other)).status,403);
+ assert.equal((await previewSchedule('alpha','')).status,403);
+ assert.equal((await previewSchedule('alpha',token,'mode=all&siteId=site-default')).status,400);
+
  if(!await page.locator('#items').isVisible())await page.getByText('Összes rögzített adás',{exact:true}).click();
  await page.locator('#items').getByRole('button',{name:'Törlés',exact:true}).click();
  await page.getByText('Az adás törölve. A médiatárban tárolt kép megmaradt.',{exact:true}).waitFor();
