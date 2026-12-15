@@ -119,7 +119,7 @@ function scheduleCard(item, config,{editor=false,now=Date.now()}={}) {
     `${href?editor?'<span class="sanci-week-event-link">Csatorna megnyitása (publikált nézet)</span>':`<a class="sanci-week-event-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Csatorna megnyitása</a>`:''}`+calendarButton+
     `</article>`;
 }
-export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate(), { unavailable = false, view, editor=false, now=Date.now() } = {}) {
+export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate(), { unavailable = false, view, editor=false, now=Date.now(), dayPicker=false, selectedDay } = {}) {
   const start = mondayOf(weekStart), days = weekScheduleDays(items,start);
   const last = days[6].date;
   const month = huMonth.format(new Date(`${start}T12:00:00Z`));
@@ -132,13 +132,21 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
   const disabled=editor?' disabled':'';
   const toggle=config.allowWeekViewToggle===true?`<div class="sanci-week-views" role="group" aria-label="Menetrend nézete"><button type="button" data-schedule-week-view="week" aria-pressed="${!list}"${disabled}>Naptár</button><button type="button" data-schedule-week-view="list" aria-pressed="${list}"${disabled}>Lista</button></div>`:'';
   const exportWeek=!unavailable&&config.showCalendarExport===true&&days.some(day=>day.items.some(item=>isScheduleCalendarExportable(item,now)))?`<button type="button" class="sanci-week-export" data-schedule-week-export${disabled}>Heti adások mentése (.ics)</button>`:'';
-  // One compact week summary on narrow cards. Day labels are informational;
-  // the existing event links, week controls and view switch stay interactive.
-  const strip = list || unavailable ? '' : '<ol class="sanci-week-strip" aria-label="A hét napjai">'+days.map((day,i)=>
-    `<li class="sanci-week-strip-day${day.items.length?' has-events':''}"${day.date===today?' aria-current="date"':''}>`+
-    `<span aria-hidden="true">${SHORT_WEEKDAYS[i]}</span><time datetime="${day.date}" aria-hidden="true">${Number(day.date.slice(-2))}</time>`+
-    `<span class="sanci-week-strip-sr">${WEEKDAYS[i]}, ${day.date}, ${day.items.length?day.items.length+' adás':'nincs adás'}</span></li>`).join('')+'</ol>';
-  const visibleDays=list?days.filter(day=>day.items.length):days;
+  // Creator previews and public calendars use the SANCI-style single-day
+  // detail. Selection is bounded to this week and never affects the data source.
+  const picker = dayPicker && !list && !unavailable;
+  const picked = picker && (days.find(day=>day.date===selectedDay) ||
+    days.find(day=>day.items.some(item=>['scheduled','live'].includes(item.status)&&(normalizedEpoch(item.startsAt)??-Infinity)>now)) ||
+    days.find(day=>day.date===today) || days[0]);
+  const strip = list || unavailable ? '' : '<ol class="sanci-week-strip'+(picker?' is-picker':'')+'" aria-label="A hét napjai">'+days.map((day,i)=>{
+    const label=WEEKDAYS[i]+', '+day.date+', '+(day.items.length?day.items.length+' adás':'nincs adás');
+    const classes='sanci-week-strip-day'+(day.items.length?' has-events':'');
+    const current=day.date===today?' aria-current="date"':'';
+    const date=`<span aria-hidden="true">${SHORT_WEEKDAYS[i]}</span><time datetime="${day.date}" aria-hidden="true">${Number(day.date.slice(-2))}</time>`;
+    return picker?`<li><button type="button" class="${classes}" data-schedule-pick-day="${day.date}" aria-pressed="${day===picked}" aria-label="${escapeHTML(label)}"${current}${disabled}>${date}<small aria-hidden="true">${escapeHTML(day.items[0]?.title||'Nincs adás')}</small></button></li>`:
+      `<li class="${classes}"${current}>${date}<span class="sanci-week-strip-sr">${escapeHTML(label)}</span></li>`;
+  }).join('')+'</ol>';
+  const visibleDays=list?days.filter(day=>day.items.length):picked?[picked]:days;
   if(list&&config.order==='desc')visibleDays.reverse();
   return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" data-schedule-display-view="${selectedView}" aria-label="Heti adásrend">`+
     `<div class="sanci-week-toolbar"><div class="sanci-week-heading"><strong>${escapeHTML(heading)}</strong><span>${escapeHTML(month)} · Europe/Budapest</span></div>`+
@@ -146,9 +154,9 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
     `<button type="button" data-schedule-week-action="previous" aria-label="Előző hét"${disabled}>‹</button>`+
     `<button type="button" data-schedule-week-action="today"${disabled}>Aktuális hét</button>`+
     `<button type="button" data-schedule-week-action="next" aria-label="Következő hét"${disabled}>›</button>`+
-    `</div>${toggle}${exportWeek}</div>`+strip+(unavailable ? '' : `<div class="${list?'sanci-week-list':'sanci-week-grid'}">`+
+    `</div>${toggle}${exportWeek}</div>`+strip+(unavailable ? '' : `<div class="${list?'sanci-week-list':picker?'sanci-week-picked':'sanci-week-grid'}">`+
     visibleDays.map(day=>`<section class="sanci-week-day${day.items.length?' has-events':''}${day.date===today?' is-today':''}" aria-label="${escapeHTML(WEEKDAYS[days.indexOf(day)])}, ${escapeHTML(day.date)}"${day.date===today?' aria-current="date"':''}>`+
-      `<header class="sanci-week-day-header"><span>${WEEKDAYS[days.indexOf(day)]}</span><strong>${list?escapeHTML(huDate.format(new Date(`${day.date}T12:00:00Z`))):day.date.slice(-2)+'.'}</strong></header>`+
-      `<div class="sanci-week-day-events">${day.items.length?(config.order==='desc'?[...day.items].reverse():day.items).map(item=>scheduleCard(item,config,{editor,now})).join(''):'<span class="sanci-week-day-empty">Nincs adás</span>'}</div></section>`).join('')+
-    `</div>`)+(isEmpty?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+(config.showCalendarExport===true?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</div>';
+      `<header class="sanci-week-day-header"><span>${WEEKDAYS[days.indexOf(day)]}</span><strong>${(list||picker)?escapeHTML(huDate.format(new Date(`${day.date}T12:00:00Z`))):day.date.slice(-2)+'.'}</strong></header>`+
+      `<div class="sanci-week-day-events">${day.items.length?(config.order==='desc'?[...day.items].reverse():day.items).map(item=>scheduleCard(item,config,{editor,now})).join(''):'<span class="sanci-week-day-empty">'+(picker?'Erre a napra nincs meghirdetett adás.':'Nincs adás')+'</span>'}</div></section>`).join('')+
+    `</div>`)+(isEmpty&&!picker?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+(config.showCalendarExport===true?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</div>';
 }

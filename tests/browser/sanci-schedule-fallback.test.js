@@ -96,3 +96,58 @@ test('published SANCI empty week shows one real clip; events and errors never sh
  assert.equal(await pick.count(),0,'enhancement is limited to the public SANCI Adásrend');
  assert.deepEqual(errors,[]);
 });
+
+test('Creator calendar uses the SANCI day picker on narrow and wide public pages',async t=>{
+ const start=currentBudapestMonday(), following=shiftScheduleWeek(start,1), requests=[];
+ const day=(date,i)=>new Date(Date.parse(date+'T12:00:00Z')+i*86400000).toISOString().slice(0,10);
+ const layout=model('adasrend').data;
+ layout.content.nodes.calendar.props.schedule={...schedule,allowWeekViewToggle:true,weekView:'list'};
+ const bare=`<!doctype html><html lang="hu"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/site.css"><link rel="stylesheet" href="/assets/schedule-compact.css"></head><body data-creator-snapshot="1" data-creator-media="/creator/tina/published-media/"><main><h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas"></div></main><script type="application/json" id="creator-snapshot">${JSON.stringify(layout)}</script><script type="module" src="/assets/page-renderer.js"></script></body></html>`;
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(()=>b.close());
+ const p=await b.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+ const errors=[];
+ p.on('pageerror',err=>errors.push(err.message));
+ await p.route('**/*',async r=>{
+  const url=new URL(r.request().url()),path=url.pathname;
+  if(path==='/tina/adasrend')return r.fulfill({contentType:'text/html',body:bare});
+  if(path==='/creator/tina/published-schedule'){
+   const k=url.searchParams.get('weekStart');requests.push(k);
+   const payload=k===start?[{id:'one',title:'Szerdai Fortnite',platform:'Twitch',status:'scheduled',startsAt:day(start,2)+'T18:00'},{id:'two',title:'Pénteki Fortnite',platform:'Twitch',status:'scheduled',startsAt:day(start,4)+'T19:00'}]:[];
+   return r.fulfill({json:{ok:true,data:payload}});
+  }
+  if(path.startsWith('/api/'))return r.fulfill({json:{ok:true,data:{}}});
+  try {return r.fulfill({contentType:MIME[extname(path)]||'application/octet-stream',body:await readFile(resolve(root,'.'+path))})}catch{return r.fulfill({status:404})}
+ });
+ await p.goto('https://creator-calendar.test/tina/adasrend');
+ const choice=i=>p.locator('[data-schedule-pick-day]').nth(i);
+ const detail=p.locator('.sanci-week-picked');
+ await p.getByRole('button',{name:'Naptár',exact:true}).tap();
+ await choice(2).tap();
+ assert.equal(await choice(2).getAttribute('aria-pressed'),'true');
+ assert.match(await detail.innerText(),/Szerdai Fortnite/);
+ assert.doesNotMatch(await detail.innerText(),/Pénteki Fortnite/);
+ await choice(2).press('ArrowRight');
+ assert.equal(await choice(3).getAttribute('aria-pressed'),'true');
+ assert.equal(await choice(3).evaluate(el=>el===document.activeElement),true);
+ assert.match(await detail.innerText(),/Erre a napra nincs meghirdetett adás/);
+ await choice(4).press('Enter');
+ assert.match(await detail.innerText(),/Pénteki Fortnite/);
+ assert.deepEqual(requests,[start],'day selection reads the already loaded week');
+ await p.getByRole('button',{name:'Lista',exact:true}).tap();
+ assert.equal(await p.locator('[data-schedule-pick-day]').count(),0);
+ assert.equal(await p.locator('.sanci-week-list article').count(),2);
+ await p.getByRole('button',{name:'Naptár',exact:true}).tap();
+ assert.equal(await choice(4).getAttribute('aria-pressed'),'true');
+ await p.getByRole('button',{name:'Következő hét',exact:true}).tap();
+ await p.locator('[data-schedule-week-start="'+following+'"]').waitFor();
+ assert.equal(await choice(0).getAttribute('aria-pressed'),'true');
+ assert.match(await detail.innerText(),/Erre a napra nincs meghirdetett adás/);
+ assert.deepEqual(requests,[start,following]);
+ for(const width of [320,390,540,1280]){
+  await p.setViewportSize({width,height:780});
+  assert.equal(await p.locator('[data-schedule-pick-day]').count(),7);
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways scroll '+width);
+ }
+ assert.deepEqual(errors,[]);
+});

@@ -294,6 +294,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let scheduleFailures=new Set();
  let scheduleWeekByNode=new Map();
  const scheduleWeekViewByNode=new Map();
+ const schedulePickedDayByNode=new Map();
  let schedulePageId=null;
  let scheduleActiveNodes=new Map();
  const scheduleWeekPending=new Map();
@@ -309,7 +310,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  function scheduleWeekMarkup(nodeId,cfg,weekStart,{initial=false}={}){
   const key=scheduleKey(cfg,weekStart),failed=scheduleFailures.has(key),items=failed?[]:(scheduleCache.get(key)||[]);
   const notice=failed?'<p class="visual-schedule-error" role="status">'+(initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
-  return notice+scheduleArtworkPaths(renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg)}));
+  return notice+scheduleArtworkPaths(renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg),dayPicker:creatorSnapshot,selectedDay:schedulePickedDayByNode.get(nodeId)}));
  }
  function scheduleHtml(n,childrenHtml=''){
   let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n,childrenHtml)}
@@ -344,10 +345,20 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  // survives responsive redraws on this page and is never persisted as a draft.
 
  const scheduleCanvas=document.getElementById('content-canvas');
+ scheduleCanvas?.addEventListener('keydown',event=>{
+  if(!(event.target instanceof Element))return;
+  const button=event.target.closest('button[data-schedule-pick-day]');
+  if(!button||button.disabled||event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
+  const buttons=[...button.closest('.sanci-week-strip').querySelectorAll('button[data-schedule-pick-day]')];
+  const i=buttons.indexOf(button), j={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:buttons.length-1}[event.key];
+  if(!Number.isInteger(j))return;
+  event.preventDefault();
+  buttons[j]?.click();
+ });
  scheduleCanvas?.addEventListener('click',async event=>{
   const target=event.target;
   if(!(target instanceof Element))return;
-  const button=target.closest('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]');
+  const button=target.closest('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-pick-day],button[data-schedule-event-export],button[data-schedule-week-export]');
   const host=button?.closest('section[data-schedule-node]');
   if(!button||!host||button.disabled)return;
   const nodeId=host.dataset.scheduleNode,node=scheduleActiveNodes.get(nodeId);
@@ -364,6 +375,13 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    return;
   }
   if(cfg.mode!=='week')return;
+  const pickedDay=button.dataset.schedulePickDay;
+  if(pickedDay){
+   if(!creatorSnapshot||currentScheduleView(nodeId,cfg)!=='week'||!weekScheduleDays([],previous).some(d=>d.date===pickedDay))return;
+   schedulePickedDayByNode.set(nodeId,pickedDay);
+   replaceScheduleWeekMarkup(host,scheduleWeekMarkup(nodeId,cfg,previous));
+   host.querySelector('button[data-schedule-pick-day="'+pickedDay+'"]')?.focus();return;
+  }
   const view=button.dataset.scheduleWeekView;
   if(view){
    if(!cfg.allowWeekViewToggle||!['week','list'].includes(view))return;
@@ -380,7 +398,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   const key=scheduleKey(cfg,selected),token=pageLoadToken;
   scheduleWeekPending.set(nodeId,token);
   host.setAttribute('aria-busy','true');
-  host.querySelectorAll('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]').forEach(b=>{if(b.closest('section[data-schedule-node]')===host)b.disabled=true});
+  host.querySelectorAll('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-pick-day],button[data-schedule-event-export],button[data-schedule-week-export]').forEach(b=>{if(b.closest('section[data-schedule-node]')===host)b.disabled=true});
   try{
    if(!scheduleCache.has(key)){
     const items=await fetchScopedSchedule(cfg,selected);
@@ -393,6 +411,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    if(scheduleWeekPending.get(nodeId)===token)scheduleWeekPending.delete(nodeId);
    if(token===pageLoadToken&&host.isConnected){
     scheduleWeekByNode.set(nodeId,selected);
+    if(selected!==previous)schedulePickedDayByNode.delete(nodeId);
     replaceScheduleWeekMarkup(host,scheduleWeekMarkup(nodeId,cfg,selected));
     appendSanciSchedulePick(host);
     host.removeAttribute('aria-busy');
@@ -1013,7 +1032,7 @@ function enhanceInvitationManualScroll(root){
   toggle.addEventListener('click',sync);sync();
  }
 }
- async function loadPage(carouselPositions=null){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const declaredRoute=!previewMedia&&document.body.dataset.sanciShell==='1'?sanciRouteForSlug(document.querySelector('meta[name="sanci-page-slug"]')?.content):null;const route=declaredRoute?.path===location.pathname?declaredRoute:null;const raw=route?.slug||(location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'');const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}const params=new URL(location.href).searchParams,preview=previewMedia;let previewStatus=0;try{const query=new URLSearchParams({slug});if(preview){query.set('preview','1');applyPreviewBinding(query,params)}else if(document.body.dataset.sanciShell==='1')query.set('siteShell','1');const embedded=document.body.dataset.creatorSnapshot==='1'?document.getElementById('creator-snapshot'):null;const r=embedded?Response.json({ok:true,data:JSON.parse(embedded.textContent)}):await fetch('/api/public/pages?'+query,{cache:'no-store',credentials:'same-origin'});previewStatus=r.status;const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}const canonicalShell=document.body.dataset.sanciShell==='1';const pageTitle=typeof p.title==='string'&&p.title.trim()?p.title.trim():(canonicalShell?'Sanci9517':'Tartalom');document.title=canonicalShell?pageTitle+' — Sanci9517':pageTitle;title.textContent=pageTitle;desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleScope=page.id??p.id??p.slug??slug;if(schedulePageId!==scheduleScope){schedulePageId=scheduleScope;scheduleWeekByNode.clear();scheduleWeekViewByNode.clear();scheduleWeekPending.clear()}const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchScopedSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
+ async function loadPage(carouselPositions=null){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const declaredRoute=!previewMedia&&document.body.dataset.sanciShell==='1'?sanciRouteForSlug(document.querySelector('meta[name="sanci-page-slug"]')?.content):null;const route=declaredRoute?.path===location.pathname?declaredRoute:null;const raw=route?.slug||(location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'');const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}const params=new URL(location.href).searchParams,preview=previewMedia;let previewStatus=0;try{const query=new URLSearchParams({slug});if(preview){query.set('preview','1');applyPreviewBinding(query,params)}else if(document.body.dataset.sanciShell==='1')query.set('siteShell','1');const embedded=document.body.dataset.creatorSnapshot==='1'?document.getElementById('creator-snapshot'):null;const r=embedded?Response.json({ok:true,data:JSON.parse(embedded.textContent)}):await fetch('/api/public/pages?'+query,{cache:'no-store',credentials:'same-origin'});previewStatus=r.status;const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}const canonicalShell=document.body.dataset.sanciShell==='1';const pageTitle=typeof p.title==='string'&&p.title.trim()?p.title.trim():(canonicalShell?'Sanci9517':'Tartalom');document.title=canonicalShell?pageTitle+' — Sanci9517':pageTitle;title.textContent=pageTitle;desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleScope=page.id??p.id??p.slug??slug;if(schedulePageId!==scheduleScope){schedulePageId=scheduleScope;scheduleWeekByNode.clear();scheduleWeekViewByNode.clear();schedulePickedDayByNode.clear();scheduleWeekPending.clear()}const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchScopedSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
 
 // Explicit root editing opts into the same responsive style as the canvas.
 // The canvas keeps its technical ID; explicit root accessibility owns only these attributes.
