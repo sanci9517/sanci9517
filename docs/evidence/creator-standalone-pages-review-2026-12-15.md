@@ -1,0 +1,7 @@
+# Standalone Creator Admin Pages and release review — 2026-12-15
+
+The second real Creator account opened the standalone Oldalak table, personal list view dialog, and the same release-review dialog as the original Admin. There were no pending releases, so the active filter was used to open review and check that the preview link pointed to the same Creator workspace. The page did not include the legacy Home foldout or horizontal overflow. No production content or publish settings were changed.
+
+Two-account local Worker/D1/Chromium verified own lists and private filters, an actual metadata save with a fixed Home path, release review, private preview URL and no public page created by these actions. The nine primary V3 catalog browser regressions, six shell checks, 37 Admin Home checks, typecheck, canonical plan audits, migration safety gate and Wrangler dry-run passed.
+
+SELECT-only D1 preflight wrote zero rows. Exact runtime commit `28d8596db86b57b347fb3c6fc3aecb01c76d0a86` built successfully via Cloudflare build `bee8fc35-d2a5-4322-8ccc-6fb0a35f29d5`. Deployment `382de0df-b8c4-4797-8552-a5ce30c71d22` serves 100% via version `309a9228-1fd4-454c-a55f-5df9af969763`. Health 200, changed public scripts byte-identical; production source smoke run `49457248636` passed. Full Admin parity, Creator template and link-report workspace admission, and real dual-account write/publish acceptance remain open.
