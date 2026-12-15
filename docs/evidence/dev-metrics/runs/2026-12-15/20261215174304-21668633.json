@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261215174304-21668633",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-15T17:43:04.813Z",
+  "finished_at": "2026-12-15T17:44:43.838Z",
+  "wall_seconds": 99,
+  "paused_seconds": 0,
+  "measured_seconds": 99,
+  "status": "failed",
+  "kind": "test",
+  "summary": "The expanded Creator Home status assertion exposed an unavailable Twitch schema in the fixture",
+  "evidence": [
+    "tests/browser/creator-workspace.test.mjs"
+  ],
+  "checks": "Creator Chromium test failed at integration status hydration; typecheck and Admin contracts passed",
+  "started_revision": "14fa1aa7f98cdd4e73499d37b4355c681063a985",
+  "finished_revision": "14fa1aa7f98cdd4e73499d37b4355c681063a985",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

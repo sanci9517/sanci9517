@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261215174443-c4ca6d81",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-15T17:44:43.913Z",
+  "finished_at": "2026-12-15T17:48:06.169Z",
+  "wall_seconds": 202,
+  "paused_seconds": 0,
+  "measured_seconds": 202,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Creator Home tenant integration status remains isolated and degrades per provider schema",
+  "evidence": [
+    "docs/evidence/creator-home-integrations-tenant-parity-2026-12-15.md"
+  ],
+  "checks": "Creator two-tenant Chromium test; Admin contracts; TypeScript; 396-ID traceability and plan audits",
+  "started_revision": "14fa1aa7f98cdd4e73499d37b4355c681063a985",
+  "finished_revision": "14fa1aa7f98cdd4e73499d37b4355c681063a985",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

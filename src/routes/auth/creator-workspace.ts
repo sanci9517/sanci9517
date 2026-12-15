@@ -316,14 +316,18 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
   try{
    const social=await getSocialIntegrationsOverview(env,site.id);
-   const owned=await getOwnedTwitchConnection(env,site.id,data.uid);
-   const candidate=owned&&await assertTwitchConnectionOwnership(env,site.id,data.uid,owned.id)
-    ?await getTwitchConnection(env,data.uid,site.id):null;
-   const twitch=candidate?.id===owned?.id&&candidate?.broadcasterId===owned?.broadcasterId?candidate:null;
+   let twitch:{id:string;broadcasterId:string;broadcasterLogin:string;scopesJson:string;accessTokenExpiresAt:string;status:string;lastValidatedAt:string|null}|null=null;
+   let twitchStatusUnavailable=false;
+   try{
+    const owned=await getOwnedTwitchConnection(env,site.id,data.uid);
+    const candidate=owned&&await assertTwitchConnectionOwnership(env,site.id,data.uid,owned.id)
+     ?await getTwitchConnection(env,data.uid,site.id):null;
+    twitch=candidate?.id===owned?.id&&candidate?.broadcasterId===owned?.broadcasterId?candidate:null;
+   }catch{twitchStatusUnavailable=true;}
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
    if(!valid)return denied();
    return ok({schemaReady:social.schemaReady,providers:[
-    {provider:'twitch',configured:Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&env.TWITCH_TOKEN_ENCRYPTION_KEY),connection:twitch?{
+    {provider:'twitch',configured:Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&env.TWITCH_TOKEN_ENCRYPTION_KEY),statusUnavailable:twitchStatusUnavailable,connection:twitch?{
      id:twitch.id,provider:'twitch',connected:twitch.status==='connected',status:twitch.status,
      account:{id:twitch.broadcasterId,name:twitch.broadcasterLogin,avatarUrl:null},
      scopes:(()=>{try{const scopes=JSON.parse(twitch.scopesJson);return Array.isArray(scopes)?scopes.filter((scope):scope is string=>typeof scope==='string'):[]}catch{return []}})(),

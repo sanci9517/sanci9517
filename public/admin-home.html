@@ -1065,13 +1065,16 @@
       if (current !== homeConnectionEpoch) return;
       const status = $("integrationStatus");
       if (status) status.textContent = overview
-        ? "A kapcsolatállapotok ehhez a webhelyhez tartoznak. A szolgáltatókat a Csatlakozások oldalon kezelheted."
+        ? (creatorScope
+          ? "A kijelzett kapcsolatállapotok ehhez a Creator webhelyhez tartoznak."
+          : "A kapcsolatállapotok ehhez a webhelyhez tartoznak. A szolgáltatókat az Integrációk oldalon kezelheted.")
         : "A webhely kapcsolati állapota most nem érhető el. Frissítsd az oldalt később.";
       for (const row of rows) {
         const provider = row.dataset.v3Provider, name = row.querySelector("strong").textContent;
         const record = Array.isArray(overview?.providers) ? overview.providers.find(p=>p?.provider===provider) : null;
         const connection = record?.connection;
         if (!record) paint(row,"unknown","Nem érhető el",name);
+        else if (record.statusUnavailable===true) paint(row,"unknown","Nem érhető el",name);
         else if (connection?.status==="revocation_pending") paint(row,"warning","Ellenőrizendő",name);
         else if (connection?.connected===true && provider==="twitch" && !(Date.parse(connection.accessTokenExpiresAt)>Date.now())) paint(row,"warning","Ellenőrizendő",name);
         else if (connection?.connected===true) paint(row,"good","Csatlakoztatva",name);
