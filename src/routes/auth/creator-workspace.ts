@@ -23,6 +23,7 @@ import {adminNavigationRoute} from '../admin/navigation';
 import {adminEditorTemplatesRoute} from '../admin/editor-templates';
 import {adminEditorComponentsRoute} from '../admin/editor-components';
 import {adminFormsRoute} from '../admin/forms';
+import {brandEscape,creatorAdminBrandRoute,readCreatorAdminBrand} from './creator-admin-brand';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -266,13 +267,16 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
  if(!data)return denied();
  const fence={sql:`EXISTS(SELECT 1 ${where} AND u.id=?)`,args:[...args,data.uid]};
  const origin=new URL(request.url).origin;
- const safeName=data.name.replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[char]||char));
+ const scope='/creator/'+slug;
+ if(action==='/brand')return creatorAdminBrandRoute(request,env,site.id,scope,data.name,fence);
+ const brand=!action||action==='/session'||action==='/home-settings'?await readCreatorAdminBrand(env,site.id,data.name,fence):null;
+ const safeName=brandEscape(brand?.name??data.name);
 
  if(action==='/home-settings'){
   if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
   const row=await db.prepare("SELECT value_json FROM site_scoped_settings WHERE site_id=? AND key='site' LIMIT 1").bind(site.id).first<{value_json:string}>();
-  if(!row)return ok({siteName:data.name,tagline:''});
-  try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:typeof value.siteName==='string'?value.siteName:data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
+  if(!row)return ok({siteName:brand?.name??data.name,tagline:''});
+  try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:brand?.name??data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
   catch{return error('SITE_SETTINGS_UNAVAILABLE',503);}
  }
  if(action==='/home-schedule'){
@@ -282,7 +286,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   return revoked?ok(rows.results):denied();
  }
 
- if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name}});
+ if(action==='/session')return ok({authenticated:true,user:{id:data.uid,role:'admin',displayName:data.name},branding:brand});
  if(action==='/ui-preferences')return adminUiPreferencesRoute(request,env,site.id,{
   user:{id:data.uid,role:'admin'},fence,denial:async()=>{
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -410,6 +414,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
+    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-brand-v1')
     .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
     .replace(/<header class="top">[^]*?<\/header>/u,
      `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
@@ -462,9 +467,8 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const legacy=await creatorPage('',{name:data.name,drafts:data.drafts,files:data.files,slug,starter,pages},false,true,origin).text();
   const inner=legacy.match(/<main data-creator-scope="[^"]+" data-site-role="admin">([\s\S]*?)<\/main>/)?.[1];
   if(!inner)return error('CREATOR_HOME_UNAVAILABLE',503);
-  const scope='/creator/'+slug;
   const scoped=home.replace('<body>',`<body class="creator-v3-home">`)
-   .replace('</head>',`<style>
+   .replace('</head>',`<link rel="stylesheet" href="/admin-shell.css?v=20261215-creator-brand-v1"><style>
    body.creator-v3-home .creator-home-shell-sentinel{display:none!important}
    body.creator-v3-home .main-shell{margin-left:0;min-width:0}
    body.creator-v3-home .main-shell>.topbar{display:none!important}
@@ -499,7 +503,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/media"',`href="${scope}#media"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-inbox-v1" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-brand-v1" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
@@ -551,7 +555,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -588,7 +592,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
    if(!['GET','POST','PATCH','DELETE'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-pages'){
     if(request.method!=='POST'||url.search||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request))return denied();
-   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||editor[2]==='/ui-preferences'&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   }else if(request.method!=='GET'&&(!(editor[2]==='/document'&&['POST','PUT'].includes(request.method)||editor[2]==='/pages'&&request.method==='POST'||['/ui-preferences','/brand'].includes(editor[2])&&request.method==='PUT')||request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    return await dashboard(request,env,editor[1],editor[2]);
   }
   const match=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:logout|starter|security))?$/);

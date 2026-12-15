@@ -83,7 +83,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha#pages','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -95,6 +95,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
  await page.reload();
  await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+ assert.equal(await page.locator('#adminSidebar').evaluate(el=>getComputedStyle(el).position),'fixed');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+ assert.equal(await page.getByRole('button',{name:'Navigáció megnyitása'}).getAttribute('aria-expanded'),'false');
  await page.getByRole('button',{name:'Navigáció megnyitása'}).click();
  assert.ok(await page.locator('#adminSidebar').isVisible());
  await page.locator('#adminSidebar').getByText('Weboldal',{exact:true}).click();
@@ -182,6 +185,9 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.goto(origin+'/creator/bravo');
  await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
  assert.equal(await secondPage.locator('.main-shell > .topbar').isVisible(),false);
+ assert.equal(await secondPage.locator('#adminSidebar').evaluate(el=>getComputedStyle(el).position),'fixed');
+ assert.ok(await secondPage.locator('#adminSidebar').evaluate(el=>el.getBoundingClientRect().width<320));
+ assert.ok(await secondPage.locator('main').evaluate(el=>el.getBoundingClientRect().left>=200));
  assert.equal(await secondPage.locator('.main-shell').evaluate(el=>getComputedStyle(el).marginLeft),'0px');
  assert.ok(await secondPage.locator('.admin-shell-bar').isVisible());
  assert.ok(await secondPage.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
@@ -190,7 +196,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo#pages','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -635,6 +641,28 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await (await call('/alpha/pages',null,token)).json()).data.length,10);
  assert.equal((await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Túl sok',slug:'tul-sok'})).status,409);
  assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,3);
+ const brandPut=(who,cookie,body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+who+'/brand',{
+  method:'PUT',headers:{Origin:source,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,{});
+ assert.equal((await brandPut('bravo',other,{name:'Nem saját kép',logoId:asset.id,revision:0})).status,409);
+ assert.equal((await brandPut('alpha',other,{name:'Külső fiók',logoId:null,revision:0})).status,403);
+ assert.equal((await brandPut('alpha',token,{name:'Külső eredet',logoId:null,revision:0},'https://foreign.test')).status,403);
+ assert.equal((await call('/alpha/brand')).status,403);
+ await page.goto(origin+'/creator/alpha/brand');
+ await page.getByLabel('Megjelenő stúdiónév').fill('Alpha saját műsor');
+ await page.getByLabel('Logó a saját Médiatárból').selectOption(asset.id);
+ await page.getByRole('button',{name:'Arculat mentése',exact:true}).click();
+ await page.getByText('Az admin arculata mentve.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#adminSidebar .admin-brand strong').textContent(),'Alpha saját műsor');
+ await page.goto(origin+'/creator/alpha');
+ await page.getByRole('heading',{name:'Alpha saját műsor',exact:true}).waitFor();
+ await page.locator('#adminSidebar .admin-brand img').waitFor({state:'attached'});
+ assert.equal(await page.locator('#adminSidebar .admin-brand img').getAttribute('src'),'/creator/alpha/media?id='+asset.id);
+ const otherBrand=(await (await call('/bravo/session',null,other)).json()).data.branding;
+ assert.equal(otherBrand.name,'bravo');assert.equal(otherBrand.logoId,null);
+ assert.equal((await brandPut('alpha',token,{name:'Régi verzió',logoId:null,revision:0})).status,409);
+ assert.equal((await brandPut('alpha',token,{name:'Alpha Studio',logoId:null,revision:1})).status,200);
+ await page.goto(origin+'/creator/alpha');
+ await page.getByRole('heading',{name:'Alpha Studio',exact:true}).waitFor();
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){
   const stored=await bucket.put(...args);

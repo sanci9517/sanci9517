@@ -11,7 +11,7 @@
   const pageMain = document.querySelector("main");
   // The server-rendered scope must match an explicitly shared workspace.
   // Never infer access from the URL or fall back to the root Admin APIs.
-  const creatorMatch = route.match(/^(\/creator\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*))(?:\/inbox)?$/u);
+  const creatorMatch = route.match(/^(\/creator\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*))(?:\/(?:inbox|brand))?$/u);
   const creatorScope = creatorMatch && pageMain?.dataset.creatorScope === creatorMatch[1] &&
     creatorMatch[2].length >= 3 && creatorMatch[2].length <= 32 ? creatorMatch[1] : "";
   if (route.startsWith("/creator/") && !creatorScope) return;
@@ -88,6 +88,7 @@
   const creatorDestinations = new Map([
     ["/admin", homePath],
     ["/admin/pages", homePath + "#pages"],
+    ["/admin/design", homePath + "/brand"],
     ["/admin/pages?workspace=navigation", homePath + "#navigation"],
     ["/admin/forms", homePath + "/inbox"],
     ["/admin/editor", homePath + "/editor"],
@@ -167,6 +168,7 @@
   else brandMark.append(logo);
   const brandCopy = document.createElement("span");
   const brandName = document.createElement("strong");
+  if (creatorScope) { brandCopy.style.minWidth = "0"; brandName.style.overflowWrap = "anywhere"; }
   brandName.textContent = creatorScope ? "Creator Studio" : "SANCI Studio";
   const brandCaption = document.createElement("small");
   brandCaption.textContent = "Alkotói kezelőpult";
@@ -689,6 +691,24 @@
     applyExperience(preferences.experience);
     return true;
   };
+  const applyCreatorBrand = (value) => {
+    if (!creatorScope || !creatorVerified || typeof value?.name !== "string" ||
+        !value.name.trim() || value.name.length > 64) return;
+    brandName.textContent = value.name;
+    siteName.textContent = value.name;
+    siteBadge.hidden = true; // the workspace name is already in the brand block
+    brand.setAttribute("aria-label", value.name + " – vezérlőpult");
+    const fallback = () => { brandMark.textContent = Array.from(value.name.trim())[0].toUpperCase(); };
+    fallback();
+    if (typeof value.logoId === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(value.logoId)) {
+      const current = logo.cloneNode();
+      current.addEventListener("error", () => { if (brandMark.contains(current)) fallback(); },{once:true});
+      current.src = creatorScope + "/media?id=" + value.logoId;
+      brandMark.replaceChildren(current);
+    }
+  };
+  if (creatorScope && path === creatorScope + "/brand")
+    window.addEventListener("creator-admin-brand-saved", event => applyCreatorBrand(event.detail));
   const loadExperience = async () => {
     try {
       if (creatorScope) {
@@ -712,6 +732,7 @@
           siteName.textContent = user.displayName;
           siteBadge.hidden = false;
         }
+        applyCreatorBrand(session.data.branding);
         renderNavigation();
         syncNavLocation();
         searchIndex = buildSearchIndex();
