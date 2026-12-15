@@ -216,3 +216,6 @@ test('API reads both write and audit result metadata before reporting artwork su
  assert.ok(admin.includes('results?.[1]?.meta?.changes'),'audit commit count is checked');
  assert.match(admin,/SCHEDULE_ARTWORK_CONFLICT/);
 });
+
+// Include publication snapshot isolation in the existing test:schedule entry point.
+import './creator-schedule-publication-sql.test.mjs';
