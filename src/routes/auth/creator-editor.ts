@@ -57,7 +57,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,row:PageRo
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0];
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-agenda-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const snapshot=JSON.stringify(page).replaceAll('<','\\u003c');
  const outer=view?.toolbar&&!view.embedded;

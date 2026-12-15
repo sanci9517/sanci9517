@@ -1,5 +1,13 @@
 (() => {
  const menu=document.getElementById('creator-published-menu');
+ const directory=menu?.querySelector('.creator-nav-more');
+ if(directory){
+  const button=directory.querySelector('summary');
+  const close=restore=>{if(!directory.open)return;directory.open=false;if(restore)button?.focus()};
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&directory.open){close(directory.contains(document.activeElement));event.preventDefault()}});
+  document.addEventListener('pointerdown',event=>{if(!directory.contains(event.target))close(false)});
+  return;
+ }
  const toggle=menu?.querySelector(':scope > .creator-menu-toggle');
  const list=document.getElementById('creator-menu-links');
  if(!menu||!toggle||!list||list.parentElement!==menu||typeof matchMedia!=='function')return;

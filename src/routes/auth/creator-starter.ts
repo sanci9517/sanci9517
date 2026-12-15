@@ -73,7 +73,55 @@ async function publishedMenu(env:Env,site:string,slug:string,pageSlug:string){
    }).join('');
    return html?'<ul>'+html+'</ul>':'';
   };
+  // The storefront header follows the SANCI quick-links and single directory pattern
+  // when the authored menu actually lists a homepage and an Adásrend destination.
+  // Never synthesize a destination or promote an external link into the shortcuts.
+  const pathFor=(name:string)=>'/'+slug+'/'+name;
+  const publishedItems=(Array.isArray(payload.data.items)?payload.data.items:[]).slice(0,100);
+  const local=(item:PublishedMenuItem,url:string)=>item?.type==='page'&&item.href===url&&typeof item.label==='string';
+  const home=publishedItems.find(item=>local(item,'/'+slug));
+  const order=['adasrend','twitch','youtube','tiktok','shop'];
+  const shortcuts=order.flatMap(key=>{
+   const item=publishedItems.find(entry=>local(entry,pathFor(key)));
+   return item?[{item,key}]:[];
+  });
+  const calendar=shortcuts.find(({key})=>key==='adasrend');
+  if(home&&calendar){
+   const icons=new Map([['adasrend','calendar'],['twitch','twitch'],['youtube','youtube'],['tiktok','tiktok'],['shop','shop'],['kozosseg','team'],['fortnite','game'],['naplo','book'],['rolam','user'],['kapcsolat','mail']]);
+   const hrefNow=pageSlug==='kezdolap'?'/'+slug:pathFor(pageSlug);
+   const itemLink=(item:PublishedMenuItem,icon:string|undefined,css='')=>'<a href="'+escapeMenu(item.href)+'"'+(css?' class="'+css+'"':'')+
+    (item.type==='page'&&item.href===hrefNow?' aria-current="page"':'')+(item.type==='external'?' rel="noopener noreferrer"':'')+'>'+
+    (icon?'<svg class="creator-nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true"><use href="/assets/sanci-v3/nav-icons.svg#'+icon+'"></use></svg>':'')+'<span>'+escapeMenu(item.label)+'</span></a>';
+   const remaining: string[]=[];
+   const seen=new Set<string>();
+   function add(item:PublishedMenuItem,depth:number){
+    if(depth>5||++count>100||!item||typeof item.href!=='string'||typeof item.label!=='string')return;
+    if(item.type==='page'&&(item.href==='/'+slug||item.href.startsWith('/'+slug+'/'))){
+     if(item.href!=='/'+slug&&!seen.has(item.href)){
+      const key=item.href.slice(slug.length+2);
+      seen.add(item.href);
+      remaining.push('<li>'+itemLink(item,icons.get(key),key==='adasrend'?'creator-nav-accent':'')+'</li>');
+     }
+    }else if(item.type==='external'){
+     let url:URL;try{url=new URL(item.href)}catch{return}
+     if(url.protocol!=='https:'||url.username||url.password)return;
+     if(!seen.has(item.href)){seen.add(item.href);remaining.push('<li>'+itemLink(item,undefined)+'</li>')}
+    }else return;
+    if(Array.isArray(item.children))item.children.forEach(child=>add(child,depth+1));
+   }
+   for(const key of ['adasrend','shop','twitch','youtube','tiktok']){
+    const shortcut=shortcuts.find(entry=>entry.key===key);
+    if(shortcut){seen.add(shortcut.item.href);remaining.push('<li>'+itemLink(shortcut.item,icons.get(key),key==='adasrend'?'creator-nav-accent':'')+'</li>')}
+   }
+   publishedItems.forEach(item=>add(item,1));
+   return '<header id="creator-published-menu" data-directory-layout><div class="creator-nav-frame">'+itemLink(home,undefined,'creator-nav-brand')+
+    '<nav class="creator-nav-quick" aria-label="Gyorselérés">'+shortcuts.map(({item,key})=>itemLink(item,icons.get(key),key==='adasrend'?'creator-nav-accent':'')).join('')+'</nav>'+
+    '<div class="creator-nav-tools">'+itemLink(calendar.item,icons.get('adasrend'),'creator-nav-mobile creator-nav-accent')+
+    (shortcuts.find(({key})=>key==='shop')?itemLink(shortcuts.find(({key})=>key==='shop')!.item,icons.get('shop'),'creator-nav-mobile'):'')+
+    '<details class="creator-nav-more"><summary aria-controls="creator-nav-directory"><span class="creator-nav-toggle-icon" aria-hidden="true"><i></i><i></i></span>Menü</summary><nav id="creator-nav-directory" aria-label="Oldalak és csatornák"><ul>'+remaining.join('')+
+    '</ul></nav></details></div></div></header><script defer src="/assets/creator-public-menu.js?v=20261215-directory-v1"></script>';
+  }
   const menu=render(payload.data.items);
-  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje"><button type="button" class="creator-menu-toggle" aria-controls="creator-menu-links" aria-expanded="false" hidden>Menü <span aria-hidden="true">☰</span></button>'+menu.replace('<ul>','<ul id="creator-menu-links">')+'</nav><script defer src="/assets/creator-public-menu.js?v=20261215-motion-v1"></script>':'';
+  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje"><button type="button" class="creator-menu-toggle" aria-controls="creator-menu-links" aria-expanded="false" hidden>Menü <span aria-hidden="true">☰</span></button>'+menu.replace('<ul>','<ul id="creator-menu-links">')+'</nav><script defer src="/assets/creator-public-menu.js?v=20261215-directory-v1"></script>':'';
  }catch{return '';}
 }
