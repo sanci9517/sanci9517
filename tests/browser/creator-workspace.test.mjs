@@ -674,8 +674,22 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const navPublished=await navCall('alpha',token,'POST',{...navIntent,expectedRevision:2,action:'publish'});
  assert.equal(navPublished.status,200,await navPublished.clone().text());
  await page.goto(origin+'/alpha/kapcsolat-uj');
- await page.locator('#creator-published-menu a[href="/alpha/kapcsolat-uj"]').waitFor();
- assert.equal(await page.locator('#creator-published-menu a[href="https://example.org/"]').textContent(),'Külső & link');
+ const publicMenu=page.getByRole('navigation',{name:'Webhely menüje'});
+ const publishedLink=publicMenu.locator('a[href="/alpha/kapcsolat-uj"]');
+ await publishedLink.waitFor();
+ assert.equal(await publishedLink.getAttribute('aria-current'),'page');
+ const childLink=publicMenu.getByRole('link',{name:'Külső & link'});
+ assert.equal(await childLink.isVisible(),false);
+ const disclosure=publicMenu.locator('summary');
+ await disclosure.focus();
+ await disclosure.press('Enter');
+ assert.equal(await childLink.getAttribute('href'),'https://example.org/');
+ await childLink.waitFor();
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await publicMenu.evaluate(nav=>{const r=nav.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&nav.scrollWidth<=nav.clientWidth}),true);
+ await disclosure.press('Enter');
+ await childLink.waitFor({state:'hidden'});
+ await page.setViewportSize({width:1366,height:900});
  assert.deepEqual((await nav('bravo',other)).published.items,[]);
  // Remove the menu link before unpublishing its target; no published draft leak.
  const navRequests=[];

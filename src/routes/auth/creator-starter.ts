@@ -44,13 +44,13 @@ export async function publishedStarter(request:Request,env:Env,siteId:string,slu
  const title=starterHeading(JSON.parse(row.published_content_json),row.site_id,row.id);
  const text=title?.props.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const response=await creatorRender(env,url.origin,slug,{...row,slug:'',title:'',description:'',updated_at:'',content_json:''},false,
-   text?`<noscript><h1>${text}</h1></noscript>`:'',await publishedMenu(env,row.site_id,slug));
+   text?`<noscript><h1>${text}</h1></noscript>`:'',await publishedMenu(env,row.site_id,slug,row.published_slug||pageSlug));
  return request.method==='HEAD'?new Response(null,response):response;
 }
 
 type PublishedMenuItem={type:string;href:string;label:string;children:PublishedMenuItem[]};
 const escapeMenu=(value:string)=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
-async function publishedMenu(env:Env,site:string,slug:string){
+async function publishedMenu(env:Env,site:string,slug:string,pageSlug:string){
  try{
   const response=await publicNavigationRoute(env,site,slug);
   if(!response.ok)return '';
@@ -65,11 +65,15 @@ async function publishedMenu(env:Env,site:string,slug:string){
     }else if(item.type==='external'){
      const url=new URL(item.href);if(url.protocol!=='https:'||url.username||url.password)return '';
     }else return '';
-    return '<li><a href="'+escapeMenu(item.href)+'"'+(item.type==='external'?' rel="noopener noreferrer"':'')+'>'+escapeMenu(item.label)+'</a>'+render(item.children,depth+1)+'</li>';
+    const current=item.type==='page'&&item.href===(pageSlug==='kezdolap'?'/'+slug:'/'+slug+'/'+pageSlug);
+    const childMenu=render(item.children,depth+1),label=escapeMenu(item.label);
+    const link='<a href="'+escapeMenu(item.href)+'"'+(current?' aria-current="page"':'')+(item.type==='external'?' rel="noopener noreferrer"':'')+'>'+label+'</a>';
+    const disclosure=childMenu?'<details><summary aria-label="'+label+' almenüje"><span aria-hidden="true">⌄</span></summary>'+childMenu+'</details>':'';
+    return '<li>'+link+disclosure+'</li>';
    }).join('');
    return html?'<ul>'+html+'</ul>':'';
   };
   const menu=render(payload.data.items);
-  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje" style="padding:12px 20px;overflow-wrap:anywhere">'+menu+'</nav>':'';
+  return menu?'<nav id="creator-published-menu" aria-label="Webhely menüje">'+menu+'</nav>':'';
  }catch{return '';}
 }

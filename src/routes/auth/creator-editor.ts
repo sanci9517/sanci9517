@@ -3,6 +3,7 @@ import {error} from '../../core/response';
 import {readAuthJson} from '../../core/auth/auth-route-context';
 import {executeEditorAction} from '../admin/editor';
 import {mapPage,type PageRow} from '../public/pages';
+import {creatorMenuPresentation} from './creator-public-menu';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
 
 function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean}){
@@ -66,7 +67,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,row:PageRo
  const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
  const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined);
  const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
- return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}</head>
+ return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}
  ${navigationHtml}<main>${fallback}<h1 hidden id="page-title"></h1><p hidden id="page-description"></p><div id="content-canvas" class="content-canvas"></div></main>
  ${outer?'':`<script type="application/json" id="creator-snapshot">${snapshot}</script>`}${renderer}</body></html>`,{headers:responseHeaders});
