@@ -169,6 +169,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  });
  await secondPage.goto(origin+'/creator/bravo');
  await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
+ assert.equal(await secondPage.locator('.main-shell > .topbar').isVisible(),false);
+ assert.equal(await secondPage.locator('.main-shell').evaluate(el=>getComputedStyle(el).marginLeft),'0px');
+ assert.ok(await secondPage.locator('.admin-shell-bar').isVisible());
+ assert.ok(await secondPage.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+
  assert.ok(secondRequests.includes('/creator/bravo/home-settings'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));

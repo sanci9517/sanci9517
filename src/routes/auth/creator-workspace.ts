@@ -446,7 +446,21 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const inner=legacy.match(/<main data-creator-scope="[^"]+" data-site-role="admin">([\s\S]*?)<\/main>/)?.[1];
   if(!inner)return error('CREATOR_HOME_UNAVAILABLE',503);
   const scope='/creator/'+slug;
-  const scoped=home.replace('<aside class="sidebar" id="sidebar" aria-label="Admin navigáció">','<aside class="creator-home-shell-sentinel" id="sidebar" hidden aria-label="Admin navigáció">')
+  const scoped=home.replace('<body>',`<body class="creator-v3-home">`)
+   .replace('</head>',`<style>
+   body.creator-v3-home .creator-home-shell-sentinel{display:none!important}
+   body.creator-v3-home .main-shell{margin-left:0;min-width:0}
+   body.creator-v3-home .main-shell>.topbar{display:none!important}
+   body.creator-v3-home .creator-legacy-workspace{margin-top:24px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0;overflow-wrap:anywhere}
+   body.creator-v3-home .creator-legacy-workspace>summary{cursor:pointer;font-weight:700;min-height:44px}
+   body.creator-v3-home .creator-legacy-workspace section{margin:12px 0;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised)}
+   body.creator-v3-home .creator-legacy-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;width:100%}
+   body.creator-v3-home .creator-legacy-workspace :is(button,input,select,textarea){font:inherit}
+   body.creator-v3-home .creator-legacy-workspace button{cursor:pointer}
+   body.creator-v3-home .creator-legacy-workspace [hidden]{display:none!important}
+   @media(max-width:600px){body.creator-v3-home .creator-legacy-workspace{padding:12px}body.creator-v3-home .creator-legacy-workspace section{padding:12px}}
+   </style></head>`)
+   .replace('<aside class="sidebar" id="sidebar" aria-label="Admin navigáció">','<aside class="creator-home-shell-sentinel" id="sidebar" hidden aria-label="Admin navigáció">')
    .replace('<main class="main-content">',`<main class="main-content" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('</main>',`<details class="creator-legacy-workspace"><summary>Oldalak, médiatár és további eszközök</summary>${inner}</details></main>`)
    .replace('SANCI műszerfal',safeName)
