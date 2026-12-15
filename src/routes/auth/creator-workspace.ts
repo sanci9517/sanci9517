@@ -402,6 +402,23 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
   result.headers.set('Cache-Control','private, no-store');return result;
  }
+ if(action==='/inbox'){
+  if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
+  const response=await env.ASSETS.fetch(origin+'/admin-forms.html');
+  if(!response.ok)return error('CREATOR_INBOX_UNAVAILABLE',503);
+  const source=await response.text();
+  if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
+  const scope='/creator/'+slug;
+  const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
+    .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
+    .replace(/<header class="top">[^]*?<\/header>/u,
+     `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
+  const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!valid)return denied();
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'"}});
+ }
  if(action==='/forms'){
   const own=async()=>{const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();return valid?null:denied();};
   const result=await adminFormsRoute(request,env,site.id,{user:{id:data.uid,email:data.email,displayName:data.name,role:'admin'},fence:{...fence,denial:own}});
@@ -474,7 +491,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replaceAll('href="/admin/media"',`href="${scope}#media"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261214-creator-shell-v3" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-inbox-v1" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
@@ -526,7 +543,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];

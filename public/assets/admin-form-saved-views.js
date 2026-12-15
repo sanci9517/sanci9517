@@ -12,7 +12,7 @@ async function getData(path, options) {
   return payload.data;
 }
 
-export async function mountFormSavedViews({current, applyView, hasForm, isBusy}) {
+export async function mountFormSavedViews({current, applyView, hasForm, isBusy, sessionEndpoint = "/api/auth/session", preferencesEndpoint = "/api/admin/ui-preferences"}) {
   const panel = document.getElementById("formSavedViews");
   if (!panel) return;
   const select = panel.querySelector("select");
@@ -21,7 +21,7 @@ export async function mountFormSavedViews({current, applyView, hasForm, isBusy})
   const apply = panel.querySelector("[data-form-view-apply]");
   const remove = panel.querySelector("[data-form-view-delete]");
   const output = panel.querySelector("[role=status]");
-  const uri = "/api/admin/ui-preferences";
+  const uri = preferencesEndpoint;
   let owner = "", views = [], pending = false;
   const say = message => { output.textContent = message; };
   function render(selected = "") {
@@ -90,7 +90,7 @@ export async function mountFormSavedViews({current, applyView, hasForm, isBusy})
   panel.hidden = false;
   render();
   try {
-    const session = await getData("/api/auth/session");
+    const session = await getData(sessionEndpoint);
     if (!session?.authenticated || !session.user?.id || !["admin","editor"].includes(session.user.role)) {
       throw new Error("Az űrlapnézetekhez szerkesztői hozzáférés szükséges.");
     }

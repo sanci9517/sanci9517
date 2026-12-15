@@ -25,7 +25,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-home\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms)\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -83,8 +83,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha#pages','/creator/alpha#navigation','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
- assert.equal(await page.locator('.admin-public-link').getAttribute('href'),'/alpha');
+  ['/creator/alpha','/creator/alpha#pages','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
+ assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/alpha');
  assert.equal(await page.locator('#adminSidebar nav a[href^="/admin"]').count(),0);
  await page.getByRole('button',{name:'Sötét téma bekapcsolása'}).click();
@@ -136,6 +136,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await revisit(token.replace('alpha:', 'bravo:'))).headers.get('location'),origin+'/admin/login');
  assert.equal((await call('/bravo',null,token.replace('alpha:', 'bravo:'))).status,403);
  assert.equal((await call('/alpha',null,token.replace('alpha:', ''))).status,200);
+ assert.equal((await call('/alpha/inbox')).status,403);
+ assert.equal((await call('/alpha/inbox',null,other)).status,403);
+ const ownInbox=await call('/alpha/inbox',null,token);
+ assert.equal(ownInbox.status,200);
+ assert.equal(ownInbox.headers.get('cache-control'),'private, no-store');
+ assert.match(await ownInbox.text(),/data-creator-scope="\/creator\/alpha"/);
  const configuredSecret=env.CREATOR_TURNSTILE_SECRET;
  delete env.CREATOR_TURNSTILE_SECRET;
  assert.equal((await call('/alpha',null,token)).status,200);
@@ -178,8 +184,35 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo#pages','/creator/bravo#navigation','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
- assert.equal(await secondPage.locator('.admin-public-link').getAttribute('href'),'/bravo');
+  ['/creator/bravo','/creator/bravo#pages','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
+ assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
+ const inboxRequests=[];
+ const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
+ page.on('request',watchInbox);
+ secondPage.on('request',watchInbox);
+ await page.goto(origin+'/creator/alpha/inbox');
+ await page.locator('#formSelect option').filter({hasText:'Alpha kapcsolat'}).waitFor({state:'attached'});
+ await page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/alpha/inbox"]').waitFor({state:'attached'});
+ await page.getByText('Saját mentett nézetek',{exact:true}).click();
+ await page.getByLabel('Nézet neve').fill('Alpha saját szűrő');
+ await page.getByRole('button',{name:'Szűrés mentése',exact:true}).click();
+ await page.getByText('A nézet mentve.',{exact:false}).waitFor().catch(async error=>{throw new Error(await page.locator('#formSavedViews [role=status]').innerText(),{cause:error})});
+ await secondPage.locator('#adminSidebar summary').filter({hasText:'Weboldal'}).click();
+ await secondPage.getByRole('link',{name:'Űrlapok és megkeresések',exact:true}).click();
+ await secondPage.waitForURL(origin+'/creator/bravo/inbox');
+ await secondPage.getByText('Nincs elérhető űrlap.',{exact:true}).waitFor();
+ await secondPage.locator('#formSavedViews').waitFor({state:'visible'});
+ assert.equal(await secondPage.locator('#formSavedViews option').filter({hasText:'Alpha saját szűrő'}).count(),0);
+ assert.equal(await secondPage.locator('#formSelect option').filter({hasText:'Alpha kapcsolat'}).count(),0);
+ assert.equal(await secondPage.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/bravo');
+ assert.ok(inboxRequests.includes('/creator/alpha/forms')&&inboxRequests.includes('/creator/bravo/forms'),JSON.stringify(inboxRequests));
+ assert.ok(!inboxRequests.some(path=>path.startsWith('/api/admin/')||path==='/api/auth/session'),JSON.stringify(inboxRequests));
+ page.off('request',watchInbox);
+ secondPage.off('request',watchInbox);
+ await page.goto(origin+'/creator/alpha');
+ await secondPage.goto(origin+'/creator/bravo');
+ await secondPage.locator('#adminSidebar nav a[href="/creator/bravo/editor"]').waitFor({state:'attached'});
+
  assert.equal(await secondPage.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/bravo');
  assert.equal(await secondPage.locator('#adminSidebar nav a[href*="alpha"]').count(),0);
  await secondPage.getByRole('button',{name:'Keresés a munkaterületek között'}).click();

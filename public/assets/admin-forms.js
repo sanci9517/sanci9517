@@ -1,6 +1,10 @@
-import { mountFormSavedViews } from "./admin-form-saved-views.js?v=20261211-forms-saved-views-v1";
+import { mountFormSavedViews } from "./admin-form-saved-views.js?v=20261215-creator-inbox-v1";
 const $ = id => document.getElementById(id);
 const inbox = $("inbox");
+const creatorScope = document.querySelector("main")?.dataset.creatorScope;
+const scopedInbox = /^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(creatorScope ?? "") &&
+  location.pathname === creatorScope + "/inbox";
+const formsEndpoint = scopedInbox ? creatorScope + "/forms" : "/api/admin/forms";
 const formSelect = $("formSelect");
 const statusFilter = $("statusFilter");
 const searchInput = $("searchInput");
@@ -38,7 +42,7 @@ function notificationMessage(text, kind = "info", count = null) {
 }
 
 async function request(url, options = {}) {
-  const response = await fetch(url, {
+  const response = await fetch(formsEndpoint + url, {
     cache: "no-store",
     credentials: "same-origin",
     headers: { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}) },
@@ -212,7 +216,7 @@ async function loadForms() {
   setBusy(true);
   message("Űrlapok betöltése…");
   try {
-    forms = await request("/api/admin/forms");
+    forms = await request("");
     forms = Array.isArray(forms) ? forms : [];
     formSelect.replaceChildren(option(forms.length ? "Válassz űrlapot" : "Nincs elérhető űrlap", ""));
     for (const form of forms) formSelect.append(option(`${form.name || "Névtelen űrlap"} · ${form.status === "published" ? "publikált" : form.status === "archived" ? "archivált" : "piszkozat"}`, form.id));
@@ -243,7 +247,7 @@ async function loadNewSubmissionCount() {
     return;
   }
   try {
-    const data = await request(`/api/admin/forms?newCount=${encodeURIComponent(formId)}`);
+    const data = await request(`?newCount=${encodeURIComponent(formId)}`);
     if (sequence !== noticeRequestSequence || formId !== formSelect.value) return;
     const count = Number(data?.count);
     if (!Number.isSafeInteger(count) || count < 0) throw new Error("Érvénytelen darabszám.");
@@ -257,7 +261,7 @@ async function loadNewSubmissionCount() {
 
 async function loadFormDefinition(formId) {
   fieldLabels = new Map();
-  const form = await request(`/api/admin/forms?formId=${encodeURIComponent(formId)}`);
+  const form = await request(`?formId=${encodeURIComponent(formId)}`);
   for (const field of form?.definition?.fields || []) {
     if (typeof field?.id === "string" && typeof field?.label === "string") fieldLabels.set(field.id, field.label);
   }
@@ -276,7 +280,7 @@ async function loadSubmissions(cursor) {
     if (submissionStatus) params.set("status", submissionStatus);
     if (query) params.set("q", query);
     if (cursor) params.set("before", cursor);
-    const data = await request(`/api/admin/forms?${params}`);
+    const data = await request(`?${params}`);
     if (sequence !== requestSequence) return;
     const items = Array.isArray(data?.items) ? data.items : [];
     nextCursor = typeof data?.nextCursor === "string" ? data.nextCursor : null;
@@ -299,7 +303,7 @@ async function updateStatus(item, select) {
   const nextStatus = select.value;
   setBusy(true);
   try {
-    await request("/api/admin/forms", { method: "PATCH", body: JSON.stringify({ formId: formSelect.value, submissionId: item.id, status: nextStatus }) });
+    await request("", { method: "PATCH", body: JSON.stringify({ formId: formSelect.value, submissionId: item.id, status: nextStatus }) });
     item.status = nextStatus;
     await Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]);
     message("A beküldés állapota frissült.", "success");
@@ -318,7 +322,7 @@ async function deleteSubmission(item) {
   if (pending || !window.confirm("Biztosan végleg törlöd ezt az űrlapbeküldést? A művelet nem vonható vissza.")) return;
   setBusy(true);
   try {
-    await request("/api/admin/forms", { method: "DELETE", body: JSON.stringify({ formId: formSelect.value, submissionId: item.id }) });
+    await request("", { method: "DELETE", body: JSON.stringify({ formId: formSelect.value, submissionId: item.id }) });
     if (cursors.length > 1 && list.querySelectorAll(".submission").length === 1) cursors.pop();
     await Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]);
     message("A beküldés törölve.", "success");
@@ -339,7 +343,7 @@ async function exportSubmissions() {
   try {
     const query = searchInput.value.trim();
     const submissionStatus = statusFilter.value;
-    const response = await fetch("/api/admin/forms", {
+    const response = await fetch(formsEndpoint, {
       method: "POST",
       cache: "no-store",
       credentials: "same-origin",
@@ -430,6 +434,7 @@ nextButton.addEventListener("click", () => {
 });
 
 void loadForms().then(() => mountFormSavedViews({
+  ...(scopedInbox ? {sessionEndpoint: creatorScope + "/session", preferencesEndpoint: creatorScope + "/ui-preferences"} : {}),
   current: () => ({formId:formSelect.value,status:statusFilter.value}),
   hasForm: id => forms.some(form => form.id === id),
   isBusy: () => pending,

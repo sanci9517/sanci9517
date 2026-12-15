@@ -9,12 +9,11 @@
   // global search are the navigation; page content must not duplicate it with
   // related-workspace strips or links into another module.
   const pageMain = document.querySelector("main");
-  // A registered Creator has a path-bound session rather than the primary
-  // host's cookie. Only an authenticated server-rendered Home may opt in.
-  const creatorScope = pageMain?.dataset.creatorScope === route &&
-    /^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(route) &&
-    route.slice("/creator/".length).length >= 3 && route.slice("/creator/".length).length <= 32
-    ? route : "";
+  // The server-rendered scope must match an explicitly shared workspace.
+  // Never infer access from the URL or fall back to the root Admin APIs.
+  const creatorMatch = route.match(/^(\/creator\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*))(?:\/inbox)?$/u);
+  const creatorScope = creatorMatch && pageMain?.dataset.creatorScope === creatorMatch[1] &&
+    creatorMatch[2].length >= 3 && creatorMatch[2].length <= 32 ? creatorMatch[1] : "";
   if (route.startsWith("/creator/") && !creatorScope) return;
   const homePath = creatorScope || "/admin";
   let creatorVerified = false;
@@ -90,6 +89,7 @@
     ["/admin", homePath],
     ["/admin/pages", homePath + "#pages"],
     ["/admin/pages?workspace=navigation", homePath + "#navigation"],
+    ["/admin/forms", homePath + "/inbox"],
     ["/admin/editor", homePath + "/editor"],
     ["/admin/media", homePath + "#media"]
   ]);
@@ -114,6 +114,7 @@
   let availability=null;
   function activeDestination() {
     const hash=location.hash;
+    if (creatorScope && path !== homePath) return path;
     if (creatorScope) return ["#pages","#media","#navigation"].includes(hash) ? creatorScope + hash : creatorScope;
     if(path==="/admin/chatbot"){
       if(hash==="#bot-commands")return path;
@@ -261,6 +262,26 @@
   // wires this button to the path-bound Creator session endpoint.
   const creatorLogout=creatorScope?document.querySelector(".creator-home-shell-sentinel #logout"):null;
   if(creatorLogout)aside.append(creatorLogout);
+  const sharedLogout = creatorScope && !creatorLogout ? document.createElement("button") : null;
+  if (sharedLogout) {
+    sharedLogout.type = "button";
+    sharedLogout.className = "admin-public-link admin-creator-logout";
+    sharedLogout.hidden = true;
+    sharedLogout.textContent = "Kijelentkezés";
+    sharedLogout.addEventListener("click", async () => {
+      if (!creatorVerified || sharedLogout.disabled) return;
+      sharedLogout.disabled = true;
+      try {
+        const response = await fetch(creatorScope + "/logout", {method:"POST", credentials:"same-origin", cache:"no-store"});
+        if (!response.ok) throw new Error();
+        location.replace("/admin/login");
+      } catch {
+        sharedLogout.disabled = false;
+        sharedLogout.textContent = "A kijelentkezés nem sikerült. Próbáld újra.";
+      }
+    });
+    aside.append(sharedLogout);
+  }
   const preferencesDisclosure = document.createElement("details");
   preferencesDisclosure.className = "admin-preferences-disclosure";
   const preferencesHeading = document.createElement("summary");
@@ -686,6 +707,7 @@
         }
         role = "admin";
         creatorVerified = true;
+        if (sharedLogout) sharedLogout.hidden = false;
         if (typeof user.displayName === "string" && user.displayName.trim()) {
           siteName.textContent = user.displayName;
           siteBadge.hidden = false;
@@ -783,6 +805,7 @@
       themeToggle.disabled = true;
       if (creatorScope) {
         creatorVerified = false;
+        if (sharedLogout) sharedLogout.hidden = true;
         const fallbackSecurity = document.getElementById("creator-security-fallback");
         if (fallbackSecurity) fallbackSecurity.hidden = false;
         searchButton.disabled = true;
