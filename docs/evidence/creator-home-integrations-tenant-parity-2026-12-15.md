@@ -19,8 +19,10 @@ This is one Home status parity slice. It does not certify integrations managemen
 - `npx wrangler d1 execute sanci9517-db --remote --command "SELECT name, applied_at FROM d1_migrations ORDER BY applied_at DESC LIMIT 10"` — SELECT-only preflight; 154 rows read, 0 written, database unchanged.
 - A separate SELECT-only count found 1 active self-provisioned Creator tenant; `CREATOR_SIGNUP_LIMIT=2` remains unchanged, so one additional registration fits the current safeguard. No user/account data was read or written.
 - `npx wrangler deploy --dry-run` — passed; no migration or data write.
-- GitHub Actions for commit `14fa1aa7f98cdd4e73499d37b4355c681063a985`: F0, Canonical Plan, Active Point Audit, Production Worker source smoke and Twitch Integration Check passed. Editor Core is still running its later media/layout/schedule regressions.
-- Cloudflare Worker version `3aac77f6-62bb-4e38-b8d5-a9d2c5488974` (version 4818) is deployed at 100%; `/api/health` returned HTTP 200. The internal `admin-home.html` backing file intentionally returns HTTP 410 at its public path; Production Worker source smoke passed its protected-path check.
+- Final runtime commit: `8331eecafe3e4ed7ab3c2782f20c9f59798c486b`.
+- GitHub Actions for that SHA: F0, Canonical Plan, Active Point Audit and Production Worker source smoke passed. Editor Core and Twitch Integration Check remain in progress.
+- Cloudflare Worker version `f103a177-c82d-4f9f-85cf-fd5a4da79359` is deployed at 100%; `/api/health` returned HTTP 200. The internal `admin-home.html` backing file intentionally returns HTTP 410 at its public path; Production Worker source smoke passed its protected-path check.
+- Production has 1 active Creator tenant and the configured signup cap remains 2. Two distinct tenants were exercised in the isolated local browser test; real two-account production acceptance is still open.
 
 ## Remaining work
 
