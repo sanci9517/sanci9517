@@ -85,6 +85,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
   ['/creator/alpha','/creator/alpha#pages','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
+ assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
+ assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
+ assert.equal(await page.locator('main a[href="/schedule/"]').count(),0);
+ assert.equal(await page.locator('main img.v3-hero-mark').count(),0);
  assert.equal(await page.locator('.admin-breadcrumb a').getAttribute('href'),'/creator/alpha');
  assert.equal(await page.locator('#adminSidebar nav a[href^="/admin"]').count(),0);
  await page.getByRole('button',{name:'Sötét téma bekapcsolása'}).click();
@@ -97,6 +101,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#adminSidebar').getByRole('link',{name:'Oldalak',exact:true}).click();
  await page.waitForURL(origin+'/creator/alpha#pages');
  await page.locator('#adminSidebar nav a[aria-current="page"][href="/creator/alpha#pages"]').waitFor({state:'attached'});
+ await page.waitForFunction(()=>document.activeElement?.id==='pages');
+ assert.ok(await page.locator('#pages').evaluate(el=>el.getBoundingClientRect().top>=0&&el.getBoundingClientRect().top<innerHeight));
  await page.goto(origin+'/creator/alpha');
  assert.match(await page.locator('section').filter({hasText:'Piszkozatok száma'}).textContent(),/Piszkozatok száma: 1/);
  assert.equal((await call('/register',payload('alpha'))).status,409);

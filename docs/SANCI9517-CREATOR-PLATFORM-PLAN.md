@@ -42,6 +42,8 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **Közös Űrlapbeküldések munkaterület (2026-12-15):** a Creator „Űrlapok és megkeresések” menüpontja ugyanazt a V3 űrlapbeküldési nézetet nyitja, mint az első webhely. A saját űrlapok, beküldések, export és személyes szűrők a Creator munkamenetéhez és webhelyéhez kötött végpontokon futnak. A teljes többfelhasználós Admin-paritást ez a modul önmagában nem zárja le.
 
+**Második éles Creator-fiók böngészős ellenőrzése (2026-12-15):** a jelenlegi hét menüpont elérhető; az űrlapbeküldési nézet betölt, a Visual Editor a saját Kezdőlapot nyitja. Az Oldalak, a Menükezelő és a Médiatár még a kezdőlapba ágyazott kompatibilitási nézet, nem teljes V3-modulparitás. A kezdőlap idegen adásrendi hivatkozását saját nyilvános webhelyhivatkozás váltja, a beágyazott nézetek célpontja fókuszt kap. A különálló, azonos funkciójú V3 munkaterületek és a két éles fiók teljes, írásos életciklus-próbája nyitott.
+
 **Következő konkrét teendő:** zárjuk le vagy diagnosztizáljuk a `d686676574aca7e34a177ab29a2abc8da89000d4` Editor Core CI (`49387379006`) teljes layout lépését; a d686 F0 és Twitch eredmény PASS. Ezután folytassuk a D-06 következő bizonyított Editor-folyamatával, továbbra is Save ≠ Publish szabállyal és két tenantos negatív tesztekkel. A közös V3 Creator Home első átvezetése kész, de a Creator Home fennmaradó oldalak/médiatár/navigációs eszközei kompatibilitási disclosure alatt maradnak. Az összes Admin-modul Creator-fiókokhoz kötése, a teljes Admin Home és a nested URL/SEO továbbra OPEN. Két valódi Creator teljes, bejelentkezett, desktop/Android elfogadása szintén nyitott; fizikai vagy kézi elfogadást nem állítunk a helyi D1/Chromium teszt alapján.
 
 ---

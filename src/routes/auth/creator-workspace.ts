@@ -474,13 +474,21 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    body.creator-v3-home .creator-legacy-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;width:100%}
    body.creator-v3-home .creator-legacy-workspace :is(button,input,select,textarea){font:inherit}
    body.creator-v3-home .creator-legacy-workspace button{cursor:pointer}
+   body.creator-v3-home .creator-legacy-workspace [id]{scroll-margin-top:84px}
    body.creator-v3-home .creator-legacy-workspace [hidden]{display:none!important}
    @media(max-width:600px){body.creator-v3-home .creator-legacy-workspace{padding:12px}body.creator-v3-home .creator-legacy-workspace section{padding:12px}}
    </style></head>`)
    .replace('<aside class="sidebar" id="sidebar" aria-label="Admin navigáció">','<aside class="creator-home-shell-sentinel" id="sidebar" hidden aria-label="Admin navigáció">')
+   .replace('<title>Sanci9517 — Vezérlőpult</title>','<title>Creator Studio · Vezérlőpult</title>')
    .replace('<main class="main-content">',`<main class="main-content" data-creator-scope="${scope}" data-site-role="admin">`)
    .replace('</main>',`<details class="creator-legacy-workspace"><summary>Oldalak, médiatár és további eszközök</summary>${inner}</details></main>`)
-   .replace('SANCI műszerfal',safeName)
+   .replace('SANCI műszerfal',()=>safeName)
+   .replace('<p class="eyebrow">SANCI STUDIO</p>','<p class="eyebrow">CREATOR STUDIO</p>')
+   .replace('Sanci9517 Creator Control Center','Creator Studio')
+   .replace('<img class="v3-hero-mark" src="/assets/sanci-v3/sanci-logo.webp" alt="">','')
+   .replace('href="/schedule/" target="_blank" rel="noopener noreferrer">Nyilvános adásrend','href="/'+slug+'" target="_blank" rel="noopener noreferrer">Saját nyilvános webhely')
+   .replace('Az első időpontot az Adásrendben veheted fel.','Az Adásrend kezelése ebben a munkatérben még nem érhető el.')
+   .replace('A következő időpont itt jelenik meg, miután felvetted az Adásrendben.','Ennek a webhelynek nincs közelgő adása.')
    .replace('<button class="theme-toggle" id="themeToggle"','<button hidden class="theme-toggle" id="themeToggle"')
    .replace('<button class="mobile-menu" id="mobileMenu"','<button hidden class="mobile-menu" id="mobileMenu"')
    .replace('<div class="search-wrap" id="searchWrap"','<div hidden class="search-wrap" id="searchWrap"')
@@ -495,7 +503,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
-   .replace('</body>',`<script nonce="${nonce}">(()=>{const details=document.querySelector('.creator-legacy-workspace');const sync=()=>{if(details)details.open=['#pages','#media','#navigation','#starter'].includes(location.hash)};sync();addEventListener('hashchange',sync)})()</script></body>`);
+   .replace('</body>',`<script nonce="${nonce}">(()=>{const details=document.querySelector('.creator-legacy-workspace');const sync=()=>{if(!details)return;const hash=location.hash;const id=['#pages','#media','#navigation','#starter'].includes(hash)?hash.slice(1):'';details.open=Boolean(id);const target=id&&document.getElementById(id);if(!target||!details.contains(target))return;requestAnimationFrame(()=>{if(location.hash!==hash)return;target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'})})};addEventListener('DOMContentLoaded',sync,{once:true});addEventListener('hashchange',sync)})()</script></body>`);
   return new Response(nonceHtml,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
    'Content-Security-Policy':`default-src 'none'; script-src 'self' 'nonce-${nonce}' ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${origin}/assets/; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'`}});
  }
