@@ -7,7 +7,7 @@ const parseList = (value: string | null) => value
   ? value.split(",").map(item => item.trim()).filter(Boolean)
   : undefined;
 
-export async function publicScheduleRoute(request: Request, env: Env, siteId = getCanonicalSiteContext().siteId, options?: {workspacePreview?:boolean}): Promise<Response> {
+export async function publicScheduleRoute(request: Request, env: Env, siteId = getCanonicalSiteContext().siteId, options?: {workspacePreview?:boolean;creatorPublished?:boolean}): Promise<Response> {
   const url = new URL(request.url);
 
   try {

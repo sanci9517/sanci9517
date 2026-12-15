@@ -1,3 +1,4 @@
+import {creatorSchedulePublication} from './creator-schedule-publication';
 import {publicScheduleRoute} from "../public/schedule";
 import {adminPresentationRoute} from '../admin/presentation';
 import {loadPresentation} from '../../core/site-presentation';
@@ -308,6 +309,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:brand?.name??data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
   catch{return error('SITE_SETTINGS_UNAVAILABLE',503);}
  }
+ if(action==='/schedule-publication')return creatorSchedulePublication(request,env,site.id,data.uid,fence);
  if(action==='/editor-schedule'){
   const params=new URL(request.url).searchParams;
   const keys=[...params.keys()];
@@ -464,8 +466,8 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace('https://www.twitch.tv/sanci9517','https://www.twitch.tv/')
    .replace('Az adás borítója a publikus heti naptárkártyán jelenik meg. Ha más elrendezést szeretnél, a ', 'A borító a saját adminnaptáradban jelenik meg. Az oldalad szerkesztését a ')
    .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
-   .replace('Egy bejegyzés mentése nem indít adást.','Egy bejegyzés mentése nem indít adást, és itt nem teszi közzé az időpontot.')
-   .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-v1')
+   .replace('Egy bejegyzés mentése nem indít adást.','A mentett adás privát. Az összes rögzített adás listájában külön közzéteheted az időpontot.')
+   .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-publish-v1')
    .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-design-nav-v2');
   if(!await own())return denied();
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
@@ -681,10 +683,18 @@ export function creatorEntryReady(url:URL,env:Env,hostSite:string){
 
 export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
  const url=new URL(request.url),limit=Number(env.CREATOR_SIGNUP_LIMIT),key=env.CREATOR_TURNSTILE_KEY;
- if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
+ if(hostSite!==DEFAULT_SITE_ID||url.origin!==env.CREATOR_SIGNUP_ORIGIN||url.protocol!=='https:'||(url.search&&!['/document','/editor','/editor-schedule','/published-schedule','/media','/preview','/page-management','/editor-templates','/editor-components','/forms'].some(path=>url.pathname.endsWith(path)))||
     env.SITE_MEMBERSHIP_ENFORCEMENT!=='enabled'||env.SITE_SCOPED_SETTINGS_ENABLED!=='enabled')return unavailable();
  try{
   const path=url.pathname;
+  const publicCalendar=path.match(/^\/creator\/([a-z0-9-]+)\/published-schedule$/);
+  if(publicCalendar&&handle(publicCalendar[1])&&request.method==='GET'){
+   const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(publicCalendar[1]).first<{id:string}>();
+   if(!site)return unavailable();
+   const response=await publicScheduleRoute(request,env,site.id,{creatorPublished:true});
+   response.headers.set('Cache-Control','no-store');
+   return response;
+  }
   const published=path.match(/^\/creator\/([a-z0-9-]+)\/published-media\/([0-9a-f-]{36})$/);
   if(published&&handle(published[1])&&['GET','HEAD'].includes(request.method)){
    const site=await env.DB.prepare("SELECT id FROM sites WHERE slug=? AND id GLOB 'creator_*' AND status='active' AND EXISTS(SELECT 1 FROM audit_log WHERE entity_id=sites.id AND action='creator.register')").bind(published[1]).first<{id:string}>();
@@ -695,7 +705,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-schedule|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-schedule|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|schedule-publication|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -730,7 +740,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-components'){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
-   }else if(['/schedule','/schedule-data','/schedule-artwork'].includes(editor[2])){
+   }else if(['/schedule','/schedule-data','/schedule-artwork','/schedule-publication'].includes(editor[2])){
     const actions=editor[2]==='/schedule'?['GET']:editor[2]==='/schedule-data'?['GET','POST','PUT','DELETE']:['PUT'];
     if(url.search||!actions.includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
   }else if(editor[2]==='/forms'){

@@ -91,10 +91,10 @@ function plusDays(day: string, amount: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-export async function readPublicSchedule(db: D1Database, input: ScheduleReadConfig = {}, {workspacePreview=false}={}): Promise<PublicScheduleItem[]> {
+export async function readPublicSchedule(db: D1Database, input: ScheduleReadConfig = {}, {workspacePreview=false,creatorPublished=false}={}): Promise<PublicScheduleItem[]> {
   const config = normalizeScheduleReadConfig(input);
   // Creator self-service events are private until an explicit publish flow exists.
-  if (config.siteId.startsWith("creator_") && !workspacePreview) return [];
+  if (config.siteId.startsWith("creator_") && !workspacePreview && !creatorPublished) return [];
   const where = ["e.site_id = ?"]; // The requested status list controls cancellations.
   const binds: unknown[] = [config.siteId ?? DEFAULT_SITE_ID];
 
@@ -121,9 +121,24 @@ export async function readPublicSchedule(db: D1Database, input: ScheduleReadConf
     binds.push(...config.platforms);
   }
 
+  // The event row proves ownership and existence. Only the explicit
+  // publication snapshot provides public values.
+  const source = creatorPublished ? `(
+    SELECT current.id,current.site_id,
+      json_extract(snapshot.value_json,'$.title') AS title,
+      json_extract(snapshot.value_json,'$.platform') AS platform,
+      json_extract(snapshot.value_json,'$.startsAt') AS starts_at,
+      json_extract(snapshot.value_json,'$.endsAt') AS ends_at,
+      json_extract(snapshot.value_json,'$.status') AS status,
+      json_extract(snapshot.value_json,'$.url') AS url,
+      '' AS notes
+    FROM schedule_items current
+    JOIN site_settings snapshot ON snapshot.key=('schedule-publication:' || current.site_id || ':' || current.id)
+    WHERE json_valid(snapshot.value_json)
+  ) e` : `schedule_items e${SCHEDULE_ARTWORK_JOIN}`;
   const rows = await db.prepare(
-    `SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT}
-     FROM schedule_items e${SCHEDULE_ARTWORK_JOIN}
+    `SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${creatorPublished?"NULL AS image_asset_id":SCHEDULE_ARTWORK_SELECT}
+     FROM ${source}
      WHERE ${where.join(" AND ")}
      ORDER BY e.starts_at ${config.order === "desc" ? "DESC" : "ASC"}
      LIMIT ${config.mode === "week" ? 300 : config.mode === "next" ? 100 : config.limit}`

@@ -106,6 +106,21 @@ async function remove(item){
     message('Az adás törölve. A médiatárban tárolt kép megmaradt.','success');
   }catch(e){message(e.message,'error')}finally{busy=false}
 }
+async function setPublication(item,publish,button){
+  if(busy)return;
+  const question=publish
+    ?'Közzéteszed a mentett címet, időpontot, állapotot és linket? A jegyzet és a borító privát marad.'
+    :'Visszavonod az adást a nyilvános naptárból?';
+  if(!confirm(question))return;
+  busy=true;
+  button.disabled=true;
+  try{
+    await request(scope+'/schedule-publication',{method:'PUT',body:JSON.stringify({id:item.id,publish})});
+    await loadEvents();
+    message(publish?'Az adás közzétéve.':'Közzététel visszavonva.','success');
+  }catch(error){message(error.message,'error');}
+  finally{busy=false;button.disabled=false;}
+}
 function itemButton(label,handler,cls=''){
   const button=document.createElement('button');
   button.type='button';button.textContent=label;
@@ -155,9 +170,14 @@ function render(){
     const summary=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small');
     name.textContent=item.title;
     meta.textContent=item.startsAt.replace('T',' ')+' · '+item.platform+' · '+(LABELS[item.status]||item.status)+(item.imageAssetId?' · Van borító':'');
+    if(own)meta.textContent+=item.published?" · Közzétéve":" · Privát";
     summary.append(name,meta);
     const actions=document.createElement('div');actions.className='item-actions';
     actions.append(itemButton('Szerkesztés',button=>edit(item,button)),itemButton('Törlés',()=>remove(item),'danger'));
+    if(own){
+      actions.append(itemButton(item.published?"Frissítés nyilvánosan":"Közzététel",button=>setPublication(item,true,button)));
+      if(item.published)actions.append(itemButton("Közzététel visszavonása",button=>setPublication(item,false,button)));
+    }
     container.append(summary,actions);all.append(container);
   }
 }

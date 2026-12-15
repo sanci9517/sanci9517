@@ -7,7 +7,7 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { scheduleArtworkKey, SCHEDULE_ARTWORK_JOIN, SCHEDULE_ARTWORK_SELECT, validScheduleArtworkId } from "../../core/schedule-artwork.ts";
 
 type ScheduleBody = { id?: unknown; title?: unknown; platform?: unknown; startsAt?: unknown; endsAt?: unknown; status?: unknown; url?: unknown; notes?: unknown };
-type ScheduleRow = { id: string; title: string; platform: string; starts_at: string; ends_at: string | null; status: string; url: string | null; notes: string; image_asset_id: string | null };
+type ScheduleRow = { id: string; title: string; platform: string; starts_at: string; ends_at: string | null; status: string; url: string | null; notes: string; image_asset_id: string | null; published?:number };
 const STATUSES = new Set(["scheduled", "live", "completed", "cancelled"]);
 
 function normalize(body: ScheduleBody) {
@@ -49,8 +49,8 @@ export async function adminScheduleRoute(request: Request, env: Env, siteId: str
   const audit=(action:string,id:string,metadata:unknown)=>env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),user.id,action,"schedule_item",id,JSON.stringify(metadata));
   const committed=(results:D1Result[])=>results[0]?.meta.changes===1&&results[1]?.meta.changes===1;
   if (request.method === "GET") {
-    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=?${scoped?' AND '+scoped.fence.sql:''} ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId,...(scoped?.fence.args??[])).all<ScheduleRow>();
-    return ok(rows.results.map(mapRow));
+    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT}${scoped?", EXISTS(SELECT 1 FROM site_settings p WHERE p.key=('schedule-publication:' || e.site_id || ':' || e.id)) AS published":""} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=?${scoped?' AND '+scoped.fence.sql:''} ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId,...(scoped?.fence.args??[])).all<ScheduleRow>();
+    return ok(rows.results.map(row=>scoped?{...mapRow(row),published:row.published===1}:mapRow(row)));
   }
   if(request.headers.get("Origin")!==new URL(request.url).origin||request.headers.get("Sec-Fetch-Site")==="cross-site")
     return error("INVALID_ORIGIN",403);

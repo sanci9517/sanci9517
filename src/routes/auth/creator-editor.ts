@@ -58,7 +58,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-preview-schedule-v1');
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-published-schedule-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
  const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;
@@ -68,7 +68,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
  const previewPath='/creator/'+slug+'/preview';
  const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
- const schedulePath=draft&&!outer?'/creator/'+slug+'/editor-schedule':undefined;
+ const schedulePath=outer?undefined:'/creator/'+slug+(draft?'/editor-schedule':'/published-schedule');
  const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined,schedulePath);
  const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>

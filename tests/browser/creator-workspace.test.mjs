@@ -932,6 +932,22 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await previewSchedule('alpha',other)).status,403);
  assert.equal((await previewSchedule('alpha','')).status,403);
  assert.equal((await previewSchedule('alpha',token,'mode=all&siteId=site-default')).status,400);
+ const publicCalendar=slug=>call('/'+slug+'/published-schedule?mode=all');
+ assert.deepEqual((await (await publicCalendar('alpha')).json()).data,[]);
+ const changePublication=(cookie,publish)=>scheduleCall('alpha',cookie,'schedule-publication','PUT',{id:event.id,publish});
+ assert.equal((await changePublication(other,true)).status,403);
+ assert.equal((await changePublication(token,true)).status,200);
+ const snapshot=(await (await publicCalendar('alpha')).json()).data;
+ assert.equal(snapshot[0].title,'Alpha módosított adás');
+ assert.equal(snapshot[0].notes,'');
+ assert.equal(snapshot[0].imageAssetId,null);
+ assert.deepEqual((await (await publicCalendar('bravo')).json()).data,[]);
+ assert.equal((await scheduleCall('alpha',token,'schedule-data','PUT',{...eventData,id:event.id,title:'Privát módosítás'})).status,200);
+ assert.deepEqual((await (await publicCalendar('alpha')).json()).data,snapshot);
+ assert.equal((await changePublication(token,false)).status,200);
+ assert.deepEqual((await (await publicCalendar('alpha')).json()).data,[]);
+ assert.equal((await scheduleCall('alpha',token,'schedule-data','PUT',{...eventData,id:event.id,title:'Alpha módosított adás'})).status,200);
+
  const priorDraft=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(initial.id,ownSite.id).first();
  const previewDocument=JSON.parse(priorDraft.content_json);
  const calendarPage=previewDocument.pages[initial.id];

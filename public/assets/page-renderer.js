@@ -45,12 +45,17 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
  const creatorPreviewScope=creatorSnapshot&&previewMedia
    ?location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/preview$/)?.[1]
    :null;
+ const creatorPublicScope=creatorSnapshot&&!previewMedia
+   ?document.body.dataset.creatorMedia?.match(/^(\/creator\/[a-z0-9-]+)\/published-media\/$/)?.[1]
+   :null;
  function fetchScopedSchedule(config,week){
    if(!creatorSnapshot)return fetchPublicSchedule(config,week);
-   if(!creatorPreviewScope)return Promise.resolve([]);
+   const scope=creatorPreviewScope||creatorPublicScope;
+   if(!scope)return Promise.resolve([]);
+   const endpoint=scope+(creatorPreviewScope?"/editor-schedule":"/published-schedule");
    return fetchPublicSchedule(config,week,{fetchImpl:(input,options)=>{
      const query=new URL(input,location.href).search;
-     return fetch(creatorPreviewScope+'/editor-schedule'+query,{...options,credentials:'same-origin'});
+     return fetch(endpoint+query,{...options,credentials:creatorPreviewScope?'same-origin':'omit'});
    }});
  }
  function scheduleArtworkPaths(html){
