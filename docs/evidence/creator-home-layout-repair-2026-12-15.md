@@ -1,0 +1,5 @@
+# Creator Home layout repair — 2026-12-15
+
+Status: partial; visual acceptance remains open. Creator Home no longer displays the old dashboard header beside the shared shell or applies both sidebar margins. Scoped styles restore readable panels and responsive form sizing in the embedded Creator tools. No tenant data or routes were removed.
+
+Runtime commit `29e2002b77c64a2a49903f7a3ee60122dff210d6`. Two-tenant Worker/D1/Chromium regression PASS, including desktop overflow, shell and header checks; typecheck, canonical plan audits, migration safety gate, `git diff --check`, and Wrangler dry-run PASS. Production D1 SELECT preflight: one row read, zero written. Cloudflare build `384cd95e-752c-44c7-8b87-a2c3537677e1` success; deployment `496264d3-1ddc-4f5a-afd0-2e857b9d5cbc`, version `4e8c924e-ff9d-473d-b871-a0849424c504` 100%; health and source smoke `49451237143` PASS. F0 CI `49451237193` PASS; Editor Core `49451237185` and Twitch `49451237163` in progress at recording. Real signed-in mobile and desktop visual acceptance and full Creator/Admin feature parity remain open.
