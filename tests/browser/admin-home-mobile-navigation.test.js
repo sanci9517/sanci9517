@@ -308,6 +308,10 @@ test('Home keeps cross-module navigation in the shared menu and leaves no hidden
  for(const width of [320,390,850,1366]){
   await page.setViewportSize({width,height:900});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'layout fits '+width);
+  if(width<=600){
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#workspaceGrid')).gridTemplateColumns==="minmax(0px, 1fr)",undefined,{timeout:3000});
+  }
+
  }
  if(process.env.SANCI_V3_SCREENSHOTS){
    await paths.locator('summary').click();

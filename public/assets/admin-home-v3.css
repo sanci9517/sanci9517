@@ -106,6 +106,10 @@ html.admin-home-ready .v3-dashboard .section-heading { align-items:flex-start; t
 html.admin-home-ready .v3-dashboard .section-heading > div { align-items:flex-start; text-align:left; }
 html.admin-home-ready .v3-dashboard .section-heading .section-link { text-align:left; }
 @media(max-width:600px) {
+  html.admin-home-ready body .v3-dashboard .workspace-grid,
+  html.admin-home-ready body[data-home-experience] .v3-dashboard .workspace-grid {
+    grid-template-columns:minmax(0,1fr);
+  }
   html.admin-home-ready .v3-dashboard .section-heading { flex-direction:row; }
   html.admin-home-ready .v3-dashboard .section-heading .section-link { align-self:center; font-size:.72rem; }
 }
