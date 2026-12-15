@@ -1,0 +1,7 @@
+# Shared Creator Admin Forms inbox — 2026-12-15
+
+Runtime source: `d178c77c6e3ff7248ba217b202ace5d38d53a2a1`. Creator admins open the same V3 inbox template as the original site's admins. Inbox queries and actions use the existing membership/session-fenced Creator Forms API; saved filters use the Creator site's owner-scoped preferences. No migrations or production data writes were made for the deployment.
+
+Local acceptance: 2 signed-in isolated fixture accounts with Worker, D1 and Chromium (390 and 1366 px); own form visible, unrelated form/API/HTML denied, own saved filter created and invisible to the other account, no requests to root Admin APIs from the new inbox. Main-site inbox browser regression, 6 shell tests, typecheck, canonical plan audits, migration safety gate and Wrangler dry-run passed.
+
+Production: read-only D1 preflight returned all three expected tables, zero rows written. Cloudflare build `a48c014c-0763-4be1-8452-f32f6c8b8a11` succeeded for the exact runtime SHA. Deployment `7cb9c073-9da5-4305-a4b1-6492ef6135c2` sends 100% to version `2f5ff577-67ea-4edc-b7c3-994dc8a06d25`. Health 200, direct Admin backing asset 410, anonymous Creator inbox 403, all three changed public JS files byte-for-byte identical; source smoke `49453349829` passed. Full role-by-role Admin parity and real signed-in production acceptance remain open. No account data was inspected in this verification.
