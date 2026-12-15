@@ -93,6 +93,8 @@ function plusDays(day: string, amount: number): string {
 
 export async function readPublicSchedule(db: D1Database, input: ScheduleReadConfig = {}): Promise<PublicScheduleItem[]> {
   const config = normalizeScheduleReadConfig(input);
+  // Creator self-service events are private until an explicit publish flow exists.
+  if (config.siteId.startsWith("creator_")) return [];
   const where = ["e.site_id = ?"]; // The requested status list controls cancellations.
   const binds: unknown[] = [config.siteId ?? DEFAULT_SITE_ID];
 

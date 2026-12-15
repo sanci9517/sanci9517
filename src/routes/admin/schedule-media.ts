@@ -3,15 +3,17 @@ import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 import { requireScheduleEditorAccess } from "../../core/auth/schedule-editor-access";
 
 import { scheduleArtworkJSON,scheduleArtworkKey,validScheduleArtworkId,SCHEDULE_ARTWORK_ACTIVE_IMAGE_RECHECK,SCHEDULE_ARTWORK_COMMIT_AUDIT_GUARD,SCHEDULE_ARTWORK_CLEAR_AUDIT_GUARD } from "../../core/schedule-artwork.ts";
+import { readAuthJson } from "../../core/auth/auth-route-context";
+import type { ScopedScheduleAccess } from "./schedule";
 import type { Env } from "../../types/env";
 
 type Payload = { itemId?: unknown; assetId?: unknown };
 
-export async function adminScheduleMediaRoute(request:Request,env:Env,siteId:string):Promise<Response> {
-  const access=await requireScheduleEditorAccess(request,env,siteId);
+export async function adminScheduleMediaRoute(request:Request,env:Env,siteId:string,scoped?:ScopedScheduleAccess):Promise<Response> {
+  const access=scoped?.user??await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
-  const fence=tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
+  const fence=scoped?.fence??tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
   if(request.method!=="PUT")return error("METHOD_NOT_ALLOWED",405);
   const url=new URL(request.url);
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")
@@ -19,8 +21,8 @@ export async function adminScheduleMediaRoute(request:Request,env:Env,siteId:str
   const contentType=request.headers.get("Content-Type")||"";
   if(!/^application\/json(?:\s*;|\s*$)/i.test(contentType))return error("INVALID_CONTENT_TYPE",415);
   let body:Payload;
-  try{body=(await request.json()) as Payload;}catch{return error("INVALID_JSON",400);}
-  if(!body||typeof body!=="object"||Array.isArray(body))return error("INVALID_SCHEDULE_ARTWORK",400);
+  try{body=(scoped?await readAuthJson(request,4096):await request.json()) as Payload;}catch{return error("INVALID_JSON",400);}
+  if(!body||typeof body!=="object"||Array.isArray(body)||scoped&&Object.keys(body).some(k=>!["itemId","assetId"].includes(k)))return error("INVALID_SCHEDULE_ARTWORK",400);
   const itemId=body.itemId;
   const assetId=body.assetId===null||body.assetId===""?null:body.assetId;
   if(!validScheduleArtworkId(itemId)||(assetId!==null&&!validScheduleArtworkId(assetId)))return error("INVALID_SCHEDULE_ARTWORK",400);

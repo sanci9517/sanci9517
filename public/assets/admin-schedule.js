@@ -1,5 +1,10 @@
 import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1';
 
+const scope=document.querySelector('main')?.dataset.creatorScope;
+const own=/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(scope??'')&&location.pathname===scope+'/schedule';
+const eventsAPI=own?scope+'/schedule-data':'/api/admin/schedule';
+const artworkAPI=own?scope+'/schedule-artwork':'/api/admin/schedule/media';
+const mediaAPI=own?scope+'/media':'/api/admin/media';
 const $=id=>document.getElementById(id);
 const dialog=$('event-dialog'),trigger=$('new-event'),feedback=$('event-feedback');
 let opener=null;
@@ -32,7 +37,7 @@ async function loadArtwork(){
   for(let i=0;i<10;i++){
     const params=new URLSearchParams({mime:'image',limit:'100'});
     if(cursor)params.set('before',cursor);
-    const data=await request('/api/admin/media?'+params);
+    const data=await request(mediaAPI+'?'+params);
     for(const a of data.assets||[]){if(ASSET_ID.test(a.id)&&!seen.has(a.id)){seen.add(a.id);assets.push(a)}}
     if(!data.nextCursor)break;
     cursor=data.nextCursor;
@@ -50,7 +55,7 @@ async function loadArtwork(){
 function updatePreview(){
   const id=select.value;
   if(!ASSET_ID.test(id)){preview.hidden=true;preview.removeAttribute('src');return}
-  preview.hidden=false;preview.src='/api/admin/media?id='+encodeURIComponent(id);
+  preview.hidden=false;preview.src=mediaAPI+'?id='+encodeURIComponent(id);
   preview.alt='Kiválasztott médiatári kép előnézete';
 }
 function selectImage(id){
@@ -88,14 +93,14 @@ function edit(item,source){
   }
   selectImage(item.imageAssetId||'');
   $('save-event').textContent='Módosítás mentése';
-  message('A módosítás után az adásadatok a publikus menetrendben frissülnek.');
+  message(own?'A módosítás a saját adminnaptáradban jelenik meg.':'A módosítás után az adásadatok a publikus menetrendben frissülnek.');
   openForm(source);
 }
 async function remove(item){
   if(busy||!confirm('Biztosan törlöd ezt az adást?\n'+item.title+'\n'+item.startsAt))return;
   busy=true;message('Adás törlése...');
   try{
-    await request('/api/admin/schedule',{method:'DELETE',body:JSON.stringify({id:item.id})});
+    await request(eventsAPI,{method:'DELETE',body:JSON.stringify({id:item.id})});
     await loadEvents();
     if(editingId===item.id)clear();
     message('Az adás törölve. A médiatárban tárolt kép megmaradt.','success');
@@ -110,7 +115,7 @@ function itemButton(label,handler,cls=''){
 function imageFor(item){
   if(!ASSET_ID.test(item.imageAssetId||''))return null;
   const img=document.createElement('img');
-  img.src='/api/admin/media?id='+encodeURIComponent(item.imageAssetId);
+  img.src=mediaAPI+'?id='+encodeURIComponent(item.imageAssetId);
   img.loading='lazy';img.alt='';img.setAttribute('aria-hidden','true');
   return img;
 }
@@ -157,7 +162,7 @@ function render(){
   }
 }
 async function loadEvents(){
-  const data=await request('/api/admin/schedule');
+  const data=await request(eventsAPI);
   if(!Array.isArray(data))throw new Error('Nem érkeztek meg az adások.');
   events=data;render();
 }
@@ -170,13 +175,13 @@ async function save(event){
   const id=editingId;
   let itemId;
   try{
-    const saved=await request('/api/admin/schedule',{method:id?'PUT':'POST',body:JSON.stringify(id?{...payload,id}:payload)});
+    const saved=await request(eventsAPI,{method:id?'PUT':'POST',body:JSON.stringify(id?{...payload,id}:payload)});
     itemId=id||saved?.id;
     if(itemId)editingId=itemId;
     if(!itemId)throw new Error('Az adás azonosítója hiányzik; ellenőrizd az adáslistát.');
     let imageFailed=false;
     if(mediaLoaded){
-      try{await request('/api/admin/schedule/media',{method:'PUT',body:JSON.stringify({itemId,assetId:select.value||null})})}
+      try{await request(artworkAPI,{method:'PUT',body:JSON.stringify({itemId,assetId:select.value||null})})}
       catch{imageFailed=true}
     }
     await loadEvents();

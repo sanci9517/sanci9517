@@ -23,6 +23,8 @@ import {adminNavigationRoute} from '../admin/navigation';
 import {adminEditorTemplatesRoute} from '../admin/editor-templates';
 import {adminEditorComponentsRoute} from '../admin/editor-components';
 import {adminFormsRoute} from '../admin/forms';
+import {adminScheduleRoute} from '../admin/schedule';
+import {adminScheduleMediaRoute} from '../admin/schedule-media';
 import {brandEscape,creatorAdminBrandRoute,readCreatorAdminBrand} from './creator-admin-brand';
 
 
@@ -406,6 +408,35 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   const revoked=await own();if(revoked){await result.body?.cancel();return revoked;}
   result.headers.set('Cache-Control','private, no-store');return result;
  }
+ if(action==='/schedule'||action==='/schedule-data'||action==='/schedule-artwork'){
+  const own=()=>db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(action!=='/schedule'){
+   const context={user:{id:data.uid},fence};
+   const result=await (action==='/schedule-data'?adminScheduleRoute:adminScheduleMediaRoute)(request,env,site.id,context);
+   if(!await own()){await result.body?.cancel();return denied();}
+   result.headers.set('Cache-Control','private, no-store');return result;
+  }
+  const asset=await env.ASSETS.fetch(origin+'/admin-schedule.html');
+  if(!asset.ok)return error('CREATOR_SCHEDULE_UNAVAILABLE',503);
+  const template=await asset.text();
+  if(!template.includes('<main class="wrap">'))return error('CREATOR_SCHEDULE_UNAVAILABLE',503);
+  const html=template.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
+   .replace(/<title>[^<]*<\/title>/u,'<title>Adásrend · Creator Studio</title>')
+   .replace(/<header class="top">[^]*?<\/header>/u,`<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`)
+   .replaceAll('href="/admin/media"',`href="${scope}#media"`)
+   .replaceAll('href="/admin/schedule',`href="${scope}/schedule`)
+   .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
+   .replace('https://www.twitch.tv/sanci9517','https://www.twitch.tv/')
+   .replace('Az adás borítója a publikus heti naptárkártyán jelenik meg. Ha más elrendezést szeretnél, a ', 'A borító a saját adminnaptáradban jelenik meg. Az oldalad szerkesztését a ')
+   .replace(' az egész naptár oldalát alakíthatod.',' folytathatod.')
+   .replace('Egy bejegyzés mentése nem indít adást.','Egy bejegyzés mentése nem indít adást, és itt nem teszi közzé az időpontot.')
+   .replace('/assets/admin-schedule.js?v=20261212-calendar-view-v1','/assets/admin-schedule.js?v=20261215-creator-schedule-v1')
+   .replace('/admin-shell.js?v=20261213-v3-nav-parity','/admin-shell.js?v=20261215-creator-schedule-v1');
+  if(!await own())return denied();
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store',
+   'X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer',
+   'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'self'"}});
+ }
  if(action==='/inbox'){
   if(request.method!=='GET')return error('METHOD_NOT_ALLOWED',405);
   const response=await env.ASSETS.fetch(origin+'/admin-forms.html');
@@ -414,7 +445,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!source.includes('<main class="wrap">'))return error('CREATOR_INBOX_UNAVAILABLE',503);
   const scope='/creator/'+slug;
   const html=source.replace('<main class="wrap">',`<main class="wrap" data-creator-scope="${scope}" data-site-role="admin">`)
-    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-brand-v1')
+    .replace('/admin-shell.js?v=20261215-creator-inbox-v1','/admin-shell.js?v=20261215-creator-schedule-v1')
     .replace('Űrlapbeküldések | SANCI9517 Admin','Űrlapbeküldések | Creator Studio')
     .replace(/<header class="top">[^]*?<\/header>/u,
      `<header class="top"><div class="wrap top-inner"><a class="brand" href="${scope}">Creator Studio</a></div></header>`);
@@ -491,19 +522,19 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
    .replace('Sanci9517 Creator Control Center','Creator Studio')
    .replace('<img class="v3-hero-mark" src="/assets/sanci-v3/sanci-logo.webp" alt="">','')
    .replace('href="/schedule/" target="_blank" rel="noopener noreferrer">Nyilvános adásrend','href="/'+slug+'" target="_blank" rel="noopener noreferrer">Saját nyilvános webhely')
-   .replace('Az első időpontot az Adásrendben veheted fel.','Az Adásrend kezelése ebben a munkatérben még nem érhető el.')
    .replace('A következő időpont itt jelenik meg, miután felvetted az Adásrendben.','Ennek a webhelynek nincs közelgő adása.')
    .replace('<button class="theme-toggle" id="themeToggle"','<button hidden class="theme-toggle" id="themeToggle"')
    .replace('<button class="mobile-menu" id="mobileMenu"','<button hidden class="mobile-menu" id="mobileMenu"')
    .replace('<div class="search-wrap" id="searchWrap"','<div hidden class="search-wrap" id="searchWrap"')
    .replace('<button class="icon-action mobile-search" id="mobileSearch"','<button hidden class="icon-action mobile-search" id="mobileSearch"')
+   .replaceAll('href="/admin/schedule',`href="${scope}/schedule`)
    .replaceAll('href="/admin/editor"',`href="${scope}/editor"`)
    .replaceAll('href="/admin/pages?workspace=navigation"',`href="${scope}#navigation"`)
    .replaceAll('href="/admin/pages"',`href="${scope}#pages"`)
    .replaceAll('href="/admin/media"',`href="${scope}#media"`)
    .replaceAll('href="/" target="_blank"',`href="/${slug}" target="_blank"`)
    .replaceAll('href="/"',`href="/${slug}"`)
-   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-brand-v1" defer></script>`);
+   .replace('<script src="/admin-shell.js?v=20261212-v3-menu" defer></script>',`<script src="/admin-shell.js?v=20261215-creator-schedule-v1" defer></script>`);
   const nonce=crypto.randomUUID();
   const nonceHtml=scoped.replace(/<script>([\s\S]*?)<\/script>/g,`<script nonce="${nonce}">$1</script>`)
    .replace(/<script nonce="[^"]*">/g,`<script nonce="${nonce}">`)
@@ -555,7 +586,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|schedule|schedule-data|schedule-artwork|home-settings|home-schedule))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
@@ -588,6 +619,9 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-components'){
     if(!['GET','POST'].includes(request.method)||request.method==='POST'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
+   }else if(['/schedule','/schedule-data','/schedule-artwork'].includes(editor[2])){
+    const actions=editor[2]==='/schedule'?['GET']:editor[2]==='/schedule-data'?['GET','POST','PUT','DELETE']:['PUT'];
+    if(url.search||!actions.includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
   }else if(editor[2]==='/forms'){
    if(!['GET','POST','PATCH','DELETE'].includes(request.method)||request.method!=='GET'&&(request.headers.get('Origin')!==url.origin||!sameOriginAuthMutation(request)))return denied();
    }else if(editor[2]==='/editor-pages'){

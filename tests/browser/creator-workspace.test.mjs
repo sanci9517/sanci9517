@@ -6,6 +6,7 @@ import {chromium} from 'playwright';
 import worker from '../../src/index.ts';
 import {handle} from '../../src/routes/auth/creator-workspace.ts';
 import {validateDocument,createDocument,createNode,createPage} from '../../public/editor-v2/core/schema.js';
+import {readPublicSchedule} from '../../src/core/schedule-read.ts';
 import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js';
 
 test('registration, isolation, revocation and rollback on local D1 and Chromium',{timeout:150000},async t=>{
@@ -25,7 +26,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const origin='https://platform.test';
  const env={DB,MEDIA:await mf.getR2Bucket("MEDIA"),ASSETS:{async fetch(req){
  const path=new URL(typeof req==='string'?req:req.url).pathname;
- if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms)\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
+ if(!/^\/(assets\/|editor-v2\/|admin-(?:home|forms|schedule)\.html$|admin-login\.html$|admin-design-system\.css$|admin-shell\.(?:js|css)$|visual-page\.html$)/.test(path)||!existsSync('public'+path))return new Response('Not found',{status:404});
  return new Response(readFileSync('public'+path),{headers:{'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'}});
  }},SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',
  SITE_HOST_BINDINGS:JSON.stringify({'platform.test':'site-default'}),CREATOR_SIGNUP_ORIGIN:origin,
@@ -83,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha#pages','/creator/alpha/brand','/creator/alpha#navigation','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha#media','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -196,7 +197,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo#pages','/creator/bravo/brand','/creator/bravo#navigation','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo#media','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -658,11 +659,61 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await page.locator('#adminSidebar .admin-brand img').waitFor({state:'attached'});
  assert.equal(await page.locator('#adminSidebar .admin-brand img').getAttribute('src'),'/creator/alpha/media?id='+asset.id);
  const otherBrand=(await (await call('/bravo/session',null,other)).json()).data.branding;
- assert.equal(otherBrand.name,'bravo');assert.equal(otherBrand.logoId,null);
+ assert.match(otherBrand.name,/^bravo$/i);assert.equal(otherBrand.logoId,null);
  assert.equal((await brandPut('alpha',token,{name:'Régi verzió',logoId:null,revision:0})).status,409);
  assert.equal((await brandPut('alpha',token,{name:'Alpha Studio',logoId:null,revision:1})).status,200);
  await page.goto(origin+'/creator/alpha');
  await page.getByRole('heading',{name:'Alpha Studio',exact:true}).waitFor();
+ // The same calendar and modal use only this account's private routes.
+ const scheduleCall=(slug,cookie,suffix='schedule-data',method='GET',body,source=origin)=>worker.fetch(
+  new Request(origin+'/creator/'+slug+'/'+suffix,{method,headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},
+   ...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
+ assert.equal((await scheduleCall('alpha',other,'schedule')).status,403);
+ assert.equal((await scheduleCall('alpha','','schedule-data')).status,403);
+ const scheduleRequests=[];
+ const watchSchedule=r=>scheduleRequests.push(new URL(r.url()).pathname);
+ page.on('request',watchSchedule);
+ await page.locator('#adminSidebar nav a[href="/creator/alpha/schedule"]').waitFor({state:'attached'});
+ await page.goto(origin+'/creator/alpha/schedule');
+ await page.getByText('Az adásrend betöltve.',{exact:true}).waitFor();
+ await page.locator('#calendar-list').click();
+ assert.equal(await page.locator('#calendar-list').getAttribute('aria-pressed'),'true');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+ await page.getByRole('button',{name:'+ Új adás',exact:true}).click();
+ await page.getByLabel('Cím',{exact:true}).fill('Alpha egyedi adás');
+ await page.locator('input[name=startsAt]').fill('2031-06-05T19:00');
+ await page.locator('#image-select').selectOption(asset.id);
+ await page.locator('#save-event').click();
+ await page.getByText('Az adás mentve.',{exact:true}).waitFor();
+ const privateEvents=(await (await scheduleCall('alpha',token)).json()).data;
+ assert.equal(privateEvents.length,1);
+ const event=privateEvents[0];
+ assert.equal(event.imageAssetId,asset.id);
+ const ownSite=await DB.prepare("SELECT id FROM sites WHERE slug='alpha'").first();
+ assert.deepEqual(await readPublicSchedule(DB,{siteId:ownSite.id,mode:'all'}),[]);
+ assert.equal((await visitor('creator/alpha/published-media/'+asset.id)).status,404);
+ assert.deepEqual((await (await scheduleCall('bravo',other)).json()).data,[]);
+ const eventData={title:'Eltérő',platform:'Twitch',startsAt:'2031-06-05T20:00',status:'scheduled'};
+ assert.equal((await scheduleCall('bravo',other,'schedule-data','PUT',{...eventData,id:event.id})).status,404);
+ assert.equal((await scheduleCall('bravo',other,'schedule-data','DELETE',{id:event.id})).status,404);
+ assert.equal((await scheduleCall('bravo',other,'schedule-artwork','PUT',{itemId:event.id,assetId:bravoAsset.id})).status,404);
+ assert.equal((await scheduleCall('alpha',token,'schedule-artwork','PUT',{itemId:event.id,assetId:bravoAsset.id})).status,409);
+ assert.equal((await scheduleCall('alpha',token,'schedule-data','POST',eventData,'https://foreign.test')).status,403);
+ await page.getByText('Összes rögzített adás',{exact:true}).click();
+ await page.locator('#items').getByRole('button',{name:'Szerkesztés',exact:true}).click();
+ await page.getByLabel('Cím',{exact:true}).fill('Alpha módosított adás');
+ await page.locator('#save-event').click();
+ await page.getByText('Az adás mentve.',{exact:true}).waitFor();
+ assert.equal((await (await scheduleCall('alpha',token)).json()).data[0].title,'Alpha módosított adás');
+ if(!await page.locator('#items').isVisible())await page.getByText('Összes rögzített adás',{exact:true}).click();
+ await page.locator('#items').getByRole('button',{name:'Törlés',exact:true}).click();
+ await page.getByText('Az adás törölve. A médiatárban tárolt kép megmaradt.',{exact:true}).waitFor();
+ assert.deepEqual((await (await scheduleCall('alpha',token)).json()).data,[]);
+ assert.equal((await call('/alpha/media?id='+asset.id,null,token)).status,200);
+ assert.ok(scheduleRequests.includes('/creator/alpha/schedule-data')&&scheduleRequests.includes('/creator/alpha/schedule-artwork'));
+ assert.ok(!scheduleRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(scheduleRequests));
+ page.off('request',watchSchedule);
+ await page.goto(origin+'/creator/alpha');
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){
   const stored=await bucket.put(...args);

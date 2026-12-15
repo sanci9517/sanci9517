@@ -37,15 +37,19 @@ function normalize(body: ScheduleBody) {
 }
 function mapRow(row: ScheduleRow) { return { id: row.id, title: row.title, platform: row.platform, startsAt: row.starts_at, endsAt: row.ends_at, status: row.status, url: row.url, notes: row.notes, imageAssetId: validScheduleArtworkId(row.image_asset_id) ? row.image_asset_id.toLowerCase() : null }; }
 
-export async function adminScheduleRoute(request: Request, env: Env, siteId: string): Promise<Response> {
-  const access=await requireScheduleEditorAccess(request,env,siteId);
+// Only trusted callers that have resolved a path-bound Creator session may
+// supply this context. Its fence checks the same session and active membership
+// again at the actual database operation.
+export type ScopedScheduleAccess = {user:{id:string};fence:{sql:string;args:string[]}};
+export async function adminScheduleRoute(request: Request, env: Env, siteId: string, scoped?:ScopedScheduleAccess): Promise<Response> {
+  const access=scoped?.user??await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
-  const fence=tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
+  const fence=scoped?.fence??tenantMutationFence(siteId,user.id,"editor",env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled");
   const audit=(action:string,id:string,metadata:unknown)=>env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),user.id,action,"schedule_item",id,JSON.stringify(metadata));
   const committed=(results:D1Result[])=>results[0]?.meta.changes===1&&results[1]?.meta.changes===1;
   if (request.method === "GET") {
-    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=? ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId).all<ScheduleRow>();
+    const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=?${scoped?' AND '+scoped.fence.sql:''} ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId,...(scoped?.fence.args??[])).all<ScheduleRow>();
     return ok(rows.results.map(mapRow));
   }
   if(request.headers.get("Origin")!==new URL(request.url).origin||request.headers.get("Sec-Fetch-Site")==="cross-site")
@@ -55,6 +59,11 @@ export async function adminScheduleRoute(request: Request, env: Env, siteId: str
   let body: ScheduleBody;
   try { body = (siteId===DEFAULT_SITE_ID?await request.json():await readAuthJson(request)) as ScheduleBody; } catch { return error("INVALID_JSON", 400); }
   if(!body||typeof body!=="object"||Array.isArray(body))return error("INVALID_SCHEDULE_ITEM",400);
+  if(scoped){
+    const keys=request.method==="DELETE"?["id"]:["title","platform","startsAt","endsAt","status","url","notes",...(request.method==="PUT"?["id"]:[])];
+    if(Object.keys(body).some(k=>!keys.includes(k)))return error("INVALID_SCHEDULE_ITEM",400);
+    if(request.method!=="POST"&&!validScheduleArtworkId(body.id))return error("INVALID_SCHEDULE_ITEM",400);
+  }
   if (request.method === "POST") {
     const data = normalize(body); if (!data) return error("INVALID_SCHEDULE_ITEM", 400);
     const id = crypto.randomUUID();

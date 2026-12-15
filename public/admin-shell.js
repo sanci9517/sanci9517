@@ -11,7 +11,7 @@
   const pageMain = document.querySelector("main");
   // The server-rendered scope must match an explicitly shared workspace.
   // Never infer access from the URL or fall back to the root Admin APIs.
-  const creatorMatch = route.match(/^(\/creator\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*))(?:\/(?:inbox|brand))?$/u);
+  const creatorMatch = route.match(/^(\/creator\/([a-z][a-z0-9]*(?:-[a-z0-9]+)*))(?:\/(?:inbox|brand|schedule))?$/u);
   const creatorScope = creatorMatch && pageMain?.dataset.creatorScope === creatorMatch[1] &&
     creatorMatch[2].length >= 3 && creatorMatch[2].length <= 32 ? creatorMatch[1] : "";
   if (route.startsWith("/creator/") && !creatorScope) return;
@@ -92,7 +92,8 @@
     ["/admin/pages?workspace=navigation", homePath + "#navigation"],
     ["/admin/forms", homePath + "/inbox"],
     ["/admin/editor", homePath + "/editor"],
-    ["/admin/media", homePath + "#media"]
+    ["/admin/media", homePath + "#media"],
+    ["/admin/schedule", homePath + "/schedule"]
   ]);
   const groups = creatorScope ? canonicalGroups.map(group => ({
     ...group,

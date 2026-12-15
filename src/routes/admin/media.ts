@@ -1259,7 +1259,8 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
   // Scope the one explicit identity asset to the default site only. All other
   // media retain the existing published-page reference check.
   let allowed = siteId === DEFAULT_SITE_ID && normalizedAssetId === "67045b51-9df7-45b0-a426-6b015ab985f1" && row.mime_type === "image/png";
-  if (!allowed && row.mime_type.startsWith("image/")) {
+  if (!allowed && !siteId.startsWith("creator_") && row.mime_type.startsWith("image/")) {
+    // Self-service Creator events are admin-only until explicit publication is available.
     // Schedule item media is a live domain record, independent from Page Model
     // publication. Only an active event on this exact site can expose its image.
     const scheduled = await env.DB.prepare(
