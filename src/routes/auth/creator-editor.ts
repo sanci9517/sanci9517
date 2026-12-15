@@ -7,10 +7,10 @@ import {mapPage,type PageRow} from '../public/pages';
 import {creatorMenuPresentation} from './creator-public-menu';
 import {DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN,draftPreviewErrorHtml,savedDraftBinding} from '../../core/draft-preview';
 
-function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean}){
+function headers(origin:string,scope:string,media=scope+'/media',view?:{path:string;embedded:boolean},schedulePath?:string){
  return {'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
  'X-Robots-Tag':scope?'noindex, nofollow':'noindex',
- 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':"'none'"}; frame-ancestors ${view?.embedded?"'self'":"'none'"}; ${view&&!view.embedded?'frame-src '+origin+view.path+'; ':''}base-uri 'none'; form-action 'none'`};
+ 'Content-Security-Policy':`default-src 'none'; script-src ${origin}/editor-v2/ ${origin}/assets/; style-src 'self' 'unsafe-inline'; img-src data: blob: ${origin}/assets/ ${origin}/editor-v2/ ${origin+media}; media-src ${origin+media}; font-src 'self' data:; connect-src ${scope?origin+scope+'/':schedulePath?origin+schedulePath:"'none'"}; frame-ancestors ${view?.embedded?"'self'":"'none'"}; ${view&&!view.embedded?'frame-src '+origin+view.path+'; ':''}base-uri 'none'; form-action 'none'`};
 }
 
 export async function creatorEditorHtml(env:Env,origin:string,slug:string){
@@ -58,7 +58,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-design-v1');
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261215-creator-preview-schedule-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
  const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;
@@ -68,7 +68,8 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  const meta=view?`<meta name="sanci-draft-binding" content="${view.binding}"><meta name="sanci-draft-page-id" content="${escapeAttribute(view.pageId)}">`:'';
  const previewPath='/creator/'+slug+'/preview';
  const mediaPath='/creator/'+slug+(draft?'/media':'/published-media/');
- const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined);
+ const schedulePath=draft&&!outer?'/creator/'+slug+'/editor-schedule':undefined;
+ const renderHeaders=headers(origin,'',mediaPath,view?.toolbar?{path:previewPath,embedded:view.embedded}:undefined,schedulePath);
  const responseHeaders=draft?new Headers({...renderHeaders,'Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Frame-Options':view?.embedded?'SAMEORIGIN':'DENY'}):renderHeaders;
  return new Response(`<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${draft?'Mentett piszkozat előnézete':'Creator'}</title>${meta}${styles}${!draft&&navigationHtml?creatorMenuPresentation(page.content):''}</head>
  <body data-creator-snapshot="1"${draft?' data-creator-draft="1"':''} data-creator-media="/creator/${slug}/${draft?'media':'published-media/'}">${draft?'<aside style="padding:10px;text-align:center;background:#152034;color:white">Mentett piszkozat · privát előnézet</aside>':''}

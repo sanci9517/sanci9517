@@ -41,10 +41,23 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
  // Draft preview may show authenticated assets without granting public access
  // to media that has not yet passed the separate Publish gate.
  const creatorSnapshot=document.body.dataset.creatorSnapshot==='1';
- // Creator calendar entries remain private until an explicit publishing flow exists.
- // A Creator snapshot must never request the legacy site's public calendar.
- const fetchScopedSchedule=(config,week)=>creatorSnapshot?Promise.resolve([]):fetchPublicSchedule(config,week);
  const previewMedia = creatorSnapshot?document.body.dataset.creatorDraft==='1':new URL(location.href).searchParams.get('preview')==='1';
+ const creatorPreviewScope=creatorSnapshot&&previewMedia
+   ?location.pathname.match(/^(\/creator\/[a-z0-9-]+)\/preview$/)?.[1]
+   :null;
+ function fetchScopedSchedule(config,week){
+   if(!creatorSnapshot)return fetchPublicSchedule(config,week);
+   if(!creatorPreviewScope)return Promise.resolve([]);
+   return fetchPublicSchedule(config,week,{fetchImpl:(input,options)=>{
+     const query=new URL(input,location.href).search;
+     return fetch(creatorPreviewScope+'/editor-schedule'+query,{...options,credentials:'same-origin'});
+   }});
+ }
+ function scheduleArtworkPaths(html){
+   return creatorPreviewScope
+     ?html.replace(/src="\/media\/([0-9a-f-]{36})"/g,`src="${creatorPreviewScope}/media?id=$1"`)
+     :html;
+ }
  const esc=v=>{const text=v===null||v===undefined||typeof v==='object'?'':String(v);return text.replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))};
  const safeUrl=v=>{const raw=previewMedia?safeMediaUrl(v):safePublishedMediaUrl(v);if(!raw)return '';try{return new URL(raw,location.origin).href}catch{return''}};
  const safeRichUrl=v=>{const raw=typeof v==='string'?v.trim():'';if(!raw||/[\u0000-\u001f\u007f\\]/.test(raw)||raw.startsWith('//'))return'';if(raw.startsWith('#')&&raw.length>1)return raw;if(raw.startsWith('/')&&!raw.startsWith('//'))return raw;try{const u=new URL(raw);return !u.username&&!u.password&&['http:','https:','mailto:'].includes(u.protocol)?raw:''}catch{return''}};
@@ -291,7 +304,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  function scheduleWeekMarkup(nodeId,cfg,weekStart,{initial=false}={}){
   const key=scheduleKey(cfg,weekStart),failed=scheduleFailures.has(key),items=failed?[]:(scheduleCache.get(key)||[]);
   const notice=failed?'<p class="visual-schedule-error" role="status">'+(initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
-  return notice+renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg)});
+  return notice+scheduleArtworkPaths(renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg)}));
  }
  function scheduleHtml(n,childrenHtml=''){
   let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n,childrenHtml)}
@@ -300,7 +313,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(cfg.mode==='week')return '<section'+attrs+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+childrenHtml+'</section>';
   const key=scheduleKey(cfg,weekStart);if(scheduleFailures.has(key))return unavailableScheduleHtml(n,childrenHtml);
   const items=scheduleCache.get(key)||[];
-  return '<section'+attrs+'><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+childrenHtml+'</section>';
+  return '<section'+attrs+'><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+scheduleArtworkPaths(renderScheduleList(items,cfg))+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+childrenHtml+'</section>';
  }
  // Local calendar file from the already-visible, validated public projection.
  // No API call, provider operation or stored selection on display/export clicks.

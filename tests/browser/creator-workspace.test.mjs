@@ -932,6 +932,26 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await previewSchedule('alpha',other)).status,403);
  assert.equal((await previewSchedule('alpha','')).status,403);
  assert.equal((await previewSchedule('alpha',token,'mode=all&siteId=site-default')).status,400);
+ const priorDraft=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(initial.id,ownSite.id).first();
+ const previewDocument=JSON.parse(priorDraft.content_json);
+ const calendarPage=previewDocument.pages[initial.id];
+ const calendarNode=createNode('schedule',{parentId:calendarPage.rootId,props:{schedule:{mode:'all'}}});
+ calendarPage.nodes[calendarNode.id]=calendarNode;
+ calendarPage.nodes[calendarPage.rootId].children.push(calendarNode.id);
+ await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(JSON.stringify(previewDocument),initial.id,ownSite.id).run();
+ try{
+  const path='/creator/alpha/preview?pageId='+encodeURIComponent(initial.id);
+  const previewResponse=await page.goto(origin+path);
+  assert.match(previewResponse.headers()['content-security-policy'],/connect-src https:\/\/platform\.test\/creator\/alpha\/editor-schedule;/);
+  const calendar=page.locator('.visual-schedule');
+  await calendar.getByText('Alpha módosított adás',{exact:true}).waitFor();
+  assert.equal(await calendar.locator('img').getAttribute('src'),'/creator/alpha/media?id='+asset.id);
+  assert.equal((await call('/alpha/preview?pageId='+encodeURIComponent(initial.id),null,other)).status,403);
+ }finally{
+  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(priorDraft.content_json,initial.id,ownSite.id).run();
+ }
+ await page.goto(origin+'/creator/alpha/schedule');
+
 
  if(!await page.locator('#items').isVisible())await page.getByText('Összes rögzített adás',{exact:true}).click();
  await page.locator('#items').getByRole('button',{name:'Törlés',exact:true}).click();
