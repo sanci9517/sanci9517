@@ -1,0 +1,7 @@
+# Creator Admin shell and studio branding — 2026-12-15
+
+The second real Creator account reproduced the issue: the Home rail rendered as a 1348px block at a 1363px viewport, because the shared Admin shell stylesheet was missing. Runtime `12b1a0b5b9f8266c4d5e78a5df815c1273e95a86` loads the common stylesheet and adds the site-scoped Admin branding workspace. In the same real session after rollout, the sidebar was fixed at 248px, the workspace started at 248px without horizontal overflow, and Arculat és elrendezés opened with visible name, logo selection and save controls. No real account's branding or content was modified.
+
+The name and an existing own-site PNG/JPEG/WebP logo affect that Creator site's Admin only. They do not rewrite its URL, login, published layout or other accounts. Two-account Worker/D1/Chromium verified saving, preview/rendered own-logo binding, stale revision, wrong origin, wrong session and rejection of the other site's media. Desktop rail and 390px mobile drawer, six shell contract tests, typecheck, canonical plan audits, migration safety gate and Wrangler dry-run passed.
+
+SELECT-only D1 preflight wrote zero rows. Exact Cloudflare build `5e6505e2-3505-490f-b4c1-b6c55eb2cf90` succeeded. Deployment `752ba1a5-3e62-489e-9560-62a545100364` serves 100% via version `f7e30e2e-c481-4e45-925b-d2e4dcec3505`. Health 200, both changed JS assets exact, GitHub source smoke `49455262523` passed. Full V3 feature parity and a real second-account write/publication trial are not certified.
