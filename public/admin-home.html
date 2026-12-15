@@ -988,6 +988,7 @@
       if (path === "/api/admin/pages?meta=1") return creatorScope + "/pages?meta=1";
       if (path === "/api/admin/schedule") return creatorScope + "/home-schedule";
       if (path === "/api/admin/ui-preferences") return creatorScope + "/ui-preferences";
+      if (path === "/api/integrations") return creatorScope + "/integrations";
       return path;
     };
     async function api(path, options = {}) {
@@ -1057,16 +1058,15 @@
         badge.setAttribute("aria-label", name + " kapcsolati állapota: " + label);
       };
       const rows = [...document.querySelectorAll("[data-v3-provider]")];
-      if (creatorScope) {
-        document.querySelector(".integration-panel")?.setAttribute("hidden", "");
-        document.querySelector(".metric-twitch")?.setAttribute("hidden", "");
-        return;
-      }
       rows.forEach(row=>paint(row,"unknown","Betöltés…",row.querySelector("strong").textContent));
       if (!canRead) return;
       let overview;
       try { overview = await api("/api/integrations"); } catch { overview = null; }
       if (current !== homeConnectionEpoch) return;
+      const status = $("integrationStatus");
+      if (status) status.textContent = overview
+        ? "A kapcsolatállapotok ehhez a webhelyhez tartoznak. A szolgáltatókat a Csatlakozások oldalon kezelheted."
+        : "A webhely kapcsolati állapota most nem érhető el. Frissítsd az oldalt később.";
       for (const row of rows) {
         const provider = row.dataset.v3Provider, name = row.querySelector("strong").textContent;
         const record = Array.isArray(overview?.providers) ? overview.providers.find(p=>p?.provider===provider) : null;

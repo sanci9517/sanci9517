@@ -234,6 +234,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/home-settings'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
+ assert.ok(secondRequests.includes('/creator/bravo/integrations'),JSON.stringify(secondRequests));
+ assert.equal(await secondPage.locator('.integration-panel').isVisible(),true);
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
   ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/design','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo/library','/creator/bravo/templates','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');

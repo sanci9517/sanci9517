@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261215172531-4ea2abc0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-15T17:25:31.838Z",
+  "finished_at": "2026-12-15T17:32:28.273Z",
+  "wall_seconds": 416,
+  "paused_seconds": 0,
+  "measured_seconds": 416,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Creator Home shows site-scoped integration status in the shared Admin surface",
+  "evidence": [
+    "docs/evidence/creator-home-integrations-tenant-parity-2026-12-15.md"
+  ],
+  "checks": "Creator Chromium two-tenant test; 26 Admin contracts; 28 integration ownership tests; typecheck; plan audit",
+  "started_revision": "661b45f8f40eb017407125de578af454d844e5b1",
+  "finished_revision": "661b45f8f40eb017407125de578af454d844e5b1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

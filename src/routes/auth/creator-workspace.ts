@@ -31,6 +31,9 @@ import {adminFormsRoute} from '../admin/forms';
 import {adminScheduleRoute} from '../admin/schedule';
 import {adminScheduleMediaRoute} from '../admin/schedule-media';
 import {brandEscape,creatorAdminBrandRoute,readCreatorAdminBrand} from './creator-admin-brand';
+import {getSocialIntegrationsOverview} from '../../core/social-integrations';
+import {getOwnedTwitchConnection,assertTwitchConnectionOwnership} from '../../core/twitch-site-ownership';
+import {getTwitchConnection} from '../../core/twitch-oauth';
 
 
 const reserved=new Set('admin api public auth assets media creator login logout register settings dashboard editor editor-v2 pages home index p www root support system integrations twitch youtube discord chatbot schedule forms preview community shop blog contact about privacy terms help status sitemap robots sanci9517 chatbot-overlay visual-page connect'.split(' '));
@@ -308,6 +311,25 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!row)return ok({siteName:brand?.name??data.name,tagline:''});
   try{const value=JSON.parse(row.value_json) as {siteName?:unknown;tagline?:unknown};return ok({siteName:brand?.name??data.name,tagline:typeof value.tagline==='string'?value.tagline:''});}
   catch{return error('SITE_SETTINGS_UNAVAILABLE',503);}
+ }
+ if(action==='/integrations'){
+  if(request.method!=='GET'||new URL(request.url).search)return error('METHOD_NOT_ALLOWED',405);
+  try{
+   const social=await getSocialIntegrationsOverview(env,site.id);
+   const owned=await getOwnedTwitchConnection(env,site.id,data.uid);
+   const candidate=owned&&await assertTwitchConnectionOwnership(env,site.id,data.uid,owned.id)
+    ?await getTwitchConnection(env,data.uid,site.id):null;
+   const twitch=candidate?.id===owned?.id&&candidate?.broadcasterId===owned?.broadcasterId?candidate:null;
+   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+   if(!valid)return denied();
+   return ok({schemaReady:social.schemaReady,providers:[
+    {provider:'twitch',configured:Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&env.TWITCH_TOKEN_ENCRYPTION_KEY),connection:twitch?{
+     id:twitch.id,provider:'twitch',connected:twitch.status==='connected',status:twitch.status,
+     account:{id:twitch.broadcasterId,name:twitch.broadcasterLogin,avatarUrl:null},
+     scopes:(()=>{try{const scopes=JSON.parse(twitch.scopesJson);return Array.isArray(scopes)?scopes.filter((scope):scope is string=>typeof scope==='string'):[]}catch{return []}})(),
+     accessTokenExpiresAt:twitch.accessTokenExpiresAt,lastValidatedAt:twitch.lastValidatedAt
+    }:null},...social.providers]});
+  }catch{return error('INTEGRATIONS_STATUS_UNAVAILABLE',503);}
  }
  if(action==='/schedule-publication')return creatorSchedulePublication(request,env,site.id,data.uid,fence);
  if(action==='/editor-schedule'){
@@ -705,7 +727,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
   }
   const challengeReady=creatorEntryReady(url,env,hostSite);
   if(request.method==='GET'&&path==='/creator')return challengeReady?creatorPage(key!):unavailable();
-  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-schedule|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|schedule-publication|home-settings|home-schedule))$/);
+  const editor=path.match(/^\/creator\/([a-z0-9-]+)(\/(?:editor|editor-schedule|editor-presentation|design|presentation|session|pages|document|preview|media|ui-preferences|page-management|editor-pages|navigation|editor-templates|editor-components|forms|inbox|brand|page-catalog|releases|menu|templates|library|schedule|schedule-data|schedule-artwork|schedule-publication|home-settings|home-schedule|integrations))$/);
   if(editor&&handle(editor[1])){
    if(editor[2]==='/media'){
     const keys=[...url.searchParams.keys()];
