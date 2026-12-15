@@ -84,7 +84,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(page.url(),origin+'/creator/alpha');
  await page.locator('#adminSidebar nav a[href="/creator/alpha/editor"]').waitFor({state:'attached'});
  assert.deepEqual(await page.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha/library','/creator/alpha/schedule','/creator/alpha/security']);
+  ['/creator/alpha','/creator/alpha/page-catalog','/creator/alpha/brand','/creator/alpha/menu','/creator/alpha/releases','/creator/alpha/inbox','/creator/alpha/editor','/creator/alpha/library','/creator/alpha/templates','/creator/alpha/schedule','/creator/alpha/security']);
  assert.equal(await page.locator('a.admin-public-link').getAttribute('href'),'/alpha');
  assert.equal(await page.title(),'Creator Studio · Vezérlőpult');
  assert.equal(await page.getByRole('link',{name:'Saját nyilvános webhely',exact:true}).getAttribute('href'),'/alpha');
@@ -201,7 +201,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(secondRequests.includes('/creator/bravo/pages'),JSON.stringify(secondRequests));
  assert.ok(secondRequests.includes('/creator/bravo/home-schedule'),JSON.stringify(secondRequests));
  assert.deepEqual(await secondPage.locator('#adminSidebar nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
-  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo/library','/creator/bravo/schedule','/creator/bravo/security']);
+  ['/creator/bravo','/creator/bravo/page-catalog','/creator/bravo/brand','/creator/bravo/menu','/creator/bravo/releases','/creator/bravo/inbox','/creator/bravo/editor','/creator/bravo/library','/creator/bravo/templates','/creator/bravo/schedule','/creator/bravo/security']);
  assert.equal(await secondPage.locator('a.admin-public-link').getAttribute('href'),'/bravo');
  const inboxRequests=[];
  const watchInbox=r=>inboxRequests.push(new URL(r.url()).pathname);
@@ -836,7 +836,47 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await catalogPeer.getByText('Nevezd el és mentsd el a jelenlegi szűrőket.',{exact:true}).waitFor();
  assert.ok(libraryRequests.includes('/creator/alpha/media')&&libraryRequests.includes('/creator/bravo/media'));
  assert.ok(!libraryRequests.some(path=>path.startsWith('/api/admin/')),JSON.stringify(libraryRequests));
- page.off('request',watchLibrary);await catalogPeer.close();
+ page.off('request',watchLibrary);catalogPeer.off('request',watchLibrary);
+ const templateRequests=[];
+ const watchTemplates=r=>templateRequests.push([new URL(r.url()).pathname,r.method()]);
+ page.on('request',watchTemplates);catalogPeer.on('request',watchTemplates);
+ assert.equal((await call('/alpha/templates',null,other)).status,403);
+ assert.equal((await call('/alpha/templates')).status,403);
+ const sourceBefore=await DB.prepare('SELECT content_json,is_published FROM pages WHERE id=? AND site_id=?').bind(child,ownSiteId).first();
+ await page.goto(origin+'/creator/alpha/templates');
+ const templateInline=page.locator('#site-library-inline'),templateModal=page.locator('#site-library-dialog');
+ const templateTable=templateInline.getByRole('table',{name:'Sablonkönyvtár'});
+ async function templateAction(currentName,action,nextName){
+   const row=templateTable.locator('tbody tr').filter({has:page.getByText(currentName,{exact:true})});
+   await row.getByText('Műveletek',{exact:true}).click();
+   await row.getByRole('button',{name:action,exact:true}).click();
+   if(nextName)await templateModal.getByLabel('Név',{exact:true}).fill(nextName);
+   await templateModal.getByRole('button',{name:'Megerősítés',exact:true}).click();
+   await templateInline.getByText('A szerver visszaigazolta a műveletet.',{exact:true}).waitFor();
+ }
+ await templateTable.getByText('Alpha saját sablon',{exact:true}).waitFor();
+ assert.equal(await page.locator('#adminSidebar nav a[aria-current="page"]').getAttribute('href'),'/creator/alpha/templates');
+ await templateAction('Alpha saját sablon','Átnevezés…','Alpha külön sablon');
+ await templateAction('Alpha külön sablon','Privát másolat…','Alpha privát másolat');
+ await templateAction('Alpha külön sablon','Megosztott másolat…','Alpha webhelyi másolat');
+ const renamedResponse=await templateCall('alpha',token,'GET',undefined,'?'+new URLSearchParams({expectedOwnerId:ownUser,expectedSiteId:ownSiteId}));
+ assert.equal(renamedResponse.status,200,await renamedResponse.clone().text());
+ const renamed=(await renamedResponse.json()).data.items;
+ assert.equal(renamed.find(x=>x.id===templateData.id).visibilityScope,'user');
+ assert.equal(renamed.find(x=>x.name==='Alpha webhelyi másolat').visibilityScope,'site');
+ await templateAction('Alpha privát másolat','Archiválás…');
+ assert.equal(await templateTable.getByText('Alpha privát másolat',{exact:true}).count(),0);
+ await templateInline.getByRole('button',{name:'Archívum',exact:true}).click();
+ await templateAction('Alpha privát másolat','Visszaállítás…');
+ await templateInline.getByRole('button',{name:'Aktív sablonok',exact:true}).click();
+ await templateTable.getByText('Alpha privát másolat',{exact:true}).waitFor();
+ assert.deepEqual(await DB.prepare('SELECT content_json,is_published FROM pages WHERE id=? AND site_id=?').bind(child,ownSiteId).first(),sourceBefore);
+ await catalogPeer.goto(origin+'/creator/bravo/templates');
+ await catalogPeer.locator('#site-library-status').getByText('Betöltve.',{exact:true}).waitFor();
+ assert.equal(await catalogPeer.getByText(/Alpha (külön sablon|privát másolat|webhelyi másolat)/).count(),0);
+ assert.ok(templateRequests.some(([path,method])=>path==='/creator/alpha/editor-templates'&&method==='POST'));
+ assert.ok(!templateRequests.some(([path])=>path.startsWith('/api/admin/')));
+ page.off('request',watchTemplates);await catalogPeer.close();
  await page.goto(origin+'/creator/alpha');
  const bucket=env.MEDIA;
  env.MEDIA={async put(...args){

@@ -54,6 +54,8 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **Közös Creator Médiatár (2026-12-15):** a Médiatár külön V3 munkaterületen nyílik meg, saját listával, feltöltéssel, mappa-, címke- és gyűjteménykezeléssel, mentett szűrőkkel, használati jelentéssel, archiválással és visszaállítással. Az elkülönített 100 MB-os kvóta és a meglévő médiavédelmek megmaradnak. A platformüzemeltetési tárolódiagnosztika és az adatmegőrzési kérelmek nem nyíltak meg a Creator útvonalon. A teljes Admin-paritás nem kész.
 
+**Közös Creator Sablonkönyvtár (2026-12-15):** a Tartalom → Sablonkönyvtár külön V3 listanézetben nyílik. Privát és csak az adott webhelyen megosztott sablonok, átnevezés, leválasztott másolat, archiválás, visszaállítás és keresés érhető el. Nem fordítja át az eredetit megosztottra, nem módosít oldalakat, nem publikál. Új sablon létrehozása a Visual Editorban marad. A teljes Admin-paritás nem kész.
+
 **Következő konkrét teendő:** zárjuk le vagy diagnosztizáljuk a `d686676574aca7e34a177ab29a2abc8da89000d4` Editor Core CI (`49387379006`) teljes layout lépését; a d686 F0 és Twitch eredmény PASS. Ezután folytassuk a D-06 következő bizonyított Editor-folyamatával, továbbra is Save ≠ Publish szabállyal és két tenantos negatív tesztekkel. A közös V3 Creator Home első átvezetése kész, de a Creator Home fennmaradó oldalak/médiatár/navigációs eszközei kompatibilitási disclosure alatt maradnak. Az összes Admin-modul Creator-fiókokhoz kötése, a teljes Admin Home és a nested URL/SEO továbbra OPEN. Két valódi Creator teljes, bejelentkezett, desktop/Android elfogadása szintén nyitott; fizikai vagy kézi elfogadást nem állítunk a helyi D1/Chromium teszt alapján.
 
 ---
