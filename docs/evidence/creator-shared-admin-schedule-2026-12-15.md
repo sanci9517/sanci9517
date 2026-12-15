@@ -1,0 +1,7 @@
+# Shared Creator Admin schedule — 2026-12-15
+
+The second real Creator account opened Adásrend from the common menu after rollout. Weekly calendar rendered seven days; List toggled, the New event dialog and own artwork picker opened, and Cancel closed the dialog. No real schedule data was written, published or synchronized with a provider during verification.
+
+Two-account local Worker/D1/Chromium verified create, edit, delete, own media selection, cross-tenant read/write/artwork denial, foreign-origin denial, private calendar read and no public cover exposure. The original V3 calendar browser regression passed at desktop and mobile widths. All 60 schedule checks, 6 shell checks, typecheck, canonical plan audits, migration safety gate and Wrangler dry-run passed.
+
+SELECT-only D1 preflight found all expected tables and zero pre-existing Creator schedule events; zero rows written. Exact runtime commit `9161e4923297dc82b82e353191ca40cf0f2c7985` built successfully via Cloudflare build `b360c326-77a9-4b80-a2cc-aa52a4fa9499`. Deployment `b2825725-f2db-4f4e-bae8-74d62c99e03f` serves 100% via version `fe9aceca-cd44-4b1d-8b3b-eef3150d8b1d`. Health 200, changed public scripts byte-identical; production source smoke run `49456327086` passed. Creator-side public publishing and external calendar/Twitch sync remain out of scope. The existing SANCI public schedule is not changed by Creator edits.
