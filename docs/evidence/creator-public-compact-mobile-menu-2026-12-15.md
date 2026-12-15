@@ -1,0 +1,7 @@
+# Creator public compact mobile header — 2026-12-15
+
+The shared public Creator menu collapses only on narrow screens while retaining its lead link. Native nested disclosures remain available. Escape closes the active submenu first, then the mobile menu and restores focus. The wide layout puts the lead link left and the remaining destinations right. With JavaScript unavailable all destinations remain accessible. Short entry and hover effects run only when reduced motion is not requested. No change to public links, tenant authorization, or SANCI fixed navigation.
+
+Runtime 3f2c8e573b3370924a21f20a18b5977be3c29b69, Worker build 675a0cc5-e2bf-40ca-b93e-e52e45b25384 success, deployment c007fbff-b1f7-4190-8910-1b14bd3bcc7d, version 58e7db0d-c597-43d5-a928-11679cbfc3cf at 100%. SELECT-only production schema preflight performed zero writes. Typecheck, WEB-013 (160), two-account real Worker/D1/Chromium including 390 px toggle, two-level Escape handling and focus restore, plan check and Wrangler dry-run passed. Hosted F0 49469957279 and source smoke 49469957185 passed; broader suites were still running at verification. Production health and exact new JavaScript bytes matched.
+
+The authorized Tina site shows the public headline fade and refreshed Schedule entry with its current no-announced-date state and a link to the user's Twitch schedule. The local private Creator schedule has not been opened to visitors and no events, live status or dates were invented. No migration or paid service. This does not certify full Visual Editor or Admin parity.
