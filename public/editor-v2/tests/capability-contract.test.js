@@ -5,7 +5,7 @@ import {getElementCapability,getElementInspectorContract} from '../core/capabili
 import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261208-editor-d-function-v3';
 import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261208-editor-d-function-v3';
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261208-editor-d-function-v3';
-import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261208-editor-d-function-v3';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();

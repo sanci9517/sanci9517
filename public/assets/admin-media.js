@@ -1,7 +1,7 @@
 import { mountMediaSavedViews } from "./admin-media-saved-views.js?v=20261215-creator-library-v1";
 import { mountRetentionStatus } from "./admin-media-retention.js?v=20261123-d06-retention-refresh-cursor-v1";
 import { mountRetentionRequest } from "./admin-media-retention-actions.js?v=20261208-library-usage-v1";
-import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261208-media-recovery-v1";
+import { mountMediaIntegrity } from "./admin-media-integrity.js?v=20261216-safe-svg-v1";
 import { appendAssetOrganization, mountMediaOrganization } from "./admin-media-organization.js?v=20261212-v3-organization";
 const creatorScope=document.querySelector("main")?.dataset.creatorScope;
 const scoped=typeof creatorScope==="string"&&/^\/creator\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(creatorScope)&&location.pathname===creatorScope+"/library";
@@ -66,7 +66,7 @@ function renderQuota(data) {
   quotaProgress.value = Math.min(100, 100 * quota.usedBytes / limit);
   quotaProgress.hidden = false;
 }
-const supported = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "audio/mpeg", "audio/ogg", "audio/wav", "video/webm"]);
+const supported = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "audio/mpeg", "audio/ogg", "audio/wav", "video/webm"]);
 const maxBytes = 4 * 1024 * 1024;
 const progress = document.getElementById("uploadProgress");
 const cancel = document.getElementById("uploadCancel");

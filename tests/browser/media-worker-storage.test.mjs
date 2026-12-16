@@ -149,6 +149,32 @@ async function checkWorkspace({DB,errors,page}){
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'390px layout must not overflow');
 }
 
+test('real Worker sanitizes uploaded SVG before storing or serving it',{timeout:90000},async t=>{
+ const workspace=await mediaWorkspace(t);
+ const {DB,MEDIA,context,page,base}=workspace;
+ const svgSource='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Éles ikon</title><path fill="#2563eb" d="M2 12 L22 12"/></svg>';
+ await page.getByRole('tab',{name:/Feltöltés/u}).click();
+ await page.locator('#imageInput').setInputFiles({name:'sanitized-icon.svg',mimeType:'image/svg+xml',buffer:Buffer.from(svgSource)});
+ const svgUpload=page.waitForResponse(response=>response.url().includes('/api/admin/media?name=')&&response.request().method()==='POST');
+ await page.getByRole('button',{name:'Feltöltés a médiatárba',exact:true}).click();
+ const svgResponse=await svgUpload;assert.equal(svgResponse.status(),201,'the real Worker accepts a safe static SVG through the Media Library uploader');
+ const svgAsset=(await svgResponse.json()).data;assert.equal(svgAsset.mimeType,'image/svg+xml');
+ await page.getByRole('tab',{name:/Médiatár/u}).click();
+ const svgTile=page.locator('.tile').filter({hasText:'sanitized-icon.svg'});await svgTile.waitFor();
+ const svgRow=await DB.prepare('SELECT * FROM media WHERE id=?').bind(svgAsset.id).first();
+ const canonicalSvg='<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Éles ikon</title><path d="M2 12 L22 12" fill="#2563eb"/></svg>';
+ assert.equal(new TextDecoder().decode(await(await MEDIA.get(svgRow.object_key)).arrayBuffer()),canonicalSvg,'the real R2 bucket stores the sanitized canonical bytes');
+ const privateSvg=await context.request.get(base+'/api/admin/media?id='+svgAsset.id);
+ assert.equal(privateSvg.status(),200);assert.equal(privateSvg.headers()['content-security-policy']?.includes("script-src 'none'"),true);
+ assert.equal(await privateSvg.text(),canonicalSvg);
+ assert.equal((await context.request.get(base+'/media/'+svgAsset.id)).status(),404,'a safe upload remains private until an explicit page Publish');
+ const deniedSvg=await context.request.post(base+'/api/admin/media?name=unsafe.svg',{headers:{Origin:base,'Content-Type':'image/svg+xml'},data:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>'});
+ assert.equal(deniedSvg.status(),415,'the actual Worker rejects active SVG before any D1/R2 write');
+ assert.equal((await DB.prepare('SELECT COUNT(*) n FROM media').first()).n,1,'rejected SVG creates no media record');
+ assert.equal((await MEDIA.list()).objects.length,1,'rejected SVG creates no R2 object');
+ await checkWorkspace(workspace);
+});
+
 test('real Worker image upload, draft usage navigation, Publish and archive with local D1/R2',{timeout:240000},async t=>{
  const workspace=await mediaWorkspace(t);
  const {DB,MEDIA,env,pending,context,page,base,calls,errors,get}=workspace;

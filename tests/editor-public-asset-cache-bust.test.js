@@ -17,14 +17,16 @@ test('the authenticated media admin entry and retention module request the refre
     readFile(resolve(import.meta.dirname,'../public/admin-media.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/admin-media.js'),'utf8')
   ]);
-  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261212-v3-organization';
+  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261216-safe-svg-v1';
   assert.match(html,new RegExp(`<script type="module" src="/assets/admin-media\\.js\\?v=${entryVersion}"></script>`),
     'the protected media-admin HTML must request the cache-keyed entry');
   assert.match(entry,new RegExp(`from "\\./admin-media-retention\\.js\\?v=${version}"`),
     'the cache-keyed entry must request the fixed retention-pagination controller');
   assert.match(entry,/admin-media-organization\.js\?v=20261212-v3-organization/,'the entry requests the new organization workflow');
   assert.match(entry,/admin-media-retention-actions\.js\?v=20261208-library-usage-v1/);
-  assert.match(entry,/admin-media-integrity\.js\?v=20261208-media-recovery-v1/,'the cache-keyed entry requests the explicit media-recovery controller');
+  assert.match(entry,/admin-media-integrity\.js\?v=20261216-safe-svg-v1/,'the cache-keyed entry requests the explicit media-recovery controller');
+  assert.match(html,/accept="[^"]*image\/svg\+xml/u,'the upload control exposes the server-approved SVG format');
+  assert.match(entry,/const supported = new Set\(\[[^\]]*image\/svg\+xml/u,'the upload controller accepts the supported SVG MIME');
 });
 
 test('the Editor and public renderer release tokens bust the structured accessibility assets',async()=>{
@@ -68,11 +70,11 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorAppToken='20261215-preview-revision-pin-v1';
   const editorDocumentAppToken='20261215-preview-revision-pin-v1';
   const formInspectorVersion='20261208-editor-d-function-v3';
-  const authoredContentVersion='20261208-editor-d-function-v3';
-  const authoredContentSourceVersion='20261208-editor-d-function-v3';
+  const authoredContentVersion='20261216-safe-svg-v1';
+  const authoredContentSourceVersion='20261216-safe-svg-v1';
   const pageInteractionControlsVersion='20261208-editor-d-function-v3';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261208-editor-d-function-v3';
+  const trustedFormSubmitVersion='20261216-safe-svg-v1';
   const mediaPlaybackVersion='20261208-editor-d-function-v3';
   const publicRendererVersion='20261215-footer-render-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
@@ -246,7 +248,7 @@ test('expanded component, source and viewport controls retain exact runtime iden
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
- const authoredContentSourceVersion='20261208-editor-d-function-v3';
+ const authoredContentSourceVersion='20261216-safe-svg-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
@@ -358,7 +360,7 @@ test('visual fidelity assets and static site shell have consistent cache keys',a
  const elementContentVersion='20261208-editor-d-function-v3';
  assert.equal(cacheKeyFor(editor,'element-content.css'),elementContentVersion);
  for(const html of [editor,publicHtml])assert.equal(cacheKeyFor(html,'element-content.css'),elementContentVersion);
- const authoredContentVersion='20261208-editor-d-function-v3';
+ const authoredContentVersion='20261216-safe-svg-v1';
  assert.equal(cacheKeyFor(templates,'authored-content.js'),authoredContentVersion);
  for(const source of [templates,renderer,app])assert.equal(cacheKeyFor(source,'authored-content.js'),authoredContentVersion);
  for(const name of ['sanci-native-catalog-templates.js','sanci-native-creator-templates.js'])assert.ok(templates.includes(name+'?v=20261205-runtime-parity-v1'));
@@ -392,7 +394,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/element-content-controls.js')?'20261214-creator-media-v1':edge.to===resolve(root,'app.js')?'20261215-preview-revision-pin-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')||edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261209-editor-qa-fix-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261215-footer-render-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261216-safe-svg-v1':edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'ui/element-content-controls.js')?'20261214-creator-media-v1':edge.to===resolve(root,'app.js')?'20261215-preview-revision-pin-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')||edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261209-editor-qa-fix-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261215-footer-render-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{
@@ -400,7 +402,7 @@ test('custom disclosure defaults and portable component and motion workflows use
  const edges={'index.html':['app.js','motion-keyframes.css'],'app.js':['core/canvas-interaction-state.js','core/authored-content.js','ui/page-interaction-controls.js','ui/component-library.js','ui/motion-keyframes.js','ui/structured-inspector.js'],'core/authored-content.js':['element-content.js','page-interactions.js'],'ui/component-library.js':['component-instances.js'],'ui/motion-keyframes.js':['motion-keyframes.js'],'../visual-page.html':['page-renderer.js','motion-keyframes.css'],'../assets/page-renderer.js':['authored-content.js','element-content.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');
- for(const name of deps){const expected=path==='index.html'&&name==='app.js'?'20261215-preview-revision-pin-v1':name==='page-renderer.js'?'20261215-footer-render-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
+ for(const name of deps){const expected=name==='core/authored-content.js'||name==='authored-content.js'?'20261216-safe-svg-v1':path==='index.html'&&name==='app.js'?'20261215-preview-revision-pin-v1':name==='page-renderer.js'?'20261215-footer-render-v1':v;assert.ok(source.includes(name+'?v='+expected),path+' -> '+name)}
  }
  assert.ok((await readFile(resolve(root,'app.js'),'utf8')).includes('core/structure-diagnostics.js?v=20261209-editor-d06-public-parity-v1'));
 });

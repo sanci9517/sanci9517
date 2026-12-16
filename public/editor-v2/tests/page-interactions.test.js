@@ -4,7 +4,7 @@ import { createDocument, validateDocument } from '../core/schema.js?v=20261202-e
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
 import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS,canTargetPageVisibility,applyPageVisibility } from '../core/page-interactions.js';
-import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
+import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261216-safe-svg-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
 class ElementStub {

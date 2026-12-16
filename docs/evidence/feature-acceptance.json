@@ -624,8 +624,10 @@
     },
     {
       "id": "RES-012",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-safe-svg-2026-12-16.md"
+      ]
     },
     {
       "id": "RES-013",

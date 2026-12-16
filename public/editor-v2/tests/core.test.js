@@ -1187,7 +1187,7 @@ test('malformed authored CTA URLs fail publication and render as non-clickable b
   page.nodes[cta.id]=cta;page.nodes[page.rootId].children.push(cta.id);
   assert.equal(validatePublishDocument(document,pageId),null,'a valid authored CTA is publishable');
 
-  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261205-studio-tools-v1');
+  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261216-safe-svg-v1');
   cta.props.href={toString:null};
   assert.equal(validatePublishDocument(document,pageId),'INCOMPLETE_EDITOR_CONTENT',
     'a malformed persisted URL cannot satisfy required authored CTA content');
@@ -1464,7 +1464,7 @@ test('Editor preserves edits made while a save request is in flight', () => {
 });
 
 test('Authored video uses site-scoped poster assets without exposing video upload or changing legacy poster', async () => {
- const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261205-studio-tools-v1');
+ const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261216-safe-svg-v1');
  const state=createEditorState(),root=activePage(state).rootId,id='6b1c2e65-e46e-4764-b234-123456789abc';
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.VIDEO,parentId:root}});
  const videoId=state.selection.primaryId,pageId=state.document.activePageId;

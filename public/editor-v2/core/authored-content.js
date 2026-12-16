@@ -25,7 +25,7 @@ export function emitAcceptedPublicFormSubmission(form){
   return true;
 }
 // Shared by the editor picker and the server-side media upload/list contract.
-export const IMAGE_MIMES=Object.freeze(['image/png','image/jpeg','image/gif','image/webp']);
+export const IMAGE_MIMES=Object.freeze(['image/png','image/jpeg','image/gif','image/webp','image/svg+xml']);
 export const PLAYABLE_MEDIA_MIMES=Object.freeze({audio:Object.freeze(['audio/mpeg','audio/ogg','audio/wav']),video:Object.freeze(['video/webm'])});
 export const AUTHORED_TABLE_LIMITS=Object.freeze({rows:100,columns:16,cellCharacters:2000});
 // Page Save/Publish currently caps the complete serialized Page Model at

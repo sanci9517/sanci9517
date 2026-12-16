@@ -64,7 +64,7 @@ function appendRepairControls(item, row) {
   fileLabel.textContent = "Eredeti fájl kiválasztása";
   const file = document.createElement("input");
   file.type = "file";
-  file.accept = "image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/ogg,audio/wav,video/webm";
+  file.accept = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm";
   fileLabel.append(file);
   const confirmLabel = document.createElement("label");
   const confirmed = document.createElement("input"); confirmed.type = "checkbox";

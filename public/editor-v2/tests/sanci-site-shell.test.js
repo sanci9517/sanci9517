@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {createNode} from '../core/schema.js?v=20261205-public-parity-v1';
 import {assertValidEditorDocument} from '../core/validation.js?v=20261205-public-parity-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261205-public-parity-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261216-safe-svg-v1';
 import {SANCI_SITE_SHELL_SLUG} from '../core/sanci-brand-routes.js?v=20261205-route-shell-v1';
 import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell,validatePublicSanciShell,activateSanciSiteShell,sanciShellCurrentRoute,applySanciShellCurrentRoute} from '../core/sanci-site-shell.js';
 

@@ -14,6 +14,7 @@ import { prepareRetentionRequest, prepareRetentionCancellation } from "../../cor
 import { retentionQueries } from "../../core/media-retention-queries.js";
 import { mediaReferenceSql, mediaLibraryReferenceSql, mediaLibraryArchiveGuard } from "../../core/media-reference-sql.js";
 import { SCHEDULE_ARTWORK_ARCHIVE_GUARD,SCHEDULE_ARTWORK_ASSET_MATCH,SCHEDULE_ARTWORK_MALFORMED_PRESENT } from "../../core/schedule-artwork.ts";
+import { sanitizeSvg } from "../../core/sanitize-svg.ts";
 
 // Keep playable uploads inside the existing low-cost, application-level cap.
 // This is not a provider billing ceiling and deliberately excludes large video.
@@ -31,9 +32,19 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const MEDIA_MIMES = [...IMAGE_MIMES, ...PLAYABLE_MIMES] as const;
+const MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES] as const;
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function mediaMime(bytes: Uint8Array): string | null {
+function normalizedMediaFile(input: Uint8Array): { bytes: Uint8Array; mime: string } | null {
+  const prefix = new TextDecoder().decode(input.subarray(0,128));
+  if (/^(?:\uFEFF)?\s*(?:<svg\b|<\?xml\b)/i.test(prefix)) {
+    const bytes = sanitizeSvg(input);
+    return bytes ? { bytes, mime: "image/svg+xml" } : null;
+  }
+  const bytes = input;
+  const mime = binaryMediaMime(bytes);
+  return mime ? { bytes, mime } : null;
+}
+function binaryMediaMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return "image/png";
   if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
   if (bytes.length >= 6 && /^GIF8[79]a$/.test(String.fromCharCode(...bytes.subarray(0,6)))) return "image/gif";
@@ -632,10 +643,11 @@ async function repairMissingMedia(request: Request, env: Env, siteId: string, ur
   if (original.archived_at) return error("MEDIA_ARCHIVED_EXISTS",409);
   const keyPrefix = "sites/" + encodeURIComponent(siteId) + "/media/";
   if (!original.object_key.startsWith(keyPrefix)) return error("MEDIA_REPAIR_CONTENT_MISMATCH",409);
-  const bytes = await boundedBody(request);
-  if (!bytes) return error("MEDIA_SIZE_INVALID",413);
-  const mime = mediaMime(bytes);
-  if (!mime) return error("MEDIA_TYPE_UNSUPPORTED",415);
+  const body = await boundedBody(request);
+  if (!body) return error("MEDIA_SIZE_INVALID",413);
+  const file = normalizedMediaFile(body);
+  if (!file) return error("MEDIA_TYPE_UNSUPPORTED",415);
+  const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
   if (declared && declared !== "application/octet-stream" && declared !== mime) return error("MEDIA_TYPE_MISMATCH",415);
   if (original.mime_type !== mime || original.size_bytes !== bytes.byteLength || await fingerprintId(siteId,bytes) !== id) {
@@ -1020,13 +1032,15 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     }
     const object = await env.MEDIA.get(row.object_key);
     if (!object) return error("MEDIA_OBJECT_MISSING", 404);
-    return new Response(object.body, { headers: {
+    const headers: Record<string,string> = {
       "Content-Type": row.mime_type,
       "Cache-Control": "private, no-store",
       "Vary": "Cookie",
       "X-Content-Type-Options": "nosniff",
       "Content-Disposition": "inline"
-    } });
+    };
+    if(row.mime_type==="image/svg+xml")headers["Content-Security-Policy"]="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    return new Response(object.body, { headers });
   }
   if (request.method === "PATCH") {
     if (request.headers.get("Origin") !== url.origin || request.headers.get("Sec-Fetch-Site") === "cross-site") return error("INVALID_ORIGIN", 403);
@@ -1141,10 +1155,11 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
   const filename = (url.searchParams.get("name") || "").trim()
     .replace(/[/\\\x00-\x1f\x7f]/g, "_").slice(0, 160);
   if (!filename) return error("INVALID_MEDIA_NAME", 400);
-  const bytes = await boundedBody(request);
-  if (!bytes) return error("MEDIA_SIZE_INVALID", 413);
-  const mime = mediaMime(bytes);
-  if (!mime) return error("MEDIA_TYPE_UNSUPPORTED", 415);
+  const body = await boundedBody(request);
+  if (!body) return error("MEDIA_SIZE_INVALID", 413);
+  const file = normalizedMediaFile(body);
+  if (!file) return error("MEDIA_TYPE_UNSUPPORTED", 415);
+  const { bytes, mime } = file;
   const declared = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
   if (declared && declared !== "application/octet-stream" && declared !== mime) {
     return error("MEDIA_TYPE_MISMATCH", 415);
@@ -1305,5 +1320,6 @@ export async function publishedMediaRoute(request: Request, env: Env, siteId: st
     "Content-Disposition": "inline",
     "Content-Length": String(objectSize)
   });
+  if(row.mime_type==="image/svg+xml")headers.set("Content-Security-Policy","default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   return new Response(body, { headers });
 }

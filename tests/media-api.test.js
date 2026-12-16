@@ -135,6 +135,33 @@ test("authenticated image upload produces private asset and site-scoped listing"
   assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
 });
 
+test("SVG uploads store only the restricted canonical image and keep browser execution disabled",async t=>{
+  const f=await fixture(t);
+  const source=new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Nyíl &amp; fény</title><path fill="#2563eb" d="M2 12 L22 12"/></svg>');
+  const uploaded=await f.call("POST","editor",source,{name:"logo.svg",contentType:"image/svg+xml"});
+  assert.equal(uploaded.status,201);
+  const asset=(await uploaded.json()).data;
+  assert.equal(asset.mimeType,"image/svg+xml");
+  const stored=new TextDecoder().decode(f.files.get(f.db.prepare("SELECT object_key FROM media WHERE id=?").get(asset.id).object_key));
+  assert.equal(stored,'<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>Nyíl &amp; fény</title><path d="M2 12 L22 12" fill="#2563eb"/></svg>');
+  assert.equal(asset.sizeBytes,new TextEncoder().encode(stored).length,"quota and fingerprints use the canonical sanitized bytes");
+  const privateResponse=await f.call("GET","editor",null,{id:asset.id});
+  assert.equal(privateResponse.headers.get("Content-Type"),"image/svg+xml");
+  assert.match(privateResponse.headers.get("Content-Security-Policy"),/script-src 'none'/);
+  assert.equal(new TextDecoder().decode(await privateResponse.arrayBuffer()),stored);
+  const document={pages:{"svg-page":{rootId:"root",nodes:{root:{type:"root",children:["image"]},image:{type:"image",props:{assetId:asset.id}}}}}};
+  f.db.prepare("INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+    .run("svg-page","site-default",null,1,JSON.stringify(document),JSON.stringify(document),"SVG page","svg-page");
+  const publicResponse=await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id);
+  assert.equal(publicResponse.status,200);
+  assert.match(publicResponse.headers.get("Content-Security-Policy"),/default-src 'none'/);
+  assert.equal(new TextDecoder().decode(await publicResponse.arrayBuffer()),stored);
+  const unsafe=await f.call("POST","editor",new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><script>alert(1)</script></svg>'),{name:"unsafe.svg",contentType:"image/svg+xml"});
+  assert.equal(unsafe.status,415,"active SVG content is rejected before D1 or R2 writes");
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,1);
+  assert.equal(f.files.size,1);
+});
+
 test("Media writes recheck the active editor membership at mutation time",async t=>{
   const downgrade=f=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='editor'").run();
   {

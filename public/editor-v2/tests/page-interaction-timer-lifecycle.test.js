@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initContentInteractions, emitAcceptedPublicFormSubmission } from '../core/authored-content.js?v=20261205-studio-tools-v1';
+import { initContentInteractions, emitAcceptedPublicFormSubmission } from '../core/authored-content.js?v=20261216-safe-svg-v1';
 
 function timerFixture() {
   const callbacks = [];

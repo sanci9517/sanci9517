@@ -84,7 +84,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <p class="muted">PNG, JPG, GIF, WebP, MP3, OGG, WAV vagy WebM. Legfeljebb 4 MiB fájlonként. Kezdeti webhelykvóta: 5 GB.</p>
 <form id="uploadForm">
 <label for="imageInput">Médiafájl</label>
-<input id="imageInput" name="media" type="file" accept="image/png,image/jpeg,image/gif,image/webp,audio/mpeg,audio/ogg,audio/wav,video/webm" required>
+<input id="imageInput" name="media" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,audio/mpeg,audio/ogg,audio/wav,video/webm" required>
 <button class="primary" id="uploadButton" type="submit">Feltöltés a médiatárba</button>
 <progress id="uploadProgress" aria-label="Médiafeltöltés elküldött adatmennyisége" max="100" value="0" hidden></progress>
 <button class="upload-secondary" id="uploadCancel" type="button" hidden>Feltöltés megszakítása</button>
@@ -185,7 +185,7 @@ button.upload-secondary{border:1px solid var(--line);border-radius:10px;backgrou
 <p class="note">Az archiválás nem törli a fájlt és nem csökkenti a felhasznált tárhelyet. A használatban lévő médiafájlok (piszkozat, publikált oldal, korábbi verzió) nem archiválhatók. A visszaállítás az eredeti azonosítót és leírást őrzi meg. A médiafájlok csak külön oldali publikálás után válnak nyilvánossá.</p>
 </main>
 </div>
-<script type="module" src="/assets/admin-media.js?v=20261212-v3-organization"></script>
+<script type="module" src="/assets/admin-media.js?v=20261216-safe-svg-v1"></script>
 <script type="module" src="/assets/admin-media-workspace.js?v=20261210-workspace-tabs-v1"></script>
 <script src="/admin-shell.js?v=20261215-creator-recent-routes-v1" defer></script></body>
 </html>

@@ -89,6 +89,8 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 CI utóellenőrzés:** a `304d62e` exact-SHA Editor Core, Twitch, F0, Production Worker source smoke és mindkét tervellenőrzés PASS; a korábbi két Editor Core futás (`49617930769`, `49621282913`) szintén PASS. Részletek: [kiadási bizonyíték](evidence/editor-preview-revision-pin-2026-12-15.md). **Következő konkrét teendő:** folytassuk a következő bizonyítottan nyitott D-06 Inspector/media/lifecycle kritériummal. A teljes Admin-paritás, SEO és a két valódi Creator bejelentkezett desktop/Android elfogadása továbbra OPEN.
 
+**2026-12-16 — Biztonságos SVG médiatár (D-06 részkiadás):** a Worker a korlátozott SVG-allowlistet kanonizálja feltöltés előtt, a D1/R2 útvonal csak a megtisztított bájtokat tárolja/kiszolgálja, és a privát/publikus SVG válasz CSP-vel tiltja az aktív tartalmat. Az Admin médiatár, Editor-feltöltő és javító-feltöltő elfogadja az engedélyezett MIME-t; a cache-bust lánc tesztelt. Sanitizer 3/3, media API 143/143, Editor 730/730, TypeScript, Admin media Chromium 11/11, workspace Chromium 1/1, cache-contract 19/19 és teljes Worker+D1/R2+Chromium media-storage regresszió 4/4 PASS. A külön SVG próba ellenőrzi a kanonikus tárolást/kiszolgálást, publikálás előtti 404-et és scriptes SVG elutasításakor az írásmentességet. A kiadási gate-ek, pontos commit/CI/deploy eredmény még hátravan. [Bizonyíték és korlátok](evidence/editor-d06-safe-svg-2026-12-16.md). A 38.13 SVG-szűrés egy részszeletéről van szó; RES-012 legfeljebb PARTIAL, a teljes RES/EDT és D-06 továbbra OPEN / NOT CERTIFIED.
+
 ---
 
 # SANCI9517 Creator Platform — egyetlen kanonikus MASTER

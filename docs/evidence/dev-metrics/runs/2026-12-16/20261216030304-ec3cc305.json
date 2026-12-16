@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261216030304-ec3cc305",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-16T03:03:04.053Z",
+  "finished_at": "2026-12-16T03:31:34.232Z",
+  "wall_seconds": 1710,
+  "paused_seconds": 77,
+  "measured_seconds": 1633,
+  "status": "pass",
+  "kind": "code",
+  "summary": "D-06: biztonságos SVG-feltöltés és kanonikus D1/R2 kiszolgálás",
+  "evidence": [
+    "docs/evidence/editor-d06-safe-svg-2026-12-16.md"
+  ],
+  "checks": "media API 143/143; Editor 730/730; Worker media-storage 4/4; typecheck; migration, plan, traceability, Wrangler dry-run PASS",
+  "started_revision": "85ab63b475e0b050a10e108f612a8929a7b3ee6e",
+  "finished_revision": "85ab63b475e0b050a10e108f612a8929a7b3ee6e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
