@@ -8,12 +8,14 @@ The longest individual file was `editor-inspector-partial-types.test.js` at abou
 
 ## Change
 
-Run the same package-manifest browser coverage in three independent GitHub-hosted jobs. Shard 0 runs the 27-minute partial-types suite alone plus both preview suites; shards 1 and 2 each run 50 layout suites. Each test file still runs in its own Node process with test concurrency set to one and Linux child-process reaping enabled. The shard runner rejects missing, duplicate, or extra tests by comparing the shard manifest to both package scripts before it starts a browser.
+The first change ran the same package-manifest browser coverage in three independent GitHub-hosted jobs. Shard 0 ran the 27-minute partial-types suite and both preview suites; shards 1 and 2 each ran 50 layout suites. Each test file still ran in its own Node process with test concurrency set to one and Linux child-process reaping enabled. The shard runner rejects missing, duplicate, or extra tests by comparing the shard manifest to both package scripts before it starts a browser.
 
 The serial layout step was removed from the core job. The core workflow still runs its other checks. Failure screenshots remain failure-only with seven-day retention; each shard uses its own artifact name.
 
 ## Expected effect and verification limits
 
-Based on the previous per-file durations, the three browser jobs are expected to finish in roughly 28–32 minutes, including Chromium and dependency setup, versus about 72 minutes for the former serial browser step. The Editor Core workflow should therefore fall from about 81 minutes to roughly 28–32 minutes, subject to runner queue time and machine variation. This is an estimate, not a measured post-change result.
+The first post-change workflow, run `49895332111` on commit `910278600fb4256252ac4cec4185b99984f633a8`, passed all four jobs. Its `editor-core` job took 10m31s. The layout shards took 35m35s, 27m8s, and 28m19s; the run completed in about 35m40s overall. Against the 81m15s baseline, that is about 45m35s faster (56%). The layout portion fell from about 72 minutes to 35m35s (about 51% faster). The largest shard exceeded the other shards because the isolated long partial-types suite was still followed by the two preview suites.
 
-Local checks verify exact manifest coverage, shard selection, test-process isolation arguments, workflow structure, and YAML/JSON syntax. The full browser suites have not been rerun locally because their measured baseline is about 72 minutes; confirm the actual runtime and all three shard results in the post-change GitHub Actions run before treating the performance estimate as measured.
+A follow-up change moves those two preview suites into their own fourth shard, so no work follows the 27-minute matrix suite in shard 0. Its hosted result is pending. If that suite remains near its measured baseline, the workflow should finish around 28–30 minutes, subject to runner queue time and machine variation.
+
+Local checks verify exact manifest coverage, shard selection, test-process isolation arguments, workflow structure, and YAML/JSON syntax. The first three-shard change is verified by the successful hosted workflow above. The four-shard follow-up still needs a successful GitHub Actions run before its expected additional improvement can be treated as measured.

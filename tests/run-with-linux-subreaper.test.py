@@ -37,11 +37,13 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         spec.loader.exec_module(runner)
 
         shards = runner.load_and_validate_shards()
-        self.assertEqual(set(shards), {"0", "1", "2"})
+        self.assertEqual(set(shards), {"0", "1", "2", "3"})
         self.assertEqual(len(shards["0"]["layout"]), 1, "the long partial-types matrix gets an isolated runner")
         self.assertEqual(len(shards["1"]["layout"]), 50)
         self.assertEqual(len(shards["2"]["layout"]), 50)
-        self.assertEqual(len(shards["0"]["preview"]), 2)
+        self.assertEqual(len(shards["0"]["preview"]), 0)
+        self.assertEqual(len(shards["3"]["layout"]), 0)
+        self.assertEqual(len(shards["3"]["preview"]), 2)
 
         for shard_id in shards:
             result = subprocess.run(
@@ -52,7 +54,7 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
                 timeout=5,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"Editor layout shard {shard_id}/2", result.stdout)
+            self.assertIn(f"Editor layout shard {shard_id}/3", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)

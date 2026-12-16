@@ -32,7 +32,7 @@ def load_and_validate_shards() -> dict[str, dict[str, list[str]]]:
     expected_layout = browser_test_paths(scripts["test:editor:layout"].split("&&", 1)[0])
     expected_preview = browser_test_paths(scripts["test:editor:preview-browser"])
     shards = json.loads(SHARDS_FILE.read_text(encoding="utf-8"))
-    expected_keys = {"0", "1", "2"}
+    expected_keys = {"0", "1", "2", "3"}
     if set(shards) != expected_keys:
         raise ValueError(f"Editor layout shards must be exactly {sorted(expected_keys)}")
 
@@ -81,7 +81,7 @@ def invoke_subreaper(files: list[str], *, with_loader: bool = False, dry_run: bo
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shard", choices=("0", "1", "2"), required=True)
+    parser.add_argument("--shard", choices=("0", "1", "2", "3"), required=True)
     parser.add_argument("--dry-run", action="store_true", help="print commands without starting tests")
     args = parser.parse_args()
     try:
@@ -94,7 +94,7 @@ def main() -> int:
     layout_files = shard["layout"]
     preview_files = shard["preview"]
     print(
-        f"Editor layout shard {args.shard}/2: "
+        f"Editor layout shard {args.shard}/3: "
         f"{len(layout_files)} Editor files + {len(preview_files)} preview files",
         flush=True,
     )

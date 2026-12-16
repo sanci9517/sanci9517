@@ -3,10 +3,7 @@
     "layout": [
       "tests/browser/editor-inspector-partial-types.test.js"
     ],
-    "preview": [
-      "tests/browser/editor-draft-preview-binding.test.js",
-      "tests/browser/editor-sanci-fixed-shell.test.js"
-    ]
+    "preview": []
   },
   "1": {
     "layout": [
@@ -117,5 +114,12 @@
       "tests/browser/editor-twitch-chat.test.js"
     ],
     "preview": []
+  },
+  "3": {
+    "layout": [],
+    "preview": [
+      "tests/browser/editor-draft-preview-binding.test.js",
+      "tests/browser/editor-sanci-fixed-shell.test.js"
+    ]
   }
 }
