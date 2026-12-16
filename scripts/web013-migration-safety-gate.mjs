@@ -230,7 +230,13 @@ const mediaRightsApplied=manualManifest.some(e=>e.name===mediaRightsCandidate.na
 if(createHash("sha256").update(mediaRightsSql).digest("hex")!==mediaRightsCandidate.sha256||migrations.includes(mediaRightsCandidate.name)||!mediaRightsSql.includes("ALTER TABLE media ADD COLUMN source_url")||!mediaRightsSql.includes("ALTER TABLE media ADD COLUMN license")||!mediaRightsSql.includes("ALTER TABLE media ADD COLUMN rights_holder")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(mediaRightsSql))throw new Error("0076 media rights metadata must remain exact and additive");
 if(mediaRightsApplied){expectedNames.push(mediaRightsCandidate.name);expectedPaths.set(mediaRightsCandidate.name,mediaRightsCandidate.path);if(candidateManifest.some(e=>e.name===mediaRightsCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===mediaRightsCandidate.name))!==JSON.stringify(mediaRightsCandidate))throw new Error("0076 verified manual migration registry mismatch");}
 else if(JSON.stringify(candidateManifest.find(e=>e.name===mediaRightsCandidate.name))!==JSON.stringify(mediaRightsCandidate))throw new Error("0076 must remain exact review-only until verified manual apply");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[])];
+const mediaRightsLifecycleCandidate={"name":"0077_media_rights_lifecycle.sql","path":"scripts/pending/0077_media_rights_lifecycle.sql","sha256":"270341e18776c0ba56bcc67c2ed6b1dcd7b0da5fc40b004dcdb3203707551614"};
+const mediaRightsLifecycleSql=readFileSync(resolve(root,mediaRightsLifecycleCandidate.path),"utf8");
+const mediaRightsLifecycleApplied=manualManifest.some(e=>e.name===mediaRightsLifecycleCandidate.name);
+if(createHash("sha256").update(mediaRightsLifecycleSql).digest("hex")!==mediaRightsLifecycleCandidate.sha256||migrations.includes(mediaRightsLifecycleCandidate.name)||!mediaRightsLifecycleSql.includes("ALTER TABLE media ADD COLUMN rights_expires_on")||!mediaRightsLifecycleSql.includes("ALTER TABLE media ADD COLUMN rights_consent_status")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(mediaRightsLifecycleSql))throw new Error("0077 media rights lifecycle must remain exact and additive");
+if(mediaRightsLifecycleApplied){expectedNames.push(mediaRightsLifecycleCandidate.name);expectedPaths.set(mediaRightsLifecycleCandidate.name,mediaRightsLifecycleCandidate.path);if(candidateManifest.some(e=>e.name===mediaRightsLifecycleCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===mediaRightsLifecycleCandidate.name))!==JSON.stringify(mediaRightsLifecycleCandidate))throw new Error("0077 verified manual migration registry mismatch");}
+else if(JSON.stringify(candidateManifest.find(e=>e.name===mediaRightsLifecycleCandidate.name))!==JSON.stringify(mediaRightsLifecycleCandidate))throw new Error("0077 must remain exact review-only until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -261,8 +267,8 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[012345])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0073 and other reviewed schema changes must never auto-replay from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[0-7])[_-]/.test(name))) {
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0077 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {

@@ -22,7 +22,7 @@ test('Admin media search, accessibility and rights metadata editing work on desk
     if(url.pathname==='/api/admin/media'&&req.method==='GET'){
       queries.push(url.searchParams.get('q')||'');
       res.setHeader('content-type','application/json');
-      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',sourceUrl:'',license:'',rightsHolder:'',previewUrl:'/image.png'}]}}));
+      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown',previewUrl:'/image.png'}]}}));
     }
     if(url.pathname==='/api/admin/media'&&req.method==='PATCH'){
       let body='';for await(const chunk of req)body+=chunk;patches.push({id:url.searchParams.get('id'),body:JSON.parse(body)});
@@ -45,14 +45,24 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   await page.getByRole('textbox',{name:'creator portrait.png leírása'}).fill('Alkotó félalakos portré');
   await page.getByRole('button',{name:'Leírás mentése'}).click();
   await page.getByText('Mentve',{exact:true}).waitFor();
-  await page.getByText('Forrás, licenc és jogtulajdonos',{exact:true}).click();
+  await page.getByText('Forrás, licenc és felhasználási jogok',{exact:true}).click();
   await page.getByRole('textbox',{name:'creator portrait.png · Eredeti forrás HTTPS-címe'}).fill('https://creator.example/photo');
   await page.getByRole('button',{name:'Eredeti forrás HTTPS-címe mentése'}).click();
   await page.getByRole('textbox',{name:'creator portrait.png · Licenc vagy felhasználási feltétel'}).fill('CC BY 4.0');
   await page.getByRole('button',{name:'Licenc vagy felhasználási feltétel mentése'}).click();
   await page.getByRole('textbox',{name:'creator portrait.png · Jogtulajdonos vagy engedélyező'}).fill('SANCI9517');
   await page.getByRole('button',{name:'Jogtulajdonos vagy engedélyező mentése'}).click();
+  await page.getByLabel('creator portrait.png · Felhasználási jog lejárata').fill('2099-12-31');
+  await page.getByRole('button',{name:'Felhasználási jog lejárata mentése'}).click();
+  await page.getByLabel('creator portrait.png · Engedélyezési állapot').selectOption('granted');
+  await page.getByRole('button',{name:'Engedélyezési állapot mentése'}).click();
   assert.equal(await page.locator('.media-metadata-warnings').getAttribute('data-state'),'complete','metadata readiness updates after successful saves');
+  await page.getByLabel('creator portrait.png · Engedélyezési állapot').selectOption('revoked');
+  await page.getByRole('button',{name:'Engedélyezési állapot mentése'}).click();
+  assert.match(await page.locator('.media-metadata-warnings').textContent(),/engedély visszavont/);
+  await page.getByLabel('creator portrait.png · Felhasználási jog lejárata').fill('2020-01-01');
+  await page.getByRole('button',{name:'Felhasználási jog lejárata mentése'}).click();
+  assert.match(await page.locator('.media-metadata-warnings').textContent(),/határidő lejárt/);
   await page.getByRole('button',{name:'Használati helyek'}).click();
   await page.getByRole('link',{name:/Publikált: Bemutatkozás/}).waitFor();
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi verzió v2 · archivált/);
@@ -71,7 +81,11 @@ test('Admin media search, accessibility and rights metadata editing work on desk
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{sourceUrl:'https://creator.example/photo'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{license:'CC BY 4.0'}},
-   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsHolder:'SANCI9517'}}
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsHolder:'SANCI9517'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsExpiresOn:'2099-12-31'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsConsentStatus:'granted'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsConsentStatus:'revoked'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsExpiresOn:'2020-01-01'}}
   ]);
   assert.ok(queries.includes('portrait'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile library must not create horizontal scrolling');

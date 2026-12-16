@@ -110,7 +110,9 @@ function explain(code) {
     MEDIA_ORGANIZATION_DUPLICATE: "Ezen a webhelyen már van ilyen nevű rendezési elem.",
     MEDIA_ORGANIZATION_UNAVAILABLE: "A rendezési adatok mentése átmenetileg nem sikerült.",
     INVALID_JSON: "A kérés adatai nem olvashatók. Frissítsd az oldalt.",
-    INVALID_MEDIA_FILTER: "A kiválasztott szűrő már nem érhető el."
+    INVALID_MEDIA_FILTER: "A kiválasztott szűrő már nem érhető el.",
+    INVALID_MEDIA_RIGHTS_EXPIRES_ON: "Adj meg létező dátumot ÉÉÉÉ-HH-NN formátumban.",
+    INVALID_MEDIA_RIGHTS_CONSENT_STATUS: "Válassz érvényes engedélyezési állapotot."
   };
   return messages[code] || "A kérés sikertelen. Próbáld újra.";
 }
@@ -182,11 +184,19 @@ async function refresh(query = "", append = false) {
       size.textContent = (asset.sizeBytes / 1024).toFixed(1) + " KiB";
       const alt = document.createElement("input"); alt.type = "text"; alt.maxLength = 500; alt.value = asset.altText || ""; alt.placeholder = "Leírás vagy alternatív képleírás"; alt.setAttribute("aria-label", asset.name + " leírása");
       const metadataWarnings = document.createElement("small"); metadataWarnings.className = "media-metadata-warnings"; metadataWarnings.setAttribute("role", "status"); metadataWarnings.setAttribute("aria-live", "polite");
-      const rightsValues = { sourceUrl: asset.sourceUrl || "", license: asset.license || "", rightsHolder: asset.rightsHolder || "" };
+      const rightsValues = { sourceUrl: asset.sourceUrl || "", license: asset.license || "", rightsHolder: asset.rightsHolder || "", rightsExpiresOn: asset.rightsExpiresOn || "", rightsConsentStatus: asset.rightsConsentStatus || "unknown" };
       const updateMetadataWarnings = () => {
         const warnings = [];
         if (asset.mimeType?.startsWith("image/") && !alt.value.trim()) warnings.push("Ellenőrizd az alternatív képleírást (díszítő képnél az üres érték helyes lehet).");
         if (!Object.values(rightsValues).every(value => value.trim())) warnings.push("A forrás, licenc és jogtulajdonos adatai közül van hiányzó mező.");
+        if (["unknown", "pending"].includes(rightsValues.rightsConsentStatus)) warnings.push("A felhasználási engedély állapota nincs igazolva.");
+        if (rightsValues.rightsConsentStatus === "revoked") warnings.push("A korábban rögzített engedély visszavont; ez a jelzés önmagában nem távolítja el a már publikált médiát.");
+        if (rightsValues.rightsExpiresOn) {
+          const today = new Date().toISOString().slice(0, 10);
+          const soon = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          if (rightsValues.rightsExpiresOn < today) warnings.push("A felhasználási határidő lejárt; ez a jelzés nem veszi le automatikusan a médiát az élő oldalról.");
+          else if (rightsValues.rightsExpiresOn <= soon) warnings.push("A felhasználási határidő 30 napon belül lejár.");
+        }
         metadataWarnings.textContent = warnings.length ? "Ellenőrzendő metaadat: " + warnings.join(" ") : "A látható akadálymentességi és jogforrás-metaadatok ki vannak töltve.";
         metadataWarnings.dataset.state = warnings.length ? "warning" : "complete";
       };
@@ -194,17 +204,22 @@ async function refresh(query = "", append = false) {
       const feedback = document.createElement("small"); feedback.setAttribute("role", "status");
       saveAlt.onclick = async () => { saveAlt.disabled = true; try { await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ altText: alt.value }) }); asset.altText = alt.value; feedback.textContent = "Mentve"; feedback.dataset.kind = "ok"; updateMetadataWarnings(); } catch (error) { feedback.textContent = error.message; feedback.dataset.kind = "error"; } finally { saveAlt.disabled = false; } };
       const rights = document.createElement("details"); rights.className = "media-rights-metadata";
-      const rightsSummary = document.createElement("summary"); rightsSummary.textContent = "Forrás, licenc és jogtulajdonos";
+      const rightsSummary = document.createElement("summary"); rightsSummary.textContent = "Forrás, licenc és felhasználási jogok";
       const rightsFields = [
         ["sourceUrl", "Eredeti forrás HTTPS-címe", "url", 2048, asset.sourceUrl || ""],
         ["license", "Licenc vagy felhasználási feltétel", "text", 120, asset.license || ""],
-        ["rightsHolder", "Jogtulajdonos vagy engedélyező", "text", 160, asset.rightsHolder || ""]
+        ["rightsHolder", "Jogtulajdonos vagy engedélyező", "text", 160, asset.rightsHolder || ""],
+        ["rightsExpiresOn", "Felhasználási jog lejárata", "date", 10, asset.rightsExpiresOn || ""],
+        ["rightsConsentStatus", "Engedélyezési állapot", "select", 16, asset.rightsConsentStatus || "unknown"]
       ];
       const rightsStatus = document.createElement("small"); rightsStatus.setAttribute("role", "status"); rightsStatus.setAttribute("aria-live", "polite");
       rights.append(rightsSummary);
       for (const [field, label, type, maxLength, initial] of rightsFields) {
         const row = document.createElement("div"); row.className = "media-rights-field";
-        const input = document.createElement("input"); input.type = type; input.maxLength = maxLength; input.value = initial;
+        const input = type === "select" ? document.createElement("select") : document.createElement("input");
+        if (type !== "select") { input.type = type; if (type !== "date") input.maxLength = maxLength; }
+        else for (const [value, optionLabel] of [["unknown","Nincs ellenőrizve"],["pending","Engedélyezés folyamatban"],["granted","Engedély megadva"],["not_required","Nem szükséges külön engedély"],["revoked","Visszavont engedély"]]) { const option = document.createElement("option"); option.value = value; option.textContent = optionLabel; input.append(option); }
+        input.value = initial;
         input.setAttribute("aria-label", asset.name + " · " + label);
         if (field === "sourceUrl") input.placeholder = "https://…";
         const save = document.createElement("button"); save.type = "button"; save.textContent = label + " mentése";
@@ -219,6 +234,8 @@ async function refresh(query = "", append = false) {
         row.append(input, save); rights.append(row);
       }
       rights.append(rightsStatus);
+      const rightsNotice = document.createElement("small"); rightsNotice.className = "media-rights-notice"; rightsNotice.textContent = "A rögzített állapot belső nyilvántartás, nem hitelesíti az engedélyt és nem változtatja meg automatikusan az élő oldalt.";
+      rights.append(rightsNotice);
       updateMetadataWarnings();
       const usageButton = document.createElement("button"); usageButton.type = "button"; usageButton.textContent = "Használati helyek"; usageButton.setAttribute("aria-haspopup", "dialog");
       const usageDialog=document.createElement("dialog");usageDialog.className="v3-media-usage-dialog";usageDialog.setAttribute("aria-label","Média használati helyei");

@@ -43,6 +43,7 @@ async function fixture(t) {
   ].join("\n"));
   db.exec(readFileSync(new URL("../scripts/pending/0030_media_library_organization.sql",import.meta.url),"utf8"));
   db.exec(readFileSync(new URL("../scripts/pending/0076_media_rights_metadata.sql",import.meta.url),"utf8"));
+  db.exec(readFileSync(new URL("../scripts/pending/0077_media_rights_lifecycle.sql",import.meta.url),"utf8"));
   db.exec("CREATE TABLE media_retention_requests(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,asset_id TEXT NOT NULL,object_key TEXT NOT NULL,state TEXT NOT NULL,requested_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,not_before TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,attempt_count INTEGER NOT NULL DEFAULT 0,last_error TEXT,UNIQUE(site_id,asset_id)); CREATE INDEX idx_media_retention_status_page ON media_retention_requests(site_id,requested_at DESC,id DESC);");
   for (const role of ["editor","viewer"]) {
     db.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run(role,role+"@test.local",role,role);
@@ -1600,6 +1601,10 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await f.call("PATCH","editor",JSON.stringify({sourceUrl:"https://source.example/portrait"}),{id:asset.id})).status,200);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({license:"CC BY 4.0"}),{id:asset.id})).status,200);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsHolder:"SANCI9517"}),{id:asset.id})).status,200);
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2028-02-29"}),{id:asset.id})).status,200);
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsConsentStatus:"granted"}),{id:asset.id})).status,200);
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2027-02-29"}),{id:asset.id})).status,400);
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsConsentStatus:"unverified"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({sourceUrl:"javascript:alert(1)"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({license:"L".repeat(121)}),{id:asset.id})).status,400);
   const rightsListed=await f.call("GET","editor",null,{q:"portrait"});
@@ -1607,8 +1612,11 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal(rightsAsset.sourceUrl,"https://source.example/portrait");
   assert.equal(rightsAsset.license,"CC BY 4.0");
   assert.equal(rightsAsset.rightsHolder,"SANCI9517");
+  assert.equal(rightsAsset.rightsExpiresOn,"2028-02-29");
+  assert.equal(rightsAsset.rightsConsentStatus,"granted");
   assert.equal(f.db.prepare("SELECT alt_text FROM media WHERE id=?").get(asset.id).alt_text,"Alkotó portré");
   assert.equal((await f.call("PATCH","editor",JSON.stringify({altText:"x"}),{id:asset.id,site:"other"})).status,403);
+  assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2029-01-01"}),{id:asset.id,site:"other"})).status,403);
   assert.equal((await media()).status,404);
   assert.equal((await publishedMediaRoute(new Request("https://other.test/media/"+asset.id),f.env,"other",asset.id)).status,404,"an unrelated site cannot resolve this asset ID");
   f.db.prepare("INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES('page-1','site-default',NULL,1,?,?,?,?)").run(JSON.stringify({pages:{"page-1":tree({image})}}),"{}","Page 1","page-1");

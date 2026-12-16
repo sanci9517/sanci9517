@@ -57,7 +57,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  await applyLocalMigration('media_retention_requests.sql');
  // The DDL-only November fixture predates the already deployed library schema.
  // Install its exact migrations exclusively in this synthetic Miniflare DB.
- for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql']){
+ for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql']){
   await applyLocalMigration(file);
   await DB.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file).run();
  }

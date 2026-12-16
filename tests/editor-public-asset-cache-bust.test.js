@@ -17,7 +17,7 @@ test('the authenticated media admin entry and retention module request the refre
     readFile(resolve(import.meta.dirname,'../public/admin-media.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/admin-media.js'),'utf8')
   ]);
-  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261216-media-metadata-readiness-v2';
+  const version='20261123-d06-retention-refresh-cursor-v1',entryVersion='20261216-media-rights-lifecycle-v3';
   assert.match(html,new RegExp(`<script type="module" src="/assets/admin-media\\.js\\?v=${entryVersion}"></script>`),
     'the protected media-admin HTML must request the cache-keyed entry');
   assert.match(entry,new RegExp(`from "\\./admin-media-retention\\.js\\?v=${version}"`),
