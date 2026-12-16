@@ -110,7 +110,8 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.match(await rights.textContent(),/Licenc: CC BY 4\.0 · Jogtulajdonos: <img src=x onerror=alert\(1\)> · Forrás: https:\/\/example\.test\/source · rögzített hozzájárulás: megadva · Jog lejárata: 2027-01-31 · Nyilvántartott adat, nem ellenőrzés\./,
       'the shared picker shows recorded rights details and does not imply they were verified');
     assert.equal(await rights.locator('img').count(),0,'rights metadata is rendered as text and cannot inject markup');
-    assert.match(await choices.first().getAttribute('aria-label'),/Jog lejárata: 2027-01-31/,'rights context is included in the accessible choice name');
+    assert.equal(await choices.first().getAttribute('aria-label'),'asset-119.png kiválasztása','rights metadata preserves the established media selection name');
+    assert.equal(await choices.first().getAttribute('aria-describedby'),await rights.getAttribute('id'),'rights context is associated with the choice as an accessible description');
     const tileWidth=await choices.first().evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth}));
     assert.ok(tileWidth.scroll<=tileWidth.client+1,`rights text stays within its tile at ${width}px`);
     await choices.first().click();

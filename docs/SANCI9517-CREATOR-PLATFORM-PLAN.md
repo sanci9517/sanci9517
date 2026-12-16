@@ -26,7 +26,7 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 — D-06 asset-képaláírás (részkiadás):** az Editor külön, hozzáférhető asset-captiont mutat; a 0078 migráció és a 42 meglévő sor megőrzése igazolt. API/storage/Admin, tervkapuk, asset és Worker 100% PASS. [Bizonyíték](evidence/editor-d06-media-caption-2026-12-16.md). D-06 OPEN; kurzor változatlan.
 
-**2026-12-16 — D-06 Editor picker jogadatok (részkiadás):** a közös picker biztonságosan, szövegként mutatja a nyilvántartott licencet, jogtulajdonost, forrást, hozzájárulást és lejáratot; nem állít ellenőrzést és nem tilt kiválasztást. Chromium 6/6, cache 25/25, typecheck/terv PASS. [Bizonyíték](evidence/editor-d06-media-rights-picker-2026-12-16.md). Exact CI/release függőben; D-06 OPEN, kurzor változatlan.
+**2026-12-16 — D-06 Editor picker jogadatok (részkiadás):** a picker a jogmezőket szövegként mutatja, nem igazolt bizonyítékként; választás engedélyezett. Chromium 6/6, cache 25/25, typecheck/terv PASS. [Bizonyíték](evidence/editor-d06-media-rights-picker-2026-12-16.md). CI jelzett egy gombnév-regressziót; `aria-describedby` javítás után local media 14/14 és storage 4/4 PASS. Javított CI/kiadás függőben; D-06 OPEN.
 
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 
