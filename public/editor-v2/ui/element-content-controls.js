@@ -295,6 +295,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   return root;
 }
 const selectedAlt=asset=>typeof asset?.altText==='string'?asset.altText.trim().slice(0,500):'';
+const selectedCaption=asset=>typeof asset?.caption==='string'?asset.caption.trim().slice(0,500):'';
 export function renderElementContentControls(node,{apply,pending,exclude=[],pages=[],pageNodes=null,resolveExternalField=null}){
   const root=document.createElement('section');root.className='element-content-controls';root.dataset.nodeId=node.id;
   const fail=document.createElement('p');fail.className='property-validation';fail.setAttribute('role','status');fail.id='content-validation-'+crypto.randomUUID();
@@ -363,9 +364,11 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
       save(key,value,typingGroup,asset,render=false){
         const patch={[key]:value},pair=pairs.find(pair=>pair.includes(key));
         if(pair)patch[pair.find(other=>other!==key)]='';
-        const current=read(),alt=selectedAlt(asset);
+        const current=read(),alt=selectedAlt(asset),caption=selectedCaption(asset);
         const emptyAlt=current.alt==null||(typeof current.alt==='string'&&!current.alt.trim());
         if(key==='assetId'&&value&&alt&&keys.has('alt')&&!current.decorative&&emptyAlt)patch.alt=alt;
+        const emptyCaption=current.caption==null||(typeof current.caption==='string'&&!current.caption.trim());
+        if(key==='assetId'&&value&&caption&&keys.has('caption')&&emptyCaption)patch.caption=caption;
         const updates=Object.entries(patch).filter(([changed,next])=>changed!==key&&current[changed]!==next);
         const result=commit(patch,{typingGroup,render});
         if(result===false)throw new Error('A módosítás nem alkalmazható.');

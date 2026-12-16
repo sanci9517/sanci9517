@@ -1,7 +1,7 @@
 import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3';
 import {safeMediaUrl} from '../core/element-content.js?v=20261208-editor-d-function-v3';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261216-media-rights-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261216-media-caption-prefill-v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
@@ -49,9 +49,10 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
    const sourceLabelId=mediaPickerLabel('Kép a Médiatárból');
    section.append(sourcePicker=mediaAssetPicker(values.assetId,(id,asset)=>{
      const alt=typeof asset?.altText==='string'?asset.altText.trim().slice(0,250):'';
+     const caption=typeof asset?.caption==='string'?asset.caption.trim().slice(0,500):'';
      // Only one source is active after a user edit. A persisted dual-source
      // document is not rewritten merely by opening the Inspector.
-     return save({assetId:id,src:'',...(id&&alt&&model.decorative!==true&&!legacyMediaInspectorValues(model).alt.trim()?{alt}:{})},undefined,'assetId');
+     return save({assetId:id,src:'',...(id&&alt&&model.decorative!==true&&!legacyMediaInspectorValues(model).alt.trim()?{alt}:{}),...(id&&caption&&!legacyImageCaption(model).trim()?{caption}:{})},undefined,'assetId');
    },{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:sourceLabelId}));route(sourcePicker,'assetId');
    section.append(text('Kép leírása (alt)','alt',values.alt,(value,options)=>save({alt:value},options,'alt')));
    section.append(text('Képaláírás (opcionális)','caption',legacyImageCaption(model),(value,options)=>save({caption:value},options)));

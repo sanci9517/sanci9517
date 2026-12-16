@@ -621,7 +621,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
 
   assert.deepEqual(externalRequests,[],'invalid media are blocked at all viewport sizes');
   const recovery=await editor.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261205-public-parity-v1');const results=[];
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261216-media-caption-prefill-v1');const results=[];
     const playbackNodes=[
       {id:'historic-playback',type:'audio',props:{src:'/historic.mp3',controls:false}},
       {id:'versioned-playback',type:'audio',metadata:{editorContentVersion:1},props:{src:'/new.mp3',controls:false}}
@@ -670,7 +670,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     if(url.pathname==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><html><body></body></html>');}
     if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id')){
       const mime=url.searchParams.get('mime');
-      const asset=mime==='video'?{id:videoId,name:'sample.webm',mimeType:'video/webm'}:mime==='audio'?{id:audioId,name:'sample.wav',mimeType:'audio/wav'}:{id:imageId,name:'sample.png',mimeType:'image/png',altText:'Médiatár leírása'};
+      const asset=mime==='video'?{id:videoId,name:'sample.webm',mimeType:'video/webm'}:mime==='audio'?{id:audioId,name:'sample.wav',mimeType:'audio/wav'}:{id:imageId,name:'sample.png',mimeType:'image/png',altText:'Médiatár leírása',caption:'Médiatár képaláírása'};
       res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{assets:[{...asset,previewUrl:'/api/admin/media?id='+asset.id}],nextCursor:null}}));
     }
     if(url.pathname==='/api/admin/media'){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');}
@@ -686,7 +686,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     ['image','src','assetId',imageId,'sample.png'],['video','src','assetId',videoId,'sample.webm'],['audio','src','assetId',audioId,'sample.wav'],['video','poster','posterAssetId',imageId,'sample.png']
   ]){
     await page.evaluate(async({type,srcKey,idKey,id})=>{
-      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261205-public-parity-v1');
+      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261216-media-caption-prefill-v1');
       const old='/fixture-old.svg';
       const props={src:'/independent-source.webm',poster:'/independent-poster.svg',alt:'',caption:'Megőrzött képaláírás',controls:true,[srcKey]:old,[idKey]:id};
       window.__currentMediaProps=structuredClone(props);window.__mediaCommits=[];window.__rejectMedia=false;
@@ -720,5 +720,15 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     assert.equal(props.caption,'Megőrzött képaláírás');assert.equal(props.controls,true);
     assert.equal(await page.evaluate(()=>window.__mediaCommits.length),4,'every accepted source edit remains a single model command');
   }
+  await page.evaluate(async()=>{
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261216-media-caption-prefill-v1');
+    const props={src:'',assetId:'',alt:'',caption:''};window.__currentMediaProps=structuredClone(props);
+    const root=renderLegacyMediaInspector({id:'blank-legacy-image',type:'image',props},next=>{window.__currentMediaProps=structuredClone(next);return true;});document.body.replaceChildren(root);
+  });
+  const blankLegacy=page.locator('.legacy-media-inspector'),blankPicker=blankLegacy.locator('[data-inspector-key="props.assetId"]');
+  await blankPicker.getByRole('button',{name:'Médiatár megnyitása'}).click();await blankPicker.getByRole('button',{name:'sample.png kiválasztása'}).click();
+  const blankLegacyProps=await page.evaluate(()=>window.__currentMediaProps);
+  assert.equal(blankLegacyProps.alt,'Médiatár leírása');
+  assert.equal(blankLegacyProps.caption,'Médiatár képaláírása','the legacy image picker also prefills an empty caption');
   assert.deepEqual(errors,[]);
 });

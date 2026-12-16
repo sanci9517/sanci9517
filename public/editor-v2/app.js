@@ -73,7 +73,7 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261208-editor-d-function-v3';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261216-media-caption-prefill-v1';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-function-v3';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
@@ -86,7 +86,7 @@ import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261216-safe-svg-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261216-media-rights-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261216-media-caption-prefill-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261208-editor-d-function-v3';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-function-v3';

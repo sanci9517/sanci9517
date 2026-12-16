@@ -1,5 +1,5 @@
 import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261208-editor-d-function-v3';
-import {mediaAssetPicker} from './element-content-controls.js?v=20261216-media-rights-v1';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261216-media-caption-prefill-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3';
 import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 

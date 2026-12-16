@@ -39,7 +39,7 @@ async function fixture(t,width){
   if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
-  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',previewUrl:'/api/admin/media?id='+assetId}],nextCursor:null}});
+  if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id'))return json({ok:true,data:{assets:[{id:assetId,name:'Közös kép.png',mimeType:'image/png',altText:'Médiatár leírás',caption:'Médiatár képaláírás',previewUrl:'/api/admin/media?id='+assetId}],nextCursor:null}});
   if(url.pathname.endsWith('.svg')||url.pathname.startsWith('/media/')||url.pathname==='/api/admin/media'){
    res.writeHead(200,{'content-type':'image/svg+xml'});return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="purple"/></svg>');
   }
@@ -125,10 +125,43 @@ for(const width of [390,1366])test(`authored image/gallery/carousel/poster sourc
  assert.ok(f.requests.every(r=>r.method==='GET'||(r.method==='POST'&&r.path==='/api/admin/editor')),'no file-deletion/upload calls');assert.deepEqual(f.errors,[]);
 });
 
+test('shared Media Picker fills only blank authored image descriptions and keeps Save separate from Publish',async t=>{
+ const f=await fixture(t,390);
+ for(const type of ['image','gallery','carousel']){
+  await f.select(type);
+  const row=f.scope(type);
+  const alt=row.locator('[data-content-key="alt"] input, [data-content-key="alt"] textarea').first();
+  const caption=row.locator('[data-content-key="caption"] input, [data-content-key="caption"] textarea').first();
+  await alt.fill('');await caption.fill('');
+  await f.choose(type);
+  assert.equal(await alt.inputValue(),'Médiatár leírás','the asset alt text fills an empty authored field');
+  assert.equal(await caption.inputValue(),'Médiatár képaláírás','the asset caption fills an empty authored field');
+ }
+ assert.equal(f.posts.length,0,'metadata prefill is a draft edit only');
+ await f.save(false);
+ await f.editor.reload();
+ for(const type of ['image','gallery','carousel']){
+  await f.select(type);
+  const row=f.scope(type);
+  assert.equal(await row.locator('[data-content-key="alt"] input, [data-content-key="alt"] textarea').first().inputValue(),'Médiatár leírás');
+  assert.equal(await row.locator('[data-content-key="caption"] input, [data-content-key="caption"] textarea').first().inputValue(),'Médiatár képaláírás');
+  assert.equal(await f.media(f.live,type).getAttribute('alt'),'Saját képleírás','draft metadata does not alter the published image');
+  assert.equal(await f.node(f.live,type).locator('figcaption').first().textContent(),'Megőrzött képaláírás','draft metadata does not alter the published caption');
+ }
+ assert.equal(f.posts.at(-1).publish,false,'Save remains a draft-only operation');
+ await f.save(true);await f.live.reload();
+ for(const type of ['image','gallery','carousel']){
+  assert.equal(await f.media(f.live,type).getAttribute('alt'),'Médiatár leírás');
+  assert.equal(await f.node(f.live,type).locator('figcaption').first().textContent(),'Médiatár képaláírás');
+ }
+ assert.equal(f.posts.at(-1).publish,true,'the selected metadata reaches the public page only after separate Publish');
+ assert.deepEqual(f.errors,[]);
+});
+
 test('failed source commits preserve companion controls and the next edit starts from the last successful row',async t=>{
  const f=await fixture(t,1366);
  const results=await f.editor.evaluate(async({document:original,pageId,ids})=>{
-  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-rights-v1');const results=[];
+  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-prefill-v1');const results=[];
   for(const type of ['image','gallery','carousel','video'])for(const mode of ['false','throw']){
    const node=structuredClone(original.pages[pageId].nodes[ids[type]]),before=structuredClone(node.props);let reject=true,lastPatch;
    const root=renderElementContentControls(node,{pending:()=>{},apply:patch=>{
