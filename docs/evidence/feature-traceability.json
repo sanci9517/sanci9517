@@ -478,7 +478,7 @@
     "tests/forms-upload-policy.test.js": "ad9605948b4f8b185b660fb549e9bada25bd18cadec427d5033d0aa5222283c7",
     "tests/media-api.test.js": "ea8e8f10e6cb056b71debd4cea9a1c9bd6e303096f9ae3a687dd79760b0dee3c",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
-    "tests/web013-live-activation-contract.test.js": "65cfb6e082f3df7ea4a489f2227831e9a2593d187f8f025ef6fee956fbe3d7e8",
+    "tests/web013-live-activation-contract.test.js": "ad8ba451b8d2d7afae1f9f3e5b82f8deb356fba39fef1a0462233de8614d70ed",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
     "wrangler.jsonc": "42e68cf9ff9a1883c8e9c219a9faa3d6b0e5e98aa0ef599f808df02bf27d5458"
   },

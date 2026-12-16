@@ -52,7 +52,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0075");
+  assert.equal(latestManualMigration, "0076");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_READ_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY,"enabled");
@@ -77,8 +77,12 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===historyName));
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(historyName));
   const preferencesName="0075_admin_ui_preferences.sql",preferencesPath="scripts/pending/"+preferencesName;
-  assert.deepEqual(manual.at(-1),{name:preferencesName,path:preferencesPath,sha256:createHash("sha256").update(read("../"+preferencesPath)).digest("hex")});
+  assert.deepEqual(manual.find(e=>e.name===preferencesName),{name:preferencesName,path:preferencesPath,sha256:createHash("sha256").update(read("../"+preferencesPath)).digest("hex")});
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(preferencesName));
+  const mediaRightsName="0076_media_rights_metadata.sql",mediaRightsPath="scripts/pending/"+mediaRightsName;
+  assert.deepEqual(manual.at(-1),{name:mediaRightsName,path:mediaRightsPath,sha256:createHash("sha256").update(read("../"+mediaRightsPath)).digest("hex")});
+  assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===mediaRightsName));
+  assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(mediaRightsName));
 
   const costName="0071_twitch_managed_cost_command_escrow.sql",costPath="scripts/pending/"+costName;
   assert.deepEqual(manual.find(e=>e.name===costName),{name:costName,path:costPath,sha256:createHash("sha256").update(read("../"+costPath)).digest("hex")});
