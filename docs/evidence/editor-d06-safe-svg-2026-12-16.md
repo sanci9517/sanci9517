@@ -18,7 +18,14 @@ Az Editor médiafeltöltői és javító-feltöltői engedélyezik az SVG MIME-t
 - `CHROMIUM_PATH=/usr/bin/chromium npm run test:media:storage` — 4/4 PASS; a valódi Worker+D1/R2+Chromium SVG-teszt mellett a képfeltöltés/draft/publication/archive, audio/video Save-reload-Publish/playback, valamint a D-06 bulk replacement és revision restore regresszió is zöld.
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 --test-name-pattern='real Worker sanitizes uploaded SVG' tests/browser/media-worker-storage.test.mjs` — 1/1 PASS, valódi Worker + izolált D1/R2 + Chromium; ellenőrzi a kanonizált tárolást és kiszolgálást, a publikus URL publikálás előtti 404-ét, a scriptes SVG elutasítását és az írásmentességet.
 
-További lokális gate-ek és pontos commit/CI/deploy eredmény a commit után frissítendő.
+## Kiadás és exact-source CI
+
+- Commit: `86c6b467a4c3c9c96ad19feafcf79df86c3382be`, fast-forward a `v2/foundation` ágra.
+- Production D1 előellenőrzés: kizárólag `SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 5`; 5 sor olvasva, 0 sor írva.
+- `node scripts/web013-migration-safety-gate.mjs`, traceability check, `tests/plan-contract.test.py` (22/22), canonical plan és active point audit — PASS; kurzor 77.44 / WEB-011 → 77.44.7.D maradt.
+- `npx wrangler deploy --dry-run` — PASS, 553 asset fájl, deploy nem történt a dry-run parancsból.
+- Cloudflare production deployment `d473fc81-eb53-49a4-8a01-df18db858bda`, version `c349d2d2-3121-4f6c-8b57-90bdca7ce301` (#4823), 100% traffic. `/api/health` 200. Éles `/editor-v2/app.js` SHA-256 `160baa09360762e45fa2be2edcbe64698a7ba44fd47d7181008883c4de94cc91` és `/assets/admin-media.js` SHA-256 `14d1682df20c092833cd0efe45bcd80b953d5b51ce69efa7da1cc3f5e38d7b5d` egyezik a commit assetjeivel.
+- Exact-SHA GitHub: F0 baseline (`49710752843`), canonical plan (`49710752951`), active-point audit (`49710752883`), Production Worker source smoke (`49710753003`) és Twitch (`49710752890`) — PASS. Editor Core (`49710752880`) még fut; a módosított Worker media-storage lépése PASS, a teljes Editor layout és záró lépések befejezése még szükséges.
 
 ## Elfogadási határ
 
