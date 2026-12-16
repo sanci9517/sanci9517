@@ -1162,3 +1162,5 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
      widths four columns keep each touch target readable without overflow. */
   .mobile-bottom-bar { grid-template-columns: repeat(4,minmax(0,1fr)); }
 }
+
+.editor-media-choice .editor-media-caption{display:block;max-height:3.2em;overflow:hidden;overflow-wrap:anywhere;white-space:normal;font-size:10px;line-height:1.35;color:#c5d6e8;padding:2px 2px 3px}

@@ -112,7 +112,8 @@ function explain(code) {
     INVALID_JSON: "A kérés adatai nem olvashatók. Frissítsd az oldalt.",
     INVALID_MEDIA_FILTER: "A kiválasztott szűrő már nem érhető el.",
     INVALID_MEDIA_RIGHTS_EXPIRES_ON: "Adj meg létező dátumot ÉÉÉÉ-HH-NN formátumban.",
-    INVALID_MEDIA_RIGHTS_CONSENT_STATUS: "Válassz érvényes engedélyezési állapotot."
+    INVALID_MEDIA_RIGHTS_CONSENT_STATUS: "Válassz érvényes engedélyezési állapotot.",
+    INVALID_MEDIA_CAPTION: "A képaláírás legfeljebb 500 karakter lehet."
   };
   return messages[code] || "A kérés sikertelen. Próbáld újra.";
 }
@@ -183,6 +184,7 @@ async function refresh(query = "", append = false) {
       const size = document.createElement("small");
       size.textContent = (asset.sizeBytes / 1024).toFixed(1) + " KiB";
       const alt = document.createElement("input"); alt.type = "text"; alt.maxLength = 500; alt.value = asset.altText || ""; alt.placeholder = "Leírás vagy alternatív képleírás"; alt.setAttribute("aria-label", asset.name + " leírása");
+      const caption = document.createElement("input"); caption.type = "text"; caption.maxLength = 500; caption.value = asset.caption || ""; caption.placeholder = "Alapértelmezett képaláírás (opcionális)"; caption.setAttribute("aria-label", asset.name + " képaláírása");
       const metadataWarnings = document.createElement("small"); metadataWarnings.className = "media-metadata-warnings"; metadataWarnings.setAttribute("role", "status"); metadataWarnings.setAttribute("aria-live", "polite");
       const rightsValues = { sourceUrl: asset.sourceUrl || "", license: asset.license || "", rightsHolder: asset.rightsHolder || "", rightsExpiresOn: asset.rightsExpiresOn || "", rightsConsentStatus: asset.rightsConsentStatus || "unknown" };
       const updateMetadataWarnings = () => {
@@ -203,6 +205,9 @@ async function refresh(query = "", append = false) {
       const saveAlt = document.createElement("button"); saveAlt.type = "button"; saveAlt.textContent = "Leírás mentése";
       const feedback = document.createElement("small"); feedback.setAttribute("role", "status");
       saveAlt.onclick = async () => { saveAlt.disabled = true; try { await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ altText: alt.value }) }); asset.altText = alt.value; feedback.textContent = "Mentve"; feedback.dataset.kind = "ok"; updateMetadataWarnings(); } catch (error) { feedback.textContent = error.message; feedback.dataset.kind = "error"; } finally { saveAlt.disabled = false; } };
+      const saveCaption = document.createElement("button"); saveCaption.type = "button"; saveCaption.textContent = "Képaláírás mentése";
+      const captionFeedback = document.createElement("small"); captionFeedback.setAttribute("role", "status");
+      saveCaption.onclick = async () => { saveCaption.disabled = true; try { const result = await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ caption: caption.value }) }); asset.caption = result.caption ?? caption.value; captionFeedback.textContent = "Képaláírás mentve"; captionFeedback.dataset.kind = "ok"; } catch (error) { captionFeedback.textContent = error.message; captionFeedback.dataset.kind = "error"; } finally { saveCaption.disabled = false; } };
       const rights = document.createElement("details"); rights.className = "media-rights-metadata";
       const rightsSummary = document.createElement("summary"); rightsSummary.textContent = "Forrás, licenc és felhasználási jogok";
       const rightsFields = [
@@ -310,7 +315,7 @@ async function refresh(query = "", append = false) {
           lifecycle.disabled=false;
         }
       };
-      details.append(name,size,metadataWarnings,alt,saveAlt,feedback,rights,usageButton,usageDialog,lifecycle,lifecycleStatus);
+      details.append(name,size,metadataWarnings,alt,saveAlt,feedback,caption,saveCaption,captionFeedback,rights,usageButton,usageDialog,lifecycle,lifecycleStatus);
       if (!scoped) mountRetentionRequest(details, asset, {
         api, onChanged: () => retentionStatus?.refresh(),
         setLifecycleBusy: busy => { lifecycle.disabled = busy; }

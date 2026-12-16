@@ -52,7 +52,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0077");
+  assert.equal(latestManualMigration, "0078");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_READ_READY,"enabled");
   assert.equal(config.vars.TWITCH_TENANT_MANAGEMENT_EXTRA_READ_READY,"enabled");
@@ -85,9 +85,14 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(mediaRightsName));
   const lifecycleName="0077_media_rights_lifecycle.sql",lifecyclePath="scripts/pending/"+lifecycleName;
   const lifecycleEntry={name:lifecycleName,path:lifecyclePath,sha256:createHash("sha256").update(read("../"+lifecyclePath)).digest("hex")};
-  assert.deepEqual(manual.at(-1),lifecycleEntry);
+  assert.deepEqual(manual.at(-2),lifecycleEntry);
   assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===lifecycleName));
   assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(lifecycleName));
+  const captionName="0078_media_asset_caption.sql",captionPath="scripts/pending/"+captionName;
+  const captionEntry={name:captionName,path:captionPath,sha256:createHash("sha256").update(read("../"+captionPath)).digest("hex")};
+  assert.deepEqual(manual.at(-1),captionEntry);
+  assert.ok(!JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(e=>e.name===captionName));
+  assert.ok(!readdirSync(new URL("../migrations/",import.meta.url)).includes(captionName));
 
   const costName="0071_twitch_managed_cost_command_escrow.sql",costPath="scripts/pending/"+costName;
   assert.deepEqual(manual.find(e=>e.name===costName),{name:costName,path:costPath,sha256:createHash("sha256").update(read("../"+costPath)).digest("hex")});

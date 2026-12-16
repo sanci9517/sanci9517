@@ -22,7 +22,7 @@ test('Admin media search, accessibility and rights metadata editing work on desk
     if(url.pathname==='/api/admin/media'&&req.method==='GET'){
       queries.push(url.searchParams.get('q')||'');
       res.setHeader('content-type','application/json');
-      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown',previewUrl:'/image.png'}]}}));
+      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',caption:'',sourceUrl:'',license:'',rightsHolder:'',rightsExpiresOn:'',rightsConsentStatus:'unknown',previewUrl:'/image.png'}]}}));
     }
     if(url.pathname==='/api/admin/media'&&req.method==='PATCH'){
       let body='';for await(const chunk of req)body+=chunk;patches.push({id:url.searchParams.get('id'),body:JSON.parse(body)});
@@ -45,6 +45,9 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   await page.getByRole('textbox',{name:'creator portrait.png leírása'}).fill('Alkotó félalakos portré');
   await page.getByRole('button',{name:'Leírás mentése'}).click();
   await page.getByText('Mentve',{exact:true}).waitFor();
+  await page.getByRole('textbox',{name:'creator portrait.png képaláírása'}).fill('Játékos a közvetítői szobában');
+  await page.getByRole('button',{name:'Képaláírás mentése'}).click();
+  await page.getByText('Képaláírás mentve',{exact:true}).waitFor();
   await page.getByText('Forrás, licenc és felhasználási jogok',{exact:true}).click();
   await page.getByRole('textbox',{name:'creator portrait.png · Eredeti forrás HTTPS-címe'}).fill('https://creator.example/photo');
   await page.getByRole('button',{name:'Eredeti forrás HTTPS-címe mentése'}).click();
@@ -79,6 +82,7 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   assert.equal(await page.getByRole('button',{name:'Használati helyek'}).evaluate(e=>e===document.activeElement),true);
   assert.deepEqual(patches,[
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{caption:'Játékos a közvetítői szobában'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{sourceUrl:'https://creator.example/photo'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{license:'CC BY 4.0'}},
    {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsHolder:'SANCI9517'}},

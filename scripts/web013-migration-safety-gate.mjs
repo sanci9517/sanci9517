@@ -236,7 +236,13 @@ const mediaRightsLifecycleApplied=manualManifest.some(e=>e.name===mediaRightsLif
 if(createHash("sha256").update(mediaRightsLifecycleSql).digest("hex")!==mediaRightsLifecycleCandidate.sha256||migrations.includes(mediaRightsLifecycleCandidate.name)||!mediaRightsLifecycleSql.includes("ALTER TABLE media ADD COLUMN rights_expires_on")||!mediaRightsLifecycleSql.includes("ALTER TABLE media ADD COLUMN rights_consent_status")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(mediaRightsLifecycleSql))throw new Error("0077 media rights lifecycle must remain exact and additive");
 if(mediaRightsLifecycleApplied){expectedNames.push(mediaRightsLifecycleCandidate.name);expectedPaths.set(mediaRightsLifecycleCandidate.name,mediaRightsLifecycleCandidate.path);if(candidateManifest.some(e=>e.name===mediaRightsLifecycleCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===mediaRightsLifecycleCandidate.name))!==JSON.stringify(mediaRightsLifecycleCandidate))throw new Error("0077 verified manual migration registry mismatch");}
 else if(JSON.stringify(candidateManifest.find(e=>e.name===mediaRightsLifecycleCandidate.name))!==JSON.stringify(mediaRightsLifecycleCandidate))throw new Error("0077 must remain exact review-only until verified manual apply");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[])];
+const mediaCaptionCandidate={"name":"0078_media_asset_caption.sql","path":"scripts/pending/0078_media_asset_caption.sql","sha256":"c070e43a78c4e79bc552da24c14ad686652a499a24343a83d0dda064f7ae7d6a"};
+const mediaCaptionSql=readFileSync(resolve(root,mediaCaptionCandidate.path),"utf8");
+const mediaCaptionApplied=manualManifest.some(e=>e.name===mediaCaptionCandidate.name);
+if(createHash("sha256").update(mediaCaptionSql).digest("hex")!==mediaCaptionCandidate.sha256||migrations.includes(mediaCaptionCandidate.name)||!mediaCaptionSql.includes("ALTER TABLE media ADD COLUMN caption")||/\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(mediaCaptionSql))throw new Error("0078 media caption must remain exact and additive");
+if(mediaCaptionApplied){expectedNames.push(mediaCaptionCandidate.name);expectedPaths.set(mediaCaptionCandidate.name,mediaCaptionCandidate.path);if(candidateManifest.some(e=>e.name===mediaCaptionCandidate.name)||JSON.stringify(manualManifest.find(e=>e.name===mediaCaptionCandidate.name))!==JSON.stringify(mediaCaptionCandidate))throw new Error("0078 verified manual migration registry mismatch");}
+else if(JSON.stringify(candidateManifest.find(e=>e.name===mediaCaptionCandidate.name))!==JSON.stringify(mediaCaptionCandidate))throw new Error("0078 must remain exact review-only until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[]),...(!globalBudgetApplied?[globalBudgetMigration]:[]),...(!refreshRepairApplied?[operatorRefreshRepair]:[]),...(!viewerRewardApplied?[viewerRewardCandidate]:[]),...(!adminUiPreferencesApplied?[adminUiPreferencesCandidate]:[]),...(!mediaRightsApplied?[mediaRightsCandidate]:[]),...(!mediaRightsLifecycleApplied?[mediaRightsLifecycleCandidate]:[]),...(!mediaCaptionApplied?[mediaCaptionCandidate]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -267,8 +273,8 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[0-7])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0077 and other reviewed schema changes must never auto-replay from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9]|007[0-8])[_-]/.test(name))) {
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0078 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -371,7 +377,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075 and 0076 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0073, 0075-0078 stay hash-pinned; 0071-0072 and 0074 are verified manual-only; review administration and explicit opt-in virtual-point commands enabled, native correlation gated. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

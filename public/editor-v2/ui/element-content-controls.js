@@ -228,6 +228,10 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
         const preview=!asset.mimeType||asset.mimeType.startsWith('image/')?document.createElement('img'):document.createElement('span');
         if(preview.tagName==='IMG'){preview.src=asset.previewUrl;preview.alt='';preview.loading='lazy'}else{preview.textContent=asset.mimeType?.startsWith('video/')?'🎬':'🔊';preview.setAttribute('aria-hidden','true')}
         const name=document.createElement('span');name.textContent=asset.name;button.append(preview,name);
+        if(typeof asset.caption==='string'&&asset.caption.trim()){
+          const caption=document.createElement('small');caption.className='editor-media-caption';caption.textContent=asset.caption.trim().slice(0,500);button.append(caption);
+          button.setAttribute('aria-label',`${asset.name} kiválasztása · képaláírás: ${caption.textContent}`);
+        }
         button.onclick=()=>{if(onSelect(asset.id,asset)===false)return;renderSelected(asset.id,asset);setOpen(false);status.textContent=`Kiválasztva: ${asset.name}`;open.focus()};
         if(!firstNewChoice)firstNewChoice=button;
         current.append(button);visibleCount++;

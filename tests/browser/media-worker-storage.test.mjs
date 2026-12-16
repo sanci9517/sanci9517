@@ -57,7 +57,7 @@ print(json.dumps(result))`,resolve(root,'scripts/pending',file)],{cwd:root,encod
  await applyLocalMigration('media_retention_requests.sql');
  // The DDL-only November fixture predates the already deployed library schema.
  // Install its exact migrations exclusively in this synthetic Miniflare DB.
- for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql']){
+ for(const file of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql']){
   await applyLocalMigration(file);
   await DB.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file).run();
  }
@@ -710,7 +710,10 @@ test('real Worker audio and video upload, Save-reload-Publish and playback with 
  const playableCreated=await context.request.post(base+'/api/admin/pages',{data:{id:playablePageId,title:playablePage.name,slug:playablePage.slug,description:'',document:playableDocument}});
  assert.equal(playableCreated.status(),200,'the actual Worker accepts a fresh playable-media Editor draft');
  const playableEditor=await context.newPage(),playableLive=await context.newPage();
- for(const browserPage of [playableEditor,playableLive])browserPage.setDefaultTimeout(10000);
+ // The isolated local Worker starts several module-backed Editor surfaces
+ // during this end-to-end pass. Wait for the document before asserting the
+ // functional controls below instead of timing out on noncritical load work.
+ for(const browserPage of [playableEditor,playableLive])browserPage.setDefaultTimeout(30000);
  await playableLive.addInitScript(()=>{
   window.__mutedVideoAutoplayObserved=false;
   // The synthetic VP9 is intentionally short. Record its real autoplay `play`

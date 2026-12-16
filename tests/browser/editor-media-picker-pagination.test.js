@@ -9,7 +9,7 @@ import {chromium} from 'playwright';
 const root=resolve(import.meta.dirname,'../../public');
 test('Inspector Media picker reaches older images and keeps filtered pages distinct on mobile and desktop',async t=>{
   const id=index=>`00000000-0000-4000-8000-${String(index).padStart(12,'0')}`;
-  const all=Array.from({length:120},(_,i)=>({id:id(119-i),name:`asset-${119-i}.png`,altText:`Picture ${119-i}`,
+  const all=Array.from({length:120},(_,i)=>({id:id(119-i),name:`asset-${119-i}.png`,altText:`Picture ${119-i}`,caption:i===119?'Képaláírás a médiatárból':'',
     mimeType:'image/png',createdAt:'2026-10-21 10:00:00',previewUrl:'/api/admin/media?id='+id(119-i)}));
   const requests=[],metadataRequests=[];let failAudioPage=true,failTemporarySearch=true;
   const server=createServer(async(req,res)=>{
@@ -76,7 +76,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(base+'/');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__choices=[];window.__outerEscapeCount=0;
       document.addEventListener('keydown',event=>{if(event.key==='Escape')window.__outerEscapeCount++});
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__choices.push({id:assetId,alt:asset?.altText||''});return true});
@@ -102,7 +102,9 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await picker.getByRole('button',{name:'További médiafájl betöltése'}).isVisible(),false);
     const unique=await choices.evaluateAll(elements=>new Set(elements.map(el=>el.getAttribute('aria-label'))).size);
     assert.equal(unique,120,'no duplicate choices across pages with matching timestamps');
-    assert.equal(await choices.last().getAttribute('aria-label'),'asset-0.png kiválasztása','oldest image is reachable');
+    assert.match(await choices.last().getAttribute('aria-label'),/^asset-0\.png kiválasztása/,'oldest image is reachable');
+    assert.equal(await choices.last().locator('.editor-media-caption').textContent(),'Képaláírás a médiatárból','asset caption is shown in the shared Editor picker');
+    assert.match(await choices.last().getAttribute('aria-label'),/képaláírás: Képaláírás a médiatárból/,'caption is included in the accessible asset choice name');
     await choices.last().press('Escape');
     assert.equal(await picker.getByRole('button',{name:'Médiatár megnyitása'}).evaluate(el=>document.activeElement===el),true,
       'Escape from an asset choice returns focus to the picker opener');
@@ -143,7 +145,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await picker.locator('[role="status"]').textContent(),'1 médiafájl betöltve a kereséshez',
       'a failed search can be retried without reopening the picker');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__videoChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__videoChoices.push(assetId);return true},{mimes:['video/webm']}));
     });
@@ -160,7 +162,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await videoPicker.getByRole('button',{name:'supported.webm kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__videoChoices),['supported-video']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__audioChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__audioChoices.push(assetId);return true},{mimes:['audio/mpeg']}));
     });
@@ -181,7 +183,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await audioPicker.getByRole('button',{name:'older.mp3 kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__audioChoices),['older-audio']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__recoveredSelection=[];
       document.getElementById('fixture').append(mediaAssetPicker('missing-selected',assetId=>{window.__recoveredSelection.push(assetId);return true}));
     });
@@ -201,7 +203,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await stalePicker.locator('.editor-media-selection.is-unavailable').count(),0,
       'choosing a replacement asset clears stale preview state');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__recoveredVideo=[];window.__recoveredAudio=[];
       document.getElementById('fixture').append(
         mediaAssetPicker('missing-video',assetId=>{window.__recoveredVideo.push(assetId);return true},{selectedKind:'video',mimes:['video/webm']}),
@@ -238,7 +240,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await audioStale.getByText(unavailableMessage,{exact:true}).count(),0,
       'the stale unavailable message is cleared after audio recovery');
     await page.evaluate(async({firstId,secondId})=>{
-      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');
+      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');
       window.__externalSelectionCalls=[];
       const picker=mediaAssetPicker(firstId,id=>{window.__externalSelectionCalls.push(id);return true});
       document.getElementById('fixture').append(picker);
@@ -313,7 +315,7 @@ test('shared Media Picker combines site taxonomy filters with search MIME and fr
     const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.evaluate(async selected=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261205-public-parity-v1');window.__taxonomyChoices=[];
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261216-media-caption-v1');window.__taxonomyChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker(selected,id=>{window.__taxonomyChoices.push(id);return true},{mimes:['image/png']}));
     },selected);
     const picker=page.locator('.editor-media-picker'),choices=picker.locator('.editor-media-choice'),summary=picker.locator('summary');

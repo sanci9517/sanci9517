@@ -35,3 +35,19 @@ test("0077 adds unknown-by-default rights lifecycle fields and rejects invalid d
     assert.equal(db.prepare("SELECT rights_expires_on,rights_consent_status FROM media WHERE id='existing'").get().rights_expires_on, "2028-02-29");
   } finally { db.close(); }
 });
+
+test("0078 adds an optional asset caption without changing existing media metadata", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,alt_text TEXT NOT NULL DEFAULT '',rights_holder TEXT NOT NULL DEFAULT '',license TEXT NOT NULL DEFAULT '',rights_expires_on TEXT NOT NULL DEFAULT '',rights_consent_status TEXT NOT NULL DEFAULT 'unknown')");
+    db.exec("INSERT INTO media(id,site_id,alt_text) VALUES('existing','site-a','Leírás')");
+    db.exec(readFileSync(new URL("../scripts/pending/0078_media_asset_caption.sql", import.meta.url), "utf8"));
+    assert.deepEqual({ ...db.prepare("SELECT id,site_id,alt_text,caption FROM media").get() }, {
+      id: "existing", site_id: "site-a", alt_text: "Leírás", caption: ""
+    });
+    db.prepare("UPDATE media SET caption=? WHERE id=?").run("Képaláírás", "existing");
+    assert.throws(() => db.prepare("UPDATE media SET caption=? WHERE id=?").run("C".repeat(501), "existing"), /INVALID_MEDIA_CAPTION/);
+    db.prepare("UPDATE media SET caption='' WHERE id='existing'").run();
+    assert.equal(db.prepare("SELECT rights_consent_status FROM media WHERE id='existing'").get().rights_consent_status, "unknown");
+  } finally { db.close(); }
+});

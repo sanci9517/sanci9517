@@ -228,5 +228,10 @@
     "name": "0077_media_rights_lifecycle.sql",
     "path": "scripts/pending/0077_media_rights_lifecycle.sql",
     "sha256": "270341e18776c0ba56bcc67c2ed6b1dcd7b0da5fc40b004dcdb3203707551614"
+  },
+  {
+    "name": "0078_media_asset_caption.sql",
+    "path": "scripts/pending/0078_media_asset_caption.sql",
+    "sha256": "c070e43a78c4e79bc552da24c14ad686652a499a24343a83d0dda064f7ae7d6a"
   }
 ]
