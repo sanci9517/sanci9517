@@ -1611,6 +1611,10 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await byCaption.json()).data.assets[0].id,asset.id,"caption metadata is searchable");
   const byRightsHolder=await f.call("GET","editor",null,{q:"SANCI9517"});
   assert.equal((await byRightsHolder.json()).data.assets[0].id,asset.id,"rights holder metadata is searchable");
+  const byRightsExpiry=await f.call("GET","editor",null,{q:"2028-02-29"});
+  assert.equal((await byRightsExpiry.json()).data.assets[0].id,asset.id,"rights expiry metadata is searchable");
+  const byConsentStatus=await f.call("GET","editor",null,{q:"granted"});
+  assert.equal((await byConsentStatus.json()).data.assets[0].id,asset.id,"consent lifecycle metadata is searchable");
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2027-02-29"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsConsentStatus:"unverified"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({sourceUrl:"javascript:alert(1)"}),{id:asset.id})).status,400);

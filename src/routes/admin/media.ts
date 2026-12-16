@@ -986,9 +986,9 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       if (query) {
         // Search the metadata that creators use to identify and review an
         // asset. The surrounding query remains constrained by site_id above.
-        clauses.push("(original_name LIKE ? ESCAPE '^' OR alt_text LIKE ? ESCAPE '^' OR caption LIKE ? ESCAPE '^' OR source_url LIKE ? ESCAPE '^' OR license LIKE ? ESCAPE '^' OR rights_holder LIKE ? ESCAPE '^')");
+        clauses.push("(original_name LIKE ? ESCAPE '^' OR alt_text LIKE ? ESCAPE '^' OR caption LIKE ? ESCAPE '^' OR source_url LIKE ? ESCAPE '^' OR license LIKE ? ESCAPE '^' OR rights_holder LIKE ? ESCAPE '^' OR rights_expires_on LIKE ? ESCAPE '^' OR rights_consent_status LIKE ? ESCAPE '^')");
         const pattern = `%${escapeLike(query)}%`;
-        binds.push(pattern, pattern, pattern, pattern, pattern, pattern);
+        binds.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern, pattern);
       }
       if (mime === "image") { clauses.push(`mime_type IN (${IMAGE_MIMES.map(() => "?").join(",")})`); binds.push(...IMAGE_MIMES); }
       else if (mime === "audio") clauses.push("mime_type LIKE 'audio/%'");

@@ -38,6 +38,7 @@ test('Admin media search, accessibility and rights metadata editing work on desk
   const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(5000);
   await page.goto(`http://127.0.0.1:${server.address().port}/admin/media`);
   await page.locator('.tile').waitFor();
+  assert.match(await page.locator('#mediaLibraryPanel > p.muted').textContent(),/jogtulajdonos.*hozzájárulási állapot.*joglejárat/u);
   assert.match(await page.locator('.media-metadata-warnings').textContent(),/jogtulajdonos adatai közül van hiányzó mező/);
   await page.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('portrait');
   await page.waitForTimeout(300);
