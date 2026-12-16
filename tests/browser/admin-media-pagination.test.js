@@ -68,7 +68,7 @@ test('Admin Media lists all active and archived assets, with keyboard paging and
     assert.equal(await tiles.nth(50).locator('a').evaluate(el=>document.activeElement===el),true,
       'focus moves to the first newly loaded image');
     await tiles.nth(50).locator('a').press('Tab');
-    assert.equal(await tiles.nth(50).locator('input').evaluate(el=>document.activeElement===el),true,
+    assert.equal(await tiles.nth(50).getByLabel('asset-70.png leírása').evaluate(el=>document.activeElement===el),true,
       'Tab moves into the newly appended image details');
     await page.getByRole('button',{name:'További médiafájl betöltése'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('#gallery .tile').length===121);
