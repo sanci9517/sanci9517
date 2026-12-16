@@ -26,4 +26,12 @@ Adds an optional asset-level caption to the shared media registry. Editors can s
 
 ## Release status
 
+Runtime commit `07b34b30b63940a78f099a090bb069f5aa5cdcd1` was pushed fast-forward to `v2/foundation` and deployed with `npm run deploy:safe` at 2026-12-16 08:22 UTC. Wrangler reports Worker version `348272e9-5c9e-4cfc-b60a-3c2ee00adeaf` at 100%.
+
+- Fresh pre-deploy D1 snapshot: [production-d1-predeploy-0078-2026-12-16.json](production-d1-predeploy-0078-2026-12-16.json); reconciliation passed with 78 relevant schema objects, no FK failures, and `quick_check=ok`.
+- Production `/api/health`: HTTP 200, `{"ok":true,"service":"sanci9517-streamer-brand","version":"2.0.0","server":"cloudflare-worker"}`.
+- Live asset SHA-256 matches the commit: `assets/admin-media.js` `b1400bb878db719d37b253cba800e3bcd88a9b628b92603c8056a09557124127`; `editor-refresh.css` `b64a1353644878aab1520314256122c7aca586be396b1a5fc5d561cccb1298a9`; `element-content-controls.js` `ab51908f30387ce4e3ce0952331c9437987105c0d2c688e674e17d88521a913b`; `app.js` `90332aa1e7df679109b41f6d0ab1df7857771b5e768d9782921fc9558ff9df8d`. The other four changed Editor modules also matched their local SHA-256 values.
+- Unauthenticated `/admin`, `/admin/media`, and `/admin/editor` requests redirect to `/admin/login`. The interactive signed-in production UI was not inspected in this pass.
+- Exact-SHA Actions for `07b34b3`: canonical plan, active-point audit, F0 baseline, and production Worker source smoke passed. Editor Core (`49752461916`) was still running at Forms schema/route regressions after its earlier steps passed; Twitch Integration (`49752461874`) was still running. These are pending, not reported as failures.
+
 RES-007 and the global D-06 acceptance remain OPEN / NOT CERTIFIED. This caption metadata slice does not certify the full media or Editor acceptance contract. The active cursor remains `77.44 / WEB-011 → 77.44.7.D`.
