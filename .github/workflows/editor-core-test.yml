@@ -82,9 +82,6 @@ jobs:
       - name: Test real Worker media upload with isolated D1 and R2
         run: npm run test:media:storage
 
-      - name: Run Editor browser layout regression
-        run: npm run test:editor:layout
-
       - name: Run canonical schedule tests
         run: npm run test:schedule
 
@@ -106,5 +103,47 @@ jobs:
             /tmp/media-retention-*.png
             /tmp/media-integrity-*.png
             /tmp/media-worker-storage-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+  editor-layout:
+    name: Editor layout shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify the Workerd Linux package lock integrity
+        run: node tests/workerd-linux-optional-lock.test.js
+
+      - name: Install Chromium for browser regressions
+        run: |
+          npx playwright install chromium
+          node --input-type=module -e "import {chromium} from 'playwright'; const browser=await chromium.launch({headless:true,args:['--no-sandbox']}); const page=await browser.newPage(); await page.goto('data:text/html,<title>ok</title>'); if(await page.title()!=='ok')process.exitCode=1; await browser.close();"
+
+      - name: Run coverage-checked Editor layout shard
+        run: npm run test:editor:layout:shard -- --shard ${{ matrix.shard }}
+
+      - name: Upload Editor layout screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-layout-screenshots-shard-${{ matrix.shard }}
+          path: |
+            /tmp/editor-issue42-*.png
+            /tmp/editor-general-fields-ime-*.png
+            /tmp/creator-ux-p0-*.png
           if-no-files-found: ignore
           retention-days: 7

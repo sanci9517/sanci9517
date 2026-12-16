@@ -42,6 +42,7 @@
     "test:showcase:browser": "node --test tests/browser/sanci-showcase.test.js",
     "test:editor:publish-guard": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/f0-3-route-integration.test.js tests/editor-motion-state-validation.test.js",
     "test:editor:preview-browser": "python3 scripts/run-with-linux-subreaper.py --test-files node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/browser/editor-draft-preview-binding.test.js tests/browser/editor-sanci-fixed-shell.test.js",
+    "test:editor:layout:shard": "python3 scripts/run-editor-layout-shard.py",
     "test:editor:clipboard-browser": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-node-clipboard.test.js",
     "test:media:organization:browser": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/admin-media-organization.test.js tests/browser/admin-media-workspace.test.js",
     "test:creator-live": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/creator-live-route.test.js tests/twitch-public-counters.test.mjs",

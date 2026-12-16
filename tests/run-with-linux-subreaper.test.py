@@ -14,6 +14,7 @@ import shlex
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts" / "run-with-linux-subreaper.py"
+SHARD_RUNNER = ROOT / "scripts" / "run-editor-layout-shard.py"
 
 
 class BrowserSuiteRunnerTest(unittest.TestCase):
@@ -29,6 +30,29 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         self.assertIn(Path("tests/browser/editor-page-interactions.test.js"), browser_files)
         interactions = (ROOT / "tests/browser/editor-page-interactions.test.js").read_text()
         self.assertIn("EDT-040 motion save as draft, preview safely, and publish separately", interactions)
+
+    def test_editor_layout_shards_cover_package_manifests_exactly_once(self):
+        spec = importlib.util.spec_from_file_location("editor_layout_shards", SHARD_RUNNER)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+
+        shards = runner.load_and_validate_shards()
+        self.assertEqual(set(shards), {"0", "1", "2"})
+        self.assertEqual(len(shards["0"]["layout"]), 1, "the long partial-types matrix gets an isolated runner")
+        self.assertEqual(len(shards["1"]["layout"]), 50)
+        self.assertEqual(len(shards["2"]["layout"]), 50)
+        self.assertEqual(len(shards["0"]["preview"]), 2)
+
+        for shard_id in shards:
+            result = subprocess.run(
+                [sys.executable, str(SHARD_RUNNER), "--shard", shard_id, "--dry-run"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Editor layout shard {shard_id}/2", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)

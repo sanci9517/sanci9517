@@ -9,11 +9,26 @@ test("Editor screenshots are retained only to diagnose a failed check", () => {
   const uploadStep = editorWorkflow.match(/      - name: Upload Editor layout screenshots([\s\S]*?)(?=\n      - name: |$)/)?.[1];
 
   assert.ok(uploadStep, "the Editor diagnostic screenshot upload remains explicit");
-  assert.ok(editorWorkflow.indexOf("- name: Run Admin home contract tests") < editorWorkflow.indexOf("- name: Upload Editor layout screenshots"),
-    "the single failure-only upload runs after every Editor Core check");
+  assert.ok(editorWorkflow.indexOf("- name: Run Brand Kit storage and access regression") < editorWorkflow.indexOf("- name: Upload Editor layout screenshots"),
+    "the Editor Core diagnostic upload runs after its final core check");
   assert.match(uploadStep, /\n        if: failure\(\)/, "successful CI runs must not store screenshots");
   assert.match(uploadStep, /retention-days: 7/, "diagnostic screenshots use the shortest supported retention window");
   assert.doesNotMatch(uploadStep, /\.apk|\.aab|\.aar|node_modules|dist\//i, "generated build output is never uploaded");
+});
+
+test("Editor layout browser coverage runs in three validated parallel shards", () => {
+  const matrixJob = editorWorkflow.match(/  editor-layout:\n([\s\S]*?)(?=\n  [a-z0-9_-]+:\n|$)/)?.[1];
+
+  assert.ok(matrixJob, "the layout regressions have a dedicated matrix job");
+  assert.match(matrixJob, /matrix:\n\s+shard: \[0, 1, 2\]/, "all three shards run concurrently");
+  assert.match(matrixJob, /fail-fast: false/, "a failing shard does not cancel diagnostics from other shards");
+  assert.match(matrixJob, /test:editor:layout:shard -- --shard \$\{\{ matrix\.shard \}\}/);
+
+  const uploadStep = matrixJob.match(/      - name: Upload Editor layout screenshots([\s\S]*?)(?=\n      - name: |$)/)?.[1];
+  assert.ok(uploadStep, "each matrix runner can upload its failure diagnostics");
+  assert.match(uploadStep, /if: failure\(\)/);
+  assert.match(uploadStep, /name: editor-layout-screenshots-shard-\$\{\{ matrix\.shard \}\}/);
+  assert.match(uploadStep, /retention-days: 7/);
 });
 
 test("Editor Core installs Playwright Chromium before integrations run browser regressions", () => {
