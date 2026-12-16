@@ -500,17 +500,50 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await heading.nth(1).click();
  await page.keyboard.press('Control+d');
  await heading.nth(2).waitFor();
- // Save the next content version without publishing, then reject the
- // previous toolbar's iframe binding instead of silently showing new data.
- await page.evaluate(()=>{window.open=()=>null});
+ // The normal popup path must open the exact revision acknowledged by Save,
+ // rather than racing the preview route against the old toolbar snapshot.
  await page.locator('#preview').click();
  const saveAndPreview=page.getByRole('button',{name:'Mentés és előnézet',exact:true});
- const [savedPreviewResponse]=await Promise.all([
+ const previewPopup=page.waitForEvent('popup').then(async tab=>{
+  await tab.route('**/*',async route=>{
+   const request=route.request();assert.equal(new URL(request.url()).origin,origin);
+   const response=/^\/(editor-v2|assets)\//.test(new URL(request.url()).pathname)?await env.ASSETS.fetch(request.url()):await worker.fetch(new Request(request.url(),{method:request.method(),headers:await request.allHeaders(),body:request.postDataBuffer()}),env,{});
+   await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+  });
+  return {tab,boundResponse:tab.waitForResponse(response=>{
+   const url=new URL(response.url());return url.pathname==='/creator/alpha/preview'&&url.searchParams.get('embed')==='1';
+  })};
+ });
+ const [previewEvent,savedPreviewResponse]=await Promise.all([
+  previewPopup,
   page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/alpha/document?')),
   saveAndPreview.click()
  ]);
- assert.equal(savedPreviewResponse.status(),200,await savedPreviewResponse.text());
+ const previewTab=previewEvent.tab;
+ assert.equal(savedPreviewResponse.status(),200);
+ const savedPreviewPayload=await savedPreviewResponse.json();
  assert.equal(savedPreviewResponse.request().postDataJSON().publish,false);
+ assert.ok(Number.isSafeInteger(savedPreviewPayload.data.version));
+ await previewTab.waitForURL(url=>url.pathname==='/creator/alpha/preview'&&url.searchParams.get('preview')==='1');
+ assert.equal(new URL(previewTab.url()).searchParams.get('revision'),String(savedPreviewPayload.data.version));
+ const boundPreviewResponse=await previewEvent.boundResponse;
+ assert.equal(boundPreviewResponse.status(),200,await boundPreviewResponse.text());
+ await previewTab.frameLocator('iframe.preview-viewport').getByText('Privát változat',{exact:true}).nth(1).waitFor();
+ await previewTab.close();
+ assert.equal((await visitor('alpha')).status,404,'save-and-preview does not publish');
+
+ // Also exercise the blocked-popup fallback with a newer unsaved revision.
+ await page.bringToFront();
+ await page.keyboard.press('Control+z');
+ await page.waitForFunction(()=>document.querySelectorAll('.node[data-content-type=heading]').length===2);
+ await page.evaluate(()=>{window.open=()=>null});
+ await page.locator('#preview').click();
+ const [fallbackSaveResponse]=await Promise.all([
+  page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/alpha/document?')),
+  saveAndPreview.click()
+ ]);
+ assert.equal(fallbackSaveResponse.status(),200,await fallbackSaveResponse.text());
+ assert.equal(fallbackSaveResponse.request().postDataJSON().publish,false);
  await page.getByText('Piszkozat mentve. A böngésző nem nyitotta meg az új lapot;', {exact:false}).waitFor();
  assert.equal((await call(frozenPath,null,token)).status,409);
  assert.equal((await visitor('alpha')).status,404);
@@ -520,7 +553,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await publicAsset()).status,200);
  await page.goto(origin+'/alpha');
  await loaded('#content-canvas img[src*="/alpha/published-media/"]');
- await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(2).waitFor();
+ await page.locator('#content-canvas').getByText('Privát változat',{exact:true}).nth(1).waitFor();
  assert.equal((await visitor('bravo')).status,404);
  await page.goto(origin+'/creator/alpha/editor');
  await heading.nth(1).waitFor();

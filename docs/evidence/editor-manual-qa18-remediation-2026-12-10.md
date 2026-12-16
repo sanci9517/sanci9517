@@ -31,3 +31,7 @@ Nincs új teljes checkout, Node/Chromium teszt vagy Cloudflare readback ebben a 
 - W15-01: a saját sötét alapfelületű legacy Adásrend világos alapértelmezett előtérszínt kap; explicit háttér/szín megmarad. Egyedi színek kontrasztját és v139/v140-et külön kell ellenőrizni.
 - W2-04: az Inspector három érintett mezőjének súgója pontosan megadja az egysoros vágás, sortörés és többsoros korlát prioritását. Meglévő stílusértékeket nem módosít.
 - Az adc84474 Editor Core bukása a Twitch broadcast és channel schedule lejárt 2026-12-10 dátum-fixture-jeiből származott; a WEB-013 hibája a korábbi renderer cache-token elvárása. Tesztadat és elvárás javítva, jogosultsági kapuk változatlanok. A W13-01 és W2-03 okát ez a kör nem igazolta; OPEN. Az új regressziók futása és a production deploy/readback külön igazolandó. Egyetlen eredeti kézi QA sor sem kap új PASS-t.
+
+## W13-01 automatizált utóellenőrzés — 2026-12-16
+
+A két-Creator regisztrációs/Editor Chromium regresszió kiegészült az azonnali, popupot használó „Mentés és előnézet” esettel: a mentési válasz revíziója egyezik a megnyíló kötött iframe URL-jével, az iframe 200-zal a mentett tartalmat adja, a nyilvános oldal pedig publikálatlan marad. A popup-blokkolt fallback és egy előző kötés 409-es elutasítása is PASS a célzott 1/1 Worker+D1/R2+Chromium futásban. [Bizonyíték](editor-w13-immediate-save-preview-2026-12-16.md). Ez az automatizált jelenlegi viselkedést igazolja, nem a 2026-12-10-i eredeti kézi 409 gyökérokát és nem a fizikai eszközös acceptance-t; az eredeti W13-01 kézi státusz továbbra OPEN.
