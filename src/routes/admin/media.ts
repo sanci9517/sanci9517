@@ -983,7 +983,13 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       }
       if(tagId!==null){clauses.push("EXISTS(SELECT 1 FROM media_asset_tags at WHERE at.site_id=media.site_id AND at.asset_id=media.id AND at.tag_id=?)");binds.push(tagId.toLowerCase());}
       if(collectionId!==null){clauses.push("EXISTS(SELECT 1 FROM media_collection_assets ca WHERE ca.site_id=media.site_id AND ca.asset_id=media.id AND ca.collection_id=?)");binds.push(collectionId.toLowerCase());}
-      if (query) { clauses.push("(original_name LIKE ? ESCAPE '^' OR alt_text LIKE ? ESCAPE '^')"); const pattern = `%${escapeLike(query)}%`; binds.push(pattern, pattern); }
+      if (query) {
+        // Search the metadata that creators use to identify and review an
+        // asset. The surrounding query remains constrained by site_id above.
+        clauses.push("(original_name LIKE ? ESCAPE '^' OR alt_text LIKE ? ESCAPE '^' OR caption LIKE ? ESCAPE '^' OR source_url LIKE ? ESCAPE '^' OR license LIKE ? ESCAPE '^' OR rights_holder LIKE ? ESCAPE '^')");
+        const pattern = `%${escapeLike(query)}%`;
+        binds.push(pattern, pattern, pattern, pattern, pattern, pattern);
+      }
       if (mime === "image") { clauses.push(`mime_type IN (${IMAGE_MIMES.map(() => "?").join(",")})`); binds.push(...IMAGE_MIMES); }
       else if (mime === "audio") clauses.push("mime_type LIKE 'audio/%'");
       else if (mime === "video") clauses.push("mime_type LIKE 'video/%'");

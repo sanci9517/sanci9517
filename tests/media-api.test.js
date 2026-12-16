@@ -1605,6 +1605,12 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await f.call("PATCH","editor",JSON.stringify({caption:"Közvetítési borítókép"}),{id:asset.id})).status,200);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2028-02-29"}),{id:asset.id})).status,200);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsConsentStatus:"granted"}),{id:asset.id})).status,200);
+  const byLicense=await f.call("GET","editor",null,{q:"CC BY 4.0"});
+  assert.equal((await byLicense.json()).data.assets[0].id,asset.id,"license metadata is searchable");
+  const byCaption=await f.call("GET","editor",null,{q:"Közvetítési borítókép"});
+  assert.equal((await byCaption.json()).data.assets[0].id,asset.id,"caption metadata is searchable");
+  const byRightsHolder=await f.call("GET","editor",null,{q:"SANCI9517"});
+  assert.equal((await byRightsHolder.json()).data.assets[0].id,asset.id,"rights holder metadata is searchable");
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsExpiresOn:"2027-02-29"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({rightsConsentStatus:"unverified"}),{id:asset.id})).status,400);
   assert.equal((await f.call("PATCH","editor",JSON.stringify({sourceUrl:"javascript:alert(1)"}),{id:asset.id})).status,400);
