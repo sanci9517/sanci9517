@@ -31,4 +31,4 @@ A médiatár jelzi az ismeretlen vagy függő engedélyt, a visszavont engedély
 
 ## Kiadási állapot
 
-A 0077 adatbázis-migráció jóváhagyott eljárással élesben van. A forrásváltozás commitja, Worker-kiadása, az exact-SHA CI és a live asset/health ellenőrzése a push utáni kapu. D-06 / RES-007 OPEN / NOT CERTIFIED marad, és a globális cursor nem lép tovább.
+Runtime commit és push: `c9c33736bd508c97b72719fe7512237eacebd310` (`v2/foundation`, fast-forward). Wrangler `deploy:safe` sikeres; az éles Worker verzió `110e560f-96ea-49d8-aba9-6042dacc3ad7` 100% forgalommal fut. `/api/health` HTTP 200. Az `/assets/admin-media.js?v=20261216-media-rights-lifecycle-v3` élő bájtjainak SHA-256 értéke `383372599731374732684fc398505fb2aa5184baa401a7719e5f3abac151212f`, megegyezik a commitban lévő assettel. Exact-SHA production source smoke, F0, canonical plan és active-point audit PASS. Exact-SHA Editor Core és Twitch Integration még fut; CI még nem teljes. D-06 / RES-007 OPEN / NOT CERTIFIED marad, és a globális cursor nem lép tovább.

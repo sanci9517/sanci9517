@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261216070216-b9155b56",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-16T07:02:16.521Z",
+  "finished_at": "2026-12-16T07:28:28.904Z",
+  "wall_seconds": 1572,
+  "paused_seconds": 0,
+  "measured_seconds": 1572,
+  "status": "partial",
+  "kind": "code",
+  "summary": "D-06 rights expiry/consent implemented, 0077 applied, tested, pushed and deployed; exact-SHA Editor Core and Twitch workflows still running.",
+  "evidence": [
+    "docs/evidence/editor-d06-media-rights-lifecycle-2026-12-16.md"
+  ],
+  "checks": "media 145/145; storage 4/4; admin media browser 3/3; cache 22/22; ledger 11/11; typecheck; plan and dry-run PASS; Worker live 100%, health 200, asset SHA match",
+  "started_revision": "193ff8c5aa8abc4684d18a9cf74d7be915c2c757",
+  "finished_revision": "c9c33736bd508c97b72719fe7512237eacebd310",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
