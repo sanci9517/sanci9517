@@ -232,6 +232,18 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
           const caption=document.createElement('small');caption.className='editor-media-caption';caption.textContent=asset.caption.trim().slice(0,500);button.append(caption);
           button.setAttribute('aria-label',`${asset.name} kiválasztása · képaláírás: ${caption.textContent}`);
         }
+        const consentLabels={granted:'rögzített hozzájárulás: megadva',pending:'rögzített hozzájárulás: függőben',revoked:'rögzített hozzájárulás: visszavonva',unknown:'hozzájárulás: nincs rögzítve'};
+        const rightsParts=[];
+        for(const [label,value] of [['Licenc',asset.license],['Jogtulajdonos',asset.rightsHolder],['Forrás',asset.sourceUrl]]){
+          if(typeof value==='string'&&value.trim())rightsParts.push(`${label}: ${value.trim().slice(0,300)}`);
+        }
+        if(typeof asset.rightsConsentStatus==='string'&&consentLabels[asset.rightsConsentStatus])rightsParts.push(consentLabels[asset.rightsConsentStatus]);
+        if(typeof asset.rightsExpiresOn==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(asset.rightsExpiresOn))rightsParts.push(`Jog lejárata: ${asset.rightsExpiresOn}`);
+        if(rightsParts.length){
+          const rights=document.createElement('small');rights.className='editor-media-rights';
+          rights.textContent=rightsParts.join(' · ')+' · Nyilvántartott adat, nem ellenőrzés.';button.append(rights);
+          button.setAttribute('aria-label',`${button.getAttribute('aria-label')||`${asset.name} kiválasztása`} · ${rights.textContent}`);
+        }
         button.onclick=()=>{if(onSelect(asset.id,asset)===false)return;renderSelected(asset.id,asset);setOpen(false);status.textContent=`Kiválasztva: ${asset.name}`;open.focus()};
         if(!firstNewChoice)firstNewChoice=button;
         current.append(button);visibleCount++;
