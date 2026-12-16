@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261216074800-9051119a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-16T07:48:00.406Z",
+  "finished_at": "2026-12-16T08:31:19.691Z",
+  "wall_seconds": 2599,
+  "paused_seconds": 0,
+  "measured_seconds": 2599,
+  "status": "partial",
+  "kind": "code",
+  "summary": "",
+  "evidence": [
+    "docs/evidence/editor-d06-media-caption-2026-12-16.md"
+  ],
+  "checks": "media-api-146,media-storage-4,browser-12,ledger-11,health-200,assets-sha",
+  "started_revision": "c10f254ae6cf6012aa16a0bc756312ab952f80f1",
+  "finished_revision": "9b2534ac4f4582bde771a7424a8e88d150a92128",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
