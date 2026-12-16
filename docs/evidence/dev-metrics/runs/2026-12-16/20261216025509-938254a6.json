@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "20261216025509-938254a6",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-16T02:55:09.639Z",
+  "finished_at": "2026-12-16T02:56:27.744Z",
+  "wall_seconds": 78,
+  "paused_seconds": 0,
+  "measured_seconds": 78,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "304d62e exact-SHA workflow statuses rechecked; stale CI evidence corrected.",
+  "evidence": [
+    "docs/evidence/editor-preview-revision-pin-2026-12-15.md; docs/SANCI9517-CREATOR-PLATFORM-PLAN.md; GitHub workflow runs 49626188133",
+    "49626188148",
+    "49626188183",
+    "49626188184",
+    "49626188212",
+    "49626188242"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "97bdc61b28c9c427e43697206aaaeeb87436a5a3",
+  "finished_revision": "97bdc61b28c9c427e43697206aaaeeb87436a5a3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
