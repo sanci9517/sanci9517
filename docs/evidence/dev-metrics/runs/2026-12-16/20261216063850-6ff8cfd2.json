@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261216063850-6ff8cfd2",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-16T06:38:50.249Z",
+  "finished_at": "2026-12-16T06:49:09.326Z",
+  "wall_seconds": 619,
+  "paused_seconds": 188,
+  "measured_seconds": 431,
+  "status": "partial",
+  "kind": "code",
+  "summary": "D-06 media readiness warnings shipped to production; targeted regressions pass, exact-SHA Editor Core and Twitch CI remain in progress.",
+  "evidence": [
+    "docs/evidence/editor-d06-media-rights-metadata-2026-12-16.md",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "media browser 3/3; media API 144/144; typecheck; cache 22/22; plan 22/22; canonical/traceability/migration gates; Wrangler dry-run; production health and asset SHA PASS; Editor Core/Twitch CI pending",
+  "started_revision": "31eea2dc062723531f7fe3c21225188ab626006b",
+  "finished_revision": "ea1c606350df868b31736f49bca6fc046edfb009",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
