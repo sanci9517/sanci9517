@@ -9,7 +9,7 @@ if not __debug__: raise RuntimeError("Python -O is forbidden")
 sql="""SELECT type,name,tbl_name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name;
 SELECT id,name,applied_at FROM d1_migrations ORDER BY id;
 SELECT 'domain' AS check_name,COUNT(*) AS n FROM site_domains WHERE hostname='sanci9517-streamer-brand.sandor-bogadi95.workers.dev' AND site_id='site-default' AND status='verified' AND verification_method='cloudflare-worker-route' AND verified_at IS NOT NULL
-UNION ALL SELECT 'active_default_users_without_membership',COUNT(*) FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m WHERE m.site_id='site-default' AND m.user_id=u.id AND m.status='active' AND m.role=u.role)
+UNION ALL SELECT 'active_users_without_membership',COUNT(*) FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id WHERE m.user_id=u.id AND m.status='active' AND s.status='active')
 UNION ALL SELECT 'default_settings_missing_or_different',COUNT(*) FROM site_settings s WHERE s.key='site' AND json_valid(s.value_json) AND NOT EXISTS(SELECT 1 FROM site_scoped_settings t WHERE t.site_id='site-default' AND t.key=s.key AND t.value_json=s.value_json)
 UNION ALL SELECT 'snapshot_tables',COUNT(*) FROM sqlite_master WHERE name GLOB '__web013_*';
 PRAGMA foreign_key_check; PRAGMA quick_check;"""

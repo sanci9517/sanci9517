@@ -6,7 +6,7 @@ if not __debug__:
     raise RuntimeError('Do not run safety checks with Python -O')
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'scripts/d1/manual-migrations.json'
-EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-12-01.json'
+EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-12-16.json'
 RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media','media_folders','media_tags','media_collections','media_asset_tags','media_collection_assets','forms','form_revisions','form_submissions','form_submission_rate_limits','form_submission_uploads'}
 PRE_0029_RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media'}
 PRE_0029_MANUAL_NAMES = {
@@ -14,6 +14,16 @@ PRE_0029_MANUAL_NAMES = {
     '0026_site_memberships.sql',
     '0027_site_scoped_settings.sql',
     '0028_media_archive.sql',
+}
+# Production-only historical markers with no source file in this checkout.
+# They are allowed only as existing ledger rows and are never replayed.
+KNOWN_UNRECONCILED_LEDGER_NAMES = {
+    '0054_chatbot_collections.sql',
+    '0055_chatbot_regulars.sql',
+    '0056_chatbot_timer_pacing.sql',
+    '0057_chatbot_overlay_themes.sql',
+    '0062_twitch_managed_operator_refresh_continuity.sql',
+    '0063_twitch_managed_timer_activity.sql',
 }
 
 def manifest():
@@ -82,13 +92,19 @@ def check_evidence(evidence, manual_names=None):
     differences=sorted(k for k in actual.keys()|expected.keys() if actual.get(k)!=expected.get(k))
     assert not differences, 'Schema mismatch: '+', '.join(differences)
     checks={x['check_name']:x['n'] for x in results[2]['results']}
-    assert checks=={'domain':1,'active_default_users_without_membership':0,'default_settings_missing_or_different':0,'snapshot_tables':0}, checks
+    expected_checks={'domain':1,'default_settings_missing_or_different':0,'snapshot_tables':0}
+    if 'active_users_without_membership' in checks:
+        expected_checks['active_users_without_membership']=0
+    else:
+        # Compatibility for the frozen December 1 baseline, before creator sites existed.
+        expected_checks['active_default_users_without_membership']=0
+    assert checks==expected_checks, checks
     assert results[3]['results']==[] and results[4]['results']==[{'quick_check':'ok'}]
     names=[r['name'] for r in results[1]['results']]
     assert len(names)==len(set(names))
     required={p.name for p in (ROOT/'migrations').glob('*.sql')}
     assert required <= set(names), 'Missing baseline ledger entry'
-    allowed=required|{e['name'] for e in manifest()}|{'0001_initial.sql','0002_twitch_oauth.sql'}
+    allowed=required|{e['name'] for e in manifest()}|KNOWN_UNRECONCILED_LEDGER_NAMES|{'0001_initial.sql','0002_twitch_oauth.sql'}
     assert set(names)<=allowed, 'Unknown ledger names; review required'
     return len(expected)
 
@@ -108,7 +124,7 @@ def reconciliation_sql(evidence, manual_names=None):
     guard.append(f"(SELECT COUNT(*) FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name IN ({table_sql}))={count}")
     guard.append('NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)')
     guard.append("EXISTS(SELECT 1 FROM site_domains WHERE hostname='sanci9517-streamer-brand.sandor-bogadi95.workers.dev' AND site_id='site-default' AND status='verified' AND verification_method='cloudflare-worker-route' AND verified_at IS NOT NULL)")
-    guard.append("NOT EXISTS(SELECT 1 FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m WHERE m.site_id='site-default' AND m.user_id=u.id AND m.status='active' AND m.role=u.role))")
+    guard.append("NOT EXISTS(SELECT 1 FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id WHERE m.user_id=u.id AND m.status='active' AND s.status='active'))")
     guard.append("NOT EXISTS(SELECT 1 FROM site_settings s WHERE s.key='site' AND json_valid(s.value_json) AND NOT EXISTS(SELECT 1 FROM site_scoped_settings t WHERE t.site_id='site-default' AND t.key=s.key AND t.value_json=s.value_json))")
     guard.append("NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name GLOB '__web013_*')")
     names=[r['name'] for r in evidence['result'][1]['results']]

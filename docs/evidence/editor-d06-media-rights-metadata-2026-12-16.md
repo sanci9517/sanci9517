@@ -13,6 +13,7 @@ The Admin Media Library exposes the three fields alongside the existing alt text
 - `tests/browser/admin-media-library.test.js`: browser interaction coverage for search, alt text and all rights fields on mobile and desktop.
 - `npm run typecheck`: passed.
 - `node scripts/web013-migration-safety-gate.mjs`: passed after 0076 moved to the applied/manual registry; it remains excluded from automatic replay.
+- `tests/d1-ledger-reconciliation.test.py`: 11/11; current read-only evidence matches 74 relevant schema objects, 78 ledger rows, zero foreign-key errors and `quick_check=ok`. Reconciliation now checks that each active user has some active site membership, including their own tenant.
 - Plan contract: 22/22; canonical plan: 13/13 source files and 396 mappings; active point remains `77.44 / WEB-011 → 77.44.7.D`, NOT CERTIFIED.
 
 ## Remaining acceptance

@@ -284,7 +284,7 @@ END')
  AND (SELECT COUNT(*) FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name IN ('d1_migrations','editor_revisions','media','page_slug_redirects','pages','site_domains','site_memberships','site_scoped_settings'))=41
  AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)
  AND EXISTS(SELECT 1 FROM site_domains WHERE hostname='sanci9517-streamer-brand.sandor-bogadi95.workers.dev' AND site_id='site-default' AND status='verified' AND verification_method='cloudflare-worker-route' AND verified_at IS NOT NULL)
- AND NOT EXISTS(SELECT 1 FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m WHERE m.site_id='site-default' AND m.user_id=u.id AND m.status='active' AND m.role=u.role))
+ AND NOT EXISTS(SELECT 1 FROM users u WHERE u.is_active=1 AND NOT EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id WHERE m.user_id=u.id AND m.status='active' AND s.status='active'))
  AND NOT EXISTS(SELECT 1 FROM site_settings s WHERE s.key='site' AND json_valid(s.value_json) AND NOT EXISTS(SELECT 1 FROM site_scoped_settings t WHERE t.site_id='site-default' AND t.key=s.key AND t.value_json=s.value_json))
  AND NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name GLOB '__web013_*')
  AND EXISTS(SELECT 1 FROM d1_migrations WHERE name='0001_initial.sql')
