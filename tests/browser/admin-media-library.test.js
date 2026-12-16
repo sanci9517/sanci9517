@@ -7,7 +7,7 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 
-test('Admin media search and alt-text editing work on desktop and mobile without overflow',async t=>{
+test('Admin media search, accessibility and rights metadata editing work on desktop and mobile without overflow',async t=>{
   const root=resolve(import.meta.dirname,'../../public'),patches=[],queries=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
@@ -22,7 +22,7 @@ test('Admin media search and alt-text editing work on desktop and mobile without
     if(url.pathname==='/api/admin/media'&&req.method==='GET'){
       queries.push(url.searchParams.get('q')||'');
       res.setHeader('content-type','application/json');
-      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',previewUrl:'/image.png'}]}}));
+      return res.end(JSON.stringify({ok:true,data:{assets:[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'creator portrait.png',mimeType:'image/png',sizeBytes:512,altText:'Régi leírás',sourceUrl:'',license:'',rightsHolder:'',previewUrl:'/image.png'}]}}));
     }
     if(url.pathname==='/api/admin/media'&&req.method==='PATCH'){
       let body='';for await(const chunk of req)body+=chunk;patches.push({id:url.searchParams.get('id'),body:JSON.parse(body)});
@@ -41,9 +41,16 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   await page.getByRole('searchbox',{name:'Keresés a médiafájlok között'}).fill('portrait');
   await page.waitForTimeout(300);
   await page.waitForFunction(()=>document.querySelector('#gallery .tile'));
-  await page.locator('.tile input').fill('Alkotó félalakos portré');
+  await page.getByRole('textbox',{name:'creator portrait.png leírása'}).fill('Alkotó félalakos portré');
   await page.getByRole('button',{name:'Leírás mentése'}).click();
   await page.getByText('Mentve',{exact:true}).waitFor();
+  await page.getByText('Forrás, licenc és jogtulajdonos',{exact:true}).click();
+  await page.getByRole('textbox',{name:'creator portrait.png · Eredeti forrás HTTPS-címe'}).fill('https://creator.example/photo');
+  await page.getByRole('button',{name:'Eredeti forrás HTTPS-címe mentése'}).click();
+  await page.getByRole('textbox',{name:'creator portrait.png · Licenc vagy felhasználási feltétel'}).fill('CC BY 4.0');
+  await page.getByRole('button',{name:'Licenc vagy felhasználási feltétel mentése'}).click();
+  await page.getByRole('textbox',{name:'creator portrait.png · Jogtulajdonos vagy engedélyező'}).fill('SANCI9517');
+  await page.getByRole('button',{name:'Jogtulajdonos vagy engedélyező mentése'}).click();
   await page.getByRole('button',{name:'Használati helyek'}).click();
   await page.getByRole('link',{name:/Publikált: Bemutatkozás/}).waitFor();
   assert.match(await page.locator('.media-usage').textContent(),/Korábbi verzió v2 · archivált/);
@@ -58,7 +65,12 @@ test('Admin media search and alt-text editing work on desktop and mobile without
   assert.ok(await dialog.evaluate(e=>{const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-document.documentElement.clientWidth/2)<=2;}));
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Használati helyek'}).evaluate(e=>e===document.activeElement),true);
-  assert.deepEqual(patches,[{id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}}]);
+  assert.deepEqual(patches,[
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{altText:'Alkotó félalakos portré'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{sourceUrl:'https://creator.example/photo'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{license:'CC BY 4.0'}},
+   {id:'6b1c2e65-e46e-4764-b234-123456789abc',body:{rightsHolder:'SANCI9517'}}
+  ]);
   assert.ok(queries.includes('portrait'));
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile library must not create horizontal scrolling');
   await page.setViewportSize({width:1366,height:900});
@@ -194,7 +206,7 @@ test('Media library archives only after confirmation and restores in mobile and 
  assert.equal(archived,false);
  await page.getByLabel('Médiatár nézet').selectOption('active');
  await page.locator('.tile').waitFor();
- assert.equal(await page.locator('.tile input').inputValue(),'Meglévő képleírás');
+ assert.equal(await page.getByRole('textbox',{name:'portrait.png leírása'}).inputValue(),'Meglévő képleírás');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile lifecycle controls stay within viewport');
  await page.setViewportSize({width:1366,height:900});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop lifecycle controls stay within viewport');

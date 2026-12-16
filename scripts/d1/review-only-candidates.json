@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "name": "0076_media_rights_metadata.sql",
+    "path": "scripts/pending/0076_media_rights_metadata.sql",
+    "sha256": "1d6bbbec136281a98d998e59693a63a3f9e5b7a2849303d49f2f490eb5564097"
+  }
+]

@@ -184,6 +184,32 @@ async function refresh(query = "", append = false) {
       const saveAlt = document.createElement("button"); saveAlt.type = "button"; saveAlt.textContent = "Leírás mentése";
       const feedback = document.createElement("small"); feedback.setAttribute("role", "status");
       saveAlt.onclick = async () => { saveAlt.disabled = true; try { await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ altText: alt.value }) }); feedback.textContent = "Mentve"; feedback.dataset.kind = "ok"; } catch (error) { feedback.textContent = error.message; feedback.dataset.kind = "error"; } finally { saveAlt.disabled = false; } };
+      const rights = document.createElement("details"); rights.className = "media-rights-metadata";
+      const rightsSummary = document.createElement("summary"); rightsSummary.textContent = "Forrás, licenc és jogtulajdonos";
+      const rightsFields = [
+        ["sourceUrl", "Eredeti forrás HTTPS-címe", "url", 2048, asset.sourceUrl || ""],
+        ["license", "Licenc vagy felhasználási feltétel", "text", 120, asset.license || ""],
+        ["rightsHolder", "Jogtulajdonos vagy engedélyező", "text", 160, asset.rightsHolder || ""]
+      ];
+      const rightsStatus = document.createElement("small"); rightsStatus.setAttribute("role", "status"); rightsStatus.setAttribute("aria-live", "polite");
+      rights.append(rightsSummary);
+      for (const [field, label, type, maxLength, initial] of rightsFields) {
+        const row = document.createElement("div"); row.className = "media-rights-field";
+        const input = document.createElement("input"); input.type = type; input.maxLength = maxLength; input.value = initial;
+        input.setAttribute("aria-label", asset.name + " · " + label);
+        if (field === "sourceUrl") input.placeholder = "https://…";
+        const save = document.createElement("button"); save.type = "button"; save.textContent = label + " mentése";
+        save.addEventListener("click", async () => {
+          save.disabled = true;
+          try {
+            const response = await api("/api/admin/media?id=" + encodeURIComponent(asset.id), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: input.value }) });
+            input.value = response[field] ?? input.value; rightsStatus.textContent = label + " mentve."; rightsStatus.dataset.kind = "ok";
+          } catch (error) { rightsStatus.textContent = error instanceof Error ? error.message : "A metaadat mentése sikertelen."; rightsStatus.dataset.kind = "error"; }
+          finally { save.disabled = false; }
+        });
+        row.append(input, save); rights.append(row);
+      }
+      rights.append(rightsStatus);
       const usageButton = document.createElement("button"); usageButton.type = "button"; usageButton.textContent = "Használati helyek"; usageButton.setAttribute("aria-haspopup", "dialog");
       const usageDialog=document.createElement("dialog");usageDialog.className="v3-media-usage-dialog";usageDialog.setAttribute("aria-label","Média használati helyei");
       const usageHead=document.createElement("div");usageHead.className="v3-media-usage-head";
@@ -257,7 +283,7 @@ async function refresh(query = "", append = false) {
           lifecycle.disabled=false;
         }
       };
-      details.append(name,size,alt,saveAlt,feedback,usageButton,usageDialog,lifecycle,lifecycleStatus);
+      details.append(name,size,alt,saveAlt,feedback,rights,usageButton,usageDialog,lifecycle,lifecycleStatus);
       if (!scoped) mountRetentionRequest(details, asset, {
         api, onChanged: () => retentionStatus?.refresh(),
         setLifecycleBusy: busy => { lifecycle.disabled = busy; }
