@@ -218,5 +218,10 @@
     "name": "0075_admin_ui_preferences.sql",
     "path": "scripts/pending/0075_admin_ui_preferences.sql",
     "sha256": "28b2413beff80b0d1a1f45a9737e6d0af1abda8aae408dee19567384ec6398b4"
+  },
+  {
+    "name": "0076_media_rights_metadata.sql",
+    "path": "scripts/pending/0076_media_rights_metadata.sql",
+    "sha256": "1d6bbbec136281a98d998e59693a63a3f9e5b7a2849303d49f2f490eb5564097"
   }
 ]
