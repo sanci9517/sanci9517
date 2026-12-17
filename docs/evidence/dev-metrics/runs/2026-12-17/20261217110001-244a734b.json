@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217110001-244a734b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T11:00:01.692Z",
+  "finished_at": "2026-12-17T11:05:13.892Z",
+  "wall_seconds": 312,
+  "paused_seconds": 0,
+  "measured_seconds": 312,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-044 real Bravo Editor account-owned custom viewport preset saved through the Creator route, reloaded, isolated from Alpha, and independent from the Page Model.",
+  "evidence": [
+    "docs/evidence/editor-d06-preferences-tenant-lifecycle-2026-12-17.md"
+  ],
+  "checks": "Creator workspace 1/1 192935ms; Bravo custom profile saved/read after reload; Alpha cannot read; forged owner rejected; Page Model unchanged",
+  "started_revision": "b1eb4e7201ff2423069f80fd6bf200b1403b5a0c",
+  "finished_revision": "b1eb4e7201ff2423069f80fd6bf200b1403b5a0c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -432,6 +432,29 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.setViewportSize({width:1366,height:900});
  await secondPage.goto(origin+'/creator/bravo/editor?pageId='+createdId);
  const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();
+ const bravoPageModelBeforePreferences=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ const bravoOwnerId=(await DB.prepare("SELECT user_id FROM site_memberships WHERE site_id=? AND role='admin' AND status='active'").bind(createdRow.site_id).first()).user_id;
+ const viewportMenu=secondPage.locator('#canvasViewportMenu'),customViewportMenu=secondPage.locator('.canvas-custom-presets');
+ if(!await viewportMenu.evaluate(el=>el.open))await viewportMenu.locator(':scope > summary').click();
+ if(!await customViewportMenu.evaluate(el=>el.open))await customViewportMenu.locator('summary').click();
+ await secondPage.locator('#canvasDevicePresetName').fill('Bravo saját képernyő');
+ const [bravoPreferenceWrite]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/creator/bravo/editor-preferences'),
+  secondPage.locator('#saveCanvasDevicePreset').click()
+ ]);
+ assert.equal(bravoPreferenceWrite.status(),200,await bravoPreferenceWrite.text(),'the second Creator Editor saves personal viewport presets through its tenant route');
+ const bravoPreferenceRow=await DB.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').bind(bravoOwnerId).first();
+ assert.ok(bravoPreferenceRow);
+ assert.equal(JSON.parse(bravoPreferenceRow.preferences_json).customDevicePresets[0].label,'Bravo saját képernyő');
+ assert.equal((await worker.fetch(new Request(origin+'/creator/bravo/editor-preferences',{headers:{Cookie:token}}),env,{})).status,403,'the first Creator cannot read the second Creator preferences');
+ const alphaEditorPreferences=await call('/alpha/editor-preferences',null,token);
+ assert.equal(alphaEditorPreferences.status,200);
+ assert.deepEqual((await alphaEditorPreferences.json()).data.customDevicePresets,[],'the first Creator never receives the second tenant viewport preset');
+ const bravoForgedPreferences=await worker.fetch(new Request(origin+'/creator/bravo/editor-preferences',{method:'PUT',headers:{Cookie:other,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({ownerUserId:'foreign-user',customDevicePresets:[],baseRevisions:{customDevicePresets:0}})}),env,{});
+ assert.equal(bravoForgedPreferences.status,409,'the second tenant cannot forge another preference owner');
+ await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`).waitFor();
+ await secondPage.waitForFunction(()=>[...document.querySelectorAll('#canvasDevicePreset option[data-custom-preset]')].some(option=>option.textContent.includes('Bravo saját képernyő')),'the Bravo screen preset returns from the account-scoped preference after reload');
+ assert.equal((await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first()).content_json,bravoPageModelBeforePreferences.content_json,'account preference changes never mutate the tenant Page Model');
  // Exercise the common Editor's keyboard alternative inside the second
  // tenant's authenticated Creator route, then carry it through Save/reload/
  // explicit Publish in this same real Worker/D1/R2 browser workflow.
