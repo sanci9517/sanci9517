@@ -144,6 +144,30 @@ test('unsupported Rich Text schema envelopes cannot be saved or published, while
  }
 });
 
+test('unsupported inner Rich Text structures may be repaired as drafts but cannot enter the published snapshot',async t=>{
+ const invalidRichText=[
+  {schemaVersion:1,type:'richtext-document',blocks:[{type:'widget',children:[{type:'text',text:'not supported',marks:[]}]}]},
+  {schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'html',html:'<script>bad()</script>'}]}]},
+  {schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'unknown format',marks:['blink']}]}]}
+ ];
+ for(const [index,richText] of invalidRichText.entries()){
+  const f=await fixture(t),document=f.document('draft');
+  document.pages.p.nodes.root.children=['rich'];
+  document.pages.p.nodes.rich={id:'rich',type:'richtext',parentId:'root',children:[],props:{richText}};
+  const saved=await f.edit({pageId:'p',expectedVersion:1,document,publish:false});
+  assert.equal(saved.status,200,`invalid inner schema ${index} remains repairable as a draft`);
+  const afterSave=f.state();
+  const persisted=JSON.parse(f.db.prepare("SELECT content_json FROM pages WHERE id='p'").get().content_json);
+  assert.deepEqual(persisted.pages.p.nodes.rich.props.richText,richText,'Save preserves the recoverable input without normalizing or losing it');
+  const rejected=await f.edit({pageId:'p',expectedVersion:2,document,publish:true});
+  assert.equal(rejected.status,409,`invalid inner schema ${index} cannot be published`);
+  const rejectedBody=(await rejected.json()).error;
+  assert.equal(rejectedBody.code,'INVALID_RICH_TEXT_CONTENT');
+  assert.match(rejectedBody.message,/Rich Text blokkja, formázása vagy hivatkozása nem támogatott/);
+  assert.deepEqual(f.state(),afterSave,'failed Publish must not write a revision, audit entry, page snapshot, or public state');
+ }
+});
+
 test('save isolates draft, publish exposes it, rollback remains draft until republished', async t => {
   const f = await fixture(t);
   assert.equal((await f.edit({...f.publish('draft-only'), publish:false})).status, 200);
