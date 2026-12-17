@@ -33,3 +33,5 @@ This batch does not certify EDT-043, the complete D-06, or 77.44.7.D. The full R
 ## Follow-up browser evidence
 
 The 2026-12-17 hostile clipboard lifecycle regression was added after the release. It changes tests/evidence only; the already deployed Worker code is unchanged, so no additional production rollout was required.
+
+The Rich Text toolbar keyboard navigation regression now also checks ArrowLeft/ArrowRight wraparound plus the End endpoint, alongside the existing Home and forward-navigation checks. The browser test passes at 390px and 1366px, including visibility of the associated tab panels. This adds verification coverage only; EDT-043 remains OPEN / NOT CERTIFIED pending the complete acceptance matrix and owner acceptance.

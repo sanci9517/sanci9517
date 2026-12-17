@@ -81,6 +81,15 @@ test('Rich Text selection survives consecutive formatting, link edits and draft 
     assert.equal(await page.getByRole('tabpanel',{name:'Bekezdés'}).isVisible(),true,'ArrowRight exposes the associated panel');
     await paragraphTab.press('Home');
     assert.equal(await characterTab.getAttribute('aria-selected'),'true','Home returns to the first tool tab');
+    await characterTab.press('ArrowLeft');
+    const colorTab=toolTabs.getByRole('tab',{name:'Színek'});
+    assert.equal(await colorTab.getAttribute('aria-selected'),'true','ArrowLeft wraps from the first to the last tool tab');
+    assert.equal(await page.getByRole('tabpanel',{name:'Színek'}).isVisible(),true,'ArrowLeft exposes the wrapped panel');
+    await colorTab.press('End');
+    assert.equal(await colorTab.getAttribute('aria-selected'),'true','End selects the last tool tab');
+    await colorTab.press('ArrowRight');
+    assert.equal(await characterTab.getAttribute('aria-selected'),'true','ArrowRight wraps from the last to the first tool tab');
+    assert.equal(await page.getByRole('tabpanel',{name:'Karakter'}).isVisible(),true,'ArrowRight exposes the wrapped panel');
     await page.locator('.inspector-tabs button').nth(0).click();
     await page.locator('.inspector-tabs button').nth(1).click();
     assert.deepEqual(await toolTabs.evaluate(tablist=>[...tablist.querySelectorAll('[role="tab"]')].map(tab=>{
