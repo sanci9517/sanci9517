@@ -461,8 +461,10 @@
     },
     {
       "id": "EDT-041",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-template-tenant-lifecycle-2026-12-17.md"
+      ]
     },
     {
       "id": "EDT-042",

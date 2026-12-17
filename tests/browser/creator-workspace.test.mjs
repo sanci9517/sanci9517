@@ -322,6 +322,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.locator('#newPagePanel').waitFor({state:'visible'});
  await secondPage.locator('#newPagePanel').click();
  await secondPage.locator('#newPageDialog[open]').waitFor();
+ await secondPage.locator('#newPageTemplates [data-template-id="creator-schedule"]').waitFor({state:'visible'});
+ await secondPage.locator('#newPageTemplates [data-template-id="creator-schedule"]').click();
+ assert.equal(await secondPage.locator('#newPagePreviewTitle').textContent(),'Stream menetrend','the second Creator can preview the shared versioned starter without a manual feature grant');
+ assert.match(await secondPage.locator('#newPagePreviewContent').innerText(),/nem tartalmaz kitalált dátumot/i,'the second tenant receives the safe schedule placeholder');
  await secondPage.locator('#newPageName').fill('Második saját oldal');
  const [createdResponse]=await Promise.all([
   secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/editor-pages'),
@@ -337,7 +341,13 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(createdRow.slug,'masodik-sajat-oldal');
  assert.equal(createdRow.is_published,0);
  assert.equal(createdRow.published_content_json,null);
- assert.equal(JSON.parse(createdRow.content_json).siteId,createdRow.site_id);
+ const createdTemplateDocument=JSON.parse(createdRow.content_json),createdTemplatePage=createdTemplateDocument.pages[createdId];
+ assert.equal(createdTemplateDocument.siteId,createdRow.site_id,'the template-created draft belongs to the second Creator site');
+ assert.equal(createdTemplatePage.settings.templateId,'creator-schedule','the chosen shared template is retained as draft provenance');
+ const createdTemplateNodes=Object.values(createdTemplatePage.nodes);
+ assert.equal(new Set(createdTemplateNodes.map(node=>node.id)).size,createdTemplateNodes.length,'the tenant template instance remaps every node ID');
+ assert.ok(createdTemplateNodes.some(node=>node.props?.text==='Következő adások'),'the second Creator draft contains its selected schedule template content');
+ assert.ok(createdTemplateNodes.some(node=>node.props?.text==='Írd ide a napot és az időpontot.'),'the new tenant draft contains a safe editable schedule prompt');
  await secondPage.locator('.rail-btn[data-tab="elements"]').click();
  const componentListResponse=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-components');
  const componentToggle=secondPage.locator('#editorPersistentComponentLibrary .element-group-title');await componentToggle.waitFor();
