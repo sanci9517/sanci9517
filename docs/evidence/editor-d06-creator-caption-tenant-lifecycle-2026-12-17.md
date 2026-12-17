@@ -27,4 +27,8 @@ A valódi Worker + izolált Miniflare D1/R2 + Chromium regresszió két külön 
 
 ## Kiadási határ
 
-Ez a bizonyíték csak a caption Creator-route mentését és két tenant közti izolációját igazolja. A D-06, RES-007 és a teljes Visual Editor elfogadása **OPEN / NOT CERTIFIED** marad. A bejelentkezett kézi production elfogadás továbbra is szükséges; ebben a chatben nincs megosztott böngésző kattintó/író eszköz, és hitelesítő adatot nem használtunk.
+Ez a bizonyíték csak a caption Creator-route mentését és két tenant közti izolációját igazolja. A D-06, RES-007 és a teljes Visual Editor elfogadása **OPEN / NOT CERTIFIED** marad.
+
+## Felhasználó által végzett éles ellenőrzés
+
+2026-12-17-én a felhasználó visszajelzése szerint mind az öt kézi ellenőrzés PASS volt a második, Tina Creator-fiókkal: a kép és caption látszott Tina médiatárában; az Editor átvette a captiont; újratöltés után is megmaradt; a publikus Merch oldal csak külön közzétételkor változott; a módosítás visszaállítása után a SANCI médiatárban Tina képére nem volt találat. A böngésző kezelése nem volt elérhető ebben a chatben, ezért az eredményt a felhasználó beszámolója rögzíti, nem önálló képernyőfelvétel vagy automatizált production trace. Ez a caption-lifecycle részfolyamat production PASS, nem a teljes D-06 vagy RES-007 elfogadása.
