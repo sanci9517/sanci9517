@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217160301-731d4514",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T16:03:01.550Z",
+  "finished_at": "2026-12-17T16:04:12.216Z",
+  "wall_seconds": 71,
+  "paused_seconds": 0,
+  "measured_seconds": 71,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-043 mixed inline formatting accessibility regression added and verified on mobile/desktop; canonical plan and source audits pass.",
+  "evidence": [
+    "tests/browser/editor-richtext-selection.test.js; docs/evidence/editor-d06-publish-schema-2026-12-17.md; source commit pending metrics record"
+  ],
+  "checks": "browser 1/1; plan contract 22/22; traceability 396 mappings; active point audit NOT_CERTIFIED",
+  "started_revision": "62185d5636b7eb5f95800fe7a84d4ebbdd18f3a2",
+  "finished_revision": "aa0fddd5041eef74c2ea0e467b4278800ccc8e53",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
