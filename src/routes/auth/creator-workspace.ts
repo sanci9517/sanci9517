@@ -764,7 +764,7 @@ export async function creatorWorkspace(request:Request,env:Env,hostSite:string){
      if(!sameOrigin||!(orgWrite||orgDelete||assetPatch))return denied();
      if(!orgDelete){
       const body=await readAuthJson(request.clone(),8192);if(!body)return error('INVALID_JSON',400);
-      if(assetPatch&&(Object.keys(body).length!==1||!['altText','folderId','tagIds','collectionIds','archived'].includes(Object.keys(body)[0])))return denied();
+      if(assetPatch&&(Object.keys(body).length!==1||!['altText','caption','folderId','tagIds','collectionIds','archived'].includes(Object.keys(body)[0])))return denied();
      }
     }
    }else if(editor[2]==='/navigation'){

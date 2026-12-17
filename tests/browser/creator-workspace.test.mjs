@@ -18,7 +18,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  // Match the already deployed library schema; the November snapshot predates
  // these changes. Run real migration statements, including complete triggers,
  // only against isolated Miniflare D1. Never omit reference guards.
- for(const migration of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0075_admin_ui_preferences.sql']){
+ for(const migration of ['0034_editor_components_site_registry.sql','0066_editor_site_template_library.sql','0073_editor_component_revision_history.sql','0075_admin_ui_preferences.sql','0076_media_rights_metadata.sql','0077_media_rights_lifecycle.sql','0078_media_asset_caption.sql']){
   const source=readFileSync('scripts/pending/'+migration,'utf8').split('\n').filter(line=>!line.trimStart().startsWith('--')).join('\n');
   for(const sql of source.split(/\n(?=(?:CREATE|ALTER)\s)/).map(s=>s.trim()).filter(Boolean))await DB.prepare(sql).run();
   await DB.prepare('INSERT OR IGNORE INTO d1_migrations(name) VALUES(?)').bind(migration).run();
@@ -383,8 +383,65 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.locator('#previewCompare').click();
  assert.equal(await secondPage.locator('iframe.preview-viewport').count(),3);
  assert.equal((await worker.fetch(new Request(origin+'/bravo/masodik-sajat-oldal'),env,{})).status,404);
- await secondPage.close();
  const visitor=slug=>worker.fetch(new Request(origin+'/'+slug),env,{});
+ // The second registered Creator selects its own tenant's caption from the
+ // real Media API and keeps draft Save separate from the page Publish.
+ const creatorPng=Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'),Buffer.from([0])]);
+ const bravoUpload=await worker.fetch(new Request(origin+'/creator/bravo/media?name=bravo-caption.png',{
+  method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'image/png'},body:creatorPng
+ }),env,{});
+ assert.equal(bravoUpload.status,201,await bravoUpload.clone().text());
+ const bravoCaptionAsset=(await bravoUpload.json()).data;
+ const bravoCaption='Bravo saját képaláírás';
+ const bravoCaptionUpdate=await worker.fetch(new Request(origin+'/creator/bravo/media?id='+bravoCaptionAsset.id,{
+  method:'PATCH',headers:{Origin:origin,Cookie:other,'Content-Type':'application/json'},body:JSON.stringify({caption:bravoCaption})
+ }),env,{});
+ assert.equal(bravoCaptionUpdate.status,200,await bravoCaptionUpdate.clone().text());
+ assert.equal((await call('/alpha/media?id='+bravoCaptionAsset.id,null,token)).status,404,'the first creator cannot read the second creator asset');
+ assert.equal((await call('/bravo/media?id='+bravoCaptionAsset.id,null,token)).status,403,'the first creator cannot access the second creator route');
+ const bravoDraftRow=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
+ const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
+ bravoPageDocument.nodes[bravoImageNode.id]=bravoImageNode;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(bravoImageNode.id);
+ const bravoDocumentJson=JSON.stringify(bravoDocument);
+ await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
+ await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
+ await secondPage.setViewportSize({width:1366,height:900});
+ await secondPage.goto(origin+'/creator/bravo/editor?pageId='+createdId);
+ const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();await bravoImage.evaluate(el=>el.click());
+ if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ const bravoCaptionField=secondPage.locator('[data-content-key="caption"] input,[data-content-key="caption"] textarea,.legacy-media-inspector [data-inspector-key="props.caption"] input,.legacy-media-inspector [data-inspector-key="props.caption"] textarea').first();
+ assert.equal(await bravoCaptionField.inputValue(),'');
+ const bravoPicker=secondPage.locator('[data-content-key="assetId"],.legacy-media-inspector').getByRole('button',{name:'Médiatár megnyitása'}).first();
+ await bravoPicker.click();await secondPage.getByRole('button',{name:/bravo-caption\.png kiválasztása/}).click();
+ assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'the second creator receives only their own asset caption in the actual Editor');
+ await secondPage.locator('[data-content-key="alt"] input,[data-content-key="alt"] textarea,.legacy-media-inspector [data-inspector-key="props.alt"] input').first().fill('Bravo saját képleírás');
+ const bravoImageId=await bravoImage.getAttribute('data-node-id');
+ const persistBravo=async selector=>{
+  const [response]=await Promise.all([
+   secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'),
+   secondPage.locator(selector).click()
+  ]);
+  assert.equal(response.status(),200,await response.text());
+  await secondPage.waitForFunction(publish=>document.querySelector('#saveStatus')?.textContent?.startsWith(publish?'Publikálva':'Mentve'),selector==='#publish');
+ };
+ await persistBravo('#save');
+ let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ assert.equal(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId].props.caption,bravoCaption);
+ assert.equal(bravoPageRow.published_content_json,null,'second creator Save persists a draft only');
+ assert.equal((await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{})).status,404);
+ await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
+ assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'second creator caption survives Editor reload');
+ secondPage.on('dialog',dialog=>dialog.accept());
+ await persistBravo('#publish');
+ bravoPageRow=await DB.prepare('SELECT published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ assert.ok(bravoPageRow.published_content_json&&bravoPageRow.published_revision_id,'second creator Publish creates the published revision independently');
+ const publicBravoAsset=await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{});
+ assert.equal(publicBravoAsset.status,200);assert.deepEqual(Buffer.from(await publicBravoAsset.arrayBuffer()),creatorPng);
+ const firstCreatorMedia=(await (await call('/alpha/media?limit=50&mime=image',null,token)).json()).data.assets;
+ assert.ok(!firstCreatorMedia.some(row=>row.id===bravoCaptionAsset.id),'the first creator picker listing does not leak the second creator asset');
+ await secondPage.close();
  await page.locator('.creator-legacy-workspace > summary').click();
  const input=page.getByLabel('Címsor');
  const initial={...await page.locator('#starter').evaluate(el=>({...el.dataset})),action:'save',title:'Attempt',version:1};
@@ -454,7 +511,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/bravo/media?id='+asset.id,null,other)).status,404);
  assert.equal((await call('/alpha/media?orphanAudit=1',null,token)).status,403);
  assert.equal((await call('/alpha/media?name=x',{},token,'https://foreign.test')).status,403);
- assert.deepEqual((await (await call('/bravo/media',null,other)).json()).data.assets,[]);
+ const bravoOwnMedia=(await (await call('/bravo/media',null,other)).json()).data.assets;
+ assert.deepEqual(bravoOwnMedia.map(row=>row.id),[bravoCaptionAsset.id],'the second creator sees its own newly captioned asset only');
  const publicAsset=()=>visitor('creator/alpha/published-media/'+asset.id);
  const sendImage=(name,body=png)=>worker.fetch(new Request(origin+'/creator/bravo/media?name='+name,{
   method:'POST',headers:{Origin:origin,Cookie:other,'Content-Type':'image/png'},body
