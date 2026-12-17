@@ -31,6 +31,26 @@ test("Editor layout browser coverage runs in four validated parallel shards", ()
   assert.match(uploadStep, /retention-days: 7/);
 });
 
+test("Editor CI caches npm packages and the lockfile-matched Playwright Chromium", () => {
+  for (const jobName of ["editor-core", "editor-layout"]) {
+    const job = editorWorkflow.match(new RegExp(`  ${jobName}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9_-]+:\\n|$)`))?.[1];
+    assert.ok(job, `${jobName} remains a workflow job`);
+
+    const setupNode = job.match(/      - name: Setup Node\.js([\s\S]*?)(?=\n      - name: |$)/)?.[1];
+    assert.ok(setupNode, `${jobName} configures Node.js`);
+    assert.match(setupNode, /cache: npm/);
+    assert.match(setupNode, /cache-dependency-path: package-lock\.json/);
+
+    const browserCache = job.match(/      - name: Cache Playwright Chromium([\s\S]*?)(?=\n      - name: |$)/)?.[1];
+    const browserInstall = job.indexOf("- name: Install Chromium for browser regressions");
+    assert.ok(browserCache, `${jobName} caches Playwright's browser`);
+    assert.match(browserCache, /uses: actions\/cache@v4/);
+    assert.match(browserCache, /path: ~\/\.cache\/ms-playwright/);
+    assert.match(browserCache, /hashFiles\('package-lock\.json'\)/, "browser cache follows the pinned browser dependency version");
+    assert.ok(job.indexOf("- name: Cache Playwright Chromium") < browserInstall, "browser cache restores before install");
+  }
+});
+
 test("Editor Core installs Playwright Chromium before integrations run browser regressions", () => {
   const chromiumInstall = editorWorkflow.indexOf("- name: Install Chromium for browser regressions");
   const integrations = editorWorkflow.indexOf("- name: Run Forms schema and route regressions");

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217044951-dd6fcec0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T04:49:51.229Z",
+  "finished_at": "2026-12-17T04:50:18.495Z",
+  "wall_seconds": 27,
+  "paused_seconds": 0,
+  "measured_seconds": 27,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Added lockfile-keyed npm and Playwright caches to Editor Core jobs; local workflow contract and YAML checks pass; hosted timing awaits next normal CI run.",
+  "evidence": [
+    "docs/evidence/editor-ci-download-cache-2026-12-17.md"
+  ],
+  "checks": "workflow-artifact-retention=5/5;yaml-parse=PASS;diff-check=PASS",
+  "started_revision": "099753f2cf3fd80d5ecdd2ea4f314a071ad4d37c",
+  "finished_revision": "099753f2cf3fd80d5ecdd2ea4f314a071ad4d37c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
