@@ -33,6 +33,10 @@ function timerFixture() {
       pageActionDelayMs: '3000'
     }
   };
+  let triggerHidden = false;
+  let triggerVisibility = 'visible';
+  trigger.getClientRects = () => triggerHidden ? [] : [{}];
+  trigger.closest = selector => selector === '[hidden],[inert],[aria-hidden="true"]' && triggerHidden ? {} : null;
   const document = {
     hidden: false,
     addEventListener() {}
@@ -41,6 +45,7 @@ function timerFixture() {
     document,
     location: { href: 'https://example.test/p/home' },
     addEventListener() {},
+    getComputedStyle() { return { display: 'block', visibility: triggerVisibility }; },
     clearTimeout() {},
     setTimeout(callback, delay) { callbacks.push({ callback, delay }); return callbacks.length; }
   };
@@ -60,7 +65,7 @@ function timerFixture() {
       return [];
     }
   };
-  return { root, trigger, tabs, panels, callbacks, detachTrigger: () => { triggerInRoot = false; trigger.isConnected = false; } };
+  return { root, trigger, tabs, panels, callbacks, detachTrigger: () => { triggerInRoot = false; trigger.isConnected = false; }, hideTrigger: () => { triggerHidden = true; }, obscureTrigger: () => { triggerVisibility = 'hidden'; } };
 }
 
 test('EDT-039 pending timer is revoked when its authored trigger is detached', () => {
@@ -88,6 +93,39 @@ test('EDT-039 timer still applies while its authored trigger remains in the page
   assert.equal(fixture.tabs[1].getAttribute('aria-selected'), 'true');
   assert.equal(fixture.panels[0].hidden, true);
   assert.equal(fixture.panels[1].hidden, false);
+});
+
+test('EDT-039 pending timer is revoked when its authored action changes before expiry', () => {
+  const fixture = timerFixture();
+  initContentInteractions(fixture.root);
+  fixture.trigger.dataset.pageActionIndex = '0';
+  fixture.callbacks[0].callback();
+  assert.equal(fixture.tabs[0].getAttribute('aria-selected'), 'true');
+  assert.equal(fixture.tabs[1].getAttribute('aria-selected'), 'false');
+  assert.equal(fixture.panels[0].hidden, false);
+  assert.equal(fixture.panels[1].hidden, true);
+});
+
+test('EDT-039 pending timer is revoked when its authored trigger becomes hidden', () => {
+  const fixture = timerFixture();
+  initContentInteractions(fixture.root);
+  fixture.hideTrigger();
+  fixture.callbacks[0].callback();
+  assert.equal(fixture.tabs[0].getAttribute('aria-selected'), 'true');
+  assert.equal(fixture.tabs[1].getAttribute('aria-selected'), 'false');
+  assert.equal(fixture.panels[0].hidden, false);
+  assert.equal(fixture.panels[1].hidden, true);
+});
+
+test('EDT-039 pending timer is revoked when its authored trigger is visually hidden', () => {
+  const fixture = timerFixture();
+  initContentInteractions(fixture.root);
+  fixture.obscureTrigger();
+  fixture.callbacks[0].callback();
+  assert.equal(fixture.tabs[0].getAttribute('aria-selected'), 'true');
+  assert.equal(fixture.tabs[1].getAttribute('aria-selected'), 'false');
+  assert.equal(fixture.panels[0].hidden, false);
+  assert.equal(fixture.panels[1].hidden, true);
 });
 
 function formActionFixture(action,{foreign=false}={}){

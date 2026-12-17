@@ -580,6 +580,16 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
 
   const cancelTimer=targetId=>{const entry=pendingTimers.get(targetId);if(!entry)return;view?.clearTimeout?.(entry.timer);pendingTimers.delete(targetId)};
   const cancelTimers=()=>{for(const targetId of pendingTimers.keys())cancelTimer(targetId)};
+  const timerTriggerIsCurrent=entry=>{
+    const source=entry.source;
+    const style=view?.getComputedStyle?.(source);
+    return root.isConnected!==false&&root.contains(source)&&!view?.document?.hidden&&
+      source.isConnected!==false&&source.dataset.pageActionEvent==='timer'&&
+      ['pageAction','pageActionTarget','pageActionIndex','pageActionDelayMs'].every(key=>source.dataset[key]===entry.snapshot[key])&&
+      !source.disabled&&!source.closest?.('[hidden],[inert],[aria-hidden="true"]')&&
+      (!style||style.display!=='none'&&style.visibility!=='hidden'&&style.visibility!=='collapse')&&
+      (!source.getClientRects||source.getClientRects().length>0);
+  };
   const cancelTimerForEvent=event=>{const target=event.target?.closest?.('[data-page-node-id]');if(target&&root.contains(target))cancelTimer(target.dataset.pageNodeId)};
   // A dismissed tooltip stays closed even while its trigger retains focus or
   // hover. Touch input uses an explicit toggle rather than sticky mobile hover.
@@ -1079,12 +1089,12 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
         for(const source of root.querySelectorAll('[data-page-action-event="timer"]')){
           const targetId=source.dataset.pageActionTarget,delayMs=Number(source.dataset.pageActionDelayMs);
           if(typeof targetId!=='string'||urlState.has(targetId)||loadTargets.has(targetId)||pendingTimers.has(targetId)||!PAGE_ACTION_TIMER_DELAYS_MS.includes(delayMs))continue;
-          const entry={source,timer:null};
+          const entry={source,snapshot:Object.fromEntries(['pageAction','pageActionTarget','pageActionIndex','pageActionDelayMs'].map(key=>[key,source.dataset[key]])),timer:null};
           entry.timer=view.setTimeout(()=>{
             pendingTimers.delete(targetId);
-            // Without explicit same-snapshot reconciliation, detaching the
-            // authored trigger revokes the action even if its target remains.
-            if(root.isConnected&&root.contains(entry.source)&&!view.document?.hidden)runPageAction(entry.source,{writeUrl:false});
+            // A timer belongs to the exact authored trigger state that created
+            // it. Detaching, hiding or editing that trigger revokes its action.
+            if(timerTriggerIsCurrent(entry))runPageAction(entry.source,{writeUrl:false});
           },delayMs);
           pendingTimers.set(targetId,entry);
         }

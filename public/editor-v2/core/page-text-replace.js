@@ -5,7 +5,7 @@
  */
 import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261208-editor-d-function-v3';
 import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261208-editor-d-function-v3';
-import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261216-safe-svg-v1';
+import {AUTHORED_TABLE_LIMITS,CONTENT_FIELDS,isAuthoredContent,normalizeContentField,validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261217-page-action-timer-guard-v1';
 import {isStructuredType,normalizeElementContent as normalizeStructuredContent} from './element-content.js?v=20261208-editor-d-function-v3';
 import {LAYOUT_TYPES} from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
