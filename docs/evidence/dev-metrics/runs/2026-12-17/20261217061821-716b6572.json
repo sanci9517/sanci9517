@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261217061821-716b6572",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T06:18:21.865Z",
+  "finished_at": "2026-12-17T06:19:20.400Z",
+  "wall_seconds": 59,
+  "paused_seconds": 0,
+  "measured_seconds": 59,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Corrected a mistaken mapping of the X-ray diagnostic slice to EDT-037. The exact-source X-ray evidence remains valid, while canonical EDT-037 is keyboard-accessible canvas alternatives and stays NOT_REVIEWED.",
+  "evidence": [
+    "docs/evidence/editor-d06-xray-id-mapping-correction-2026-12-17.md",
+    "docs/evidence/feature-acceptance.json"
+  ],
+  "checks": "plan-contract 22/22 PASS; traceability --check PASS; EDT-037 mapping check PASS; diff-check PASS",
+  "started_revision": "08613874fc577ee42fcd7e47c881b7b37d3e1a1f",
+  "finished_revision": "08613874fc577ee42fcd7e47c881b7b37d3e1a1f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

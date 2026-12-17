@@ -1,4 +1,4 @@
-# D-06 / EDT-037 — X-ray diagnostics exact-source follow-up
+# D-06 — X-ray diagnostics exact-source follow-up
 
 ## Verified slice
 
@@ -26,4 +26,6 @@ The production version recorded for this exact runtime release is `c5b84a79-fb29
 
 ## Acceptance boundary
 
-This verifies the measured-gap and stacking-context X-ray slice on the exact released source. The slice is **PARTIAL** for EDT-037. D-06, `77.44.7.D`, the complete Editor acceptance, cross-browser/physical checks, and final manual acceptance remain **OPEN / NOT CERTIFIED**.
+This verifies the measured-gap and stacking-context X-ray slice on the exact released source. It does not claim completion of a stable EDT feature ID. The previous evidence labels that associated the X-ray slice with `EDT-037` were incorrect: the canonical catalog defines `EDT-037` as keyboard-accessible canvas alternatives. The correction and remaining classification are recorded in [the ID-mapping correction note](editor-d06-xray-id-mapping-correction-2026-12-17.md).
+
+D-06, `77.44.7.D`, the complete Editor acceptance, cross-browser/physical checks, and final manual acceptance remain **OPEN / NOT CERTIFIED**.

@@ -432,10 +432,8 @@
     },
     {
       "id": "EDT-037",
-      "status": "PARTIAL",
-      "evidence": [
-        "docs/evidence/editor-d06-xray-diagnostics-live-2026-12-17.md"
-      ]
+      "status": "NOT_REVIEWED",
+      "evidence": []
     },
     {
       "id": "EDT-038",
