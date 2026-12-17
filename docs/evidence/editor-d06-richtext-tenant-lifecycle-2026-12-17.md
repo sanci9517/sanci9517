@@ -2,7 +2,9 @@
 
 ## Result
 
-The Bravo Creator opened a Rich Text node from the authenticated `/creator/bravo/editor` route, selected text in the Inspector, and applied bold formatting. The canvas reflected the same Page Model edit. Save persisted the structured mark to Bravo's D1 draft while the published snapshot remained empty. The mark survived a full Editor reload. Only the separate Publish populated the published snapshot; the mobile-width public Bravo page then rendered the selected text as `<strong>`. The test uses the existing Editor and public renderer with isolated Worker/D1/R2 and Chromium; no new dependency or runtime change was introduced.
+The Bravo Creator opened a Rich Text node from the authenticated `/creator/bravo/editor` route, selected text in the Inspector, and applied bold formatting. The canvas reflected the same Page Model edit. Save persisted the structured mark to Bravo's D1 draft while the published snapshot remained empty. The mark survived a full Editor reload. Only the separate Publish populated the published snapshot; the mobile-width public Bravo page then rendered the selected text as `<strong>`.
+
+The same second-tenant workflow also verifies the Rich Text Inspector's accessible multiline textbox and arrow-key navigation between labeled formatting tabs. It pastes hostile HTML containing a script, an event-handler image, and a `javascript:` link; the unsafe nodes and URL are absent from the Editor, saved draft after reload, and published page, while safe bold text remains structured and visible. The test uses the existing Editor and public renderer with isolated Worker/D1/R2 and Chromium; no new dependency or runtime change was introduced.
 
 ## Checks
 
@@ -13,7 +15,8 @@ The Bravo Creator opened a Rich Text node from the authenticated `/creator/bravo
 - `CHROMIUM_PATH=/usr/bin/chromium node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/web013-public-richtext.test.js` — **1/1 PASS**, safe links in the actual public shell.
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test public/editor-v2/tests/richtext-tables.test.js` — **25/25 PASS**; `node --experimental-vm-modules --test public/editor-v2/tests/core.test.js` — **100/100 PASS**.
 - `python3 tests/plan-contract.test.py` — **22/22 PASS**; `python3 scripts/build-feature-traceability.py --check` — **396 mappings PASS**.
-- Development measurement: **507 seconds**, partial test block; record `docs/evidence/dev-metrics/runs/2026-12-17/20261217094205-842323d0.json`.
+- Follow-up: `CHROMIUM_PATH=/usr/bin/chromium node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs` — **1/1 PASS**, 184187 ms; tenant Rich Text accessibility, keyboard tabs, hostile paste sanitization, Save/reload/Publish and public no-executable-content assertions.
+- Development measurements: **507 seconds** for the initial tenant Rich Text block (`docs/evidence/dev-metrics/runs/2026-12-17/20261217094205-842323d0.json`) and **426 seconds** for the accessibility/security follow-up (`docs/evidence/dev-metrics/runs/2026-12-17/20261217105046-6f09b3c9.json`).
 
 ## Acceptance boundary
 
