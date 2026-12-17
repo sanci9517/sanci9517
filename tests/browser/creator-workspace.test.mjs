@@ -452,6 +452,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await bravoInteractionControls.getByLabel('Művelet').selectOption('jump-to-anchor');
  await bravoInteractionControls.getByLabel('Cél elem').selectOption(bravoAnchorTargetNode.id);
  assert.equal(await bravoInteractionControls.getByLabel('Kiváltó esemény').inputValue(),'click','the second Creator can configure the safe same-page anchor action in the real Inspector');
+ await secondPage.locator(`.node[data-node-id="${bravoAnchorTargetNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').first().click();
+ await secondPage.emulateMedia({reducedMotion:'no-preference'});
+ const bravoMotionGroup=secondPage.locator('.inspector-group-title').filter({has:secondPage.getByText('Animáció',{exact:true})});
+ await secondPage.waitForFunction(()=>[...document.querySelectorAll('#inspectorBody .inspector-group-title')].some(title=>title.querySelector('strong')?.textContent==='Animáció'&&title.getAttribute('aria-expanded')!==null));
+ if(await bravoMotionGroup.getAttribute('aria-expanded')==='false')await bravoMotionGroup.click();
+ const bravoMotionEntry=secondPage.locator('[data-property-id="motion.entry"] select');
+ const bravoMotionDuration=secondPage.locator('[data-property-id="motion.duration"] select');
+ const bravoMotionEasing=secondPage.locator('[data-property-id="motion.easing"] select');
+ assert.equal(await bravoMotionEntry.inputValue(),'none','the second Creator motion preference starts with animation disabled');
+ await bravoMotionEntry.selectOption('sanci-entry-rise');await bravoMotionDuration.selectOption('420ms');await bravoMotionEasing.selectOption('cubic-bezier(0.22,1,0.36,1)');
  const bravoImageId=await bravoImage.getAttribute('data-node-id');
  const persistBravo=async selector=>{
   const [response]=await Promise.all([
@@ -532,9 +542,16 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
  assert.ok(bravoClipboardCloneIds.every(id=>JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[id]),'only separate Publish makes both pasted roots public');
  assert.deepEqual(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoAnchorButtonNode.id].interactions,[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:bravoAnchorTargetNode.id}],'only separate Publish exposes the second tenant interaction publicly');
+ await secondPage.setViewportSize({width:390,height:844});
  await secondPage.goto(origin+'/bravo/masodik-sajat-oldal');
  const bravoPublicAction=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorButtonNode.id}"]`),bravoPublicAnchor=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorTargetNode.id}"]`);
  await bravoPublicAction.waitFor();await bravoPublicAnchor.waitFor();
+ const bravoPublishedMotion=await bravoPublicAnchor.evaluate(el=>({name:getComputedStyle(el).animationName,duration:getComputedStyle(el).animationDuration,timing:getComputedStyle(el).animationTimingFunction}));
+ assert.deepEqual(bravoPublishedMotion,{name:'sanci-entry-rise',duration:'0.42s',timing:'cubic-bezier(0.22, 1, 0.36, 1)'},'separate Publish exposes only the second tenant approved finite motion');
+ await secondPage.emulateMedia({reducedMotion:'reduce'});
+ const bravoReducedMotion=await bravoPublicAnchor.evaluate(el=>({name:getComputedStyle(el).animationName,opacity:getComputedStyle(el).opacity,transform:getComputedStyle(el).transform,active:el.getAnimations().filter(animation=>animation.animationName.startsWith('sanci-entry-')).length}));
+ assert.deepEqual(bravoReducedMotion,{name:'none',opacity:'1',transform:'none',active:0},'the second tenant public page respects the visitor reduced-motion preference');
+ await secondPage.emulateMedia({reducedMotion:'no-preference'});
  await bravoPublicAnchor.evaluate(el=>{window.__bravoAnchorScroll=[];el.scrollIntoView=options=>window.__bravoAnchorScroll.push(options)});
  await bravoPublicAction.press('Enter');
  assert.equal(await secondPage.evaluate(()=>location.hash),'#bravo-tartalom','the published tenant action updates only its own public page hash');
