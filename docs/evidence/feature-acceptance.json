@@ -452,7 +452,8 @@
       "id": "EDT-039",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-page-action-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-page-action-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-d06-page-action-timer-trigger-state-lifecycle-2026-12-17.md"
       ]
     },
     {
