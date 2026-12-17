@@ -121,6 +121,29 @@ test('Editor route owns the persisted site scope and rejects forged cross-site d
    'stamping the draft scope does not publish it');
 });
 
+test('unsupported Rich Text schema envelopes cannot be saved or published, while pre-Rich-Text legacy pages remain save-compatible',async t=>{
+ const f=await fixture(t);
+ const legacy=f.document('legacy plain text');
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:legacy,publish:false})).status,200,
+   'legacy Page Model nodes without a structured Rich Text value remain recoverable');
+ const current=JSON.parse(f.db.prepare("SELECT content_json FROM pages WHERE id='p'").get().content_json);
+ const base=current.pages.p.nodes.root;base.children=['rich'];
+ current.pages.p.nodes.rich={id:'rich',type:'richtext',parentId:'root',children:[],props:{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'safe',marks:[]}]}]}}};
+ const invalids=[
+  {...structuredClone(current),pages:{p:{...current.pages.p,nodes:{...current.pages.p.nodes,rich:{...current.pages.p.nodes.rich,props:{richText:{...current.pages.p.nodes.rich.props.richText,schemaVersion:2}}}}}}},
+  {...structuredClone(current),pages:{p:{...current.pages.p,nodes:{...current.pages.p.nodes,rich:{...current.pages.p.nodes.rich,props:{richText:{...current.pages.p.nodes.rich.props.richText,type:'unknown-document'}}}}}}}
+ ];
+ for(const [index,document] of invalids.entries()){
+  for(const publish of [false,true]){
+   const before=f.state();
+   const response=await f.edit({pageId:'p',expectedVersion:2,document,publish});
+   assert.equal(response.status,publish?409:400);
+   assert.equal((await response.json()).error.code,'UNSUPPORTED_RICH_TEXT_SCHEMA');
+   assert.deepEqual(f.state(),before,`invalid schema ${index} publish=${publish} must not write revisions, drafts, or the public snapshot`);
+  }
+ }
+});
+
 test('save isolates draft, publish exposes it, rollback remains draft until republished', async t => {
   const f = await fixture(t);
   assert.equal((await f.edit({...f.publish('draft-only'), publish:false})).status, 200);
