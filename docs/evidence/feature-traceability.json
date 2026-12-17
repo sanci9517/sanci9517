@@ -438,7 +438,7 @@
     "src/types/env.ts": "28fd6cb2b92540af32e05c5d8f01e0fd0aac65ed54b1f987e53a400f693db3d6",
     "tests/browser/admin-forms-inbox.test.js": "fa4e7c2f52865edcc8757171fe47d2505dfd7e301c3c5c90eef1b86b8049d083",
     "tests/browser/admin-media-organization.test.js": "dff4d901bbcb80451c07a3abcfabbe313dc98e44ae920fe1a687816be7e40628",
-    "tests/browser/editor-action-help.test.js": "14fec5875717b01428408a92dcd2b1e91923213d76055fee1dcf2c240327f1af",
+    "tests/browser/editor-action-help.test.js": "731c4506e7996a8c0d39333feea5d3ecfade19b64021eff7e616babe0a21fa5f",
     "tests/browser/editor-breadcrumb.test.js": "f9f4eaba2d84d9e16f891782246791bc822c9b3db371a169583cdabcb7e0bd24",
     "tests/browser/editor-canvas-alignment.test.js": "0170849c6c589029b52157e0e327b62770e8888f553d748b014016c594de65f8",
     "tests/browser/editor-canvas-keyboard-move.test.js": "586af2d3d9c82e2199b994cfd08f427e2c2217fefca9723bc2edc593965cf682",

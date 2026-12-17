@@ -203,6 +203,44 @@ test('a command that becomes unavailable is disabled, cannot run by Enter or cli
   assert.equal(await preview.evaluate(element=>element.hidden),true,'the test exercised an unavailable real command control');
 });
 
+for(const width of [390,1366])test(`keyboard Pan scrolls only the focused canvas and never edits the page at ${width}px`,async t=>{
+  const {page,editorWrites,errors}=await openEditor(t,{width,height:850,isMobile:width===390,hasTouch:width===390});
+  const canvas=page.locator('#canvas'),pan=page.locator('#panTool');
+  await page.evaluate(()=>{
+    const viewport=document.querySelector('#canvas'),frame=viewport.querySelector('.page-canvas-frame');
+    frame.style.width='2000px';frame.style.minHeight='1800px';viewport.scrollTo({left:200,top:200});
+  });
+  await pan.click();
+  assert.equal(await pan.getAttribute('aria-pressed'),'true');
+  assert.match(await canvas.getAttribute('aria-keyshortcuts'),/ArrowLeft.*Shift\+ArrowDown/u);
+  assert.match(await canvas.getAttribute('aria-description'),/48.*160/u);
+  await canvas.focus();
+  const initial=await canvas.evaluate(element=>({left:element.scrollLeft,top:element.scrollTop}));
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(({left})=>document.querySelector('#canvas').scrollLeft===left+48,{left:initial.left});
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.waitForFunction(({top})=>document.querySelector('#canvas').scrollTop===top+160,{top:initial.top});
+  const moved=await canvas.evaluate(element=>({left:element.scrollLeft,top:element.scrollTop}));
+  assert.deepEqual(moved,{left:initial.left+48,top:initial.top+160},'plain and shifted arrows move the viewport by their announced CSS-pixel steps');
+  const node=page.locator('.page-canvas .node').first();
+  const modelBefore=await node.getAttribute('style');
+
+  await page.locator('#zoomIn').focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await canvas.evaluate(element=>({left:element.scrollLeft,top:element.scrollTop})),moved,
+    'arrows on another focused Editor control do not scroll the canvas');
+  await page.locator('#selectTool').click();
+  assert.equal(await pan.getAttribute('aria-pressed'),'false');
+  assert.equal(await canvas.getAttribute('aria-keyshortcuts'),null,'select mode removes the Pan-only shortcut announcement');
+  await canvas.focus();await page.keyboard.press('ArrowLeft');
+  const afterSelectArrow=await canvas.evaluate(element=>({left:element.scrollLeft,top:element.scrollTop}));
+  assert.ok(Math.abs(afterSelectArrow.left-moved.left)<48&&afterSelectArrow.top===moved.top,
+    'leaving Pan mode removes its 48px horizontal and 160px vertical shortcut steps');
+  assert.equal(await node.getAttribute('style'),modelBefore,'viewport panning and rejected shortcuts do not move or restyle a page element');
+  assert.deepEqual(editorWrites,[],'keyboard panning never saves or publishes');
+  assert.deepEqual(errors,[],'keyboard Pan works without browser errors');
+});
+
 test('mobile touch has a visible contextual explanation and a readable selected panel without hover',async t=>{
   const {page,editorWrites,errors}=await openEditor(t,{width:390,height:850,isMobile:true,hasTouch:true});
   assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true,'the browser must exercise a real coarse-pointer media context');

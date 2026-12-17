@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261217170745-0f279dee",
+  "task": "77.44.7.D-EDT-037-keyboard-canvas-alternatives",
+  "trigger": "manual",
+  "started_at": "2026-12-17T17:07:45.436Z",
+  "finished_at": "2026-12-17T17:12:15.791Z",
+  "wall_seconds": 270,
+  "paused_seconds": 0,
+  "measured_seconds": 270,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-037 billentyuzetes Pan regresszio teszt mobil/desktop nezettel; acceptance PARTIAL marad, runtime nem valtozott.",
+  "evidence": [
+    "docs/evidence/editor-d06-keyboard-pan-2026-12-17.md",
+    "docs/evidence/feature-acceptance.json"
+  ],
+  "checks": "keyboard Pan 2/2; action-help browser file 7/7; plan-contract 22/22; traceability 396/396; active point OPEN; diff-check PASS",
+  "started_revision": "47444316ecbda31b567cea22f5b3b888ef014f65",
+  "finished_revision": "47444316ecbda31b567cea22f5b3b888ef014f65",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
