@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261217060523-d606c94a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T06:05:23.170Z",
+  "finished_at": "2026-12-17T06:06:43.715Z",
+  "wall_seconds": 81,
+  "paused_seconds": 0,
+  "measured_seconds": 81,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Linked the verified Creator caption lifecycle evidence to existing EDT-018 and RES-007 acceptance records, kept their PARTIAL status, refreshed the changed Editor Core workflow source fingerprint, and passed the 22-case plan-contract suite.",
+  "evidence": [
+    "docs/evidence/feature-acceptance.json",
+    "docs/evidence/feature-traceability.json",
+    "docs/evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md"
+  ],
+  "checks": "plan-contract 22/22 PASS; traceability --check PASS; evidence refs PASS; diff-check PASS",
+  "started_revision": "1cb69528a56bbcd3f4f92c85bca499016aca56a3",
+  "finished_revision": "1cb69528a56bbcd3f4f92c85bca499016aca56a3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
