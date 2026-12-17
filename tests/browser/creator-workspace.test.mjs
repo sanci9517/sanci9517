@@ -489,9 +489,21 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.keyboard.press('Control+z');await bravoKeyboardCopyRow.waitFor({state:'detached'});
  await secondPage.keyboard.press('Control+Shift+z');await bravoKeyboardCopyRow.waitFor({state:'visible'});
  assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'Undo/Redo for keyboard duplication do not save or publish');
+ const bravoDirectNodeIdsBeforeClipboard=await secondPage.locator('#canvas .page-canvas > .node > .node').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId));
+ await bravoKeyboardDeleteRow.click();await bravoKeyboardCopyRow.click({modifiers:['Control']});
+ assert.deepEqual(await secondPage.locator('#layersTree .layer-row[aria-selected="true"]').evaluateAll(rows=>rows.map(row=>row.dataset.nodeId)),[bravoKeyboardDeleteNode.id,bravoKeyboardCopyId],'the second tenant can select multiple same-page layers from the Layers tree');
+ await secondPage.keyboard.press('Control+c');await secondPage.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('2 elem másolva'));
+ await secondPage.keyboard.press('Control+v');await secondPage.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('2 elem beillesztve'));
+ let bravoClipboardCloneIds=await secondPage.locator('#canvas .page-canvas > .node > .node').evaluateAll((nodes,before)=>nodes.map(node=>node.dataset.nodeId).filter(id=>!before.includes(id)),bravoDirectNodeIdsBeforeClipboard);
+ assert.equal(bravoClipboardCloneIds.length,2,'multi-root paste creates two new sibling layers in the second tenant');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'multi-select copy/paste remains local until explicit Save');
+ await secondPage.keyboard.press('Control+z');await secondPage.waitForFunction(ids=>ids.every(id=>!document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)),bravoClipboardCloneIds);
+ await secondPage.keyboard.press('Control+Shift+z');await secondPage.waitForFunction(ids=>ids.every(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)),bravoClipboardCloneIds);
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'multi-root Undo/Redo also remain local');
  await persistBravo('#save');
  bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  assert.ok(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoKeyboardCopyId],'explicit Save persists the duplicate in the second tenant draft');
+ assert.ok(bravoClipboardCloneIds.every(id=>JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[id]),'explicit Save persists both pasted roots only in the second tenant draft');
  assert.equal(bravoPageRow.published_content_json,null,'saving the duplicate still does not publish it');
  await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
  assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'second creator caption survives Editor reload');
@@ -499,6 +511,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.deepEqual(bravoReloadedGeometry,{x:`${keyboardMoveExpected.x}px`,y:`${keyboardMoveExpected.y}px`},'the tenant keyboard edit survives Editor reload');
  await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
  await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoKeyboardCopyId}"]`).waitFor({state:'visible'});
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoClipboardCloneIds[0]}"]`).waitFor({state:'visible'});
+ await secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoClipboardCloneIds[1]}"]`).waitFor({state:'visible'});
  secondPage.on('dialog',dialog=>dialog.accept());
  await persistBravo('#publish');
  bravoPageRow=await DB.prepare('SELECT content_json,published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
@@ -507,6 +521,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'only separate Publish applies the keyboard layout change publicly');
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`);
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
+ assert.ok(bravoClipboardCloneIds.every(id=>JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[id]),'only separate Publish makes both pasted roots public');
  const publicBravoAsset=await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{});
  assert.equal(publicBravoAsset.status,200);assert.deepEqual(Buffer.from(await publicBravoAsset.arrayBuffer()),creatorPng);
  const firstCreatorMedia=(await (await call('/alpha/media?limit=50&mime=image',null,token)).json()).data.assets;
