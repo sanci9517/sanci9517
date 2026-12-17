@@ -135,8 +135,9 @@ test('duplicate and paste remap effective legacy anchors, dormant canonical alia
  const card=add(section,'card',{cardContent:{...defaultCardContent(),actionHref:'#profile',actionLabel:'Megnyitás'}});
  const rich=plainTextToRichText('Internal');rich.blocks[0].children[0].link={href:'#profile'};
  const richNode=add(section,'richtext',{richText:rich});
+ doc.siteId='accessibility-clipboard-test-site';
  const initial=structuredClone(doc),state=createEditorState(doc),rootId=activePage(state).rootId;
- const clipboard=createNodeClipboard(activePage(state),[section.id]);
+ const clipboard=createNodeClipboard(activePage(state),[section.id],{siteId:state.document.siteId});
  for(const mutation of [
   {type:'element.duplicate',payload:{nodeId:section.id}},
   {type:'element.paste',payload:{clipboard,parentId:rootId}}

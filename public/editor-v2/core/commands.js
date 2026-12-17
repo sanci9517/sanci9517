@@ -29,7 +29,7 @@ import {listProperties,STRICT_DESIGN_STYLE_KEYS,isAllowlistedDesignControlStyle}
 import {normalizeInspectorValue} from './property-values.js?v=20261208-editor-d-function-v3';
 import {normalizeOpenGraphMetadata} from './seo-metadata.js?v=20261215-editor-page-seo-v1';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261208-editor-d-function-v3';
-import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
 import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261208-editor-d-function-v3';
 import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,assertLibraryInstanceReplacementExpectation,assertLibraryInstanceBatchExpectation,planLibraryInstanceMerge} from './component-instances.js?v=20261208-editor-d-function-v3';
 import {patchMotionKeyframes} from './motion-keyframes.js?v=20261208-editor-d-function-v3';

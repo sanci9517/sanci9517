@@ -7,7 +7,7 @@ import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, get
 import { assertValidEditorDocument } from './validation.js?v=20261208-editor-d-function-v3';
 import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261216-safe-svg-v1';
 import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
-import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
+import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
 import { hasPublicNodeCapability } from './capability-matrix.js?v=20261208-editor-d-function-v3';
 import { EDITOR_BLOCK_CATALOG as BLOCKS, EDITOR_BLOCK_CATEGORIES, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261208-editor-d-function-v3';
 

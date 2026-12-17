@@ -10,7 +10,7 @@ import { createDocument, createPage, createNode, NODE_TYPES, normalizeRichText }
 import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js?v=20261205-studio-tools-v1';
 import { createEditorState, activePage } from '../core/state.js?v=20261205-studio-tools-v1';
 import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js?v=20261205-studio-tools-v1';
-import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
+import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
 import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261205-studio-tools-v1';
 import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } from '../core/responsive.js';
 import {collectVisibleDescendants} from '../core/visibility.js';
@@ -764,28 +764,29 @@ test('duplicate copies an entire subtree with new ids', () => {
 });
 
 test('node clipboard snapshots selected subtree roots once and preserves copied values',()=>{
- const state=createEditorState(),page=activePage(state);
+ const state=createEditorState();state.document.siteId='site-one';const page=activePage(state);
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION}});const section=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:section,props:{text:'Original'},style:{color:'#fff'}}});const text=state.selection.primaryId;
  execute(state,{type:'selection.set',payload:{ids:[section,text],primaryId:text}});
- const clipboard=createNodeClipboard(page,state.selection.ids);
+ const clipboard=createNodeClipboard(page,state.selection.ids,{siteId:state.document.siteId});
  assert.deepEqual(clipboard.rootIds,[section],'a selected descendant is not copied twice');
  assert.equal(Object.keys(clipboard.nodes).length,2);
  execute(state,{type:'element.content.set',payload:{nodeId:text,content:'Changed after copy'}});
  assert.equal(clipboard.nodes[text].props.text,'Original','clipboard is an immutable snapshot, not a live node reference');
- assert.equal(isNodeClipboardForPage(clipboard,page.id),true);
- assert.equal(isNodeClipboardForPage(clipboard,'another-page'),false);
+ assert.equal(isNodeClipboardForPage(clipboard,page.id,state.document.siteId),true);
+ assert.equal(isNodeClipboardForPage(clipboard,page.id),false,'a same-page ID cannot replace a missing tenant scope');
+ assert.equal(isNodeClipboardForPage(clipboard,page.id,'site-two'),false,'a colliding page ID in another tenant cannot receive the clipboard');
  assert.throws(()=>createNodeClipboard(page,[page.rootId]),/másolható elemet/);
 });
 
 test('node clipboard paste remaps nested IDs and anchors and is one undoable same-page operation',()=>{
- const state=createEditorState(),page=activePage(state),root=page.rootId;
+ const state=createEditorState();state.document.siteId='site-one';const page=activePage(state),root=page.rootId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:root}});const section=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:section,props:{text:'Cím'}}});const heading=state.selection.primaryId;
  execute(state,{type:'accessibility.set',payload:{nodeId:heading,patch:{id:'copy-target'}}});
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.LINK,parentId:section,props:{href:'#copy-target',text:'Ugrás'}}});const link=state.selection.primaryId;
  execute(state,{type:'element.update',payload:{nodeId:link,patch:{props:{href:'#copy-target',text:'Ugrás',mediaAssetId:'asset-123'}}}});
- const clipboard=createNodeClipboard(page,[section]);
+ const clipboard=createNodeClipboard(page,[section],{siteId:state.document.siteId});
  execute(state,{type:'element.paste',payload:{clipboard,parentId:root}});
  const pastedRoot=state.selection.primaryId,pasted=page.nodes[pastedRoot],pastedHeading=page.nodes[pasted.children[0]],pastedLink=page.nodes[pasted.children[1]];
  assert.notEqual(pastedRoot,section);assert.notEqual(pastedHeading.id,heading);assert.notEqual(pastedLink.id,link);
@@ -799,7 +800,7 @@ test('node clipboard paste remaps nested IDs and anchors and is one undoable sam
 });
 
 test('duplicate and clipboard paste remap page-action targets inside copied trees only',()=>{
- const state=createEditorState(),root=activePage(state).rootId;
+ const state=createEditorState();state.document.siteId='site-one';const root=activePage(state).rootId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:root}});const section=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TABS,parentId:section}});const tabs=state.selection.primaryId;
  execute(state,{type:'element.update',payload:{nodeId:tabs,patch:{props:{...activePage(state).nodes[tabs].props,items:[{title:'Célfül'}]}}}});
@@ -819,7 +820,7 @@ test('duplicate and clipboard paste remap page-action targets inside copied tree
  assert.equal(duplicateInternalButton.interactions[0].targetId,duplicateTabs.id,'duplicated page actions follow the duplicated target');
  assert.equal(duplicateExternalButton.interactions[0].targetId,externalTabs,'targets outside the duplicated subtree remain on the original same-page element');
 
- const sourcePage=activePage(state),clipboard=createNodeClipboard(sourcePage,[section]);
+ const sourcePage=activePage(state),clipboard=createNodeClipboard(sourcePage,[section],{siteId:state.document.siteId});
  execute(state,{type:'element.paste',payload:{clipboard,parentId:root}});
  const pasted=activePage(state).nodes[state.selection.primaryId];
  const pastedTabs=activePage(state).nodes[pasted.children[0]];
@@ -831,12 +832,12 @@ test('duplicate and clipboard paste remap page-action targets inside copied tree
 });
 
 test('node clipboard pastes multiple selected roots in canvas order as one history step',()=>{
- const state=createEditorState(),page=activePage(state),root=page.rootId;
+ const state=createEditorState();state.document.siteId='site-one';const page=activePage(state),root=page.rootId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:root,props:{text:'Első'}}});const first=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:root,props:{text:'Második'}}});const second=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:root,props:{text:'Harmadik'}}});const third=state.selection.primaryId;
  execute(state,{type:'selection.set',payload:{ids:[third,first],primaryId:first}});
- const clipboard=createNodeClipboard(page,state.selection.ids);
+ const clipboard=createNodeClipboard(page,state.selection.ids,{siteId:state.document.siteId});
  assert.deepEqual(clipboard.rootIds,[first,third],'paste order follows the page tree instead of modifier-click order');
  const beforeCount=page.nodes[root].children.length;
  execute(state,{type:'element.paste',payload:{clipboard,parentId:root,index:1}});
@@ -852,11 +853,11 @@ test('node clipboard pastes multiple selected roots in canvas order as one histo
 });
 
 test('node clipboard rejects cross-page paste and locked destinations without mutating the document',()=>{
- const state=createEditorState(),page=activePage(state),root=page.rootId;
+ const state=createEditorState();state.document.siteId='site-one';const page=activePage(state),root=page.rootId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:root}});const section=state.selection.primaryId;
- const clipboard=createNodeClipboard(page,[section]);
+ const clipboard=createNodeClipboard(page,[section],{siteId:state.document.siteId});
  const before=structuredClone(state.document);
- assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard:{...clipboard,pageId:'another-page'},parentId:root}}),/ugyanazon webhely/);
+ assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard:{...clipboard,pageId:'another-page',siteId:'site-two'},parentId:root}}),/ugyanazon webhely/);
  assert.deepEqual(state.document,before);
  execute(state,{type:'element.lock.set',payload:{nodeId:root,locked:true}});
  const lockedBefore=structuredClone(state.document);
@@ -890,10 +891,10 @@ test('node clipboard permits a same-site cross-page subtree paste and fails clos
 });
 
 test('node clipboard rejects broken child links and unreachable payload nodes atomically',()=>{
- const state=createEditorState(),page=activePage(state),root=page.rootId;
+ const state=createEditorState();state.document.siteId='site-one';const page=activePage(state),root=page.rootId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:root}});const section=state.selection.primaryId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:section}});const child=state.selection.primaryId;
- const clipboard=createNodeClipboard(page,[section]),before=structuredClone(state.document),historyBefore=state.history.past.length;
+ const clipboard=createNodeClipboard(page,[section],{siteId:state.document.siteId}),before=structuredClone(state.document),historyBefore=state.history.past.length;
  const brokenLink=structuredClone(clipboard);brokenLink.nodes[child].children.push('missing-node');
  assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard:brokenLink,parentId:root}}),/szülő-gyermek kapcsolata sérült/);
  assert.deepEqual(state.document,before);assert.equal(state.history.past.length,historyBefore);

@@ -271,3 +271,43 @@ test('node clipboard keyboard flow duplicates nested nodes into the draft; Save 
   assert.equal(await mobileClones.count(),5,'one mobile Undo removes both pasted roots and keeps the original and desktop copies');
   assert.deepEqual(errors,[]);
 });
+
+test('Editor copy and paste stay disabled when the loaded document has no tenant scope',async t=>{
+  const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId];
+  const section=createNode(NODE_TYPES.SECTION,{name:'Scope nélküli elem',parentId:page.rootId});
+  page.nodes[section.id]=section;page.nodes[page.rootId].children.push(section.id);
+  let writes=0;
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'scope-nelkul',title:'Scope nélkül',content:document,revision:1,isPublished:false}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document,publishedRevisionId:null},revisions:[]}});
+      writes++;return json({ok:true,data:{pageId,version:2,revisionId:'unexpected',published:false}});
+    }
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{}});
+    const file=resolve(root,'.'+url.pathname);
+    if(!file.startsWith(root+'/')){res.writeHead(403).end();return}
+    try{res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream'));res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const tab=await browser.newPage({viewport:{width:1366,height:900}});tab.setDefaultTimeout(8000);
+  const errors=[];tab.on('pageerror',error=>errors.push(error.message));
+  await tab.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html?pageId=${pageId}`);
+  await tab.locator(`.page-canvas .node[data-node-id="${section.id}"]`).waitFor({state:'attached'});
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  const row=tab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`);await row.click();
+  assert.equal(await tab.locator('#copyNodes').isDisabled(),true,'copy requires an authenticated site scope even for a visible, unlocked node');
+  assert.equal(await tab.locator('#pasteNodes').isDisabled(),true,'paste never trusts the page ID when the tenant scope is absent');
+  assert.equal(await tab.locator('#duplicateSelection').isDisabled(),false,'same-page duplication remains available because it does not cross the tenant clipboard boundary');
+  await tab.keyboard.press('Control+c');await tab.keyboard.press('Control+v');
+  assert.equal(await tab.locator('#copyNodes').isDisabled(),true);
+  assert.equal(await tab.locator('#pasteNodes').isDisabled(),true);
+  assert.equal(writes,0,'scope-free keyboard attempts make no draft or publish request');
+  assert.deepEqual(errors,[]);
+});

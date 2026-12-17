@@ -15,7 +15,7 @@ import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {readPageLifecycleToken,verifyPageLifecycleAck} from './core/page-lifecycle-token.js?v=20261208-editor-d-function-v3';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261208-editor-d-function-v3';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261215-editor-page-seo-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261217-clipboard-tenant-fence-v1';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle,textPresentationStyle} from './core/canvas-engine.js?v=20261208-editor-d-function-v3';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
 import {planBatchMotion,planBatchKeyframes,CUSTOM_MOTION_STAGGER_STEPS} from './core/motion-batch.js?v=20261208-editor-d-function-v3';
@@ -44,7 +44,7 @@ import {MAX_EDITOR_TEMPLATE_FAVORITES,MAX_RECENT_EDITOR_TEMPLATES,normalizeTempl
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261208-editor-d-function-v3';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
 import {getElementCapability} from './core/capability-matrix.js?v=20261208-editor-d-function-v3';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261208-editor-d-function-v3';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorSelection} from './core/editor-blocks.js?v=20261217-clipboard-tenant-fence-v1';
 import {compareLibraryInstance,compareLibraryInstanceAlternative,compareLibraryInstanceBatch,getLibraryInstanceState,validateLibrarySnapshot,validateSavedTemplateTransfer,SAVED_TEMPLATE_TRANSFER_MAX_BYTES} from './core/component-instances.js?v=20261215-editor-page-seo-v1';
 import {createComponentLibrary} from './ui/component-library.js?v=20261208-editor-d-function-v3';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261208-editor-d-function-v3';
@@ -56,7 +56,7 @@ import {importRichTextClipboard,createRichTextPasteMode} from './core/richtext-i
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableInsertState,mergeRichTextTableRange,richTextTableRangeState,richTextTableCopyState,richTextTableRangeActionState,editRichTextTableRange,copyRichTextTableRange,pasteRichTextTableRange,previewRichTextTableRange,richTextTableActionState,crossesRichTextTableBoundary,getRichTextTableCellSelection,restoreRichTextTableCellSelection,richTextTableCellFormat,navigateRichTextTableCell,richTextTableCellBookmarkCompatible,remapRichTextTableMoveBookmark} from './core/richtext-table-operations.js?v=20261208-editor-d-function-v3';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261208-editor-d-function-v3';
 import {richTextTableClipboardPayload,importRichTextTableClipboard} from './core/richtext-table-clipboard.js?v=20261208-editor-d-function-v3';
-import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261217-clipboard-tenant-fence-v1';
 import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261208-editor-d-function-v3';
 import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261208-editor-d-function-v3';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261208-editor-d-function-v3';
@@ -576,15 +576,19 @@ function clipboardPasteTarget({inside=false}={}){
 }
 function syncNodeClipboardActions(){
  const current=page(),ids=state?.selection?.ids||[];
- const canCopy=Boolean(current&&ids.length&&ids.every(id=>id!==current.rootId&&current.nodes[id]&&!isNodeEffectivelyLocked(current,current.nodes[id])&&!containsLockedNode(current,id)));
+ const hasTenantScope=typeof state?.document?.siteId==='string'&&Boolean(state.document.siteId.trim());
+ const validSelection=Boolean(current&&ids.length&&ids.every(id=>id!==current.rootId&&current.nodes[id]&&!isNodeEffectivelyLocked(current,current.nodes[id])&&!containsLockedNode(current,id)));
+ const canCopy=Boolean(hasTenantScope&&validSelection);
+ const canDuplicate=validSelection;
  const canPaste=Boolean(clipboardPasteTarget());
- for(const id of ['copyNodes','mobileCopyNodes','duplicateSelection']){const button=$('#'+id);if(button)button.disabled=!canCopy}
+ for(const id of ['copyNodes','mobileCopyNodes']){const button=$('#'+id);if(button)button.disabled=!canCopy}
+ const duplicate=$('#duplicateSelection');if(duplicate)duplicate.disabled=!canDuplicate;
  for(const id of ['pasteNodes','mobilePasteNodes']){const button=$('#'+id);if(button)button.disabled=!canPaste}
  const inside=$('#pasteInsideNodes');if(inside)inside.disabled=!clipboardPasteTarget({inside:true});
 }
 function copySelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
- try{nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state?.document?.siteId});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
+ try{if(typeof state.document.siteId!=='string'||!state.document.siteId.trim())throw new Error('Az aktív webhely nem igazolt; a másolás a vágólapra le van tiltva.');nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state.document.siteId});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
  catch(error){setStatus(error instanceof Error?error.message:'A kijelölés nem másolható.');return false}
 }
 function duplicateSelectedNodes(){

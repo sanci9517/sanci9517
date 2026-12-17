@@ -65,8 +65,8 @@ export function isNodeClipboardForPage(clipboard, pageId, siteId = null) {
       !clipboard.nodes || typeof clipboard.nodes !== 'object' || Array.isArray(clipboard.nodes)) return false;
   const sourceSiteId = typeof clipboard.siteId === 'string' && clipboard.siteId.trim() ? clipboard.siteId : null;
   const targetSiteId = typeof siteId === 'string' && siteId.trim() ? siteId : null;
-  if (clipboard.pageId === pageId) return sourceSiteId === targetSiteId;
-  // A page ID alone is not an authorization boundary. Cross-page paste must
-  // carry the server-provided tenant scope and match the active document.
+  // Neither a same-page ID nor two missing scopes establish tenant ownership.
+  // Require the server-provided site on every paste path, including a colliding
+  // page ID after an account/site switch.
   return Boolean(sourceSiteId && targetSiteId && sourceSiteId === targetSiteId);
 }

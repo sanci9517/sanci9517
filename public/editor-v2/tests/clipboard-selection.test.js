@@ -70,13 +70,15 @@ test('duplicate-selection rejects missing nodes, a locked descendant, and mixed 
 });
 
 test('clipboard scope is exact even if a page ID collides with an unscoped document',()=>{
-  const {state,first}=setup(),page=activePage(state);
+  const {state,first}=setup();state.document.siteId='same-site';const page=activePage(state);
   const unscoped=createNodeClipboard(page,[first]);
-  assert.ok(isNodeClipboardForPage(unscoped,page.id));
+  assert.equal(isNodeClipboardForPage(unscoped,page.id),false,'the same page ID cannot authorize a clipboard when its source or target site is missing');
+  assert.equal(isNodeClipboardForPage(unscoped,page.id,'same-site'),false,'a known target site cannot repair a missing source scope');
   assert.equal(isNodeClipboardForPage(unscoped,page.id,'different-site'),false);
   assert.throws(()=>createNodeClipboard(page,[first,'missing']),/hiányzó/);
   const scoped=createNodeClipboard(page,[first],{siteId:'same-site'});
   assert.ok(isNodeClipboardForPage(scoped,page.id,'same-site'));
   assert.equal(isNodeClipboardForPage(scoped,page.id),false);
   assert.equal(isNodeClipboardForPage(scoped,page.id,'different-site'),false);
+  assert.equal(isNodeClipboardForPage(scoped,page.id,'same-site '),false,'tenant identity comparison never normalizes to another scope');
 });
