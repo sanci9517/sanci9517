@@ -39,7 +39,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261216-media-caption-picker-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261217-picker-upload-progress-v1"/,
     'the deployed HTML must request the refreshed short-viewport Editor controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -115,7 +115,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the save-locked Forms Inspector');
   assert.match(app,new RegExp(`ui\/page-interaction-controls\\.js\\?v=${pageInteractionControlsVersion}`),
     'the Editor loads the form-submit action controls');
-  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261216-media-caption-prefill-v1`),
+  assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=20261217-picker-upload-progress-v1`),
     'the Inspector loads the publication warning for visibly named authored links and buttons');
   assert.ok(app.includes('ui/template-preferences.js?v=20261208-edt041-template-preferences-v1'),'template favorites are loaded from their versioned module');
   assert.ok(html.includes('id="newPageTemplateView"'),'the template picker exposes all, favorites and recent views');
@@ -394,7 +394,7 @@ test('editor lifecycle, counter and structured-text release is transitive across
  assert.ok(closure.has(resolve(publicRoot,'visual-page.html')));
  assert.ok(closure.has(resolve(root,'index.html')));
  assert.ok(closure.size>=50,'includes dependent command, schema consumer and renderer paths');
- for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261216-safe-svg-v1':edge.to===resolve(root,'ui/element-content-controls.js')||edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261216-media-caption-prefill-v1':edge.to===resolve(root,'app.js')?'20261215-preview-revision-pin-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')||edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261209-editor-qa-fix-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261215-footer-render-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
+ for(const edge of links)if(closure.has(edge.to)){const expected=edge.to===resolve(root,'core/authored-content.js')?'20261216-safe-svg-v1':edge.to===resolve(root,'ui/element-content-controls.js')?'20261217-picker-upload-progress-v1':edge.to===resolve(root,'ui/legacy-media-inspector.js')?'20261216-media-caption-prefill-v1':edge.to===resolve(root,'app.js')?'20261215-preview-revision-pin-v1':edge.to===resolve(root,'ui/media-reference-replacement.js')?'20261214-editor-media-search-v3':edge.to===resolve(root,'core/commands.js')||edge.from===resolve(root,'app.js')&&edge.to===resolve(root,'core/component-instances.js')?'20261215-editor-page-seo-v1':edge.to===resolve(root,'core/editor-templates.js')?'20261209-conflict-copy-v1':edge.to===resolve(root,'core/schedule-preview.js')?'20261215-creator-schedule-source-v1':edge.to===resolve(root,'ui/shared-motion-timeline.js')?'20261209-editor-qa-round2-v1':['ui/design-audit.js','core/design-audit.js'].some(asset=>edge.to===resolve(root,asset))?'20261209-editor-qa-fix-v1':edge.to===resolve(root,'core/page-text-replace.js')?'20261209-editor-text-replace-name-safety-v2':edge.to===resolve(publicRoot,'assets/page-renderer.js')?'20261215-footer-render-v1':version;assert.equal(edge.version,expected,relative(publicRoot,edge.from)+' -> '+relative(publicRoot,edge.to))}
 });
 
 test('custom disclosure defaults and portable component and motion workflows use the new exact cache generation',async()=>{

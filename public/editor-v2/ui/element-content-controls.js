@@ -89,6 +89,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   };
   const renderSelected=(id,asset=null)=>{
     const revision=++selectionRevision;
+    retryUpload.hidden=true;retryFile=null;
     selection.replaceChildren();selection.classList.remove('is-unavailable');status.textContent='';if(!id)return;
     const mediaKind=asset?.mimeType?.split('/')[0]||selectedKind;
     const isImage=mediaKind==='image';
@@ -121,22 +122,64 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   upload.accept=(mimes.length?mimes:IMAGE_MIMES).join(',');
   upload.setAttribute('aria-label','Feltöltés a saját médiatárba');
   upload.disabled=disabled;
-  upload.onchange=async()=>{
-    const file=upload.files?.[0],revision=selectionRevision;
-    if(!file||!creatorMedia||disabled)return;
-    upload.value='';
-    if(!file.size||file.size>4194304){status.textContent='Legfeljebb 4 MiB méretű fájlt válassz.';return;}
-    if(!(mimes.length?mimes:IMAGE_MIMES).includes(file.type)){status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return;}
-    status.textContent='Feltöltés…';upload.disabled=true;
+  const uploadTools=document.createElement('div');uploadTools.className='editor-media-upload-tools';
+  const uploadProgress=document.createElement('progress');uploadProgress.max=100;uploadProgress.value=0;uploadProgress.hidden=true;uploadProgress.setAttribute('aria-label','Médiafeltöltés előrehaladása');
+  const cancelUpload=document.createElement('button');cancelUpload.type='button';cancelUpload.className='editor-media-upload-cancel';cancelUpload.textContent='Feltöltés megszakítása';cancelUpload.hidden=true;cancelUpload.disabled=disabled;
+  const retryUpload=document.createElement('button');retryUpload.type='button';retryUpload.className='editor-media-upload-retry';retryUpload.textContent='Feltöltés újrapróbálása';retryUpload.title='Előbb ellenőrizd a Médiatárat; hálózati hiba esetén a fájl megérkezhetett.';retryUpload.hidden=true;retryUpload.disabled=disabled;
+  uploadTools.append(uploadProgress,cancelUpload,retryUpload);
+  let activeUpload=null,retryFile=null,retryRevision=0;
+  const sendUpload=(file,revision)=>new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();let settled=false,lastAnnounced=0;
+    const finish=(error,asset)=>{if(settled)return;settled=true;error?reject(error):resolve(asset)};
+    xhr.open('POST',mediaApi+'?name='+encodeURIComponent(file.name));xhr.responseType='json';xhr.timeout=120000;
+    xhr.setRequestHeader('Content-Type',file.type);
+    xhr.upload.onprogress=event=>{
+      if(activeUpload!==xhr||!event.lengthComputable||!event.total)return;
+      const percent=Math.min(99,Math.floor(event.loaded/event.total*100));uploadProgress.value=percent;
+      if(event.loaded>=event.total)status.textContent='A fájl elküldve; a Médiatár mentését ellenőrzöm…';
+      else if(percent>=lastAnnounced+10){lastAnnounced=percent;status.textContent=`Feltöltés: ${percent}%`}
+    };
+    xhr.onload=()=>{
+      const payload=xhr.response&&typeof xhr.response==='object'?xhr.response:null;
+      if(xhr.status>=200&&xhr.status<300&&payload?.ok===true&&MEDIA_ASSET_ID.test(payload.data?.id)&&payload.data?.mimeType===file.type){uploadProgress.value=100;finish(null,payload.data);return}
+      const error=new Error(payload?.error?.message||'A feltöltésre a szerver nem adott érvényes választ.');
+      error.canRetry=xhr.status===0||![400,401,403,409,413,415].includes(xhr.status);finish(error);
+    };
+    xhr.onerror=()=>{const error=new Error('Hálózati hiba. Ellenőrizd a Médiatárat újrapróbálás előtt; lehet, hogy a fájl már megérkezett.');error.canRetry=true;finish(error)};
+    xhr.ontimeout=()=>{const error=new Error('A feltöltés időtúllépés miatt megszakadt. Ellenőrizd a Médiatárat újrapróbálás előtt.');error.canRetry=true;finish(error)};
+    xhr.onabort=()=>{const error=new Error('A feltöltést megszakítottad. Ellenőrizd a Médiatárat: a fájl a megszakítás előtt megérkezhetett.');error.cancelled=true;finish(error)};
+    activeUpload=xhr;upload.disabled=true;cancelUpload.hidden=false;retryUpload.hidden=true;uploadProgress.hidden=false;uploadProgress.value=0;status.textContent='Feltöltés indítása…';
+    try{xhr.send(file)}catch(error){finish(error)}
+  });
+  const startUpload=async(file,revision)=>{
+    if(activeUpload||!file)return;
+    retryFile=file;retryRevision=revision;upload.disabled=true;cancelUpload.hidden=false;retryUpload.hidden=true;uploadProgress.hidden=false;uploadProgress.value=0;
+    let cancelled=false;
     try{
-      const response=await fetch(mediaApi+'?name='+encodeURIComponent(file.name),{method:'POST',credentials:'same-origin',body:file});
-      const asset=(await response.json()).data;
-      if(!root.isConnected||revision!==selectionRevision)return;
-      if(!response.ok||!MEDIA_ASSET_ID.test(asset?.id)||asset.mimeType!==file.type)throw Error();
-      if(onSelect(asset.id,asset)!==false){renderSelected(asset.id,asset);setOpen(false);status.textContent='Feltöltve: '+asset.name;}
-    }catch{status.textContent='A feltöltés nem sikerült. Ellenőrizd a fájlt és a bejelentkezést.'}
-    finally{upload.disabled=disabled}
+      const asset=await sendUpload(file,revision);
+      retryFile=null;
+      if(!root.isConnected||revision!==selectionRevision){status.textContent='A fájl feltöltődött a Médiatárba, de a mező közben megváltozott; válaszd ki a fájlt a Médiatárból.';return}
+      if(onSelect(asset.id,asset)!==false){renderSelected(asset.id,asset);setOpen(false);status.textContent='Feltöltve: '+asset.name}
+      else status.textContent='A fájl feltöltődött a Médiatárba, de ehhez a mezőhöz nem lett kiválasztva.';
+    }catch(error){
+      status.textContent=error instanceof Error?error.message:'A feltöltés nem sikerült.';
+      cancelled=Boolean(error?.cancelled);
+      retryUpload.hidden=!error?.canRetry||Boolean(error?.cancelled);
+      uploadProgress.hidden=true;
+    }finally{
+      activeUpload=null;upload.disabled=disabled;cancelUpload.hidden=true;
+      if(cancelled&&upload.isConnected)upload.focus({preventScroll:true});
+    }
   };
+  upload.onchange=()=>{
+    const file=upload.files?.[0],revision=selectionRevision;upload.value='';
+    if(!file||!creatorMedia||disabled)return;
+    if(!file.size||file.size>4194304){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Legfeljebb 4 MiB méretű fájlt válassz.';return}
+    if(!(mimes.length?mimes:IMAGE_MIMES).includes(file.type)){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return}
+    void startUpload(file,revision);
+  };
+  cancelUpload.onclick=()=>activeUpload?.abort();
+  retryUpload.onclick=()=>{if(retryFile&&!activeUpload)void startUpload(retryFile,retryRevision)};
   const search=associateDescription(document.createElement('input'));search.type='search';search.placeholder='Keresés név vagy leírás alapján';search.setAttribute('aria-label','Keresés a Médiatárban');search.disabled=disabled;
   const open=associateDescription(document.createElement('button'));open.type='button';open.disabled=disabled;open.setAttribute('aria-controls',current.id);
   const more=associateDescription(document.createElement('button'));more.type='button';more.className='editor-media-more';more.textContent='További médiafájl betöltése';more.disabled=disabled;
@@ -290,7 +333,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     event.preventDefault();event.stopPropagation();setOpen(false);open.focus({preventScroll:true});
   });
   more.onclick=()=>refresh(true);
-  renderSelected(selectedId);setOpen(false);root.append(selection,open,...(creatorMedia?[upload]:[]),search,filterDetails,current,more,status);
+  renderSelected(selectedId);setOpen(false);root.append(selection,open,...(creatorMedia?[upload,uploadTools]:[]),search,filterDetails,current,more,status);
   selectionViews.set(root,id=>{renderSelected(id);setOpen(false);status.textContent=id?'Médiatár-kép kiválasztva.':'A Médiatár-kapcsolat eltávolítva.'});
   return root;
 }
