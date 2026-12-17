@@ -42,7 +42,7 @@ test("the exhaustive PARTIAL Inspector matrix partitions every eligible type exa
   assert.deepEqual([...covered].sort(), [...allTypes].sort(), "all eligible types remain in the browser matrix");
   assert.equal(new Set(covered).size, allTypes.length, "no eligible type is omitted or repeated");
   assert.ok(Math.max(...shards.map(shard => shard.length)) - Math.min(...shards.map(shard => shard.length)) <= 1,
-    "type counts remain balanced across the four runners");
+    "type counts remain balanced across the eight runners");
   assert.throws(() => editorPartialTypesForShard(allTypes, EDITOR_PARTIAL_TYPE_SHARD_COUNT), RangeError);
 });
 
