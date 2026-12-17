@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217183329-af54ee80",
+  "task": "77.44.7.D-EDT038-node-clipboard-cross-tenant",
+  "trigger": "manual",
+  "started_at": "2026-12-17T18:33:29.307Z",
+  "finished_at": "2026-12-17T18:42:36.340Z",
+  "wall_seconds": 547,
+  "paused_seconds": 0,
+  "measured_seconds": 547,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-038 keyboard copy/paste browser flow works without Clipboard API; cross-tenant paste with colliding IDs is rejected and account reload clears local state.",
+  "evidence": [
+    "docs/evidence/editor-d06-clipboard-cross-tenant-browser-2026-12-17.md"
+  ],
+  "checks": "Chromium 3/3; clipboard core 4/4; plan-contract 22/22; canonical plan, traceability and active point PASS; runtime unchanged, no deployment",
+  "started_revision": "b207656356ecda72011c63cfdef83b8e33925fc7",
+  "finished_revision": "f4cf414c6582167ed9eff0873ee57660c2a03c1b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
