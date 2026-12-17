@@ -9268,6 +9268,8 @@
         "public/editor-v2/tests/inspector-richtext.test.js",
         "tests/browser/editor-inspector-richtext-controls.test.js",
         "tests/browser/editor-richtext-nested-paste.test.js",
+        "tests/browser/editor-richtext-hardbreak-clipboard.test.js",
+        "tests/browser/editor-richtext-save-publish.test.js",
         "public/editor-v2/tests/richtext-tables.test.js",
         "tests/editor-richtext-table-validation.test.js",
         "tests/browser/editor-richtext-table-operations.test.js",

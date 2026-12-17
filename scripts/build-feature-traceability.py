@@ -188,7 +188,7 @@ EXACT_TESTS['EDT-041'] = ['public/editor-v2/tests/editor-templates.test.js','tes
 EXACT_TESTS['EDT-041'] += ['tests/editor-template-preferences.test.js','tests/editor-preferences-route.test.js']
 EXACT_SOURCES['EDT-042'] += SAVE_SOURCES
 EXACT_TESTS['EDT-042'] += SAVE_TESTS
-EXACT_TESTS['EDT-043'] = ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-inspector-richtext-controls.test.js','tests/browser/editor-richtext-nested-paste.test.js']
+EXACT_TESTS['EDT-043'] = ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-inspector-richtext-controls.test.js','tests/browser/editor-richtext-nested-paste.test.js','tests/browser/editor-richtext-hardbreak-clipboard.test.js','tests/browser/editor-richtext-save-publish.test.js']
 EXACT_SOURCES['EDT-044'] += ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/viewport-width.d.ts']
 EXACT_TESTS['EDT-044'] = ['tests/editor-preferences-route.test.js','tests/browser/editor-workspace-appearance.test.js','public/editor-v2/tests/viewport-size.test.js']
 # 2026-12-03 follow-up: transactional history, geometry, recovery, effects,
