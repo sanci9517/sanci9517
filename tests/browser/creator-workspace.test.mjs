@@ -404,7 +404,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoDraftRow=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
- bravoPageDocument.nodes[bravoImageNode.id]=bravoImageNode;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(bravoImageNode.id);
+ const bravoKeyboardDeleteNode=createNode('text',{name:'Bravo billentyűzet törlés cél',parentId:bravoPageDocument.rootId,props:{text:'Törlés teszt'}});
+ for(const node of [bravoImageNode,bravoKeyboardDeleteNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
@@ -460,6 +461,25 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(bravoSavedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`,'Shift+arrow persists the larger keyboard movement step');
  assert.equal(bravoPageRow.published_content_json,null,'second creator Save persists a draft only');
  assert.equal((await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{})).status,404);
+ await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ const bravoKeyboardDeleteRow=secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoKeyboardDeleteNode.id}"]`);
+ await bravoKeyboardDeleteRow.focus();await secondPage.keyboard.press('Enter');
+ assert.equal(await bravoKeyboardDeleteRow.getAttribute('aria-selected'),'true','the second tenant can select a delete target from Layers by keyboard');
+ assert.deepEqual(await secondPage.locator('#layersTree .layer-row[aria-selected="true"]').evaluateAll(rows=>rows.map(row=>row.dataset.nodeId)),[bravoKeyboardDeleteNode.id],'keyboard deletion targets only the intended tenant layer');
+ const bravoDocumentWritesBeforeDelete=secondWrites.filter(path=>path==='/creator/bravo/document').length;
+ const keyboardDeleteDialog=secondPage.waitForEvent('dialog',{timeout:5000});
+ const keyboardDeletePress=secondPage.keyboard.press('Delete');
+ let deleteDialog;
+ try{deleteDialog=await keyboardDeleteDialog}catch(error){const state=await secondPage.evaluate(()=>({active:document.activeElement?.outerHTML?.slice(0,300),selected:[...document.querySelectorAll('#layersTree .layer-row[aria-selected="true"]')].map(row=>row.dataset.nodeId),saveStatus:document.querySelector('#saveStatus')?.textContent}));throw new Error(`Keyboard Delete did not confirm: ${JSON.stringify(state)}; ${error.message}`)}
+ assert.match(deleteDialog.message(),/elem.*piszkozat.*külön Publish/s,'keyboard Delete explains its draft-only effect before changing the page');
+ await deleteDialog.accept();await keyboardDeletePress;await bravoKeyboardDeleteRow.waitFor({state:'detached'});
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'keyboard Delete stays local until a separate Save');
+ bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ assert.ok(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoKeyboardDeleteNode.id],'the saved tenant draft remains unchanged by local keyboard Delete');
+ assert.equal(bravoPageRow.published_content_json,null);
+ await secondPage.keyboard.press('Control+z');await bravoKeyboardDeleteRow.waitFor({state:'visible'});
+ assert.equal(await bravoKeyboardDeleteRow.getAttribute('aria-selected'),'true','keyboard Undo restores the deleted layer and selection');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoDocumentWritesBeforeDelete,'keyboard Undo also remains local');
  await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
  assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'second creator caption survives Editor reload');
  const bravoReloadedGeometry=await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
