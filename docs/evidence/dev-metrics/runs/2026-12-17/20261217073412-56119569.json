@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261217073412-56119569",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T07:34:12.014Z",
+  "finished_at": "2026-12-17T07:36:57.479Z",
+  "wall_seconds": 165,
+  "paused_seconds": 0,
+  "measured_seconds": 165,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Verified EDT-037 keyboard ratio resize and Rich Text table controls; adjacent EDT-039 anchor lifecycle also passes but is not counted toward EDT-037.",
+  "evidence": [
+    "docs/evidence/editor-d06-keyboard-canvas-tenant-lifecycle-2026-12-17.md",
+    "tests/browser/editor-canvas-resize-geometry.test.js",
+    "tests/browser/editor-richtext-table-operations.test.js",
+    "tests/browser/editor-page-anchor.test.js"
+  ],
+  "checks": "resize 1/1 PASS; page-anchor 1/1 PASS (EDT-039); Rich Text table 1/1 PASS; plan-contract 22/22 PASS; 396 traceability PASS; diff-check PASS",
+  "started_revision": "fb2ecc984b1a78debc8d4d0345a7a3d375cf5086",
+  "finished_revision": "fb2ecc984b1a78debc8d4d0345a7a3d375cf5086",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
