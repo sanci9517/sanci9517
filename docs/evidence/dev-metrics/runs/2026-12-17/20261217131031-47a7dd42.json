@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261217131031-47a7dd42",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T13:10:31Z",
+  "finished_at": "2026-12-17T13:54:01Z",
+  "wall_seconds": 2610,
+  "paused_seconds": 0,
+  "measured_seconds": 2610,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Editor Core CI shard-elosztás gyorsítva; final exact-SHA run 15:30 alatt PASS a korábbi 20:07 baseline után.",
+  "evidence": [
+    ".github/workflows/editor-core-test.yml",
+    ".github/workflows/scripts/run-editor-layout-shard-part.py",
+    "tests/helpers/editor-partial-type-shards.mjs",
+    "docs/evidence/editor-core-ci-shard-optimization-2026-12-17.md"
+  ],
+  "checks": "workflow contract 6/6; subreaper/shard tests 6/6; 11 dry runs; YAML parse; git diff --check; Editor suite 730/730; Editor Core run 4397 SUCCESS; Twitch Integration Check SUCCESS; production Worker unchanged, 100%; health 200",
+  "started_revision": "b54cb10dfd788a5a59e1a8466175f59f12874f05",
+  "finished_revision": "47a7dd42c366010f2753073e2aed6a02795bce4e",
+  "measurement": "CI wall-time comparison uses GitHub run creation-to-completion timestamps; task duration covers implementation and exact-SHA verification",
+  "verification": "agent-reported; CI results, run timestamps, Wrangler production status, and health response directly checked"
+}
