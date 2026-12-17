@@ -208,18 +208,24 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.match(bravoHtml,/class="creator-legacy-workspace"/);
  assert.match(bravoHtml,/<h1 id="pageTitle">bravo<\/h1>/i);
  assert.doesNotMatch(bravoHtml,/\/creator\/alpha|Alpha Studio/);
- const secondPage=await browser.newPage({viewport:{width:1366,height:900}});
+ const secondPage=await browser.newPage({viewport:{width:1366,height:900},acceptDownloads:true});
  await secondPage.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  const secondRequests=[];
  secondPage.on('request',r=>secondRequests.push(new URL(r.url()).pathname));
  const secondWrites=[];
  secondPage.on('request',r=>{if(['POST','PUT','PATCH','DELETE'].includes(r.method()))secondWrites.push(new URL(r.url()).pathname)});
+ let failNextBravoSave=false;
  secondPage.on('pageerror',error=>console.error('CREATOR_EDITOR_PAGEERROR',error.stack||error));
  const secondTemplateStatuses=[];
  secondPage.on('response',r=>{if(new URL(r.url()).pathname==='/creator/bravo/editor-templates')secondTemplateStatuses.push(r.status())});
  await secondPage.route('**/*',async route=>{
   const r=route.request();
   assert.equal(new URL(r.url()).origin,origin);
+  if(failNextBravoSave&&r.method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'){
+   failNextBravoSave=false;
+   await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Controlled tenant save outage'})});
+   return;
+  }
   const res=/^\/(editor-v2|assets)\//.test(new URL(r.url()).pathname)?await env.ASSETS.fetch(r.url()):await worker.fetch(new Request(r.url(),{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()}),env,{});
   await route.fulfill({status:res.status,headers:Object.fromEntries(res.headers),body:Buffer.from(await res.arrayBuffer())});
  });
@@ -481,6 +487,33 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   assert.equal(response.status(),200,await response.text());
   await secondPage.waitForFunction(publish=>document.querySelector('#saveStatus')?.textContent?.startsWith(publish?'Publikálva':'Mentve'),selector==='#publish');
  };
+ const bravoDraftBeforeRecovery=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ const bravoWritesBeforeRecovery=secondWrites.filter(path=>path==='/creator/bravo/document').length;
+ failNextBravoSave=true;
+ const [failedBravoSave]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'&&r.status()===503),
+  secondPage.locator('#save').click()
+ ]);
+ assert.equal(failedBravoSave.status(),503);
+ await secondPage.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentés állapota bizonytalan — helyi változat megőrizve');
+ assert.equal(await secondPage.locator('#revisionConflict').isVisible(),true,'a second-tenant transient save failure exposes the recovery panel');
+ assert.equal(await secondPage.locator('#retrySaveRecovery').isVisible(),true,'recovery requires an explicit retry action');
+ assert.match(await secondPage.locator('#revisionConflictMessage').textContent(),/Nem küldünk újabb írási kérést automatikusan/);
+ const bravoDraftAfterFailure=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ assert.equal(bravoDraftAfterFailure.content_json,bravoDraftBeforeRecovery.content_json,'the failed request did not change the tenant draft in D1');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoWritesBeforeRecovery+1,'the uncertain failure produced exactly one write and no automatic retry');
+ const localDraftDownload=secondPage.waitForEvent('download');
+ await secondPage.locator('#exportConflictDraft').click();
+ const localDraftExport=JSON.parse(readFileSync(await (await localDraftDownload).path(),'utf8'));
+ assert.equal(localDraftExport.document.pages[createdId].nodes[bravoImageId].props.caption,bravoCaption,'the recovery export preserves the unsaved second tenant caption');
+ const [retriedBravoSave]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/document'&&r.status()===200),
+  secondPage.locator('#retrySaveRecovery').click()
+ ]);
+ assert.equal(retriedBravoSave.status(),200,'explicit recovery check retries the unchanged draft through the real Worker');
+ await secondPage.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+ assert.equal(await secondPage.locator('#revisionConflict').isVisible(),false,'successful explicit retry closes recovery');
+ assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoWritesBeforeRecovery+2,'only the explicit retry adds the second write');
  await persistBravo('#save');
  let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  let bravoSavedNode=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId];

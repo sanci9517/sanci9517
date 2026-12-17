@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217090940-89b5fb12",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T09:09:40.785Z",
+  "finished_at": "2026-12-17T09:16:13.458Z",
+  "wall_seconds": 393,
+  "paused_seconds": 0,
+  "measured_seconds": 393,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-042 tenant save recovery exercised in Bravo local Worker/D1 flow; explicit retry, local export and no automatic write verified.",
+  "evidence": [
+    "docs/evidence/editor-d06-save-recovery-tenant-lifecycle-2026-12-17.md"
+  ],
+  "checks": "Creator workspace 1/1; browser save recovery 2/2; core persistence 4/4; plan contract 22/22; traceability 396 PASS",
+  "started_revision": "ee02e6ffac0a6d87554d651f05a72ef430326326",
+  "finished_revision": "ee02e6ffac0a6d87554d651f05a72ef430326326",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
