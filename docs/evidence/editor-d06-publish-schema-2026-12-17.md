@@ -16,6 +16,7 @@ The Publish API returns HTTP 409 with `INVALID_RICH_TEXT_CONTENT` and a repair i
 - `npm run test:web013:migration-gate`: **PASS**; no migration was applied.
 - Wrangler deployment dry-run: **PASS**, 553 assets read.
 - Production D1 read-only compatibility summary: 3 draft Rich Text blocks, all 3 supported schema envelopes, 0 unknown block types; 0 rows written. This query reported no Rich Text blocks in published snapshots.
+- Browser Rich Text lifecycle regression: **4/4 PASS** across the hard-break/clipboard, nested-paste, and Inspector Save/reload/Publish suites. A mixed hostile HTML paste kept safe text and formatting while dropping executable tags, event handlers, and a `javascript:` link; the sanitized result survived Save, an actual Editor reload, explicit Publish, and public rendering.
 
 ## CI and release
 
@@ -27,4 +28,8 @@ The Publish API returns HTTP 409 with `INVALID_RICH_TEXT_CONTENT` and a repair i
 
 ## Acceptance boundary
 
-This batch does not certify EDT-043, the complete D-06, or 77.44.7.D. The full Rich Text toolbar, browser paste/keyboard matrix, accessibility parity, Save/reload/Public render acceptance, and the final Editor owner acceptance remain open. No manual browser test was needed for the server-side no-write rejection contract covered here.
+This batch does not certify EDT-043, the complete D-06, or 77.44.7.D. The full Rich Text toolbar, browser paste/keyboard matrix, accessibility parity, and final Editor owner acceptance remain open. No owner/manual browser intervention was needed; automated Chromium covered the paste and lifecycle path.
+
+## Follow-up browser evidence
+
+The 2026-12-17 hostile clipboard lifecycle regression was added after the release. It changes tests/evidence only; the already deployed Worker code is unchanged, so no additional production rollout was required.

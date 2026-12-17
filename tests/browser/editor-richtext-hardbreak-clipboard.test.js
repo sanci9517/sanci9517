@@ -171,12 +171,39 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
       'a selected prefix leaves the original trailing hard break after the imported blocks');
     assert.deepEqual(boundaryPaste.leading.blockTexts,['','Inserted one','Inserted two']);
     assert.deepEqual(boundaryPaste.trailing.blockTexts,['Inserted one','Inserted two','']);
+    // Imported HTML is reduced to safe authored Rich Text while useful text
+    // survives. This hostile-but-nonempty paste must remain safe after Save,
+    // an actual Editor reload, explicit Publish, and public rendering.
+    const hostilePaste=await inspector.evaluate(el=>{
+      const target=el.querySelector('p:last-child'),text=target.lastChild;
+      const range=document.createRange();range.setStart(text,text.textContent.length);range.collapse(true);
+      const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+      const data=new DataTransfer();
+      data.setData('text/html','<p><strong>Safe</strong><a href="javascript:alert(1)" onclick="alert(2)">UnsafeLink</a><img src=x onerror="alert(3)"><script>attack()</script><span style="color:red;background-image:url(javascript:alert(4))">Plain</span></p>');
+      data.setData('text/plain','SafeUnsafeLinkPlain');
+      el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+      return {text:target.textContent,html:target.innerHTML};
+    });
+    assert.equal(hostilePaste.text,'North\nSouthSafeUnsafeLinkPlain');
+    assert.match(hostilePaste.html,/<strong\b[^>]*>[\s\S]*Safe[\s\S]*<\/strong>/);
+    assert.doesNotMatch(hostilePaste.html,/<(?:script|img)\b|on(?:error|click)=|javascript:/i,
+      'clipboard markup never retains executable tags, handlers, or unsafe links');
+    expected.native=hostilePaste.text;
     assert.equal(posts.length,0,'clipboard operations do not trigger automatic server save');
 
     if(width===1366){
       await page.locator('#save').click();
       await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
       assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(published,null);
+      await page.reload();
+      const restoredNode=page.locator(`.node[data-node-id="${nodeId}"]`);await restoredNode.waitFor();
+      await restoredNode.evaluate(el=>el.click());
+      await page.evaluate(()=>window.sanciEditor?.openPanel?.('right'));
+      await page.locator('.inspector-tabs button').nth(1).evaluate(el=>el.click());
+      await page.locator('.richtext-editor-surface').waitFor();
+      assert.equal(await page.locator('.richtext-editor-surface p:last-child').textContent(),expected.native,
+        'sanitized clipboard content survives a server Save and an actual Editor reload');
+      assert.doesNotMatch(await page.locator('.richtext-editor-surface p:last-child').innerHTML(),/<(?:script|img)\b|on(?:error|click)=|javascript:/i);
       const model=draft.pages[pageId].nodes[nodeId].props.richText;
       assert.equal(model.blocks[0].children.map(run=>run.text).join(''),expected.paragraph);
       assert.equal(model.blocks[1].items[1].map(run=>run.text).join(''),expected.list);
@@ -195,6 +222,10 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
       assert.equal(await rendered.locator('ul li:nth-child(2) a').getAttribute('href'),'/p/link');
       assert.equal(await rendered.locator('table td').textContent(),expected.cell);
       assert.equal(await rendered.locator('p:last-child').textContent(),expected.native);
+      assert.equal(await rendered.locator('p:last-child strong').textContent(),'Safe');
+      assert.equal(await rendered.locator('p:last-child a').count(),0,'unsafe imported link is inert text in the published snapshot');
+      assert.doesNotMatch(await rendered.locator('p:last-child').innerHTML(),/<(?:script|img)\b|on(?:error|click)=|javascript:/i,
+        'the public renderer receives only sanitized Rich Text markup');
       assert.equal(await rendered.locator('p:first-child strong span').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap',
         'visible hard breaks must survive even when the outer page style overrides white-space');
       assert.equal(await rendered.locator('ul li:nth-child(2) a span').evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
