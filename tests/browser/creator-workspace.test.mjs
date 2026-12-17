@@ -354,6 +354,40 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(new Set(createdTemplateNodes.map(node=>node.id)).size,createdTemplateNodes.length,'the tenant template instance remaps every node ID');
  assert.ok(createdTemplateNodes.some(node=>node.props?.text==='Következő adások'),'the second Creator draft contains its selected schedule template content');
  assert.ok(createdTemplateNodes.some(node=>node.props?.text==='Írd ide a napot és az időpontot.'),'the new tenant draft contains a safe editable schedule prompt');
+ // Cover the plain blank-page path separately: a valid Creator should not
+ // need an existing template or a platform-admin route to create its draft.
+ // Re-enter from the saved server state so the next creation starts clean.
+ await secondPage.reload();
+ await secondPage.locator('#pageSelect').waitFor();
+ await secondPage.locator(`#pageSelect option[value="${createdId}"]`).waitFor({state:'attached'});
+ await secondPage.locator('#pageSelect').selectOption(createdId);
+ if(!await secondPage.locator('#newPagePanel').isVisible())await secondPage.locator('#editorMenu').click();
+ await secondPage.locator('#newPagePanel').waitFor({state:'visible'});
+ await secondPage.locator('#newPagePanel').click();
+ await secondPage.locator('#newPageDialog[open]').waitFor();
+ await secondPage.locator('#newPageTemplates [data-template-id="blank-page"]').click();
+ await secondPage.locator('#newPageName').fill('Második üres piszkozat');
+ await secondPage.locator('#newPageSlug').fill('masodik-ures-piszkozat');
+ const [blankCreatedResponse]=await Promise.all([
+  secondPage.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/creator/bravo/editor-pages'),
+  secondPage.locator('#createNewPage').click()
+ ]);
+ const blankCreatedBody=await blankCreatedResponse.text();
+ assert.equal(blankCreatedResponse.status(),200,blankCreatedBody);
+ const blankCreated=JSON.parse(blankCreatedBody).data;
+ assert.ok(blankCreated?.id);
+ assert.equal(blankCreated.isPublished,false,'the blank page is created as a private draft');
+ const blankRow=await DB.prepare('SELECT site_id,slug,is_published,published_content_json,content_json FROM pages WHERE id=?').bind(blankCreated.id).first();
+ assert.equal(blankRow.site_id,createdRow.site_id,'the blank draft is owned by Bravo site');
+ assert.equal(blankRow.slug,'masodik-ures-piszkozat');
+ assert.equal(blankRow.is_published,0);
+ assert.equal(blankRow.published_content_json,null,'creating an Editor draft never publishes');
+ const blankDocument=JSON.parse(blankRow.content_json);
+ assert.equal(blankDocument.siteId,createdRow.site_id);
+ await secondPage.reload();
+ await secondPage.locator('#pageList .page-row-select').filter({hasText:'Második üres piszkozat'}).waitFor({state:'visible'});
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=?').bind(createdRow.site_id).first()).count,3);
+ assert.equal((await DB.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=?').bind((await DB.prepare("SELECT id FROM sites WHERE slug='alpha'").first()).id).first()).count,1,'creating in Bravo never changes Alpha page rows');
  await secondPage.locator('.rail-btn[data-tab="elements"]').click();
  const componentListResponse=secondPage.waitForResponse(r=>r.request().method()==='GET'&&new URL(r.url()).pathname==='/creator/bravo/editor-components');
  const componentToggle=secondPage.locator('#editorPersistentComponentLibrary .element-group-title');await componentToggle.waitFor();
@@ -1292,7 +1326,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal((await call('/alpha/pages',{slug:'too-many',title:'Extra'},token)).status,409);
  assert.equal((await (await call('/alpha/pages',null,token)).json()).data.length,10);
  assert.equal((await pageCall('alpha',token,'POST',{...await intent(child),sourcePageId:child,title:'Túl sok',slug:'tul-sok'})).status,409);
- assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,3);
+ assert.equal((await (await call('/bravo/pages',null,other)).json()).data.length,4);
  const brandPut=(who,cookie,body,source=origin)=>worker.fetch(new Request(origin+'/creator/'+who+'/brand',{
   method:'PUT',headers:{Origin:source,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)}),env,{});
  assert.equal((await brandPut('bravo',other,{name:'Nem saját kép',logoId:asset.id,revision:0})).status,409);
