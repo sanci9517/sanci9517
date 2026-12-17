@@ -360,7 +360,7 @@
     "src/core/twitch-managed-bot-moderator.ts": "3461b6deedea2996491bf4cb36c03a2891d72ec2f8fc4fe427f2f8d0e249131a",
     "src/core/twitch-managed-bot-operator-oauth.ts": "8f28684697afcb2e4c70dc0b21452b688f667d25296e831a71a3a73a5da3f0fa",
     "src/core/twitch-managed-bot-operator-store.ts": "08dd7b4960f3e7f8c2f36d2096f987cb8d201401e0a463d80cc6dba39cc5aa10",
-    "src/core/twitch-managed-bot-registration-preflight.ts": "164c1d425c73f7cfe7a5d8f184290393a05d3c3ea7eb569827ea3a855870025c",
+    "src/core/twitch-managed-bot-registration-preflight.ts": "6cf5a949ca4746f9d90abab6b7df7583cf5cd22192c3259f8c2bc8af2bde7fca",
     "src/core/twitch-managed-bot-registration-recovery.ts": "5fd67a6c287f40b2f22db074feac86eff947317952cd7065bec7b253a4bdd6dc",
     "src/core/twitch-managed-bot-registration-service.ts": "74482bbea03f5e0e9867aa513c0ba93a85ea0732db1f51c5ac9f234d4682d40e",
     "src/core/twitch-managed-bot-registration-store.ts": "9a2db06dd6557ca12b719d0b677368bc38bdf5c69c658d7cb05dd8cf6e6fc69a",

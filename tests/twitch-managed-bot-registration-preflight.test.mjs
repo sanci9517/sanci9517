@@ -58,7 +58,7 @@ test("explicit trusted gates, canonical callback and syntactic site id fail befo
   assert.deepEqual(reads,[]);assert.deepEqual(p.calls,[]);
 });
 test("read-only proof assembles actual tenant/operator generations, exact scopes and conservative provider TTL",async()=>{
-  const {sqlite,env}=await setup();const p=provider();
+  const {sqlite,env,reads}=await setup();const p=provider();
   const before=sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all();
   const opBefore=sqlite.prepare("SELECT * FROM twitch_managed_bot_operator_grant").get();
   const proof=await readManagedRegistrationPreflight(env,"site-a",p.fetcher,now);
@@ -70,6 +70,9 @@ test("read-only proof assembles actual tenant/operator generations, exact scopes
   assert.equal(proof.grant.expiresAtMs,now+1800000);assert.equal(proof.grant.validatedAtMs,now);
   assert.equal(prepareManagedRegistration(proof.snapshot,proof.grant,"a".repeat(32),now+1000).ok,true);
   assert.deepEqual(p.calls,["operator_access","tenant_access"]);
+  const tenantReads=reads.filter(sql=>sql.includes("FROM site_twitch_connections"));
+  assert.equal(tenantReads.length,2,"one scoped D1 query before validation and one after");
+  assert.ok(tenantReads.every(sql=>sql.includes("refresh_lock_token")&&sql.includes("bot_connections")&&sql.includes("status='active'")));
   assert.deepEqual(sqlite.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all(),before);
   assert.deepEqual(sqlite.prepare("SELECT * FROM twitch_managed_bot_operator_grant").get(),opBefore);
   assert.doesNotMatch(JSON.stringify(proof),/operator_access|operator_refresh|tenant_access|legacy_env_token|channel:read:subscriptions/);
@@ -102,7 +105,7 @@ test("provider ambiguity bounded and redacted; no redirect or retry",async()=>{
   }
 });
 test("rechecks tenant credential/generation/conflict and exact operator row after GETs",async()=>{
-  for(const sql of ["UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id='site-a'","UPDATE site_twitch_connections SET refresh_lock_token='busy' WHERE site_id='site-a'","INSERT INTO bot_connections VALUES('site-a','connected')","UPDATE twitch_managed_bot_operator_grant SET ciphertext='changed'","UPDATE twitch_managed_bot_operator_grant SET revision=2"]){
+  for(const sql of ["UPDATE sites SET status='inactive' WHERE id='site-a'","UPDATE site_twitch_connections SET scopes_json='[]' WHERE site_id='site-a'","UPDATE site_twitch_connections SET refresh_lock_token='busy' WHERE site_id='site-a'","INSERT INTO bot_connections VALUES('site-a','connected')","UPDATE twitch_managed_bot_operator_grant SET ciphertext='changed'","UPDATE twitch_managed_bot_operator_grant SET revision=2"]){
     const {sqlite,env}=await setup();const p=provider(token=>{
       if(token==="tenant_access")sqlite.exec(sql);
       return Response.json(token==="operator_access"?operator:tenant);

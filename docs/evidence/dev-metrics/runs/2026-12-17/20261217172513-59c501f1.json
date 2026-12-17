@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217172513-59c501f1",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-17T17:25:13.634Z",
+  "finished_at": "2026-12-17T17:27:18.126Z",
+  "wall_seconds": 124,
+  "paused_seconds": 0,
+  "measured_seconds": 124,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Reduced managed Twitch preflight to two tenant snapshots; verified locally, production timing pending.",
+  "evidence": [
+    "docs/evidence/2026-12-17-managed-twitch-reply-latency.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a26f019e102abb581a2589c7fc461079fd8c0b3c",
+  "finished_revision": "a26f019e102abb581a2589c7fc461079fd8c0b3c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

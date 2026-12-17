@@ -8,7 +8,6 @@ import { decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_EVENTSUB_CALLBACK_PATH } from "./twitch-chatbot-oauth.ts";
 import { TWITCH_MODERATOR_MANAGE_SCOPE,TWITCH_MODERATOR_READ_SCOPE } from "./twitch-channel-roles.ts";
 import { TWITCH_CHATBOT_CHANNEL_SCOPE } from "./twitch-chatbot-sender.ts";
-import { readManagedRegistrationChannel } from "./twitch-managed-bot-registration-store.ts";
 import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
 import { verifyStoredManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedRegistrationSnapshot, ManagedRegistrationGrant } from "./twitch-managed-bot-registration.ts";
@@ -24,7 +23,7 @@ const SITE=/^[A-Za-z0-9_-]{1,128}$/u,USER=/^\d{1,32}$/u,EPOCH=/^[0-9a-f]{32}$/u;
 const TOKEN=/^[A-Za-z0-9_.~-]{1,2048}$/u,LOGIN=/^[A-Za-z0-9_]{1,25}$/u,SCOPE=/^[a-z][a-z0-9_:.-]{1,100}$/u,B64=/^[A-Za-z0-9_-]+$/u;
 const MAX_TTL_SECONDS=365*24*60*60,MAX_JSON=16*1024,MIN_VALID=60000,PROOF_TTL=60000;
 type CredentialRow=Readonly<{
-  connectionId:string;channelUserId:string;generation:string;status:string;
+  connectionId:string;channelUserId:string;generation:string;status:string;conflict:number;
   scopesJson:string;expiresAt:string;ciphertext:string;iv:string;refreshLock:string|null;
 }>;
 const id=(v:unknown,re:RegExp):v is string=>typeof v==="string"&&re.test(v);
@@ -48,12 +47,16 @@ function expiry(value:unknown):number {
   if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(value))return Date.parse(value);
   return NaN;
 }
-async function readCredential(env:ManagedRegistrationPreflightEnv,siteId:string,connectionId:string):Promise<CredentialRow|null>{
+// Read the connection, credential and reciprocal legacy fence in one
+// site-scoped snapshot. This replaces two sequential D1 reads per snapshot.
+async function readChannelCredential(env:ManagedRegistrationPreflightEnv,siteId:string):Promise<CredentialRow|null>{
   return env.DB.prepare(`SELECT t.id AS connectionId,t.broadcaster_id AS channelUserId,g.generation,t.status,
+    CASE WHEN EXISTS(SELECT 1 FROM bot_connections b WHERE b.site_id=t.site_id AND b.status<>'revoked')
+    OR EXISTS(SELECT 1 FROM chatbot_subscriptions s WHERE s.site_id=t.site_id) THEN 1 ELSE 0 END AS conflict,
     t.scopes_json AS scopesJson,t.access_token_expires_at AS expiresAt,t.access_token_ciphertext AS ciphertext,
     t.access_token_iv AS iv,t.refresh_lock_token AS refreshLock
     FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
-    WHERE t.site_id=? AND t.id=?`).bind(siteId,connectionId).first<CredentialRow>();
+    WHERE t.site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=t.site_id AND status='active')`).bind(siteId).first<CredentialRow>();
 }
 function validTenant(r:CredentialRow,now:number):boolean {
   return r.status==="connected"&&r.refreshLock===null&&localScopes(r.scopesJson)?.includes(TWITCH_CHATBOT_CHANNEL_SCOPE)===true&&
@@ -61,7 +64,7 @@ function validTenant(r:CredentialRow,now:number):boolean {
     typeof r.iv==="string"&&r.iv.length===16&&B64.test(r.iv);
 }
 function rowEquals(a:CredentialRow,b:CredentialRow):boolean {
-  return a.connectionId===b.connectionId&&a.channelUserId===b.channelUserId&&a.generation===b.generation&&a.status===b.status&&
+  return a.connectionId===b.connectionId&&a.channelUserId===b.channelUserId&&a.generation===b.generation&&a.status===b.status&&a.conflict===b.conflict&&
     a.scopesJson===b.scopesJson&&a.expiresAt===b.expiresAt&&a.ciphertext===b.ciphertext&&a.iv===b.iv&&a.refreshLock===b.refreshLock;
 }
 async function boundedJSON(response:Response):Promise<unknown>{
@@ -103,15 +106,11 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
     !callback(env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL))return failure("configuration_invalid");
   // Copy trusted immutable settings before asynchronous operations.
   const clientId=env.TWITCH_CLIENT_ID,botUserId=env.TWITCH_MANAGED_BOT_USER_ID,canonicalCallback=env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
-  const first=await readManagedRegistrationChannel(env.DB,siteId);
-  if(!first.ok)return failure("storage_unavailable");
-  const channel=first.channel;
-  if(!channel||channel.status!=="connected"||!id(channel.connectionId,SITE)||!id(channel.channelUserId,USER)||!id(channel.generation,EPOCH))return failure("channel_disconnected");
-  if(channel.conflict!==0||channel.channelUserId===botUserId)return failure("channel_conflict");
-  let row:CredentialRow|null;
-  try{row=await readCredential(env,siteId,channel.connectionId);}catch{return failure("storage_unavailable");}
-  if(!row||row.connectionId!==channel.connectionId||row.channelUserId!==channel.channelUserId||row.generation!==channel.generation)return failure("connection_changed");
-  row=Object.freeze({...row});
+  let first:CredentialRow|null;
+  try{first=await readChannelCredential(env,siteId);}catch{return failure("storage_unavailable");}
+  if(!first||first.status!=="connected"||!id(first.connectionId,SITE)||!id(first.channelUserId,USER)||!id(first.generation,EPOCH))return failure("channel_disconnected");
+  if(first.conflict!==0||first.channelUserId===botUserId)return failure("channel_conflict");
+  const row=Object.freeze({...first}),channel=row;
   if(!validTenant(row,actualNow()))return failure("channel_grant_invalid");
   let tenantToken:string;
   try{tenantToken=await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,row.ciphertext,row.iv);}catch{return failure("channel_grant_invalid");}
@@ -131,13 +130,11 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
   // conservative proof snapshot only. The registration CAS must still
   // enforce the durable generation and live grant predicates atomically.
   let latestCredential:CredentialRow|null;
-  try{latestCredential=await readCredential(env,siteId,channel.connectionId);}catch{return failure("storage_unavailable");}
-  const latest=await readManagedRegistrationChannel(env.DB,siteId);
-  if(!latest.ok)return failure("storage_unavailable");
+  try{latestCredential=await readChannelCredential(env,siteId);}catch{return failure("storage_unavailable");}
   const currentOperator=await operator.checkCurrent();
   if(currentOperator==="unavailable")return failure("storage_unavailable");
-  const current=latest.channel,finished=actualNow();
-  if(currentOperator!=="current"||!current||current.connectionId!==channel.connectionId||current.channelUserId!==channel.channelUserId||current.generation!==channel.generation||current.status!=="connected"||current.conflict!==0||!latestCredential||!rowEquals(row,latestCredential)||!validTenant(latestCredential,finished))return failure("connection_changed");
+  const finished=actualNow();
+  if(currentOperator!=="current"||!latestCredential||!rowEquals(row,latestCredential)||!validTenant(latestCredential,finished))return failure("connection_changed");
   const expiresAtMs=Math.min(expiry(row.expiresAt),tenant.expiresAt,op.expiresAtMs),validatedAtMs=Math.min(now,op.validatedAtMs);
   if(!clock(finished)||finished-validatedAtMs>PROOF_TTL||expiresAtMs<=finished+MIN_VALID)return failure("operator_grant_invalid");
   const fence=Object.freeze({siteId,channelConnectionId:channel.connectionId,channelUserId:channel.channelUserId,channelGeneration:channel.generation,operatorGeneration:op.generation,botUserId,clientId,callback:canonicalCallback});
@@ -152,11 +149,8 @@ async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPrefl
       try{
         const at=actualNow();
         if(at-validatedAtMs>PROOF_TTL||expiresAtMs<=at+MIN_VALID)return false;
-        const latestRow=await readCredential(env,siteId,channel.connectionId),latestChannel=await readManagedRegistrationChannel(env.DB,siteId);
-        const c=latestChannel.ok?latestChannel.channel:null;
-        return Boolean(latestRow&&rowEquals(row,latestRow)&&validTenant(latestRow,at)&&c&&
-          c.connectionId===channel.connectionId&&c.channelUserId===channel.channelUserId&&c.generation===channel.generation&&
-          c.status==="connected"&&c.conflict===0&&await checkOperatorCurrent()==="current");
+        const latestRow=await readChannelCredential(env,siteId);
+        return Boolean(latestRow&&rowEquals(row,latestRow)&&validTenant(latestRow,at)&&await checkOperatorCurrent()==="current");
       }catch{return false;}
     };
     onModeratorProof(Object.freeze({clientId,channelId:channel.channelUserId,botId:botUserId,accessToken:tenantToken,canRead,canGrant,stillCurrent}));
