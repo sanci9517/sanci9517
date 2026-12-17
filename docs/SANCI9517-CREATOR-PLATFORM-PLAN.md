@@ -26,7 +26,7 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 — D-06 asset-képaláírás (részkiadás):** az Editor külön, hozzáférhető asset-captiont mutat; a 0078 migráció és a 42 meglévő sor megőrzése igazolt. API/storage/Admin, tervkapuk, asset és Worker 100% PASS. [Bizonyíték](evidence/editor-d06-media-caption-2026-12-16.md). D-06 OPEN; kurzor változatlan.
 
-**2026-12-16 — D-06 Editor médiatár (részkiadások):** a picker jogmetaadatot jelez, az asset képaláírása pedig csak üres Inspector-mezőt tölt ki; a Save és Publish külön marad. [Előzmény](evidence/editor-d06-media-rights-picker-2026-12-16.md), [képaláírás tesztjei és kiadási állapota](evidence/editor-d06-media-caption-prefill-2026-12-16.md). D-06 OPEN / NOT CERTIFIED.
+**2026-12-17 — D-06 caption-prefill élesítve:** `b60e1d9` exact-SHA CI PASS; Worker #4837 (`8c4c2272…`) 100%, health 200, Editor asset-hashek egyeznek, D1 SELECT-only. [Teszt és release evidence](evidence/editor-d06-media-caption-prefill-2026-12-16.md), [jogelőzmény](evidence/editor-d06-media-rights-picker-2026-12-16.md). Következő: a nyitott D-06/Inspector kritérium. D-06 OPEN / NOT CERTIFIED.
 
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 
