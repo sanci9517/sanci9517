@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217180013-d4b52f27",
+  "task": "77.44.7.D-EDT041-tenant-blank-draft-creation",
+  "trigger": "manual",
+  "started_at": "2026-12-17T18:00:13.000Z",
+  "finished_at": "2026-12-17T18:16:18.000Z",
+  "wall_seconds": 965,
+  "paused_seconds": 0,
+  "measured_seconds": 965,
+  "status": "partial",
+  "kind": "test-only",
+  "summary": "Two-tenant Chromium regression now covers a new blank unpublished Creator draft and reload; Tina's production rejection remains unverified without its error/status.",
+  "evidence": [
+    "docs/evidence/editor-d06-tenant-blank-draft-2026-12-17.md"
+  ],
+  "checks": "creator-workspace Chromium 1/1 PASS; diff check PASS; no runtime change or deployment",
+  "started_revision": "e98d777",
+  "finished_revision": "cc346bc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
