@@ -26,3 +26,9 @@ Node copy and paste now require an explicit, non-empty source and target `siteId
 - Production D1 preflight was one read-only `SELECT`: 46 pages, 31 published, 42 media items, 791 editor revisions; `rows_written=0`, `changed_db=false`.
 
 This slice adds partial automated evidence for `EDT-038`; it does not certify the full keyboard, copy/paste, or D-06 workflow, nor does it claim manual second-account testing. Changes cover Editor client/runtime guards and tests; no D1 data or publish state was modified. Hosted CI and source verification completed successfully for the deployed source SHA. Full `EDT-038`, D-06, and Editor acceptance remain PARTIAL / NOT CERTIFIED; production account-switch behavior still needs a hands-on check.
+
+## User-reported second-account check
+
+Tina's existing unpublished Napló draft was used because creating a new draft was rejected. In Tina's own Visual Editor, duplicate a layer, save, and reload preserved the copied heading and text. Removing that duplicate, saving, and reloading restored the original 22-layer view. Nothing was published. This verifies same-account layer duplication and draft persistence in the second Creator account.
+
+The browser clipboard prevented verification of Ctrl+C/Ctrl+V. The report does not verify clipboard isolation between accounts. The user performed this check; it has not been independently reproduced here, so `EDT-038` remains PARTIAL.
