@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217200937-ac0444c9",
+  "task": "77.44.7.D-EDT039-select-tab-runtime-type-guard",
+  "trigger": "manual",
+  "started_at": "2026-12-17T20:09:37.788Z",
+  "finished_at": "2026-12-17T20:12:09.639Z",
+  "wall_seconds": 152,
+  "paused_seconds": 0,
+  "measured_seconds": 152,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-039 select-tab runtime now revalidates the typed Tabs owner and rejects malformed nested targets; full Editor, focused Chromium, typecheck and release dry-run passed.",
+  "evidence": [
+    "public/editor-v2/tests/page-interactions.test.js"
+  ],
+  "checks": "Editor 734/734; Page Action timer+runtime unit 33/33; Chromium Save/Preview/Publish 2/2; typecheck, cache-bust 19/19, migration safety, plan contract 22/22, traceability and Wrangler dry-run PASS.",
+  "started_revision": "a8e17a5036605029f7733e61322af2884b300eb8",
+  "finished_revision": "a8e17a5036605029f7733e61322af2884b300eb8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

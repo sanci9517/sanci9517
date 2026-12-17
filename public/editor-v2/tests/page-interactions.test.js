@@ -4,7 +4,7 @@ import { createDocument, validateDocument } from '../core/schema.js?v=20261202-e
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
 import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS,canTargetPageVisibility,applyPageVisibility } from '../core/page-interactions.js';
-import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261216-safe-svg-v1';
+import { contentAttributes, getPublicationContentGuidance, validatePageForPublication, initContentInteractions } from '../core/authored-content.js?v=20261217-page-action-target-type-guard-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
 class ElementStub {
@@ -206,6 +206,21 @@ test('invalid persisted page actions fail Page Model validation and are omitted 
   source.interactions[0].targetId = 'foreign_node';
   assert.match(getPublicationContentGuidance(source, { pageNodes: page.nodes }).message, /hivatkozási célt/,
     'an invalid action cannot bypass the required navigation/publication guard');
+});
+
+test('EDT-039 runtime refuses a select-tab action whose rendered target is not an owned Tabs node',()=>{
+  const listeners=new Map(),attributes={'aria-selected':'false'},panel={hidden:true};
+  const target={dataset:{pageNodeId:'target_text',contentType:'text'},querySelector:selector=>selector==='.creator-tabs'?group:null,querySelectorAll:selector=>selector==='.creator-tabs [role="tab"]'?[tab]:[],closest:()=>null};
+  const group={closest:selector=>selector==='[data-page-node-id]'?target:null,querySelectorAll:selector=>selector==='[role="tab"]'?[tab]:selector==='[role="tabpanel"]'?[panel]:[]};
+  const tab={disabled:false,closest:selector=>selector==='.creator-tabs'?group:selector==='[data-page-node-id]'?target:null,setAttribute:(name,value)=>{attributes[name]=String(value)},getAttribute:name=>attributes[name]??null};
+  const source={dataset:{pageNodeId:'source_button',pageAction:'select-tab',pageActionEvent:'click',pageActionTarget:'target_text',pageActionIndex:'0'}};
+  const root={dataset:{},ownerDocument:{},closest:()=>null,contains:value=>value===source||value===target,querySelector:selector=>selector==='[data-page-node-id="target_text"]'?target:null,querySelectorAll:()=>[],addEventListener:(type,listener)=>listeners.set(type,listener)};
+  initContentInteractions(root);
+  let prevented=false;
+  listeners.get('click')({target:{closest:selector=>selector==='[data-page-action]'?source:null},preventDefault:()=>{prevented=true}});
+  assert.equal(attributes['aria-selected'],'false','malformed text markup cannot expose or select a nested tab');
+  assert.equal(panel.hidden,true);
+  assert.equal(prevented,false,'rejected markup does not consume the native click');
 });
 
 test('only the Editor recovery loader may open invalid persisted page actions', () => {

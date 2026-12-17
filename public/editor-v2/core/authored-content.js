@@ -814,8 +814,15 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     const index=Number(actionIndex);
     if(!Number.isInteger(index)||index<0)return false;
     if(action==='select-tab'){
-      const tab=tabsFor(target)[index];
-      if(!tab)return false;
+      // Recheck the rendered target before touching visitor state. A valid
+      // Page Model normally guarantees this shape, but stale or malformed
+      // authored markup must not make an arbitrary node's nested tabs a target.
+      if(target.dataset.contentType!=='tabs')return false;
+      const group=target.querySelector('.creator-tabs');
+      if(!group||group.closest('[data-page-node-id]')!==target)return false;
+      const tabs=tabsFor(target).filter(tab=>tab.closest('.creator-tabs')===group);
+      const tab=tabs[index];
+      if(!tab||tab.disabled)return false;
       if(eventType!=='timer'&&eventType!=='load')cancelTimer(target.dataset.pageNodeId);
       activate(tab,{writeUrl});
       return true;

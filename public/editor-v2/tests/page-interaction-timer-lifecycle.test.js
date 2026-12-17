@@ -15,11 +15,12 @@ function timerFixture() {
     };
   });
   const group = {
+    closest: selector => selector === '[data-page-node-id]' ? target : null,
     querySelectorAll: selector => selector === '[role="tab"]' ? tabs : selector === '[role="tabpanel"]' ? panels : [],
     querySelector: selector => panels.find(panel => selector === `[id="${panel.id}"]`) ?? null
   };
   const target = {
-    dataset: { pageNodeId: 'tabs_target' },
+    dataset: { pageNodeId: 'tabs_target', contentType: 'tabs' },
     querySelectorAll: selector => selector === '.creator-tabs [role="tab"]' ? tabs : [],
     querySelector: selector => selector === '.creator-tabs' ? group : null
   };
