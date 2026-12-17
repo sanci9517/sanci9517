@@ -15,7 +15,12 @@ The 100 other layout suites were reassigned using their elapsed durations from t
 - `python3 tests/run-with-linux-subreaper.test.py` — **5/5 PASS**, including exact manifest coverage and all four dry-run commands.
 - `node --test tests/workflow-artifact-retention.test.mjs` — **6/6 PASS**, including balanced PARTIAL-type coverage.
 - `CHROMIUM_PATH=/usr/bin/chromium EDITOR_PARTIAL_TYPE_SHARD=0 python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-inspector-partial-types.test.js` — **1/1 PASS**, batch 0 covers 19 of 73 eligible types in `420,509 ms` on this local environment.
-- The other three browser batches have not been run locally; exact element coverage is validated by the partition contract.
+- PARTIAL type batches 0 and 1 have now run locally; batches 2 and 3 have not. Exact element coverage across all four partitions is validated by the partition contract.
 - `git diff --check` — **PASS**.
+
+## Follow-up local shard verification
+
+- After commit `ce0e49f31a09b460552c04b7ee06e7b6d8499314`, `CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-editor-layout-shard.py --shard 1` completed **PASS**: all 24 assigned layout test files, the 18-type Inspector batch, and the assigned preview test passed. The two exhaustive browser matrices took `537,609 ms` (background image across all eligible types) and `359,014 ms` (the shard's 18-type Inspector batch) locally. The complete shard took about 24 minutes on this local environment; this is validation, not a hosted CI timing measurement.
+- The sharded commit has no GitHub push workflow run yet (`workflow_runs=[]` for exact SHA `ce0e49f31a09b460552c04b7ee06e7b6d8499314`), because it follows the documented `[skip ci]` test-harness convention. Hosted critical-path timing remains unverified until the next normal Editor Core CI run.
 
 This changes only browser-test orchestration and test code. It does not change application runtime files or require a Worker deployment. The hosted timing effect will be measured on the next normal Editor Core run; no duplicate workflow was dispatched.

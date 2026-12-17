@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217053720-a188796f",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T05:37:20.604Z",
+  "finished_at": "2026-12-17T06:02:02.746Z",
+  "wall_seconds": 1482,
+  "paused_seconds": 0,
+  "measured_seconds": 1482,
+  "status": "partial",
+  "kind": "test",
+  "summary": "The complete local Editor layout shard 1 passed, including 24 layout files, the 18-type Inspector batch, and preview. Hosted timing and local shards 2/3 remain unverified.",
+  "evidence": [
+    "docs/evidence/editor-ci-duration-rebalance-2026-12-17.md"
+  ],
+  "checks": "Editor layout shard 1: PASS; exact-SHA workflow runs: none due [skip ci]; git diff --check: PASS",
+  "started_revision": "ce0e49f31a09b460552c04b7ee06e7b6d8499314",
+  "finished_revision": "ce0e49f31a09b460552c04b7ee06e7b6d8499314",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
