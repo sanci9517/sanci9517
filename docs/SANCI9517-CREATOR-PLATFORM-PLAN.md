@@ -26,7 +26,7 @@ A jelenlegi 77.44.7.D prioritás, a Visual Editor önálló dizájnszerződése,
 
 **2026-12-16 — D-06 asset-képaláírás (részkiadás):** az Editor külön, hozzáférhető asset-captiont mutat; a 0078 migráció és a 42 meglévő sor megőrzése igazolt. API/storage/Admin, tervkapuk, asset és Worker 100% PASS. [Bizonyíték](evidence/editor-d06-media-caption-2026-12-16.md). D-06 OPEN; kurzor változatlan.
 
-**2026-12-17 — D-06 caption:** a korábbi caption-prefill kiadás (`b60e1d9`, Worker #4837) mellé a Creator médiatár PATCH most engedi a caption mentését. Kétfiókos Editor Save/reload/Publish és izoláció PASS. [Előző kiadás](evidence/editor-d06-media-caption-prefill-2026-12-16.md), [új bizonyíték](evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md). D-06/RES-007 OPEN / NOT CERTIFIED.
+**2026-12-17 — D-06 caption:** a Creator PATCH most menti a captiont; kétfiókos Editor Save/reload/Publish és izoláció PASS. Exact-SHA CI PASS; `c0f2a405` kiadva (`c5b84a79`, 100%), health 200, D1 írás nélkül. [Előzmény](evidence/editor-d06-media-caption-prefill-2026-12-16.md), [bizonyíték](evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md). Kézi production elfogadás, D-06/RES-007 OPEN / NOT CERTIFIED.
 
 **Egyetlen aktív felhasználói eredmény:** saját, működő brand-webhely kezelése: Admin → oldalak/média → Visual Editor → mentés/újranyitás → előnézet → külön publikálás → publikus oldal, visszaállítás. A V3 közös navigáció ezt akadályozó hibái és a félbemaradt kiadások biztonságos egyeztetése a közös alap része, nem külön fejlesztési program.
 

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217030709-cd6e8ab9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T03:07:09.203Z",
+  "finished_at": "2026-12-17T04:17:56.470Z",
+  "wall_seconds": 4247,
+  "paused_seconds": 0,
+  "measured_seconds": 4247,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Creator caption tenant lifecycle verified, exact-SHA CI passed, Worker deployed at 100%, production health 200 and D1 read-only postflight unchanged.",
+  "evidence": [
+    "docs/evidence/editor-d06-creator-caption-tenant-lifecycle-2026-12-17.md"
+  ],
+  "checks": "creator-workspace=PASS;media=146/146;media-storage=4/4;editor-media-switch=6/6;typecheck=PASS;plan-contract=22/22;exact-sha-ci=PASS;deploy-safe=PASS;production-health=200;d1-writes=0",
+  "started_revision": "1fb1027abbfa8a5e39b5afaa8dadd4ff58bda403",
+  "finished_revision": "c0f2a405b3ae6f48564154ef728371ec7ba1b881",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
