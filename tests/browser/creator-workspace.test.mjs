@@ -212,6 +212,8 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await secondPage.context().addCookies([{name:'__Host-creator',value:other.slice('__Host-creator='.length),url:origin,secure:true,httpOnly:true,sameSite:'Strict'}]);
  const secondRequests=[];
  secondPage.on('request',r=>secondRequests.push(new URL(r.url()).pathname));
+ const secondWrites=[];
+ secondPage.on('request',r=>{if(['POST','PUT','PATCH','DELETE'].includes(r.method()))secondWrites.push(new URL(r.url()).pathname)});
  secondPage.on('pageerror',error=>console.error('CREATOR_EDITOR_PAGEERROR',error.stack||error));
  const secondTemplateStatuses=[];
  secondPage.on('response',r=>{if(new URL(r.url()).pathname==='/creator/bravo/editor-templates')secondTemplateStatuses.push(r.status())});
@@ -408,7 +410,24 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
  await secondPage.setViewportSize({width:1366,height:900});
  await secondPage.goto(origin+'/creator/bravo/editor?pageId='+createdId);
- const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();await bravoImage.evaluate(el=>el.click());
+ const bravoImage=secondPage.locator(`.node[data-node-id="${bravoImageNode.id}"]`);await bravoImage.waitFor();
+ // Exercise the common Editor's keyboard alternative inside the second
+ // tenant's authenticated Creator route, then carry it through Save/reload/
+ // explicit Publish in this same real Worker/D1/R2 browser workflow.
+ await secondPage.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
+ const keyboardDevice=await secondPage.locator('.canvas-device-btn.active').getAttribute('data-device');
+ const bravoImageRow=secondPage.locator(`#layersTree .layer-row[data-node-id="${bravoImageNode.id}"]`);
+ await bravoImageRow.focus();await secondPage.keyboard.press('Enter');
+ assert.equal(await bravoImageRow.getAttribute('aria-selected'),'true','keyboard activation selects the second tenant\'s canvas image');
+ const bravoMove=secondPage.locator(`.canvas-keyboard-move[data-node-id="${bravoImageNode.id}"]`);await bravoMove.waitFor({state:'visible'});
+ const beforeKeyboardMove=await bravoImage.evaluate(el=>({left:getComputedStyle(el).left,top:getComputedStyle(el).top}));
+ const keyboardMoveExpected={
+  x:(Number.parseFloat(beforeKeyboardMove.left)||0)+1,
+  y:(Number.parseFloat(beforeKeyboardMove.top)||0)+10
+ };
+ await bravoMove.press('ArrowRight');await secondPage.keyboard.press('Shift+ArrowDown');
+ await secondPage.waitForFunction(({id,x,y})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===`${x}px`&&el?.style.top===`${y}px`},{id:bravoImageNode.id,...keyboardMoveExpected});
+ assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard edits stay local until the Creator explicitly saves');
  if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
  await secondPage.locator('.inspector-tabs button').nth(1).click();
  const bravoCaptionField=secondPage.locator('[data-content-key="caption"] input,[data-content-key="caption"] textarea,.legacy-media-inspector [data-inspector-key="props.caption"] input,.legacy-media-inspector [data-inspector-key="props.caption"] textarea').first();
@@ -428,15 +447,23 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  };
  await persistBravo('#save');
  let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
- assert.equal(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId].props.caption,bravoCaption);
+ let bravoSavedNode=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId];
+ assert.equal(bravoSavedNode.props.caption,bravoCaption);
+ assert.equal(bravoSavedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'the second tenant keyboard move persists in its own draft');
+ assert.equal(bravoSavedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`,'Shift+arrow persists the larger keyboard movement step');
  assert.equal(bravoPageRow.published_content_json,null,'second creator Save persists a draft only');
  assert.equal((await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{})).status,404);
  await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
  assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'second creator caption survives Editor reload');
+ const bravoReloadedGeometry=await secondPage.locator(`.node[data-node-id="${bravoImageId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
+ assert.deepEqual(bravoReloadedGeometry,{x:`${keyboardMoveExpected.x}px`,y:`${keyboardMoveExpected.y}px`},'the tenant keyboard edit survives Editor reload');
  secondPage.on('dialog',dialog=>dialog.accept());
  await persistBravo('#publish');
- bravoPageRow=await DB.prepare('SELECT published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ bravoPageRow=await DB.prepare('SELECT content_json,published_content_json,published_revision_id FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  assert.ok(bravoPageRow.published_content_json&&bravoPageRow.published_revision_id,'second creator Publish creates the published revision independently');
+ const bravoPublishedNode=JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoImageId];
+ assert.equal(bravoPublishedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'only separate Publish applies the keyboard layout change publicly');
+ assert.equal(bravoPublishedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`);
  const publicBravoAsset=await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{});
  assert.equal(publicBravoAsset.status,200);assert.deepEqual(Buffer.from(await publicBravoAsset.arrayBuffer()),creatorPng);
  const firstCreatorMedia=(await (await call('/alpha/media?limit=50&mime=image',null,token)).json()).data.assets;

@@ -432,8 +432,11 @@
     },
     {
       "id": "EDT-037",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-d06-keyboard-canvas-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-d06-keyboard-delete-2026-11-26.json"
+      ]
     },
     {
       "id": "EDT-038",

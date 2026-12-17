@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261217062121-2d25cd32",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T06:21:21.279Z",
+  "finished_at": "2026-12-17T06:29:47.830Z",
+  "wall_seconds": 507,
+  "paused_seconds": 0,
+  "measured_seconds": 507,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Verified EDT-037 keyboard selection/move and draft-to-publish lifecycle in the second tenant; full keyboard contract and D-06 remain open.",
+  "evidence": [
+    "docs/evidence/editor-d06-keyboard-canvas-tenant-lifecycle-2026-12-17.md",
+    "tests/browser/creator-workspace.test.mjs",
+    "tests/browser/editor-canvas-keyboard-move.test.js"
+  ],
+  "checks": "creator-workspace 1/1 PASS; keyboard canvas 4/4 PASS; plan-contract 22/22 PASS; 396 traceability check PASS; diff-check PASS",
+  "started_revision": "c6c7a52eeeb7f17fc170a507dad9a223ef31b1da",
+  "finished_revision": "c6c7a52eeeb7f17fc170a507dad9a223ef31b1da",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
