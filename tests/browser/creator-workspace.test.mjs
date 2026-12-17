@@ -420,11 +420,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoDraftRow=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
+ const bravoRichTextNode=createNode('richtext',{name:'Bravo formázott tartalom',parentId:bravoPageDocument.rootId,props:{richText:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Bravo saját formázott tartalom',marks:[]}]}]}}});
  const bravoKeyboardDeleteNode=createNode('text',{name:'Bravo billentyűzet törlés cél',parentId:bravoPageDocument.rootId,props:{text:'Törlés teszt'}});
  const bravoAnchorButtonNode=createNode('button',{name:'Bravo horgony gomb',parentId:bravoPageDocument.rootId,props:{text:'Ugrás a Bravo tartalomhoz',href:''},metadata:{contentVersion:1}});
  const bravoAnchorTargetNode=createNode('heading',{name:'Bravo horgony cél',parentId:bravoPageDocument.rootId,props:{text:'Bravo oldal tartalma',level:'2'},metadata:{contentVersion:1}});
  bravoAnchorTargetNode.accessibility={anchorId:'bravo-tartalom'};
- for(const node of [bravoImageNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
+ for(const node of [bravoImageNode,bravoRichTextNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
@@ -487,6 +488,27 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
   assert.equal(response.status(),200,await response.text());
   await secondPage.waitForFunction(publish=>document.querySelector('#saveStatus')?.textContent?.startsWith(publish?'Publikálva':'Mentve'),selector==='#publish');
  };
+ const bravoRichNode=secondPage.locator(`.node[data-node-id="${bravoRichTextNode.id}"]`);await bravoRichNode.click();
+ await secondPage.locator('.inspector-tabs button').nth(1).click();
+ const bravoRichEditor=secondPage.locator('.richtext-editor-surface');await bravoRichEditor.waitFor();
+ await bravoRichEditor.evaluate((el,text)=>{
+  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let node;
+  while(node=walker.nextNode())if(node.nodeValue.includes(text))break;
+  if(!node)throw new Error('Bravo tenant Rich Text selection target is missing');
+  const start=node.nodeValue.indexOf(text),range=document.createRange();range.setStart(node,start);range.setEnd(node,start+text.length);
+  const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);document.dispatchEvent(new Event('selectionchange'));
+ },'formázott');
+ await secondPage.getByRole('button',{name:'Félkövér',exact:true}).click();
+ assert.equal(await bravoRichEditor.locator('strong').textContent(),'formázott','the second Creator can format only its own Rich Text selection');
+ assert.equal(await bravoRichNode.locator('.richtext-content strong').textContent(),'formázott','the Bravo canvas mirrors its Inspector Rich Text draft');
+ await persistBravo('#save');
+ let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ assert.ok(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoRichTextNode.id].props.richText.blocks[0].children.some(run=>run.text==='formázott'&&run.marks.includes('bold')),'Rich Text Save stores the structured mark only in Bravo D1');
+ assert.equal(bravoPageRow.published_content_json,null,'Rich Text draft Save does not publish to the public site');
+ await secondPage.reload();await secondPage.locator(`.node[data-node-id="${bravoRichTextNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
+ await secondPage.locator('.richtext-editor-surface strong').waitFor();
+ assert.equal(await secondPage.locator('.richtext-editor-surface strong').textContent(),'formázott','the second tenant Rich Text mark survives Editor reload');
+ await secondPage.locator('.inspector-tabs button').first().click();
  const bravoDraftBeforeRecovery=await DB.prepare('SELECT content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  const bravoWritesBeforeRecovery=secondWrites.filter(path=>path==='/creator/bravo/document').length;
  failNextBravoSave=true;
@@ -515,7 +537,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(await secondPage.locator('#revisionConflict').isVisible(),false,'successful explicit retry closes recovery');
  assert.equal(secondWrites.filter(path=>path==='/creator/bravo/document').length,bravoWritesBeforeRecovery+2,'only the explicit retry adds the second write');
  await persistBravo('#save');
- let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
+ bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  let bravoSavedNode=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId];
  assert.deepEqual(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoAnchorButtonNode.id].interactions,[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:bravoAnchorTargetNode.id}],'the second tenant saves a typed same-page action to its own draft');
  assert.equal(bravoSavedNode.props.caption,bravoCaption);
@@ -585,8 +607,12 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
  assert.ok(bravoClipboardCloneIds.every(id=>JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[id]),'only separate Publish makes both pasted roots public');
  assert.deepEqual(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoAnchorButtonNode.id].interactions,[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:bravoAnchorTargetNode.id}],'only separate Publish exposes the second tenant interaction publicly');
+ assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoRichTextNode.id].props.richText.blocks[0].children.some(run=>run.text==='formázott'&&run.marks.includes('bold')),'separate Publish exposes Bravo Rich Text to visitors');
  await secondPage.setViewportSize({width:390,height:844});
  await secondPage.goto(origin+'/bravo/masodik-sajat-oldal');
+ const bravoPublicRichText=secondPage.locator('.visual-richtext');
+ await bravoPublicRichText.locator('strong').waitFor();
+ assert.equal(await bravoPublicRichText.locator('strong').textContent(),'formázott','the published Bravo page renders the Rich Text mark safely');
  const bravoPublicAction=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorButtonNode.id}"]`),bravoPublicAnchor=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorTargetNode.id}"]`);
  await bravoPublicAction.waitFor();await bravoPublicAnchor.waitFor();
  const bravoPublishedMotion=await bravoPublicAnchor.evaluate(el=>({name:getComputedStyle(el).animationName,duration:getComputedStyle(el).animationDuration,timing:getComputedStyle(el).animationTimingFunction}));

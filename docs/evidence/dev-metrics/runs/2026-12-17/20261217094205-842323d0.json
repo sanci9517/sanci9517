@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217094205-842323d0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T09:42:05.285Z",
+  "finished_at": "2026-12-17T09:50:32.135Z",
+  "wall_seconds": 507,
+  "paused_seconds": 0,
+  "measured_seconds": 507,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-043 Rich Text authored on the second Creator route, saved, reloaded and rendered after explicit publish; focused table, paste, renderer and model regressions pass.",
+  "evidence": [
+    "docs/evidence/editor-d06-richtext-tenant-lifecycle-2026-12-17.md"
+  ],
+  "checks": "Creator workspace 1/1; Rich Text save/publish 2/2; table ops 1/1; nested paste 1/1; public renderer 1/1; table model 25/25; Editor core 100/100; plan 22/22; traceability 396 PASS",
+  "started_revision": "3492310c6506df8b935d6de47564fe13f34c586c",
+  "finished_revision": "3492310c6506df8b935d6de47564fe13f34c586c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
