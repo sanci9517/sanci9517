@@ -444,7 +444,8 @@
       "status": "PARTIAL",
       "evidence": [
         "docs/evidence/editor-d06-copy-multiselect-tenant-lifecycle-2026-12-17.md",
-        "docs/evidence/editor-d06-clipboard-tenant-boundary-2026-12-17.md"
+        "docs/evidence/editor-d06-clipboard-tenant-boundary-2026-12-17.md",
+        "docs/evidence/editor-d06-clipboard-cross-tenant-browser-2026-12-17.md"
       ]
     },
     {

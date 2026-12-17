@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261217180013-d4b52f27",
+  "task": "77.44.7.D-EDT041-tenant-page-draft-creation",
+  "trigger": "manual",
+  "started_at": "2026-12-17T18:00:13.536Z",
+  "abandoned_at": "2026-12-17T18:33:29.214Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Prior turn ended after commit without a recorded finish time; elapsed time after handoff is unverifiable.",
+  "started_revision": "e98d7776f732b64694e7dd91d9e5ed513418c6cb",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
