@@ -19,4 +19,10 @@ Node copy and paste now require an explicit, non-empty source and target `siteId
 - `python3 tests/plan-contract.test.py` — **22/22 PASS**.
 - `git diff --check` — **PASS**.
 
-This slice adds partial automated evidence for `EDT-038`; it does not certify the full keyboard, copy/paste, or D-06 workflow, nor does it claim manual account-switch testing, hosted CI, or a Worker rollout. Changes cover Editor client/runtime guards and tests; no D1 data or publish state was modified. Exact-SHA CI, deployment dry-run, production smoke, and production D1 read-only preflight remain required before release.
+## Production and release status
+
+- GitHub Actions for exact source SHA `316b4f11fc96c75319bbe6bb43c3404598644505` all **PASS**: Editor Core Test (including 11 coverage-checked layout shards), Twitch Integration Check, F0 baseline checks, canonical plan, active-point audit, and Production Worker source smoke. Twitch CI link: https://github.com/sanci9517/sanci9517/actions/runs/50114174350. Editor Core CI link: https://github.com/sanci9517/sanci9517/actions/runs/50114174285.
+- The Worker is at version `a941a363-3c4e-4f91-9700-7b4da01ce834` with 100% traffic. `/api/health` returned HTTP 200. The production `/editor-v2/` HTML points at the new cache key, and the served app contains the tenant fence. The source-smoke workflow verified exact bytes for the changed public assets against SHA `316b4f1`.
+- Production D1 preflight was one read-only `SELECT`: 46 pages, 31 published, 42 media items, 791 editor revisions; `rows_written=0`, `changed_db=false`.
+
+This slice adds partial automated evidence for `EDT-038`; it does not certify the full keyboard, copy/paste, or D-06 workflow, nor does it claim manual second-account testing. Changes cover Editor client/runtime guards and tests; no D1 data or publish state was modified. Hosted CI and source verification completed successfully for the deployed source SHA. Full `EDT-038`, D-06, and Editor acceptance remain PARTIAL / NOT CERTIFIED; production account-switch behavior still needs a hands-on check.

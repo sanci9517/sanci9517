@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217171623-af973446",
+  "task": "77.44.7.D-EDT-038-clipboard-tenant-boundary",
+  "trigger": "manual",
+  "started_at": "2026-12-17T17:16:23.469Z",
+  "finished_at": "2026-12-17T17:46:41.196Z",
+  "wall_seconds": 1818,
+  "paused_seconds": 0,
+  "measured_seconds": 1818,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-038 tenant-scoped Editor clipboard implemented, deployed and exact-SHA verified; broader acceptance remains partial.",
+  "evidence": [
+    "docs/evidence/editor-d06-clipboard-tenant-boundary-2026-12-17.md"
+  ],
+  "checks": "Editor Core 730/730; clipboard browser 2/2; cache 19/19; exact-SHA Editor Core, Twitch, F0, plan, audit and production smoke PASS; Worker 100%; D1 read-only 0 writes",
+  "started_revision": "a26f019e102abb581a2589c7fc461079fd8c0b3c",
+  "finished_revision": "316b4f11fc96c75319bbe6bb43c3404598644505",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
