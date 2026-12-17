@@ -1,4 +1,4 @@
-export const EDITOR_PARTIAL_TYPE_SHARD_COUNT = 4;
+export const EDITOR_PARTIAL_TYPE_SHARD_COUNT = 8;
 
 export function editorPartialTypesForShard(types, shardId = undefined) {
   if (shardId === undefined || shardId === null || shardId === "") return [...types];

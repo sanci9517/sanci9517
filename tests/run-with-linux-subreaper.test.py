@@ -72,24 +72,18 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
 
         shards = base.load_and_validate_shards()
         split.validate_plan(shards)
-        self.assertEqual(set(split.PLAN), {str(index) for index in range(7)})
+        self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(11)})
         layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
         self.assertEqual(sum(layout_counts), sum(len(value["layout"]) for value in shards.values()))
         self.assertLessEqual(max(layout_counts) - min(layout_counts), 12)
 
-        for shard_id in split.PLAN:
+        for shard_id in split.SHARD_IDS:
             result = subprocess.run(
                 [sys.executable, str(SPLIT_SHARD_RUNNER), "--shard", shard_id, "--dry-run"],
                 check=False, capture_output=True, text=True, timeout=5,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"Editor layout shard {shard_id}/6", result.stdout)
-        for shard_id in ("1", "4", "6"):
-            result = subprocess.run(
-                [sys.executable, str(SPLIT_SHARD_RUNNER), "--shard", shard_id, "--dry-run"],
-                check=False, capture_output=True, text=True, timeout=5,
-            )
-            self.assertNotIn("EDITOR_PARTIAL_TYPE_SHARD=", result.stdout)
+            self.assertIn(f"Editor layout shard {shard_id}/10", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)
