@@ -19,13 +19,13 @@ test("Editor screenshots are retained only to diagnose a failed check", () => {
   assert.doesNotMatch(uploadStep, /\.apk|\.aab|\.aar|node_modules|dist\//i, "generated build output is never uploaded");
 });
 
-test("Editor layout browser coverage runs in four validated parallel shards", () => {
+test("Editor layout browser coverage runs in seven coverage-checked parallel shards", () => {
   const matrixJob = editorWorkflow.match(/  editor-layout:\n([\s\S]*?)(?=\n  [a-z0-9_-]+:\n|$)/)?.[1];
 
   assert.ok(matrixJob, "the layout regressions have a dedicated matrix job");
-  assert.match(matrixJob, /matrix:\n\s+shard: \[0, 1, 2, 3\]/, "all four shards run concurrently");
+  assert.match(matrixJob, /matrix:\n\s+shard: \[0, 1, 2, 3, 4, 5, 6\]/, "all seven shards run concurrently");
   assert.match(matrixJob, /fail-fast: false/, "a failing shard does not cancel diagnostics from other shards");
-  assert.match(matrixJob, /test:editor:layout:shard -- --shard \$\{\{ matrix\.shard \}\}/);
+  assert.match(matrixJob, /run-editor-layout-shard-part\.py --shard \$\{\{ matrix\.shard \}\}/);
 
   const uploadStep = matrixJob.match(/      - name: Upload Editor layout screenshots([\s\S]*?)(?=\n      - name: |$)/)?.[1];
   assert.ok(uploadStep, "each matrix runner can upload its failure diagnostics");
