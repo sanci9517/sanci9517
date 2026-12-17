@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261217123821-92bc9c13",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T12:38:21.872Z",
+  "finished_at": "2026-12-17T13:04:51.735Z",
+  "wall_seconds": 1590,
+  "paused_seconds": 0,
+  "measured_seconds": 1590,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-043 szerveroldali Rich Text sémaellenőrzés, regresszió, tenant böngészőteszt, kiadás és CI ellenőrizve.",
+  "evidence": [
+    "src/core/editor-validation.ts",
+    "tests/f0-3-route-integration.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "Editor Core 730/730; two-tenant Chromium 1/1; typecheck; F0/plan/audit/Twitch/source smoke CI; Worker 100%; health 200; D1 0 writes",
+  "started_revision": "dd8047051bce960f06bdc9ee070ef161867f2f49",
+  "finished_revision": "b54cb10dfd788a5a59e1a8466175f59f12874f05",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
