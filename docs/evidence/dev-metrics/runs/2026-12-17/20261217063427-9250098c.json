@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261217063427-9250098c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T06:34:27.002Z",
+  "finished_at": "2026-12-17T06:40:23.719Z",
+  "wall_seconds": 357,
+  "paused_seconds": 0,
+  "measured_seconds": 357,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Extended the real two-tenant Editor flow with keyboard Undo/Redo; verified they remain draft-local before Save, reload, and explicit Publish.",
+  "evidence": [
+    "docs/evidence/editor-d06-keyboard-canvas-tenant-lifecycle-2026-12-17.md",
+    "tests/browser/creator-workspace.test.mjs"
+  ],
+  "checks": "creator-workspace 1/1 PASS; plan-contract 22/22 PASS; 396 traceability check PASS; diff-check PASS",
+  "started_revision": "bbd58c3876ad2e37dc470c762240913f959e662d",
+  "finished_revision": "bbd58c3876ad2e37dc470c762240913f959e662d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

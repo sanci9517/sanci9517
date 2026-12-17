@@ -420,14 +420,21 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await bravoImageRow.focus();await secondPage.keyboard.press('Enter');
  assert.equal(await bravoImageRow.getAttribute('aria-selected'),'true','keyboard activation selects the second tenant\'s canvas image');
  const bravoMove=secondPage.locator(`.canvas-keyboard-move[data-node-id="${bravoImageNode.id}"]`);await bravoMove.waitFor({state:'visible'});
- const beforeKeyboardMove=await bravoImage.evaluate(el=>({left:getComputedStyle(el).left,top:getComputedStyle(el).top}));
+ const beforeKeyboardMove=await bravoImage.evaluate(el=>({left:getComputedStyle(el).left,top:getComputedStyle(el).top,originalLeft:el.style.left,originalTop:el.style.top}));
  const keyboardMoveExpected={
   x:(Number.parseFloat(beforeKeyboardMove.left)||0)+1,
   y:(Number.parseFloat(beforeKeyboardMove.top)||0)+10
  };
+ const keyboardMoveOriginal={left:beforeKeyboardMove.originalLeft,top:beforeKeyboardMove.originalTop};
  await bravoMove.press('ArrowRight');await secondPage.keyboard.press('Shift+ArrowDown');
  await secondPage.waitForFunction(({id,x,y})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===`${x}px`&&el?.style.top===`${y}px`},{id:bravoImageNode.id,...keyboardMoveExpected});
  assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard edits stay local until the Creator explicitly saves');
+ await secondPage.keyboard.press('Control+z');
+ await secondPage.waitForFunction(({id,left,top})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===left&&el?.style.top===top},{id:bravoImageNode.id,...keyboardMoveOriginal});
+ assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard Undo stays local until the Creator explicitly saves');
+ await secondPage.keyboard.press('Control+Shift+z');
+ await secondPage.waitForFunction(({id,x,y})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===`${x}px`&&el?.style.top===`${y}px`},{id:bravoImageNode.id,...keyboardMoveExpected});
+ assert.equal(secondWrites.includes('/creator/bravo/document'),false,'keyboard Redo stays local until the Creator explicitly saves');
  if(await secondPage.locator('#rightDock').evaluate(el=>el.classList.contains('closed')||el.getAttribute('aria-hidden')==='true'))await secondPage.locator('#openInspector').click();
  await secondPage.locator('.inspector-tabs button').nth(1).click();
  const bravoCaptionField=secondPage.locator('[data-content-key="caption"] input,[data-content-key="caption"] textarea,.legacy-media-inspector [data-inspector-key="props.caption"] input,.legacy-media-inspector [data-inspector-key="props.caption"] textarea').first();

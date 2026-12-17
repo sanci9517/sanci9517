@@ -4,12 +4,12 @@
 
 A kanonikus `EDT-037` a billentyűzetes vászon-alternatívákról szól. A korábbi izolált Editor-próbák mellett most a valódi Creator route-ot és a második tenantot használó Worker/D1/R2/Chromium folyamatban is ellenőrzött a réteglista billentyűzetes aktiválása, a kijelölt vászonelem mozgatása, a piszkozat mentése, újratöltése és külön publikálása.
 
-A teszt az aktív vászonnézet kulcsát ellenőrzi. Az ArrowRight 1 px, a Shift+ArrowDown 10 px változást ír a helyi Editor modellbe. A mozgás mentés előtt nem küld dokumentumírást; Save után a Bravo saját piszkozatában tárolódik és újratöltéskor megmarad. A publikus dokumentum külön Publish előtt nem változik, és csak a Publish teszi közzé az új geometriát. Az elkülönített másik tenant a tesztben továbbra sem fér hozzá Bravo privát médiájához.
+A teszt az aktív vászonnézet kulcsát ellenőrzi. Az ArrowRight 1 px, a Shift+ArrowDown 10 px változást ír a helyi Editor modellbe; a billentyűzetes Undo visszaállítja a pontos induló stílust, a Redo pedig újraalkalmazza a mozgatást. A mozgatás, Undo és Redo mentés előtt nem küld dokumentumírást. Save után a változás a Bravo saját piszkozatában tárolódik és újratöltéskor megmarad. A publikus dokumentum külön Publish előtt nem változik, és csak a Publish teszi közzé az új geometriát. Az elkülönített másik tenant a tesztben továbbra sem fér hozzá Bravo privát médiájához.
 
 ## Ellenőrzések
 
 - `CHROMIUM_PATH=/usr/bin/chromium node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/editor-canvas-keyboard-move.test.js` — **4/4 PASS**: 390 és 1366 px-en mozgatás/Undo és átméretezés, automatikus publikálás nélkül.
-- `CHROMIUM_PATH=/usr/bin/chromium node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs` — **1/1 PASS**, teljes Worker/D1/R2 kétfiókos Chromium-folyamat; 163249 ms.
+- `CHROMIUM_PATH=/usr/bin/chromium node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs` — **1/1 PASS**, teljes Worker/D1/R2 kétfiókos Chromium-folyamat, billentyűzetes Undo/Redo-val; 160594 ms.
 - A kéttenantos regresszió külön ellenőrzi a rétegsor Enterrel történő kiválasztását, a módosítás írásmentességét mentés előtt, a kiválasztott responsive nézet saját geometriájának D1-piszkozatba mentését, az újratöltést, a publikált dokumentum változatlanságát Save után és a publikus geometriaváltást külön Publish után.
 
 ## Elfogadási határ
