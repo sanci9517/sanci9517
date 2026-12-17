@@ -405,7 +405,10 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  const bravoDocument=JSON.parse(bravoDraftRow.content_json),bravoPageDocument=bravoDocument.pages[createdId];
  const bravoImageNode=createNode('image',{name:'Bravo képe',parentId:bravoPageDocument.rootId,props:{}});
  const bravoKeyboardDeleteNode=createNode('text',{name:'Bravo billentyűzet törlés cél',parentId:bravoPageDocument.rootId,props:{text:'Törlés teszt'}});
- for(const node of [bravoImageNode,bravoKeyboardDeleteNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
+ const bravoAnchorButtonNode=createNode('button',{name:'Bravo horgony gomb',parentId:bravoPageDocument.rootId,props:{text:'Ugrás a Bravo tartalomhoz',href:''},metadata:{contentVersion:1}});
+ const bravoAnchorTargetNode=createNode('heading',{name:'Bravo horgony cél',parentId:bravoPageDocument.rootId,props:{text:'Bravo oldal tartalma',level:'2'},metadata:{contentVersion:1}});
+ bravoAnchorTargetNode.accessibility={anchorId:'bravo-tartalom'};
+ for(const node of [bravoImageNode,bravoKeyboardDeleteNode,bravoAnchorButtonNode,bravoAnchorTargetNode]){bravoPageDocument.nodes[node.id]=node;bravoPageDocument.nodes[bravoPageDocument.rootId].children.push(node.id)}
  const bravoDocumentJson=JSON.stringify(bravoDocument);
  await DB.prepare('UPDATE pages SET content_json=? WHERE id=? AND site_id=?').bind(bravoDocumentJson,createdId,createdRow.site_id).run();
  await DB.prepare('UPDATE editor_revisions SET document_json=? WHERE page_id=? AND version=(SELECT max(version) FROM editor_revisions WHERE page_id=?)').bind(bravoDocumentJson,createdId,createdId).run();
@@ -444,6 +447,11 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await bravoPicker.click();await secondPage.getByRole('button',{name:/bravo-caption\.png kiválasztása/}).click();
  assert.equal(await bravoCaptionField.inputValue(),bravoCaption,'the second creator receives only their own asset caption in the actual Editor');
  await secondPage.locator('[data-content-key="alt"] input,[data-content-key="alt"] textarea,.legacy-media-inspector [data-inspector-key="props.alt"] input').first().fill('Bravo saját képleírás');
+ await secondPage.locator(`.node[data-node-id="${bravoAnchorButtonNode.id}"]`).click();await secondPage.locator('.inspector-tabs button').nth(1).click();
+ const bravoInteractionControls=secondPage.locator('.page-interaction-inspector');
+ await bravoInteractionControls.getByLabel('Művelet').selectOption('jump-to-anchor');
+ await bravoInteractionControls.getByLabel('Cél elem').selectOption(bravoAnchorTargetNode.id);
+ assert.equal(await bravoInteractionControls.getByLabel('Kiváltó esemény').inputValue(),'click','the second Creator can configure the safe same-page anchor action in the real Inspector');
  const bravoImageId=await bravoImage.getAttribute('data-node-id');
  const persistBravo=async selector=>{
   const [response]=await Promise.all([
@@ -456,6 +464,7 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  await persistBravo('#save');
  let bravoPageRow=await DB.prepare('SELECT content_json,published_content_json FROM pages WHERE id=? AND site_id=?').bind(createdId,createdRow.site_id).first();
  let bravoSavedNode=JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoImageId];
+ assert.deepEqual(JSON.parse(bravoPageRow.content_json).pages[createdId].nodes[bravoAnchorButtonNode.id].interactions,[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:bravoAnchorTargetNode.id}],'the second tenant saves a typed same-page action to its own draft');
  assert.equal(bravoSavedNode.props.caption,bravoCaption);
  assert.equal(bravoSavedNode.responsive[keyboardDevice].x,`${keyboardMoveExpected.x}px`,'the second tenant keyboard move persists in its own draft');
  assert.equal(bravoSavedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`,'Shift+arrow persists the larger keyboard movement step');
@@ -522,6 +531,15 @@ test('registration, isolation, revocation and rollback on local D1 and Chromium'
  assert.equal(bravoPublishedNode.responsive[keyboardDevice].y,`${keyboardMoveExpected.y}px`);
  assert.ok(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoKeyboardCopyId],'only separate Publish makes the keyboard duplicate public');
  assert.ok(bravoClipboardCloneIds.every(id=>JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[id]),'only separate Publish makes both pasted roots public');
+ assert.deepEqual(JSON.parse(bravoPageRow.published_content_json).pages[createdId].nodes[bravoAnchorButtonNode.id].interactions,[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:bravoAnchorTargetNode.id}],'only separate Publish exposes the second tenant interaction publicly');
+ await secondPage.goto(origin+'/bravo/masodik-sajat-oldal');
+ const bravoPublicAction=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorButtonNode.id}"]`),bravoPublicAnchor=secondPage.locator(`.creator-node[data-page-node-id="${bravoAnchorTargetNode.id}"]`);
+ await bravoPublicAction.waitFor();await bravoPublicAnchor.waitFor();
+ await bravoPublicAnchor.evaluate(el=>{window.__bravoAnchorScroll=[];el.scrollIntoView=options=>window.__bravoAnchorScroll.push(options)});
+ await bravoPublicAction.press('Enter');
+ assert.equal(await secondPage.evaluate(()=>location.hash),'#bravo-tartalom','the published tenant action updates only its own public page hash');
+ assert.equal(await bravoPublicAnchor.evaluate(el=>document.activeElement===el),true,'the published anchor action restores keyboard focus to the target');
+ assert.deepEqual(await secondPage.evaluate(()=>window.__bravoAnchorScroll),[{behavior:'smooth',block:'start',inline:'nearest'}],'the published action scrolls to the authored target');
  const publicBravoAsset=await worker.fetch(new Request(origin+'/creator/bravo/published-media/'+bravoCaptionAsset.id),env,{});
  assert.equal(publicBravoAsset.status,200);assert.deepEqual(Buffer.from(await publicBravoAsset.arrayBuffer()),creatorPng);
  const firstCreatorMedia=(await (await call('/alpha/media?limit=50&mime=image',null,token)).json()).data.assets;
