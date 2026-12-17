@@ -18,7 +18,7 @@ Commits on `v2/foundation`:
 - Wall-time reduction: 4:37 (about 23%) against the measured successful baseline. The slowest layout shard also dropped from 20:02 to 15:25.
 - The new commit’s Twitch Integration Check passed in 4:08. F0 is path-filtered and was not triggered by this test/workflow-only commit; its previous exact-SHA result for `12188fb` was SUCCESS.
 - Local checks on the final workflow changes: workflow artifact contract 6/6, Linux subreaper/shard contract 6/6, all 11 layout dry-runs, YAML parse, `git diff --check`, and full Editor suite 730/730 PASS.
-- Plan integrity: `scripts/plan_contract.py` and the regenerated 396-feature traceability check PASS. The separate `tests/plan-contract.test.py` suite has one existing size-guard failure: the canonical plan is 50,717 bytes against its `<50,000` assertion. That file size was measured before the CI note was removed; the plan is unchanged by this CI evidence commit.
+- Plan integrity follow-up: the initial documentation commit exposed the canonical plan at 50,717 bytes against its `<50,000` guard. Two historical release summaries were condensed while preserving their key results and existing detailed evidence links. The canonical plan is now 49,067 bytes; `tests/plan-contract.test.py` passes 22/22, `scripts/plan_contract.py` passes, and the 396-feature traceability check passes.
 - The interim Editor Core runs #4394–#4396 were cancelled as superseded while the shard definition was being corrected; they are not counted as verification.
 
 ## Runtime and scope
