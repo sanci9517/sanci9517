@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { getElementCapability } from "../public/editor-v2/core/capability-matrix.js";
+import { NODE_TYPES } from "../public/editor-v2/core/schema.js";
+import { EDITOR_PARTIAL_TYPE_SHARD_COUNT, editorPartialTypesForShard } from "./helpers/editor-partial-type-shards.mjs";
 
 const editorWorkflow = readFileSync(new URL("../.github/workflows/editor-core-test.yml", import.meta.url), "utf8");
 const planAuditWorkflow = readFileSync(new URL("../.github/workflows/active-plan-audit.yml", import.meta.url), "utf8");
@@ -29,6 +32,18 @@ test("Editor layout browser coverage runs in four validated parallel shards", ()
   assert.match(uploadStep, /if: failure\(\)/);
   assert.match(uploadStep, /name: editor-layout-screenshots-shard-\$\{\{ matrix\.shard \}\}/);
   assert.match(uploadStep, /retention-days: 7/);
+});
+
+test("the exhaustive PARTIAL Inspector matrix partitions every eligible type exactly once", () => {
+  const allTypes = Object.values(NODE_TYPES).filter(type => type !== NODE_TYPES.ROOT && getElementCapability(type).status === "PARTIAL");
+  const shards = Array.from({ length: EDITOR_PARTIAL_TYPE_SHARD_COUNT }, (_, index) => editorPartialTypesForShard(allTypes, index));
+  const covered = shards.flat();
+
+  assert.deepEqual([...covered].sort(), [...allTypes].sort(), "all eligible types remain in the browser matrix");
+  assert.equal(new Set(covered).size, allTypes.length, "no eligible type is omitted or repeated");
+  assert.ok(Math.max(...shards.map(shard => shard.length)) - Math.min(...shards.map(shard => shard.length)) <= 1,
+    "type counts remain balanced across the four runners");
+  assert.throws(() => editorPartialTypesForShard(allTypes, EDITOR_PARTIAL_TYPE_SHARD_COUNT), RangeError);
 });
 
 test("Editor CI caches npm packages and the lockfile-matched Playwright Chromium", () => {

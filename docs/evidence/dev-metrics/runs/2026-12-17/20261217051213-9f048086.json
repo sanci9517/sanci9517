@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261217051213-9f048086",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-17T05:12:13.467Z",
+  "finished_at": "2026-12-17T05:22:59.297Z",
+  "wall_seconds": 646,
+  "paused_seconds": 0,
+  "measured_seconds": 646,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Balanced Editor Core layout shards by measured job logs and split the all-PARTIAL Inspector browser matrix into four exact-coverage batches; local batch 0 and shard contracts pass; hosted timing awaits next normal CI.",
+  "evidence": [
+    "docs/evidence/editor-ci-duration-rebalance-2026-12-17.md"
+  ],
+  "checks": "run-with-linux-subreaper=5/5;workflow-artifact-retention=6/6;partial-inspector-batch0=1/1;four-shard-dry-run=PASS;yaml-parse=PASS;diff-check=PASS",
+  "started_revision": "3c9e6fea5bdb57dd88b018fff5974ee71361b39a",
+  "finished_revision": "3c9e6fea5bdb57dd88b018fff5974ee71361b39a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

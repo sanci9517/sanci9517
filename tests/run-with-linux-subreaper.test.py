@@ -38,12 +38,13 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
 
         shards = runner.load_and_validate_shards()
         self.assertEqual(set(shards), {"0", "1", "2", "3"})
-        self.assertEqual(len(shards["0"]["layout"]), 1, "the long partial-types matrix gets an isolated runner")
-        self.assertEqual(len(shards["1"]["layout"]), 50)
-        self.assertEqual(len(shards["2"]["layout"]), 50)
-        self.assertEqual(len(shards["0"]["preview"]), 0)
-        self.assertEqual(len(shards["3"]["layout"]), 0)
-        self.assertEqual(len(shards["3"]["preview"]), 2)
+        layout_counts = [len(shard["layout"]) for shard in shards.values()]
+        package = json.loads((ROOT / "package.json").read_text())
+        expected_layout = runner.browser_test_paths(package["scripts"]["test:editor:layout"].split("&&", 1)[0])
+        self.assertEqual(sum(layout_counts), len(expected_layout) - 1, "every ordinary layout suite remains assigned once")
+        self.assertLessEqual(max(layout_counts) - min(layout_counts), 3, "historically weighted layout suites remain balanced by file count")
+        self.assertEqual(sum(len(shard["preview"]) for shard in shards.values()), 2)
+        self.assertTrue(all(runner.PARTIAL_TYPES_TEST not in shard["layout"] for shard in shards.values()))
 
         for shard_id in shards:
             result = subprocess.run(
@@ -55,6 +56,8 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"Editor layout shard {shard_id}/3", result.stdout)
+            self.assertIn(f"EDITOR_PARTIAL_TYPE_SHARD={shard_id}", result.stdout)
+            self.assertIn(runner.PARTIAL_TYPES_TEST, result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)

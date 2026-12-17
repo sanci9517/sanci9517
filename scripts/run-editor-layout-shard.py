@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -15,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHARDS_FILE = ROOT / "scripts" / "editor-layout-shards.json"
 SUBREAPER = ROOT / "scripts" / "run-with-linux-subreaper.py"
 NODE_LOADER = "./tests/ts-extension-loader.mjs"
+PARTIAL_TYPES_TEST = "tests/browser/editor-inspector-partial-types.test.js"
 
 
 def browser_test_paths(script: str) -> list[str]:
@@ -31,6 +33,8 @@ def load_and_validate_shards() -> dict[str, dict[str, list[str]]]:
     scripts = package["scripts"]
     expected_layout = browser_test_paths(scripts["test:editor:layout"].split("&&", 1)[0])
     expected_preview = browser_test_paths(scripts["test:editor:preview-browser"])
+    if expected_layout.count(PARTIAL_TYPES_TEST) != 1:
+        raise ValueError(f"Editor PARTIAL type browser test must appear exactly once in the package manifest: {PARTIAL_TYPES_TEST}")
     shards = json.loads(SHARDS_FILE.read_text(encoding="utf-8"))
     expected_keys = {"0", "1", "2", "3"}
     if set(shards) != expected_keys:
@@ -54,9 +58,11 @@ def load_and_validate_shards() -> dict[str, dict[str, list[str]]]:
                 raise ValueError(f"Shard {shard_id} contains missing test files: {missing}")
             all_files.extend(files)
 
+    if PARTIAL_TYPES_TEST in all_files:
+        raise ValueError("The exhaustive PARTIAL type browser test is dispatched separately to all four balanced shards")
     if len(all_files) != len(set(all_files)):
         raise ValueError("Editor layout shard manifest contains duplicate test files")
-    expected = expected_layout + expected_preview
+    expected = [item for item in expected_layout if item != PARTIAL_TYPES_TEST] + expected_preview
     if len(expected) != len(set(expected)):
         raise ValueError("The package browser-test manifests contain duplicate test files")
     if set(all_files) != set(expected):
@@ -66,7 +72,10 @@ def load_and_validate_shards() -> dict[str, dict[str, list[str]]]:
     return shards
 
 
-def invoke_subreaper(files: list[str], *, with_loader: bool = False, dry_run: bool = False) -> int:
+def invoke_subreaper(
+    files: list[str], *, with_loader: bool = False, dry_run: bool = False,
+    env_overrides: dict[str, str] | None = None,
+) -> int:
     if not files:
         return 0
     command = [sys.executable, str(SUBREAPER), "--test-files", "node"]
@@ -74,9 +83,11 @@ def invoke_subreaper(files: list[str], *, with_loader: bool = False, dry_run: bo
         command.extend(["--experimental-loader", NODE_LOADER])
     command.extend(["--test", "--test-concurrency=1", *files])
     if dry_run:
-        print(shlex.join(command))
+        prefix = " ".join(f"{key}={shlex.quote(value)}" for key, value in (env_overrides or {}).items())
+        print(f"{prefix} {shlex.join(command)}".strip())
         return 0
-    return subprocess.run(command, cwd=ROOT, check=False).returncode
+    environment = {**os.environ, **(env_overrides or {})}
+    return subprocess.run(command, cwd=ROOT, env=environment, check=False).returncode
 
 
 def main() -> int:
@@ -95,10 +106,14 @@ def main() -> int:
     preview_files = shard["preview"]
     print(
         f"Editor layout shard {args.shard}/3: "
-        f"{len(layout_files)} Editor files + {len(preview_files)} preview files",
+        f"{len(layout_files)} Editor files + 1 balanced PARTIAL-type batch + {len(preview_files)} preview files",
         flush=True,
     )
     result = invoke_subreaper(layout_files, dry_run=args.dry_run)
+    if result != 0:
+        return result
+    result = invoke_subreaper([PARTIAL_TYPES_TEST], dry_run=args.dry_run,
+                              env_overrides={"EDITOR_PARTIAL_TYPE_SHARD": args.shard})
     if result != 0:
         return result
     return invoke_subreaper(preview_files, with_loader=True, dry_run=args.dry_run)

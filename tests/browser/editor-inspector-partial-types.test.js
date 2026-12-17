@@ -13,9 +13,11 @@ import {getElementCapability,getElementInspectorContract} from '../../public/edi
 import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261205-public-parity-v1';
 import {isLayoutPropertyRelevant} from '../../public/editor-v2/core/layout-presets.js?v=20261205-public-parity-v1';
 import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
+import {editorPartialTypesForShard} from '../helpers/editor-partial-type-shards.mjs';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
-const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
+const editablePartialTypes=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL');
+const partialTypesForTest=editorPartialTypesForShard(editablePartialTypes,process.env.EDITOR_PARTIAL_TYPE_SHARD);
 const primaryGroups=new Set(['layout','size','spacing','flex','grid','position','typography','background','border','radius','shadow','opacity','transform','filter','animation']);
 const duplicatePrimaryIds=new Set(['content.text','content.href','advanced.nodeName']);
 
@@ -24,8 +26,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const page=activePage(model),pageId=page.id,rootId=page.rootId;
   const nodes=[{type:NODE_TYPES.ROOT,id:rootId}];
   const authoredTypes=new Set(['heading','text','richtext','link','button']);
-  for(const type of Object.values(NODE_TYPES)){
-    if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
+  for(const type of partialTypesForTest){
     addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Inspector-típus próba')}});
@@ -34,7 +35,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     nodes.push({type,id});
   }
   let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
-  assert.equal(nodes.length,1+editablePartialTypeCount,'fixture includes every declared PARTIAL type, including root');
+  assert.equal(nodes.length,1+partialTypesForTest.length,'fixture includes the root and every PARTIAL type assigned to this test shard');
   let editorErrors=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
@@ -118,7 +119,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   // same CSS-token-looking literal through all editable PARTIAL types in
   // one draft Save/reload and one separate Publish. The name is metadata
   // shown by the Inspector and Layers tree, not CSS, even for text controls.
-  const nameTarget=nodes.find(({type})=>type==='text');
+  const nameTarget=nodes.find(({type})=>type==='text')||nodes.find(({type})=>type!==NODE_TYPES.ROOT);
   await editor.locator(`.node[data-node-id="${nameTarget.id}"]`).evaluate(el=>el.click());
   await editor.locator('.inspector-tabs button').first().click();
   const nodeNameField=inspector.locator('.field[data-property-id="advanced.nodeName"]');
@@ -142,7 +143,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   await nodeNameInput.fill(updatedName);
   await nodeNameInput.press('Tab');
   const textLayerName=editor.locator(`#layersTree .layer-entry[data-node-id="${nameTarget.id}"] > .layer-row strong`);
-  assert.equal(await textLayerName.textContent(),updatedName,'text node can recover the invalid name before changing selection');
+  assert.equal(await textLayerName.textContent(),updatedName,`${nameTarget.type} can recover the invalid name before changing selection`);
   for(const {type,id} of nameEditableNodes.filter(node=>node.id!==nameTarget.id)){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
     await canvasNode.evaluate(el=>el.click());
