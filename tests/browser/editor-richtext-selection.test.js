@@ -119,6 +119,17 @@ test('Rich Text selection survives consecutive formatting, link edits and draft 
     await page.getByLabel('Hivatkozás címe').fill('/p/selection-test');
     await page.getByRole('button',{name:'Link beállítása'}).click();
     assert.equal(await surface.locator('a[href="/p/selection-test"]').textContent(),'Beta','link must use the preserved selection after URL focus');
+    await surface.evaluate(editor=>{
+      const walker=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT),texts=[];
+      while(walker.nextNode())texts.push(walker.currentNode);
+      if(texts.map(text=>text.nodeValue).join('')!=='Alpha Beta Gamma')throw new Error('Rich Text formatting fixture changed unexpectedly');
+      editor.focus();
+      const selection=window.getSelection();selection.removeAllRanges();selection.setBaseAndExtent(texts[0],0,texts.at(-1),texts.at(-1).nodeValue.length);
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    await page.waitForFunction(()=>document.querySelector('.richtext-tool-group [data-mark="bold"]')?.getAttribute('aria-pressed')==='mixed');
+    assert.equal(await page.getByRole('button',{name:'Félkövér',exact:true}).getAttribute('aria-pressed'),'mixed',`mixed formatting must be announced as a mixed toggle state at ${width}px`);
+    assert.equal(await page.getByRole('button',{name:'Dőlt',exact:true}).getAttribute('aria-pressed'),'mixed',`mixed italic formatting must remain exposed at ${width}px`);
     const canvas=page.locator(`.node[data-node-id="${nodeId}"] .richtext-content`).first();
     assert.equal(await canvas.locator('strong').textContent(),'Beta','Inspector and canvas must use the same model');
     assert.equal(await canvas.locator('em').textContent(),'Beta');
