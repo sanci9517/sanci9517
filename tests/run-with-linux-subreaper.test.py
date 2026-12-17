@@ -15,6 +15,7 @@ import shlex
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "scripts" / "run-with-linux-subreaper.py"
 SHARD_RUNNER = ROOT / "scripts" / "run-editor-layout-shard.py"
+SPLIT_SHARD_RUNNER = ROOT / ".github" / "workflows" / "scripts" / "run-editor-layout-shard-part.py"
 
 
 class BrowserSuiteRunnerTest(unittest.TestCase):
@@ -58,6 +59,37 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
             self.assertIn(f"Editor layout shard {shard_id}/3", result.stdout)
             self.assertIn(f"EDITOR_PARTIAL_TYPE_SHARD={shard_id}", result.stdout)
             self.assertIn(runner.PARTIAL_TYPES_TEST, result.stdout)
+
+    def test_editor_layout_split_shards_cover_every_browser_suite_and_partial_batch_once(self):
+        spec = importlib.util.spec_from_file_location("editor_layout_split", SPLIT_SHARD_RUNNER)
+        split = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = split
+        spec.loader.exec_module(split)
+        base_spec = importlib.util.spec_from_file_location("editor_layout_base", SHARD_RUNNER)
+        base = importlib.util.module_from_spec(base_spec)
+        sys.modules[base_spec.name] = base
+        base_spec.loader.exec_module(base)
+
+        shards = base.load_and_validate_shards()
+        split.validate_plan(shards)
+        self.assertEqual(set(split.PLAN), {str(index) for index in range(7)})
+        layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
+        self.assertEqual(sum(layout_counts), sum(len(value["layout"]) for value in shards.values()))
+        self.assertLessEqual(max(layout_counts) - min(layout_counts), 12)
+
+        for shard_id in split.PLAN:
+            result = subprocess.run(
+                [sys.executable, str(SPLIT_SHARD_RUNNER), "--shard", shard_id, "--dry-run"],
+                check=False, capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Editor layout shard {shard_id}/6", result.stdout)
+        for shard_id in ("1", "4", "6"):
+            result = subprocess.run(
+                [sys.executable, str(SPLIT_SHARD_RUNNER), "--shard", shard_id, "--dry-run"],
+                check=False, capture_output=True, text=True, timeout=5,
+            )
+            self.assertNotIn("EDITOR_PARTIAL_TYPE_SHARD=", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)
