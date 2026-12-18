@@ -74,6 +74,30 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  await result.click();await dialog.waitFor({state:'hidden'});
  assert.ok(await canvasNode.evaluate(element=>element.classList.contains('selected')));
  assert.deepEqual(writes.slice(writesBeforeComparison).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'resizing and selecting a result never Save or Publish');
+ {
+  await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-group-title').filter({hasText:'Geometria'}).click();
+  const widthControl=editor.locator('.typed-inspector-field[data-property-id="size.width"]');
+  let releaseDirtySnapshot;
+  publicPageGate=new Promise(resolve=>{releaseDirtySnapshot=resolve});
+  const dirtyPreviewPromise=context.waitForEvent('page');
+  await editor.getByRole('button',{name:'Publikus összevetés'}).click();
+  const dirtyPreview=await dirtyPreviewPromise;await dirtyPreview.waitForURL(/\/p\/parity-check\?/);
+  await widthControl.locator('select:not(.property-token-picker)').selectOption('px');
+  await widthControl.locator('input[type="number"]').fill('160');
+  await widthControl.locator('input[type="number"]').press('Tab');
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Nem mentett'));
+  releaseDirtySnapshot();publicPageGate=null;
+  await editor.waitForFunction(()=>/mentési állapot|réteg összevetve/.test(document.querySelector('#publicParityStatus')?.textContent||''));
+  assert.match(await editor.locator('#publicParityStatus').textContent(),/mentési állapot vagy a képernyőméret közben megváltozott/);
+  assert.equal(await dialog.locator('#publicParityResults li').count(),0,'a late public response is rejected after the canvas becomes dirty');
+  await editor.locator('#closePublicParity').click();
+  const previewCountWhileDirty=requests.filter(path=>path.startsWith('/p/parity-check?')).length;
+  await editor.getByRole('button',{name:'Publikus összevetés'}).click();await dialog.waitFor({state:'visible'});
+  assert.match(await editor.locator('#publicParityStatus').textContent(),/csak tiszta, elmentett vászonnal/,'an unsaved canvas cannot be compared to an older server snapshot');
+  assert.equal(requests.filter(path=>path.startsWith('/p/parity-check?')).length,previewCountWhileDirty,'the dirty-state guard does not open a stale preview');
+  await editor.locator('#closePublicParity').click();await editor.reload();
+ }
  assert.deepEqual(unexpectedRequests,[]);assert.deepEqual(errors,[]);
  let releaseHeight;
  publicPageGate=new Promise(resolve=>{releaseHeight=resolve});
@@ -96,10 +120,12 @@ test('Canvas to public parity opens the bound draft in a separate tab and report
  await editor.waitForFunction(()=>/képernyőméret közben megváltozott/.test(document.querySelector('#publicParityStatus')?.textContent||''));
  assert.equal(await dialog.locator('#publicParityResults li').count(),0,'a late desktop snapshot is never shown for the mobile canvas');
  assert.deepEqual(writes.slice(writesBeforeComparison).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'rejecting a stale snapshot never writes the page or publishes it');
+ await editor.locator('#closePublicParity').click();
  const unbound=await context.newPage();
  await unbound.addInitScript(()=>{window.__parityChannelsCreated=0;const Native=window.BroadcastChannel;window.BroadcastChannel=class extends Native{constructor(name){super(name);window.__parityChannelsCreated++}}});
  await unbound.goto(`http://127.0.0.1:${server.address().port}/p/parity-check?preview=1&embed=1&inspectChannel=sanci9517-editor-parity-short`);
  await unbound.waitForSelector('#content-canvas');
  await unbound.waitForTimeout(100);
  assert.equal(await unbound.evaluate(()=>window.__parityChannelsCreated),0,'public geometry is never broadcast for a malformed or unbound inspection channel');
+ assert.deepEqual(writes.slice(writesBeforeComparison).filter(([,path])=>path!=='/api/admin/editor/preferences'),[],'dirty parity guards never Save or Publish');
 });
