@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218155655-fe4d38fc",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T15:56:55.977Z",
+  "finished_at": "2026-12-18T15:57:46.970Z",
+  "wall_seconds": 51,
+  "paused_seconds": 0,
+  "measured_seconds": 51,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Stabilized Countdown invalid-draft browser assertion; focused mobile and desktop cases pass. Hosted shard remains unverified for this test-only commit.",
+  "evidence": [
+    "23665f85ddc69fdfab051b28cf570c950af7a8e2"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "23665f85ddc69fdfab051b28cf570c950af7a8e2",
+  "finished_revision": "23665f85ddc69fdfab051b28cf570c950af7a8e2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
