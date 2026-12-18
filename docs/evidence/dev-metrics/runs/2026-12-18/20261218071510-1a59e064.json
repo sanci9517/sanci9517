@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218071510-1a59e064",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T07:15:10.284Z",
+  "finished_at": "2026-12-18T07:27:39.561Z",
+  "wall_seconds": 749,
+  "paused_seconds": 0,
+  "measured_seconds": 749,
+  "status": "pass",
+  "kind": "code",
+  "summary": "D-06 W15-01 ancestor foreground inheritance fixed and regression-tested",
+  "evidence": [
+    "docs/evidence/editor-d06-w15-01-schedule-color-inheritance-2026-12-18.md"
+  ],
+  "checks": "Editor Core 735/735; preview browser 2/2; schedule browser 2/2; cache 19/19; typecheck; plan gates; D1 read-only migration ledger; Wrangler dry-run",
+  "started_revision": "d1f2c8fd2108512ca64e84c1733249d0e61447bd",
+  "finished_revision": "d1f2c8fd2108512ca64e84c1733249d0e61447bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
