@@ -59,7 +59,7 @@ def load_and_validate_shards() -> dict[str, dict[str, list[str]]]:
             all_files.extend(files)
 
     if PARTIAL_TYPES_TEST in all_files:
-        raise ValueError("The exhaustive PARTIAL type browser test is dispatched separately to all four balanced shards")
+        raise ValueError("The exhaustive PARTIAL type browser test is dispatched separately by the coverage-checked split matrix")
     if len(all_files) != len(set(all_files)):
         raise ValueError("Editor layout shard manifest contains duplicate test files")
     expected = [item for item in expected_layout if item != PARTIAL_TYPES_TEST] + expected_preview

@@ -17,26 +17,42 @@ runner = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = runner
 spec.loader.exec_module(runner)
 
-# Groups 0, 2, and 3 were slowest in the exact run 50055616509. Split their
-# files, retain group 1 whole, and spread the exhaustive Inspector type matrix
-# across eight jobs instead of four. This keeps all original tests exactly once.
+# Recent hosted timings showed severe head/tail skew inside every test group:
+# several first-half browser suites took 2.5–7 minutes each while their paired
+# shards finished in 1–3 minutes. Move those measured outliers to the paired
+# shard and run all eight PARTIAL type batches alongside one layout shard.
 PLAN = {
-    "0": ("0", 0, 0), "1": ("0", 1, None), "2": ("1", None, 1),
-    "3": ("2", 0, 2), "4": ("2", 1, None),
-    "5": ("3", 0, 3), "6": ("3", 1, None),
+    "0": ("0", 0, 0), "1": ("0", 1, 4),
+    "2": ("1", 0, 1), "3": ("1", 1, 5),
+    "4": ("2", 0, 2), "5": ("2", 1, 6),
+    "6": ("3", 0, 3), "7": ("3", 1, 7),
 }
-PARTIAL_ONLY = {"7": 4, "8": 5, "9": 6, "10": 7}
-SHARD_IDS = tuple([*PLAN, *PARTIAL_ONLY])
+SHARD_IDS = tuple(PLAN)
+HEAVY_LAYOUT_FILES = {
+    "0": frozenset({"tests/browser/editor-inspector-visual-effects-partial-types.test.js"}),
+    "1": frozenset({"tests/browser/editor-inspector-background-image-partial-types.test.js"}),
+    "2": frozenset({"tests/browser/editor-workspace-appearance.test.js"}),
+    "3": frozenset({
+        "tests/browser/editor-inspector-lifecycle.test.js",
+        "tests/browser/editor-page-interactions.test.js",
+    }),
+}
 
 
 def files_for(shards: dict[str, dict[str, list[str]]], shard_id: str) -> tuple[str, list[str], list[str], int | None]:
     base_id, part, partial_index = PLAN[shard_id]
     group = shards[base_id]
-    if part is None:
-        return base_id, group["layout"], group["preview"], partial_index
     split_at = (len(group["layout"]) + 1) // 2
-    layout = group["layout"][:split_at] if part == 0 else group["layout"][split_at:]
-    preview = group["preview"] if part == 0 else []
+    first, second = group["layout"][:split_at], group["layout"][split_at:]
+    heavy = HEAVY_LAYOUT_FILES[base_id]
+    if not heavy.issubset(first):
+        raise ValueError(f"Measured heavy suites for group {base_id} must remain in its first half")
+    if part == 0:
+        layout = [path for path in first if path not in heavy]
+        preview = group["preview"]
+    else:
+        layout = [*second, *(path for path in first if path in heavy)]
+        preview = []
     return base_id, layout, preview, partial_index
 
 
@@ -50,7 +66,6 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
         preview.extend(current_preview)
         if partial_index is not None:
             partial_groups.append(partial_index)
-    partial_groups.extend(PARTIAL_ONLY.values())
     expected_layout = [path for group in shards.values() for path in group["layout"]]
     expected_preview = [path for group in shards.values() for path in group["preview"]]
     if len(layout) != len(set(layout)) or set(layout) != set(expected_layout):
@@ -74,17 +89,9 @@ def main() -> int:
         print(f"Editor layout split plan is invalid: {error}", file=sys.stderr)
         return 2
 
-    if args.shard in PARTIAL_ONLY:
-        partial_index = PARTIAL_ONLY[args.shard]
-        print(f"Editor layout shard {args.shard}/10: PARTIAL Inspector batch {partial_index}/7 only", flush=True)
-        return runner.invoke_subreaper(
-            [runner.PARTIAL_TYPES_TEST], dry_run=args.dry_run,
-            env_overrides={"EDITOR_PARTIAL_TYPE_SHARD": str(partial_index)},
-        )
-
     base_id, layout, preview, partial_index = files_for(shards, args.shard)
     print(
-        f"Editor layout shard {args.shard}/10: {len(layout)} layout files, "
+        f"Editor layout shard {args.shard}/7: {len(layout)} layout files, "
         f"{len(preview)} preview files, PARTIAL batch={partial_index if partial_index is not None else 'no'}",
         flush=True,
     )

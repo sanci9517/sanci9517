@@ -72,10 +72,14 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
 
         shards = base.load_and_validate_shards()
         split.validate_plan(shards)
-        self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(11)})
+        self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(8)})
         layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
         self.assertEqual(sum(layout_counts), sum(len(value["layout"]) for value in shards.values()))
-        self.assertLessEqual(max(layout_counts) - min(layout_counts), 12)
+        self.assertLessEqual(max(layout_counts) - min(layout_counts), 4)
+        for base_id, heavy_files in split.HEAVY_LAYOUT_FILES.items():
+            parts = {part: split.files_for(shards, shard_id)[1] for shard_id, (group_id, part, _) in split.PLAN.items() if group_id == base_id}
+            self.assertTrue(heavy_files.isdisjoint(parts[0]), f"measured long-running {base_id} suites move off its overloaded first shard")
+            self.assertTrue(heavy_files.issubset(parts[1]), f"every moved {base_id} suite remains covered in the paired shard")
 
         for shard_id in split.SHARD_IDS:
             result = subprocess.run(
@@ -83,7 +87,7 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
                 check=False, capture_output=True, text=True, timeout=5,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"Editor layout shard {shard_id}/10", result.stdout)
+            self.assertIn(f"Editor layout shard {shard_id}/7", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)
