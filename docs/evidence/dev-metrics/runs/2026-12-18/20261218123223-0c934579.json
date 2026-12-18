@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218123223-0c934579",
+  "task": "77.44.7.D-D06-EDT008",
+  "trigger": "manual",
+  "started_at": "2026-12-18T12:32:23.574Z",
+  "finished_at": "2026-12-18T12:44:49.964Z",
+  "wall_seconds": 746,
+  "paused_seconds": 0,
+  "measured_seconds": 746,
+  "status": "blocked",
+  "kind": "test",
+  "summary": "EDT-008 synthetic browser route passes, but native app mouse drag emits only dragstart; physical verification or app event-path diagnosis required",
+  "evidence": [
+    "docs/evidence/editor-edt008-native-drag-2026-12-18.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3f8d25151cbdbe75efea6a4f99f14453caef6df3",
+  "finished_revision": "3f8d25151cbdbe75efea6a4f99f14453caef6df3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
