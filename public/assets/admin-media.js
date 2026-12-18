@@ -50,7 +50,6 @@ function renderQuota(data) {
     quotaProgress.hidden = true;
     return;
   }
-  siteQuotaBytes = limit;
   quotaSummary.textContent = "Felhasznált: " + readableBytes(quota.usedBytes) +
     " / " + readableBytes(limit);
   quotaDetails.textContent = "Aktív: " + readableBytes(quota.activeBytes) +
@@ -66,6 +65,7 @@ function renderQuota(data) {
     quotaProgress.hidden = true;
     return;
   }
+  siteQuotaBytes = limit;
   quotaProgress.value = Math.min(100, 100 * quota.usedBytes / limit);
   quotaProgress.hidden = false;
 }

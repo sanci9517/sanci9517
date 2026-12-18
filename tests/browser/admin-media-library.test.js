@@ -219,7 +219,7 @@ test('Media library archives only after confirmation and restores in mobile and 
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
  const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
- await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media');
+ await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media#mediaLibraryPanel');
  await page.locator('.tile').waitFor();
  const archive=page.getByRole('button',{name:'Médiafájl archiválása'});
  await archive.click();
@@ -288,4 +288,45 @@ test('Creator media upload reports its own quota through the tenant-scoped route
  await page.getByText('A webhely médiakerete (95,4 MiB) megtelt.',{exact:true}).waitFor();
  assert.equal(uploadRequests,1,'Creator upload must use its authenticated site-scoped route');
  assert.equal(adminMediaRequests,0,'Creator upload and list must not fall back to the first tenant Admin API');
+});
+
+test('an inconsistent quota refresh cannot leak its limit into the next upload error',async t=>{
+ const root=resolve(import.meta.dirname,'../../public');let uploads=0;
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(serveMediaWorkspace(url,res))return;
+  if(url.pathname==='/api/admin/media'&&req.method==='GET'&&url.searchParams.get('retentionStatus')==='1'){
+   res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{migrationActive:true,requests:[],complete:true,permanentDeletionAuthorized:false}}));
+  }
+  if(url.pathname==='/api/admin/media'&&req.method==='GET'){
+   const archived=url.searchParams.get('state')==='archived';
+   const quota=archived
+    ?{usedBytes:0,activeBytes:100,archivedBytes:0,remainingBytes:5_000_000_000}
+    :{usedBytes:0,activeBytes:0,archivedBytes:0,remainingBytes:100_000_000};
+   res.setHeader('content-type','application/json');
+   return res.end(JSON.stringify({ok:true,data:{assets:[],siteQuotaBytes:archived?5_000_000_000:100_000_000,quota}}));
+  }
+  if(url.pathname==='/api/admin/media'&&req.method==='POST'){
+   uploads++;for await(const _chunk of req){}
+   res.statusCode=409;res.setHeader('content-type','application/json');
+   return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_QUOTA_EXCEEDED'}}));
+  }
+  const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+  catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
+ await page.goto('http://127.0.0.1:'+server.address().port+'/admin/media#mediaLibraryPanel');
+ await page.waitForFunction(()=>document.querySelector('#mediaQuotaSummary')?.textContent==='Felhasznált: 0 MiB / 95,4 MiB');
+ await page.locator('#mediaState').selectOption('archived');
+ await page.waitForFunction(()=>document.querySelector('#mediaQuotaSummary')?.textContent==='A tárhelyadatok nem egyeznek. Frissítsd az oldalt.');
+ await page.locator('#media-upload-tab').click();
+ await page.locator('#imageInput').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')});
+ await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+ await page.waitForFunction(()=>document.querySelector('#uploadStatus')?.textContent.includes('megtelt'));
+ assert.equal(await page.locator('#uploadStatus').textContent(),'A webhely médiakerete megtelt. Frissítsd a Médiatárat.');
+ assert.equal(uploads,1);
 });
