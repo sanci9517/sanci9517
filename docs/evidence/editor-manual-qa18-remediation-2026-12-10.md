@@ -35,3 +35,9 @@ Nincs új teljes checkout, Node/Chromium teszt vagy Cloudflare readback ebben a 
 ## W13-01 automatizált utóellenőrzés — 2026-12-16
 
 A két-Creator regisztrációs/Editor Chromium regresszió kiegészült az azonnali, popupot használó „Mentés és előnézet” esettel: a mentési válasz revíziója egyezik a megnyíló kötött iframe URL-jével, az iframe 200-zal a mentett tartalmat adja, a nyilvános oldal pedig publikálatlan marad. A popup-blokkolt fallback és egy előző kötés 409-es elutasítása is PASS a célzott 1/1 Worker+D1/R2+Chromium futásban. [Bizonyíték](editor-w13-immediate-save-preview-2026-12-16.md). Ez az automatizált jelenlegi viselkedést igazolja, nem a 2026-12-10-i eredeti kézi 409 gyökérokát és nem a fizikai eszközös acceptance-t; az eredeti W13-01 kézi státusz továbbra OPEN.
+
+## W2-03 automatizált fail-closed védelem — 2026-12-18
+
+A publikus összevetés most már csak tiszta, elmentett vászonnal indul, és a mérés közben mentési állapotot váltó munkamenet késői publikus válaszát elveti. A célzott böngészőteszt az azonos mentett pillanatképet, az eleve nem mentett állapot tiltását, a késői válasz elutasítását, a viewport-váltást és a Save/Publish hiányát ellenőrzi. Részletes forrás-, teszt- és release-bizonyíték: [Canvas/publikus összevetés tiszta pillanatképpel](editor-d06-public-parity-clean-snapshot-2026-12-18.md).
+
+Ez megelőzi a nem azonos mentési állapotból eredő hamis eltéréslistát; nem osztályozza utólag a 2026-12-10-i v102 teszt tíz geometriai eltérését. Az eredeti W2-03 kézi státusz és a D-06 acceptance továbbra OPEN.
