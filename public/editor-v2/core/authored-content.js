@@ -828,11 +828,13 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       return true;
     }
     if(action==='select-carousel-slide'){
+      if(target.dataset.contentType!=='carousel')return false;
       const track=target.querySelector('.creator-carousel[role="region"]');
       if(!track||track.closest('[data-page-node-id]')!==target||index>=carouselFigures(track).length)return false;
       scrollCarousel(track,index);
       return true;
     }
+    if(!['accordion','dropdown'].includes(target.dataset.contentType))return false;
     const group=target.querySelector('.creator-accordion');
     // Never let an index resolve a nested/foreign widget's disclosure.
     if(!group||group.closest('[data-page-node-id]')!==target)return false;

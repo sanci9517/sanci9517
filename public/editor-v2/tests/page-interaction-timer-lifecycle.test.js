@@ -131,9 +131,9 @@ test('EDT-039 pending timer is revoked when its authored trigger is visually hid
 
 function formActionFixture(action,{foreign=false}={}){
   const listeners=new Map(),details=[{open:true,hasAttribute:key=>key==='name'},{open:false,hasAttribute:key=>key==='name'}];
-  const secondDetails=[{open:false,hasAttribute:()=>false}],secondGroup={closest:()=>secondTarget,querySelectorAll:selector=>selector===':scope > details'?secondDetails:[]},secondTarget={dataset:{pageNodeId:'second'},querySelector:selector=>selector==='.creator-accordion'?secondGroup:null};
+  const secondDetails=[{open:false,hasAttribute:()=>false}],secondGroup={closest:()=>secondTarget,querySelectorAll:selector=>selector===':scope > details'?secondDetails:[]},secondTarget={dataset:{pageNodeId:'second',contentType:'accordion'},querySelector:selector=>selector==='.creator-accordion'?secondGroup:null};
   const scrolls=[];
-  const target={dataset:{pageNodeId:'result'},querySelector:selector=>selector==='.creator-accordion'?group:selector==='.creator-carousel[role="region"]'?track:null};
+  const target={dataset:{pageNodeId:'result',contentType:action==='select-carousel-slide'?'carousel':'accordion'},querySelector:selector=>selector==='.creator-accordion'?group:selector==='.creator-carousel[role="region"]'?track:null};
   const owner=foreign?{dataset:{pageNodeId:'other'}}:target;
   const group={closest:()=>owner,querySelectorAll:selector=>selector===':scope > details'?details:[]};
   const track={closest:()=>owner,dataset:{},offsetWidth:100,scrollLeft:0,getBoundingClientRect:()=>({left:0,right:100,width:100}),querySelectorAll:selector=>selector===':scope > figure'?[{getBoundingClientRect:()=>({left:0,right:100})},{getBoundingClientRect:()=>({left:100,right:200})}]:[],scrollTo:value=>scrolls.push(value)};

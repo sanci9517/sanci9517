@@ -4,7 +4,7 @@ import { createDocument, validateDocument } from '../core/schema.js?v=20261202-e
 import { createEditorState } from '../core/state.js?v=20261205-studio-tools-v1';
 import { execute } from '../core/commands.js?v=20261205-studio-tools-v1';
 import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction, relativeTabIndex, DISCLOSURE_GROUP_ACTIONS, canTargetDisclosureGroup, applyDisclosureGroupAction,readClickSequence,createPageSequenceRunner,PAGE_STEP_WAIT_MS,canTargetPageVisibility,applyPageVisibility } from '../core/page-interactions.js';
-import { contentAttributes, getPublicationContentGuidance, validatePageForPublication, initContentInteractions } from '../core/authored-content.js?v=20261217-page-action-target-type-guard-v1';
+import { contentAttributes, getPublicationContentGuidance, validatePageForPublication, initContentInteractions } from '../core/authored-content.js?v=20261218-page-action-target-type-guards-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
 class ElementStub {
@@ -221,6 +221,19 @@ test('EDT-039 runtime refuses a select-tab action whose rendered target is not a
   assert.equal(attributes['aria-selected'],'false','malformed text markup cannot expose or select a nested tab');
   assert.equal(panel.hidden,true);
   assert.equal(prevented,false,'rejected markup does not consume the native click');
+});
+
+test('EDT-039 runtime refuses carousel and disclosure actions on a wrongly typed rendered target',()=>{
+  for(const [action,targetType] of [['select-carousel-slide','text'],['open-disclosure','text']]){
+    const listeners=new Map();let nestedWidgetLookups=0,prevented=false;
+    const target={dataset:{pageNodeId:'wrong_target',contentType:targetType},querySelector(){nestedWidgetLookups++;return null}};
+    const source={dataset:{pageNodeId:'source_button',pageAction:action,pageActionEvent:'click',pageActionTarget:'wrong_target',pageActionIndex:'0'}};
+    const root={dataset:{},ownerDocument:{},closest:()=>null,contains:value=>value===source||value===target,querySelector:selector=>selector==='[data-page-node-id="wrong_target"]'?target:null,querySelectorAll:()=>[],addEventListener:(type,listener)=>listeners.set(type,listener)};
+    initContentInteractions(root);
+    listeners.get('click')({target:{closest:selector=>selector==='[data-page-action]'?source:null},preventDefault:()=>{prevented=true}});
+    assert.equal(nestedWidgetLookups,0,`${action}: the runtime rejects a target type before querying component markup`);
+    assert.equal(prevented,false,`${action}: rejected markup preserves the native click`);
+  }
 });
 
 test('only the Editor recovery loader may open invalid persisted page actions', () => {
