@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261218175633-83ff942f",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T17:56:33.062Z",
+  "finished_at": "2026-12-18T18:33:55.121Z",
+  "wall_seconds": 2242,
+  "paused_seconds": 0,
+  "measured_seconds": 2242,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Implemented and shipped tenant-scoped video captions; all runtime CI passed; balanced slow Editor layout shard and verified faster rerun.",
+  "evidence": [
+    "docs/evidence/creator-video-captions-d06-2026-12-18.md",
+    "tests/media-api.test.js",
+    "tests/browser/editor-legacy-media-parity.test.js",
+    "tests/run-with-linux-subreaper.test.py"
+  ],
+  "checks": "typecheck,media 147/147,browser parity 4/4,Editor 736/736,plan and migration gates,wrangler dry-run,exact-SHA Actions,production asset hashes,health 200",
+  "started_revision": "83f310998d77600f5b83392657c2e7c407c9d2dd",
+  "finished_revision": "ef64548fe9794450724406482faaf641f0981c47",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
