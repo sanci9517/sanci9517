@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218085411-e53ad529",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T08:54:11.874Z",
+  "finished_at": "2026-12-18T08:59:01.207Z",
+  "wall_seconds": 289,
+  "paused_seconds": 0,
+  "measured_seconds": 289,
+  "status": "pass",
+  "kind": "code",
+  "summary": "W12-01 narrow Editor menu keyboard and viewport regression verified",
+  "evidence": [
+    "tests/browser/editor-layout.test.js:PASS"
+  ],
+  "checks": "Chromium 5/5 at 240,260,280,320px; canonical plan; 22 plan contracts; active point audit; traceability 396/396; diff-check",
+  "started_revision": "2df0b72b32f8ce34be927b71a97844565d3d490f",
+  "finished_revision": "2df0b72b32f8ce34be927b71a97844565d3d490f",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

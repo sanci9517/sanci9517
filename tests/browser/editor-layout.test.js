@@ -245,9 +245,22 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
       await page.locator('#openInspector').click();
       if([1440,768,390].includes(width))await page.locator('#inspectorBody').evaluate(el=>{el.innerHTML='<div class="inspector-selection"><b>Rendkívül hosszú kijelölt elem neve</b></div><label class="field"><span>Hosszú magyar Inspector mezőfelirat</span><input aria-label="Inspector próba" value="Minta"></label><div class="inspector-actions"><button class="danger-action">Kijelölt elem törlése</button></div>'});
       await audit(page,`${width}px inspector`);
-      await page.locator('.more-actions > summary').click();
+      const moreActions=page.locator('.more-actions > summary');
+      await moreActions.focus();await moreActions.press('Space');
+      await page.waitForFunction(()=>document.querySelector('.more-actions')?.open);
       await page.waitForTimeout(30);
       await audit(page,`${width}px overflow menu`);
+      if(width<=320){
+        const menu=await page.locator('.more-actions-menu').boundingBox();
+        const geometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,focused:document.activeElement?.matches('.more-actions > summary')}));
+        assert.ok(menu.x>=-1&&menu.x+menu.width<=geometry.width+1,`${width}px keyboard-open menu remains inside the viewport: ${JSON.stringify({menu,geometry})}`);
+        assert.ok(geometry.scrollWidth<=geometry.width+1,`${width}px keyboard-open menu adds no horizontal scrolling: ${JSON.stringify({menu,geometry})}`);
+        assert.equal(geometry.focused,true,`${width}px Space leaves keyboard focus on the menu trigger`);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>!document.querySelector('.more-actions')?.open);
+        assert.equal(await page.evaluate(()=>document.activeElement?.matches('.more-actions > summary')),true,`${width}px Escape closes the menu and restores trigger focus`);
+        await audit(page,`${width}px overflow menu closed by Escape`);
+      }
       if([1440,768,390].includes(width))await page.screenshot({path:`/tmp/editor-issue42-${width}.png`,fullPage:true});
     }
     await page.close();
