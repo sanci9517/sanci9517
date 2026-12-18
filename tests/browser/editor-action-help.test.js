@@ -99,6 +99,33 @@ test('desktop actions show persistent, dismissible plain-language explanations o
   assert.deepEqual(errors,[],'the shell and its icon/help modules produce no browser error');
 });
 
+test('visible Editor controls expose a non-empty accessible name',async t=>{
+  const {page,errors}=await openEditor(t,{width:1366,height:900});
+  const findUnnamed=()=>page.evaluate(()=>{
+    const visible=element=>{
+      const style=getComputedStyle(element),rect=element.getBoundingClientRect();
+      return !element.hidden&&element.getAttribute('aria-hidden')!=='true'&&style.display!=='none'&&style.visibility!=='hidden'&&rect.width>0&&rect.height>0;
+    };
+    const name=element=>{
+      const labelledBy=element.getAttribute('aria-labelledby');
+      const referenced=labelledBy?.split(/\s+/u).map(id=>document.getElementById(id)?.textContent||'').join(' ');
+      const labels=[...(element.labels||[])].map(label=>label.textContent||'').join(' ');
+      return (element.getAttribute('aria-label')||referenced||labels||element.getAttribute('title')||element.innerText||element.value||'').replace(/\s+/gu,' ').trim();
+    };
+    return [...document.querySelectorAll('button,[role="button"],input:not([type="hidden"]),select,textarea,[role="tab"],[role="checkbox"],[role="radio"],[role="combobox"]')]
+      .filter(visible).filter(element=>!name(element)).map(element=>({tag:element.tagName,id:element.id||null,role:element.getAttribute('role'),type:element.type||null,html:element.outerHTML.slice(0,240)}));
+  });
+  const assertNamed=async state=>assert.deepEqual(await findUnnamed(),[],`${state}: every visible interactive Editor control needs a usable accessible name`);
+  await assertNamed('initial workspace');
+  await page.locator('.more-actions > summary').click();
+  await page.locator('#openCommandPalette').click();
+  await assertNamed('command palette');
+  await page.keyboard.press('Escape');
+  await page.locator('#openWorkspaceAppearance').click();
+  await assertNamed('workspace appearance dialog');
+  assert.deepEqual(errors,[]);
+});
+
 test('the accessible command palette filters actions, runs the existing handler and restores focus',async t=>{
   const {page,editorWrites,errors}=await openEditor(t,{width:1366,height:900});
   const moreActions=page.locator('.more-actions > summary');
