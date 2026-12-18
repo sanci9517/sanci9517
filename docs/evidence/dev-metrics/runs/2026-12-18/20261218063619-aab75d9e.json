@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218063619-aab75d9e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T06:36:19.985Z",
+  "finished_at": "2026-12-18T06:54:38.639Z",
+  "wall_seconds": 1099,
+  "paused_seconds": 0,
+  "measured_seconds": 1099,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "W2-04 responsive text overflow regression and QA evidence; browser, Editor Core, typecheck, plan and traceability checks passed",
+  "evidence": [
+    "docs/evidence/editor-w2-04-text-overflow-2026-12-18.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e45ec9301a423e5f7e36fc3313a732f50b7d8998",
+  "finished_revision": "e45ec9301a423e5f7e36fc3313a732f50b7d8998",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

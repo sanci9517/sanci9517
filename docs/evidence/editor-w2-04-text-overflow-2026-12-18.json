@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "captured_at": "2026-12-18T06:49:34Z",
+  "plan_item": "77.44.7.D",
+  "qa_issue": "QA-18 W2-04 / VE-04",
+  "status": "AUTOMATED_REGRESSION_PASS; MANUAL_ACCEPTANCE_OPEN; D-06_OPEN",
+  "base_sha": "e45ec9301a423e5f7e36fc3313a732f50b7d8998",
+  "scope": "Exercise the existing plain-text overflow Inspector help and behavior at 160px through Canvas, draft Save, reload, explicit Publish, and public rendering at mobile, tablet, and desktop breakpoints.",
+  "coverage": {
+    "content": "A long sentence with an unbroken word; exact full text remains in the Page Model, editable Canvas surface, and public DOM.",
+    "inspector_help": [
+      "textOverflow explains that clip and ellipsis force nowrap unless a multiline clamp is active.",
+      "lineClamp explains the 1-line and multiline behavior and priority.",
+      "The whiteSpace help remains available through the existing adjacent Inspector control."
+    ],
+    "desktop": "Normal wrapping and 2-line clamp; clamp takes priority over configured ellipsis.",
+    "tablet": "Clip forces a single hidden-overflow line with no clamp.",
+    "mobile": "Ellipsis forces a single hidden-overflow line with no clamp.",
+    "lifecycle": "Save remains draft-only; reload restores authored values; Publish is a separate request; published public CSS matches each viewport mode.",
+    "width_px": 160
+  },
+  "checks": {
+    "targeted_chromium": "PASS 1/1: CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='native scroll snap, grid flow, logical spacing and per-side border styles' tests/browser/editor-responsive-layout.test.js",
+    "visual_effects_unit": "PASS 12/12: node --experimental-vm-modules --test public/editor-v2/tests/visual-effects.test.js",
+    "editor_core": "PASS 735/735: npm run test:editor",
+    "typecheck": "PASS: npm run typecheck",
+    "plan_contract": "PASS 22/22: python3 tests/plan-contract.test.py",
+    "canonical_plan": "PASS: python3 scripts/check-canonical-plan.py; one 13-file master, one current cursor, 396 mappings; functional acceptance remains uncertified",
+    "active_point": "PASS: python3 scripts/audit-active-plan-point.py; cursor 77.44 / WEB-011 → 77.44.7.D, OPEN / NOT_CERTIFIED",
+    "feature_traceability": "PASS 396/396: python3 scripts/build-feature-traceability.py --check",
+    "git_diff_check": "PASS"
+  },
+  "change_kind": "TEST_AND_EVIDENCE_ONLY; NO_RUNTIME_SOURCE_CHANGE",
+  "release": {
+    "production_deployment": "NOT_REQUIRED; runtime assets unchanged",
+    "github_actions": "NOT_RUN; test/evidence-only follow-up uses the repository [skip ci] convention",
+    "worker": "No Worker release claimed. Previously observed production state is not revalidated by this test block."
+  },
+  "acceptance": "Automated current behavior is verified locally. This does not constitute the original physical/manual QA-18 acceptance or close W2-04, 77.44.7.D, D-06, the full D block, or the Visual Editor."
+}

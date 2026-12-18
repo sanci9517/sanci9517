@@ -294,6 +294,15 @@ test('logical side spacing and plain-text truncation are responsive, lossless, t
  const mobile=resolveNodeStyle(node(),'mobile'),tablet=resolveNodeStyle(node(),'tablet');
  assert.deepEqual(textPresentationStyle(node(),mobile),{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'clip'});
  assert.deepEqual(textPresentationStyle(node(),tablet),{whiteSpace:'normal',overflow:'hidden',display:'-webkit-box',WebkitBoxOrient:'vertical',WebkitLineClamp:'2'});
+ write(id,'desktop',{whiteSpace:'normal',lineClamp:'none',textOverflow:undefined});
+ assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'desktop')),{whiteSpace:'normal'},'normal wrapping has no truncation styles');
+ write(id,'desktop',{textOverflow:'clip'});
+ assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'desktop')),{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'clip'});
+ write(id,'desktop',{textOverflow:'ellipsis'});
+ assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'desktop')),{whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'});
+ write(id,'desktop',{lineClamp:'2'});
+ assert.deepEqual(textPresentationStyle(node(),resolveNodeStyle(node(),'desktop')),{whiteSpace:'normal',overflow:'hidden',display:'-webkit-box',WebkitBoxOrient:'vertical',WebkitLineClamp:'2'},'multi-line clamp takes priority over an ellipsis setting');
+ write(id,'desktop',{lineClamp:'none',textOverflow:undefined,whiteSpace:'normal'});
  assert.equal(node().props.text,full);
  const c={style:{}};applyNodeStyle(c,node(),'mobile');
  assert.equal(c.style.marginInlineStart,'4px');assert.equal(c.style.paddingBlockEnd,'8px');

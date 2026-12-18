@@ -470,7 +470,7 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;
   const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
   const container=add({type:'grid',parentId:activePage(model).rootId,name:'Scrollable cards',style:{display:'grid',gridTemplateRows:'auto',width:'300px',height:'180px',padding:'8px',gap:'8px'}});
-  const children=['First card with a long paragraph that remains available for full editing even when only two lines are visible. This is the complete card text.','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
+  const children=['First card with a long paragraph and unbroken word antidisestablishmentarianism that remains available for full editing even when only two lines are visible. This is the complete card text.','Second card','Third card'].map(text=>add({type:'text',parentId:container,authored:true,props:{text},style:{width:'240px',height:'100px',borderStyle:'solid',borderWidth:'1px',padding:'4px'}}));
   let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
   const emptyEditorPreferences=()=>({
     version:1,paletteFavoriteTypes:[],templateFavoriteIds:[],recentTemplateIds:[],workspace:null,
@@ -524,6 +524,12 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
     if(value.startsWith('#')){const hex=f.locator('.typed-color-controls input[type="text"]');await hex.fill(value);await hex.press('Tab');assert.equal(await hex.inputValue(),value)}
     else{await f.locator('select:not(.property-token-picker)').selectOption(value);assert.equal(await f.locator('select:not(.property-token-picker)').inputValue(),value)}
   };
+  const setDimension=async(id,value)=>{
+    const f=field(id),title=f.locator('xpath=ancestor::section[contains(@class, "inspector-group")][1]').locator(':scope > .inspector-group-title');
+    if(await title.getAttribute('aria-expanded')==='false')await title.click();
+    const number=f.locator('.dimension-controls input[type="number"]');await number.fill(String(value));await number.press('Tab');
+    assert.equal(await number.inputValue(),String(value));
+  };
   const canvas=id=>editor.locator('.node[data-node-id="'+id+'"]'),publicNode=id=>live.locator('.visual-editor-node[data-node-id="'+id+'"]');
   const css=async(locator,keys)=>locator.evaluate((el,keys)=>Object.fromEntries(keys.map(key=>[key,getComputedStyle(el)[key]])),keys);
   const containerKeys=['gridAutoFlow','overflowX','overflowY','scrollSnapType','scrollPaddingLeft','paddingInlineStart','paddingBlockStart','gridAutoColumns','gridAutoRows','alignContent','justifyItems'];
@@ -542,23 +548,41 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   await editor.locator('#redo').click();assert.deepEqual(await css(canvas(children[0]),childKeys),childStyle);
   const exactText=model.document.pages[pageId].nodes[children[0]].props.text;
   const textSurface=canvas(children[0]).locator('.plain-text-content-surface');
-  const presentationKeys=['whiteSpace','overflowX','webkitLineClamp'];
+  const presentationKeys=['whiteSpace','overflowX','textOverflow','webkitLineClamp'];
   const logicalKeys=['direction','paddingInlineStart','paddingRight','marginBlockEnd','fontVariantCaps'];
-  for(const [id,value] of [['typography.direction','rtl'],['spacing.paddingInlineStart','24px'],['spacing.marginBlockEnd','8px'],['typography.fontVariantCaps','small-caps'],['typography.lineClamp','2']])await change(id,value);
+  const activateTextDevice=async device=>{const button=editor.locator('.canvas-device-btn[data-device="'+device+'"]');if(!await button.evaluate(el=>el.classList.contains('active')))await button.click();await select(children[0])};
+  await activateTextDevice('desktop');
+  await setDimension('size.width',160);
+  for(const [id,value] of [['typography.direction','rtl'],['spacing.paddingInlineStart','24px'],['spacing.marginBlockEnd','8px'],['typography.fontVariantCaps','small-caps']])await change(id,value);
   assert.deepEqual(await css(canvas(children[0]),logicalKeys),{direction:'rtl',paddingInlineStart:'24px',paddingRight:'24px',marginBlockEnd:'8px',fontVariantCaps:'small-caps'});
-  assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'});
+  const textOverflowHelp='A Clip és az Ellipsis egysoros megjelenítést kényszerít (nowrap), ha nincs többsoros sorkorlát.';
+  const lineClampHelp='Az 1 sor egysoros levágást, a 2 vagy több sor normál tördelésű többsoros korlátot jelent; a sorkorlát elsőbbséget élvez.';
+  const whiteSpaceHelp='A sortörést az aktív egysoros levágás vagy a sorkorlát felülírja.';
+  const help=async id=>{const f=field(id),info=f.locator('.property-info-toggle');await info.click();return f.locator('.property-help').textContent()};
+  assert.ok((await help('typography.whiteSpace')).includes(whiteSpaceHelp),'Inspector explains that active truncation or clamp overrides whitespace wrapping');
+  assert.ok((await help('typography.textOverflow')).includes(textOverflowHelp),'Inspector explains that clip and ellipsis force one line unless a multiline clamp is active');
+  assert.ok((await help('typography.lineClamp')).includes(lineClampHelp),'Inspector explains that multiline clamp takes priority');
+  const assertPresentation=async(expected,label)=>{
+    const actual=await css(textSurface,presentationKeys);
+    for(const [key,value] of Object.entries(expected))assert.equal(actual[key],value,`${label}: Canvas ${key}`);
+    assert.equal(await textSurface.textContent(),exactText,`${label}: full source text stays in the Canvas DOM`);
+  };
+  await change('typography.lineClamp','none');
+  await change('typography.whiteSpace','normal');
+  await assertPresentation({whiteSpace:'normal',overflowX:'visible',textOverflow:'clip'},'desktop normal wrapping');
+  await activateTextDevice('tablet');await change('typography.lineClamp','none');await change('typography.textOverflow','clip');
+  await assertPresentation({whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'clip'},'tablet clip');
+  await activateTextDevice('mobile');await change('typography.lineClamp','none');await change('typography.textOverflow','ellipsis');
+  await assertPresentation({whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis'},'mobile ellipsis');
+  await activateTextDevice('desktop');await change('typography.textOverflow','ellipsis');await change('typography.lineClamp','2');
+  await assertPresentation({whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'},'desktop two-line clamp takes priority over ellipsis');
   assert.equal(await textSurface.textContent(),exactText);
   await canvas(children[0]).locator('.canvas-edit-text').evaluate(el=>el.click());
   const editable=canvas(children[0]).locator('.plain-text-inline-surface');await editable.waitFor();
   assert.equal(await editable.textContent(),exactText);assert.notEqual((await css(editable,presentationKeys)).webkitLineClamp,'2','full content remains editable');
-  await select(container);assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',webkitLineClamp:'2'});
+  await select(container);assert.deepEqual(await css(textSurface,presentationKeys),{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'});
+  await activateTextDevice('mobile');
   const logicalSizeKeys=['writingMode','inlineSize','blockSize','width','height','minBlockSize','maxBlockSize'];
-  const setDimension=async(id,value)=>{
-    const f=field(id),title=f.locator('xpath=ancestor::section[contains(@class, "inspector-group")][1]').locator(':scope > .inspector-group-title');
-    if(await title.getAttribute('aria-expanded')==='false')await title.click();
-    const number=f.locator('.dimension-controls input[type="number"]');await number.fill(String(value));await number.press('Tab');
-    assert.equal(await number.inputValue(),String(value));
-  };
   await select(children[1]);await change('typography.writingMode','vertical-rl');
   for(const [id,value] of [['size.inlineSize',110],['size.blockSize',140],['size.minBlockSize',80],['size.maxBlockSize',200]])await setDimension(id,value);
   assert.deepEqual(await css(canvas(children[1]),logicalSizeKeys),{writingMode:'vertical-rl',inlineSize:'110px',blockSize:'140px',width:'140px',height:'110px',minBlockSize:'80px',maxBlockSize:'200px'});
@@ -589,6 +613,22 @@ test('native scroll snap, grid flow, logical spacing and per-side border styles 
   assert.deepEqual(await css(publicNode(children[0]),logicalKeys),await css(canvas(children[0]),logicalKeys));
   assert.deepEqual(await css(publicNode(children[0]),presentationKeys),await css(textSurface,presentationKeys));
   assert.equal(await publicNode(children[0]).textContent(),exactText);
+  assert.equal(published.pages[pageId].nodes[children[0]].responsive.mobile.textOverflow,'ellipsis','Publish preserves the mobile Inspector choice');
+  assert.equal(published.pages[pageId].nodes[children[0]].responsive.tablet.textOverflow,'clip','Publish preserves the tablet Inspector choice');
+  assert.equal(published.pages[pageId].nodes[children[0]].responsive.desktop.lineClamp,'2','Publish preserves the desktop clamp priority');
+  assert.equal(await live.evaluate(()=>window.innerWidth),390,'the published viewer starts at the mobile viewport');
+  const activateLiveWidth=async width=>{
+    const changed=await live.evaluate(next=>window.innerWidth!==next,width),rendered=changed?live.waitForResponse(response=>response.url().includes('/api/public/pages')):null;
+    await live.setViewportSize({width,height:900});if(rendered)await rendered;
+    await live.waitForFunction(id=>Boolean(document.querySelector('.visual-editor-node[data-node-id="'+id+'"]')),children[0]);
+  };
+  assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'ellipsis',webkitLineClamp:'none'},'published mobile keeps its independent ellipsis setting');
+  await activateLiveWidth(768);
+  assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'nowrap',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'none'},'published tablet clips to one line');
+  await activateLiveWidth(1366);
+  assert.deepEqual(await css(publicNode(children[0]),presentationKeys),{whiteSpace:'normal',overflowX:'hidden',textOverflow:'clip',webkitLineClamp:'2'},'published desktop clamp overrides ellipsis and matches the Canvas');
+  assert.equal(await publicNode(children[0]).textContent(),exactText,'all published clipping modes preserve the full public text');
+  await activateLiveWidth(390);
   assert.deepEqual(await css(publicNode(children[1]),logicalSizeKeys),await css(canvas(children[1]),logicalSizeKeys));
   assert.deepEqual(await css(publicNode(children[1]),outlineKeys),expectedOutline);
   assert.deepEqual(await css(canvas(children[1]),outlineKeys),expectedOutline);
