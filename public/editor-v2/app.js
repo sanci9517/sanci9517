@@ -86,7 +86,7 @@ import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261218-page-action-target-type-guards-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261217-picker-upload-progress-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261218-picker-selection-fence-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261208-editor-d-function-v3';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-function-v3';

@@ -1,5 +1,5 @@
 import {listMediaReferenceSources,scanMediaReferenceReplacement} from '../core/media-reference-replacement.js?v=20261208-editor-d-function-v3';
-import {mediaAssetPicker} from './element-content-controls.js?v=20261217-picker-upload-progress-v1';
+import {mediaAssetPicker} from './element-content-controls.js?v=20261218-picker-selection-fence-v1';
 import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261208-editor-d-function-v3';
 import {describeMediaReferenceNavigation,resolveMediaReferenceNavigation} from '../core/media-reference-navigation.js?v=20261208-editor-d-function-v3';
 

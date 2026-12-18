@@ -162,10 +162,13 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
       if(onSelect(asset.id,asset)!==false){renderSelected(asset.id,asset);setOpen(false);status.textContent='Feltöltve: '+asset.name}
       else status.textContent='A fájl feltöltődött a Médiatárba, de ehhez a mezőhöz nem lett kiválasztva.';
     }catch(error){
-      status.textContent=error instanceof Error?error.message:'A feltöltés nem sikerült.';
       cancelled=Boolean(error?.cancelled);
-      retryUpload.hidden=!error?.canRetry||Boolean(error?.cancelled);
-      uploadProgress.hidden=true;
+      if(revision!==selectionRevision){retryFile=null;retryUpload.hidden=true;uploadProgress.hidden=true}
+      else{
+        status.textContent=error instanceof Error?error.message:'A feltöltés nem sikerült.';
+        retryUpload.hidden=!error?.canRetry||Boolean(error?.cancelled);
+        uploadProgress.hidden=true;
+      }
     }finally{
       activeUpload=null;upload.disabled=disabled;cancelUpload.hidden=true;
       if(cancelled&&upload.isConnected)upload.focus({preventScroll:true});
