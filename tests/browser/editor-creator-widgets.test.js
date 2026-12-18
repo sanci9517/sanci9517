@@ -366,9 +366,11 @@ test('all eight creator widgets are insertable and editable, with media picker, 
     assert.equal(await manual.isVisible(),true);
     assert.equal(await viewport.evaluate(el=>getComputedStyle(el).overflowX),'auto');
     assert.ok(await viewport.evaluate(el=>el.scrollWidth>el.clientWidth));
-    await manual.getByRole('button',{name:'Sáv jobbra'}).click();
-    assert.ok(await viewport.evaluate(el=>el.scrollLeft>0),'paused strip scrolls manually');
-    await manual.getByRole('button',{name:'Sáv balra'}).click();
+    const scrollRight=manual.getByRole('button',{name:'Sáv jobbra'}),scrollLeft=manual.getByRole('button',{name:'Sáv balra'});
+    await scrollRight.focus();assert.equal(await scrollRight.evaluate(el=>el===document.activeElement),true);
+    await scrollRight.press('Space');
+    assert.ok(await viewport.evaluate(el=>el.scrollLeft>0),'paused strip scrolls with the keyboard');
+    await scrollLeft.focus();await scrollLeft.press('Enter');
     assert.equal(await viewport.evaluate(el=>el.scrollLeft),0);
     if(touch)await toggle.tap();else await toggle.press('Enter');
     assert.equal(await toggle.getAttribute('aria-pressed'),'false');

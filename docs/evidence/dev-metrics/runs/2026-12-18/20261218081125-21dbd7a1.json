@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218081125-21dbd7a1",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T08:11:25.306Z",
+  "finished_at": "2026-12-18T08:13:49.004Z",
+  "wall_seconds": 144,
+  "paused_seconds": 0,
+  "measured_seconds": 144,
+  "status": "pass",
+  "kind": "code",
+  "summary": "W8-01 sponsor invitation keyboard scrolling regression verified",
+  "evidence": [
+    "tests/browser/editor-creator-widgets.test.js:PASS"
+  ],
+  "checks": "Chromium 1/1; canonical plan; 22 plan contracts; active point audit; traceability 396/396; diff-check",
+  "started_revision": "b02227982bbf3e16a3f8a3f6bb327fea22bbb74d",
+  "finished_revision": "b02227982bbf3e16a3f8a3f6bb327fea22bbb74d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
