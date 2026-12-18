@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218203111-a613edd7",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-18T20:31:11.275Z",
+  "finished_at": "2026-12-18T20:37:49.563Z",
+  "wall_seconds": 398,
+  "paused_seconds": 0,
+  "measured_seconds": 398,
+  "status": "partial",
+  "kind": "code",
+  "summary": "EDT-037 canvas keyboard selection feedback now announces the selected node through an accessible live region; full Editor and targeted browser passed",
+  "evidence": [
+    "tests/browser/editor-canvas-keyboard-move.test.js:PASS"
+  ],
+  "checks": "npm run test:editor:PASS 736/736; cache-bust:PASS 19/19; typecheck:PASS; EDT-037 Chromium:PASS 4/4",
+  "started_revision": "7a95895040c821f0ca7f881da4c7ded6bea0068b",
+  "finished_revision": "7a95895040c821f0ca7f881da4c7ded6bea0068b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

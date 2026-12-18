@@ -62,6 +62,7 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   if(width<=850){await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await editor.locator(`.node[data-node-id="${movableId}"][data-device="mobile"]`).waitFor();}
   await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
   await editor.locator(`.layer-row[data-node-id="${movableId}"]`).click();
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Mozgatható cím kijelölve','the polite live region announces the accessible node name instead of an opaque ID');
   const move=editor.locator(`.canvas-keyboard-move[data-node-id="${movableId}"]`);
   await move.waitFor({state:'visible'});
   assert.equal(await move.getAttribute('aria-label'),'Mozgatható cím elem mozgatása');

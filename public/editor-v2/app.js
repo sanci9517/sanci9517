@@ -4330,7 +4330,7 @@ function render(){
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(inlineEditingId&&state?.selection?.primaryId!==inlineEditingId)inlineEditingId=null;
   syncMobileMultiSelectUI();syncNodeClipboardActions();syncPublishControls();renderCanvas();renderInspector();renderLayers();renderRevisionPanel();syncContextualPalette();refreshFormCanvasPreviews();
-  if(state){$('#selection').textContent=`Kijelölés: ${state.selection.primaryId||'—'}`;$('#revision').textContent=`Mentés verziója: ${state.persistence.lastSavedRevision}`;setStatus(persistenceStatus())}
+  if(state){$('#selection').textContent=`Kijelölés: ${state.selection.primaryId||'—'}`;const announcement=$('#canvasSelectionAnnouncement'),current=page(),primary=current?.nodes?.[state.selection.primaryId],selectedCount=state.selection.ids.filter(id=>current?.nodes?.[id]).length;if(announcement){const name=String(primary?.name||primary?.type||'elem').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,96)||'elem',message=primary?`${name} kijelölve${selectedCount>1?`, ${selectedCount} elem a kijelölésben`:''}`:'Nincs kijelölt elem';if(announcement.textContent!==message)announcement.textContent=message}$('#revision').textContent=`Mentés verziója: ${state.persistence.lastSavedRevision}`;setStatus(persistenceStatus())}
   const schedule=state?Object.values(page()?.nodes||{}).find(node=>node.type===NODE_TYPES.SCHEDULE):null;
   const scheduleStatus=$('#schedulePanelStatus');
   if(scheduleStatus)scheduleStatus.textContent=schedule?(state?.selection?.primaryId===schedule.id?`Kijelölve: ${schedule.name||'Adásrend'}`:'Adásrend elem elérhető — kattints a kiválasztáshoz.'):'Nincs Adásrend elem ezen az oldalon.';
