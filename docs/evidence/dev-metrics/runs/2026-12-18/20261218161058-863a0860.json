@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261218161058-863a0860",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T16:10:58.066Z",
+  "finished_at": "2026-12-18T16:30:56.426Z",
+  "wall_seconds": 1198,
+  "paused_seconds": 0,
+  "measured_seconds": 1198,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Quota error now follows the validated current site limit; Creator-scoped UI regression and local checks pass. Production CI and rollout pending.",
+  "evidence": [
+    "tests/browser/admin-media-library.test.js",
+    "tests/editor-public-asset-cache-bust.test.js"
+  ],
+  "checks": "browser 4/4; cache 19/19; typecheck; plan contract 22/22; wrangler dry-run; migration gate",
+  "started_revision": "689c39a20b44161620cbe05696a1ef220b123b7a",
+  "finished_revision": "689c39a20b44161620cbe05696a1ef220b123b7a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

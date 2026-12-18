@@ -33,11 +33,13 @@ const quotaSummary = document.getElementById("mediaQuotaSummary");
 const quotaDetails = document.getElementById("mediaQuotaDetails");
 const quotaProgress = document.getElementById("mediaQuotaProgress");
 const sizeFormat = new Intl.NumberFormat("hu-HU", { maximumFractionDigits: 1 });
+let siteQuotaBytes = null;
 function readableBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return "ismeretlen";
   return sizeFormat.format(bytes / (1024 * 1024)) + " MiB";
 }
 function renderQuota(data) {
+  siteQuotaBytes = null;
   const quota = data?.quota;
   const limit = data?.siteQuotaBytes;
   if (!quota || !Number.isSafeInteger(limit) || limit <= 0 ||
@@ -48,6 +50,7 @@ function renderQuota(data) {
     quotaProgress.hidden = true;
     return;
   }
+  siteQuotaBytes = limit;
   quotaSummary.textContent = "Felhasznált: " + readableBytes(quota.usedBytes) +
     " / " + readableBytes(limit);
   quotaDetails.textContent = "Aktív: " + readableBytes(quota.activeBytes) +
@@ -78,6 +81,11 @@ function feedback(message, kind = "") {
   status.dataset.kind = kind;
 }
 function explain(code) {
+  if (code === "MEDIA_QUOTA_EXCEEDED") {
+    return Number.isSafeInteger(siteQuotaBytes) && siteQuotaBytes > 0
+      ? "A webhely médiakerete (" + readableBytes(siteQuotaBytes) + ") megtelt."
+      : "A webhely médiakerete megtelt. Frissítsd a Médiatárat.";
+  }
   const messages = {
     UNAUTHORIZED: "A munkamenet lejárt. Jelentkezz be újra.",
     SITE_ACCESS_DENIED: "Nincs jogosultságod a médiatárhoz.",
@@ -85,7 +93,6 @@ function explain(code) {
     MEDIA_TYPE_UNSUPPORTED: "Ez a fájlformátum nem támogatott.",
     MEDIA_TYPE_MISMATCH: "A fájl tartalma nem egyezik a megadott típussal.",
     MEDIA_SIZE_INVALID: "A médiafájl túl nagy vagy üres.",
-    MEDIA_QUOTA_EXCEEDED: "A webhely 5 GB-os médiakerete megtelt.",
     MEDIA_STORAGE_FAILED: "A tárhely jelenleg nem elérhető.",
     MEDIA_METADATA_FAILED: "A fájl adatainak mentése nem sikerült.",
     MEDIA_STORAGE_UNAVAILABLE: "A médiatároló nincs bekötve.",

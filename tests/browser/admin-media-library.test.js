@@ -119,7 +119,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
     }
   if(url.pathname==='/api/admin/media'&&req.method==='GET'){
    res.setHeader('content-type','application/json');
-   return res.end(JSON.stringify({ok:true,data:{assets:saved?[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'portrait.png',sizeBytes:120,altText:'',previewUrl:'/image.png'}]:[]}}));
+   return res.end(JSON.stringify({ok:true,data:{assets:saved?[{id:'6b1c2e65-e46e-4764-b234-123456789abc',name:'portrait.png',sizeBytes:120,altText:'',previewUrl:'/image.png'}]:[],siteQuotaBytes:100_000_000,quota:{usedBytes:saved?120:0,activeBytes:saved?120:0,archivedBytes:0,remainingBytes:100_000_000-(saved?120:0)}}}));
   }
   if(url.pathname==='/api/admin/media'&&req.method==='POST'){
    const name=url.searchParams.get('name');assert.ok(['portrait.png','cancel.png'].includes(name));
@@ -129,6 +129,7 @@ test('Admin image upload supports real progress, explicit retry and cancellation
    if(uploads===1){res.statusCode=503;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_STORAGE_FAILED'}}))}
    if(uploads===2){saved=true;res.statusCode=201;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc'}}))}
    if(uploads===3){res.statusCode=200;return res.end(JSON.stringify({ok:true,data:{id:'6b1c2e65-e46e-4764-b234-123456789abc',duplicate:true}}))}
+   if(uploads===5){res.statusCode=409;return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_QUOTA_EXCEEDED'}}))}
    return setTimeout(()=>{if(!res.destroyed){res.statusCode=201;res.end(JSON.stringify({ok:true,data:{id:'ignored-after-abort'}}))}},1800);
   }
   if(url.pathname==='/image.png'){res.setHeader('content-type','image/png');return res.end(Buffer.from([137,80,78,71,13,10,26,10]))}
@@ -170,6 +171,10 @@ test('Admin image upload supports real progress, explicit retry and cancellation
  await page.getByText(/A feltöltést megszakítottad/).waitFor();
  assert.equal(await page.locator('#uploadRetry').isVisible(),false,'cancel is not an automatic retry');
  assert.equal(await page.locator('#uploadButton').isEnabled(),true);
+ await page.locator('#imageInput').setInputFiles(file);
+ await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+ await page.getByText('A webhely médiakerete (95,4 MiB) megtelt.',{exact:true}).waitFor();
+ assert.equal(uploads,5,'quota failures report the currently loaded site limit');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile upload controls do not overflow');
  await page.setViewportSize({width:1366,height:900});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop upload controls do not overflow');
@@ -242,4 +247,45 @@ test('Media library archives only after confirmation and restores in mobile and 
  await page.setViewportSize({width:1366,height:900});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'desktop lifecycle controls stay within viewport');
  assert.deepEqual(changes,[{archived:true},{archived:true},{archived:false}]);
+});
+
+test('Creator media upload reports its own quota through the tenant-scoped route',async t=>{
+ const root=resolve(import.meta.dirname,'../../public');let uploadRequests=0,adminMediaRequests=0;
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/creator/tina/library'){
+   const html=(await readFile(resolve(root,'admin-media.html'),'utf8')).replace('<main>','<main data-creator-scope="/creator/tina" data-site-role="admin">');
+   res.setHeader('content-type','text/html');return res.end(html);
+  }
+  if(url.pathname==='/api/auth/session'){
+   res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{authenticated:true,user:{id:'tina-media-fixture',role:'admin'}}}));
+  }
+  if(url.pathname==='/creator/tina/ui-preferences'){
+   res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{ownerUserId:'tina-media-fixture',theme:'light',experience:'advanced',focusModules:['media'],recentRoutes:[],revision:1}}));
+  }
+  if(url.pathname==='/api/admin/media')adminMediaRequests++;
+  if(url.pathname==='/creator/tina/media'&&req.method==='GET'){
+   res.setHeader('content-type','application/json');
+   return res.end(JSON.stringify({ok:true,data:{assets:[],siteQuotaBytes:100_000_000,quota:{usedBytes:0,activeBytes:0,archivedBytes:0,remainingBytes:100_000_000}}}));
+  }
+  if(url.pathname==='/creator/tina/media'&&req.method==='POST'){
+   uploadRequests++;for await(const _chunk of req){}
+   res.statusCode=409;res.setHeader('content-type','application/json');
+   return res.end(JSON.stringify({ok:false,error:{code:'MEDIA_QUOTA_EXCEEDED'}}));
+  }
+  const file=resolve(root,'.'+url.pathname);if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+  catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ const page=await browser.newPage({viewport:{width:390,height:844}});page.setDefaultTimeout(6000);
+ await page.goto('http://127.0.0.1:'+server.address().port+'/creator/tina/library#mediaUploadPanel');
+ await page.locator('#uploadButton').waitFor();
+ await page.locator('#imageInput').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l5sAAAAASUVORK5CYII=','base64')});
+ await page.getByRole('button',{name:'Feltöltés a médiatárba'}).click();
+ await page.getByText('A webhely médiakerete (95,4 MiB) megtelt.',{exact:true}).waitFor();
+ assert.equal(uploadRequests,1,'Creator upload must use its authenticated site-scoped route');
+ assert.equal(adminMediaRequests,0,'Creator upload and list must not fall back to the first tenant Admin API');
 });
