@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218042613-9203c3ea",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T04:26:13.641Z",
+  "finished_at": "2026-12-18T04:56:21.541Z",
+  "wall_seconds": 1808,
+  "paused_seconds": 0,
+  "measured_seconds": 1808,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tina 10/10 page-cap diagnosis and clear Editor/Creator error shipped; full D-06 acceptance remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-page-capacity-guidance-2026-12-18.md"
+  ],
+  "checks": "typecheck PASS; cache contract 19/19; Creator page-cap route PASS; Editor browser PASS; full Creator integration timed out twice at 240s; Worker smoke PASS; Editor Core CI PASS; Twitch/F0/plan/audit PASS.",
+  "started_revision": "9ade2c26ecb23ebda856640d17ecb7cdbf801fb6",
+  "finished_revision": "07e335f55f4c6876cff6f64ad4d5ed7a9d071900",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

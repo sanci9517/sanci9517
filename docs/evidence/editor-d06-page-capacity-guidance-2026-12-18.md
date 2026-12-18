@@ -19,7 +19,7 @@ The Creator page limit is 10 rows per site. The server count includes archived r
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs` — INCOMPLETE: two attempts reached the test's 240-second timeout, including a retry after removing the added cap scenario. Neither attempt is counted as a pass.
 - `Canonical Creator Platform Plan` run `50226737528` and `Canonical Plan Active Point Audit` run `50226737542` — PASS on source-traceability commit `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`. The earlier plan run failed on the stale `app.js` fingerprint; the reproducible fingerprint was refreshed and the follow-up passed.
 - `Twitch Integration Check` run `50226737565` and `F0 baseline checks` run `50226737495` — PASS on `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`.
-- `Editor Core Test` run `50226737635` — IN PROGRESS at the time of this update.
+- `Editor Core Test` runs `50226597166` (runtime commit `116c0fa48bad64cad71a0316f1969a61ac0404a7`) and `50226737635` (traceability commit `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`) — PASS; the main Editor job and all 12 layout shards passed on the follow-up run.
 
 ## Current operational state
 
