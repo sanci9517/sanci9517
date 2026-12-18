@@ -76,6 +76,13 @@ test('editor selection breadcrumb follows the hierarchy, selects ancestors with 
   assert.deepEqual(await path(),[rootId,sectionId]);
   assert.equal(await trail.getByRole('status').count(),0,'ancestor selection clears multi-selection');
   await select(secondId);
+  await select(firstId,{ctrlKey:true});
+  assert.equal(await layerRow(firstId).getAttribute('aria-selected'),'true','each selected Canvas node is exposed as selected in Layers');
+  assert.equal(await layerRow(secondId).getAttribute('aria-selected'),'true','multi-selection keeps every selected layer exposed');
+  assert.equal(await layerRow(firstId).evaluate(el=>el.classList.contains('active')),true,'the primary Canvas selection is the active layer row');
+  assert.equal(await layerRow(secondId).evaluate(el=>el.classList.contains('active')),false,'secondary selected layers are not confused with the primary row');
+  assert.equal(await editor.locator('.multi-inspector h3').textContent(),'2 elem közös beállításai','the Inspector follows the same two-node selection');
+  await select(secondId);
   await editor.setViewportSize({width:390,height:844});
   for(const [side,dock] of [['right','#rightDock'],['left','#leftDock']]){
     if(!await editor.locator(dock).evaluate(el=>el.classList.contains('closed')))await editor.locator(`${dock} [data-collapse="${side}"]`).click();

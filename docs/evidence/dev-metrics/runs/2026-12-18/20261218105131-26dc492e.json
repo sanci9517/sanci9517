@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218105131-26dc492e",
+  "task": "77.44.7.D-D06-EDT006",
+  "trigger": "manual",
+  "started_at": "2026-12-18T10:51:31.515Z",
+  "finished_at": "2026-12-18T10:52:23.853Z",
+  "wall_seconds": 52,
+  "paused_seconds": 0,
+  "measured_seconds": 52,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-006 multi-selection Canvas/Layers/Inspector real-Chromium regression 1/1; existing runtime unchanged",
+  "evidence": [
+    "docs/evidence/editor-edt006-multiselection-sync-2026-12-18.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "096c1ede198b972b14b2ee0d685d43b5c56fcbbc",
+  "finished_revision": "096c1ede198b972b14b2ee0d685d43b5c56fcbbc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
