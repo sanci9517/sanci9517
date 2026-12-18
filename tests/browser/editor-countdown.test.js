@@ -85,6 +85,7 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  const title=field.getByRole('textbox',{name:'Esemény neve'});
  await title.focus();await editor.keyboard.press('Control+s');assert.equal(posts.length,0,'text focus cannot forget an invalid date guard');
  await title.fill('Nem menthető cím');
+ assert.equal(await title.getAttribute('aria-invalid'),'true','the rejected text draft is visibly marked invalid');
  assert.equal(await selected.locator('.visual-countdown-heading').textContent(),'Élő premier <script>alert(1)</script>','invalid date blocks unrelated model changes');
  assert.equal(await field.locator('input[type="datetime-local"]').getAttribute('aria-invalid'),'true','a blocked title edit must not clear the invalid date state');
  // The Escape handler restores the committed value synchronously. Assert that
@@ -93,7 +94,6 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  // On mobile the blocked save can return focus to the invalid date.
  // Re-enter the actual rejected field before sending the keyboard action.
  await title.focus();
- assert.equal(await title.getAttribute('aria-invalid'),'true');
  assert.equal(await title.evaluate(el=>document.activeElement===el),true);
  await editor.keyboard.press('Escape');
  assert.equal(await title.inputValue(),'Élő premier <script>alert(1)</script>','Escape discards the blocked title draft');
