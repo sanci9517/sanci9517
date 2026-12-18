@@ -1307,6 +1307,21 @@ test('EDT-019 modern and legacy component options survive draft Save and Publish
  assert.equal(await group.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&[...el.querySelectorAll('button')].every(button=>button.getBoundingClientRect().height>=44)),true,'thumbnail controls wrap and stay usable at the mobile width');
  // Deep link for the containing section must not override its descendant tab.
  await live.goto(base+'/p/test?creator-tab='+encodeURIComponent(ids.modernTabs+':1')+'&creator-tab='+encodeURIComponent(ids.section+':0'));
+ const selectedByDeepLink=({modernId,legacyId})=>{
+  const tab=(nodeId,index)=>{
+   const owner=[...document.querySelectorAll('[data-node-id]')].find(node=>node.dataset.nodeId===nodeId);
+   return [...(owner?.querySelectorAll('[role="tab"]')||[])].filter(item=>item.closest('[data-node-id]')===owner)[index];
+  };
+  return tab(modernId,1)?.getAttribute('aria-selected')==='true'&&tab(legacyId,0)?.getAttribute('aria-selected')==='true';
+ };
+ const deepLinkIds={modernId:ids.modernTabs,legacyId:ids.legacyTabs};
+ try{await live.waitForFunction(selectedByDeepLink,deepLinkIds)}catch(error){
+  const observed=await live.evaluate(({modernId,legacyId})=>{
+   const state=nodeId=>{const owner=[...document.querySelectorAll('[data-node-id]')].find(node=>node.dataset.nodeId===nodeId);return{found:Boolean(owner),tabs:[...(owner?.querySelectorAll('[role="tab"]')||[])].filter(tab=>tab.closest('[data-node-id]')===owner).map(tab=>tab.getAttribute('aria-selected')),pageNodeId:owner?.getAttribute('data-page-node-id')}};
+   return{url:location.href,modern:state(modernId),legacy:state(legacyId),pageErrors:document.body.dataset.testErrors||''};
+  },deepLinkIds);
+  console.error('deep-link tab state',JSON.stringify(observed));error.message+='; observed '+JSON.stringify(observed);throw error;
+ }
  assert.equal(await liveNode('modernTabs').getByRole('tab').nth(1).getAttribute('aria-selected'),'true');
  assert.equal(await liveNode('legacyTabs').getByRole('tab').first().getAttribute('aria-selected'),'true');
  assert.deepEqual(errors,[]);
