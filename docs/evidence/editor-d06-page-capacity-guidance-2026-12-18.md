@@ -16,8 +16,11 @@ The Creator page limit is 10 rows per site. The server count includes archived r
 - `node --test tests/editor-public-asset-cache-bust.test.js` — PASS, 19 tests.
 - `node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern='Creator-scoped Editor reports the page cap' tests/web013-tenant-pages-editor.test.js` — PASS, including archived-row accounting and no page/audit writes.
 - `node --test tests/browser/editor-template-start.test.js` — PASS, including 9 active plus 1 archived row, visible 10/10 guidance, and disabled create action.
-- `node --test tests/browser/creator-workspace.test.mjs` — INCOMPLETE: the full registration and isolation scenario reached its 240-second test timeout. It is not counted as a pass.
+- `node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/browser/creator-workspace.test.mjs` — INCOMPLETE: two attempts reached the test's 240-second timeout, including a retry after removing the added cap scenario. Neither attempt is counted as a pass.
+- `Canonical Creator Platform Plan` run `50226737528` and `Canonical Plan Active Point Audit` run `50226737542` — PASS on source-traceability commit `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`. The earlier plan run failed on the stale `app.js` fingerprint; the reproducible fingerprint was refreshed and the follow-up passed.
+- `Twitch Integration Check` run `50226737565` and `F0 baseline checks` run `50226737495` — PASS on `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`.
+- `Editor Core Test` run `50226737635` — IN PROGRESS at the time of this update.
 
 ## Current operational state
 
-Tina's site remains at the 10-page limit. Creating another page requires deleting an unneeded page; archived pages continue to count. No production mutation or deployment is recorded in this evidence file.
+Tina's site remains at the 10-page limit (10 active, 0 archived). Creating another page requires deleting an unneeded page; archived pages continue to count. Production D1 SELECT metadata reported `rowsWritten=0`. The runtime change is deployed in Worker version `7422e794-e0fe-4644-be74-8201face9fb3` at 100%; `/api/health` returned 200 and exact-source smoke run `50226597129` passed for runtime commit `116c0fa48bad64cad71a0316f1969a61ac0404a7`. The source-traceability-only follow-up commit is `f18df01479d00e72da5fb3c3695f0fa27bbebd6a`.
