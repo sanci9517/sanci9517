@@ -93,7 +93,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     selection.replaceChildren();selection.classList.remove('is-unavailable');status.textContent='';if(!id)return;
     const mediaKind=asset?.mimeType?.split('/')[0]||selectedKind;
     const isImage=mediaKind==='image';
-    const kindLabel=mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
+    const kindLabel=asset?.mimeType==='text/vtt'||mediaKind==='text'?'felirat':mediaKind==='video'?'videó':mediaKind==='audio'?'hang':mediaKind==='image'?'kép':'médiafájl';
     const preview=document.createElement(isImage?'img':'span');preview.className='editor-media-selected';
     if(isImage){
       preview.src=mediaApi+'?id='+encodeURIComponent(id);preview.alt='Kiválasztott kép';
@@ -128,11 +128,16 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   const retryUpload=document.createElement('button');retryUpload.type='button';retryUpload.className='editor-media-upload-retry';retryUpload.textContent='Feltöltés újrapróbálása';retryUpload.title='Előbb ellenőrizd a Médiatárat; hálózati hiba esetén a fájl megérkezhetett.';retryUpload.hidden=true;retryUpload.disabled=disabled;
   uploadTools.append(uploadProgress,cancelUpload,retryUpload);
   let activeUpload=null,retryFile=null,retryRevision=0;
-  const sendUpload=(file,revision)=>new Promise((resolve,reject)=>{
+  const fileUploadMime=file=>{
+    const accepted=mimes.length?mimes:IMAGE_MIMES;
+    if(accepted.includes(file.type))return file.type;
+    return mimes.includes('text/vtt')&&/\.vtt$/i.test(file.name)&&['','application/octet-stream','text/plain'].includes(file.type)?'text/vtt':file.type;
+  };
+  const sendUpload=(file,revision,uploadMime)=>new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();let settled=false,lastAnnounced=0;
     const finish=(error,asset)=>{if(settled)return;settled=true;error?reject(error):resolve(asset)};
     xhr.open('POST',mediaApi+'?name='+encodeURIComponent(file.name));xhr.responseType='json';xhr.timeout=120000;
-    xhr.setRequestHeader('Content-Type',file.type);
+    if(uploadMime)xhr.setRequestHeader('Content-Type',uploadMime);
     xhr.upload.onprogress=event=>{
       if(activeUpload!==xhr||!event.lengthComputable||!event.total)return;
       const percent=Math.min(99,Math.floor(event.loaded/event.total*100));uploadProgress.value=percent;
@@ -141,7 +146,7 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     };
     xhr.onload=()=>{
       const payload=xhr.response&&typeof xhr.response==='object'?xhr.response:null;
-      if(xhr.status>=200&&xhr.status<300&&payload?.ok===true&&MEDIA_ASSET_ID.test(payload.data?.id)&&payload.data?.mimeType===file.type){uploadProgress.value=100;finish(null,payload.data);return}
+      if(xhr.status>=200&&xhr.status<300&&payload?.ok===true&&MEDIA_ASSET_ID.test(payload.data?.id)&&payload.data?.mimeType===uploadMime){uploadProgress.value=100;finish(null,payload.data);return}
       const error=new Error(payload?.error?.message||'A feltöltésre a szerver nem adott érvényes választ.');
       error.canRetry=xhr.status===0||![400,401,403,409,413,415].includes(xhr.status);finish(error);
     };
@@ -151,12 +156,12 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     activeUpload=xhr;upload.disabled=true;cancelUpload.hidden=false;retryUpload.hidden=true;uploadProgress.hidden=false;uploadProgress.value=0;status.textContent='Feltöltés indítása…';
     try{xhr.send(file)}catch(error){finish(error)}
   });
-  const startUpload=async(file,revision)=>{
+  const startUpload=async(file,revision,uploadMime=fileUploadMime(file))=>{
     if(activeUpload||!file)return;
     retryFile=file;retryRevision=revision;upload.disabled=true;cancelUpload.hidden=false;retryUpload.hidden=true;uploadProgress.hidden=false;uploadProgress.value=0;
     let cancelled=false;
     try{
-      const asset=await sendUpload(file,revision);
+      const asset=await sendUpload(file,revision,uploadMime);
       retryFile=null;
       if(!root.isConnected||revision!==selectionRevision){status.textContent='A fájl feltöltődött a Médiatárba, de a mező közben megváltozott; válaszd ki a fájlt a Médiatárból.';return}
       if(onSelect(asset.id,asset)!==false){renderSelected(asset.id,asset);setOpen(false);status.textContent='Feltöltve: '+asset.name}
@@ -178,8 +183,9 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     const file=upload.files?.[0],revision=selectionRevision;upload.value='';
     if(!file||!creatorMedia||disabled)return;
     if(!file.size||file.size>4194304){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Legfeljebb 4 MiB méretű fájlt válassz.';return}
-    if(!(mimes.length?mimes:IMAGE_MIMES).includes(file.type)){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return}
-    void startUpload(file,revision);
+    const uploadMime=fileUploadMime(file);
+    if(!(mimes.length?mimes:IMAGE_MIMES).includes(uploadMime)){retryFile=null;uploadProgress.hidden=true;retryUpload.hidden=true;status.textContent='Ehhez a mezőhöz más fájltípus szükséges.';return}
+    void startUpload(file,revision,uploadMime);
   };
   cancelUpload.onclick=()=>activeUpload?.abort();
   retryUpload.onclick=()=>{if(retryFile&&!activeUpload)void startUpload(retryFile,retryRevision)};

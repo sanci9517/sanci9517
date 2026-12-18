@@ -1,4 +1,5 @@
 export function validateElementContent(node: any): void;
+export function isAuthoredContent(node: any): boolean;
 export function validatePageForPublication(page:any):void;
 export function normalizeElementContent(node: any, patch: Record<string, unknown>): Record<string, unknown>;
 export function safeMediaUrl(value: unknown): string;

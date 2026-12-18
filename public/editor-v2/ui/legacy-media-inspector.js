@@ -1,23 +1,24 @@
 import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261208-editor-d-function-v3';
 import {safeMediaUrl} from '../core/element-content.js?v=20261208-editor-d-function-v3';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261218-picker-selection-fence-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
  const enforcePlaybackSafety=node.metadata?.editorContentVersion===1;
  const route=(control,key)=>{control.dataset.inspectorCommand='element.update';control.dataset.inspectorKey='props.'+key;return control;};
- let sourcePicker,posterPicker;
+ let sourcePicker,posterPicker,captionsPicker;
  const textInputs=new Map();
  const save=(patch,options,origin)=>{
   const before=legacyMediaInspectorValues(model);
-  const next={...model,...patch},oldSource=model.assetId,oldPoster=model.posterAssetId;
+  const next={...model,...patch},oldSource=model.assetId,oldPoster=model.posterAssetId,oldCaptions=model.captionsAssetId;
   const result=apply(next,options);
   if(result!==false){
    Object.assign(model,next);
    const current=legacyMediaInspectorValues(model);
    if(origin!=='assetId'&&oldSource!==model.assetId&&sourcePicker?.isConnected)setMediaAssetPickerSelection(sourcePicker,current.assetId);
    if(origin!=='posterAssetId'&&oldPoster!==model.posterAssetId&&posterPicker?.isConnected)setMediaAssetPickerSelection(posterPicker,current.posterAssetId);
+   if(origin!=='captionsAssetId'&&oldCaptions!==model.captionsAssetId&&captionsPicker?.isConnected)setMediaAssetPickerSelection(captionsPicker,model.captionsAssetId);
    for(const key of ['src','poster','alt']){
     const input=textInputs.get(key);
     if(key!==origin&&input?.isConnected&&before[key]!==current[key])composition.setCommitted(input,current[key]);
@@ -113,8 +114,11 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
      section.append(text('Videó borítókép URL','poster',values.poster,(value,options)=>updateMediaUrl('poster','posterAssetId',value,options)));
      const posterLabelId=mediaPickerLabel('Videó borítóképe a Médiatárból');
      section.append(posterPicker=mediaAssetPicker(values.posterAssetId,id=>save({posterAssetId:id,poster:''},undefined,'posterAssetId'),{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:posterLabelId}));route(posterPicker,'posterAssetId');
+     const captionLabelId=mediaPickerLabel('Videó felirata a Médiatárból');
+     section.append(captionsPicker=mediaAssetPicker(model.captionsAssetId,id=>save({captionsAssetId:id,captionsLanguage:id?(typeof model.captionsLanguage==='string'&&model.captionsLanguage.trim()?model.captionsLanguage:'hu'):''},undefined,'captionsAssetId'),{disabled:Boolean(node.locked),mimes:['text/vtt'],selectedKind:'text',ariaLabelledBy:captionLabelId}));route(captionsPicker,'captionsAssetId');
+     section.append(text('Felirat nyelve (BCP 47)','captionsLanguage',typeof model.captionsLanguage==='string'?model.captionsLanguage:'',(value,options)=>save({captionsLanguage:value.trim()},options,'captionsLanguage')));
      const notice=document.createElement('small');notice.className='content-field-help';
-     notice.textContent='A videó a szerkesztőben nem indul automatikusan. Publikálva az automatikus indítás csak némított videónál aktív.';
+     notice.textContent='A felirat a mentés után is piszkozat marad; csak a külön közzétett videón jelenik meg. Példa nyelvkód: hu vagy en-US.';
      section.append(notice);
    }
  }
@@ -160,6 +164,10 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
         if(poster&&!safeMediaUrl(poster)&&!model?.posterAssetId){
           nextWarnings.append(warning('Érvénytelen borítókép URL. Használj biztonságos HTTPS vagy belső képútvonalat.',['poster','posterAssetId']));
         }
+        const captionsId=typeof model?.captionsAssetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(model.captionsAssetId);
+        const captionsLanguage=typeof model?.captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(model.captionsLanguage);
+        const hasCaption=Boolean(model?.captionsAssetId),hasLanguage=Boolean(model?.captionsLanguage);
+        if(hasCaption&&(!captionsId||!captionsLanguage)||!hasCaption&&hasLanguage)nextWarnings.append(warning('A videó feliratához válassz WebVTT-fájlt és adj meg érvényes nyelvkódot, például hu vagy en-US.',['captionsAssetId','captionsLanguage'],{publicationOnly:true}));
         if(enforcePlaybackSafety&&model?.autoplay===true&&model?.muted!==true){
           nextWarnings.append(warning('Az automatikus videóindítás csak némítva publikálható.',['autoplay','muted'],{publicationOnly:true}));
         }

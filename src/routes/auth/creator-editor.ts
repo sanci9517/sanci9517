@@ -62,7 +62,7 @@ export async function creatorRender(env:Env,origin:string,slug:string,siteId:str
  if(!shell.ok)return error('RENDERER_UNAVAILABLE',503);
  const template=await shell.text();
  const styles=template.split('</head>')[0].match(/<link rel="stylesheet"[^>]+>|<style>[\s\S]*?<\/style>/g)?.join('')||'';
- const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261218-schedule-ancestor-color-v1');
+ const renderer=template.match(/<script type="module" src="\/assets\/page-renderer\.js\?[^"]+"><\/script>/)?.[0]?.replace(/v=[^&" ]+/,'v=20261218-video-captions-track-v1');
  if(!renderer)return error('RENDERER_UNAVAILABLE',503);
  const presentation=await loadPresentation(env,siteId).catch(()=>null);
  const tokens=draft?presentation?.draft.tokens:presentation?.published?.tokens;

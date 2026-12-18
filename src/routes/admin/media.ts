@@ -6,7 +6,7 @@ import { editorLibrarySessionFence, type EditorLibrarySessionFence } from "../..
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
-import { CONTENT_TYPES, IMAGE_MIMES, safeMediaUrl } from "../../../public/editor-v2/core/authored-content.js";
+import { CONTENT_TYPES, IMAGE_MIMES, isAuthoredContent, safeMediaUrl } from "../../../public/editor-v2/core/authored-content.js";
 import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
 import { isStructuredType, normalizeElementContent } from "../../../public/editor-v2/core/element-content.js";
@@ -35,17 +35,26 @@ type MediaRow = {
 };
 
 const PLAYABLE_MIMES = ["audio/mpeg", "audio/ogg", "audio/wav", "video/webm"] as const;
-const MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES] as const;
+const MEDIA_MIMES = [...IMAGE_MIMES, "image/svg+xml", ...PLAYABLE_MIMES, "text/vtt"] as const;
 const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const WEBVTT_LANGUAGE = /^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+const validWebVttLanguage = (value: unknown): value is string => typeof value === "string" && WEBVTT_LANGUAGE.test(value);
 function normalizedMediaFile(input: Uint8Array): { bytes: Uint8Array; mime: string } | null {
   const prefix = new TextDecoder().decode(input.subarray(0,128));
   if (/^(?:\uFEFF)?\s*(?:<svg\b|<\?xml\b)/i.test(prefix)) {
     const bytes = sanitizeSvg(input);
     return bytes ? { bytes, mime: "image/svg+xml" } : null;
   }
+  if (isWebVtt(input)) return { bytes: input, mime: "text/vtt" };
   const bytes = input;
   const mime = binaryMediaMime(bytes);
   return mime ? { bytes, mime } : null;
+}
+function isWebVtt(bytes: Uint8Array): boolean {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).replace(/^\uFEFF/, "");
+    return /^WEBVTT(?:[ \t][^\r\n]*)?(?:\r?\n|$)/.test(text) && !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text);
+  } catch { return false; }
 }
 function binaryMediaMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)) return "image/png";
@@ -307,7 +316,7 @@ function assetPaths(value: unknown, assetId: string, path = "", depth = 0, scan?
     if (scan && !visitAssetReference(scan)) break;
     const item = record[key];
     const next = path ? `${path}.${key}` : key;
-    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
+    if ((key === "assetId" || key === "backgroundAssetId" || key === "imageAssetId" || key === "posterAssetId" || key === "captionsAssetId") && typeof item === "string" && MEDIA_ASSET_ID.test(item) && item.toLowerCase() === assetId) paths.push(next);
     else if ((key === "src" || key === "poster" || key === "imageSrc") && publicMediaUrlAssetId(item, allowedOrigins) === assetId) paths.push(next);
     else if (item && typeof item === "object") paths.push(...assetPaths(item, assetId, next, depth + 1, scan, allowedOrigins));
   }
@@ -425,9 +434,9 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
     const nodeName = typeof node.name === "string" && node.name.trim() ? node.name : node.type || nodeId;
     const props = node.props as Record<string, unknown> | undefined;
     const rendererAssetId = (value: unknown) => typeof value === "string" && MEDIA_ASSET_ID.test(value);
-    const compatible = (kind: "image" | "video" | "audio") => !mime || (
+    const compatible = (kind: "image" | "video" | "audio" | "captions") => !mime || (
       kind === "image" ? (IMAGE_MIMES as readonly string[]).includes(mime) :
-      kind === "video" ? mime === "video/webm" : (PLAYABLE_MIMES as readonly string[]).includes(mime) && mime !== "video/webm"
+      kind === "video" ? mime === "video/webm" : kind === "captions" ? mime === "text/vtt" : (PLAYABLE_MIMES as readonly string[]).includes(mime) && mime !== "video/webm"
     );
     const validCardImage = () => {
       try { return normalizeCardContent(props?.cardContent).imageAssetId?.toLowerCase() === assetId; }
@@ -485,6 +494,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.assetId) && compatible("video") ||
         path === "props.src" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "audio" && !rendererAssetId(props?.assetId) && compatible("audio") ||
         path === "props.poster" && (node.metadata?.contentVersion === 1 || node.metadata?.contentVersion === undefined) && node.type === "video" && !rendererAssetId(props?.posterAssetId) && validVideoSource() && compatible("image") ||
+        path === "props.captionsAssetId" && node.type === "video" && !isAuthoredContent(node) && validVideoSource() && validWebVttLanguage(props?.captionsLanguage) && compatible("captions") ||
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||

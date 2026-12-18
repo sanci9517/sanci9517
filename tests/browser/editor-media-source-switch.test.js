@@ -161,7 +161,7 @@ test('shared Media Picker fills only blank authored image descriptions and keeps
 test('failed source commits preserve companion controls and the next edit starts from the last successful row',async t=>{
  const f=await fixture(t,1366);
  const results=await f.editor.evaluate(async({document:original,pageId,ids})=>{
-  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');const results=[];
+  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');const results=[];
   for(const type of ['image','gallery','carousel','video'])for(const mode of ['false','throw']){
    const node=structuredClone(original.pages[pageId].nodes[ids[type]]),before=structuredClone(node.props);let reject=true,lastPatch;
    const root=renderElementContentControls(node,{pending:()=>{},apply:patch=>{

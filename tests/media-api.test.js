@@ -11,6 +11,7 @@ const png = Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0
 const gif = new TextEncoder().encode("GIF89aTEST");
 const wav = Uint8Array.from([82,73,70,70,0,0,0,0,87,65,86,69,102,109,116,32]);
 const webm = Uint8Array.from([0x1a,0x45,0xdf,0xa3,0x93,0x42,0x82,0x84]);
+const webvtt = new TextEncoder().encode("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nTesztfelirat\n");
 const mediaId = n => `00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 
 async function fixture(t) {
@@ -788,6 +789,53 @@ test("publication and public media delivery reject assets used in a different me
   page(document);
   assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id)).status,404,`${label} cannot publish another media kind`);
  }
+});
+
+test("WebVTT captions stay private until a same-site published video references them",async t=>{
+ const f=await fixture(t);
+ const upload=async(bytes,name,contentType)=>f.call("POST","editor",bytes,{name,contentType});
+ const valid=await upload(webvtt,"felirat.vtt","text/vtt");
+ assert.equal(valid.status,201,"strict UTF-8 WebVTT is accepted as its own media type");
+ const caption=(await valid.json()).data;
+ assert.equal(caption.mimeType,"text/vtt");
+ assert.equal((await upload(new TextEncoder().encode("WEBVTTX\n"),"invalid.vtt","text/vtt")).status,415,"a lookalike header is rejected");
+ assert.equal((await upload(new Uint8Array([0xff,0xfe,0x00]),"binary.vtt","text/vtt")).status,415,"non-UTF-8 binary is rejected");
+ assert.equal((await upload(png,"wrong.vtt","text/vtt")).status,415,"the declared type cannot relabel a binary image as WebVTT");
+ const video="40000000-0000-4000-8000-000000000001";
+ f.db.prepare("INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) VALUES(?,?,?,?,?,?,?)")
+  .run(video,"video.webm","video.webm","video/webm",webm.length,"","site-default");
+ f.files.set("video.webm",webm);
+ const media=()=>publishedMediaRoute(new Request("https://example.test/media/"+caption.id),f.env,"site-default",caption.id);
+ assert.equal((await media()).status,404,"a saved media file is private before the page is published");
+ const page=document=>f.db.prepare("INSERT OR REPLACE INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+  .run("captions-page","site-default",null,1,JSON.stringify(document),"{}","Captions","captions");
+ const videoNode={id:"video",type:"video",props:{assetId:video,captionsAssetId:caption.id,captionsLanguage:"hu"}};
+ const documentFor=node=>({type:"sanci-page-document",schemaVersion:1,activePageId:"captions-page",pages:{"captions-page":{id:"captions-page",rootId:"root",nodes:{root:{id:"root",type:"root",children:["video"]},video:node}}}});
+ assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(videoNode)),null,"only the captions role accepts text/vtt");
+ assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor({...videoNode,metadata:{contentVersion:1}})),"MEDIA_NOT_FOUND","a renderer without the legacy caption track cannot publish a private VTT reference");
+ f.db.prepare("INSERT INTO pages (id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)")
+  .run("captions-page","site-default",null,0,null,JSON.stringify(documentFor(videoNode)),"Captions","captions");
+ const draftUsage=(await (await f.call("GET","editor",null,{usage:caption.id})).json()).data;
+ assert.ok(draftUsage.references.some(reference=>reference.source==="draft"&&reference.path==="props.captionsAssetId"),"usage and archive safety include a saved caption-track reference");
+ assert.equal((await media()).status,404,"saving the video and caption track does not grant public delivery");
+ page(documentFor(videoNode));
+ const delivered=await media();
+ assert.equal(delivered.status,200,"separate Publish enables VTT delivery for its same-site video");
+ assert.equal(delivered.headers.get("Content-Type"),"text/vtt");
+ assert.deepEqual(new Uint8Array(await delivered.arrayBuffer()),webvtt);
+ assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+caption.id),f.env,"other",caption.id)).status,404,"another tenant cannot read the caption asset");
+ for(const node of [
+  {...videoNode,props:{...videoNode.props,captionsLanguage:""}},
+  {...videoNode,type:"audio"},
+  {...videoNode,metadata:{contentVersion:1}},
+  {...videoNode,props:{...videoNode.props,assetId:"",src:""}}
+ ]){
+  page(documentFor(node));
+  assert.equal((await media()).status,404,"missing language, wrong node type, or missing video source cannot publish VTT");
+ }
+ page(documentFor(videoNode));
+ f.db.prepare("UPDATE media SET archived_at='2026-12-18' WHERE id=?").run(caption.id);
+ assert.equal((await media()).status,404,"archived captions are never publicly delivered");
 });
 
 test("publication validates local media URLs against site, archive state and media role",async t=>{

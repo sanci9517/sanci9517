@@ -77,7 +77,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(base+'/');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__choices=[];window.__outerEscapeCount=0;
       document.addEventListener('keydown',event=>{if(event.key==='Escape')window.__outerEscapeCount++});
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__choices.push({id:assetId,alt:asset?.altText||'',license:asset?.license||''});return true});
@@ -160,7 +160,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await picker.locator('[role="status"]').textContent(),'1 médiafájl betöltve a kereséshez',
       'a failed search can be retried without reopening the picker');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__videoChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__videoChoices.push(assetId);return true},{mimes:['video/webm']}));
     });
@@ -177,7 +177,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await videoPicker.getByRole('button',{name:'supported.webm kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__videoChoices),['supported-video']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__audioChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__audioChoices.push(assetId);return true},{mimes:['audio/mpeg']}));
     });
@@ -198,7 +198,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await audioPicker.getByRole('button',{name:'older.mp3 kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__audioChoices),['older-audio']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__recoveredSelection=[];
       document.getElementById('fixture').append(mediaAssetPicker('missing-selected',assetId=>{window.__recoveredSelection.push(assetId);return true}));
     });
@@ -218,7 +218,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await stalePicker.locator('.editor-media-selection.is-unavailable').count(),0,
       'choosing a replacement asset clears stale preview state');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__recoveredVideo=[];window.__recoveredAudio=[];
       document.getElementById('fixture').append(
         mediaAssetPicker('missing-video',assetId=>{window.__recoveredVideo.push(assetId);return true},{selectedKind:'video',mimes:['video/webm']}),
@@ -255,7 +255,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await audioStale.getByText(unavailableMessage,{exact:true}).count(),0,
       'the stale unavailable message is cleared after audio recovery');
     await page.evaluate(async({firstId,secondId})=>{
-      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       window.__externalSelectionCalls=[];
       const picker=mediaAssetPicker(firstId,id=>{window.__externalSelectionCalls.push(id);return true});
       document.getElementById('fixture').append(picker);
@@ -326,7 +326,7 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
         abort(){this.aborted=true;this.onabort?.()}
       }
       window.XMLHttpRequest=ControlledUploadXHR;
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__selectedAssets.push({assetId,name:asset?.name});return true},{mimes:['image/png']});
       window.__picker=picker;
       document.querySelector('#fixture').append(picker);
@@ -364,7 +364,7 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
     await input.setInputFiles({name:'late-upload.png',mimeType:'image/png',buffer:Buffer.from('png')});
     await page.waitForFunction(()=>document.querySelector('.editor-media-picker [role="status"]')?.textContent==='Feltöltés: 40%');
     await page.evaluate(async()=>{
-      const {setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       setMediaAssetPickerSelection(window.__picker,'00000000-0000-4000-8000-000000000002');
     });
     await page.evaluate(()=>{
@@ -379,7 +379,7 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
     await input.setInputFiles({name:'obsolete-failure.png',mimeType:'image/png',buffer:Buffer.from('png')});
     await page.waitForFunction(()=>document.querySelector('.editor-media-picker [role="status"]')?.textContent==='Feltöltés: 40%');
     await page.evaluate(async()=>{
-      const {setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       setMediaAssetPickerSelection(window.__picker,'00000000-0000-4000-8000-000000000004');
     });
     await page.evaluate(()=>{
@@ -438,7 +438,7 @@ test('shared Media Picker combines site taxonomy filters with search MIME and fr
     const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.evaluate(async selected=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');window.__taxonomyChoices=[];
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');window.__taxonomyChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker(selected,id=>{window.__taxonomyChoices.push(id);return true},{mimes:['image/png']}));
     },selected);
     const picker=page.locator('.editor-media-picker'),choices=picker.locator('.editor-media-choice'),summary=picker.locator('summary');

@@ -105,6 +105,11 @@ function hasVisibleContentText(value:unknown):boolean{
  return typeof value==='string'?Boolean(value.trim()):typeof value==='number'&&Number.isFinite(value);
 }
 function validateMediaNode(node:any):string|null{
+ if(node?.type==='video'){
+  const captions=node.props?.captionsAssetId,language=node.props?.captionsLanguage;
+  if(captions!==undefined&&captions!==null&&captions!==''&&(typeof captions!=='string'||!MEDIA_ASSET_ID.test(captions)||typeof language!=='string'||!/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)))return 'INVALID_VIDEO_CAPTIONS';
+  if((captions===undefined||captions===null||captions==='')&&language!==undefined&&language!==null&&language!=='')return 'INVALID_VIDEO_CAPTIONS';
+ }
  if(!hasContentProfile(node,'media-v1'))return null;
  if(node.props?.assetId!==undefined&&typeof node.props.assetId==='string'&&MEDIA_ASSET_ID.test(node.props.assetId)){}else if(!validMediaSource(node.props?.src))return 'INVALID_MEDIA_SOURCE';
  if(node.type==='image'&&!node.accessibility?.decorative&&!hasVisibleContentText(node.props?.alt))return 'IMAGE_ALT_REQUIRED';

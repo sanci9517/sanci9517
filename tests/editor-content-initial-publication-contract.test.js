@@ -62,6 +62,21 @@ test('server publication gates for visible explicitly authored elements are pres
   }
 });
 
+test('video caption references require an asset ID and BCP 47 language tag',()=>{
+  const assetId='00000000-0000-4000-8000-000000000123';
+  for(const [props,expected] of [
+    [{src:'/clip.webm',captionsAssetId:assetId,captionsLanguage:'hu'},null],
+    [{src:'/clip.webm',captionsAssetId:assetId,captionsLanguage:'en-US'},null],
+    [{src:'/clip.webm',captionsAssetId:assetId},'INVALID_VIDEO_CAPTIONS'],
+    [{src:'/clip.webm',captionsAssetId:assetId,captionsLanguage:'../hu'},'INVALID_VIDEO_CAPTIONS'],
+    [{src:'/clip.webm',captionsAssetId:'bad',captionsLanguage:'hu'},'INVALID_VIDEO_CAPTIONS'],
+    [{src:'/clip.webm',captionsLanguage:'hu'},'INVALID_VIDEO_CAPTIONS']
+  ]){
+    const {publish}=probe('video',{metadata:{editorContentVersion:1},props:{controls:true,...props}});
+    assert.equal(publish(),expected,JSON.stringify(props));
+  }
+});
+
 test('server publication rejects unknown node types even when a client bypasses the disabled palette',()=>{
   for(const type of ['input','__proto__','unknown-block']){
     const {document,publish}=probe(type);

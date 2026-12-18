@@ -36,7 +36,7 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
     const data=await page.evaluate(async()=>{
       const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261205-public-parity-v1');
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-picker-selection-fence-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1');
       const {getProperty,listProperties}=await import('/editor-v2/core/property-registry.js?v=20261205-public-parity-v1');
       const {getInspectorValueContract}=await import('/editor-v2/core/property-values.js?v=20261205-public-parity-v1');
       const {getRichTextBlockSelection,getRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1');

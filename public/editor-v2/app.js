@@ -73,7 +73,7 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261216-media-caption-prefill-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261218-video-captions-track-v1';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261208-editor-d-function-v3';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
@@ -86,7 +86,7 @@ import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261218-page-action-target-type-guards-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261208-editor-d-function-v3';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261218-picker-selection-fence-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261218-caption-vtt-upload-fallback-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261208-editor-d-function-v3';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,resolveCanvasDragPosition,resolveCanvasResizeSize,parseCanvasGridSpacing} from './core/canvas-alignment.js?v=20261208-editor-d-function-v3';
 import {createCanvasAlignmentAccountSync} from './core/canvas-alignment-account.js?v=20261208-editor-d-function-v3';
@@ -1711,7 +1711,13 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
         media.controls=cfg.controls;media.loop=cfg.loop;media.muted=cfg.muted;
         if(node.type===NODE_TYPES.VIDEO&&node.props?.autoplay===true&&node.props?.muted===true){media.dataset.reducedMotionAutoplay='true';media.dataset.reducedMotionControls=node.props.controls!==false?'true':'false'}
         media.autoplay=false;media.preload=node.type===NODE_TYPES.VIDEO?'metadata':'none';
-        if(node.type===NODE_TYPES.VIDEO){media.playsInline=true;if(cfg.poster)media.poster=cfg.poster}
+        if(node.type===NODE_TYPES.VIDEO){
+          media.playsInline=true;if(cfg.poster)media.poster=cfg.poster;
+          const captionsId=node.props?.captionsAssetId,captionsLanguage=node.props?.captionsLanguage;
+          if(typeof captionsId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(captionsId)&&typeof captionsLanguage==='string'&&/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(captionsLanguage)){
+            const track=document.createElement('track');track.kind='captions';track.src=legacyPlayableSource({assetId:captionsId},{editor:true});track.srclang=captionsLanguage;track.label=`Felirat (${captionsLanguage})`;track.default=true;media.append(track);
+          }
+        }
         media.addEventListener('pointerdown',event=>event.stopPropagation());
       }
       if(node.type!==NODE_TYPES.IMAGE)c.append(media);

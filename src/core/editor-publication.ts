@@ -1,16 +1,19 @@
 import type { Env } from "../types/env";
-import { safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
+import { isAuthoredContent, safeMediaUrl } from "../../public/editor-v2/core/authored-content.js";
 import { normalizeElementContent } from "../../public/editor-v2/core/element-content.js";
 
-const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm']);
+const PUBLISHABLE_MEDIA_MIMES=new Set(['image/png','image/jpeg','image/gif','image/webp','audio/mpeg','audio/ogg','audio/wav','video/webm','text/vtt']);
 const ROLE_MIMES={
  image:new Set(['image/png','image/jpeg','image/gif','image/webp']),
  audio:new Set(['audio/mpeg','audio/ogg','audio/wav']),
- video:new Set(['video/webm'])
+ video:new Set(['video/webm']),
+ captions:new Set(['text/vtt']),
+ unsupported:new Set<string>()
 } as const;
 type MediaRole=keyof typeof ROLE_MIMES|'any';
 const MEDIA_NODE_ROLES:Record<string,MediaRole>={image:'image',audio:'audio',video:'video',gallery:'image',carousel:'image',accordion:'image',dropdown:'image'};
 const IMAGE_REFERENCE_KEYS=new Set(['backgroundAssetId','imageAssetId','posterAssetId']);
+const CAPTION_LANGUAGE=/^(?=.{2,35}$)[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const ROUTE_ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ASSET_ID=ROUTE_ASSET_ID;
 const INVALID_MEDIA_REFERENCE='invalid-media-route';
@@ -89,7 +92,7 @@ export function canonicalizePublicationMediaReferences(value:any,allowedOrigins:
  if(Array.isArray(value))return value.map(item=>canonicalizePublicationMediaReferences(item,allowedOrigins,depth+1));
  const result:Record<string,unknown>={...value};
  for(const [key,item] of Object.entries(value)){
-  if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key))&&typeof item==='string'&&ASSET_ID.test(item))result[key]=item.toLowerCase();
+  if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key)||key==='captionsAssetId')&&typeof item==='string'&&ASSET_ID.test(item))result[key]=item.toLowerCase();
   else if((key==='src'||key==='poster'||key==='imageSrc')&&typeof item==='string'){
    const override=key==='poster'?'posterAssetId':key==='imageSrc'?'imageAssetId':'assetId';
    const mediaId=localMediaUrlAssetId(item,allowedOrigins);
@@ -101,13 +104,14 @@ export function canonicalizePublicationMediaReferences(value:any,allowedOrigins:
  return result;
 }
 
-function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole>>(),inheritedRole:MediaRole='any',depth=0,allowedOrigins:ReadonlySet<string>=new Set()):Map<string,Set<MediaRole>>{
+function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole>>(),inheritedRole:MediaRole='any',depth=0,allowedOrigins:ReadonlySet<string>=new Set(),inheritedCaptionTrack=false):Map<string,Set<MediaRole>>{
  if(depth>24||!value||typeof value!=='object')return out;
- if(Array.isArray(value)){for(const item of value)collectPublicationAssetRoles(item,out,inheritedRole,depth+1,allowedOrigins);return out;}
+ if(Array.isArray(value)){for(const item of value)collectPublicationAssetRoles(item,out,inheritedRole,depth+1,allowedOrigins,inheritedCaptionTrack);return out;}
  const nodeRole=typeof value.type==='string'?MEDIA_NODE_ROLES[value.type]||inheritedRole:inheritedRole;
+ const captionTrackAllowed=value.type==='video'?!isAuthoredContent(value):inheritedCaptionTrack;
  for(const [key,item] of Object.entries(value)){
-  if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key))&&typeof item==='string'&&ASSET_ID.test(item)){
-   const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':nodeRole;
+  if((key==='assetId'||IMAGE_REFERENCE_KEYS.has(key)||key==='captionsAssetId')&&typeof item==='string'&&ASSET_ID.test(item)){
+   const role:MediaRole=IMAGE_REFERENCE_KEYS.has(key)?'image':key==='captionsAssetId'?(captionTrackAllowed&&nodeRole==='video'&&typeof value.captionsLanguage==='string'&&CAPTION_LANGUAGE.test(value.captionsLanguage)?'captions':'unsupported'):nodeRole;
    const id=item.toLowerCase();
    const roles=out.get(id)||new Set<MediaRole>();roles.add(role);out.set(id,roles);
   }
@@ -123,7 +127,7 @@ function collectPublicationAssetRoles(value:any,out=new Map<string,Set<MediaRole
   }
   if(item&&typeof item==='object'){
    const itemRole=key==='items'&&['gallery','carousel'].includes(value.type)?'image':nodeRole;
-   collectPublicationAssetRoles(renderedPublicationValue(value,key,item),out,itemRole,depth+1,allowedOrigins);
+    collectPublicationAssetRoles(renderedPublicationValue(value,key,item),out,itemRole,depth+1,allowedOrigins,captionTrackAllowed);
   }
  }
  return out;
