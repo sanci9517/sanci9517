@@ -83,7 +83,8 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
         for shard_id, files in split.ISOLATED_LAYOUT_SHARDS.items():
             self.assertEqual(split.SHARD_IDS[int(shard_id)], shard_id)
             self.assertEqual(len(files), 1 if shard_id != "11" else 3)
-        self.assertEqual(split.files_for(shards, "0")[1][-1], "tests/browser/editor-inspector-lifecycle.test.js")
+        self.assertIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "1")[1])
+        self.assertNotIn("tests/browser/editor-inspector-lifecycle.test.js", split.files_for(shards, "0")[1])
         self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "3")[1])
 
         for shard_id in split.SHARD_IDS:

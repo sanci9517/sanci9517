@@ -37,7 +37,9 @@ ISOLATED_LAYOUT_SHARDS = {
     ),
 }
 TRANSFERRED_LAYOUT_FILES = {
-    "tests/browser/editor-inspector-lifecycle.test.js": "0",
+    # This hosted test took 206s in shard 0; move it to one of the lightest
+    # existing jobs without adding a runner or changing suite coverage.
+    "tests/browser/editor-inspector-lifecycle.test.js": "1",
     "tests/browser/editor-page-interactions.test.js": "3",
 }
 SHARD_IDS = tuple([*PLAN, *ISOLATED_LAYOUT_SHARDS])
