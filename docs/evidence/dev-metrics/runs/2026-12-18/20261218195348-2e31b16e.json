@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218195348-2e31b16e",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-18T19:53:48.622Z",
+  "finished_at": "2026-12-18T19:54:53.752Z",
+  "wall_seconds": 65,
+  "paused_seconds": 0,
+  "measured_seconds": 65,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-008 pointercancel recovery regression asserted in existing browser test; native 50% zoom drag remains blocked/open",
+  "evidence": [
+    "docs/evidence/editor-edt008-pointercancel-2026-12-18.md"
+  ],
+  "checks": "node --test tests/browser/editor-canvas-alignment.test.js:PASS (1/1)",
+  "started_revision": "e1f52d536ce47e9a4f136d0c08714aefc3f1f288",
+  "finished_revision": "e1f52d536ce47e9a4f136d0c08714aefc3f1f288",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

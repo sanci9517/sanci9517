@@ -102,6 +102,9 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   const beforeCancel=await target.evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height}));
   const transient=await target.evaluate(el=>{const rect=el.getBoundingClientRect(),pointerId=991;const base={bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2};el.dispatchEvent(new PointerEvent('pointerdown',base));el.dispatchEvent(new PointerEvent('pointermove',{...base,clientX:base.clientX+80,clientY:base.clientY+40}));return {left:el.style.left,top:el.style.top}});
   assert.notDeepEqual(transient,{left:beforeCancel.left,top:beforeCancel.top},'pointer movement is transient until release');
+  await target.evaluate(el=>{const rect=el.getBoundingClientRect(),pointerId=991;el.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:rect.left,clientY:rect.top}))});
+  await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='220px',moving.id);
+  assert.deepEqual(await target.evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height})),beforeCancel,'pointercancel restores the canonical Page Model position and resize geometry without a command');
   await editor.evaluate(()=>document.querySelector('[data-device="mobile"]')?.click());
   await editor.locator(`.node[data-node-id="${moving.id}"][data-device="mobile"]`).waitFor();await editor.mouse.up();
   await editor.evaluate(()=>document.querySelector('[data-device="desktop"]')?.click());await editor.locator(`.node[data-node-id="${moving.id}"][data-device="desktop"]`).waitFor();

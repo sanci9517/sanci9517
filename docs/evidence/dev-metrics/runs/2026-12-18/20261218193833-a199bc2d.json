@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218193833-a199bc2d",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-18T19:38:33.458Z",
+  "finished_at": "2026-12-18T19:53:21.191Z",
+  "wall_seconds": 888,
+  "paused_seconds": 0,
+  "measured_seconds": 888,
+  "status": "blocked",
+  "kind": "test",
+  "summary": "EDT-008 desktop drag acceptance: a 50% zoom browser run delivered pointerdown but did not commit responsive position; matrix experiment reverted; runtime drag acceptance remains open",
+  "evidence": [
+    "tests/browser/editor-canvas-alignment.test.js:failed-50-percent-drag"
+  ],
+  "checks": "node --test tests/browser/editor-canvas-alignment.test.js FAIL: DOM position unchanged at 50%",
+  "started_revision": "e1f52d536ce47e9a4f136d0c08714aefc3f1f288",
+  "finished_revision": "e1f52d536ce47e9a4f136d0c08714aefc3f1f288",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
