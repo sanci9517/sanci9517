@@ -249,6 +249,9 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
      so the fixed overflow menu cannot cover undo/redo or other quick actions. */
   .top-actions:has(.more-actions[open]) .more-actions-menu {
     bottom: calc(166px + env(safe-area-inset-bottom,0px));
+    width: auto;
+    min-width: 0;
+    box-sizing: border-box;
   }
 }
 /* At high page zoom with a short viewport, the Inspector tab panel may be
