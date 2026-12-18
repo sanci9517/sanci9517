@@ -26,4 +26,4 @@ Az EDT-039 futásidejű Page Action-kezelője most a widget markup lekérdezése
 
 ## Elfogadási határ
 
-Ez az EDT-039 egyik szűk runtime regressziós részbizonyítéka, és nem teljesíti a teljes D-06 vagy `77.44.7.D` kaput. Az aktív tervsorrend változatlan; a teljes A–F / D-01–D-07, a két fiókos elfogadás és a böngésző-vágólap fiókközi elkülönítés továbbra is nyitott. A Save/Preview/Publish határ továbbra is különálló.
+Ez az EDT-039 egyik szűk runtime regressziós részbizonyítéka, és nem teljesíti a teljes D-06 vagy `77.44.7.D` kaput. Az aktív tervsorrend változatlan. Az Editor saját Ctrl+C/Ctrl+V vágólapjának két tenant közti izolációját már automatizált, kétfiókos Chromium-próba igazolja, akkor is, ha a böngésző `navigator.clipboard` API-ja nem érhető el; a [részletes EDT-038 evidence](editor-d06-clipboard-cross-tenant-browser-2026-12-17.md) **3/3 PASS** eredményt rögzít. Ez nem Tina éles munkamenetének vagy az operációs rendszer vágólapjának kézi próbája. A teljes A–F / D-01–D-07 és D-06 elfogadás továbbra OPEN / NOT CERTIFIED. A Save/Preview/Publish határ továbbra is különálló.
