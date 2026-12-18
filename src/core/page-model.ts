@@ -8,6 +8,27 @@ function hasExcessPageHierarchyDepth(nodes:AnyRecord,rootId:string):boolean{
  return false;
 }
 
+function hasInvalidPageHierarchy(page:AnyRecord):boolean{
+ const nodes=page.nodes,rootId=page.rootId;
+ if(typeof rootId!=='string'||!rootId||!Object.hasOwn(nodes,rootId))return true;
+ const pending=[{id:rootId,parentId:null as string|null,depth:0}],visited=new Set<string>();
+ while(pending.length){
+  const {id,parentId,depth}=pending.pop()!;
+  if(visited.has(id)||depth>MAX_PAGE_HIERARCHY_DEPTH||!Object.hasOwn(nodes,id))return true;
+  const node=nodes[id];
+  if(!node||typeof node!=='object'||Array.isArray(node)||node.id!==id||node.children!==undefined&&!Array.isArray(node.children))return true;
+  if(id===rootId){if(node.type!=='root'||node.parentId!==undefined&&node.parentId!==null)return true}
+  else if(node.type==='root'||node.parentId!==undefined&&node.parentId!==parentId)return true;
+  visited.add(id);
+  const children=new Set<string>();
+  for(const childId of node.children||[]){
+   if(typeof childId!=='string'||!childId||children.has(childId)||!Object.hasOwn(nodes,childId))return true;
+   children.add(childId);pending.push({id:childId,parentId:id,depth:depth+1});
+  }
+ }
+ return visited.size!==Object.keys(nodes).length;
+}
+
 function hasExcessLegacyPageHierarchy(root:any):boolean{
  if(!root||typeof root!=='object'||Array.isArray(root))return false;
  let references=0;const pending=[{node:root,depth:0}],visitedDepth=new Map<object,number>();
@@ -25,7 +46,7 @@ function convertLegacyNode(source:any,parentId:string):AnyRecord{
 function flatten(node:any,map:AnyRecord){const copy={...node};const children=copy.__children||[];delete copy.__children;map[copy.id]=copy;for(const child of children)flatten(child,map)}
 export function normalizeEditorDocument(value:any,pageId:string,title='',slug='',description=''):AnyRecord|null{
  if(!value||typeof value!=='object')return null;
- if(value.type==='sanci-page-document'&&value.schemaVersion===1){const page=value.pages?.[pageId];if(page?.id===pageId&&page.rootId&&page.nodes&&typeof page.nodes==='object'&&!Array.isArray(page.nodes)&&!hasExcessPageNodes(page.nodes)&&!hasExcessPageChildReferences(page.nodes)&&!hasExcessPageHierarchyDepth(page.nodes,page.rootId))return value}
+ if(value.type==='sanci-page-document'&&value.schemaVersion===1){const page=value.pages?.[pageId];if(page?.id===pageId&&page.rootId&&page.nodes&&typeof page.nodes==='object'&&!Array.isArray(page.nodes)&&!hasExcessPageNodes(page.nodes)&&!hasExcessPageChildReferences(page.nodes)&&!hasExcessPageHierarchyDepth(page.nodes,page.rootId)&&!hasInvalidPageHierarchy(page))return value}
  if(value.type!=='sanci-document'||!Array.isArray(value.pages)||!value.pages.length)return null;
  const legacy=value.pages.find((p:any)=>p?.id===pageId)||value.pages[0];if(!legacy)return null;
  const rootSource=legacy.root||{name:'Oldal',children:[]};const rootId=`root-${pageId}`;

@@ -44,7 +44,7 @@ const origin = 'https://example.test';
 const shell = readFileSync(new URL('../public/visual-page.html', import.meta.url), 'utf8');
 const document = (id, nodes = {}) => JSON.stringify({
   type: 'sanci-page-document', schemaVersion: 1, activePageId: id,
-  pages: { [id]: { id, rootId: 'root', nodes: { root: { id: 'root', type: 'root', children: [], props: {} }, ...nodes } } }
+  pages: { [id]: { id, rootId: 'root', nodes: { root: { id: 'root', type: 'root', children: Object.keys(nodes), props: {} }, ...nodes } } }
 });
 
 async function fixture(t) {

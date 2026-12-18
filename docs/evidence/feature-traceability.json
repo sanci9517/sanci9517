@@ -303,6 +303,7 @@
     "src/core/media-retention-policy.js": "0bb1a1bb04acc1105372c04aeab1ff55c364945aad1e97e500ab5fd2563ecfe7",
     "src/core/media-retention-queries.js": "2be4e4cfac9e34d5b0a84831011efa139d030f787bd6772fd18a6e30c16e9cff",
     "src/core/page-lifecycle-epoch.ts": "5641620ab57e40e5adaed26e482151e325652748fc938d15ed254a1368c2f124",
+    "src/core/page-model.ts": "0b3b60b5a31912c30322efcb2a91f94a9bf15849b5c7189021a6cadb7d158c84",
     "src/core/page-redirects.ts": "5e4cab4b3ab9d01f3072058c93ec8b91b35aa41e139f459c66aa85b887e5f06f",
     "src/core/schedule-read.ts": "e1f9bb722505d17c7d54ba0aeaa2db9cd6bc619175ab687ae0dd1ce20b6bfcf9",
     "src/core/schedule/twitch-adapter.ts": "9c6421bb3c08dd4466ff71633a8bd2f4e3f9717d60ca03af80f3ee2a65a5022c",
@@ -2234,7 +2235,8 @@
         "public/assets/page-renderer.js",
         "src/core/editor-validation.ts",
         "src/core/editor-publication.ts",
-        "public/editor-v2/core/state.js"
+        "public/editor-v2/core/state.js",
+        "src/core/page-model.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",
@@ -2441,7 +2443,8 @@
         "tests/editor-templates-migration.test.js",
         "tests/editor-templates-routes.test.js",
         "tests/editor-workspace-appearance.test.js",
-        "tests/f0-3-route-integration.test.js"
+        "tests/f0-3-route-integration.test.js",
+        "tests/web013-tenant-pages-editor.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -2488,7 +2491,8 @@
         "public/assets/page-renderer.js",
         "src/core/editor-validation.ts",
         "src/core/editor-publication.ts",
-        "public/editor-v2/core/state.js"
+        "public/editor-v2/core/state.js",
+        "src/core/page-model.ts"
       ],
       "test_candidates": [
         "public/editor-v2/tests/authored-community-state.test.js",
@@ -2695,7 +2699,8 @@
         "tests/editor-templates-migration.test.js",
         "tests/editor-templates-routes.test.js",
         "tests/editor-workspace-appearance.test.js",
-        "tests/f0-3-route-integration.test.js"
+        "tests/f0-3-route-integration.test.js",
+        "tests/web013-tenant-pages-editor.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

@@ -76,6 +76,54 @@ test('Pages and Editor enforce tenant membership before reads and writes',async 
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,before);
 });
 
+test('EDT-001 Page Model save/reload round-trips and malformed stored hierarchies fail closed',async t=>{
+  const f=await fixture(t),publishedBefore=f.db.prepare("SELECT published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get();
+  const document=f.document('b','EDT-001 round trip');
+  const saved=await f.editor('editor','other','POST',{pageId:'b',expectedVersion:1,document,publish:false});
+  assert.equal(saved.status,200,'a valid v1 Page Model saves');
+  const reloaded=await f.editor('editor','other');
+  assert.equal(reloaded.status,200);
+  const reloadedDocument=(await reloaded.json()).data.page.document;
+  assert.equal(reloadedDocument.type,'sanci-page-document');
+  assert.equal(reloadedDocument.schemaVersion,1);
+  assert.equal(reloadedDocument.siteId,'other','the authorized route supplies the tenant scope');
+  assert.equal(reloadedDocument.activePageId,'b');
+  assert.equal(reloadedDocument.pages.b.nodes.root.props.text,'EDT-001 round trip');
+  assert.equal(reloadedDocument.pages.b.revision,2);
+  const savedPage=f.db.prepare("SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get();
+  assert.equal(savedPage.published_content_json,publishedBefore.published_content_json,'Save leaves the published snapshot byte-for-byte unchanged');
+  assert.equal(savedPage.published_revision_id,publishedBefore.published_revision_id);
+  assert.equal(savedPage.is_published,publishedBefore.is_published);
+
+  const invalidCases=[
+    ['unsupported Page Model schema',candidate=>{candidate.schemaVersion=2}],
+    ['rootId pointing at a non-root node',candidate=>{candidate.pages.b.rootId='leaf';candidate.pages.b.nodes.leaf={id:'leaf',type:'text',parentId:'root',children:[],props:{text:'Not a root'}}}],
+    ['missing root node',candidate=>{delete candidate.pages.b.nodes.root}],
+    ['wrong root type',candidate=>{candidate.pages.b.nodes.root.type='section'}],
+    ['wrong root parent',candidate=>{candidate.pages.b.nodes.root.parentId='foreign'}],
+    ['dangling child',candidate=>{candidate.pages.b.nodes.root.children=['missing']}],
+    ['orphan node',candidate=>{candidate.pages.b.nodes.detached={id:'detached',type:'text',parentId:'root',children:[],props:{text:'Orphan'}}}],
+    ['duplicate child reference',candidate=>{candidate.pages.b.nodes.root.children=['leaf','leaf'];candidate.pages.b.nodes.leaf={id:'leaf',type:'text',parentId:'root',children:[],props:{text:'Duplicate'}}}],
+    ['mismatched parent reference',candidate=>{candidate.pages.b.nodes.root.children=['leaf'];candidate.pages.b.nodes.leaf={id:'leaf',type:'text',parentId:'foreign',children:[],props:{text:'Parent mismatch'}}}],
+    ['hierarchy cycle',candidate=>{candidate.pages.b.nodes.root.children=['child'];candidate.pages.b.nodes.child={id:'child',type:'container',parentId:'root',children:['root']}}]
+  ];
+  for(const [label,corrupt] of invalidCases){
+    const candidate=structuredClone(document);corrupt(candidate);
+    const raw=JSON.stringify(candidate);f.db.prepare("UPDATE pages SET content_json=? WHERE id='b'").run(raw);
+    const before={
+      page:f.db.prepare("SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get(),
+      revisions:f.db.prepare("SELECT id,version,document_json FROM editor_revisions WHERE page_id='b' ORDER BY version").all(),
+      audits:f.db.prepare("SELECT id,action,entity_id,metadata_json FROM audit_log ORDER BY id").all()
+    };
+    const response=await f.editor('editor','other');
+    assert.equal(response.status,409,`${label} must not reach the Editor client`);
+    assert.equal((await response.json()).error.code,'PAGE_NOT_MIGRATED',`${label} has an explicit recoverable load error`);
+    assert.deepEqual(f.db.prepare("SELECT content_json,published_content_json,published_revision_id,is_published FROM pages WHERE id='b'").get(),before.page,`${label} GET does not rewrite either snapshot`);
+    assert.deepEqual(f.db.prepare("SELECT id,version,document_json FROM editor_revisions WHERE page_id='b' ORDER BY version").all(),before.revisions,`${label} GET creates no revision`);
+    assert.deepEqual(f.db.prepare("SELECT id,action,entity_id,metadata_json FROM audit_log ORDER BY id").all(),before.audits,`${label} GET creates no audit record`);
+  }
+});
+
 test('an already-open tenant Editor cannot Save or Publish after its active role is downgraded',async t=>{
   const f=await fixture(t);
   assert.equal((await f.editor('editor','other')).status,200,'the editor opens while membership grants edit access');

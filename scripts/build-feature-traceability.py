@@ -203,6 +203,9 @@ def add_editor_scope(requirements, sources, tests):
 add_editor_scope(['EDT-001','EDT-002','EDT-003','EDT-004','EDT-005','EDT-006'],
     ['public/editor-v2/core/commands.js','public/editor-v2/core/state.js'],
     ['public/editor-v2/tests/command-history-regression.test.js'])
+add_editor_scope(['EDT-001','EDT-002'],
+    ['src/core/page-model.ts'],
+    ['tests/web013-tenant-pages-editor.test.js'])
 add_editor_scope(['EDT-007','EDT-008','EDT-009','EDT-010','EDT-037'],
     ['public/editor-v2/core/canvas-resize-geometry.js','public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html'],
     ['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-resize-geometry.test.js','tests/browser/editor-canvas-keyboard-move.test.js'])
