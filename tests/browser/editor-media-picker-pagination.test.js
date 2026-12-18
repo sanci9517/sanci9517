@@ -310,7 +310,7 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
     await page.goto('http://127.0.0.1:'+server.address().port+'/creator/tina/editor');
     await page.evaluate(async()=>{
-      window.__uploadBehaviors=[{kind:'pending'},{kind:'response',status:403,payload:{ok:false,error:{message:'A feltöltéshez szerkesztői jogosultság kell.'}}},{kind:'response',status:429,payload:{ok:false,error:{message:'Túl sok feltöltés. Várj az újrapróbálással.'}}},{kind:'response',status:201,payload:{ok:true,data:{id:'00000000-0000-4000-8000-000000000001',name:'retry.png',mimeType:'image/png',altText:'',caption:''}}}];
+      window.__uploadBehaviors=[{kind:'pending'},{kind:'response',status:403,payload:{ok:false,error:{message:'A feltöltéshez szerkesztői jogosultság kell.'}}},{kind:'response',status:429,payload:{ok:false,error:{message:'Túl sok feltöltés. Várj az újrapróbálással.'}}},{kind:'response',status:201,payload:{ok:true,data:{id:'00000000-0000-4000-8000-000000000001',name:'retry.png',mimeType:'image/png',altText:'',caption:''}}},{kind:'pending'}];
       window.__uploadLog=[];window.__selectedAssets=[];
       class ControlledUploadXHR{
         constructor(){this.upload={};this.status=0;this.response=null;this.headers={};this.timeout=0;this.responseType=''}
@@ -328,6 +328,7 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
       window.XMLHttpRequest=ControlledUploadXHR;
       const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261217-picker-upload-progress-v1');
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__selectedAssets.push({assetId,name:asset?.name});return true},{mimes:['image/png']});
+      window.__picker=picker;
       document.querySelector('#fixture').append(picker);
     });
     const picker=page.locator('.editor-media-picker'),input=picker.getByLabel('Feltöltés a saját médiatárba');
@@ -360,6 +361,21 @@ test('Editor Media picker reports upload progress, supports cancel, and retries 
     const uploadLog=await page.evaluate(()=>window.__uploadLog);
     assert.ok(uploadLog.every(request=>request.method==='POST'&&request.url.startsWith('/creator/tina/media?name=')),`all requests remain tenant-scoped at ${width}px`);
     assert.ok(uploadLog.every(request=>request.headers['content-type']==='image/png'));
+    await input.setInputFiles({name:'late-upload.png',mimeType:'image/png',buffer:Buffer.from('png')});
+    await page.waitForFunction(()=>document.querySelector('.editor-media-picker [role="status"]')?.textContent==='Feltöltés: 40%');
+    await page.evaluate(async()=>{
+      const {setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261217-picker-upload-progress-v1');
+      setMediaAssetPickerSelection(window.__picker,'00000000-0000-4000-8000-000000000002');
+    });
+    await page.evaluate(()=>{
+      const xhr=window.__pendingUpload;xhr.status=201;
+      xhr.response={ok:true,data:{id:'00000000-0000-4000-8000-000000000003',name:'late-upload.png',mimeType:'image/png',altText:'',caption:''}};
+      xhr.onload();
+    });
+    await page.getByText('A fájl feltöltődött a Médiatárba, de a mező közben megváltozott; válaszd ki a fájlt a Médiatárból.').waitFor();
+    assert.match(await picker.locator('.editor-media-selection img').getAttribute('src'),/id=00000000-0000-4000-8000-000000000002$/,'a late success cannot replace the newer Inspector asset selection');
+    assert.deepEqual(await page.evaluate(()=>window.__selectedAssets),[{assetId:'00000000-0000-4000-8000-000000000001',name:'retry.png'}],'the stale upload completion does not invoke the Page Model selection callback');
+    assert.equal(await page.evaluate(()=>window.__uploadLog.length),5,'the completed upload remains tenant-scoped and is not silently repeated');
     assert.deepEqual(errors,[]);
     await page.close();
   }
