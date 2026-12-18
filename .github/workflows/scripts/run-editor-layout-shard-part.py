@@ -17,25 +17,33 @@ runner = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = runner
 spec.loader.exec_module(runner)
 
-# Recent hosted timings showed severe head/tail skew inside every test group:
-# several first-half browser suites took 2.5–7 minutes each while their paired
-# shards finished in 1–3 minutes. Move those measured outliers to the paired
-# shard and run all eight PARTIAL type batches alongside one layout shard.
+# Hosted timings showed four unusually long layout groups. Keep each isolated
+# so its runtime cannot stack behind another slow suite, and balance the other
+# files across the eight jobs that each also execute one PARTIAL type batch.
 PLAN = {
     "0": ("0", 0, 0), "1": ("0", 1, 4),
     "2": ("1", 0, 1), "3": ("1", 1, 5),
     "4": ("2", 0, 2), "5": ("2", 1, 6),
     "6": ("3", 0, 3), "7": ("3", 1, 7),
 }
-SHARD_IDS = tuple(PLAN)
-HEAVY_LAYOUT_FILES = {
-    "0": frozenset({"tests/browser/editor-inspector-visual-effects-partial-types.test.js"}),
-    "1": frozenset({"tests/browser/editor-inspector-background-image-partial-types.test.js"}),
-    "2": frozenset({"tests/browser/editor-workspace-appearance.test.js"}),
-    "3": frozenset({
-        "tests/browser/editor-inspector-lifecycle.test.js",
-        "tests/browser/editor-page-interactions.test.js",
-    }),
+ISOLATED_LAYOUT_SHARDS = {
+    "8": ("tests/browser/editor-inspector-visual-effects-partial-types.test.js",),
+    "9": ("tests/browser/editor-inspector-background-image-partial-types.test.js",),
+    "10": ("tests/browser/editor-workspace-appearance.test.js",),
+    "11": (
+        "tests/browser/editor-inspector-opacity-shadow-reset.test.js",
+        "tests/browser/editor-content-system.test.js",
+        "tests/browser/editor-inspector-breakpoint-lifecycle.test.js",
+    ),
+}
+TRANSFERRED_LAYOUT_FILES = {
+    "tests/browser/editor-inspector-lifecycle.test.js": "0",
+    "tests/browser/editor-page-interactions.test.js": "3",
+}
+SHARD_IDS = tuple([*PLAN, *ISOLATED_LAYOUT_SHARDS])
+REMOVED_FROM_PLAN = {
+    *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths),
+    *TRANSFERRED_LAYOUT_FILES,
 }
 
 
@@ -43,16 +51,10 @@ def files_for(shards: dict[str, dict[str, list[str]]], shard_id: str) -> tuple[s
     base_id, part, partial_index = PLAN[shard_id]
     group = shards[base_id]
     split_at = (len(group["layout"]) + 1) // 2
-    first, second = group["layout"][:split_at], group["layout"][split_at:]
-    heavy = HEAVY_LAYOUT_FILES[base_id]
-    if not heavy.issubset(first):
-        raise ValueError(f"Measured heavy suites for group {base_id} must remain in its first half")
-    if part == 0:
-        layout = [path for path in first if path not in heavy]
-        preview = group["preview"]
-    else:
-        layout = [*second, *(path for path in first if path in heavy)]
-        preview = []
+    source = group["layout"][:split_at] if part == 0 else group["layout"][split_at:]
+    layout = [path for path in source if path not in REMOVED_FROM_PLAN]
+    layout.extend(path for path, target in TRANSFERRED_LAYOUT_FILES.items() if target == shard_id)
+    preview = group["preview"] if part == 0 else []
     return base_id, layout, preview, partial_index
 
 
@@ -67,8 +69,9 @@ def validate_plan(shards: dict[str, dict[str, list[str]]]) -> None:
         if partial_index is not None:
             partial_groups.append(partial_index)
     expected_layout = [path for group in shards.values() for path in group["layout"]]
+    actual_layout = [*layout, *(path for paths in ISOLATED_LAYOUT_SHARDS.values() for path in paths)]
     expected_preview = [path for group in shards.values() for path in group["preview"]]
-    if len(layout) != len(set(layout)) or set(layout) != set(expected_layout):
+    if len(actual_layout) != len(set(actual_layout)) or set(actual_layout) != set(expected_layout):
         raise ValueError("split Editor layout plan must cover every original layout file exactly once")
     if len(preview) != len(set(preview)) or set(preview) != set(expected_preview):
         raise ValueError("split Editor layout plan must cover every preview file exactly once")
@@ -89,9 +92,14 @@ def main() -> int:
         print(f"Editor layout split plan is invalid: {error}", file=sys.stderr)
         return 2
 
+    if args.shard in ISOLATED_LAYOUT_SHARDS:
+        files = list(ISOLATED_LAYOUT_SHARDS[args.shard])
+        print(f"Editor layout shard {args.shard}/11: {len(files)} isolated long-running suite(s)", flush=True)
+        return runner.invoke_subreaper(files, dry_run=args.dry_run)
+
     base_id, layout, preview, partial_index = files_for(shards, args.shard)
     print(
-        f"Editor layout shard {args.shard}/7: {len(layout)} layout files, "
+        f"Editor layout shard {args.shard}/11: {len(layout)} layout files, "
         f"{len(preview)} preview files, PARTIAL batch={partial_index if partial_index is not None else 'no'}",
         flush=True,
     )

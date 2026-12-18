@@ -72,14 +72,19 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
 
         shards = base.load_and_validate_shards()
         split.validate_plan(shards)
-        self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(8)})
+        self.assertEqual(set(split.SHARD_IDS), {str(index) for index in range(12)})
         layout_counts = [len(split.files_for(shards, shard_id)[1]) for shard_id in split.PLAN]
-        self.assertEqual(sum(layout_counts), sum(len(value["layout"]) for value in shards.values()))
+        isolated_count = sum(len(files) for files in split.ISOLATED_LAYOUT_SHARDS.values())
+        self.assertEqual(sum(layout_counts) + isolated_count, sum(len(value["layout"]) for value in shards.values()))
         self.assertLessEqual(max(layout_counts) - min(layout_counts), 4)
-        for base_id, heavy_files in split.HEAVY_LAYOUT_FILES.items():
-            parts = {part: split.files_for(shards, shard_id)[1] for shard_id, (group_id, part, _) in split.PLAN.items() if group_id == base_id}
-            self.assertTrue(heavy_files.isdisjoint(parts[0]), f"measured long-running {base_id} suites move off its overloaded first shard")
-            self.assertTrue(heavy_files.issubset(parts[1]), f"every moved {base_id} suite remains covered in the paired shard")
+        isolated = {path for paths in split.ISOLATED_LAYOUT_SHARDS.values() for path in paths}
+        self.assertEqual(isolated, split.REMOVED_FROM_PLAN - set(split.TRANSFERRED_LAYOUT_FILES))
+        self.assertTrue(all(path not in split.files_for(shards, shard_id)[1] for shard_id in split.PLAN for path in isolated))
+        for shard_id, files in split.ISOLATED_LAYOUT_SHARDS.items():
+            self.assertEqual(split.SHARD_IDS[int(shard_id)], shard_id)
+            self.assertEqual(len(files), 1 if shard_id != "11" else 3)
+        self.assertEqual(split.files_for(shards, "0")[1][-1], "tests/browser/editor-inspector-lifecycle.test.js")
+        self.assertIn("tests/browser/editor-page-interactions.test.js", split.files_for(shards, "3")[1])
 
         for shard_id in split.SHARD_IDS:
             result = subprocess.run(
@@ -87,7 +92,7 @@ class BrowserSuiteRunnerTest(unittest.TestCase):
                 check=False, capture_output=True, text=True, timeout=5,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"Editor layout shard {shard_id}/7", result.stdout)
+            self.assertIn(f"Editor layout shard {shard_id}/11", result.stdout)
 
     def test_split_test_files_keeps_node_options_and_each_file(self):
         spec = importlib.util.spec_from_file_location("runner", RUNNER)
