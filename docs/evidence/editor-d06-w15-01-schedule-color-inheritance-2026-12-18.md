@@ -29,4 +29,8 @@ Ez reprezentatív, régi modellű automatizált reprodukció. Az eredeti QA18 v1
 
 ## Kiadás
 
-Cloudflare dry-run, GitHub Actions, normál fast-forward push és éles Worker/source-hash readback a végső lezárás előtt még rögzítendő. Nincs kézi publikálási vagy D1 változtatás.
+Kódcommit: `7e4e61845f19465e60b1ec28211b33c57dddb183`, normál fast-forward push a `v2/foundation` ágra. A Worker 100%-os éles verziója `71008be7-e0c3-486c-a34c-675a466cd7fe` (2026-12-18 07:28 UTC). A `/api/health` HTTP 200-at adott; az éles `page-renderer.js` SHA-256-ja `bda6f0313870b0fb9c61ab34dd84dd7334fc5abfbbb92dcbc3ce8dc7e7a03720`, egyezik a commit asset hashével. A GitHub `Production Worker source smoke` exact-SHA futása sikeres, a public shell cache-key readbackdal együtt.
+
+Az exact-SHA GitHub Actions eredmények mind sikeresek: Editor Core Test #4420 (beleértve mind a 12 layout shardot és az isolated D1/R2 médiafeltöltést), Twitch Integration Check #3791, F0 baseline checks #2694, Canonical Creator Platform Plan #1692, Canonical Plan Active Point Audit #1248, Production Worker source smoke #965. A Cloudflare dry-run 553 assetet csomagolt, a D1 readback csak SELECT-et használt és 0 írást végzett. A runtime forrás ki lett adva; nincs kézi publikálás, D1 változtatás vagy migráció.
+
+A QA18 eredeti v139/v140 elfogadási lépése ettől még kézi visszatesztet kér, ezért az eredeti W15-01 sor továbbra OPEN, a `77.44.7.D`, D-06 és Visual Editor státusza **OPEN / NOT CERTIFIED** marad.
