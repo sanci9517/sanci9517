@@ -135,6 +135,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 ## 77.44 / WEB-011 — A teljes Visual Editor és Inspector funkcionális befejezése
 
 - **77.44.7.D részeredmény (2026-12-18):** EDT-039 Page Action futásidejű típusellenőrzés a Carousel és Disclosure célokra, pozitív/negatív teszttel. Page Action **34/34**, Editor Core **735/735**, Chromium **2/2**, exact-SHA CI és éles 100%-os rollout PASS; a teljes D-06 továbbra OPEN / NOT CERTIFIED. [Részletes evidence](evidence/editor-d06-page-action-widget-target-type-guards-2026-12-18.md).
+- **2026-12-18 — EDT-001/002:** invalid Page Models fail closed; Save does not Publish. Web013 163/163; Editor Core CI PASS after 200 px fix. Worker 100%; health/assets SHA match. [release](evidence/editor-edt001-page-model-hierarchy-2026-12-18.md), [CI](evidence/editor-ci-200px-menu-overflow-2026-12-18.md). EDT-001/002 PARTIAL; D-06 OPEN.
 - **77.44.7.D részeredmény (2026-12-17):** Médiatár-feltöltési életciklus. [Részletes evidence](evidence/editor-d06-media-picker-upload-lifecycle-2026-12-17.md).
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.

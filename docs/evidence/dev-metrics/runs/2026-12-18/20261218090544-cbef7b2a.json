@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261218090544-cbef7b2a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-18T09:05:44.679Z",
+  "finished_at": "2026-12-18T09:46:52.402Z",
+  "wall_seconds": 2468,
+  "paused_seconds": 1282,
+  "measured_seconds": 1186,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-001/002 partial Page Model hardening and 200px CI correction released; D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md",
+    "docs/evidence/editor-ci-200px-menu-overflow-2026-12-18.md"
+  ],
+  "checks": "Web013 163/163; Editor 735/735; full CI PASS on e81a7c8; Worker 100%, health/assets exact, D1 0 writes.",
+  "started_revision": "e4d4b69f6fc59a6654443fdf03fcaf732ada1dda",
+  "finished_revision": "e81a7c89d673565606b16205340c3420e2309c93",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
