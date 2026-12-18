@@ -102,6 +102,21 @@ test('canvas resize respects authored constraints and an accessible session-only
   await handle.focus();await desktop.keyboard.press('Shift+ArrowRight');await assertSize(desktop,156,104);
   await desktop.keyboard.press('Control+z');await assertSize(desktop,120,80); // a bound-blocked no-op must not create history
   await desktop.keyboard.press('Control+Shift+z');await assertSize(desktop,156,104);
+  // Changing the responsive device during a live pointer preview cancels the
+  // gesture before its stale pointerup can commit geometry to either device.
+  const desktopBeforeViewportResize=await size(desktop);
+  const resizeRect=await handle.boundingBox(),pointerId=991;
+  const resizeStart={x:resizeRect.x+resizeRect.width/2,y:resizeRect.y+resizeRect.height/2};
+  await handle.evaluate((el,{x,y,pointerId})=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:x,clientY:y})),{...resizeStart,pointerId});
+  await desktop.locator(nodeSelector).evaluate((el,{x,y,pointerId})=>el.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:x+36,clientY:y+12})),{...resizeStart,pointerId});
+  const transientResize=await size(desktop);assert.ok(transientResize.width>120&&transientResize.height>80,'the viewport-switch test starts from a real transient resize preview');
+  await desktop.locator('.canvas-device-btn[data-device="mobile"]').click();
+  await desktop.locator(nodeSelector+'[data-device="mobile"]').waitFor();await assertSize(desktop,108,72);
+  await desktop.locator(nodeSelector+'[data-device="mobile"]').dispatchEvent('pointerup',{bubbles:true,pointerId,pointerType:'mouse',button:0,clientX:resizeStart.x+36,clientY:resizeStart.y+12});
+  await desktop.locator('.canvas-device-btn[data-device="desktop"]').click();
+  await desktop.locator(nodeSelector+'[data-device="desktop"]').waitFor();await assertSize(desktop,desktopBeforeViewportResize.width,desktopBeforeViewportResize.height);
+  assert.equal(draft.pages[pageId].nodes[nodeId].responsive.mobile.width,'108px','a stale pointerup cannot commit the cancelled desktop preview into mobile geometry');
+  assert.equal(draft.pages[pageId].nodes[nodeId].responsive.desktop.width,'120px','viewport cancellation leaves the authored desktop geometry intact');
   assert.equal(writes.length,0,'constraints and tool preference interactions remain local');
   await desktop.locator('#save').click();await desktop.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false);

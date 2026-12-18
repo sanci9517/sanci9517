@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218124749-8ba20c97",
+  "task": "EDT-009",
+  "trigger": "manual",
+  "started_at": "2026-12-18T12:47:49.738Z",
+  "finished_at": "2026-12-18T12:50:25.129Z",
+  "wall_seconds": 155,
+  "paused_seconds": 0,
+  "measured_seconds": 155,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-009 viewport-switch resize cancellation regression",
+  "evidence": [
+    "tests/browser/editor-canvas-resize-geometry.test.js:PASS"
+  ],
+  "checks": "Chromium resize 1/1; geometry unit 12/12; plan contract 22/22; canonical plan; active cursor; traceability; git diff --check",
+  "started_revision": "178f6732364d907f8dfd83eb779ebeb40e36d1bd",
+  "finished_revision": "178f6732364d907f8dfd83eb779ebeb40e36d1bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
