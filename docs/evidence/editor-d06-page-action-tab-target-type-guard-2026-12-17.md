@@ -23,3 +23,7 @@ Az EDT-039 `select-tab` Page Action futásidejű ellenőrzése most csak valódi
 ## Elfogadási határ
 
 Ez az EDT-039 egyik szűk runtime regressziós részbizonyítéka. A teljes trigger/action/URL/form/accessibility/performance mátrix, a D-06, a `77.44.7.D` blokk és a Visual Editor továbbra is **OPEN / NOT CERTIFIED**. A teljes kétfiókos kézi Editor-elfogadás a tervezett teljes Editor-scope végére halasztott.
+
+## CI-időzítési utókövetés
+
+Az exact-SHA Editor Core első futásában a publikus load-action próba közvetlenül navigáció után kérdezte le a kiválasztott tabot; lassú hosted Chromiumon ez még a runtime betöltési művelete előtt történt. A sikeres shard-újrafuttatás után a teszt assertionjét állapotfeltételre váltottam: megvárja a konfigurált tab tényleges `aria-selected=true` állapotát. A módosított böngészőteszt helyi Chromium futása **2/2 PASS** (182485 ms és 14676 ms). Ez csak tesztszinkronizálás, runtime-forrás és a már ellenőrzött éles Worker változatlan; a korábbi exact-SHA hosted CI eredmény a runtime commitra vonatkozik, az új tesztsorhoz nincs hosted CI-állítás.

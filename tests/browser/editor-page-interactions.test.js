@@ -312,6 +312,7 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   assert.equal(await liveNode(tabsId).getByRole('tab').nth(0).getAttribute('aria-selected'),'true','an explicit deep-link overrides the configured load action');
   assert.equal(new URL(live.url()).searchParams.get('campaign'),'load-test','load/deep-link state preserves unrelated query parameters');
   await live.goto(`${base}/p/page-actions?campaign=load-test`);
+  await live.waitForFunction(id=>document.querySelector(`.creator-node[data-node-id="${id}"]`)?.querySelectorAll('[role="tab"]')[1]?.getAttribute('aria-selected')==='true',tabsId);
   assert.equal(await liveNode(tabsId).getByRole('tab').nth(1).getAttribute('aria-selected'),'true','the published load action selects its configured tab when no deep link is supplied');
   assert.equal(new URL(live.url()).searchParams.has('creator-tab'),false,'the load action does not push synthetic tab state into browser history');
   await liveNode(tabsId).getByRole('tab').nth(0).click();
