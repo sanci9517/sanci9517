@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218212758-73b8c7f0",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-18T21:27:58.015Z",
+  "finished_at": "2026-12-18T21:30:17.579Z",
+  "wall_seconds": 140,
+  "paused_seconds": 0,
+  "measured_seconds": 140,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-037 range-selection announcement test passed 4/4.",
+  "evidence": [
+    "browser test 4/4; git diff --check"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dd2c8620275d177b5b0bb8c6764e53bb007c08a6",
+  "finished_revision": "dd2c8620275d177b5b0bb8c6764e53bb007c08a6",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
