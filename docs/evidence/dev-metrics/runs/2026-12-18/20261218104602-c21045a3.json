@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218104602-c21045a3",
+  "task": "77.44.7.D-D06-EDT003",
+  "trigger": "manual",
+  "started_at": "2026-12-18T10:46:02.760Z",
+  "finished_at": "2026-12-18T10:49:40.922Z",
+  "wall_seconds": 218,
+  "paused_seconds": 0,
+  "measured_seconds": 218,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-003/004/005 staged transaction commit recovery regression and canonical evidence; 15/15 tests pass; runtime unchanged",
+  "evidence": [
+    "docs/evidence/editor-edt003-005-transaction-recovery-2026-12-18.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f019beed5b5a8e98aa29be590b8840488ccdbba5",
+  "finished_revision": "f019beed5b5a8e98aa29be590b8840488ccdbba5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

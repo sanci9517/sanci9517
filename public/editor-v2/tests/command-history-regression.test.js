@@ -56,6 +56,20 @@ test('manual rollback restores persistence, selection and both stacks; nested an
   rollbackTransaction(state);assert.deepEqual(snapshot(state),before);redo(state);assert.equal(activePage(state).nodes[id].props.text,'Future');
 });
 
+test('invalid transaction commit preserves its checkpoint and can be rolled back without corrupting redo history',()=>{
+  const state=createEditorState(),id=add(state);edit(state,id,'Future');undo(state);markSaved(state,19);
+  state.persistence.error='Previous error';state.persistence.conflict={code:'TEST'};
+  const before=snapshot(state);beginTransaction(state,'Invalid staged tree');edit(state,id,'Staged');
+  activePage(state).nodes[activePage(state).rootId].children.push('missing-child');
+  const invalid=snapshot(state);
+  assert.throws(()=>commitTransaction(state),/child|node|hierarchy/i);
+  assert.deepEqual(snapshot(state),invalid,'failed commit must leave the transaction available for explicit recovery');
+  assert.ok(state.history.transaction);
+  rollbackTransaction(state);
+  assert.deepEqual(snapshot(state),before,'rollback must restore the exact document, selection, persistence state and redo branch');
+  redo(state);assert.equal(activePage(state).nodes[id].props.text,'Future');
+});
+
 test('atomic batch rejects undo as middle step without losing pre-existing history; non-atomic keeps exactly the successful prefix',()=>{
   const state=createEditorState(),id=add(state);edit(state,id,'Future');undo(state);markSaved(state,11);
   const actions=[{type:'element.content.set',payload:{nodeId:id,content:'Prefix'}},{type:'history.undo'},{type:'element.content.set',payload:{nodeId:id,content:'Never'}}];
