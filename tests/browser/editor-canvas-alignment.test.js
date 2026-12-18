@@ -106,6 +106,17 @@ test('EDT-010 grid, smart guides, snapping, resize, preferences, undo/save and v
   await editor.locator(`.node[data-node-id="${moving.id}"][data-device="mobile"]`).waitFor();await editor.mouse.up();
   await editor.evaluate(()=>document.querySelector('[data-device="desktop"]')?.click());await editor.locator(`.node[data-node-id="${moving.id}"][data-device="desktop"]`).waitFor();
   assert.deepEqual(await target.evaluate(el=>({left:el.style.left,top:el.style.top,width:el.style.width,height:el.style.height})),beforeCancel,'viewport switch cancels transient geometry without corrupting the model');
+  const selectedInspectorName=await editor.locator('.inspector-selection > b').textContent(),pageBeforeViewport=JSON.stringify(draft),writesBeforeViewport=writes.length;
+  await editor.locator('#zoomOut').click();
+  assert.equal(await target.evaluate(el=>el.classList.contains('selected')),true,'zoom preserves the Canvas selection');
+  assert.equal(await layerRow.getAttribute('aria-selected'),'true','zoom keeps the corresponding Layers selection');
+  assert.equal(await editor.locator('.inspector-selection > b').textContent(),selectedInspectorName,'zoom keeps the selected element in the Inspector');
+  await editor.locator('#fitCanvas').click();
+  assert.equal(await target.evaluate(el=>el.classList.contains('selected')),true,'Fit restores the same Canvas selection');
+  assert.equal(await layerRow.getAttribute('aria-selected'),'true','Fit keeps Layers synchronized with Canvas');
+  assert.equal(await editor.locator('.inspector-selection > b').textContent(),selectedInspectorName,'Fit keeps Inspector context synchronized');
+  assert.equal(JSON.stringify(draft),pageBeforeViewport,'zoom and Fit never mutate the authored Page Model');
+  assert.equal(writes.length,writesBeforeViewport,'viewport-only controls never Save or Publish');
   const lockedBefore=await editor.locator(`.node[data-node-id="${locked.id}"]`).evaluate(el=>({left:el.style.left,top:el.style.top}));
   await editor.locator(`.node[data-node-id="${locked.id}"]`).evaluate(el=>el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:999})));await editor.mouse.move(20,20);
   assert.deepEqual(await editor.locator(`.node[data-node-id="${locked.id}"]`).evaluate(el=>({left:el.style.left,top:el.style.top})),lockedBefore,'locked nodes never enter a geometry mutation');

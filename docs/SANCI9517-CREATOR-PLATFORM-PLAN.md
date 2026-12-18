@@ -136,7 +136,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 
 - **EDT-039 Page Action type guards:** Page Action 34/34, Editor Core 735/735, Chromium 2/2; exact-SHA CI/production PASS. D-06 OPEN. [Evidence](evidence/editor-d06-page-action-widget-target-type-guards-2026-12-18.md).
 - **EDT-001/002 hierarchy:** fail-closed; Save ≠ Publish. Web013 163/163; Worker health/assets PASS. EDT PARTIAL; D-06 OPEN. [Evidence](evidence/editor-edt001-page-model-hierarchy-2026-12-18.md), [CI](evidence/editor-ci-200px-menu-overflow-2026-12-18.md).
-- **EDT-003–006 tests:** history 15/15; Canvas/Layers/Inspector multi-select 1/1 PASS. IDs NOT RECERTIFIED. [003–005](evidence/editor-edt003-005-transaction-recovery-2026-12-18.md), [006](evidence/editor-edt006-multiselection-sync-2026-12-18.md). D-06 OPEN.
+- **EDT-003–007:** history 15/15; selection/viewport browser 2/2 PASS. IDs NOT RECERTIFIED; D-06 OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
 - **77.44.7.D részeredmény (2026-12-17):** Médiatár-feltöltési életciklus. [Részletes evidence](evidence/editor-d06-media-picker-upload-lifecycle-2026-12-17.md).
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.

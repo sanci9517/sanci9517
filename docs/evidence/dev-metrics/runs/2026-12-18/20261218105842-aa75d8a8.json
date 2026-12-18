@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218105842-aa75d8a8",
+  "task": "77.44.7.D-D06-EDT007",
+  "trigger": "manual",
+  "started_at": "2026-12-18T10:58:42.744Z",
+  "finished_at": "2026-12-18T11:01:13.899Z",
+  "wall_seconds": 151,
+  "paused_seconds": 0,
+  "measured_seconds": 151,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-007 zoom/Fit retains synchronized Canvas/Layers/Inspector selection and does not mutate Page Model or Save/Publish",
+  "evidence": [
+    "docs/evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cbcb8023adee4895ba9d6cd43f2846c78bc023ea",
+  "finished_revision": "cbcb8023adee4895ba9d6cd43f2846c78bc023ea",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
