@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261218223217-fe4a402b",
+  "task": "77.44.7.D-EDT-037",
+  "trigger": "scheduled",
+  "started_at": "2026-12-18T22:32:17.471Z",
+  "finished_at": "2026-12-18T22:34:22.363Z",
+  "wall_seconds": 125,
+  "paused_seconds": 0,
+  "measured_seconds": 125,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-037 empty-selection announcement browser test passed 4/4.",
+  "evidence": [
+    "browser keyboard test 4/4; git diff --check"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "9fa835888b7145fe3cb505d7b7d4cf0a2011b5c3",
+  "finished_revision": "9fa835888b7145fe3cb505d7b7d4cf0a2011b5c3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

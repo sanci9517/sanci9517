@@ -66,6 +66,12 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.locator(`.layer-row[data-node-id="${movableId}"]`).focus();
   await editor.keyboard.press('Shift+ArrowDown');
   assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Backspace cél kijelölve, 2 elem a kijelölésben','the live region announces the primary layer and count after keyboard range selection');
+  await editor.locator(`.layer-row[data-node-id="${backspaceId}"]`).focus();
+  await editor.keyboard.press('Control+Space');
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Mozgatható cím kijelölve','the live region updates when keyboard multi-select removes the primary layer');
+  await editor.locator(`.layer-row[data-node-id="${movableId}"]`).focus();
+  await editor.keyboard.press('Control+Space');
+  assert.equal(await editor.locator('#canvasSelectionAnnouncement').textContent(),'Nincs kijelölt elem','the live region announces an empty keyboard selection');
   await editor.locator(`.layer-row[data-node-id="${movableId}"]`).click();
   const move=editor.locator(`.canvas-keyboard-move[data-node-id="${movableId}"]`);
   await move.waitFor({state:'visible'});
