@@ -20,4 +20,11 @@ The library now stores the quota limit only after all response invariants pass. 
 
 ## Release state
 
-Runtime commit and hosted workflows are pending. The last verified production Worker version before this change was `f5e18991-2305-4d51-8c6a-7d63c4c4ea4b` at 100% traffic. This evidence does not claim the new source is deployed. The media quota slice, D-06, `77.44.7.D`, and full Visual Editor remain **OPEN / NOT CERTIFIED**; Save and Publish remain separate.
+Runtime commit `fef3102c7e100d523407341e5313a03a5c7f2d0e` was pushed fast-forward to `v2/foundation`.
+
+- Cloudflare Workers Build `46e41af3-0c06-4739-b60e-bd5d6fa1eb86` completed **success** for the exact commit with `npm run typecheck` and `npm run deploy:safe`.
+- Worker version `90865602-828c-47d8-beb8-7155f2b1f693` is at **100%** under deployment `3f995a0f-c88f-4f72-88f0-aaff55686263`.
+- Production `/api/health` returned **HTTP 200**. Production `/assets/admin-media.js` SHA-256 is `3f059bd9c5048cbb904598ccdd108e6f56511c8a9ee2790a4ae1edda46b9b167`, exactly matching the committed source. The exact-SHA source smoke passed after its first read observed the previous asset during rollout propagation. Direct access to `public/admin-media.html` correctly returned **410**; the same source-smoke job verified this auth-gated behavior.
+- All six exact-SHA GitHub workflows completed **success**: Editor Core `50412182458` (12/12 layout shards), Twitch Integration `50412182446`, F0 `50412182383`, Production Worker source smoke `50412182550`, Canonical Plan `50412182420`, and Active Point Audit `50412183181`.
+
+No D1 migration or R2 operation was needed. The media quota slice is a partial D-06 correction; D-06, `77.44.7.D`, and full Visual Editor remain **OPEN / NOT CERTIFIED**. Save and Publish remain separate.
