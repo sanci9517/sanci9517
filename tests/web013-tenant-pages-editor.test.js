@@ -612,6 +612,19 @@ test('page lifecycle keeps create, ordering, archive and restore inside one site
   assert.equal((await f.pages('editor','other','DELETE',{id:'a'})).status,404);
 });
 
+test('a Creator-scoped Editor reports the page cap without writing another page',async t=>{
+ const f=await fixture(t);f.db.prepare("INSERT INTO sites(id,status) VALUES('creator_full','active')").run();
+ for(let i=0;i<10;i++)f.db.prepare('INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order,archived_at) VALUES(?,?,?,?,?,0,?,?)').run(`full-${i}`,'creator_full',`full-${i}`,`Full ${i}`,JSON.stringify(f.document(`full-${i}`)),i,i===9?'2026-12-01 00:00:00':null);
+ const before=f.db.prepare('SELECT COUNT(*) AS pages FROM pages WHERE site_id=?').get('creator_full').pages;
+ const auditBefore=f.db.prepare('SELECT COUNT(*) AS events FROM audit_log').get().events;
+ const id='creator-full-eleventh',document=f.document(id);
+ const response=await adminPagesRoute(new Request('https://trusted.example.test/api/admin/pages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,slug:'eleventh',title:'Eleventh',description:'',document,isPublished:false})}),f.env,'creator_full',{user:{id:'editor'},fence:{sql:'1=1 AND (SELECT COUNT(*) FROM pages WHERE site_id=?)<10',args:['creator_full']},denial:async()=>null});
+ assert.equal(response.status,409);
+ assert.equal((await response.json()).error.code,'PAGE_LIMIT_REACHED');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS pages FROM pages WHERE site_id=?').get('creator_full').pages,before);
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS events FROM audit_log').get().events,auditBefore);
+});
+
 test('page creation validates initial publication while keeping draft creation separate',async t=>{
   const f=await fixture(t),invalid=f.document('invalid-publish');
   invalid.pages['invalid-publish'].nodes.root.children=['heading'];

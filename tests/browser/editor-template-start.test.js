@@ -24,6 +24,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const originalPublishedBytes = JSON.stringify(original);
   const documents = new Map([[originalId, original]]),publishedDocuments=new Map([[originalId,structuredClone(original)]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
+  const archivedPages=[];
   const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [], templateResponses=[], preferenceWrites=[];
   const editorPreferences={templateFavoriteIds:[],recentTemplateIds:[],revisions:{paletteFavoriteTypes:0,templateFavoriteIds:0,recentTemplateIds:0,workspace:0,layerTreeByPage:0}};
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
@@ -85,7 +86,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       savedTemplates.set(id,item);savedTemplateDocuments.set(id,structuredClone(source));return json({ok:true,data:item});
     }
     if (url.pathname === '/api/admin/pages' && req.method === 'GET') {
-      return json({ ok: true, data: url.searchParams.get('archived') === '1' ? [] : [...pages.values()] });
+      return json({ ok: true, data: url.searchParams.get('archived') === '1' ? archivedPages : [...pages.values()] });
     }
     if (url.pathname === '/api/admin/pages' && req.method === 'POST') {
       let raw = ''; for await (const chunk of req) raw += chunk;
@@ -474,5 +475,12 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.ok(Object.keys(detachedPage.nodes).every(id=>!sourceIds.has(id)),'saved templates remap every node into an independent draft');
   assert.equal(editorWrites.length,0,'template saving and application never Save or Publish the source page');
   assert.equal(JSON.stringify(publishedDocuments.get(originalId)),originalPublishedBytes,'the source published page remains byte-for-byte unchanged');
+  for(let i=pages.size;i<9;i++)pages.set(`capacity-${i}`,{id:`capacity-${i}`,slug:`capacity-${i}`,title:`Kapacitás ${i}`,revision:1,isPublished:false,publishedRevisionVersion:0});
+  archivedPages.push({id:'capacity-archived',slug:'capacity-archived',title:'Archivált kapacitás',revision:1,isPublished:false,publishedRevisionVersion:0});
+  await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await editor.locator('#newPage').click();await editor.locator('#newPageDialog[open]').waitFor();
+  await editor.locator('#newPageError').getByText(/10 oldalas keretét \(10\/10\).*archivált oldalak is beleszámítanak/).waitFor();
+  assert.equal(await editor.locator('#createNewPage').isDisabled(),true,'the page-start dialog blocks creation at the account cap');
+  assert.equal(pageCreates.length,4,'a capacity warning never submits a page create request');
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });

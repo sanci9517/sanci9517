@@ -47,6 +47,7 @@ export function handle(value:unknown){
 const unavailable=()=>error('UNAVAILABLE',404);
 const denied=()=>error('ACCESS_DENIED',403);
 const uuid=()=>crypto.randomUUID();
+const CREATOR_PAGE_LIMIT=10;
 
 async function challenge(secret:string,token:unknown,host:string){
  if(typeof token!=='string'||!token||token.length>2048)return false;
@@ -83,7 +84,7 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
  const [created]=await db.batch([
   db.prepare(`INSERT INTO pages(id,site_id,slug,title,content_json,is_published,sort_order)
     SELECT ?,?,?,?,?,0,(SELECT coalesce(max(sort_order),0)+1 FROM pages WHERE site_id=?)
-    WHERE ${fence.sql} AND (SELECT count(*) FROM pages WHERE site_id=?)<10
+    WHERE ${fence.sql} AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}
     AND NOT EXISTS(SELECT 1 FROM pages WHERE site_id=? AND (slug=? OR published_slug=?))
     AND NOT EXISTS(SELECT 1 FROM page_slug_redirects WHERE site_id=? AND from_slug=?)`)
     .bind(id,site,slug,title,json,site,...fence.args,site,site,slug,slug,site,slug),
@@ -96,7 +97,12 @@ async function addPage(request:Request,db:D1Database,site:string,uid:string,fenc
  ]);
  if(!created.meta.changes){
   const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
-  return valid?error('PAGE_TAKEN_OR_FULL',409):denied();
+  if(!valid)return denied();
+  const count=await db.prepare('SELECT COUNT(*) AS count FROM pages WHERE site_id=?').bind(site).first<{count:number}>();
+  const stillValid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
+  if(!stillValid)return denied();
+  if(Number(count?.count??0)>=CREATOR_PAGE_LIMIT)return error('PAGE_LIMIT_REACHED',409,`Elérted a webhely ${CREATOR_PAGE_LIMIT} oldalas keretét. Az archivált oldalak is beleszámítanak.`);
+  return error('PAGE_TAKEN_OR_FULL',409,'Ez az oldal-URL már foglalt. Válassz másik URL-részt.');
  }
  return ok({id,slug});
 }
@@ -403,7 +409,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
   if(!body||Object.keys(body).some(k=>!allowed.includes(k)))return denied();
   if(body.isPublished!==false)return denied();
   if(body.expectedOwnerUserId!==undefined&&body.expectedOwnerUserId!==data.uid)return error('EDITOR_ACCOUNT_CHANGED',409);
-  const writeFence={sql:fence.sql+' AND (SELECT count(*) FROM pages WHERE site_id=?)<10',args:[...fence.args,site.id]};
+  const writeFence={sql:fence.sql+` AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}`,args:[...fence.args,site.id]};
   const command=new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify({...body,expectedOwnerUserId:data.uid})});
   const result=await adminPagesRoute(command,env,site.id,{user:{id:data.uid},fence:writeFence,denial:async()=>{
    const valid=await db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.args).first();
@@ -451,7 +457,7 @@ async function dashboard(request:Request,env:Env,slug:string,action:string){
     if(Object.keys(body).some(k=>![...common,'sourcePageId','title','slug','description'].includes(k))||
        typeof body.sourcePageId!=='string'||!body.sourcePageId||typeof body.slug!=='string'||body.slug==='kezdolap'||
        body.slug.length>48||!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(body.slug))return error('INVALID_PAGE',400);
-    writeFence={sql:fence.sql+' AND (SELECT count(*) FROM pages WHERE site_id=?)<10',args:[...fence.args,site.id]};
+    writeFence={sql:fence.sql+` AND (SELECT count(*) FROM pages WHERE site_id=?)<${CREATOR_PAGE_LIMIT}`,args:[...fence.args,site.id]};
    }else return denied();
    if(body.title!==undefined&&(typeof body.title!=='string'||!body.title.trim()||body.title.length>80||/[<>\x00-\x1f]/.test(body.title)))return error('INVALID_PAGE_TITLE',400);
    if(body.description!==undefined&&(typeof body.description!=='string'||body.description.length>500))return error('INVALID_PAGE_DESCRIPTION',400);

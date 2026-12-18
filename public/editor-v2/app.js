@@ -4694,6 +4694,8 @@ function emptyTemplateViewMessage(){const view=$('#newPageTemplateView')?.value;
 function syncPageStartFilter(){
   const cards=$('#newPageTemplates'),search=$('#newPageTemplateSearch'),category=$('#newPageTemplateCategory');
   if(!cards||!search||!category)return;
+  const pageCount=pages.length+archivedPages.length,pageLimitReached=pageCount>=10,capacityError=$('#newPageError');
+  if(capacityError){if(pageLimitReached){capacityError.textContent=`Elérted a webhely 10 oldalas keretét (${pageCount}/10). Az archivált oldalak is beleszámítanak.`;capacityError.hidden=false}else if(capacityError.textContent.startsWith('Elérted a webhely 10 oldalas keretét')){capacityError.textContent='';capacityError.hidden=true}}
   const matching=new Set(pageStartTemplateItems().map(item=>item.id));
   const buttons=[...cards.querySelectorAll('[data-template-id]')];
   const visible=buttons.filter(card=>matching.has(card.dataset.templateId));
@@ -4706,7 +4708,7 @@ function syncPageStartFilter(){
   $('#newPageTemplateResults').textContent=(visible.length
     ? `${visible.length} / ${buttons.length} sablon${selectedVisible?'':' · Válassz egy látható sablont a létrehozáshoz.'}`
     : emptyTemplateViewMessage())+(savedEditorTemplatesLoadFailed?' · A saját könyvtár jelenleg nem elérhető.':'');
-  $('#createNewPage').disabled=pageCreateBusy||!selectedVisible;
+  $('#createNewPage').disabled=pageCreateBusy||!selectedVisible||pageLimitReached;
   search.disabled=pageCreateBusy;category.disabled=pageCreateBusy;const view=$('#newPageTemplateView');if(view)view.disabled=pageCreateBusy;
   $('#cancelNewPage').disabled=pageCreateBusy;$('#cancelNewPageClose').disabled=pageCreateBusy;syncNewPageRouteChoice();
 }
@@ -4783,7 +4785,7 @@ function initializePageStartDialog(){
       const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document,expectedListLifecycleToken:pageListLifecycleToken})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
       createdId=id;void recordRecentTemplate(pageStartTemplate);dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
-    }catch(e){if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{error.textContent=e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
+    }catch(e){if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{const code=e?.code;error.textContent=code==='PAGE_LIMIT_REACHED'?'Elérted a webhely 10 oldalas keretét. Az archivált oldalak is beleszámítanak. Frissítsd az oldallistát.':e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });
 }
