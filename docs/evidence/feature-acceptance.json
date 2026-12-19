@@ -325,8 +325,10 @@
     },
     {
       "id": "EDT-017",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt017-authored-elements-lifecycle-2026-12-19.md"
+      ]
     },
     {
       "id": "EDT-018",

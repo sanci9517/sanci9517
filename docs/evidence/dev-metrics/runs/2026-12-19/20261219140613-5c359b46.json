@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261219140613-5c359b46",
+  "task": "77.44.7.D-D06-follow-up",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T14:06:13.594Z",
+  "finished_at": "2026-12-19T14:12:13.160Z",
+  "wall_seconds": 360,
+  "paused_seconds": 0,
+  "measured_seconds": 360,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-017 targeted authored-element lifecycle and publish-guard checks passed; acceptance remains partial pending production and two-tenant proof",
+  "evidence": [
+    "docs/evidence/editor-edt017-authored-elements-lifecycle-2026-12-19.md",
+    "tests/browser/editor-content-system.test.js",
+    "tests/editor-content-initial-publication-contract.test.js",
+    "tests/editor-accessible-icon-label.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "64a8ae0214411308041511626a759115a7c522d2",
+  "finished_revision": "64a8ae0214411308041511626a759115a7c522d2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
