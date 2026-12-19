@@ -122,7 +122,7 @@ test('public and preview Page Models render pinned copies without private author
   const responses=[await f.fetch('editor','site-default',id),await publicPagesRoute(direct,f.env,'site-default'),await publicPagesRoute(list,f.env,'site-default')];
   for(const response of responses){
     assert.equal(response.status,200);const payload=await response.json(),data=Array.isArray(payload.data)?payload.data[0]:payload.data;
-    assert.equal(data.content.nodes.wrapper.component,null);assert.equal(data.content.nodes.wrapper.metadata.detachedBlockVersion,1);
+    assert.equal(Object.hasOwn(data.content.nodes.wrapper,'component'),false);assert.equal(Object.hasOwn(data.content.nodes.wrapper.metadata,'detachedBlockVersion'),false);
     assert.deepEqual(data.content.nodes.wrapper.children,['child']);assert.equal(data.content.nodes.child.props.text,'Tényleges tartalom');
     assert.doesNotMatch(JSON.stringify(data),/private-registry-id|private-baseline|private-site-id/);
   }
