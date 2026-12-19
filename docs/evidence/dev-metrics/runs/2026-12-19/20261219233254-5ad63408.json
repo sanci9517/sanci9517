@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219233254-5ad63408",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T23:32:54.323Z",
+  "finished_at": "2026-12-19T23:38:37.993Z",
+  "wall_seconds": 344,
+  "paused_seconds": 0,
+  "measured_seconds": 344,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Fresh QA-18 W8-01/W12-01/W2-04/W15-01 browser regressions pass 12/12 plus typed visual-effects units 12/12; physical/historical manual acceptance remains open.",
+  "evidence": [
+    "docs/evidence/48a-current-runtime-schema-and-admin-review-2026-12-19.md"
+  ],
+  "checks": "Chromium 12/12; visual-effects units 12/12; canonical plan and 396-ID audit pass",
+  "started_revision": "338f43fc9a424ed0b2db9f1af2e0070f9a61393e",
+  "finished_revision": "338f43fc9a424ed0b2db9f1af2e0070f9a61393e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
