@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261219141235-9c129188",
+  "task": "77.44.7.D-D06-EDT018-media-tenant-follow-up",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T14:12:35.302Z",
+  "finished_at": "2026-12-19T14:16:46.388Z",
+  "wall_seconds": 251,
+  "paused_seconds": 0,
+  "measured_seconds": 251,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Current two-tenant Worker/D1/R2/Chromium media isolation and separate publication passed; EDT-018 remains partial",
+  "evidence": [
+    "docs/evidence/editor-edt018-current-two-tenant-media-lifecycle-2026-12-19.md",
+    "tests/browser/creator-workspace.test.mjs"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "d28ae44fe260c8de6bc11696fc3c4a31c03e1948",
+  "finished_revision": "d28ae44fe260c8de6bc11696fc3c4a31c03e1948",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
