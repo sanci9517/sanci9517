@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219023011-620025d6",
+  "task": "77.44.7.D-EDT-008-canvas-commit-failure-recovery",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T02:30:11.232Z",
+  "finished_at": "2026-12-19T02:53:59.242Z",
+  "wall_seconds": 1428,
+  "paused_seconds": 1155,
+  "measured_seconds": 273,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-008 invalid finite-coordinate drag command is rejected, reported, and rerendered from the Page Model; no save or publish occurs. Focused browser and exact-SHA CI passed; reduced-zoom native drag remains open.",
+  "evidence": [
+    "docs/evidence/editor-edt008-rejected-canvas-command-recovery-2026-12-19.md"
+  ],
+  "checks": "Chromium canvas alignment 1/1; countdown 2/2 local; cache-bust 19/19; typecheck, canonical plan, plan contract, migration safety gate and feature traceability PASS; GitHub exact SHA a411c103c1ac800f56b5e6a86d166b69d9f9a9ac: 17 SUCCESS, 1 deployment SKIPPED",
+  "started_revision": "ccf0b905bea3d538cedb16692d4586ef1906a113",
+  "finished_revision": "a411c103c1ac800f56b5e6a86d166b69d9f9a9ac",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
