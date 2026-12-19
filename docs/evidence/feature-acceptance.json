@@ -471,21 +471,27 @@
     },
     {
       "id": "EDT-037",
-      "status": "PARTIAL",
-      "evidence": [
-        "docs/evidence/editor-d06-keyboard-canvas-tenant-lifecycle-2026-12-17.md",
-        "docs/evidence/editor-d06-keyboard-delete-2026-11-26.json",
-        "docs/evidence/editor-d06-keyboard-pan-2026-12-17.md"
-      ]
+      "status": "VERIFIED",
+      "evidence": ["docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"],
+      "verification": {
+        "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
+        "positive_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "negative_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "release_evidence": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "release_kind": "PRODUCTION"
+      }
     },
     {
       "id": "EDT-038",
-      "status": "PARTIAL",
-      "evidence": [
-        "docs/evidence/editor-d06-copy-multiselect-tenant-lifecycle-2026-12-17.md",
-        "docs/evidence/editor-d06-clipboard-tenant-boundary-2026-12-17.md",
-        "docs/evidence/editor-d06-clipboard-cross-tenant-browser-2026-12-17.md"
-      ]
+      "status": "VERIFIED",
+      "evidence": ["docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"],
+      "verification": {
+        "source_sha": "3fcd572650953ab7ec5a815578b172b987fe7237",
+        "positive_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "negative_test": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "release_evidence": "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md",
+        "release_kind": "PRODUCTION"
+      }
     },
     {
       "id": "EDT-039",

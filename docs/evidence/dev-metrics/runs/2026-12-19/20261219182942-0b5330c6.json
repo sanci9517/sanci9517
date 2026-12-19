@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219182942-0b5330c6",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:29:42.931Z",
+  "finished_at": "2026-12-19T18:37:00.312Z",
+  "wall_seconds": 437,
+  "paused_seconds": 0,
+  "measured_seconds": 437,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-037/038 keyboard canvas and tenant-scoped Editor clipboard verified: 4 keyboard browser, 3 clipboard browser, 4 unit clipboard, and current two-Creator local Worker integration tests pass; live asset hashes match.",
+  "evidence": [
+    "docs/evidence/editor-edt037-038-keyboard-clipboard-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "9f6cc2200c388fe591864de788811429dce8538e",
+  "finished_revision": "9f6cc2200c388fe591864de788811429dce8538e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
