@@ -880,24 +880,26 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
 
  test('layout primitives, Flex, Grid and blank Table palette items expose controls and survive draft save/reload',async t=>{
   const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
-  let draft=structuredClone(initial),revision=1;
+  let draft=structuredClone(initial),published=structuredClone(initial),revision=1;
   const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
-    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.has('archived')?[]:[{id:pageId,slug:'layout-qa',title:'Layout QA',content:draft,revision,isPublished:false}]});
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.has('archived')?[]:[{id:pageId,slug:'layout-qa',title:'Layout QA',content:draft,revision,isPublished:true}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,isPublished:false,parentPageId:null},revisions:[{id:'revision-'+revision,version:revision}]}});
-      let raw='';for await(const chunk of req)raw+=chunk;const request=JSON.parse(raw);posts.push(request);draft=structuredClone(request.document);revision++;
-      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:false}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,isPublished:true,parentPageId:null},revisions:[{id:'revision-'+revision,version:revision}]}});
+      let raw='';for await(const chunk of req)raw+=chunk;const request=JSON.parse(raw);posts.push(request);draft=structuredClone(request.document);if(request.publish)published=structuredClone(draft);revision++;
+      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:Boolean(request.publish)}});
     }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'layout-qa',title:'Layout QA',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Layout QA'}});
-    const file=resolve(publicRoot,'.'+url.pathname);if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    const asset=url.pathname==='/p/layout-qa'?'/visual-page.html':url.pathname,file=resolve(publicRoot,'.'+asset);if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
     try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
-  const editor=await browser.newPage({viewport:{width:1366,height:850}});editor.setDefaultTimeout(10000);editor.on('pageerror',error=>errors.push(error.message));
+  const editor=await browser.newPage({viewport:{width:1366,height:850}}),viewer=await browser.newPage({viewport:{width:1366,height:850}});editor.setDefaultTimeout(10000);viewer.setDefaultTimeout(10000);editor.on('pageerror',error=>errors.push(error.message));viewer.on('pageerror',error=>errors.push(error.message));
   await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
   await editor.locator('.node[data-node-id="'+rootId+'"] > .node-head').waitFor();
   const ids={};
@@ -942,6 +944,9 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
     assert.ok(draft.pages[pageId].nodes[ids[type]],type+' palette insertion is included in the saved Page Model');
     if(type==='flex'||type==='grid')assert.equal(draft.pages[pageId].nodes[ids[type]].style.display,type);
   }
+  await viewer.goto('http://127.0.0.1:'+server.address().port+'/p/layout-qa');
+  for(const type of ['section','container','stack','row','columns','flex','grid'])assert.equal(await viewer.locator(`[data-node-id="${ids[type]}"]`).count(),0,type+' remains private draft data after Save');
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false,'the first write is Save only');
   assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.rows,[['Első cella','']]);
   await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   for(const type of ['section','container','stack','row','columns','flex','grid']){
@@ -957,5 +962,9 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
       assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
     }
   }
-  assert.equal(posts.length,1);assert.deepEqual(errors,[]);
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,true,'explicit Publish is the only public write');
+  await viewer.reload();
+  for(const type of ['section','container','stack','row','columns','flex','grid'])await viewer.locator(`[data-node-id="${ids[type]}"]`).waitFor();
+  assert.equal(posts.length,2);assert.deepEqual(errors,[]);
  });

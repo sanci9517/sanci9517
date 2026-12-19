@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219093437-dac963a6",
+  "task": "EDT-016",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T09:34:37.410Z",
+  "finished_at": "2026-12-19T09:36:09.645Z",
+  "wall_seconds": 92,
+  "paused_seconds": 0,
+  "measured_seconds": 92,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-016 palette Save and explicit Publish lifecycle verified against public renderer",
+  "evidence": [
+    "docs/evidence/editor-edt016-layout-palette-acceptance-2026-12-19.md"
+  ],
+  "checks": "Chromium focused 1/1; unknown node publication rejection 1/1; plan-contract 22/22; feature traceability 396/396; diff check PASS",
+  "started_revision": "ff0f21a6d24056b26f8c4938c611f09a110ddf1c",
+  "finished_revision": "ff0f21a6d24056b26f8c4938c611f09a110ddf1c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
