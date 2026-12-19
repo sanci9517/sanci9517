@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219181853-9f5875d2",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:18:53.564Z",
+  "finished_at": "2026-12-19T18:21:23.361Z",
+  "wall_seconds": 150,
+  "paused_seconds": 0,
+  "measured_seconds": 150,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-025 automated viewport/rotation evidence and EDT-026 visibility/order/grid responsive lifecycle verified in tests and production source; manual device and two-Creator acceptance remain open.",
+  "evidence": [
+    "docs/evidence/editor-edt025-026-responsive-preview-behavior-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a89c03e8b2e006a46478e8b8073b048efcdf8e38",
+  "finished_revision": "a89c03e8b2e006a46478e8b8073b048efcdf8e38",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
