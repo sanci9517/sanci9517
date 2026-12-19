@@ -109,7 +109,9 @@ test('responsive item order has a bounded integer contract and shared render rou
   for(const value of ['-100','-1','0','1','100']) assert.equal(normalizeInspectorValue(property,value),value);
   for(const value of ['-101','101','0.5','NaN','1;display:none','url(javascript:x)']) assert.throws(()=>normalizeInspectorValue(property,value));
   const state=createEditorState(createDocument());
-  execute(state,{type:'element.add',payload:{type:'text'}});
+  execute(state,{type:'element.add',payload:{type:'container',style:{display:'flex'}}});
+  const parentId=state.selection.primaryId;
+  execute(state,{type:'element.add',payload:{type:'text',parentId}});
   const nodeId=state.selection.primaryId;
   execute(state,{type:'responsive.set',payload:{nodeId,device:'tablet',patch:{order:'-1'}}});
   const node=activePage(state).nodes[nodeId];

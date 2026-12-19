@@ -10,6 +10,7 @@ import {execute} from '../core/commands.js';
 import {captureStyleSnapshot} from '../core/style-snapshot.js';
 import {validateInspectorStyleContract} from '../core/inspector-style-contract.js';
 import {normalizeStatePatch,buildStateStyles} from '../core/state-styles.js';
+import {isLayoutPropertyRelevant} from '../core/layout-presets.js';
 
 const gradient='linear-gradient(90.5deg, #12345678 0%, #abc 37.5%, #fedcba 100%)';
 const stack='0 4px 12px 0 #0005, inset 0 1px 3px 0 #abc8, -8px 0 0 -2px #123456';
@@ -161,22 +162,37 @@ test('appearance snapshots retain safe advanced effects, reset stale contract ma
 
 test('all registered visual and layout style fields can be tracked across the four authored scopes',()=>{
  const state=createEditorState(createDocument()),root=activePage(state).rootId;
- execute(state,{type:'element.add',payload:{type:'section',parentId:root,authored:true}});
- const id=state.selection.primaryId,properties=listProperties({nodeType:'section'}).filter(p=>p.responsive);
- const patch=Object.fromEntries(properties.map(p=>{
-   let value;
-   for(const candidate of [p.defaultValue,...p.options||[],'#123456','none','0','1','1px','1deg','normal','1rem','Georgia']){
-     try{if(candidate!==undefined){value=normalizeInspectorValue(p,candidate);if(value!==undefined&&value!==null&&value!=='')break;}}catch{}
-   }
-   assert.ok(value,p.id);return [p.key,value];
- }));
- execute(state,{type:'style.set',payload:{nodeId:id,patch}});
- for(const device of ['desktop','tablet','mobile'])execute(state,{type:'responsive.set',payload:{nodeId:id,device,patch}});
- const node=activePage(state).nodes[id];
- assert.equal(node.metadata.inspectorStyleContract.fields.length,properties.length*4);
- assert.ok(node.metadata.inspectorStyleContract.fields.length>280,'new fields exceed the previous fixed marker cap');
- assert.equal(validateInspectorStyleContract(node),true);
- const duplicate=structuredClone(node);duplicate.metadata.inspectorStyleContract.fields.push(duplicate.metadata.inspectorStyleContract.fields[0]);
+ const contexts=[];
+ for(const mode of ['flex','grid']){
+  execute(state,{type:'element.add',payload:{type:'section',parentId:root,authored:true,style:{display:mode}}});
+  const parentId=state.selection.primaryId;
+  execute(state,{type:'element.add',payload:{type:'section',parentId,authored:true,style:{display:mode}}});
+  contexts.push({mode,parentId,nodeId:state.selection.primaryId});
+ }
+ const allProperties=listProperties({nodeType:'section'}).filter(property=>property.responsive);
+ const authored=[];
+ for(const {mode,parentId,nodeId} of contexts){
+  const node=activePage(state).nodes[nodeId],parent=activePage(state).nodes[parentId];
+  const properties=allProperties.filter(property=>!property.layoutContext||isLayoutPropertyRelevant(property,node,parent,'desktop'));
+  const patch=Object.fromEntries(properties.map(property=>{
+    let value;
+    for(const candidate of [property.defaultValue,...property.options||[],'#123456','none','0','1','1px','1deg','normal','1rem','Georgia']){
+      try{if(candidate!==undefined){value=normalizeInspectorValue(property,candidate);if(value!==undefined&&value!==null&&value!=='')break;}}catch{}
+    }
+    assert.ok(value,property.id);return [property.key,value];
+  }));
+  patch.display=mode;
+  execute(state,{type:'style.set',payload:{nodeId,patch}});
+  for(const device of ['desktop','tablet','mobile'])execute(state,{type:'responsive.set',payload:{nodeId,device,patch}});
+  const updated=activePage(state).nodes[nodeId];
+  assert.equal(updated.metadata.inspectorStyleContract.fields.length,properties.length*4,`${mode} fields are tracked at all four scopes`);
+  assert.equal(validateInspectorStyleContract(updated),true,`${mode} contextual values satisfy the authored-style contract`);
+  authored.push(...properties.map(property=>property.id));
+ }
+ assert.equal(new Set(authored).size,allProperties.length,'the Flex and Grid fixtures cover the full shared registry');
+ assert.ok(contexts.reduce((count,context)=>count+activePage(state).nodes[context.nodeId].metadata.inspectorStyleContract.fields.length,0)>280,'new fields exceed the previous fixed marker cap');
+ const node=activePage(state).nodes[contexts[0].nodeId],duplicate=structuredClone(node);
+ duplicate.metadata.inspectorStyleContract.fields.push(duplicate.metadata.inspectorStyleContract.fields[0]);
  assert.equal(validateInspectorStyleContract(duplicate),false);
 });
 
