@@ -168,6 +168,31 @@ test('unsupported inner Rich Text structures may be repaired as drafts but canno
  }
 });
 
+test('published page projection preserves render fields and excludes private authoring metadata',async t=>{
+ const f=await fixture(t),document=f.document('public copy'),page=document.pages.p,root=page.nodes.root;
+ document.privateDocumentData='PRIVATE_DOCUMENT_SENTINEL';
+ page.metadata={openGraph:{title:'Public title',description:'Public description',privateOgData:'PRIVATE_OG_SENTINEL'},sanciPublicRoute:'/p/home',privatePageData:'PRIVATE_PAGE_SENTINEL'};
+ page.settings={access:'public',templateId:'creator-basic-v1',customCode:{head:'<meta name="x" content="published">',bodyStart:'',bodyEnd:'',privateCodeData:'PRIVATE_CUSTOM_CODE_SENTINEL'},privateSetting:'PRIVATE_SETTING_SENTINEL'};
+ page.privateDomainData={token:'PRIVATE_PAGE_DOMAIN_SENTINEL'};
+ root.children=['text'];root.metadata={privateNodeData:'PRIVATE_NODE_SENTINEL'};
+ root.dataBindings={providerToken:'PRIVATE_BINDING_SENTINEL'};root.privateAuthoringField='PRIVATE_FIELD_SENTINEL';
+ page.nodes.text={id:'text',type:'text',parentId:'root',children:[],props:{text:'Visible published copy'},metadata:{contentVersion:1}};
+ const published=await f.edit({pageId:'p',expectedVersion:1,document,publish:true});
+ assert.equal(published.status,200,'valid authored content can still publish');
+ const response=await f.read('?slug=p');assert.equal(response.status,200);
+ const payload=(await response.json()).data;
+ assert.equal(payload.content.nodes.text.props.text,'Visible published copy');
+ assert.equal(payload.content.nodes.text.metadata.contentVersion,1,'public rendering capability metadata is retained');
+ assert.equal(payload.openGraphTitle,'Public title');
+ assert.equal(payload.content.metadata.sanciPublicRoute,'/p/home','the public route binding remains available');
+ for(const sentinel of ['PRIVATE_DOCUMENT_SENTINEL','PRIVATE_PAGE_SENTINEL','PRIVATE_PAGE_DOMAIN_SENTINEL','PRIVATE_NODE_SENTINEL','PRIVATE_BINDING_SENTINEL','PRIVATE_FIELD_SENTINEL','PRIVATE_OG_SENTINEL','PRIVATE_CUSTOM_CODE_SENTINEL','PRIVATE_SETTING_SENTINEL'])
+  assert.doesNotMatch(JSON.stringify(payload),new RegExp(sentinel),`${sentinel} must not escape through the public Page Model response`);
+ assert.equal(Object.hasOwn(payload.content.nodes.root,'dataBindings'),false,'authoring-only bindings are omitted from public data');
+ assert.equal(Object.hasOwn(payload.content.nodes.root,'privateAuthoringField'),false,'unknown node fields are omitted from public data');
+ assert.equal(payload.content.metadata.openGraph.title,'Public title');
+ assert.equal(payload.content.settings.customCode.head,'<meta name="x" content="published">','explicitly published custom code remains available');
+});
+
 test('save isolates draft, publish exposes it, rollback remains draft until republished', async t => {
   const f = await fixture(t);
   assert.equal((await f.edit({...f.publish('draft-only'), publish:false})).status, 200);

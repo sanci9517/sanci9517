@@ -11,16 +11,43 @@ import {isDraftPreviewRequested,withDraftPreviewHeaders,parseDraftPreviewRequest
 
 export type PageRow={id:string;slug:string;title:string;description:string;published_content_json:string|null;content_json:string;published_slug:string|null;published_title:string|null;published_description:string|null;sort_order:number;updated_at:string;published_at:string|null};
 type PublishedPageMetadata={published_slug:string|null;published_title:string|null;published_description:string|null};
+type MappedPage={id:string;slug:string;title:string;description:string;openGraphTitle:string;openGraphDescription:string;content:Record<string,any>&{nodes:Record<string,any>;type:'sanci-document'};updatedAt:string|null};
 const PUBLIC_PAGE_CATALOG_LIMIT=100;
 const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function noStore(response:Response):Response{const headers=new Headers(response.headers);headers.set('Cache-Control','private, no-store, max-age=0');headers.set('Vary','Cookie');return new Response(response.body,{status:response.status,statusText:response.statusText,headers})}
 function parse(value:string|null|undefined):any{try{return JSON.parse(value||'{}')}catch{return null}}
+const PAGE_PUBLIC_KEYS=['id','name','slug','status','settings','schemaVersion','rootId','nodes','revision','metadata'] as const;
+const PAGE_METADATA_PUBLIC_KEYS=['canonical','description','openGraph','sanciPublicRoute','sanciSiteShell'] as const;
+const NODE_PUBLIC_KEYS=['id','type','name','parentId','children','props','style','responsive','states','visibility','accessibility','interactions','metadata'] as const;
+const NODE_METADATA_PUBLIC_KEYS=['contentVersion','a11yVersion','stateVersion','rootStyleVersion','editorRootVersion','layoutVersion','layoutPresetId','motionKeyframes','decorativeVersion','spacerVersion','sanciShellRegion','sanciShellMenu','sanciShellMenuLabel'] as const;
+function pickPublicFields(value:unknown,keys:readonly string[]):Record<string,unknown>{
+ if(!value||typeof value!=='object'||Array.isArray(value))return {};
+ const record=value as Record<string,unknown>;
+ return Object.fromEntries(keys.filter(key=>Object.hasOwn(record,key)).map(key=>[key,record[key]]));
+}
+function projectPublicPage(content:Record<string,any>):Record<string,any>{
+ const page=pickPublicFields(content,PAGE_PUBLIC_KEYS) as Record<string,any>;
+ const metadata=pickPublicFields(content.metadata,PAGE_METADATA_PUBLIC_KEYS);
+ if(Object.hasOwn(metadata,'openGraph'))metadata.openGraph=pickPublicFields(metadata.openGraph,['title','description']);
+ page.metadata=metadata;
+ const settings=pickPublicFields(content.settings,['access','templateId','customCode']);
+ if(Object.hasOwn(settings,'customCode'))settings.customCode=pickPublicFields(settings.customCode,['head','bodyStart','bodyEnd']);
+ page.settings=settings;
+ const nodes=content.nodes&&typeof content.nodes==='object'&&!Array.isArray(content.nodes)?content.nodes:{};
+ page.nodes=Object.fromEntries(Object.entries(nodes).map(([id,node])=>{
+  if(!node||typeof node!=='object'||Array.isArray(node))return [id,node];
+  const projected=pickPublicFields(node,NODE_PUBLIC_KEYS) as Record<string,any>;
+  projected.metadata=pickPublicFields((node as Record<string,unknown>).metadata,NODE_METADATA_PUBLIC_KEYS);
+  return [id,projected];
+ }));
+ return page;
+}
 // A component master link is private authoring metadata. The self-contained
 // copied nodes render identically without exposing registry IDs, revisions or fingerprints.
 function stripAuthoringComponentLinks(nodes:Record<string,any>):Record<string,any>{
  return Object.fromEntries(Object.entries(nodes).map(([id,node])=>[id,node?.component?.kind==='pinned-instance'?{...node,component:null}:node]));
 }
-export function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(content.metadata?.openGraph)}catch{}return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),openGraphTitle:openGraph.title||'',openGraphDescription:openGraph.description||'',content:{...content,nodes:stripAuthoringComponentLinks(content.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+export function mapPage(row:PageRow,useDraft=false):MappedPage|null{const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;let openGraph:{title?:string;description?:string}={};try{openGraph=normalizeOpenGraphMetadata(content.metadata?.openGraph)}catch{}const projected=projectPublicPage(content);return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),openGraphTitle:openGraph.title||'',openGraphDescription:openGraph.description||'',content:{...projected,nodes:stripAuthoringComponentLinks(projected.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
 // A second, bounded indexed lookup only when the default-site renderer
 // requests its common shell. Never read or fall back to content_json (draft).
 async function publishedSiteShell(env:Env,siteId:string,slug:string){

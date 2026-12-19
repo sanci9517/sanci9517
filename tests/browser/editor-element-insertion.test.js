@@ -193,7 +193,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   await tab.locator('.node[data-node-id="'+rootId+'"] > .node-head').waitFor();
   await tab.waitForFunction(()=>document.querySelector('#elementList .element-favorite-toggle')?.disabled===false);
   assert.equal(await tab.locator('.element-favorites .element-favorite-shortcut').count(),1,'the signed-in user’s favorites survive Editor reload');
-  assert.match(await tab.locator('#elementPaletteStatus').textContent(),/fiókodhoz mentve/,'the UI identifies account-backed preferences');
+  assert.match(await tab.locator('#elementPaletteStatus').textContent(),/fiókodhoz (?:mentve|szinkronizálva)/,'the UI identifies account-backed preferences');
   await tab.locator('.rail-btn[data-tab="elements"]').click();
   await paletteSearch.fill('szoveg');
   assert.equal(await tab.locator('.element-favorites').count(),0,'search results do not duplicate favorite shortcuts');

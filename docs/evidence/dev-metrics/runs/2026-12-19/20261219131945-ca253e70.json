@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "20261219131945-ca253e70",
+  "task": "77.44.7.D-D06-next-slice",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T13:19:45.013Z",
+  "finished_at": "2026-12-19T13:36:43.738Z",
+  "wall_seconds": 1019,
+  "paused_seconds": 0,
+  "measured_seconds": 1019,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 publikus Page Model kimeneti vetítés elkészült és lokálisan validált; push/deploy költségkapu Cloudflare billing:read hiányában blokkolt.",
+  "evidence": [
+    "src/routes/public/pages.ts:public-field-projection",
+    "tests/f0-3-route-integration.test.js:43/43",
+    "tests/browser/editor-public-parity.test.js:PASS",
+    "tests/browser/editor-sanci-route-shell.test.js:PASS",
+    "tests/browser/editor-element-insertion.test.js:PASS",
+    "docs/evidence/editor-d06-published-page-public-projection-2026-12-19.md"
+  ],
+  "checks": "typecheck; migration-gate; 396-traceability; canonical-plan; plan-contract; Wrangler-dry-run; route/public-browser regressions; no production writes or deploy",
+  "started_revision": "8db2dea5352f6747351570047ef4addb8eae7603",
+  "finished_revision": "8db2dea5352f6747351570047ef4addb8eae7603",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
