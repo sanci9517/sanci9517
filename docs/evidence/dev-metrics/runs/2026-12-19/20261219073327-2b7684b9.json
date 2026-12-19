@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219073327-2b7684b9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-19T07:33:27.531Z",
+  "finished_at": "2026-12-19T08:03:05.668Z",
+  "wall_seconds": 1778,
+  "paused_seconds": 0,
+  "measured_seconds": 1778,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-014: focused insertion, layer-drop, duplicate/lock, and structural-parity suites passed; broad inspector partial-types matrix was interrupted after 24m and remains unverified.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt014-visibility-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "937de601242c50328636f64fcfd5fba6db730a74",
+  "finished_revision": "937de601242c50328636f64fcfd5fba6db730a74",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
