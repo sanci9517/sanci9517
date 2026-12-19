@@ -17,7 +17,9 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   const movableId=state.selection.primaryId,movable=page.nodes[movableId];
   execute(state,{type:'element.update',payload:{nodeId:movableId,patch:{name:'Mozgatható cím'}}});
   const activeDevice=width<=850?'mobile':'desktop';
+  const otherDevice=activeDevice==='desktop'?'mobile':'desktop';
   execute(state,{type:'responsive.set',payload:{nodeId:movableId,device:activeDevice,patch:{x:'12px',y:'24px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:movableId,device:otherDevice,patch:{x:'72px',y:'84px'}}});
   execute(state,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:rootId,name:'Backspace cél'}});
   const backspaceId=state.selection.primaryId;
   execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:rootId,name:'Delete cél'}});
@@ -122,6 +124,19 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
     await editor.waitForFunction(({id,expected})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===expected.x&&el?.style.top===expected.y},{id:movableId,expected:afterPointer});
     assert.deepEqual(await geometry(),afterPointer,'Redo restores the exact 50% pointer drag');
     expectedGeometry=afterPointer;
+
+    const beforeCancel=await geometry(),cancelHandle=editor.locator(`.canvas-keyboard-move[data-node-id="${movableId}"]`),cancelBox=await cancelHandle.boundingBox();
+    assert.ok(cancelBox,'the selected node keeps its move handle after redo');
+    await editor.evaluate(()=>{document.__testPointerId=null;document.addEventListener('pointerdown',event=>{document.__testPointerId=event.pointerId},{capture:true,once:true})});
+    await editor.mouse.move(cancelBox.x+cancelBox.width/2,cancelBox.y+cancelBox.height/2);await editor.mouse.down();
+    await editor.mouse.move(cancelBox.x+cancelBox.width/2+20,cancelBox.y+cancelBox.height/2+14,{steps:4});
+    const cancelled=await cancelHandle.evaluate(element=>element.dispatchEvent(new PointerEvent('pointercancel',{pointerId:document.__testPointerId,pointerType:'mouse',bubbles:true,cancelable:true})));
+    assert.equal(cancelled,true,'the pointercancel event reaches the canvas handler without being default-prevented');
+    await editor.mouse.up();
+    await editor.waitForFunction(({id,expected})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===expected.x&&el?.style.top===expected.y},{id:movableId,expected:beforeCancel});
+    assert.deepEqual(await geometry(),beforeCancel,'pointercancel restores the canonical pre-drag position');
+    assert.equal(writes.length,0,'a cancelled drag is not saved or published');
+
     await editor.locator('#zoomIn').click();
     await editor.waitForFunction(()=>document.querySelector('#zoom')?.textContent==='60%');
   }
@@ -156,8 +171,10 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false,'Save submits a draft only');
   const savedGeometry={x:draft.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:draft.pages[pageId].nodes[movableId].responsive[activeDevice].y};
   assert.deepEqual(Object.fromEntries(Object.entries(savedGeometry).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)])),Object.fromEntries(Object.entries(expectedGeometry).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)])),'Save persists the touch-moved geometry within canvas precision');
+  assert.deepEqual({x:draft.pages[pageId].nodes[movableId].responsive[otherDevice].x,y:draft.pages[pageId].nodes[movableId].responsive[otherDevice].y},{x:'72px',y:'84px'},'movement and Save leave the inactive responsive breakpoint unchanged');
   expectedGeometry=savedGeometry;
   assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:published.pages[pageId].nodes[movableId].responsive[activeDevice].y},{x:'12px',y:'24px'},'draft Save leaves the published revision unchanged');
+  assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[otherDevice].x,y:published.pages[pageId].nodes[movableId].responsive[otherDevice].y},{x:'72px',y:'84px'},'the inactive breakpoint stays unchanged before Publish');
   await editor.reload();
   await editor.locator(`.node[data-node-id="${movableId}"]`).waitFor();
   if(width<=850){await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await editor.locator(`.node[data-node-id="${movableId}"][data-device="mobile"]`).waitFor()}
@@ -169,6 +186,7 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Publikálva'));
   assert.equal(writes.length,2);assert.equal(writes[1].publish,true,'publishing is a separate explicit action');
   assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:published.pages[pageId].nodes[movableId].responsive[activeDevice].y},expectedGeometry);
+  assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[otherDevice].x,y:published.pages[pageId].nodes[movableId].responsive[otherDevice].y},{x:'72px',y:'84px'},'publishing the active breakpoint preserves the other breakpoint');
   const publicAfterPublish=await editor.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.deepEqual({x:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].x,y:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].y},expectedGeometry,'only explicit Publish updates the public page');
 

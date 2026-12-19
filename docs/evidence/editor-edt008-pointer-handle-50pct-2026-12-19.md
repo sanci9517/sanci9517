@@ -2,14 +2,15 @@
 
 ## Result
 
-The explicit **Mozgatás** handle now starts the existing pointer-captured canvas drag for mouse, pen, and touch. This gives users a reliable drag origin when the selected element contains an interactive text-editing surface that correctly rejects direct canvas dragging. At 50% canvas zoom, the browser regression moves the handle by 20 × 14 screen pixels and verifies a 40 × 28 CSS-pixel document-space move. The test also verifies Undo/Redo and Save/reload; its publish assertion remains a separate operation from Save.
+The explicit **Mozgatás** handle now starts the existing pointer-captured canvas drag for mouse, pen, and touch. This gives users a reliable drag origin when the selected element contains an interactive text-editing surface that correctly rejects direct canvas dragging. At 50% canvas zoom, the browser regression moves the handle by 20 × 14 screen pixels and verifies a 40 × 28 CSS-pixel document-space move. The browser acceptance also covers touch movement, pointer-cancel restoration without a draft write, locked/root movement guards, inactive-breakpoint preservation, Undo/Redo, Save/reload, and separate Publish.
 
 This is the implemented pointer-handle path only. Native HTML5 drag-and-drop, physical-device verification, full EDT-008 acceptance, D-06, and `77.44.7.D` remain **OPEN / NOT CERTIFIED**.
 
 ## Code and checks
 
 - Runtime commit: `9d9dc35571e2e668b1c072f5bd03529d35b95219` (`feat(editor): enable pointer dragging from move handle`), pushed as a normal fast-forward to `v2/foundation`.
-- `node --test tests/browser/editor-canvas-keyboard-move.test.js tests/editor-public-asset-cache-bust.test.js` — PASS (4 browser cases and 23 cache contracts).
+- `node --test tests/browser/editor-canvas-keyboard-move.test.js` — PASS after the pointer-cancel and inactive-breakpoint assertions (4 browser cases at 390 px and 1366 px, including resize regressions).
+- At evidence refresh, the earlier `tests/editor-public-asset-cache-bust.test.js` result remains exact-SHA PASS (23 cache contracts); no runtime asset changed in the follow-up.
 - `npm run typecheck` — PASS.
 - `python3 scripts/build-feature-traceability.py --check`, `python3 scripts/check-canonical-plan.py`, `python3 scripts/plan_contract.py`, `node scripts/web013-migration-safety-gate.mjs`, and `git diff --check` — PASS.
 - `npx wrangler deploy --dry-run` — PASS (553 assets; expected bindings).

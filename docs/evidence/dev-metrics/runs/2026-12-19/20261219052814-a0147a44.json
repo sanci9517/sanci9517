@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219052814-a0147a44",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T05:28:14.477Z",
+  "finished_at": "2026-12-19T05:30:34.960Z",
+  "wall_seconds": 140,
+  "paused_seconds": 0,
+  "measured_seconds": 140,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-008: verify pointer-cancel restores geometry and drag preserves inactive breakpoint; browser regressions pass.",
+  "evidence": [
+    "tests/browser/editor-canvas-keyboard-move.test.js; docs/evidence/editor-edt008-pointer-handle-50pct-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "59c4c87164cba747491f53a68021aea011c30e4c",
+  "finished_revision": "59c4c87164cba747491f53a68021aea011c30e4c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
