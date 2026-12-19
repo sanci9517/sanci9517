@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219182557-db4c1800",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:25:57.260Z",
+  "finished_at": "2026-12-19T18:26:50.891Z",
+  "wall_seconds": 54,
+  "paused_seconds": 0,
+  "measured_seconds": 54,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "EDT-032–034 preview, explicit publish, and parity evidence aligned with current production; W13-01 manual root cause and live two-Creator acceptance remain open.",
+  "evidence": [
+    "docs/evidence/editor-edt032-034-preview-publish-parity-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ecd047af972fa94d1adc41a262670d4fa24bce4e",
+  "finished_revision": "ecd047af972fa94d1adc41a262670d4fa24bce4e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
