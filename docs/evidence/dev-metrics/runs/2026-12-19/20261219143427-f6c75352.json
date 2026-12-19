@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "20261219143427-f6c75352",
+  "task": "77.44.7.D-D06-EDT021-property-registry",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T14:34:27.793Z",
+  "finished_at": "2026-12-19T14:45:25.017Z",
+  "wall_seconds": 657,
+  "paused_seconds": 0,
+  "measured_seconds": 657,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-021 Property Registry core and Inspector lifecycle passed; full two-tenant production acceptance remains open",
+  "evidence": [
+    "docs/evidence/editor-edt021-property-registry-lifecycle-2026-12-19.md",
+    "public/editor-v2/tests/core.test.js",
+    "tests/editor-multi-validation.test.js",
+    "tests/browser/editor-inspector-lifecycle.test.js",
+    "tests/browser/editor-inspector-breakpoint-lifecycle.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5fed72d28b0ef074b665eef99613d64f03f6ec75",
+  "finished_revision": "5fed72d28b0ef074b665eef99613d64f03f6ec75",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
