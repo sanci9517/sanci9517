@@ -499,28 +499,32 @@
       "evidence": [
         "docs/evidence/editor-d06-page-action-tenant-lifecycle-2026-12-17.md",
         "docs/evidence/editor-d06-page-action-timer-trigger-state-lifecycle-2026-12-17.md",
-        "docs/evidence/editor-d06-page-action-tab-target-type-guard-2026-12-17.md"
+        "docs/evidence/editor-d06-page-action-tab-target-type-guard-2026-12-17.md",
+        "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md"
       ]
     },
     {
       "id": "EDT-040",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-motion-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-motion-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md"
       ]
     },
     {
       "id": "EDT-041",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-template-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-template-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md"
       ]
     },
     {
       "id": "EDT-042",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-save-recovery-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-save-recovery-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md"
       ]
     },
     {

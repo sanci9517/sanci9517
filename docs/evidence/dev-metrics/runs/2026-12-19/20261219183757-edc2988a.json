@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219183757-edc2988a",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:37:57.153Z",
+  "finished_at": "2026-12-19T18:43:34.221Z",
+  "wall_seconds": 337,
+  "paused_seconds": 0,
+  "measured_seconds": 337,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-039–042 célzott friss ellenőrzései PASS; acceptance PARTIAL marad a teljes mátrix és fizikai/live kézi validáció hiánya miatt.",
+  "evidence": [
+    "docs/evidence/editor-edt039-042-production-test-slice-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "d4df860017eab6699045068933cf51a362c6f63e",
+  "finished_revision": "d4df860017eab6699045068933cf51a362c6f63e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
