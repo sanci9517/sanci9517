@@ -17,8 +17,11 @@ No dependencies, schema or database migration, API, tenant permission, R2 object
 - Full Editor Core `npm run test:editor`: **736/736 PASS**.
 - `npm run typecheck`, `python3 scripts/check-canonical-plan.py`, `python3 scripts/plan_contract.py`, `node scripts/web013-migration-safety-gate.mjs`, `python3 scripts/build-feature-traceability.py --check`, `git diff --check`, and `npx wrangler deploy --dry-run`: **PASS**.
 - Read-only production D1 preflight through Cloudflare's query API: **80** applied migrations, **46** pages, **42** media rows; **168 rows read, 0 written, `changed_db=false`**. A schema-list SELECT also returned **564 rows read, 0 written, `changed_db=false`**. An initial preflight attempted a nonexistent `media_v2` name; it returned a read error without writes, the live schema was then checked through `sqlite_master`, and the corrected query above succeeded.
-- Production release, exact-SHA GitHub CI and public asset hash verification are pending.
+- Exact-source GitHub push workflows for commit `188381d8d5fa05f01d078f2c1ae3ff382a68d445`: F0 baseline run **50419818678**, canonical plan run **50419818808**, active-point audit run **50419818713**, Worker source smoke run **50419818759**, Twitch Integration run **50419818715**, and Editor Core run **50419818751** — all **SUCCESS**.
+- Production Worker deployment `cb885a84-72c8-48d0-928e-904396fa68f3`, version `e3c105b7-4f69-4444-94e2-fc09dc9997de`, **100% traffic**. The deployed version metadata reports a Wrangler upload; its public asset SHA-256 independently matches this commit's `public/editor-v2/app.js`: `d2920b680ba0d6956cb616636bcbfc3271eed6f6fcae8ac1465deb0cce27c9b0`.
+- Production `/api/health`: **HTTP 200**. The updated versioned Editor app asset: **HTTP 200**, exact SHA-256 match.
+- D1 remained unchanged; no migration or data write. No new spending or paid service.
 
 ## Status and limits
 
-This is an EDT-008 implementation slice only. It does not prove all Canvas drag behavior, full EDT-008 acceptance, D-06, 77.44.7.D, or the Visual Editor complete. Full two-tenant and physical-device acceptance remain open at the canonical end-of-Editor gate. Worker deployment and production asset hash are pending verification.
+This is an EDT-008 implementation slice only. The verified desktop pointer path complements the existing HTML drag fallback; touch long-press and keyboard alternatives are unchanged. It does not certify all Canvas gestures, full EDT-008 acceptance, D-06, 77.44.7.D, or the Visual Editor. Full two-tenant and physical-device acceptance remains open at the canonical end-of-Editor gate.

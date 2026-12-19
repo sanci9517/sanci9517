@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219003048-46e1659a",
+  "task": "77.44.7.D-EDT-008-native-drag",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T00:30:48.496Z",
+  "finished_at": "2026-12-19T00:51:54.039Z",
+  "wall_seconds": 1266,
+  "paused_seconds": 614,
+  "measured_seconds": 652,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-008 desktop pointer layer drag implemented, browser/core tests passed, production release and exact-SHA CI verified",
+  "evidence": [
+    "docs/evidence/editor-edt008-desktop-pointer-layer-drag-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7076458b6131912023332f5267f8e1bd6fbbb23e",
+  "finished_revision": "188381d8d5fa05f01d078f2c1ae3ff382a68d445",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
