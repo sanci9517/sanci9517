@@ -139,6 +139,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-003–007 tests:** history 15/15; selection/viewport 2/2 PASS. IDs OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
 - **EDT-037:** announcement; 4/4, CI 12/12, Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
 - **EDT-008 native drag:** synthetic passes; native path OPEN. [Evidence](evidence/editor-edt008-native-drag-2026-12-18.md).
+- **EDT-008 touch move-handle subacceptance:** touch drag through Undo/Redo, Save/reload and separate Publish; local browser 4/4, exact-SHA CI PASS, Worker 100%. Physical-device and full EDT-008/D-06 acceptance remain OPEN / NOT CERTIFIED. [Evidence](evidence/editor-edt008-touch-canvas-move-2026-12-19.md).
 - **D-06 Media Picker/quota:** UI 4/4, cache 19/19. [Evidence](evidence/creator-media-quota-aware-errors-2026-12-18.md).
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.
