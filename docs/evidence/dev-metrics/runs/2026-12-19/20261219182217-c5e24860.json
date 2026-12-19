@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219182217-c5e24860",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T18:22:17.304Z",
+  "finished_at": "2026-12-19T18:25:10.011Z",
+  "wall_seconds": 173,
+  "paused_seconds": 0,
+  "measured_seconds": 173,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-027–031 exact-SHA save/conflict/timeout/local-recovery tests PASS and production assets match; full live two-Creator recovery acceptance remains open.",
+  "evidence": [
+    "docs/evidence/editor-edt027-031-save-recovery-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "8a04f86a8f04dc63c45ee97773a116ff12a88929",
+  "finished_revision": "8a04f86a8f04dc63c45ee97773a116ff12a88929",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
