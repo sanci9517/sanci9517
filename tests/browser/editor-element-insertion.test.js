@@ -878,7 +878,7 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   await context.close();
 });
 
- test('new Flex, Grid and blank Table palette items immediately expose their own controls and survive draft save/reload',async t=>{
+ test('layout primitives, Flex, Grid and blank Table palette items expose controls and survive draft save/reload',async t=>{
   const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
   let draft=structuredClone(initial),revision=1;
   const posts=[],errors=[],publicRoot=resolve(import.meta.dirname,'../../public');
@@ -901,7 +901,10 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   await editor.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
   await editor.locator('.node[data-node-id="'+rootId+'"] > .node-head').waitFor();
   const ids={};
-  for(const [type,label,property] of [['flex','Flex','flex.direction'],['grid','Grid','grid.columns']]){
+  for(const [type,label,property] of [
+    ['section','Section',null],['container','Container',null],['stack','Stack',null],
+    ['row','Row',null],['columns','Columns',null],['flex','Flex','flex.direction'],['grid','Grid','grid.columns']
+  ]){
     await editor.locator('.rail-btn[data-tab="elements"]').click();
     const group=editor.locator('.element-group-title').filter({hasText:'Layout'}).first();
     if(await group.getAttribute('aria-expanded')==='false')await clickWithTargetDiagnostics(editor,group,{selector:'.element-group-title',text:'Layout'});
@@ -910,9 +913,11 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
     const handle=await editor.waitForFunction(type=>[...document.querySelectorAll('.page-canvas .node')].find(n=>n.querySelector(':scope > .node-head small')?.textContent===type)?.dataset.nodeId||false,type);
     ids[type]=await handle.jsonValue();await handle.dispose();
     if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
-    await editor.locator('.inspector-tabs button').first().click();
-    await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
-    assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+    if(property){
+      await editor.locator('.inspector-tabs button').first().click();
+      await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
+      assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+    }
   }
   await editor.locator('.rail-btn[data-tab="elements"]').click();
   const tableButton=editor.locator('.element').filter({has:editor.getByText('Táblázat',{exact:true})});
@@ -933,18 +938,24 @@ for(const width of [390,1366])test(`new Schedule palette item keeps canonical de
   assert.equal(await tableTools.getByLabel('Táblázat oszlopa').locator('option').count(),2);
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
-  for(const type of ['flex','grid'])assert.equal(draft.pages[pageId].nodes[ids[type]].style.display,type);
+  for(const type of ['section','container','stack','row','columns','flex','grid']){
+    assert.ok(draft.pages[pageId].nodes[ids[type]],type+' palette insertion is included in the saved Page Model');
+    if(type==='flex'||type==='grid')assert.equal(draft.pages[pageId].nodes[ids[type]].style.display,type);
+  }
   assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.rows,[['Első cella','']]);
   await editor.reload();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
-  for(const [type,property] of [['flex','flex.direction'],['grid','grid.columns']]){
+  for(const type of ['section','container','stack','row','columns','flex','grid']){
     const row=editor.locator(`.layer-row[data-node-id="${ids[type]}"]`);
     if(!await row.isVisible())await editor.locator('.rail-btn[data-tab="layers"]').click();
     await row.click();
     await editor.locator(`.page-canvas .node.selected[data-node-id="${ids[type]}"]`).waitFor();
-    if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
-    await editor.locator('.inspector-tabs button').first().click();
-    await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
-    assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+    if(type==='flex'||type==='grid'){
+      if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+      await editor.locator('.inspector-tabs button').first().click();
+      const property=type==='flex'?'flex.direction':'grid.columns';
+      await editor.locator('#inspectorBody [data-property-id="'+property+'"]').first().waitFor({state:'attached'});
+      assert.equal(await editor.locator('#inspectorBody [data-property-id="layout.display"] select').first().inputValue(),type);
+    }
   }
   assert.equal(posts.length,1);assert.deepEqual(errors,[]);
  });

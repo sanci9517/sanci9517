@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219090355-8b0dc087",
+  "task": "EDT-016",
+  "trigger": "manual",
+  "started_at": "2026-12-19T09:03:55.524Z",
+  "finished_at": "2026-12-19T09:04:32.435Z",
+  "wall_seconds": 37,
+  "paused_seconds": 0,
+  "measured_seconds": 37,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-016 layout palette insertion Save/reload acceptance expanded and verified in Chromium",
+  "evidence": [
+    "docs/evidence/editor-edt016-layout-palette-acceptance-2026-12-19.md"
+  ],
+  "checks": "Chromium focused 1/1; plan-contract 22/22; feature traceability 396/396; diff check PASS",
+  "started_revision": "36d8899f44cbb685f54be8553a05e94d181f501d",
+  "finished_revision": "36d8899f44cbb685f54be8553a05e94d181f501d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

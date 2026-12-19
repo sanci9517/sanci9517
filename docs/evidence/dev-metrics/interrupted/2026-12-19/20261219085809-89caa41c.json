@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261219085809-89caa41c",
+  "task": "77.44.7.D-EDT-015",
+  "trigger": "manual",
+  "started_at": "2026-12-19T08:58:09.413Z",
+  "abandoned_at": "2026-12-19T09:03:55.427Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A munka ténylegesen átkerült az EDT-015 áttekintéséről az EDT-016 palette lifecycle elfogadási résére; az előző feladatmérést lezárom.",
+  "started_revision": "36d8899f44cbb685f54be8553a05e94d181f501d",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
