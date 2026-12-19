@@ -1,4 +1,4 @@
-## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-17
+## AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT — 2026-12-19
 
 **Aktív főblokk:** `77.44 / WEB-011`
 **Egyetlen következő blokk:** `77.44.7.D`

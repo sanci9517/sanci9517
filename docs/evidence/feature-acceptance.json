@@ -240,12 +240,16 @@
     {
       "id": "EDT-001",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"]
+      "evidence": [
+        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"
+      ]
     },
     {
       "id": "EDT-002",
       "status": "PARTIAL",
-      "evidence": ["docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"]
+      "evidence": [
+        "docs/evidence/editor-edt001-page-model-hierarchy-2026-12-18.md"
+      ]
     },
     {
       "id": "EDT-003",
@@ -362,8 +366,10 @@
     },
     {
       "id": "EDT-022",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt022-layout-context-write-guard-2026-12-19.md"
+      ]
     },
     {
       "id": "EDT-023",
