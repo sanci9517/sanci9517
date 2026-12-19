@@ -81,6 +81,8 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   assert.equal(await editor.locator(`.canvas-keyboard-move[data-node-id="${rootId}"]`).count(),0,'the page root cannot be moved as a content element');
 
   const geometry=async()=>editor.locator(`.node[data-node-id="${movableId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
+  const roundedGeometry=async()=>Object.fromEntries(Object.entries(await geometry()).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)]));
+  let expectedGeometry={x:'13px',y:'34px'};
   assert.deepEqual(await geometry(),{x:'12px',y:'24px'});
   if(width<=850){await editor.locator('#editorMenu').click();await editor.waitForFunction(()=>document.querySelector('.canvas-area')?.inert===false)}
   await move.press('ArrowRight');
@@ -98,26 +100,51 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
   assert.equal(writes.length,0,'Redo remains local');
 
+  if(width<=850){
+    const beforeTouch=await geometry(),handle=await move.boundingBox(),scale=Number((await editor.locator('#zoom').textContent()).replace('%',''))/100;
+    assert.ok(handle&&scale>0,'the accessible Canvas move handle is available in the mobile viewport');
+    const touch=await editor.context().newCDPSession(editor);
+    await touch.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:1,x:handle.x+handle.width/2,y:handle.y+handle.height/2,radiusX:2,radiusY:2,force:1}]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{id:1,x:handle.x+handle.width/2+16*scale,y:handle.y+handle.height/2+16*scale,radiusX:2,radiusY:2,force:1}]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await editor.waitForFunction(id=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el&&(el.style.left!=='13px'||el.style.top!=='34px')},movableId);
+    const afterTouch=await geometry();
+    assert.notDeepEqual(afterTouch,beforeTouch,'touch-dragging the labeled move handle updates the selected node through the canonical responsive command');
+    assert.equal(writes.length,0,'touch movement remains a local draft until Save');
+    await editor.keyboard.press('Control+z');
+    await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
+    assert.deepEqual(await geometry(),beforeTouch,'Undo restores the pre-touch geometry');
+    assert.equal(writes.length,0,'Undo after touch movement never saves or publishes');
+    await editor.keyboard.press('Control+Shift+z');
+    await editor.waitForFunction(({id,expected})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===expected.x&&el?.style.top===expected.y},{id:movableId,expected:afterTouch});
+    assert.deepEqual(await geometry(),afterTouch,'Redo restores the touch-moved geometry');
+    expectedGeometry=afterTouch;
+    await touch.detach();
+  }
+
   const publicBefore=await editor.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.deepEqual({x:publicBefore.data.content.nodes[movableId].responsive[activeDevice].x,y:publicBefore.data.content.nodes[movableId].responsive[activeDevice].y},{x:'12px',y:'24px'},'the public page remains at the last published position before Save and Publish');
   await editor.locator('#save').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false,'Save submits a draft only');
-  assert.deepEqual({x:draft.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:draft.pages[pageId].nodes[movableId].responsive[activeDevice].y},{x:'13px',y:'34px'});
+  const savedGeometry={x:draft.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:draft.pages[pageId].nodes[movableId].responsive[activeDevice].y};
+  assert.deepEqual(Object.fromEntries(Object.entries(savedGeometry).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)])),Object.fromEntries(Object.entries(expectedGeometry).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)])),'Save persists the touch-moved geometry within canvas precision');
+  expectedGeometry=savedGeometry;
   assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:published.pages[pageId].nodes[movableId].responsive[activeDevice].y},{x:'12px',y:'24px'},'draft Save leaves the published revision unchanged');
   await editor.reload();
   await editor.locator(`.node[data-node-id="${movableId}"]`).waitFor();
   if(width<=850){await editor.locator('.canvas-device-btn[data-device="mobile"]').click();await editor.locator(`.node[data-node-id="${movableId}"][data-device="mobile"]`).waitFor()}
-  assert.deepEqual(await geometry(),{x:'13px',y:'34px'},'Save and reload preserve responsive geometry');
+  assert.deepEqual(await roundedGeometry(),Object.fromEntries(Object.entries(expectedGeometry).map(([axis,value])=>[axis,Number.parseFloat(value).toFixed(2)])),'Save and reload preserve responsive geometry within canvas precision');
   const publicAfterSave=await editor.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.deepEqual({x:publicAfterSave.data.content.nodes[movableId].responsive[activeDevice].x,y:publicAfterSave.data.content.nodes[movableId].responsive[activeDevice].y},{x:'12px',y:'24px'},'the public model is unchanged after draft Save');
 
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Publikálva'));
   assert.equal(writes.length,2);assert.equal(writes[1].publish,true,'publishing is a separate explicit action');
-  assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:published.pages[pageId].nodes[movableId].responsive[activeDevice].y},{x:'13px',y:'34px'});
+  assert.deepEqual({x:published.pages[pageId].nodes[movableId].responsive[activeDevice].x,y:published.pages[pageId].nodes[movableId].responsive[activeDevice].y},expectedGeometry);
   const publicAfterPublish=await editor.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
-  assert.deepEqual({x:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].x,y:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].y},{x:'13px',y:'34px'},'only explicit Publish updates the public page');
+  assert.deepEqual({x:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].x,y:publicAfterPublish.data.content.nodes[movableId].responsive[activeDevice].y},expectedGeometry,'only explicit Publish updates the public page');
 
   await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers',{save:false}));
   await editor.locator(`.layer-row[data-node-id="${locked.id}"]`).click();

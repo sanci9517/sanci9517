@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219033549-021544e2",
+  "task": "77.44.7.D-EDT-008-touch-canvas-move-handle",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T03:35:49.993Z",
+  "finished_at": "2026-12-19T03:48:56.933Z",
+  "wall_seconds": 787,
+  "paused_seconds": 14,
+  "measured_seconds": 773,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-008 touch canvas move handle with undo/redo and save/reload/publish regression",
+  "evidence": [
+    "tests/browser/editor-canvas-keyboard-move.test.js:PASS"
+  ],
+  "checks": "Chromium Editor 4/4; asset cache 23/23; TypeScript PASS; D1 SELECT preflight 80 migrations/0 writes; Wrangler dry-run PASS",
+  "started_revision": "95e847a57d89e5f8181f557bcde0aa860355307a",
+  "finished_revision": "95e847a57d89e5f8181f557bcde0aa860355307a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
