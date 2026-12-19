@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219193654-c9f0b68d",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T19:36:54.562Z",
+  "finished_at": "2026-12-19T19:42:43.574Z",
+  "wall_seconds": 349,
+  "paused_seconds": 0,
+  "measured_seconds": 349,
+  "status": "partial",
+  "kind": "test",
+  "summary": "48.A current-state review found live Worker and D1 consistent; targeted two-Creator, Admin V3 Home, and shared shell browser suites pass. Manual W13-01 reproduction and physical mobile acceptance remain open.",
+  "evidence": [
+    "docs/evidence/48a-current-runtime-schema-and-admin-review-2026-12-19.md"
+  ],
+  "checks": "Creator workspace 1/1; Admin Home 5/5; Admin shell 13/13; exact runtime CI PASS; production health 200; D1 read-only",
+  "started_revision": "96f5a64b9db97ebbedc47b4e9650fd0c1ed14083",
+  "finished_revision": "96f5a64b9db97ebbedc47b4e9650fd0c1ed14083",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
