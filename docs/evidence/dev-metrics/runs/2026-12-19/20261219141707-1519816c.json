@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "20261219141707-1519816c",
+  "task": "77.44.7.D-D06-EDT019-structured-content-and-forms",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T14:17:07.130Z",
+  "finished_at": "2026-12-19T14:20:10.057Z",
+  "wall_seconds": 183,
+  "paused_seconds": 0,
+  "measured_seconds": 183,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-019 Forms browser suite 41/41 and structured Table/Accordion/Tabs Editor lifecycle passed; acceptance remains partial",
+  "evidence": [
+    "docs/evidence/editor-edt019-structured-content-and-forms-2026-12-19.md",
+    "tests/browser/editor-content-system.test.js",
+    "tests/browser/editor-form-public-page.test.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/browser/editor-form-field-palette.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e18e3fd29ba22393e817ad96f2b0dad95b05994d",
+  "finished_revision": "e18e3fd29ba22393e817ad96f2b0dad95b05994d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
