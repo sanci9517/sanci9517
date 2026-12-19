@@ -14,7 +14,7 @@ test('tablet Inspector layout, sizing, spacing, and position fields save and pub
   const rootId=model.document.pages[pageId].rootId;
   execute(model,{type:'element.add',payload:{type:'grid',parentId:rootId}});
   const gridId=model.selection.primaryId;
-  execute(model,{type:'style.set',payload:{nodeId:gridId,patch:{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gridTemplateRows:'repeat(2, minmax(0, 100px))'}}});
+  execute(model,{type:'style.set',payload:{nodeId:gridId,patch:{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gridTemplateRows:'repeat(2, minmax(0, 1fr))'}}});
   execute(model,{type:'element.add',payload:{type:'text',parentId:gridId,props:{text:'Tablet Grid child'}}});
   const gridChildId=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:'flex',parentId:rootId}});

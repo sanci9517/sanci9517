@@ -99,6 +99,31 @@ test('Inspector layout fields follow declared container types, actual parent dis
   assert.equal(explicitGridColumnCount('repeat(auto-fit, minmax(100px, 1fr))'),null);
 });
 
+test('responsive commands reject new Flex/Grid values outside the active parent context and preserve dormant overrides',()=>{
+  const {state,id,childId}=fixture();
+  assert.throws(()=>execute(state,{type:'style.set',payload:{nodeId:childId,patch:{flexGrow:'2'}}}),/egyik nézeten sem alkalmazható/);
+  execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'actions'}});
+  execute(state,{type:'style.set',payload:{nodeId:childId,patch:{flexGrow:'2'}}});
+  execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'split'}});
+  execute(state,{type:'style.set',payload:{nodeId:childId,patch:{flexGrow:undefined}}});
+  const before=structuredClone(state.document),history=state.history.past.length;
+  assert.throws(()=>execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{flexGrow:'2'}}}),/ezen a nézeten nem alkalmazható/);
+  assert.deepEqual(state.document,before,'an inapplicable write is atomic');
+  assert.equal(state.history.past.length,history);
+
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{gridColumn:'2'}}});
+  execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'actions'}});
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{flexGrow:'2'}}});
+  execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'split'}});
+  const child=activePage(state).nodes[childId];
+  assert.equal(child.responsive.mobile.flexGrow,'2','changing a parent layout leaves an earlier override intact');
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{order:'-1'}}});
+  assert.equal(activePage(state).nodes[childId].responsive.mobile.flexGrow,'2','valid writes do not discard dormant values');
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{flexGrow:undefined}}});
+  assert.equal(activePage(state).nodes[childId].responsive.mobile.flexGrow,undefined,'an inapplicable value can still be explicitly reset');
+  assert.equal(validateInspectorStyleContract(activePage(state).nodes[childId]),true);
+});
+
 
 test('expanded grid options and recipes use bounded validated track counts, responsive spans, and adaptive widths',()=>{
   const {state,id,childId}=fixture();
@@ -157,9 +182,9 @@ test('grid track count handles mixed repeats and named lines; inherited spans tr
 
 test('layout recipe replacement reconciles stale authored style markers and preserves unrelated fields',()=>{
   const {state,id,childId}=fixture();
-  execute(state,{type:'style.set',payload:{nodeId:id,patch:{columnGap:'8px',borderRadius:'4px'}}});
-  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{rowGap:'20px',columnGap:'10px',gridAutoFlow:'column dense',width:'300px'}}});
-  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))',color:'#114488'}}});
+  execute(state,{type:'style.set',payload:{nodeId:id,patch:{display:'grid',columnGap:'8px',borderRadius:'4px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{display:'grid',rowGap:'20px',columnGap:'10px',gridAutoFlow:'column dense',width:'300px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',color:'#114488'}}});
   const before=structuredClone(state.document),previous=activePage(state).nodes[id];
   assert.equal(validateInspectorStyleContract(previous),true);
   assert.ok(previous.metadata.inspectorStyleContract.fields.includes('tablet:rowGap'));
@@ -171,7 +196,7 @@ test('layout recipe replacement reconciles stale authored style markers and pres
   assert.equal(node.responsive.tablet.width,'300px');
   assert.equal(node.responsive.mobile.color,'#114488');
   assert.equal(node.style.borderRadius,'4px');
-  assert.deepEqual(node.metadata.inspectorStyleContract.fields,['mobile:color','mobile:gridTemplateColumns','style:borderRadius','tablet:width']);
+  assert.deepEqual(node.metadata.inspectorStyleContract.fields,['mobile:color','mobile:display','mobile:gridTemplateColumns','style:borderRadius','tablet:display','tablet:width']);
   assert.deepEqual(activePage(state).nodes[childId],before.pages[before.activePageId].nodes[childId]);
   const after=structuredClone(state.document);
   execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
