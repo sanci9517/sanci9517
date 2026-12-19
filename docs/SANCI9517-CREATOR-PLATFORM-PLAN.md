@@ -138,7 +138,7 @@ Ezek felhasználói eredménycsoportok, nem új ID-k és nem párhuzamos mastere
 - **EDT-001/002:** hierarchy fail-closed; Save ≠ Publish; EDT PARTIAL/D-06 OPEN. [Release](evidence/editor-edt001-page-model-hierarchy-2026-12-18.md), [CI](evidence/editor-ci-200px-menu-overflow-2026-12-18.md).
 - **EDT-003–007:** history 15/15; viewport 2/2 PASS; IDs OPEN. [Evidence](evidence/editor-edt007-viewport-selection-preservation-2026-12-18.md).
 - **EDT-037:** announcement 4/4; CI 12/12; Worker 100%. [Evidence](evidence/editor-edt037-canvas-selection-announcement-2026-12-18.md).
-- **EDT-008:** 50% mouse/touch move-handle E2E PASS; native DnD/D-06 OPEN. [Evidence](evidence/editor-edt008-pointer-handle-50pct-2026-12-19.md).
+- **EDT-008/009:** scoped move/resize browser E2E 5/5 PASS; full acceptance OPEN. [Evidence](evidence/editor-d06-canvas-geometry-2026-12-19.md).
 - **D-06 Media Picker/quota:** UI 4/4, cache 19/19. [Evidence](evidence/creator-media-quota-aware-errors-2026-12-18.md).
 
 - **77.44.7.D / OPEN** — elem-specifikus tartalom, média és D-01–D-07 képesség-/életciklus-elfogadás. D-06 nyitott. A részletes A–F és D-01–D-07 követelmények, sorrend és negatív/pozitív kritériumok a [változatlan referencia 77.44 fejezetében](creator-master-reference-2026-12-13.md#7744--web-011--a-teljes-visual-editor-és-inspector-funkcionális-befejezése-2026-10-17), a 38. Editor katalógusban és a 396 ID szerződésében maradnak.

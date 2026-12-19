@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219063537-29f53d58",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T06:35:37.651Z",
+  "finished_at": "2026-12-19T06:39:31.509Z",
+  "wall_seconds": 234,
+  "paused_seconds": 0,
+  "measured_seconds": 234,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-008/009 canvas geometry browser acceptance: mobile resize save/reload and explicit publish lifecycle; traceability refreshed and plan gates pass.",
+  "evidence": [
+    "tests/browser/editor-canvas-keyboard-move.test.js; tests/browser/editor-canvas-resize-geometry.test.js; docs/evidence/editor-d06-canvas-geometry-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "262bbc830e9d9be871350e69612d9a1aec5c98b8",
+  "finished_revision": "262bbc830e9d9be871350e69612d9a1aec5c98b8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

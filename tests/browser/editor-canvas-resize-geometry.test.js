@@ -36,6 +36,7 @@ test('canvas resize respects authored constraints and an accessible session-only
       let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);writes.push(request);draft=structuredClone(request.document);version++;
       if(request.publish)published=structuredClone(draft);return json({pageId,version,revisionId:'r'+version,published:Boolean(request.publish)});
     }
+    if(url.pathname==='/api/public/pages')return json({content:published.pages[pageId]});
     if(url.pathname.startsWith('/api/'))return json({});
     const file=resolve(publicDir,'.'+url.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
     try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
@@ -122,6 +123,8 @@ test('canvas resize respects authored constraints and an accessible session-only
   assert.equal(writes.length,1);assert.equal(writes[0].publish,false);
   assert.deepEqual({width:draft.pages[pageId].nodes[nodeId].responsive.desktop.width,height:draft.pages[pageId].nodes[nodeId].responsive.desktop.height},{width:'156px',height:'104px'},'saved model agrees with actual constrained border box');
   assert.equal(published.pages[pageId].nodes[nodeId].responsive.desktop.width,'120px','Save never publishes');
+  const desktopPublicAfterSave=await desktop.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
+  assert.equal(desktopPublicAfterSave.data.content.nodes[nodeId].responsive.desktop.width,'120px','desktop Save leaves the public renderer on the prior revision');
   await desktop.reload();await desktop.locator(nodeSelector).waitFor();await assertSize(desktop,156,104);
   assert.equal(await desktop.locator('#canvasAspectLockToggle').getAttribute('aria-pressed'),'false','aspect lock is a session UI control, not an authored or account preference');
   await desktop.close();
@@ -145,6 +148,21 @@ test('canvas resize respects authored constraints and an accessible session-only
   assert.equal(draft.pages[pageId].nodes[nodeId].responsive.mobile.height,'104px');
   assert.equal(draft.pages[pageId].nodes[nodeId].responsive.desktop.width,'156px');
   assert.equal(published.pages[pageId].nodes[nodeId].responsive.mobile.width,'108px');
+  assert.equal(published.pages[pageId].nodes[nodeId].responsive.desktop.width,'120px','both breakpoint edits remain draft-only before explicit Publish');
+  const mobilePublicAfterSave=await mobile.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
+  assert.equal(mobilePublicAfterSave.data.content.nodes[nodeId].responsive.mobile.width,'108px','mobile Save leaves public mobile geometry unchanged');
+  assert.equal(mobilePublicAfterSave.data.content.nodes[nodeId].responsive.desktop.width,'120px','mobile Save leaves public desktop geometry unchanged');
+
+  await mobile.reload();await mobile.locator(nodeSelector).waitFor();
+  await mobile.locator('.canvas-device-btn[data-device="mobile"]').tap();
+  await mobile.locator(nodeSelector+'[data-device="mobile"]').waitFor();await assertSize(mobile,156,104);
+  const mobilePublicAfterReload=await mobile.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
+  assert.equal(mobilePublicAfterReload.data.content.nodes[nodeId].responsive.mobile.width,'108px','reloaded draft does not change the published revision');
+  await mobile.locator('#publish').click();await mobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Publikálva'));
+  assert.equal(writes.length,3);assert.equal(writes[2].publish,true,'mobile geometry publication is a separate, explicit operation');
+  const publicAfterPublish=await mobile.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
+  assert.equal(publicAfterPublish.data.content.nodes[nodeId].responsive.mobile.width,'156px','explicit Publish updates the mobile responsive geometry');
+  assert.equal(publicAfterPublish.data.content.nodes[nodeId].responsive.desktop.width,'156px','explicit Publish updates the saved desktop geometry too');
   assert.deepEqual(errors,[]);
   assert.ok(preferenceMethods.includes('GET'),'fixture exercised account preference hydration');
   assert.ok(preferenceMethods.every(method=>method==='GET'),'unavailable account preferences are not written or retried; geometry controls remain local');
