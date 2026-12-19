@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219203004-2ca57a8f",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T20:30:04.060Z",
+  "finished_at": "2026-12-19T20:30:22.206Z",
+  "wall_seconds": 18,
+  "paused_seconds": 0,
+  "measured_seconds": 18,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Validated current two-Creator preview automation and Admin V3 Home/shared shell locally; all targeted browser tests pass. No current runtime defect reproduced. Original W13-01 manual 409 remains unverified.",
+  "evidence": [
+    "docs/evidence/48a-current-runtime-schema-and-admin-review-2026-12-19.md"
+  ],
+  "checks": "Creator workspace 1/1; Admin Home 5/5; Admin shell 13/13; canonical plan and 396-ID audit pass",
+  "started_revision": "4add55095d80bf0896104e3f9c24160859824df2",
+  "finished_revision": "4add55095d80bf0896104e3f9c24160859824df2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
