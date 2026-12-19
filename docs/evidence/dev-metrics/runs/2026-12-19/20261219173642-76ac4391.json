@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219173642-76ac4391",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T17:36:42.131Z",
+  "finished_at": "2026-12-19T17:46:51.350Z",
+  "wall_seconds": 609,
+  "paused_seconds": 0,
+  "measured_seconds": 609,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-023 verified with 139 unit tests, 4 Chromium lifecycle/responsive tests, production asset hash and Worker checks, and canonical plan validation.",
+  "evidence": [
+    "docs/evidence/editor-edt023-resolved-viewport-value-2026-12-19.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "14352e02139599f1a83448cc89e344705fc593b4",
+  "finished_revision": "14352e02139599f1a83448cc89e344705fc593b4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
