@@ -641,6 +641,27 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await rootRow.locator('.layer-caret').click();assert.equal(await rootRow.getAttribute('aria-expanded'),'true','the visible disclosure affordance reopens the group');
   await source.click();
   const rowOrder=()=>tab.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(row=>row.dataset.nodeId));
+  const dragHandle=source.locator('.layer-drag-handle');
+  const sourceHandle=await dragHandle.boundingBox(),targetBox=await target.boundingBox();
+  assert.ok(sourceHandle&&targetBox,'desktop pointer drag handles are visible');
+  await tab.mouse.move(sourceHandle.x+sourceHandle.width/2,sourceHandle.y+sourceHandle.height/2);
+  await tab.mouse.down();
+  await tab.mouse.move(targetBox.x+targetBox.width/2,targetBox.y+2,{steps:8});
+  await tab.mouse.up();
+  await tab.waitForFunction(({textId,sectionId})=>{
+    const text=document.querySelector(`.layer-row[data-node-id="${textId}"]`),section=document.querySelector(`.layer-row[data-node-id="${sectionId}"]`);
+    return text?.getAttribute('aria-posinset')==='1'&&section?.getAttribute('aria-posinset')==='2';
+  },{textId,sectionId});
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId],'native desktop pointer movement reorders through the canonical hierarchy command');
+  const movedSource=tab.locator(`.layer-row[data-node-id="${textId}"]`),movedTarget=tab.locator(`.layer-row[data-node-id="${sectionId}"]`);
+  const movedHandle=await movedSource.locator('.layer-drag-handle').boundingBox(),movedTargetBox=await movedTarget.boundingBox();
+  await tab.mouse.move(movedHandle.x+movedHandle.width/2,movedHandle.y+movedHandle.height/2);
+  await tab.mouse.down();await tab.mouse.move(movedTargetBox.x+movedTargetBox.width/2,movedTargetBox.y+movedTargetBox.height-2,{steps:8});await tab.mouse.up();
+  await tab.waitForFunction(({textId,sectionId})=>{
+    const text=document.querySelector(`.layer-row[data-node-id="${textId}"]`),section=document.querySelector(`.layer-row[data-node-id="${sectionId}"]`);
+    return text?.getAttribute('aria-posinset')==='2'&&section?.getAttribute('aria-posinset')==='1';
+  },{textId,sectionId});
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[sectionId,textId],'a second drop restores the original order and leaves the document consistent');
   assert.match(await source.getAttribute('aria-keyshortcuts'),/Alt\+ArrowUp Alt\+ArrowDown/,'the Layer row advertises keyboard reorder shortcuts');
   assert.match(await source.getAttribute('aria-description'),/Alt\+fel\/le.*átrendezése/,'the accessible description explains keyboard reorder');
   assert.equal(await tab.locator('#moveLayerUp').isDisabled(),false,'selected sibling can move up');
