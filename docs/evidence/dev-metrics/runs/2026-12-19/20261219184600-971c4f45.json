@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219184600-971c4f45",
+  "task": "EDT-043-044",
+  "trigger": "manual",
+  "started_at": "2026-12-19T18:46:00.408Z",
+  "finished_at": "2026-12-19T18:47:17.062Z",
+  "wall_seconds": 77,
+  "paused_seconds": 0,
+  "measured_seconds": 77,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-043/044 exact-source Rich Text and per-user preference suites pass; overall acceptance stays partial pending migration/account deletion and physical-device hand tests.",
+  "evidence": [
+    "docs/evidence/editor-edt043-044-regression-refresh-2026-12-19.md"
+  ],
+  "checks": "Rich Text 125/125; preferences 31/31; canonical plan and 396-ID traceability pass",
+  "started_revision": "ba0b9a3401fd42fc6a39c2d7655e4ab91924d449",
+  "finished_revision": "ba0b9a3401fd42fc6a39c2d7655e4ab91924d449",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

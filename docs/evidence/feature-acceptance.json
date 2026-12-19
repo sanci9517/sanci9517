@@ -531,14 +531,16 @@
       "id": "EDT-043",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-richtext-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-richtext-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-edt043-044-regression-refresh-2026-12-19.md"
       ]
     },
     {
       "id": "EDT-044",
       "status": "PARTIAL",
       "evidence": [
-        "docs/evidence/editor-d06-preferences-tenant-lifecycle-2026-12-17.md"
+        "docs/evidence/editor-d06-preferences-tenant-lifecycle-2026-12-17.md",
+        "docs/evidence/editor-edt043-044-regression-refresh-2026-12-19.md"
       ]
     },
     {
