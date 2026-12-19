@@ -36,7 +36,11 @@ test('canvas resize respects authored constraints and an accessible session-only
       let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);writes.push(request);draft=structuredClone(request.document);version++;
       if(request.publish)published=structuredClone(draft);return json({pageId,version,revisionId:'r'+version,published:Boolean(request.publish)});
     }
-    if(url.pathname==='/api/public/pages')return json({content:published.pages[pageId]});
+    if(url.pathname==='/api/public/pages')return json({id:pageId,slug:'resize',title:'Resize test',description:'',content:published.pages[pageId]});
+    if(url.pathname==='/p/resize'){
+      const html=(await readFile(resolve(publicDir,'visual-page.html'),'utf8')).replace('data-sanci-shell="__SANCI_SHELL__"','data-sanci-shell="0"');
+      res.setHeader('content-type','text/html');return res.end(html);
+    }
     if(url.pathname.startsWith('/api/'))return json({});
     const file=resolve(publicDir,'.'+url.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
     try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
@@ -59,6 +63,14 @@ test('canvas resize respects authored constraints and an accessible session-only
   const size=page=>page.locator(nodeSelector).evaluate(el=>({width:Number.parseFloat(getComputedStyle(el).width),height:Number.parseFloat(getComputedStyle(el).height)}));
   const closeTo=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<.05,`${message}: ${actual} != ${expected}`);
   const assertSize=async(page,width,height)=>{const actual=await size(page);closeTo(actual.width,width,'border-box width');closeTo(actual.height,height,'border-box height')};
+  const assertPublicSize=async(page,width,height)=>{const actual=await publicSize(page);closeTo(actual.width,width,'public border-box width');closeTo(actual.height,height,'public border-box height')};
+  const openPublic=async(viewport)=>{
+    const page=await browser.newPage({viewport});page.setDefaultTimeout(10000);page.on('pageerror',error=>errors.push('public renderer: '+error.message));page.on('console',message=>{if(message.type()==='error')errors.push('public console: '+message.text())});
+    await page.goto(`http://127.0.0.1:${server.address().port}/p/resize`);
+    try{await page.locator(`#content-canvas [data-node-id="${nodeId}"]`).waitFor({state:'visible'});}catch(error){const pageState=await page.evaluate(()=>({title:document.title,body:document.body.innerText.slice(0,800),shell:document.body.dataset.sanciShell,renderer:typeof window.renderPage}));throw new Error(`Public renderer did not mount node: ${JSON.stringify(pageState)}; console=${JSON.stringify(errors)}; cause=${error.message}`)}
+    return page;
+  };
+  const publicSize=page=>page.locator(`#content-canvas [data-node-id="${nodeId}"]`).evaluate(el=>({width:Number.parseFloat(getComputedStyle(el).width),height:Number.parseFloat(getComputedStyle(el).height)}));
   const toggle=async(page,id,expected)=>{
     const menu=page.locator('#canvasAlignmentMenu');await menu.click();
     const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
@@ -125,6 +137,7 @@ test('canvas resize respects authored constraints and an accessible session-only
   assert.equal(published.pages[pageId].nodes[nodeId].responsive.desktop.width,'120px','Save never publishes');
   const desktopPublicAfterSave=await desktop.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.equal(desktopPublicAfterSave.data.content.nodes[nodeId].responsive.desktop.width,'120px','desktop Save leaves the public renderer on the prior revision');
+  const publicDesktopBeforePublish=await openPublic({width:1366,height:900});await assertPublicSize(publicDesktopBeforePublish,120,80);
   await desktop.reload();await desktop.locator(nodeSelector).waitFor();await assertSize(desktop,156,104);
   assert.equal(await desktop.locator('#canvasAspectLockToggle').getAttribute('aria-pressed'),'false','aspect lock is a session UI control, not an authored or account preference');
   await desktop.close();
@@ -158,11 +171,15 @@ test('canvas resize respects authored constraints and an accessible session-only
   await mobile.locator(nodeSelector+'[data-device="mobile"]').waitFor();await assertSize(mobile,156,104);
   const mobilePublicAfterReload=await mobile.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.equal(mobilePublicAfterReload.data.content.nodes[nodeId].responsive.mobile.width,'108px','reloaded draft does not change the published revision');
+  const publicMobileBeforePublish=await openPublic({width:390,height:844});await assertPublicSize(publicMobileBeforePublish,108,72);
   await mobile.locator('#publish').click();await mobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('Publikálva'));
   assert.equal(writes.length,3);assert.equal(writes[2].publish,true,'mobile geometry publication is a separate, explicit operation');
   const publicAfterPublish=await mobile.evaluate(async()=>fetch('/api/public/pages').then(response=>response.json()));
   assert.equal(publicAfterPublish.data.content.nodes[nodeId].responsive.mobile.width,'156px','explicit Publish updates the mobile responsive geometry');
   assert.equal(publicAfterPublish.data.content.nodes[nodeId].responsive.desktop.width,'156px','explicit Publish updates the saved desktop geometry too');
+  await Promise.all([publicDesktopBeforePublish.reload(),publicMobileBeforePublish.reload()]);
+  await assertPublicSize(publicDesktopBeforePublish,156,104);
+  await assertPublicSize(publicMobileBeforePublish,156,104);
   assert.deepEqual(errors,[]);
   assert.ok(preferenceMethods.includes('GET'),'fixture exercised account preference hydration');
   assert.ok(preferenceMethods.every(method=>method==='GET'),'unavailable account preferences are not written or retried; geometry controls remain local');
