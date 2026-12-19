@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "20261219142024-f1c270b8",
+  "task": "77.44.7.D-D06-EDT020-dynamic-sanci-blocks",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T14:20:24.344Z",
+  "finished_at": "2026-12-19T14:22:25.278Z",
+  "wall_seconds": 121,
+  "paused_seconds": 0,
+  "measured_seconds": 121,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-020 schedule and authored Creator block browser/unit contracts passed; shop/membership, tenant, and release proof remains open",
+  "evidence": [
+    "docs/evidence/editor-edt020-dynamic-sanci-blocks-2026-12-19.md",
+    "tests/browser/editor-blocks.test.js",
+    "tests/browser/editor-domain-sources.test.js",
+    "tests/browser/editor-creator-widgets.test.js",
+    "public/editor-v2/tests/authored-live-content.test.js",
+    "public/editor-v2/tests/creator-widgets.test.js",
+    "public/editor-v2/tests/authored-widget-contract.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f62535aeea25ed9ef5bf5b3af08d772d6fcf01ae",
+  "finished_revision": "f62535aeea25ed9ef5bf5b3af08d772d6fcf01ae",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

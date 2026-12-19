@@ -348,8 +348,10 @@
     },
     {
       "id": "EDT-020",
-      "status": "NOT_REVIEWED",
-      "evidence": []
+      "status": "PARTIAL",
+      "evidence": [
+        "docs/evidence/editor-edt020-dynamic-sanci-blocks-2026-12-19.md"
+      ]
     },
     {
       "id": "EDT-021",
