@@ -90,6 +90,21 @@ test('server publication rejects unknown node types even when a client bypasses 
     'the shipped first-party Form is a supported Page Model node and its empty configuration is publishable');
 });
 
+test('publication rejects a linked component reference outside the document site scope',()=>{
+  const {document}=probe('text',{metadata:{contentVersion:1},props:{text:'Own page'}});
+  document.siteId='site-a';
+  const page=document.pages[document.activePageId],source=page.nodes[page.rootId].children[0];
+  const instance=createNode('custom',{id:'linked-instance',parentId:page.rootId,name:'Linked component'});
+  instance.metadata={...instance.metadata,contentVersion:1,detachedBlockVersion:1,blockKind:'selection'};
+  instance.component={version:1,kind:'pinned-instance',libraryId:'00000000-0000-4000-8000-000000000123',revision:1,siteId:'site-a',baseline:'fp1:1:0123456789abcdef'};
+  const child=createNode('section',{id:'linked-child',parentId:instance.id,name:'Component content'});
+  instance.children=[child.id];page.nodes[instance.id]=instance;page.nodes[child.id]=child;page.nodes[page.rootId].children.push(instance.id);
+  assert.equal(validatePublishDocument(document,page.id),null,'a well-formed linked component owned by this site remains publishable');
+  instance.component.siteId='site-b';
+  assert.equal(validatePublishDocument(document,page.id),'COMPONENT_SITE_SCOPE_MISMATCH','a forged foreign library reference cannot publish its embedded private block snapshot');
+  assert.equal(document.pages[page.id].nodes[source].props.text,'Own page','failed publication leaves the authored page data unchanged');
+});
+
 test('server publication bounds child references before authored-content traversal and preserves the draft',()=>{
   const {document,publish}=probe('text',{metadata:{contentVersion:1},props:{text:'Kész szöveg'}});
   const page=document.pages[document.activePageId],root=page.nodes[page.rootId];

@@ -19,4 +19,22 @@ A mért teszt a felhasználói paletta-utat fedi le; a külön `editor-structura
 
 ## Kiadás és költség
 
-A módosítás teszt és bizonyíték dokumentáció; az alkalmazás runtime-ja nem változott. Worker deploy és éles D1/R2 művelet nem történt, új költség nem keletkezett. A `[skip ci]` commit miatt GitHub Actions futás nem indult; Worker-állapot változatlan, új kiadás nélkül.
+A következő D-06 biztonsági határ regressziója: az érvényes alakú, de másik site-ra mutató linked component hivatkozást a Publish-validáció korábban elfogadta. A `src/core/editor-validation.ts` most elutasítja, ha a linked component `siteId` értéke nem egyezik a hitelesített Page Model `siteId` értékével (`COMPONENT_SITE_SCOPE_MISMATCH`). A közvetlen validációs teszt igazolja, hogy az azonos site továbbra is elfogadott, a másik site elutasított.
+
+A valódi admin Publish-route regressziója idegen site-os hivatkozással HTTP 409-et és `COMPONENT_SITE_SCOPE_MISMATCH` hibát vár, majd összehasonlítja az adatbázis állapotát: a piszkozat, revízió, audit és publikált snapshot változatlan. A publikus renderernek továbbra is csak a külön publikált dokumentumot kell kiszolgálnia.
+
+## Ellenőrzések
+
+- Kapcsolt komponens scope regresszió: **PASS 1/1**.
+- Teljes `tests/editor-content-initial-publication-contract.test.js`: **PASS 20/20**.
+- Admin Publish-route és kapcsolódó route kapu (`npm run test:editor:publish-guard`): **PASS, 47 route teszt**.
+- `npm run test:editor`: **PASS, 736/736**.
+- `npm run test:components`: **PASS, 43/43**.
+- `npm run typecheck`, `python3 scripts/build-feature-traceability.py --check`, `python3 scripts/check-canonical-plan.py`, `python3 scripts/plan_contract.py`, `npm run test:web013:migration-gate`, `git diff --check`: **PASS**. A traceability crosswalk újragenerálva; 396 source mapping maradt, acceptance nincs tanúsítva.
+- `wrangler deploy --dry-run` Wrangler 4.130.0-val: **PASS**, 553 asset, 3324.57 KiB (gzip 722.29 KiB).
+
+## Éles állapot, CI és költség
+
+A módosítás runtime-kódot érint, de nem történt Worker-deploy vagy GitHub-push. A vizsgálatkor a Worker 100%-os forgalma a `4d452b5b-3cd0-41ac-adcf-7de23608e6c0` verzión maradt. A produkciós D1 előellenőrzés egy SELECT volt: 80 migráció (legutóbbi azonosító 80), 2 site, 46 oldal, 793 editor-revízió; 922 sor olvasva, 0 sor írva, 0 adatbázis-változás. R2-művelet nem történt.
+
+A Cloudflare API `billing:read` jogosultság hiányában elutasította a subscription és account billing usage GET kéréseket, ezért a csomag és az aktuális számlázható használat **UNVERIFIED**. Költséges műveletet nem indítottam; a kódot nem toltam ki. GitHub Actions futás nincs ehhez a módosításhoz, mivel nem történt push; a CI státusz **NOT RUN**. A fenti ellenőrzések helyi eredmények. A tenantok közötti teljes, bejelentkezett kézi elfogadás és a teljes `77.44.7.D` továbbra is nyitott; ez a regresszió automatizált API-útvonalat igazol, nem a teljes kézi acceptance-t.

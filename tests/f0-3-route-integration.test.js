@@ -291,6 +291,19 @@ test('direct Publish rejects planned and unknown block types without changing th
     assert.equal(response.status,409,`${type} is rejected at the server Publish boundary`);
     assert.deepEqual(f.state(),before,`${type} rejection must not write a draft, revision, audit, or published snapshot`);
   }
+  const document=f.document('root-content'),page=document.pages.p,root=page.nodes.root;
+  root.children=['linked-instance'];
+  page.nodes['linked-instance']={
+    id:'linked-instance',type:'custom',name:'Foreign linked block',parentId:'root',children:['linked-child'],
+    props:{},style:{},responsive:{desktop:{},tablet:{},mobile:{}},states:{},accessibility:{},
+    metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'selection'},
+    component:{version:1,kind:'pinned-instance',libraryId:'00000000-0000-4000-8000-000000000123',revision:1,siteId:'other-site',baseline:'fp1:1:0123456789abcdef'}
+  };
+  page.nodes['linked-child']={id:'linked-child',type:'section',name:'Foreign snapshot',parentId:'linked-instance',children:[],props:{},style:{},responsive:{desktop:{},tablet:{},mobile:{}},states:{},accessibility:{},metadata:{contentVersion:1}};
+  const before=f.state(),response=await f.edit({pageId:'p',expectedVersion:1,document,publish:true});
+  assert.equal(response.status,409,'a page cannot publish a linked library record owned by another site');
+  assert.equal((await response.json()).error.code,'COMPONENT_SITE_SCOPE_MISMATCH');
+  assert.deepEqual(f.state(),before,'foreign linked content is rejected before draft, revision, audit, or published snapshot writes');
 });
 
 test('malformed authored CTA drafts save separately but cannot replace the published snapshot', async t => {

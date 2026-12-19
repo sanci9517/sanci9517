@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261219103900-6339a04c",
+  "task": "77.44.7.D-EDT-016",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T10:39:00.078Z",
+  "finished_at": "2026-12-19T13:03:40.552Z",
+  "wall_seconds": 8680,
+  "paused_seconds": 0,
+  "measured_seconds": 8680,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 cross-site Publish boundary fixed and locally tested; billing read blocks release",
+  "evidence": [
+    "src/core/editor-validation.ts:COMPONENT_SITE_SCOPE_MISMATCH",
+    "tests/editor-content-initial-publication-contract.test.js:20/20",
+    "tests/f0-3-route-integration.test.js:47 route checks",
+    "docs/evidence/editor-edt016-layout-palette-acceptance-2026-12-19.md"
+  ],
+  "checks": "Editor 736/736; components 43/43; typecheck; traceability 396/396; canonical and migration gates; Wrangler dry-run; D1 SELECT only; billing unverified; no push/deploy",
+  "started_revision": "122f45dee29fab7f74337fc74af5adf8fec19743",
+  "finished_revision": "122f45dee29fab7f74337fc74af5adf8fec19743",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
