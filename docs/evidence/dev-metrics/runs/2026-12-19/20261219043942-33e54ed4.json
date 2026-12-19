@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261219043942-33e54ed4",
+  "task": "77.44.7.D-EDT-008-50pct-move-handle",
+  "trigger": "scheduled",
+  "started_at": "2026-12-19T04:39:42.597Z",
+  "finished_at": "2026-12-19T04:40:06.680Z",
+  "wall_seconds": 24,
+  "paused_seconds": 0,
+  "measured_seconds": 24,
+  "status": "pass",
+  "kind": "code",
+  "summary": "EDT-008 50% zoom pointer handle regression and release preflight",
+  "evidence": [
+    "tests/browser/editor-canvas-keyboard-move.test.js:PASS"
+  ],
+  "checks": "Chromium 4/4; asset cache 23/23; TypeScript PASS; plan and safety gates PASS; D1 SELECT 80 migrations/0 writes; Wrangler dry-run PASS",
+  "started_revision": "8cdd355bb3b542f21df73f82e6f3136cabafa721",
+  "finished_revision": "8cdd355bb3b542f21df73f82e6f3136cabafa721",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

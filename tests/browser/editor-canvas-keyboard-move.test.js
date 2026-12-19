@@ -78,6 +78,7 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   assert.equal(await move.getAttribute('aria-label'),'Mozgatható cím elem mozgatása');
   assert.match(await move.getAttribute('aria-keyshortcuts'),/ArrowLeft.*Shift\+ArrowDown/);
   assert.match(await move.getAttribute('aria-description'),/1 képpont.*10 képpont/);
+  assert.match(await move.getAttribute('aria-description'),/Egérrel vagy érintéssel húzd/u,'the move control explains both pointer and touch dragging');
   assert.equal(await editor.locator(`.canvas-keyboard-move[data-node-id="${rootId}"]`).count(),0,'the page root cannot be moved as a content element');
 
   const geometry=async()=>editor.locator(`.node[data-node-id="${movableId}"]`).evaluate(el=>({x:el.style.left,y:el.style.top}));
@@ -99,6 +100,31 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.keyboard.press('Control+Shift+z');
   await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
   assert.equal(writes.length,0,'Redo remains local');
+
+  if(width>850){
+    for(let step=0;step<5;step++)await editor.locator('#zoomOut').click();
+    await editor.waitForFunction(()=>document.querySelector('#zoom')?.textContent==='50%');
+    const handle=editor.locator(`.canvas-keyboard-move[data-node-id="${movableId}"]`),handleBox=await handle.boundingBox();
+    assert.ok(handleBox,'the selected node exposes its direct move handle at 50% zoom');
+    const beforePointer=await geometry(),start={x:handleBox.x+handleBox.width/2,y:handleBox.y+handleBox.height/2};
+    await editor.mouse.move(start.x,start.y);await editor.mouse.down();
+    await editor.mouse.move(start.x+20,start.y+14,{steps:6});await editor.mouse.up();
+    await editor.waitForTimeout(100);
+    const livePointer=await geometry();
+    assert.notDeepEqual(livePointer,beforePointer,'mouse dragging the explicit move handle updates geometry at 50% zoom');
+    const afterPointer=livePointer,deltaX=Number.parseFloat(afterPointer.x)-Number.parseFloat(beforePointer.x),deltaY=Number.parseFloat(afterPointer.y)-Number.parseFloat(beforePointer.y);
+    assert.ok(Math.abs(deltaX-40)<4&&Math.abs(deltaY-28)<4,`real mouse movement is converted from screen pixels to CSS pixels at 50% zoom: ${JSON.stringify({beforePointer,afterPointer,deltaX,deltaY})}`);
+    assert.equal(writes.length,0,'50% pointer movement stays in the local draft');
+    await editor.keyboard.press('Control+z');
+    await editor.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.left==='13px'&&document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.style.top==='34px',movableId);
+    assert.deepEqual(await geometry(),beforePointer,'Undo restores the pre-drag responsive geometry at 50% zoom');
+    await editor.keyboard.press('Control+Shift+z');
+    await editor.waitForFunction(({id,expected})=>{const el=document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);return el?.style.left===expected.x&&el?.style.top===expected.y},{id:movableId,expected:afterPointer});
+    assert.deepEqual(await geometry(),afterPointer,'Redo restores the exact 50% pointer drag');
+    expectedGeometry=afterPointer;
+    await editor.locator('#zoomIn').click();
+    await editor.waitForFunction(()=>document.querySelector('#zoom')?.textContent==='60%');
+  }
 
   if(width<=850){
     const beforeTouch=await geometry(),handle=await move.boundingBox(),scale=Number((await editor.locator('#zoom').textContent()).replace('%',''))/100;
